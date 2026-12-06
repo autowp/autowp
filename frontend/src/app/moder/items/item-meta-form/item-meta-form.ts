@@ -412,10 +412,14 @@ export class ItemMetaForm {
     const isConcept = value.is_concept === isConceptInherited ? isConceptInherited : value.is_concept === 'true';
     this.submitted.emit({
       name: value.name,
-      full_name: value.full_name,
-      catname: value.catname,
-      body: value.body,
-      spec_id: value.spec_id === specInherited ? specInherited : optionalNumber(value.spec_id),
+      full_name: field.full_name().hidden() ? '' : value.full_name,
+      catname: field.catname().hidden() ? '' : value.catname,
+      body: field.body().hidden() ? '' : value.body,
+      spec_id: field.spec_id().hidden()
+        ? null
+        : value.spec_id === specInherited
+          ? specInherited
+          : optionalNumber(value.spec_id),
       model_years: field.model_years().hidden()
         ? null
         : {
