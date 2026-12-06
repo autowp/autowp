@@ -7,6 +7,6 @@ dependencies:
   version: 2.2.1
 - name: valkey
   repository: oci://registry-1.docker.io/cloudpirates
-  version: 0.26.1
-digest: sha256:a672b467b261c0de06f1a7624095943a474c466d152e36e0e4bf6a07543bc408
-generated: "2026-11-20T00:16:28.23135751+03:00"
+  version: 0.26.2
+digest: sha256:7ecfa9c5588a88ba98f9569347c1317370118df97e41cc777790a7969f0c1f4b
+generated: "2026-12-06T13:41:14.221780984+03:00"
