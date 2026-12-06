@@ -99,37 +99,7 @@ spec:
         # compete with any health check at all: initContainers have no probes, Kubernetes just
         # waits for them to exit. By the time goautowp-serve starts, everything is already
         # applied, so its own migration step is a fast no-op.
-        - name: goautowp-migrate
-          image: {{ include "autowp.goautowp.image" . }}
-          imagePullPolicy: {{ .Values.goautowp.image.pullPolicy | quote }}
-          args:
-            - migrate-postgres
-          {{- if .Values.rabbitmq.enabled }}
-          env:
-            {{- include "autowp.goautowp.rabbitmqEnv" . | nindent 12 }}
-          {{- end }}
-          volumeMounts:
-            - mountPath: /config.yaml
-              name: config
-              subPath: config.yaml
-              readOnly: true
-            - mountPath: /tmp
-              name: tmp
-          securityContext:
-            readOnlyRootFilesystem: true
-            runAsNonRoot: true
-            runAsUser: 101
-            runAsGroup: 101
-            allowPrivilegeEscalation: false
-            seccompProfile:
-              type: RuntimeDefault
-          resources:
-            limits:
-              memory: 2Gi
-              cpu: 2000m
-            requests:
-              memory: 256M
-              cpu: 250m
+        {{- include "autowp.goautowp.migrateContainer" . | nindent 8 }}
       containers:
         - name: frontend-assets
           image: {{ include "autowp.frontend.assets.image" . }}

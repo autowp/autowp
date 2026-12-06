@@ -1,0 +1,18 @@
+{{- if .Values.valkey.enabled }}
+{{- $suffix := printf "-refresh-index-cache-%d" .Release.Revision }}
+{{- $prefix := include "cloudpirates.fullname" . | trunc (int (sub 63 (len $suffix))) | trimSuffix "-" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ print $prefix $suffix | quote }}
+  annotations:
+    helm.sh/hook: post-upgrade
+    helm.sh/hook-delete-policy: hook-succeeded
+spec:
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      {{- include "autowp.goautowp.indexCachePodSpec" . | nindent 6 }}
+      initContainers:
+        {{- include "autowp.goautowp.migrateContainer" . | nindent 8 }}
+{{- end }}
