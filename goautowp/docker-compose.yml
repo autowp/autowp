@@ -1,7 +1,7 @@
 name: autowp
 services:
   createbuckets:
-    image: amazon/aws-cli:2.43.3
+    image: amazon/aws-cli:2.44.2
     container_name: autowp_test_createbuckets
     depends_on:
       - minio
@@ -15,7 +15,7 @@ services:
     entrypoint: ["/createbuckets.sh", format, user, brand, picture, files, test, naming]
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     container_name: goautowp_keycloak_test
     depends_on:
       - postgres
@@ -99,7 +99,7 @@ services:
           memory: 128M
 
   rabbitmq:
-    image: rabbitmq:4.4.1-management-alpine
+    image: rabbitmq:4.4.2-management-alpine
     container_name: goautowp_rabbitmq_test
     ports:
       - '0.0.0.0:5672:5672'
