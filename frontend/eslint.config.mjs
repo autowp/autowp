@@ -6,6 +6,7 @@ import importX from 'eslint-plugin-import-x';
 import json from 'eslint-plugin-json';
 import perfectionist from 'eslint-plugin-perfectionist';
 import {default as eslintPluginPrettierRecommended} from 'eslint-plugin-prettier/recommended';
+import regexp from 'eslint-plugin-regexp';
 import rxjsX from 'eslint-plugin-rxjs-x';
 import sonarjs from 'eslint-plugin-sonarjs';
 import {defineConfig, globalIgnores} from 'eslint/config';
@@ -26,6 +27,7 @@ export default defineConfig([
     'src/grpc/**/*',
   ]),
   json.configs.recommended,
+  {files: ['**/*.{ts,mjs}'], extends: [regexp.configs.recommended]},
   {linterOptions: {reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error'}},
   {
     files: ['**/*.{ts,mjs,html}'],

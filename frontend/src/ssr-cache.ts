@@ -146,7 +146,7 @@ export class SsrPageCache {
       // Angular's SSR never sets one, but a response that carries per-visitor state is not ours to
       // hand to the next visitor.
       !response.headers.has('set-cookie') &&
-      !/(?:^|,)\s*(?:private|no-store|no-cache)(?:\s*(?:=|,|$))/i.test(response.headers.get('cache-control') ?? '') &&
+      !/(?:^|,)\s*(?:private|no-store|no-cache)\s*(?:=|,|$)/i.test(response.headers.get('cache-control') ?? '') &&
       page.body.byteLength > 0 &&
       page.body.byteLength <= Math.min(MAX_ENTRY_BYTES, this.#maxBytes)
     );

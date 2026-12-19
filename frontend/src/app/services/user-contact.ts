@@ -31,8 +31,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'drive2',
     urlTemplate: 'https://www.drive2.ru/users/%s/',
     hosts: ['drive2.ru'],
-    bareRe: /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,28}[A-Za-z0-9])?$/,
-    pathRes: [/^\/users\/([A-Za-z0-9][A-Za-z0-9_-]{0,29})\/?$/],
+    bareRe: /^[A-Z0-9](?:[\w-]{0,28}[A-Z0-9])?$/i,
+    pathRes: [/^\/users\/([A-Za-z0-9][\w-]{0,29})\/?$/],
   },
   {
     id: P.USER_CONTACT_PLATFORM_DZEN,
@@ -40,8 +40,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'dzen',
     urlTemplate: 'https://dzen.ru/%s',
     hosts: ['dzen.ru', 'zen.yandex.ru'],
-    bareRe: /^[A-Za-z0-9._-]{2,50}$/,
-    pathRes: [/^\/(id\/[0-9a-f]{20,40})\/?$/, /^\/([A-Za-z0-9._-]{2,50})\/?$/],
+    bareRe: /^[\w.-]{2,50}$/,
+    pathRes: [/^\/(id\/[0-9a-f]{20,40})\/?$/, /^\/([\w.-]{2,50})\/?$/],
   },
   {
     id: P.USER_CONTACT_PLATFORM_YOUTUBE,
@@ -49,12 +49,12 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-youtube',
     urlTemplate: 'https://www.youtube.com/%s',
     hosts: ['youtube.com'],
-    bareRe: /^(@[A-Za-z0-9._-]{3,30}|channel\/UC[A-Za-z0-9_-]{22})$/,
+    bareRe: /^(@[\w.-]{3,30}|channel\/UC[\w-]{22})$/,
     pathRes: [
-      /^\/(@[A-Za-z0-9._-]{3,30})\/?$/,
-      /^\/(channel\/UC[A-Za-z0-9_-]{22})\/?$/,
-      /^\/(c\/[A-Za-z0-9._-]{1,60})\/?$/,
-      /^\/(user\/[A-Za-z0-9._-]{1,60})\/?$/,
+      /^\/(@[\w.-]{3,30})\/?$/,
+      /^\/(channel\/UC[\w-]{22})\/?$/,
+      /^\/(c\/[\w.-]{1,60})\/?$/,
+      /^\/(user\/[\w.-]{1,60})\/?$/,
     ],
     keepCase: true,
     bareTransform: (h) => (h.startsWith('UC') ? 'channel/' + h : h),
@@ -65,8 +65,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-telegram',
     urlTemplate: 'https://t.me/%s',
     hosts: ['t.me', 'telegram.me', 'telegram.dog'],
-    bareRe: /^[A-Za-z]\w{3,31}$/,
-    pathRes: [/^\/([A-Za-z]\w{3,31})\/?$/],
+    bareRe: /^[A-Z]\w{3,31}$/i,
+    pathRes: [/^\/([A-Z]\w{3,31})\/?$/i],
     stripAt: true,
   },
   {
@@ -101,8 +101,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-tiktok',
     urlTemplate: 'https://www.tiktok.com/@%s',
     hosts: ['tiktok.com'],
-    bareRe: /^[A-Za-z0-9._]{2,24}$/,
-    pathRes: [/^\/@([A-Za-z0-9._]{2,24})\/?$/],
+    bareRe: /^[\w.]{2,24}$/,
+    pathRes: [/^\/@([\w.]{2,24})\/?$/],
     stripAt: true,
   },
   {
@@ -111,8 +111,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-reddit',
     urlTemplate: 'https://www.reddit.com/user/%s/',
     hosts: ['reddit.com'],
-    bareRe: /^[A-Za-z0-9_-]{3,20}$/,
-    pathRes: [/^\/(?:user|u)\/([A-Za-z0-9_-]{3,20})\/?$/],
+    bareRe: /^[\w-]{3,20}$/,
+    pathRes: [/^\/(?:user|u)\/([\w-]{3,20})\/?$/],
     stripAt: true,
   },
   {
@@ -121,8 +121,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'flickr',
     urlTemplate: 'https://www.flickr.com/photos/%s/',
     hosts: ['flickr.com'],
-    bareRe: /^[A-Za-z0-9_@-]{2,50}$/,
-    pathRes: [/^\/(?:photos|people)\/([A-Za-z0-9_@-]{2,50})\/?$/],
+    bareRe: /^[\w@-]{2,50}$/,
+    pathRes: [/^\/(?:photos|people)\/([\w@-]{2,50})\/?$/],
     keepCase: true,
   },
   {
@@ -131,8 +131,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: '500px',
     urlTemplate: 'https://500px.com/p/%s',
     hosts: ['500px.com'],
-    bareRe: /^[A-Za-z0-9_-]{1,40}$/,
-    pathRes: [/^\/(?:p\/)?([A-Za-z0-9_-]{1,40})\/?$/],
+    bareRe: /^[\w-]{1,40}$/,
+    pathRes: [/^\/(?:p\/)?([\w-]{1,40})\/?$/],
   },
   {
     id: P.USER_CONTACT_PLATFORM_BEHANCE,
@@ -140,8 +140,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-behance',
     urlTemplate: 'https://www.behance.net/%s',
     hosts: ['behance.net'],
-    bareRe: /^[A-Za-z0-9_-]{1,40}$/,
-    pathRes: [/^\/([A-Za-z0-9_-]{1,40})\/?$/],
+    bareRe: /^[\w-]{1,40}$/,
+    pathRes: [/^\/([\w-]{1,40})\/?$/],
   },
   {
     id: P.USER_CONTACT_PLATFORM_VSCO,
@@ -149,8 +149,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'vsco',
     urlTemplate: 'https://vsco.co/%s',
     hosts: ['vsco.co'],
-    bareRe: /^[A-Za-z0-9_-]{1,40}$/,
-    pathRes: [/^\/([A-Za-z0-9_-]{1,40})(?:\/.*)?$/],
+    bareRe: /^[\w-]{1,40}$/,
+    pathRes: [/^\/([\w-]{1,40})(?:\/.*)?$/],
   },
   {
     id: P.USER_CONTACT_PLATFORM_ARTSTATION,
@@ -158,8 +158,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'artstation',
     urlTemplate: 'https://www.artstation.com/%s',
     hosts: ['artstation.com'],
-    bareRe: /^[A-Za-z0-9_-]{1,40}$/,
-    pathRes: [/^\/([A-Za-z0-9_-]{1,40})\/?$/],
+    bareRe: /^[\w-]{1,40}$/,
+    pathRes: [/^\/([\w-]{1,40})\/?$/],
   },
   {
     id: P.USER_CONTACT_PLATFORM_DEVIANTART,
@@ -167,8 +167,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'deviantart',
     urlTemplate: 'https://www.deviantart.com/%s',
     hosts: ['deviantart.com'],
-    bareRe: /^[A-Za-z0-9_-]{2,40}$/,
-    pathRes: [/^\/([A-Za-z0-9_-]{2,40})(?:\/.*)?$/],
+    bareRe: /^[\w-]{2,40}$/,
+    pathRes: [/^\/([\w-]{2,40})(?:\/.*)?$/],
   },
   {
     id: P.USER_CONTACT_PLATFORM_LINKEDIN,
@@ -176,7 +176,7 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-linkedin',
     urlTemplate: 'https://www.linkedin.com/in/%s/',
     hosts: ['linkedin.com'],
-    bareRe: /^[A-Za-z0-9-]{3,100}$/,
+    bareRe: /^[A-Z0-9-]{3,100}$/i,
     pathRes: [/^\/in\/([A-Za-z0-9-]{3,100})\/?$/],
   },
   {
@@ -185,8 +185,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-github',
     urlTemplate: 'https://github.com/%s',
     hosts: ['github.com'],
-    bareRe: /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/,
-    pathRes: [/^\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/?$/],
+    bareRe: /^[A-Z0-9](?:[A-Z0-9-]{0,37}[A-Z0-9])?$/i,
+    pathRes: [/^\/([A-Z0-9][A-Z0-9-]{0,38})\/?$/i],
     reserved: new Set([
       'about',
       'collections',
@@ -215,8 +215,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'vk',
     urlTemplate: 'https://vk.com/%s',
     hosts: ['vk.com', 'vk.ru'],
-    bareRe: /^(id\d+|[A-Za-z0-9_.]{2,32})$/,
-    pathRes: [/^\/(id\d+|[A-Za-z0-9_.]{2,32})\/?$/],
+    bareRe: /^(id\d+|[\w.]{2,32})$/,
+    pathRes: [/^\/(id\d+|[\w.]{2,32})\/?$/],
   },
 ];
 
@@ -232,7 +232,7 @@ export function socialContactUrl(id: UserContactPlatform, username: string): str
 }
 
 const HOST_PREFIXES = ['www.', 'm.', 'mobile.', 'old.', 'np.', 'de.', 'uk.', 'fr.'];
-const HOST_HEAD = /^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\/|$|\?|#)/;
+const HOST_HEAD = /^[A-Z0-9.-]+\.[A-Z]{2,}(?:[/?#]|$)/i;
 
 function asUrl(raw: string): null | URL {
   let candidate = raw;

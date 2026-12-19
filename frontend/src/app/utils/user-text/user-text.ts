@@ -78,7 +78,7 @@ export class UserText {
   private prepareLine$(line: string): Observable<CommentTextElement[]> {
     const out: Observable<CommentTextElement>[] = [];
 
-    const re = new RegExp(/(https?:\/\/[\w:.,/?&=~+%#'!|()-]{3,})|(www.[\w.,/?&=~+%#'!|()-]{3,})/i, 'i');
+    const re = /(https?:\/\/[\w:.,/?&=~+%#'!|()-]{3,})|(www.[\w.,/?&=~+%#'!|()-]{3,})/i;
 
     let res: null | RegExpExecArray;
     let umatch: string;
@@ -154,7 +154,7 @@ export class UserText {
   }
 
   private tryUserLink$(uri: URLParse<string>): Observable<CommentTextElement | null> {
-    const re = new RegExp(/^\/users\/([^/]+)$/i, 'i');
+    const re = /^\/users\/([^/]+)$/i;
     const matches = re.exec(uri.pathname);
     if (!matches) {
       return of(null);
@@ -180,7 +180,7 @@ export class UserText {
   }
 
   private tryPictureLink$(uri: URLParse<string>): Observable<CommentTextElement | null> {
-    const re = new RegExp(/\/pictures?\/([^/]+)$/i, 'i');
+    const re = /\/pictures?\/([^/]+)$/i;
     const matches = re.exec(uri.pathname);
 
     if (!matches) {
@@ -190,9 +190,7 @@ export class UserText {
     let pictureId: null | number = null;
     let pictureIdentity: null | string = matches[1];
 
-    const re2 = new RegExp(/^(\d+)$/i, 'i');
-    const match = re2.exec(pictureIdentity);
-    if (match) {
+    if (/^\d+$/.test(pictureIdentity)) {
       pictureIdentity = null;
       pictureId = parseInt(matches[1] || '', 10);
     }

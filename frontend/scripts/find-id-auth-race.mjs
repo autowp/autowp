@@ -30,7 +30,7 @@ for (const file of files) {
     if (!idMatch) continue;
     const idExpr = idMatch[1];
 
-    const paramsMatch = block.match(/params:\s*\(\)\s*=>[\s\S]*?(?=,\s*\n\s*stream:|,\s*\n\s*loader:)/);
+    const paramsMatch = block.match(/params:\s*\(\)\s*=>[\s\S]*?(?=,[^\S\n]*\n\s*(?:stream|loader):)/);
     const paramsSrc = paramsMatch ? paramsMatch[0] : '';
 
     for (const signal of AUTH_SIGNALS) {
