@@ -9,6 +9,7 @@ if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
     base=$(git rev-parse HEAD^)
   fi
 fi
+gitleaks git --redact --verbose --log-opts="--diff-merges=first-parent $base..HEAD"
 node_modules/.bin/commitlint --from "$base" --to HEAD
 
 # Use the same Google API definitions as protoc.sh for both revisions.
