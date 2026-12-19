@@ -16,10 +16,8 @@ import (
 const mostsLimit = 7
 
 var (
-	// Exported so the gRPC layer can answer NOT_FOUND for them: both mean "this URL names a rating
-	// or a years range that doesn't exist", which is a 404, not a server fault. Bogus values reach
-	// us routinely - crawlers walk mangled /mosts/... URLs, and a page's relative asset links
-	// resolve against the current path for clients that ignore <base href>.
+	// ErrRatingNotFound and ErrYearsRangeNotFound identify unknown URL parameters
+	// that the gRPC handler maps to NOT_FOUND.
 	ErrRatingNotFound      = errors.New("unknown rating")
 	ErrYearsRangeNotFound  = errors.New("years range not found")
 	errLanguageNotProvided = errors.New("language not provided")

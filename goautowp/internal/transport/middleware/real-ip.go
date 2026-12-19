@@ -6,9 +6,9 @@ import (
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/realip"
 )
 
-// Only the ingress network and the SSR process in this pod may supply the client address.
-// Strip those same proxy hops from the right of X-Forwarded-For, so a visitor cannot choose
-// their address by prepending a forged value to the chain.
+// ClientIPOptions trusts the ingress network and the local SSR process to forward
+// client addresses. It skips those proxies from the right of X-Forwarded-For so
+// visitors cannot spoof their address by prepending a value.
 func ClientIPOptions(trustedNetwork string) []realip.Option {
 	trusted := []netip.Prefix{
 		netip.MustParsePrefix(trustedNetwork),

@@ -42,6 +42,7 @@ linters:
     - goconst
     - gocritic
     # - gocyclo # complexity metric, noisy on this codebase (18 findings) and overlaps gocognit/maintidx
+    - godoclint
     - godot
     - godox
     - goheader
@@ -58,6 +59,7 @@ linters:
     - ineffassign
     - interfacebloat
     - intrange
+    - iotamixing
     # - ireturn # fights this codebase's intentional interface-returning APIs (e.g. items.AliaseableExpression query builders)
     - lll
     - loggercheck
@@ -101,6 +103,7 @@ linters:
     - tparallel
     - unconvert
     - unparam
+    - unqueryvet
     - unused
     - usestdlibvars
     - usetesting

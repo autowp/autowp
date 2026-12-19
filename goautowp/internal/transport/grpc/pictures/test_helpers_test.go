@@ -88,6 +88,8 @@ func newNewboxTestExtractor(t *testing.T) (
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 
 	db := goqu.New("postgres", pool)
+
+	//nolint:unqueryvet // Copy the complete picture schema without copying rows.
 	_, err = pool.ExecContext(t.Context(), `
  CREATE TEMP TABLE picture AS SELECT * FROM public.picture WITH NO DATA;
  ALTER TABLE pg_temp.picture ADD PRIMARY KEY (id);

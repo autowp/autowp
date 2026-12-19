@@ -135,6 +135,8 @@ func TestCarTreeMissingBatchedChild(t *testing.T) {
 		items.ItemParentFields{}, items.ItemParentOrderByAuto)
 	require.NoError(t, err)
 	pool.SetMaxOpenConns(1)
+
+	//nolint:unqueryvet // The temporary table mirrors every column of public.item.
 	_, err = pool.ExecContext(t.Context(), `CREATE TEMP TABLE item (LIKE public.item INCLUDING ALL);
  INSERT INTO pg_temp.item SELECT * FROM public.item;`)
 	require.NoError(t, err)

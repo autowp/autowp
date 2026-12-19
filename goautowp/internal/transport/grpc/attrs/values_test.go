@@ -23,6 +23,8 @@ func newAttrsValuesTestServer(t *testing.T) (*Server, *goqu.Database, *sql.DB) {
 	t.Helper()
 
 	db, pool, _ := newTestDB(t)
+
+	//nolint:unqueryvet // The user fixtures copy all attribute columns and add a user ID.
 	_, err := pool.ExecContext(t.Context(), `
   CREATE TEMP TABLE attrs_attributes (id bigint, name text, description text, type_id integer,
    unit_id bigint, multiple boolean, precision integer, parent_id bigint, position integer);

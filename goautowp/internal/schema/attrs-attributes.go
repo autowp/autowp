@@ -10,8 +10,8 @@ import (
 
 var errUnsupportedAttributeTypeID = errors.New("unsupported type for AttributeTypeID")
 
-// Scan uses a pointer receiver (it must mutate in place) and Value uses a value receiver (read-only) -
-// the standard sql.Scanner/driver.Valuer split also used by sql.NullString et al, not an inconsistency.
+// NullAttributeTypeID represents a nullable attribute type ID.
+// Scan updates the receiver in place, while Value reads a copy, as in sql.NullString.
 //
 //nolint:recvcheck
 type NullAttributeTypeID struct {

@@ -49,6 +49,8 @@ func newRemainingPictureExtractor(
 	t.Helper()
 	extractor, db, pool, _ := newPictureFieldBatchExtractor(t)
 	author := createSuggestedAuthor(t, pool)
+
+	//nolint:unqueryvet // Copy the complete picture schema without copying rows.
 	_, err := pool.ExecContext(t.Context(), `
  CREATE TEMP TABLE picture AS SELECT * FROM public.picture WITH NO DATA;
  ALTER TABLE pg_temp.picture ADD PRIMARY KEY (id);

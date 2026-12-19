@@ -212,12 +212,9 @@ type NameDefaultColumn struct {
 	db *goqu.Database
 }
 
-// NameDefaultColumn returns the item's original/native name (item_language row for "xx"), but
-// only when it differs from the resolved display name for lang - otherwise "" (nothing extra to
-// show alongside the display name). The "resolved display name" half of that comparison used to
-// be its own priority-sorted item_language subquery (identical to NameOnlyColumn's, before that
-// moved to item_language_cache); it now just reads the same cache instead of recomputing it,
-// same as NameOnlyColumn.SelectExpr - see that method's comment for the join precondition.
+// SelectExpr selects the item's original name ("xx") when it differs from the cached
+// display name and an empty string otherwise. It requires the same cache join as
+// NameOnlyColumn.SelectExpr.
 func (s NameDefaultColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
 	il1Alias := alias + "il1"
 	il1AliasTable := goqu.T(il1Alias)
