@@ -2,6 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Autowp chart values",
   "type": "object",
+  "additionalProperties": false,
   "required": [
     "hostnames", "grpcHostname", "languages", "frontend", "goautowp", "static",
     "postgres", "traffic", "rabbitmq", "valkey", "networkPolicy", "imageCredentials",
@@ -27,6 +28,7 @@
           {"$ref": "#/definitions/nonempty"},
           {
             "type": "object",
+            "additionalProperties": false,
             "required": ["name"],
             "properties": {"name": {"$ref": "#/definitions/nonempty"}}
           }
@@ -47,6 +49,7 @@
     },
     "registryCredentials": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["registry", "username", "password", "email"],
       "properties": {
         "registry": {"$ref": "#/definitions/nonempty"},
@@ -56,6 +59,7 @@
       }
     },
     "dependency": {
+      "description": "The subchart owns the remaining values and their validation.",
       "type": "object",
       "required": ["enabled"],
       "properties": {"enabled": {"type": "boolean"}}
@@ -86,6 +90,7 @@
     "fullnameOverride": {"type": "string"},
     "global": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "imageRegistry": {"type": "string"},
         "imagePullSecrets": {"$ref": "#/definitions/pullSecrets"}
@@ -99,6 +104,7 @@
       "type": "array",
       "items": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["from", "to"],
         "properties": {
           "from": {"$ref": "#/definitions/hosts"},
@@ -111,6 +117,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["code", "locale", "hostname"],
         "properties": {
           "code": {"$ref": "#/definitions/nonempty"},
@@ -203,11 +210,13 @@
     },
     "static": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["image"],
       "properties": {"image": {"$ref": "#/definitions/image"}}
     },
     "postgres": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["hostname", "port"],
       "properties": {
         "hostname": {"$ref": "#/definitions/nonempty"},
@@ -216,14 +225,22 @@
     },
     "traffic": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["postgres"],
       "properties": {
         "postgres": {
           "type": "object",
+          "additionalProperties": false,
           "required": ["username", "password"],
           "properties": {"username": {"type": "string"}, "password": {"type": "string"}}
         }
       }
+    },
+    "common": {
+      "description": "Helm passes global values to the common library chart.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"global": {"$ref": "#/properties/global"}}
     },
     "rabbitmq": {"$ref": "#/definitions/dependency"},
     "valkey": {"$ref": "#/definitions/dependency"},
@@ -251,11 +268,13 @@
     "mostsMinVehiclesCount": {"$ref": "#/definitions/nonnegative"},
     "s3": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["key", "secret"],
       "properties": {"key": {"type": "string"}, "secret": {"type": "string"}}
     },
     "smtp": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["hostname", "port", "ssl", "username", "password"],
       "properties": {
         "hostname": {"type": "string"},
@@ -269,26 +288,31 @@
     "usersSalt": {"type": "string"},
     "feedback": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["to"],
       "properties": {"to": {"type": "string"}}
     },
     "keycloak": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["clientSecret"],
       "properties": {"clientSecret": {"type": "string"}}
     },
     "telegram": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["accessToken", "webhookToken"],
       "properties": {"accessToken": {"type": "string"}, "webhookToken": {"type": "string"}}
     },
     "reCaptcha": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["publicKey", "privateKey"],
       "properties": {"publicKey": {"type": "string"}, "privateKey": {"type": "string"}}
     },
     "yoomoney": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["price", "secret"],
       "properties": {
         "price": {"oneOf": [{"type": "string", "pattern": "^[0-9]+$"}, {"$ref": "#/definitions/nonnegative"}]},

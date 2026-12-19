@@ -2,6 +2,40 @@ suite: Application values schema
 templates:
   - goautowp/serve.yaml
 tests:
+  - it: rejects misspelled top-level sections
+    set:
+      goautowpp.image.tag: v1.0.0
+    asserts:
+      - failedTemplate:
+          errorPattern: 'additional properties.*goautowpp'
+  - it: rejects a misspelled PostgreSQL port even when the default is valid
+    set:
+      postgres.porrt: 6543
+    asserts:
+      - failedTemplate:
+          errorPattern: 'postgres.*porrt'
+  - it: rejects a misspelled reCAPTCHA key
+    set:
+      reCaptcha.privatKey: test
+    asserts:
+      - failedTemplate:
+          errorPattern: 'reCaptcha.*privatKey'
+  - it: rejects obsolete S3 endpoints
+    set:
+      s3.endpoints: []
+    asserts:
+      - failedTemplate:
+          errorPattern: 's3.*endpoints'
+  - it: rejects unknown keys in language entries
+    set:
+      languages:
+        - code: en
+          locale: en-GB
+          hostname: en.example.org
+          alias: www.example.org
+    asserts:
+      - failedTemplate:
+          errorPattern: 'languages/0.*alias'
   - it: rejects zero SSR workers
     set:
       frontend.workers: 0

@@ -21,11 +21,6 @@ hostnames:
   - de.wheelsage.org
   - ja.wheelsage.org
 grpcHostname: grpc.wheelsage.org
-auth:
-  secret: 1234567890abcdef1234567890abcdef
-  postgres:
-    username: auth
-    password: password
 redirects:
   - from:
       - autowp.ru
@@ -36,18 +31,6 @@ redirects:
     to: en.wheelsage.org
 emailSalt: salt
 usersSalt: salt
-google:
-  clientId: "1234567890.apps.googleusercontent.com"
-  clientSecret: "secret"
-facebook:
-  clientId: "1234567890"
-  clientSecret: "secret"
-  pageAccessToken: "access_token"
-vk:
-  clientId: "1234567890"
-  clientSecret: "secret"
-  token: "token"
-  ownerId: "-1234567890"
 smtp:
   hostname: "example.com"
   port: 465
@@ -57,12 +40,6 @@ smtp:
 telegram:
   webhookToken: "token"
   accessToken: "1234567890:token"
-twitter:
-  username: "autowp_ru"
-  key: "key"
-  secret: "secret"
-  oauthToken: "1234567890-token"
-  oauthSecret: "secret"
 yoomoney:
   secret: "secret"
   price: "999"
@@ -133,19 +110,6 @@ frontend:
 s3:
   key: "key"
   secret: "secret"
-  endpoints:
-    - name: n1
-      hostname: n1.example.com
-      address: 192.168.0.1
-      visible: true
-    - name: n2
-      hostname: n1.example.com
-      address: 192.168.0.2
-      visible: true
-    - name: n3
-      hostname: n1.example.com
-      address: 192.168.0.3
-      visible: false
 goautowp:
   image:
     registry: registry.pereslegin.ru
