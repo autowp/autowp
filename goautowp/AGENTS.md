@@ -19,6 +19,10 @@ Keep suppressions local and name an enabled linter. Explain the exception on the
 for example `//nolint:sqlclosecheck // Deferred util.Close handles rows.`
 Remove the directive when the warning no longer applies.
 
+Run `go test ./internal/i18nbundle` after editing translations. All embedded locales
+must match the English keys and template parameters, with additional conjunctions
+for Spanish and Hebrew in `FormatList`.
+
 Integration-style tests need real Postgres/Redis/RabbitMQ/Keycloak/S3 backing services (S3 is
 RustFS, kept under the historical `minio` service name/hostname). Bring them up with the local
 `docker-compose.yml` (in `goautowp/`, distinct from the root one), wait for them, then run

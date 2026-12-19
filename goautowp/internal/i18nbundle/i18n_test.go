@@ -1,19 +1,38 @@
 package i18nbundle
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
+	"maps"
 	"regexp"
+	"strings"
 	"testing"
 	"text/template"
 
 	"github.com/stretchr/testify/require"
 )
 
-// Every message value is parsed as a Go template the first time it's localized with data (see
-// New()'s comment) - a broken {{ }} pair (e.g. a missing closing brace) doesn't fail at startup,
-// it fails at Localize() time, for whichever locale happens to be requested. Catch that here
-// instead, across every locale file, so a typo can't ship unnoticed the way fr.json's
-// "pm/user-%s-replies-to-you-%s" (missing a closing brace on {{.Message}}) once did.
+func readMessages(t *testing.T, name string) map[string]string {
+	t.Helper()
+
+	data, err := LocaleFS.ReadFile(name)
+	require.NoError(t, err)
+
+	// json/v2 rejects duplicate keys. Pointers distinguish null from a deliberately empty string.
+	var entries map[string]*string
+
+	require.NoError(t, json.Unmarshal(data, &entries))
+	require.NotEmpty(t, entries)
+
+	messages := make(map[string]string, len(entries))
+	for key, value := range entries {
+		require.NotNil(t, value, "null message %q", key)
+		messages[key] = *value
+	}
+
+	return messages
+}
+
+// go-i18n parses templates lazily. Check every translation before it can fail at Localize time.
 func TestMessagesParseAsTemplates(t *testing.T) {
 	t.Parallel()
 
@@ -24,14 +43,7 @@ func TestMessagesParseAsTemplates(t *testing.T) {
 		t.Run(file.Name(), func(t *testing.T) {
 			t.Parallel()
 
-			data, err := LocaleFS.ReadFile(file.Name())
-			require.NoError(t, err)
-
-			var messages map[string]string
-
-			require.NoError(t, json.Unmarshal(data, &messages))
-
-			for id, value := range messages {
+			for id, value := range readMessages(t, file.Name()) {
 				_, err := template.New(id).Parse(value)
 				require.NoErrorf(t, err, "message %q: %q", id, value)
 			}
@@ -39,51 +51,57 @@ func TestMessagesParseAsTemplates(t *testing.T) {
 	}
 }
 
-func TestGermanAndJapaneseMessagesComplete(t *testing.T) {
+func TestMessagesComplete(t *testing.T) {
 	t.Parallel()
 
-	english, err := LocaleFS.ReadFile("en.json")
+	source := readMessages(t, "en.json")
+	files, err := LocaleFS.ReadDir(".")
 	require.NoError(t, err)
 
-	var source map[string]string
-
-	require.NoError(t, json.Unmarshal(english, &source))
-
 	fields := regexp.MustCompile(`{{\s*\.(\w+)\s*}}`)
+	placeholders := func(message string) []string {
+		matches := fields.FindAllStringSubmatch(message, -1)
+		names := make([]string, 0, len(matches))
 
-	for _, locale := range []string{"de", "ja"} {
-		t.Run(locale, func(t *testing.T) {
+		for _, match := range matches {
+			names = append(names, match[1])
+		}
+
+		return names
+	}
+
+	for _, file := range files {
+		if file.Name() == "en.json" {
+			continue
+		}
+
+		t.Run(file.Name(), func(t *testing.T) {
 			t.Parallel()
 
-			data, err := LocaleFS.ReadFile(locale + ".json")
-			require.NoError(t, err)
+			expected := maps.Clone(source)
+			// FormatList needs a second conjunction for these two languages.
+			switch file.Name() {
+			case "es.json":
+				expected["list/last-separator-before-i"] = source["list/last-separator"]
+			case "he.json":
+				expected["list/last-separator-before-non-hebrew"] = source["list/last-separator"]
+			}
 
-			var translated map[string]string
+			translated := readMessages(t, file.Name())
+			for key := range translated {
+				_, ok := expected[key]
+				require.Truef(t, ok, "unexpected message %q", key)
+			}
 
-			require.NoError(t, json.Unmarshal(data, &translated))
-			require.Len(t, translated, len(source))
-
-			for key, original := range source {
-				require.Contains(t, translated, key)
+			for key, original := range expected {
+				value, ok := translated[key]
+				require.Truef(t, ok, "missing message %q", key)
 
 				if original != "" {
-					require.NotEmpty(t, translated[key], "message %s", key)
+					require.NotEmptyf(t, strings.TrimSpace(value), "empty translation for %q", key)
 				}
 
-				originalMatches := fields.FindAllStringSubmatch(original, -1)
-				translatedMatches := fields.FindAllStringSubmatch(translated[key], -1)
-				originalFields := make([]string, 0, len(originalMatches))
-				translatedFields := make([]string, 0, len(translatedMatches))
-
-				for _, match := range originalMatches {
-					originalFields = append(originalFields, match[1])
-				}
-
-				for _, match := range translatedMatches {
-					translatedFields = append(translatedFields, match[1])
-				}
-
-				require.ElementsMatch(t, originalFields, translatedFields, "message %s", key)
+				require.ElementsMatch(t, placeholders(original), placeholders(value), "message %q", key)
 			}
 		})
 	}
