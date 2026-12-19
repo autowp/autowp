@@ -70,6 +70,19 @@ before building either side, so a proto change without regenerating output will 
 - CI (`.gitlab-ci.yml`) is the authoritative source for exact lint/build/test invocations if this
   file and reality diverge — check it first when in doubt.
 
+## CI tools
+
+Install new system-wide CI tools in the `autowp/runner-base-image` Dockerfile.
+Invoke the installed commands directly in jobs and scripts. Do not download or install tool
+binaries during jobs. Keep project dependencies in their existing package manifests and lockfiles.
+
+Prefer calling tools directly from `.gitlab-ci.yml` for simple checks. Use YAML anchors for
+repeated commands. Extract a separate script when the logic benefits from independent testing,
+local reuse or more complex control flow.
+
+Put each invocation on its own line as a separate GitLab CI script item whenever practical.
+This keeps each command visible in the job log instead of collapsing a multiline block.
+
 ## Commits
 
 We use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
