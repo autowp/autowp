@@ -406,6 +406,8 @@ func RenderYearsHTML(
 		if err != nil {
 			return "", err
 		}
+
+		result3 = html.EscapeString(result3)
 	}
 
 	return result1 + result2 + result3, nil

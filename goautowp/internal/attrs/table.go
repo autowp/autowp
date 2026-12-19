@@ -73,7 +73,7 @@ type CarSpecTableItemImage struct {
 
 type CarSpecTableItem struct {
 	ID                 int64
-	NameHTML           template.HTML
+	Name               string
 	YearsHTML          template.HTML
 	TopPictureURL      string
 	TopPictureImage    *CarSpecTableItemImage

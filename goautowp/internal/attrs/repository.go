@@ -1576,8 +1576,8 @@ func (s *Repository) Specifications( //nolint:maintidx // Build the specificatio
 
 		result = append(result, CarSpecTableItem{
 			ID:                 itemID,
-			NameHTML:           template.HTML(name),      //nolint:gosec // Preserve formatted item names.
-			YearsHTML:          template.HTML(yearsHTML), //nolint:gosec // Preserve year markup.
+			Name:               name,
+			YearsHTML:          template.HTML(yearsHTML), //nolint:gosec // Fixed month markup and escaped text.
 			TopPictureURL:      topPictureURL,
 			TopPictureImage:    topPicture,
 			BottomPictureURL:   bottomPictureURL,
