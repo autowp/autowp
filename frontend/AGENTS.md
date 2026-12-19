@@ -14,7 +14,12 @@ npm run knip                             # unused files, exports and dependency 
 npx stylelint "src/**/*.scss"
 ```
 
-Note: clear `frontend/dist` directory before run `ng lint` to prevent OOM during linting
+Clear generated `frontend/dist` before running `ng lint`. Avoid moving build outputs to
+`/tmp` on tmpfs because retained copies consume RAM and swap. Keep `dist` excluded from
+the root frontend tsconfig so type-aware ESLint skips declarations in copied assets.
+On memory-constrained Linux hosts, use a memory-limited cgroup for the whole process
+tree and set `NG_BUILD_MAX_WORKERS=1` for builds. A Node heap limit only covers part of
+the total memory used by the build.
 
 Run frontend builds and lint sequentially. Never run `ng build` / `npm run build` and
 `ng lint` / `npm run lint` at the same time.
