@@ -12,6 +12,11 @@ fi
 gitleaks git --redact --verbose --log-opts="--diff-merges=first-parent $base..HEAD"
 node_modules/.bin/commitlint --from "$base" --to HEAD
 
+# Load the config even when the diff has no forward migrations.
+# Squawk silently ignores misspelled keys. Check both project settings are present.
+yq -p toml -o json -e 'has("pg_version") and has("assume_in_transaction")' .squawk.toml > /dev/null
+echo "SELECT 1;" | node_modules/.bin/squawk check --config .squawk.toml --stdin-filepath=config-check.sql
+
 # Check forward migrations only. Rollbacks intentionally undo schema changes.
 git diff --name-only -z --diff-filter=ACMRT "$base" HEAD -- 'goautowp/migrations/*.up.sql' |
   xargs -0 -r node_modules/.bin/squawk check
