@@ -1022,8 +1022,12 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey 
 		for _, st := range sts {
 			lastKey = st.Filepath
 
-			err = s.isKeyExists(ctx, dir, st.Filepath)
+			exists, err := s.keyExists(ctx, dir, st.Filepath)
 			if err != nil {
+				return err
+			}
+
+			if !exists {
 				if _, writeErr := fmt.Fprintln(out, st.Filepath); writeErr != nil {
 					return writeErr
 				}
@@ -1784,19 +1788,30 @@ func (s *Storage) images(ctx context.Context, imageIDs []int) (map[int]Image, er
 	return result, nil
 }
 
-func (s *Storage) isKeyExists(ctx context.Context, dir *Dir, key string) error {
+func (s *Storage) keyExists(ctx context.Context, dir *Dir, key string) (bool, error) {
 	s3Client, err := s.s3Client(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	bucket := dir.Bucket()
+
 	_, err = s3Client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: &bucket,
 		Key:    &key,
 	})
+	if err == nil {
+		return true, nil
+	}
 
-	return err
+	_, notFound := errors.AsType[*types.NotFound](err)
+
+	_, noSuchKey := errors.AsType[*types.NoSuchKey](err)
+	if notFound || noSuchKey {
+		return false, nil
+	}
+
+	return false, fmt.Errorf("head object %s/%s: %w", bucket, key, err)
 }
 
 func (s *Storage) getObjectBytes(ctx context.Context, bucket string, key string) ([]byte, error) {
@@ -1854,7 +1869,7 @@ func (s *Storage) reportUnlinked(
 	var (
 		prefix           string
 		sameSizeKeys     []string
-		lostSameSizeKeys = make(map[string]string)
+		lostSameSizeKeys []string
 		nonLostSameKeys  []string
 	)
 
@@ -1871,9 +1886,13 @@ func (s *Storage) reportUnlinked(
 	}
 
 	for _, sameSizeKey := range sameSizeKeys {
-		err = s.isKeyExists(ctx, dir, sameSizeKey)
+		exists, err := s.keyExists(ctx, dir, sameSizeKey)
 		if err != nil {
-			lostSameSizeKeys[sameSizeKey] = err.Error()
+			return err
+		}
+
+		if !exists {
+			lostSameSizeKeys = append(lostSameSizeKeys, sameSizeKey)
 
 			continue
 		}
@@ -1900,8 +1919,8 @@ func (s *Storage) reportUnlinked(
 			return writeErr
 		}
 
-		for lostSameSizeKey, errMsg := range lostSameSizeKeys {
-			if _, writeErr := fmt.Fprintf(out, "%s: %s\n\n", lostSameSizeKey, errMsg); writeErr != nil {
+		for _, lostSameSizeKey := range lostSameSizeKeys {
+			if _, writeErr := fmt.Fprintln(out, lostSameSizeKey); writeErr != nil {
 				return writeErr
 			}
 		}
