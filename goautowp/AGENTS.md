@@ -276,7 +276,10 @@ picture-item and distance dependencies. All extractor tests have left the applic
   repositories for paginated/filtered list endpoints.
 - **`migrations/`** — golang-migrate SQL migrations (paired `NNN_name.up.sql` /
   `NNN_name.down.sql`), applied by `Application.MigratePostgres` / the `migrate-postgres` CLI
-  command and automatically before `serve`. CI checks new and modified forward migrations
+  command and automatically before `serve`. Use consecutive versions starting at 1 and
+  the same name for both directions. From the repository root, run
+  `node --test scripts/check-migrations.test.mjs` to validate all pairs and version numbers.
+  CI checks new and modified forward migrations
   with Squawk. From the repository root, run
   `node_modules/.bin/squawk check goautowp/migrations/NNN_name.up.sql`.
 - **`internal/attrsamqp/`, `internal/duplicatefinder/`, `internal/traffic/monitoring.go`** — background AMQP consumers
