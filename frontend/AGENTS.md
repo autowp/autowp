@@ -9,6 +9,7 @@ npm ci
 ng serve                                 # dev server
 ng build --configuration production      # production build (also: npm run build)
 ng lint                                  # eslint, includes Angular template rules
+npm run lint:root                        # ESLint for repository-level .mjs files and scripts/
 npm run lint:rules                       # tests for the local ESLint rules
 npm run knip                             # unused files, exports and dependency checks
 npm run lint:i18n                        # compare extracted messages and all XLF translations

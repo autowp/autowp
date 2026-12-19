@@ -13,6 +13,7 @@ import {defineConfig, globalIgnores} from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+import prettierOptions from './.prettierrc.json' with {type: 'json'};
 import angularStyle from './tools/eslint/angular-style.mjs';
 
 export default defineConfig([
@@ -240,6 +241,11 @@ export default defineConfig([
     files: ['**/*.ts'],
   },
   eslintPluginPrettierRecommended,
+  // Root scripts share this config but are outside Prettier's frontend config lookup.
+  {
+    files: ['**/*.mjs'],
+    rules: {'prettier/prettier': ['error', prettierOptions]},
+  },
   {
     ignores: ['src/grpc/**/*'],
   },

@@ -46,7 +46,7 @@ test('fixing one field cannot mask the same violation in another message', (t) =
 test('reusing a shared RPC type is reported for the new method', (t) => {
   const api =
     'message Shared {} service ExampleService { rpc Read(Shared) returns (Shared); rpc List(Shared) returns (Shared); }';
-  const result = compare(t, api, api.replace(/}$/, 'rpc Fetch(Shared) returns (Shared); }'));
+  const result = compare(t, api, api.replace(/\}$/, 'rpc Fetch(Shared) returns (Shared); }'));
   assert.equal(result.status, 1);
   assert.match(result.stderr, /RPC_REQUEST_RESPONSE_UNIQUE/);
   assert.match(result.stderr, /FetchRequest/);
