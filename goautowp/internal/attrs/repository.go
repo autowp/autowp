@@ -292,7 +292,7 @@ func (s *Repository) TotalValues(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	return int32(result), nil //nolint: gosec
+	return int32(result), nil //nolint:gosec // Attribute totals use the int32 repository API.
 }
 
 func (s *Repository) TotalZoneAttrs(ctx context.Context, zoneID int64) (int32, error) {
@@ -308,7 +308,7 @@ func (s *Repository) TotalZoneAttrs(ctx context.Context, zoneID int64) (int32, e
 		return 0, err
 	}
 
-	return int32(result), nil //nolint: gosec
+	return int32(result), nil //nolint:gosec // Attribute totals use the int32 repository API.
 }
 
 func (s *Repository) TopUserBrands(
@@ -372,7 +372,7 @@ func (s *Repository) ValuesCount(
 		return 0, err
 	}
 
-	return int32(result), nil //nolint: gosec
+	return int32(result), nil //nolint:gosec // Attribute totals use the int32 repository API.
 }
 
 func (s *Repository) ValuesSelect(
@@ -1194,7 +1194,7 @@ func (s *Repository) ChildSpecifications(
 	return s.Specifications(ctx, ids, itemID, lang)
 }
 
-func (s *Repository) SetUserValue( //nolint: maintidx
+func (s *Repository) SetUserValue( //nolint:maintidx // Keep type-specific checks with value updates.
 	ctx context.Context,
 	userID, attributeID, itemID int64,
 	value Value,
@@ -1420,7 +1420,7 @@ func (s *Repository) SetUserValue( //nolint: maintidx
 	return somethingChanged || valueChanged, nil
 }
 
-func (s *Repository) Specifications( //nolint: maintidx
+func (s *Repository) Specifications( //nolint:maintidx // Build the specification table in display order.
 	ctx context.Context, itemIDs []int64, contextItemID int64, lang string,
 ) (*CarSpecTable, error) {
 	cars, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
@@ -1576,8 +1576,8 @@ func (s *Repository) Specifications( //nolint: maintidx
 
 		result = append(result, CarSpecTableItem{
 			ID:                 itemID,
-			NameHTML:           template.HTML(name),      //nolint: gosec
-			YearsHTML:          template.HTML(yearsHTML), //nolint: gosec
+			NameHTML:           template.HTML(name),      //nolint:gosec // Preserve formatted item names.
+			YearsHTML:          template.HTML(yearsHTML), //nolint:gosec // Preserve year markup.
 			TopPictureURL:      topPictureURL,
 			TopPictureImage:    topPicture,
 			BottomPictureURL:   bottomPictureURL,
@@ -3852,7 +3852,7 @@ func (s *Repository) flatternAttributes(attributes []*AttributeRow) []*Attribute
 }
 
 func (s *Repository) specIDs(ctx context.Context, id int32) ([]int32, error) {
-	var ids []int32 //nolint: prealloc
+	var ids []int32 //nolint:prealloc // ScanValsContext determines the initial size.
 
 	err := s.db.Select(schema.SpecTableIDCol).
 		From(schema.SpecTable).

@@ -5,6 +5,6 @@ import (
 	"github.com/doug-martin/goqu/v9/exp"
 )
 
-func Excluded(i string) exp.LiteralExpression { //nolint: ireturn
+func Excluded(i string) exp.LiteralExpression {
 	return goqu.L("EXCLUDED." + i)
 }

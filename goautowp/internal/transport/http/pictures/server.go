@@ -284,7 +284,7 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 
 	ctxWithoutCancel := context.WithoutCancel(ctx)
 
-	license := schema.PictureLicense(values.LicenseID) //nolint: gosec
+	license := schema.PictureLicense(values.LicenseID) //nolint:gosec // Map the form ID to the license enum.
 
 	pictureID, err := s.picturesRepository.AddPictureFromReader(
 		ctxWithoutCancel,

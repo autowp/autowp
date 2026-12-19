@@ -143,7 +143,7 @@ func (s EnginePlacement) Render(
 		array = append(array, orientation)
 	}
 
-	return template.HTML(strings.Join(array, ", ")) //nolint: gosec
+	return template.HTML(strings.Join(array, ", ")) //nolint:gosec // The renderer treats placement labels as HTML.
 }
 
 type FuelTank struct {

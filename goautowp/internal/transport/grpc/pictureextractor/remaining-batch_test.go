@@ -112,7 +112,7 @@ func legacyRemainingPictureFields(t *testing.T, extractor *pictureFieldFixture, 
 			count, err := repository.Count(ctx, options)
 			require.NoError(t, err)
 
-			result[index].AcceptedCount = int32(count) //nolint:gosec // Original conversion.
+			result[index].AcceptedCount = int32(count) //nolint:gosec // Mirror the extractor’s int32 count.
 		}
 
 		if fields.GetIsLast() && row.Status == schema.PictureStatusAccepted {

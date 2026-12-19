@@ -133,7 +133,7 @@ func createRandomUser(ctx context.Context, t *testing.T, db *goqu.Database) int6
 
 	var id int64
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 
 	emailAddr := "test" + strconv.Itoa(random.Int()) + "@example.com"
 	name := "ivan"

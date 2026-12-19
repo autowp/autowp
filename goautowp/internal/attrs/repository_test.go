@@ -27,7 +27,7 @@ import (
 func createRandomUser(t *testing.T, db *goqu.Database) int64 {
 	t.Helper()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 
 	emailAddr := "test" + strconv.Itoa(random.Int()) + "@example.com"
 	name := "ivan"

@@ -33,7 +33,7 @@ func createTrafficService(t *testing.T) *Repository {
 	return traf
 }
 
-func TestAutoWhitelist(t *testing.T) { //nolint:paralleltest
+func TestAutoWhitelist(t *testing.T) { //nolint:paralleltest // Changes shared whitelist state.
 	svc := createTrafficService(t)
 
 	ctx := t.Context()
@@ -74,7 +74,7 @@ func TestAutoWhitelist(t *testing.T) { //nolint:paralleltest
 	require.True(t, exists)
 }
 
-// func TestAutoBanByProfile(t *testing.T) { //nolint:paralleltest
+// func TestAutoBanByProfile(t *testing.T) {
 //	svc := createTrafficService(t)
 //
 //	ctx := t.Context()

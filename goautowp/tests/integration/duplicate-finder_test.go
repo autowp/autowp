@@ -3,7 +3,6 @@ package integration
 import (
 	"context"
 	"fmt"
-	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -41,7 +40,7 @@ func TestDuplicateFinder(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, adminToken)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,

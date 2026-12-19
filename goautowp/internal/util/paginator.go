@@ -80,7 +80,8 @@ func (s *Paginator) GetItemsByPage(
 	offset := (pageNumber - 1) * s.ItemCountPerPage
 	ds := *s.SQLSelect
 
-	return ds.Offset(uint(offset)).Limit(uint(s.ItemCountPerPage)), nil //nolint:gosec
+	//nolint:gosec // The SQL builder uses unsigned pagination.
+	return ds.Offset(uint(offset)).Limit(uint(s.ItemCountPerPage)), nil
 }
 
 func (s *Paginator) GetCurrentItems(ctx context.Context) (*goqu.SelectDataset, error) {
@@ -152,7 +153,7 @@ func (s *Paginator) calculateCount(ctx context.Context) (int32, error) {
 		}
 	}
 
-	return int32(res), nil //nolint: gosec
+	return int32(res), nil //nolint:gosec // Paginator totals use int32.
 }
 
 func (s *Paginator) getCurrentPageNumber(ctx context.Context) (int32, error) {

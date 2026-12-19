@@ -265,5 +265,5 @@ func (s *Service) dateCount(ctx context.Context, date civil.Date) (int32, error)
 
 	res, err := s.picturesRepository.Count(ctx, &listOptions)
 
-	return int32(res), err //nolint: gosec
+	return int32(res), err //nolint:gosec // Daily counts use the int32 API.
 }

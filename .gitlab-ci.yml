@@ -113,6 +113,7 @@ test-goautowp-lint:
     - go mod download
     - go mod verify
     - go mod tidy -diff
+    - bash tools/check-nolint.sh
     - golangci-lint run ./... -v --timeout 20m
     - govulncheck ./...
   interruptible: true

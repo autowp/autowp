@@ -125,7 +125,7 @@ func (s *Repository) GetVotes(ctx context.Context, id int64) (*GetVotesResult, e
 		From(schema.CommentVoteTable).
 		Join(schema.UserTable, goqu.On(schema.CommentVoteTableUserIDCol.Eq(schema.UserTableIDCol))).
 		Where(schema.CommentVoteTableCommentIDCol.Eq(id)).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck
+		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return nil, err
 	}
@@ -969,7 +969,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 			schema.UserTableIDCol.In(filteredIDs),
 			schema.UserTableIDCol.Neq(st.AuthorID.Int64),
 		).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck
+		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return err
 	}
@@ -1043,7 +1043,7 @@ func (s *Repository) CleanupDeleted(ctx context.Context) (int64, error) {
 				goqu.L("NOW() - INTERVAL ?", fmt.Sprintf("%d day", deleteTTLDays)),
 			),
 		).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck
+		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return 0, err
 	}
@@ -1367,7 +1367,7 @@ func (s *Repository) MessagesCountFromTimestamp(
 		return 0, err
 	}
 
-	return int32(cnt), nil //nolint: gosec
+	return int32(cnt), nil //nolint:gosec // Comment counts use the int32 API.
 }
 
 type TopicStat struct {
@@ -1390,7 +1390,7 @@ func (s *Repository) TopicsStatForUser(
 	ctx context.Context, typeID schema.CommentMessageType, itemIDs []int64, userID int64,
 ) (map[int64]TopicStat, error) {
 	if len(itemIDs) == 0 {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // No items need topic statistics.
 	}
 
 	sqSelect := s.db.Select(schema.CommentTopicTableItemIDCol, schema.CommentTopicTableMessagesCol).
@@ -1457,7 +1457,7 @@ func (s *Repository) TopicsStatForUser(
 		}
 
 		for _, row := range rows {
-			unread[row.ItemID] = int32(row.Count) //nolint: gosec
+			unread[row.ItemID] = int32(row.Count) //nolint:gosec // Unread counts use the int32 API.
 		}
 	}
 
@@ -1612,7 +1612,7 @@ func (s *Repository) Message(
 	}
 
 	if !success {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // A missing row is a normal lookup result.
 	}
 
 	return &row, nil

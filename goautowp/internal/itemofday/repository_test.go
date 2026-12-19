@@ -32,7 +32,7 @@ func TestPickWeightedFavorsHigherWeight(t *testing.T) {
 		{ItemID: 3, CompleteCount: 10}, // weight 7
 	}
 
-	rng := rand.New(rand.NewSource(1)) //nolint:gosec
+	rng := rand.New(rand.NewSource(1)) //nolint:gosec // Fixed seed for repeatable sampling.
 
 	const trials = 20000
 
@@ -63,7 +63,7 @@ func TestPickWeightedEmpty(t *testing.T) {
 
 	_, found := pickWeighted([]weightedCandidate{}, func(c weightedCandidate) float64 {
 		return completenessWeight(c.CompleteCount)
-	}, rand.New(rand.NewSource(1))) //nolint:gosec
+	}, rand.New(rand.NewSource(1))) //nolint:gosec // Fixed seed for repeatable sampling.
 	require.False(t, found)
 }
 

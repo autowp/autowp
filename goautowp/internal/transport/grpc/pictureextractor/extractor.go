@@ -93,7 +93,7 @@ func (s *Extractor) Extract(
 	return result[0], nil
 }
 
-func (s *Extractor) ExtractRows( //nolint: maintidx
+func (s *Extractor) ExtractRows( //nolint:maintidx // Batch the requested picture relations together.
 	ctx context.Context,
 	rows []*schema.PictureRow,
 	fields *pb.PictureFields,
@@ -629,7 +629,7 @@ func (s *Extractor) ExtractRows( //nolint: maintidx
 		}
 
 		if fields.GetAcceptedCount() {
-			resultRow.AcceptedCount = int32(acceptedStats[row.ID].Count) //nolint:gosec
+			resultRow.AcceptedCount = int32(acceptedStats[row.ID].Count) //nolint:gosec // Counts use int32 on the wire.
 		}
 
 		if fields.GetCopyrights() && row.CopyrightsTextID.Valid {
@@ -789,7 +789,7 @@ func (s *Extractor) buildPicturesPaginator(
 	picturesRepository *pictures.Repository,
 ) (*pb.PicturesPages, error) {
 	if paginatorRequest == nil {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // No paginator requested.
 	}
 
 	filter, err := querymapper.PictureListOptionsFromProto(paginatorRequest.GetOptions())
@@ -798,7 +798,7 @@ func (s *Extractor) buildPicturesPaginator(
 	}
 
 	if filter == nil {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // No filter to paginate.
 	}
 
 	filter.Status = row.Status
@@ -816,10 +816,10 @@ func (s *Extractor) buildPicturesPaginator(
 	}
 
 	if total >= maxPaginatorLength {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // Skip oversized paginators.
 	}
 
-	filter.Limit = uint32(total) //nolint: gosec
+	filter.Limit = uint32(total) //nolint:gosec // Bounded by maxPaginatorLength.
 
 	paginatorPictures, _, err := picturesRepository.Pictures(ctx, filter, nil, orderBy, false)
 	if err != nil {
@@ -980,7 +980,7 @@ func (s *Extractor) preloadAuthorSuggestions(
 	}
 
 	if len(rows) == 0 {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // No rows to paginate.
 	}
 
 	itemsRepository, err := s.dependencies.ItemsRepository(ctx)

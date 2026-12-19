@@ -10,12 +10,12 @@ func FromStorage(image *storage.Image) *pb.Image {
 		return nil
 	}
 
-	return &pb.Image{ //nolint:exhaustruct
-		Id:         int32(image.ID()), //nolint: gosec
+	return &pb.Image{
+		Id:         int32(image.ID()), //nolint:gosec // Preserve the protobuf image ID type.
 		Src:        image.Src(),
-		Width:      int32(image.Width()),    //nolint: gosec
-		Height:     int32(image.Height()),   //nolint: gosec
-		Filesize:   int32(image.FileSize()), //nolint: gosec
+		Width:      int32(image.Width()),    //nolint:gosec // Pixel dimensions fit in int32.
+		Height:     int32(image.Height()),   //nolint:gosec // Pixel dimensions fit in int32.
+		Filesize:   int32(image.FileSize()), //nolint:gosec // The protobuf file size field is int32.
 		CropLeft:   int32(image.CropLeft()),
 		CropTop:    int32(image.CropTop()),
 		CropWidth:  int32(image.CropWidth()),

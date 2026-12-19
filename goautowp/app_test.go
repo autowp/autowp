@@ -226,7 +226,7 @@ func TestBuildBrandsSprite(t *testing.T) {
 	itemsRepository, err := cnt.ItemsRepository(t.Context())
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 
 	for i := range 1 {
 		itemID, err := itemsRepository.CreateItem(t.Context(), schema.ItemRow{

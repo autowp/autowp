@@ -10,7 +10,9 @@ import (
 )
 
 // scanItemRows retains the column handling of the existing List scanner.
-func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) { //nolint:maintidx
+//
+//nolint:maintidx // Column decoding follows the shared query projection.
+func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 	columnNames, err := rows.Columns()
 	if err != nil {
 		return nil, nil, err

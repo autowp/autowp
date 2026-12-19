@@ -27,7 +27,7 @@ import (
 func createRandomUser(ctx context.Context, t *testing.T, db *goqu.Database) int64 {
 	t.Helper()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 
 	emailAddr := "test" + strconv.Itoa(random.Int()) + "@example.com"
 	name := "ivan"
@@ -65,7 +65,7 @@ func createRandomUser(ctx context.Context, t *testing.T, db *goqu.Database) int6
 func createTestPicture(t *testing.T, db *goqu.Database) int64 {
 	t.Helper()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	identity := "t" + strconv.Itoa(int(random.Uint32()%100000))
 
 	var pgIP schema.NullInet

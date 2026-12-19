@@ -51,7 +51,7 @@ func TestClose(t *testing.T) {
 
 	require.NotPanics(t, func() {
 		Close(closerFunc(func() error {
-			return errors.New("close error") //nolint:err113
+			return errors.New("close error") //nolint:err113 // Synthetic error for this test case.
 		}))
 	})
 }
@@ -228,7 +228,8 @@ func TestIsPgDuplicateKeyError(t *testing.T) {
 
 	require.True(t, IsPgDuplicateKeyError(&pq.Error{Code: "23505"}))
 	require.False(t, IsPgDuplicateKeyError(&pq.Error{Code: "40P01"}))
-	require.False(t, IsPgDuplicateKeyError(errors.New("other error"))) //nolint:err113
+	//nolint:err113 // Synthetic error for this test case.
+	require.False(t, IsPgDuplicateKeyError(errors.New("other error")))
 }
 
 func TestIsPgDeadlockError(t *testing.T) {
@@ -236,7 +237,8 @@ func TestIsPgDeadlockError(t *testing.T) {
 
 	require.True(t, IsPgDeadlockError(&pq.Error{Code: "40P01"}))
 	require.False(t, IsPgDeadlockError(&pq.Error{Code: "23505"}))
-	require.False(t, IsPgDeadlockError(errors.New("other error"))) //nolint:err113
+	//nolint:err113 // Synthetic error for this test case.
+	require.False(t, IsPgDeadlockError(errors.New("other error")))
 }
 
 func TestKeyOfMapMaxValue(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 
 const towerFilePath = "./_files/Towers_Schiphol_small.jpg"
 
-func TestFormat(t *testing.T) { //nolint:maintidx
+func TestFormat(t *testing.T) { //nolint:maintidx // Keep all format cases in one table.
 	t.Parallel()
 
 	tests := []struct {

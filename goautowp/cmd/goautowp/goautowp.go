@@ -54,7 +54,7 @@ func captureOsInterrupt() chan bool {
 
 func main() { os.Exit(mainReturnWithCode()) }
 
-func mainReturnWithCode() int { //nolint: maintidx
+func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit codes together.
 	if err := logging.SetLevel("warn"); err != nil {
 		panic(err)
 	}

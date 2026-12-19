@@ -489,7 +489,7 @@ func cleanupCandidateEntityTypeToGRPC(
 }
 
 func cleanupCandidateRowToGRPC(row schema.GdprObjectionCleanupCandidateRow) *pb.GdprObjectionCleanupCandidate {
-	out := &pb.GdprObjectionCleanupCandidate{ //nolint:exhaustruct
+	out := &pb.GdprObjectionCleanupCandidate{
 		Id:         row.ID,
 		EntityType: cleanupCandidateEntityTypeToGRPC(row.EntityType),
 		EntityId:   row.EntityID,
@@ -504,7 +504,7 @@ func cleanupCandidateRowToGRPC(row schema.GdprObjectionCleanupCandidateRow) *pb.
 }
 
 func gdprObjectionRowToGRPC(row schema.GdprObjectionRow, names []string) *pb.GdprObjection {
-	out := &pb.GdprObjection{ //nolint:exhaustruct
+	out := &pb.GdprObjection{
 		Id:            row.ID,
 		Names:         names,
 		Reference:     row.Reference,

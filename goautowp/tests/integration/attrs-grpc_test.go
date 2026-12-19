@@ -3,7 +3,6 @@ package integration
 import (
 	"context"
 	"fmt"
-	"math/rand"
 	"slices"
 	"sync"
 	"testing"
@@ -141,7 +140,7 @@ func requireUserValues(t *testing.T, userValues *pb.AttrUserValuesResponse) {
 
 	require.NotEmpty(t, userValues.GetItems())
 
-	for _, val := range userValues.GetItems() { //nolint:dupl
+	for _, val := range userValues.GetItems() { //nolint:dupl // Check both attribute result sets independently.
 		require.True(t, val.GetValue().GetValid())
 		require.False(t, val.GetValue().GetIsEmpty())
 
@@ -202,7 +201,7 @@ func requireValues(t *testing.T, values *pb.AttrValuesResponse) {
 		treeMultipleFound bool
 	)
 
-	for _, val := range values.GetItems() { //nolint:dupl
+	for _, val := range values.GetItems() { //nolint:dupl // Check both attribute result sets independently.
 		require.True(t, val.GetValue().GetValid())
 		require.False(t, val.GetValue().GetIsEmpty())
 
@@ -1871,7 +1870,7 @@ func TestSpecifications(t *testing.T) {
 		Body:       "E31",
 	})
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	engineName := fmt.Sprintf("Peugeot-%d-Engine", randomInt)
@@ -2093,7 +2092,7 @@ func TestSpecifications(t *testing.T) {
 	require.Contains(t, res.GetHtml(), engineName)
 }
 
-func TestChildSpecifications(t *testing.T) { //nolint: maintidx
+func TestChildSpecifications(t *testing.T) { //nolint:maintidx // Keep the full inheritance scenario together.
 	t.Parallel()
 
 	ctx := t.Context()
@@ -2134,7 +2133,7 @@ func TestChildSpecifications(t *testing.T) { //nolint: maintidx
 		Body:       "E31",
 	})
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	_, err = itemsClient.CreateItemParent(

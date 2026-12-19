@@ -13,7 +13,7 @@ var errUnsupportedAttributeTypeID = errors.New("unsupported type for AttributeTy
 // NullAttributeTypeID represents a nullable attribute type ID.
 // Scan updates the receiver in place, while Value reads a copy, as in sql.NullString.
 //
-//nolint:recvcheck
+//nolint:recvcheck // Scan mutates the receiver while Value reads it.
 type NullAttributeTypeID struct {
 	AttributeTypeID AttrsAttributeTypeID
 	Valid           bool // Valid is true if AttributeTypeID is not NULL
@@ -34,7 +34,7 @@ func (n *NullAttributeTypeID) Scan(value any) error {
 		return errUnsupportedAttributeTypeID
 	}
 
-	n.AttributeTypeID = AttrsAttributeTypeID(v) //nolint: gosec
+	n.AttributeTypeID = AttrsAttributeTypeID(v) //nolint:gosec // Database values encode the attribute type enum.
 
 	return nil
 }
@@ -42,7 +42,7 @@ func (n *NullAttributeTypeID) Scan(value any) error {
 // Value implements the driver Valuer interface.
 func (n NullAttributeTypeID) Value() (driver.Value, error) {
 	if !n.Valid {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Invalid values map to SQL NULL.
 	}
 
 	return n.AttributeTypeID, nil

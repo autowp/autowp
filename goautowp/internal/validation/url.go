@@ -9,7 +9,7 @@ type URL struct{}
 func (s *URL) IsValidString(value string) ([]string, error) {
 	_, err := url.ParseRequestURI(value)
 	if err != nil {
-		return []string{URLInvalidFormat}, nil //nolint:nilerr
+		return []string{URLInvalidFormat}, nil //nolint:nilerr // Return a validation message to the caller.
 	}
 
 	return []string{}, nil

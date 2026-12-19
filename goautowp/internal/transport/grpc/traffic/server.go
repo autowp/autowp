@@ -235,7 +235,7 @@ func (s *Server) extractTop(
 	for idx, item := range items {
 		resultRow := &pb.TrafficTopItem{
 			IpAddress: item.IP.String(),
-			Count:     int32(item.Count), //nolint: gosec
+			Count:     int32(item.Count), //nolint:gosec // Counts use int32 on the wire.
 			WhoisUrl:  "https://nic.ru/whois/?query=" + url.QueryEscape(item.IP.String()),
 		}
 		result[idx] = resultRow

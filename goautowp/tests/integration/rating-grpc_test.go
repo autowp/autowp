@@ -2,9 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"math/rand"
 	"testing"
-	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -67,7 +65,7 @@ func TestPictureLikesRating(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, adminToken)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,

@@ -565,7 +565,7 @@ func (s *Server) GetChartData(
 
 		for year, value := range dataset.Pairs {
 			extractedValue := extractAttrValue(value)
-			pairs[int32(year)] = &extractedValue //nolint: gosec
+			pairs[int32(year)] = &extractedValue //nolint:gosec // Chart keys are calendar years.
 		}
 
 		result = append(result, &pb.ChartDataDataset{

@@ -245,7 +245,7 @@ func (s *Repository) Theme(ctx context.Context, themeID int64, isModerator bool)
 	}
 
 	if !success {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // A missing row is a normal lookup result.
 	}
 
 	return &row, nil
@@ -304,7 +304,7 @@ func (s *Repository) Topic(
 	}
 
 	if !success {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // A missing row is a normal lookup result.
 	}
 
 	err = s.prepareTopic(ctx, &topic, userID)
@@ -338,7 +338,7 @@ func (s *Repository) LastTopic(
 	}
 
 	if !success {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // A missing row is a normal lookup result.
 	}
 
 	err = s.prepareTopic(ctx, &topic, userID)
@@ -401,7 +401,7 @@ func (s *Repository) LastMessage(
 	}
 
 	if !success {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // A missing row is a normal lookup result.
 	}
 
 	return &row, nil

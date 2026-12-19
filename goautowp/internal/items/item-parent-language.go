@@ -523,7 +523,7 @@ func (s *ItemParentLanguageRepository) extractItemParentLanguageName(
 }
 
 func (s *ItemParentLanguageRepository) getAliases(ctx context.Context, itemID int64) ([]string, error) {
-	//nolint: prealloc
+	//nolint:prealloc // ScanValsContext determines the initial size.
 	var aliases []string
 
 	err := s.db.Select(schema.BrandAliasTableNameCol).From(schema.BrandAliasTable).

@@ -24,7 +24,7 @@ var (
 // Scan uses a pointer receiver (it must mutate in place) and Value uses a value receiver (read-only) -
 // the standard sql.Scanner/driver.Valuer split also used by sql.NullString et al, not an inconsistency.
 //
-//nolint:recvcheck
+//nolint:recvcheck // Scan mutates the receiver while Value reads it.
 type NullPoint struct {
 	Point geom.Point
 	Valid bool // Valid is true if Point is not NULL
@@ -66,7 +66,7 @@ func (n *NullPoint) Scan(value any) error {
 // Value implements the [driver.Valuer] interface.
 func (n NullPoint) Value() (driver.Value, error) {
 	if !n.Valid {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Invalid values map to SQL NULL.
 	}
 
 	return ewkbhex.Encode(&n.Point, binary.LittleEndian)

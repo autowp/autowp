@@ -75,7 +75,7 @@ func (s *Extractor) preloadItems(
 	ctx context.Context, request *pb.ItemsRequest, ids []int64, lang string, userCtx authn.User,
 ) (map[int64]*pb.Item, error) {
 	if request == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Omit unrequested relations.
 	}
 
 	result := make(map[int64]*pb.Item, len(ids))

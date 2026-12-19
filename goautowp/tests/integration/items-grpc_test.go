@@ -3,7 +3,6 @@ package integration
 import (
 	"database/sql"
 	"fmt"
-	"math/rand"
 	"slices"
 	"strconv"
 	"testing"
@@ -42,7 +41,7 @@ func TestSuppressAuthor(t *testing.T) {
 	adminToken, err := kc.Login(ctx, keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	personName := fmt.Sprintf("Suppress Author %d", random.Int())
 	personID := createItem(t, &pb.Item{
@@ -235,7 +234,7 @@ func TestGetTwinsBrandsList(t *testing.T) {
 
 	cfg := cnt.Config()
 	ctx := t.Context()
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	brand1 := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("brand1-%d", random.Int()),
@@ -719,7 +718,7 @@ func TestCatalogueMenuList(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	createItem(t, &pb.Item{
 		Name:            fmt.Sprintf("category-%d", random.Int()),
@@ -865,7 +864,7 @@ func TestSetItemParentLanguage(t *testing.T) {
 		},
 	}
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	// admin
 	_, adminToken := testutil.UserWithCleanHistory(
@@ -888,7 +887,7 @@ func TestSetItemParentLanguage(t *testing.T) {
 			childName := fmt.Sprintf(testCase.ChildName, randomInt)
 			parentName := fmt.Sprintf(testCase.ParentName, randomInt)
 
-			itemID := createItem(t, &pb.Item{ //nolint: contextcheck
+			itemID := createItem(t, &pb.Item{ //nolint:contextcheck // createItem uses the subtest context.
 				Name:           childName,
 				ItemTypeId:     pb.ItemType_ITEM_TYPE_VEHICLE,
 				BeginYear:      testCase.ChildBeginYear,
@@ -898,7 +897,7 @@ func TestSetItemParentLanguage(t *testing.T) {
 				SpecId:         testCase.ChildSpecID,
 			})
 
-			parentID := createItem(t, &pb.Item{ //nolint: contextcheck
+			parentID := createItem(t, &pb.Item{ //nolint:contextcheck // createItem uses the subtest context.
 				Name:           parentName,
 				IsGroup:        true,
 				ItemTypeId:     pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -960,7 +959,7 @@ func TestBrandNewItems(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("brand-%d", random.Int()),
@@ -988,7 +987,7 @@ func TestNewItems(t *testing.T) {
 
 	ctx := t.Context()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("category-%d", random.Int()),
@@ -1037,7 +1036,7 @@ func TestInboxPicturesCount(t *testing.T) {
 	ctx := t.Context()
 	kc := cnt.Keycloak()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	// create brand
 	brandID := createItem(t, &pb.Item{
@@ -1176,7 +1175,7 @@ func TestCreateMoveDeleteItemParent(t *testing.T) {
 
 	ctx := t.Context()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	parentID1 := createItem(t, &pb.Item{
 		Name:            fmt.Sprintf("category-%d", random.Int()),
@@ -1307,7 +1306,7 @@ func TestDeleteItemParentNotDeletesSecondChild(t *testing.T) {
 
 	ctx := t.Context()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	parentID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("category-%d", random.Int()),
@@ -1418,7 +1417,7 @@ func TestUpdateItemParent(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	parentName := fmt.Sprintf("Peugeot-%d", randomInt)
@@ -1535,7 +1534,7 @@ func TestUpdateItemLanguage(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	itemName := fmt.Sprintf("Peugeot-%d", randomInt)
@@ -1729,7 +1728,7 @@ func TestSetUserItemSubscription(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	itemName := fmt.Sprintf("Peugeot-%d", randomInt)
@@ -1792,7 +1791,7 @@ func TestSetItemEngine(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	itemName := fmt.Sprintf("Peugeot-%d", randomInt)
@@ -1908,7 +1907,7 @@ func TestSetItemEngineInheritance(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	itemName := fmt.Sprintf("Peugeot-%d", randomInt)
@@ -2010,7 +2009,7 @@ func TestGetBrands(t *testing.T) {
 	ctx := t.Context()
 
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -2065,7 +2064,7 @@ func TestGetBrands(t *testing.T) {
 			t.Parallel()
 
 			brandName := fmt.Sprintf("%s-%d", testCase.Name, randomInt)
-			brandID := createItem(t, &pb.Item{ //nolint: contextcheck
+			brandID := createItem(t, &pb.Item{ //nolint:contextcheck // createItem uses the subtest context.
 				Name:       brandName,
 				IsGroup:    true,
 				ItemTypeId: pb.ItemType_ITEM_TYPE_BRAND,
@@ -2083,7 +2082,7 @@ func TestGetBrands(t *testing.T) {
 			)
 			require.NoError(t, err)
 
-			idx, err := cnt.Index(t.Context()) //nolint: contextcheck
+			idx, err := cnt.Index(t.Context()) //nolint:contextcheck // Use the subtest lifetime for the index.
 			require.NoError(t, err)
 
 			err = idx.GenerateBrandsCache(ctx, testCase.Language)
@@ -2128,7 +2127,7 @@ func TestGetItemsFirstChars(t *testing.T) {
 	require.NoError(t, err)
 
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	_, adminToken := testutil.UserWithCleanHistory(
 		t,
@@ -2236,7 +2235,7 @@ func TestBrandSections2(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// create brand
@@ -2307,7 +2306,7 @@ func TestBrandSections2(t *testing.T) {
 
 			// create child vehicle
 			childName := fmt.Sprintf("Opel-%d %s", randomInt, testCase.Name)
-			childID := createItem(t, &pb.Item{ //nolint: contextcheck
+			childID := createItem(t, &pb.Item{ //nolint:contextcheck // createItem uses the subtest context.
 				Name:       childName,
 				IsGroup:    true,
 				ItemTypeId: testCase.ItemTypeID,
@@ -2403,7 +2402,7 @@ func TestTwinsGroupBrands(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	groupName := fmt.Sprintf("Twins-Group-%d", randomInt)
@@ -2603,7 +2602,7 @@ func TestGetItemParents(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	parentName := fmt.Sprintf("Parent-%d", randomInt)
@@ -2694,7 +2693,7 @@ func TestGetItemParentsOrderByName(t *testing.T) {
 
 	ctx := t.Context()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	parentID := createItem(t, &pb.Item{
@@ -2905,7 +2904,7 @@ func TestTwinsGroupPictures(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	groupName := fmt.Sprintf("Twins-Group-%d", randomInt)
@@ -2994,7 +2993,7 @@ func TestPersonPreviewPictures(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	personName := fmt.Sprintf("Person-%d", randomInt)
@@ -3086,7 +3085,7 @@ func TestCutawayAuthorsWithPreviewPictures(t *testing.T) {
 		adminPassword,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	personName := fmt.Sprintf("Person-%d", randomInt)
@@ -3197,7 +3196,7 @@ func TestItemOfDayPicture(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, adminToken)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	vehicleName := fmt.Sprintf("Vehicle-%d", randomInt)
@@ -3391,7 +3390,7 @@ func TestVehiclesOnEnginesMerge(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	engineName := fmt.Sprintf("Peugeot-%d-Engine", randomInt)
@@ -3524,7 +3523,7 @@ func TestBrandSectionLanguageName(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, adminToken)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	brandID := createItem(t, &pb.Item{
@@ -3640,7 +3639,7 @@ func TestUpdateItemName(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -3703,7 +3702,7 @@ func TestUpdateItemLocationAxisOrder(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	kc := cnt.Keycloak()
@@ -3766,7 +3765,7 @@ func TestUpdateItemBody(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -3820,13 +3819,13 @@ func TestUpdateItemBody(t *testing.T) {
 	require.EqualValues(t, 2000, item.GetBeginYear())
 }
 
-func TestUpdateItemBeginYear(t *testing.T) { //nolint: dupl
+func TestUpdateItemBeginYear(t *testing.T) { //nolint:dupl // Exercise each update mask independently.
 	t.Parallel()
 
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -3883,13 +3882,13 @@ func TestUpdateItemBeginYear(t *testing.T) { //nolint: dupl
 	require.EqualValues(t, 2000, item.GetEndYear())
 }
 
-func TestUpdateItemEndYear(t *testing.T) { //nolint: dupl
+func TestUpdateItemEndYear(t *testing.T) { //nolint:dupl // Exercise each update mask independently.
 	t.Parallel()
 
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -3946,13 +3945,13 @@ func TestUpdateItemEndYear(t *testing.T) { //nolint: dupl
 	require.EqualValues(t, 2000, item.GetBeginModelYear())
 }
 
-func TestUpdateItemBeginModelYear(t *testing.T) { //nolint: dupl
+func TestUpdateItemBeginModelYear(t *testing.T) { //nolint:dupl // Exercise each update mask independently.
 	t.Parallel()
 
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4009,13 +4008,13 @@ func TestUpdateItemBeginModelYear(t *testing.T) { //nolint: dupl
 	require.EqualValues(t, 2000, item.GetEndModelYear())
 }
 
-func TestUpdateItemEndModelYear(t *testing.T) { //nolint: dupl
+func TestUpdateItemEndModelYear(t *testing.T) { //nolint:dupl // Exercise each update mask independently.
 	t.Parallel()
 
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4078,7 +4077,7 @@ func TestUpdateItemBeginMonth(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4141,7 +4140,7 @@ func TestUpdateItemEndMonth(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4198,13 +4197,13 @@ func TestUpdateItemEndMonth(t *testing.T) {
 	require.Equal(t, "¼", item.GetBeginModelYearFraction())
 }
 
-func TestUpdateItemBeginModelYearFraction(t *testing.T) { //nolint: dupl
+func TestUpdateItemBeginModelYearFraction(t *testing.T) { //nolint:dupl // Exercise each update mask independently.
 	t.Parallel()
 
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4267,7 +4266,7 @@ func TestUpdateItemEndModelYearFraction(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4330,7 +4329,7 @@ func TestUpdateItemSpecID(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4387,13 +4386,13 @@ func TestUpdateItemSpecID(t *testing.T) {
 	require.True(t, item.GetIsConcept())
 }
 
-func TestUpdateItemIsConcept(t *testing.T) { //nolint: dupl
+func TestUpdateItemIsConcept(t *testing.T) { //nolint:dupl // Exercise each update mask independently.
 	t.Parallel()
 
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4450,13 +4449,13 @@ func TestUpdateItemIsConcept(t *testing.T) { //nolint: dupl
 	require.True(t, item.GetSpecInherit())
 }
 
-func TestUpdateItemSpecInherit(t *testing.T) { //nolint: dupl
+func TestUpdateItemSpecInherit(t *testing.T) { //nolint:dupl // Exercise each update mask independently.
 	t.Parallel()
 
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4513,13 +4512,13 @@ func TestUpdateItemSpecInherit(t *testing.T) { //nolint: dupl
 	require.True(t, item.GetIsConceptInherit())
 }
 
-func TestUpdateItemIsConceptInherit(t *testing.T) { //nolint: dupl
+func TestUpdateItemIsConceptInherit(t *testing.T) { //nolint:dupl // Exercise each update mask independently.
 	t.Parallel()
 
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4582,7 +4581,7 @@ func TestUpdateItemIsGroup(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4645,7 +4644,7 @@ func TestUpdateItemProduced(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4708,7 +4707,7 @@ func TestUpdateItemProducedExactly(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4771,7 +4770,7 @@ func TestUpdateItemToday(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4835,7 +4834,7 @@ func TestUpdateItemCatname(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4895,7 +4894,7 @@ func TestUpdateItemFullname(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -4950,7 +4949,7 @@ func TestUpdateItemFullname(t *testing.T) {
 func TestUpdateBeginOrderCache(t *testing.T) {
 	t.Parallel()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	createItem(t, &pb.Item{
@@ -4989,7 +4988,7 @@ func TestGetTree(t *testing.T) {
 		bearerPrefix+adminToken.AccessToken,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	itemID := createItem(t, &pb.Item{
@@ -5030,7 +5029,7 @@ func TestCreatedBrandIsGroup(t *testing.T) {
 		bearerPrefix+adminToken.AccessToken,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	itemID := createItem(t, &pb.Item{
@@ -5229,7 +5228,7 @@ func TestItemParentLanguageAutoUpdates(t *testing.T) {
 	ctx := t.Context()
 	cfg := cnt.Config()
 	client := pb.NewItemsClient(conn)
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	// admin
@@ -5293,12 +5292,12 @@ func TestItemParentLanguageAutoUpdates(t *testing.T) {
 			// one case race the "Kalina" assertions in the other.
 			brandCatname := fmt.Sprintf("lada-%d-%s", randomInt, testCase.Language)
 
-			itemID := createItem(t, &pb.Item{ //nolint: contextcheck
+			itemID := createItem(t, &pb.Item{ //nolint:contextcheck // createItem uses the subtest context.
 				Name:       ruName,
 				ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
 			})
 
-			brandID := createItem(t, &pb.Item{ //nolint: contextcheck
+			brandID := createItem(t, &pb.Item{ //nolint:contextcheck // createItem uses the subtest context.
 				Name:       ruBrandName,
 				Catname:    brandCatname,
 				ItemTypeId: pb.ItemType_ITEM_TYPE_BRAND,

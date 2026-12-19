@@ -288,7 +288,7 @@ func (s *Extractor) preloadItemParentChilds(
 	ctx context.Context, request *pb.ItemParentsRequest, ids []int64, lang string, userCtx authn.User,
 ) (map[int64][]*pb.ItemParent, error) {
 	if request == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Omit unrequested relations.
 	}
 
 	result := make(map[int64][]*pb.ItemParent, len(ids))
@@ -361,7 +361,7 @@ func (s *Extractor) preloadPictureItems(
 	userCtx authn.User,
 ) (map[int64][]*pb.PictureItem, error) {
 	if request == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Omit unrequested relations.
 	}
 
 	result := make(map[int64][]*pb.PictureItem, len(ids))
@@ -978,7 +978,7 @@ func (s *Extractor) orientedPictureList(
 					ParentID: itemID,
 				},
 			},
-			Limit: uint32(len(left)), //nolint: gosec
+			Limit: uint32(len(left)), //nolint:gosec // Limit the query to outstanding items.
 		}, nil, pictures.OrderByResolutionDesc, false)
 		if err != nil {
 			return nil, err
@@ -1286,7 +1286,7 @@ func (s *Extractor) extractPreviewPictures(
 	}
 
 	if result == nil {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // No optional picture data to include.
 	}
 
 	pictureExtractor := s.dependencies.PictureExtractor()
@@ -1315,7 +1315,7 @@ func (s *Extractor) fetchPreviewPictures(
 ) (*picturefetcher.Result, error) {
 	pps := fields.GetPreviewPictures()
 	if pps == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // No optional picture data to include.
 	}
 
 	pictureRepository, err := s.dependencies.PicturesRepository(ctx)
@@ -1688,7 +1688,7 @@ func (s *Extractor) extractDesignInfo(
 	ctx context.Context, fields *pb.ItemFields, row *items.Item, lang string,
 ) (*pb.Design, error) {
 	if !fields.GetDesign() {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Design was not requested.
 	}
 
 	itemRepository, err := s.dependencies.ItemsRepository(ctx)
@@ -1702,7 +1702,7 @@ func (s *Extractor) extractDesignInfo(
 	}
 
 	if designInfo == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // No design to include.
 	}
 
 	return &pb.Design{
@@ -1858,7 +1858,7 @@ func (s *Extractor) extractLocation(
 	ctx context.Context, fields *pb.ItemFields, row *items.Item,
 ) (*latlng.LatLng, error) {
 	if !fields.GetLocation() {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Location was not requested.
 	}
 
 	itemRepository, err := s.dependencies.ItemsRepository(ctx)
@@ -1869,14 +1869,14 @@ func (s *Extractor) extractLocation(
 	location, err := itemRepository.ItemLocation(ctx, row.ID)
 	if err != nil && !errors.Is(err, items.ErrItemNotFound) {
 		if errors.Is(err, items.ErrItemNotFound) {
-			return nil, nil //nolint: nilnil
+			return nil, nil //nolint:nilnil // No item to locate.
 		}
 
 		return nil, err
 	}
 
 	if !location.Valid {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // The item has no location.
 	}
 
 	return &latlng.LatLng{

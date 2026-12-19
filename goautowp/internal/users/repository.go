@@ -276,8 +276,8 @@ func (s *Repository) Users(
 	if options.Limit > 0 {
 		paginator := util.Paginator{
 			SQLSelect:         sqSelect,
-			ItemCountPerPage:  int32(options.Limit), //nolint: gosec
-			CurrentPageNumber: int32(options.Page),  //nolint: gosec
+			ItemCountPerPage:  int32(options.Limit), //nolint:gosec // Paginator fields use int32.
+			CurrentPageNumber: int32(options.Page),  //nolint:gosec // Paginator fields use int32.
 		}
 
 		pages, err = paginator.GetPages(ctx)
@@ -285,13 +285,13 @@ func (s *Repository) Users(
 			return nil, nil, err
 		}
 
-		sqSelect, err = paginator.GetItemsByPage(ctx, int32(options.Page)) //nolint: gosec
+		sqSelect, err = paginator.GetItemsByPage(ctx, int32(options.Page)) //nolint:gosec // Paginator fields use int32.
 		if err != nil {
 			return nil, nil, err
 		}
 	}
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, pages, nil
 	}

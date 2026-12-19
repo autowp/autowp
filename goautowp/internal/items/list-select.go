@@ -59,8 +59,8 @@ func (s *Repository) listSelect(
 
 		paginator := util.Paginator{
 			SQLSelect:         sqSelect,
-			ItemCountPerPage:  int32(options.Limit), //nolint: gosec
-			CurrentPageNumber: int32(options.Page),  //nolint: gosec
+			ItemCountPerPage:  int32(options.Limit), //nolint:gosec // Paginator fields use int32.
+			CurrentPageNumber: int32(options.Page),  //nolint:gosec // Paginator fields use int32.
 		}
 
 		if pagination {

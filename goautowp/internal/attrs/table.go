@@ -148,7 +148,7 @@ func (s *CarSpecTable) Render() (string, error) {
 			templateAttrs = append(templateAttrs, TemplateAttr{
 				Name:      attribute.NameTranslated,
 				Cells:     cells,
-				Padding:   5 + attribute.Deep*16, //nolint: mnd
+				Padding:   5 + attribute.Deep*16, //nolint:mnd // Match the table indentation in pixels.
 				HasChilds: len(attribute.Childs) > 0,
 				HasValues: hasValues,
 			})

@@ -46,7 +46,7 @@ func legacyLogEvents(
 	paginator := util.Paginator{
 		SQLSelect:         sqSelect,
 		ItemCountPerPage:  40,
-		CurrentPageNumber: int32(options.Page), //nolint: gosec
+		CurrentPageNumber: int32(options.Page), //nolint:gosec // Paginator fields use int32.
 	}
 
 	pages, err := paginator.GetPages(ctx)

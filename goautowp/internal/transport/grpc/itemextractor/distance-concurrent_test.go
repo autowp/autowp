@@ -62,7 +62,7 @@ func TestDfDistanceExtractorConcurrentRows(t *testing.T) {
 	for index, row := range rows {
 		expected[index] = &pb.DfDistance{
 			SrcPictureId: row.SrcPictureID, DstPictureId: row.DstPictureID,
-			Distance: int32(row.Distance), //nolint:gosec
+			Distance: int32(row.Distance), //nolint:gosec // The distance field uses int32.
 		}
 		if row.DstPictureID == 0 {
 			continue

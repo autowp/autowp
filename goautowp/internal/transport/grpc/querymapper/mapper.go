@@ -15,7 +15,7 @@ func PictureItemListOptionsFromProto(
 	in *pb.PictureItemListOptions,
 ) (*query.PictureItemListOptions, error) {
 	if in == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Preserve omitted query options.
 	}
 
 	result := query.PictureItemListOptions{
@@ -61,7 +61,7 @@ func PictureItemListOptionsFromProto(
 
 func LinkListOptionsFromProto(in *pb.ItemLinkListOptions) (*query.LinkListOptions, error) {
 	if in == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Preserve omitted query options.
 	}
 
 	var err error
@@ -84,7 +84,7 @@ func LinkListOptionsFromProto(in *pb.ItemLinkListOptions) (*query.LinkListOption
 
 func ItemParentListOptionsFromProto(in *pb.ItemParentListOptions) (*query.ItemParentListOptions, error) {
 	if in == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Preserve omitted query options.
 	}
 
 	result := query.ItemParentListOptions{
@@ -140,7 +140,7 @@ func ItemVehicleTypeListOptionsFromProto(
 
 func PictureListOptionsFromProto(in *pb.PictureListOptions) (*query.PictureListOptions, error) {
 	if in == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Preserve omitted query options.
 	}
 
 	result := query.PictureListOptions{
@@ -245,7 +245,7 @@ func PictureModerVoteListOptionsFromProto(
 
 func DfDistanceListOptionsFromProto(in *pb.DfDistanceListOptions) (*query.DfDistanceListOptions, error) {
 	if in == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Preserve omitted query options.
 	}
 
 	var err error
@@ -276,7 +276,7 @@ func ItemParentCacheListOptionsFromProto(
 	in *pb.ItemParentCacheListOptions,
 ) (*query.ItemParentCacheListOptions, error) {
 	if in == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Preserve omitted query options.
 	}
 
 	var err error
@@ -326,7 +326,7 @@ func ItemParentCacheListOptionsFromProto(
 
 func ItemListOptionsFromProto(in *pb.ItemListOptions) (*query.ItemListOptions, error) {
 	if in == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Preserve omitted query options.
 	}
 
 	var err error

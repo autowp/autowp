@@ -55,7 +55,7 @@ func NewServer(
 	events *audit.Recorder,
 	captchaEnabled bool,
 ) *Server {
-	return &Server{ //nolint:exhaustruct
+	return &Server{
 		auth:                 auth,
 		reCaptchaConfig:      reCaptchaConfig,
 		comments:             comments,
@@ -70,7 +70,7 @@ func NewServer(
 }
 
 func (s *Server) GetReCaptchaConfig(context.Context, *emptypb.Empty) (*pb.ReCaptchaConfig, error) {
-	return &pb.ReCaptchaConfig{ //nolint:exhaustruct
+	return &pb.ReCaptchaConfig{
 		PublicKey: s.reCaptchaConfig.PublicKey,
 	}, nil
 }

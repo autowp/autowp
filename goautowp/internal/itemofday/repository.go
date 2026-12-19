@@ -344,7 +344,7 @@ func (s *Repository) candidate(ctx context.Context) (int64, error) {
 
 	chosen, found := pickWeighted(candidates, func(c weightedCandidate) float64 {
 		return completenessWeight(c.CompleteCount)
-	}, rand.New(rand.NewSource(time.Now().UnixNano()))) //nolint:gosec
+	}, rand.New(rand.NewSource(time.Now().UnixNano()))) //nolint:gosec // Random item selection only.
 	if !found {
 		return 0, nil
 	}

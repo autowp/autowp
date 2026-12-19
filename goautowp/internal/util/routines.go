@@ -43,9 +43,9 @@ func DateToGrpcDate(value civil.Date) *date.Date {
 	}
 
 	return &date.Date{
-		Year:  int32(value.Year),  //nolint: gosec
-		Month: int32(value.Month), //nolint: gosec
-		Day:   int32(value.Day),   //nolint: gosec
+		Year:  int32(value.Year),  //nolint:gosec // Calendar fields fit in int32.
+		Month: int32(value.Month), //nolint:gosec // Calendar fields fit in int32.
+		Day:   int32(value.Day),   //nolint:gosec // Calendar fields fit in int32.
 	}
 }
 
@@ -154,7 +154,7 @@ func TimePtr(v time.Time) *time.Time {
 	return &tVar
 }
 
-func Min[T cmp.Ordered](a, b T) T { //nolint: ireturn
+func Min[T cmp.Ordered](a, b T) T {
 	if a < b {
 		return a
 	}
@@ -162,7 +162,7 @@ func Min[T cmp.Ordered](a, b T) T { //nolint: ireturn
 	return b
 }
 
-func Max[T cmp.Ordered](a, b T) T { //nolint: ireturn
+func Max[T cmp.Ordered](a, b T) T {
 	if a > b {
 		return a
 	}
@@ -369,7 +369,7 @@ func StringDefault(value, defaultValue string) string {
 }
 
 func HTMLEscapeString(value string) template.HTML {
-	return template.HTML(template.HTMLEscapeString(value)) //nolint: gosec
+	return template.HTML(template.HTMLEscapeString(value)) //nolint:gosec // The value was just HTML-escaped.
 }
 
 func TitleCase(str string, tag language.Tag) string {

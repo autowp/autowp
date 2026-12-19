@@ -285,7 +285,7 @@ func resolveByPriority(names map[string]string, lang string) string {
 	return ""
 }
 
-func langPriorityOrderExpr( //nolint: ireturn
+func langPriorityOrderExpr(
 	col exp.IdentifierExpression, lang string,
 ) (exp.OrderedExpression, error) {
 	langPriority, ok := languagePriority[lang]

@@ -29,7 +29,7 @@ func (s *Repository) AcceptedCountsByOwnerIDs(ctx context.Context, ids []int64) 
 	}
 
 	for _, row := range rows {
-		counts[row.OwnerID] = int32(row.Count) //nolint:gosec
+		counts[row.OwnerID] = int32(row.Count) //nolint:gosec // Picture counts use the int32 API.
 	}
 
 	return counts, nil

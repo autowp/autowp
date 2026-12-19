@@ -1,7 +1,9 @@
 package integration
 
 import (
+	"math/rand"
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -21,6 +23,10 @@ const (
 	bearerPrefix     = "Bearer "
 	keycloakClientID = "frontend"
 )
+
+func newFixtureRand() *rand.Rand {
+	return rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Generate fixture data only.
+}
 
 func createItem(t *testing.T, row *pb.Item) int64 {
 	t.Helper()

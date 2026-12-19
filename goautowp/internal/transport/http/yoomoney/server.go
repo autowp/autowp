@@ -2,7 +2,7 @@ package yoomoney
 
 import (
 	"context"
-	"crypto/sha1" //nolint:gosec
+	"crypto/sha1" //nolint:gosec // YooMoney specifies SHA-1 for notifications.
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -58,19 +58,20 @@ func NewServer(
 
 const RUB = "643"
 
+//nolint:tagalign // golines aligns optional binding tags by key.
 type Webhook struct {
-	NotificationType string `binding:"required" form:"notification_type" json:"notification_type"` //nolint: tagalign
-	OperationID      string `binding:"required" form:"operation_id"      json:"operation_id"`      //nolint: tagalign
-	Amount           string `binding:"required" form:"amount"            json:"amount"`            //nolint: tagalign
-	WithdrawAmount   string `                   form:"withdraw_amount"   json:"withdraw_amount"`   //nolint: tagalign
-	Currency         string `binding:"required" form:"currency"          json:"currency"`          //nolint: tagalign
-	Datetime         string `binding:"required" form:"datetime"          json:"datetime"`          //nolint: tagalign
-	Sender           string `                   form:"sender"            json:"sender"`            //nolint: tagalign
-	Codepro          string `binding:"required" form:"codepro"           json:"codepro"`           //nolint: tagalign
-	Label            string `                   form:"label"             json:"label"`             //nolint: tagalign
-	SHA1Hash         string `binding:"required" form:"sha1_hash"         json:"sha1_hash"`         //nolint: tagalign
-	TestNotification bool   `                   form:"test_notification" json:"test_notification"` //nolint: tagalign
-	Unaccepted       bool   `                   form:"unaccepted"        json:"unaccepted"`        //nolint: tagalign
+	NotificationType string `binding:"required" form:"notification_type" json:"notification_type"`
+	OperationID      string `binding:"required" form:"operation_id"      json:"operation_id"`
+	Amount           string `binding:"required" form:"amount"            json:"amount"`
+	WithdrawAmount   string `                   form:"withdraw_amount"   json:"withdraw_amount"`
+	Currency         string `binding:"required" form:"currency"          json:"currency"`
+	Datetime         string `binding:"required" form:"datetime"          json:"datetime"`
+	Sender           string `                   form:"sender"            json:"sender"`
+	Codepro          string `binding:"required" form:"codepro"           json:"codepro"`
+	Label            string `                   form:"label"             json:"label"`
+	SHA1Hash         string `binding:"required" form:"sha1_hash"         json:"sha1_hash"`
+	TestNotification bool   `                   form:"test_notification" json:"test_notification"`
+	Unaccepted       bool   `                   form:"unaccepted"        json:"unaccepted"`
 }
 
 func (s *Server) Hash(fields Webhook) (string, error) {
@@ -90,7 +91,7 @@ func (s *Server) Hash(fields Webhook) (string, error) {
 		fields.Label,
 	}, "&")
 
-	h := sha1.New() //nolint:gosec
+	h := sha1.New() //nolint:gosec // YooMoney specifies SHA-1 for notifications.
 	h.Write([]byte(str))
 	sha1hash := h.Sum(nil)
 
@@ -174,7 +175,7 @@ func (s *Server) Handle(ctx context.Context, fields Webhook) error {
 }
 
 func (s *Server) SetupRouter(_ context.Context, r *gin.Engine) {
-	r.POST("/yoomoney/informing", func(ctx *gin.Context) { //nolint: contextcheck
+	r.POST("/yoomoney/informing", func(ctx *gin.Context) { //nolint:contextcheck // Gin supplies the request context.
 		var fields Webhook
 
 		if err := ctx.ShouldBind(&fields); err != nil {

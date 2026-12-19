@@ -175,7 +175,7 @@ func createRandomUser(ctx context.Context, t *testing.T, db *goqu.Database) int6
 
 	var id int64
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 
 	emailAddr := "test" + strconv.Itoa(random.Int()) + "@example.com"
 	name := "ivan"
@@ -253,7 +253,7 @@ func TestGetUserPicturesBrands(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, success)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 
 	identity := "t" + strconv.Itoa(int(random.Uint32()%100000))
 
@@ -368,7 +368,7 @@ func TestPaginator(t *testing.T) {
 	imageStorage, err := storage.NewStorage(goquDB, cfg.ImageStorage)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestPaginator" + strconv.Itoa(int(random.Uint32()%100000))
 
 	for i := range 10 {
@@ -426,7 +426,7 @@ func TestOrderByDescendantsCount(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestOrderByDescendantsCount" + strconv.Itoa(int(random.Uint32()%100000))
 	itemID := CreateItem(t, goquDB, schema.ItemRow{
 		ItemTypeID:      schema.ItemTableItemTypeIDBrand,
@@ -549,7 +549,7 @@ func TestOrderByDescendantsCountBrands(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestOrderByDescendantsCountBrands" + strconv.Itoa(int(random.Uint32()%100000))
 
 	// The "misc" brand: position=1, given more descendants than the regular brand below, so a
@@ -643,7 +643,7 @@ func TestOrderByOrderByDescendantPicturesCount(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestOrderByOrderByDescendantPicturesCount" + strconv.Itoa(int(random.Uint32()%100000))
 	userID := createRandomUser(ctx, t, goquDB)
 	itemID := CreateItem(t, goquDB, schema.ItemRow{
@@ -808,7 +808,7 @@ func TestOrderByCreatedAt(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestOrderByCreatedAt" + strconv.Itoa(int(random.Uint32()%100000))
 	// Each item gets an explicit, strictly increasing created_at: the column has no default, so
 	// otherwise every row here is NULL and OrderByCreatedAt has nothing to order by - which only
@@ -921,7 +921,7 @@ func TestOrderByName(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestOrderByName" + strconv.Itoa(int(random.Uint32()%100000))
 	itemID := CreateItem(t, goquDB, schema.ItemRow{
 		ItemTypeID:      schema.ItemTableItemTypeIDBrand,
@@ -1044,7 +1044,7 @@ func TestOrderByDescendantsParentsCount(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestOrderByDescendantsParentsCount" + strconv.Itoa(int(random.Uint32()%100000))
 
 	itemID := CreateItem(t, goquDB, schema.ItemRow{
@@ -1201,7 +1201,7 @@ func TestOrderByStarCount(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestOrderByStarCount" + strconv.Itoa(int(random.Uint32()%100000))
 
 	itemID := CreateItem(t, goquDB, schema.ItemRow{
@@ -1295,7 +1295,7 @@ func TestOrderByItemParentParentTimestamp(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
 	name := "TestOrderByItemParentParentTimestamp" + strconv.Itoa(int(random.Uint32()%100000))
 	itemID := CreateItem(t, goquDB, schema.ItemRow{
 		ItemTypeID:      schema.ItemTableItemTypeIDBrand,

@@ -144,13 +144,17 @@ func (s *Extractor) ExtractRows(
 
 	for _, row := range rows {
 		resultRow := &pb.PictureItem{
-			PictureId:         row.PictureID,
-			ItemId:            row.ItemID,
-			Type:              picturemapper.ItemTypeToProto(row.Type),
-			CropLeft:          uint32(util.NullInt32ToScalar(row.CropLeft)),   //nolint:gosec
-			CropTop:           uint32(util.NullInt32ToScalar(row.CropTop)),    //nolint:gosec
-			CropWidth:         uint32(util.NullInt32ToScalar(row.CropWidth)),  //nolint:gosec
-			CropHeight:        uint32(util.NullInt32ToScalar(row.CropHeight)), //nolint:gosec
+			PictureId: row.PictureID,
+			ItemId:    row.ItemID,
+			Type:      picturemapper.ItemTypeToProto(row.Type),
+			//nolint:gosec // Crop geometry uses unsigned pixels.
+			CropLeft: uint32(util.NullInt32ToScalar(row.CropLeft)),
+			//nolint:gosec // Crop geometry uses unsigned pixels.
+			CropTop: uint32(util.NullInt32ToScalar(row.CropTop)),
+			//nolint:gosec // Crop geometry uses unsigned pixels.
+			CropWidth: uint32(util.NullInt32ToScalar(row.CropWidth)),
+			//nolint:gosec // Crop geometry uses unsigned pixels.
+			CropHeight:        uint32(util.NullInt32ToScalar(row.CropHeight)),
 			PerspectiveId:     util.NullInt32ToScalar(row.PerspectiveID),
 			AddUserId:         util.NullInt64ToScalar(row.AddUserID),
 			PerspectiveUserId: util.NullInt64ToScalar(row.PerspectiveUserID),
@@ -193,7 +197,7 @@ func (s *Extractor) preloadPictures(
 	ctx context.Context, request *pb.PicturesRequest, ids []int64, lang string, userCtx authn.User,
 ) (map[int64]*pb.Picture, error) {
 	if request == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Omit unrequested relations.
 	}
 
 	result := make(map[int64]*pb.Picture, len(ids))
@@ -247,7 +251,7 @@ func (s *Extractor) preloadItems(
 	ctx context.Context, request *pb.ItemsRequest, ids []int64, lang string, userCtx authn.User,
 ) (map[int64]*pb.Item, error) {
 	if request == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Omit unrequested relations.
 	}
 
 	result := make(map[int64]*pb.Item, len(ids))
@@ -306,7 +310,7 @@ func (s *Extractor) preloadItemParentCache(
 	userCtx authn.User,
 ) (map[int64][]*pb.ItemParentCache, error) {
 	if request == nil {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Omit unrequested relations.
 	}
 
 	result := make(map[int64][]*pb.ItemParentCache, len(ids))

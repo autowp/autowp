@@ -277,7 +277,7 @@ func (s *Server) GetTopBrandsList(
 
 	return &pb.TopBrandsList{
 		Brands: brands,
-		Total:  int32(cache.Total), //nolint: gosec
+		Total:  int32(cache.Total), //nolint:gosec // Counts use int32 on the wire.
 	}, nil
 }
 
@@ -287,7 +287,7 @@ func (s *Server) GetTopPersonsList(
 ) (*pb.TopPersonsList, error) {
 	var pictureItemType schema.PictureItemType
 
-	switch in.GetPictureItemType() { //nolint:exhaustive
+	switch in.GetPictureItemType() { //nolint:exhaustive // Only content and author links are supported.
 	case pb.PictureItemType_PICTURE_ITEM_CONTENT:
 		pictureItemType = schema.PictureItemTypeContent
 	case pb.PictureItemType_PICTURE_ITEM_AUTHOR:
@@ -385,7 +385,7 @@ func (s *Server) GetTopTwinsBrandsList(
 
 	return &pb.TopTwinsBrandsList{
 		Items: is,
-		Count: int32(twinsData.Count), //nolint: gosec
+		Count: int32(twinsData.Count), //nolint:gosec // Counts use int32 on the wire.
 	}, nil
 }
 
@@ -857,7 +857,7 @@ func (s *Server) GetItemVehicleType(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	return &pb.ItemVehicleType{ //nolint:exhaustruct
+	return &pb.ItemVehicleType{
 		ItemId:        row.ItemID,
 		VehicleTypeId: row.VehicleTypeID,
 	}, nil
@@ -1289,38 +1289,38 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 		Values: []*pb.StatsValue{
 			{
 				Name:  "moder/statistics/photos-with-copyrights",
-				Total: int32(totalPictures),          //nolint: gosec
-				Value: int32(picturesWithCopyrights), //nolint: gosec
+				Total: int32(totalPictures),          //nolint:gosec // Counts use int32 on the wire.
+				Value: int32(picturesWithCopyrights), //nolint:gosec // Counts use int32 on the wire.
 			},
 			{
 				Name:  "moder/statistics/vehicles-with-4-or-more-photos",
-				Total: int32(totalCars), //nolint: gosec
+				Total: int32(totalCars), //nolint:gosec // Counts use int32 on the wire.
 				Value: carsWith4OrMorePictures,
 			},
 			{
 				Name:  "moder/statistics/specifications-values",
-				Total: int32(totalCars) * totalCarAttrs, //nolint: gosec
+				Total: int32(totalCars) * totalCarAttrs, //nolint:gosec // Counts use int32 on the wire.
 				Value: carAttrsValues,
 			},
 			{
 				Name:  "moder/statistics/brand-logos",
-				Total: int32(totalBrands),    //nolint: gosec
-				Value: int32(brandsWithLogo), //nolint: gosec
+				Total: int32(totalBrands),    //nolint:gosec // Counts use int32 on the wire.
+				Value: int32(brandsWithLogo), //nolint:gosec // Counts use int32 on the wire.
 			},
 			{
 				Name:  "moder/statistics/from-years",
-				Total: int32(totalCars),          //nolint: gosec
-				Value: int32(itemsWithBeginYear), //nolint: gosec
+				Total: int32(totalCars),          //nolint:gosec // Counts use int32 on the wire.
+				Value: int32(itemsWithBeginYear), //nolint:gosec // Counts use int32 on the wire.
 			},
 			{
 				Name:  "moder/statistics/from-and-to-years",
-				Total: int32(totalCars),                 //nolint: gosec
-				Value: int32(itemsWithBeginAndEndYears), //nolint: gosec
+				Total: int32(totalCars),                 //nolint:gosec // Counts use int32 on the wire.
+				Value: int32(itemsWithBeginAndEndYears), //nolint:gosec // Counts use int32 on the wire.
 			},
 			{
 				Name:  "moder/statistics/from-and-to-years-and-months",
-				Total: int32(totalCars),                          //nolint: gosec
-				Value: int32(itemsWithBeginAndEndYearsAndMonths), //nolint: gosec
+				Total: int32(totalCars),                          //nolint:gosec // Counts use int32 on the wire.
+				Value: int32(itemsWithBeginAndEndYearsAndMonths), //nolint:gosec // Counts use int32 on the wire.
 			},
 		},
 	}, nil
@@ -2531,7 +2531,7 @@ func (s *Server) CreateItem(ctx context.Context, in *pb.Item) (*pb.ItemID, error
 		},
 		BeginMonth: sql.NullInt16{
 			Valid: in.GetBeginMonth() > 0,
-			Int16: int16(in.GetBeginMonth()), //nolint: gosec
+			Int16: int16(in.GetBeginMonth()), //nolint:gosec // Month numbers fit in int16.
 		},
 		EndYear: sql.NullInt32{
 			Valid: in.GetEndYear() > 0,
@@ -2539,7 +2539,7 @@ func (s *Server) CreateItem(ctx context.Context, in *pb.Item) (*pb.ItemID, error
 		},
 		EndMonth: sql.NullInt16{
 			Valid: in.GetEndMonth() > 0,
-			Int16: int16(in.GetEndMonth()), //nolint: gosec
+			Int16: int16(in.GetEndMonth()), //nolint:gosec // Month numbers fit in int16.
 		},
 		Today: sql.NullBool{
 			Valid: in.GetToday() != nil,
@@ -2646,7 +2646,7 @@ const (
 // suggestions for it, and add it to the suppression list so the name is not silently reintroduced
 // (see compliance.Repository and warnIfGdprObjection). RoleModer, same as the rest of this
 // tooling: moderators are the ones who run into a suppressed name day to day.
-func (s *Server) SuppressAuthor( //nolint: maintidx
+func (s *Server) SuppressAuthor( //nolint:maintidx // Coordinate author suppression and cleanup.
 	ctx context.Context, in *pb.SuppressAuthorRequest,
 ) (*pb.SuppressAuthorResponse, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
@@ -2883,7 +2883,7 @@ func dedupeNames(names []string) []string {
 	return result
 }
 
-func (s *Server) UpdateItem( //nolint: maintidx
+func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields in one update.
 	ctx context.Context, in *pb.UpdateItemRequest,
 ) (*emptypb.Empty, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
@@ -2962,7 +2962,7 @@ func (s *Server) UpdateItem( //nolint: maintidx
 	if util.Contains(mask.GetPaths(), "begin_month") {
 		notifyMeta = true
 		set.BeginMonth = sql.NullInt16{
-			Int16: int16(values.GetBeginMonth()), //nolint: gosec
+			Int16: int16(values.GetBeginMonth()), //nolint:gosec // Month numbers fit in int16.
 			Valid: values.GetBeginMonth() > 0,
 		}
 	}
@@ -2979,7 +2979,7 @@ func (s *Server) UpdateItem( //nolint: maintidx
 	if util.Contains(mask.GetPaths(), "end_month") {
 		notifyMeta = true
 		set.EndMonth = sql.NullInt16{
-			Int16: int16(values.GetEndMonth()), //nolint: gosec
+			Int16: int16(values.GetEndMonth()), //nolint:gosec // Month numbers fit in int16.
 			Valid: values.GetEndMonth() > 0,
 		}
 	}
@@ -3294,7 +3294,7 @@ func (s *Server) GetSpecs(ctx context.Context, _ *emptypb.Empty) (*pb.SpecsItems
 		return nil, err
 	}
 
-	return &pb.SpecsItems{ //nolint:exhaustruct
+	return &pb.SpecsItems{
 		Items: rows,
 	}, nil
 }
@@ -3319,7 +3319,7 @@ func (s *Server) GetBrandIcons(context.Context, *emptypb.Empty) (*pb.BrandIcons,
 	) + "/" + brandssprite.CSSFilename
 	cssURL := parsedURL.String()
 
-	return &pb.BrandIcons{ //nolint:exhaustruct
+	return &pb.BrandIcons{
 		Image: imageURL,
 		Css:   cssURL,
 	}, nil
@@ -3605,7 +3605,7 @@ func (s *Server) formatOtherGroups(
 			groups = append(groups, &pb.BrandSection{
 				RouterLink: frontend.BrandGroupRoute(brandCatname, groupType.Catname),
 				Name:       translated,
-				Count:      int32(picturesCount), //nolint: gosec
+				Count:      int32(picturesCount), //nolint:gosec // Counts use int32 on the wire.
 			})
 		}
 	}
@@ -3895,7 +3895,7 @@ func (s *Server) stringChange(
 	})
 }
 
-func (s *Server) buildChangesMessage( //nolint: maintidx
+func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descriptions in field order.
 	ctx context.Context, oldData schema.ItemRow, newData schema.ItemRow, oldName, newName, lang string,
 ) ([]string, error) {
 	changes := make([]string, 0)

@@ -156,7 +156,7 @@ func createRandomUser(t *testing.T, repository *Repository) int64 {
 
 	var id int64
 
-	emailAddr := "test" + strconv.Itoa(rand.Int()) + "@example.com" //nolint: gosec
+	emailAddr := "test" + strconv.Itoa(rand.Int()) + "@example.com" //nolint:gosec // Generate a fixture address.
 	name := "ivan"
 	success, err := repository.db.Insert(schema.UserTable).
 		Rows(goqu.Record{
@@ -182,7 +182,7 @@ func createRandomUser(t *testing.T, repository *Repository) int64 {
 	return id
 }
 
-func TestDialogCount(t *testing.T) { //nolint:paralleltest
+func TestDialogCount(t *testing.T) { //nolint:paralleltest // Shares database state with other messaging tests.
 	repo := createRepository(t)
 	ctx := t.Context()
 
@@ -205,7 +205,7 @@ func TestDialogCount(t *testing.T) { //nolint:paralleltest
 	require.Equal(t, countAfter, messages[0].DialogCount)
 }
 
-func TestIsBlacklisted(t *testing.T) { //nolint:paralleltest
+func TestIsBlacklisted(t *testing.T) { //nolint:paralleltest // Shares database state with other messaging tests.
 	repo := createRepository(t)
 	ctx := t.Context()
 

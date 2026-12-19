@@ -66,7 +66,7 @@ func TestMonitoringGC(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestListByBanProfile(t *testing.T) { //nolint:paralleltest
+func TestListByBanProfile(t *testing.T) { //nolint:paralleltest // Queries shared ban monitoring records.
 	svc := createMonitoringService(t)
 
 	ctx := t.Context()

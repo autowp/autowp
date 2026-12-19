@@ -7,12 +7,17 @@ Run these commands from `goautowp/`.
 ```sh
 go build ./...
 go vet ./...
+bash tools/check-nolint.sh              # check suppressions against enabled linters
 golangci-lint run ./... --timeout 5m   # full lint config in .golangci.yml
 go test ./...                          # all tests, including integration tests
 go test ./... -run TestName            # single test
 go test ./internal/items/...           # single package
 go test -race ./tests/integration      # extracted integration suite
 ```
+
+Keep suppressions local and name an enabled linter. Explain the exception on the directive,
+for example `//nolint:sqlclosecheck // Deferred util.Close handles rows.`
+Remove the directive when the warning no longer applies.
 
 Integration-style tests need real Postgres/Redis/RabbitMQ/Keycloak/S3 backing services (S3 is
 RustFS, kept under the historical `minio` service name/hostname). Bring them up with the local

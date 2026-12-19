@@ -4,12 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/schema"
@@ -23,7 +21,7 @@ import (
 func TestUploadPictureTooSmall(t *testing.T) {
 	t.Parallel()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	brandID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("brand-%d", random.Int()),
@@ -74,7 +72,7 @@ func TestUploadPictureTooSmall(t *testing.T) {
 func TestUploadPicture(t *testing.T) {
 	t.Parallel()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	picturesREST, err := cnt.PicturesREST(t.Context())
 	require.NoError(t, err)
@@ -148,7 +146,7 @@ func TestUploadPicture(t *testing.T) {
 func TestUploadPictureWithAuthorID(t *testing.T) {
 	t.Parallel()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	picturesREST, err := cnt.PicturesREST(t.Context())
 	require.NoError(t, err)

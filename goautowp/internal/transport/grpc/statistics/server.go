@@ -136,7 +136,7 @@ func (s *Server) GetPulse(
 		grouping                     = statistics.PulseGroupHour
 	)
 
-	switch in.GetPeriod() { //nolint: exhaustive
+	switch in.GetPeriod() { //nolint:exhaustive // Use the default interval for other periods.
 	case pb.PulseRequest_YEAR:
 		from = time.Now().AddDate(-1, 0, 0)
 		from = time.Date(from.Year(), from.Month(), 1, 0, 0, 0, 0, from.Location())
@@ -248,7 +248,7 @@ func (s *Server) totalUsers(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	return roundTo(int32(result), thousands), nil //nolint: gosec
+	return roundTo(int32(result), thousands), nil //nolint:gosec // Rounding takes an int32 count.
 }
 
 func (s *Server) picturesStat(ctx context.Context) (int32, int32, error) {
@@ -266,7 +266,7 @@ func (s *Server) totalItems(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	return roundTo(int32(result), thousands), nil //nolint: gosec
+	return roundTo(int32(result), thousands), nil //nolint:gosec // Rounding takes an int32 count.
 }
 
 func (s *Server) totalComments(ctx context.Context) (int32, error) {
@@ -275,5 +275,5 @@ func (s *Server) totalComments(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	return roundTo(int32(result), thousands), nil //nolint: gosec
+	return roundTo(int32(result), thousands), nil //nolint:gosec // Rounding takes an int32 count.
 }

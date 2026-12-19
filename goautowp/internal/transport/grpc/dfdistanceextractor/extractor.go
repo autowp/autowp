@@ -47,7 +47,7 @@ func (s *Extractor) ExtractRows(
 	for index, row := range rows {
 		result[index] = &pb.DfDistance{
 			SrcPictureId: row.SrcPictureID, DstPictureId: row.DstPictureID,
-			Distance: int32(row.Distance), //nolint:gosec
+			Distance: int32(row.Distance), //nolint:gosec // The distance field uses int32.
 		}
 		if request != nil && row.DstPictureID != 0 {
 			ids[row.DstPictureID] = struct{}{}

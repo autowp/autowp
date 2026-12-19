@@ -85,13 +85,13 @@ func (s *Server) GetCommentVotes(
 			value = pb.CommentVote_NEGATIVE
 		}
 
-		result = append(result, &pb.CommentVote{ //nolint:exhaustruct
+		result = append(result, &pb.CommentVote{
 			Value: value,
 			User:  extracted,
 		})
 	}
 
-	return &pb.CommentVoteItems{ //nolint:exhaustruct
+	return &pb.CommentVoteItems{
 		Items: result,
 	}, nil
 }
@@ -334,7 +334,7 @@ func (s *Server) VoteComment(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	return &pb.CommentsVoteCommentResponse{ //nolint:exhaustruct
+	return &pb.CommentsVoteCommentResponse{
 		Votes: votes,
 	}, nil
 }
@@ -471,7 +471,7 @@ func (s *Server) Add(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	return &pb.AddCommentResponse{ //nolint:exhaustruct
+	return &pb.AddCommentResponse{
 		Id: messageID,
 	}, nil
 }
@@ -489,7 +489,7 @@ func (s *Server) GetMessagePage(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	return &pb.CommentMessagePage{ //nolint:exhaustruct
+	return &pb.CommentMessagePage{
 		TypeId: convertedTypeID,
 		ItemId: itemID,
 		Page:   page,
@@ -509,7 +509,7 @@ func (s *Server) GetMessage(
 
 	fields := in.GetFields()
 	if fields == nil {
-		fields = &pb.CommentMessageFields{} //nolint:exhaustruct
+		fields = &pb.CommentMessageFields{}
 	}
 
 	row, err := s.repository.Message(

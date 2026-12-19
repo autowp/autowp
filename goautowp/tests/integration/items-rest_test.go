@@ -4,14 +4,12 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"math/rand"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -73,7 +71,7 @@ func SetItemLogoRequest(t *testing.T, itemID int64, file string) *http.Request {
 func TestSetItemLogo(t *testing.T) {
 	t.Parallel()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	brandID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("brand-%d", random.Int()),
@@ -111,7 +109,7 @@ func TestSetItemLogo(t *testing.T) {
 func TestSetItemLogoInvalidFile(t *testing.T) {
 	t.Parallel()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	brandID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("brand-%d", random.Int()),
@@ -138,7 +136,7 @@ func TestSetItemLogoInvalidFile(t *testing.T) {
 func TestSetItemLogoInvalidFile2(t *testing.T) {
 	t.Parallel()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	brandID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("brand-%d", random.Int()),
@@ -165,7 +163,7 @@ func TestSetItemLogoInvalidFile2(t *testing.T) {
 func TestSetItemLogoInvalidFile3(t *testing.T) {
 	t.Parallel()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	brandID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("brand-%d", random.Int()),

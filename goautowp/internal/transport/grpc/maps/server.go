@@ -147,7 +147,7 @@ func (s *Server) GetPicturePoints(
 			Kind: &pb.MapPicturePoint_Cluster{
 				Cluster: &pb.MapPictureCluster{
 					Location: &latlng.LatLng{Latitude: cell.AvgLat, Longitude: cell.AvgLng},
-					Count:    int32(cell.Count), //nolint: gosec
+					Count:    int32(cell.Count), //nolint:gosec // Counts use int32 on the wire.
 				},
 			},
 		})

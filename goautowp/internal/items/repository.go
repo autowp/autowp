@@ -644,7 +644,7 @@ func (s *Repository) ItemLanguageCount(
 		return 0, sql.ErrNoRows
 	}
 
-	return int32(count), nil //nolint: gosec
+	return int32(count), nil //nolint:gosec // Item totals use the int32 repository API.
 }
 
 func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]ItemLanguage, error) {
@@ -660,7 +660,7 @@ func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]Item
 		schema.ItemLanguageTableLanguageCol.Neq(schema.DefaultLanguageCode),
 	)
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return nil, err
 	}
@@ -854,7 +854,7 @@ func (s *Repository) ParentLanguageList(
 			schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
 		)
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return nil, err
 	}
@@ -902,7 +902,7 @@ func (s *Repository) ItemsWithPicturesCount(
 		return 0, err
 	}
 
-	return int32(result), nil //nolint: gosec
+	return int32(result), nil //nolint:gosec // Item totals use the int32 repository API.
 }
 
 func (s *Repository) CreateItemParent(
@@ -1446,8 +1446,8 @@ func (s *Repository) ItemParents(
 	if listOptions.Limit > 0 {
 		paginator := util.Paginator{
 			SQLSelect:         sqSelect,
-			ItemCountPerPage:  int32(listOptions.Limit), //nolint: gosec
-			CurrentPageNumber: int32(listOptions.Page),  //nolint: gosec
+			ItemCountPerPage:  int32(listOptions.Limit), //nolint:gosec // Paginator fields use int32.
+			CurrentPageNumber: int32(listOptions.Page),  //nolint:gosec // Paginator fields use int32.
 		}
 
 		pages, err = paginator.GetPages(ctx)
@@ -1953,7 +1953,7 @@ func (s *Repository) DesignInfo(ctx context.Context, id int64, lang string) (*De
 		}, nil
 	}
 
-	return nil, nil //nolint: nilnil
+	return nil, nil //nolint:nilnil // The item has no design information.
 }
 
 func (s *Repository) SpecsRoute(ctx context.Context, id int64) ([]string, error) {
@@ -2247,7 +2247,7 @@ func (s *Repository) LinksCount(
 		return 0, sql.ErrNoRows
 	}
 
-	return int32(count), nil //nolint: gosec
+	return int32(count), nil //nolint:gosec // Item totals use the int32 repository API.
 }
 
 func (s *Repository) Links(

@@ -236,7 +236,7 @@ func (s *ItemNameFormatter) getModelYearsPrefix(
 		return fmt.Sprintf("%d%s–??", begin, beginFraction), nil
 	}
 
-	currentYear := int32(time.Now().Year()) //nolint: gosec
+	currentYear := int32(time.Now().Year()) //nolint:gosec // Calendar years fit in int32.
 
 	if begin >= currentYear {
 		return fmt.Sprintf("%d%s", begin, beginFraction), nil
@@ -412,7 +412,7 @@ func RenderYearsHTML(
 }
 
 func missedEndYearYearsSuffix(today *bool, by int32, localizer *i18n.Localizer) (string, error) {
-	currentYear := int32(time.Now().Year()) //nolint: gosec
+	currentYear := int32(time.Now().Year()) //nolint:gosec // Calendar years fit in int32.
 
 	if by >= currentYear {
 		return "", nil

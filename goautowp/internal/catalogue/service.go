@@ -130,7 +130,7 @@ func (s *Service) PerspectiveGroups(
 		Where(schema.PerspectiveGroupTablePageIDCol.Eq(pageID)).
 		Order(schema.PerspectiveGroupTablePositionCol.Asc())
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (s *Service) PerspectivePages(ctx context.Context) ([]*pb.PerspectivePage, 
 		From(schema.PerspectivePageTable).
 		Order(schema.PerspectivePageTableIDCol.Asc())
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +247,7 @@ func (s *Service) Perspectives(ctx context.Context, groupID *int32) ([]*pb.Persp
 		sqSelect = sqSelect.Order(schema.PerspectiveTablePositionCol.Asc())
 	}
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +295,7 @@ func (s *Service) BrandVehicleTypes(
 		GroupBy(schema.VehicleTypeTableIDCol).
 		Order(schema.VehicleTypeTablePositionCol.Asc())
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return nil, err
 	}

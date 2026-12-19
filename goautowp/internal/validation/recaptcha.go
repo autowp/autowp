@@ -11,7 +11,7 @@ type Recaptcha struct {
 func (s *Recaptcha) IsValidString(value string) ([]string, error) {
 	_, err := recaptcha.Confirm(s.ClientIP, value)
 	if err != nil {
-		return []string{err.Error()}, nil //nolint:nilerr
+		return []string{err.Error()}, nil //nolint:nilerr // Return a validation message to the caller.
 	}
 
 	return []string{}, nil

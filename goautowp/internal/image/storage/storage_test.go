@@ -56,7 +56,7 @@ func TestS3AddImageFromFilepathChangeNameAndDelete(t *testing.T) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageInfo.Src(), nil)
 		require.NoError(t, err)
 
-		resp, err := http.DefaultClient.Do(req) //nolint:bodyclose
+		resp, err := http.DefaultClient.Do(req) //nolint:bodyclose // Deferred util.Close handles the body.
 		require.NoError(t, err)
 
 		defer util.Close(resp.Body)
@@ -201,7 +201,7 @@ func TestAddImageAndCrop(t *testing.T) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageInfo.Src(), nil)
 		require.NoError(t, err)
 
-		resp, err := http.DefaultClient.Do(req) //nolint:bodyclose
+		resp, err := http.DefaultClient.Do(req) //nolint:bodyclose // Deferred util.Close handles the body.
 		require.NoError(t, err)
 
 		defer util.Close(resp.Body)

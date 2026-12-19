@@ -88,7 +88,10 @@ func TestNullPointValue(t *testing.T) {
 
 	var roundTrip schema.NullPoint
 
-	err = roundTrip.Scan([]byte(value.(string))) //nolint:forcetypeassert
+	encoded, ok := value.(string)
+	require.True(t, ok)
+
+	err = roundTrip.Scan([]byte(encoded))
 	require.NoError(t, err)
 	require.True(t, roundTrip.Valid)
 	require.InDelta(t, 37.6173, roundTrip.Point.X(), 0.0001)

@@ -2,7 +2,6 @@ package integration
 
 import (
 	"fmt"
-	"math/rand"
 	"testing"
 	"time"
 
@@ -73,7 +72,7 @@ func TestYoomoneyWebhookHappyPath(t *testing.T) {
 		ExecContext(ctx)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	itemID := createItem(t, &pb.Item{
 		Name:            fmt.Sprintf("item-of-day-%d", random.Int()),

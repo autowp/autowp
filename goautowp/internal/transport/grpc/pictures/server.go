@@ -231,7 +231,7 @@ func (s *Server) CreateModerVoteTemplate(
 	tpl := schema.PictureModerVoteTemplateRow{
 		UserID:  userCtx.UserID,
 		Message: in.GetMessage(),
-		Vote:    int8(in.GetVote()), //nolint: gosec
+		Vote:    int8(in.GetVote()), //nolint:gosec // Vote values fit in int8.
 	}
 
 	fvs, err := s.ValidatePictureModerVoteTemplateRow(&tpl)
@@ -422,7 +422,7 @@ func (s *Server) UpdateModerVote(
 			tpl := schema.PictureModerVoteTemplateRow{
 				UserID:  userCtx.UserID,
 				Message: reason,
-				Vote:    int8(in.GetVote()), //nolint: gosec
+				Vote:    int8(in.GetVote()), //nolint:gosec // Vote values fit in int8.
 			}
 
 			_, err = s.repository.CreateModerVoteTemplate(ctx, tpl)
@@ -554,8 +554,8 @@ func (s *Server) GetUserSummary(
 	}
 
 	return &pb.PicturesUserSummary{
-		AcceptedCount: int32(acceptedCount), //nolint: gosec
-		InboxCount:    int32(inboxCount),    //nolint: gosec
+		AcceptedCount: int32(acceptedCount), //nolint:gosec // Counts use int32 on the wire.
+		InboxCount:    int32(inboxCount),    //nolint:gosec // Counts use int32 on the wire.
 	}, nil
 }
 
@@ -1155,7 +1155,8 @@ func (s *Server) UpdatePicture(
 
 	success, err := s.repository.UpdatePicture(
 		ctx, pictureID, values.GetSpecialName(),
-		int16(inDate.GetYear()), int8(inDate.GetMonth()), int8(inDate.GetDay()), //nolint: gosec
+		//nolint:gosec // Calendar components fit the storage fields.
+		int16(inDate.GetYear()), int8(inDate.GetMonth()), int8(inDate.GetDay()),
 		maskPaths,
 	)
 	if err != nil {
@@ -1990,7 +1991,7 @@ func (s *Server) GetGallery(
 				return nil, status.Error(codes.Internal, err.Error())
 			}
 
-			repoOptions.Page = uint32(page) //nolint: gosec
+			repoOptions.Page = uint32(page) //nolint:gosec // The repository uses unsigned page numbers.
 		}
 	}
 
@@ -2027,7 +2028,7 @@ func (s *Server) GetPerspectives(
 		return nil, err
 	}
 
-	return &pb.PerspectivesItems{ //nolint:exhaustruct
+	return &pb.PerspectivesItems{
 		Items: res,
 	}, nil
 }
@@ -2041,7 +2042,7 @@ func (s *Server) GetPerspectivePages(
 		return nil, err
 	}
 
-	return &pb.PerspectivePagesItems{ //nolint:exhaustruct
+	return &pb.PerspectivePagesItems{
 		Items: res,
 	}, nil
 }
@@ -2436,10 +2437,10 @@ func (s *Server) setPictureItemArea(
 
 	err := s.repository.SetPictureItemArea(
 		ctx, values.GetPictureId(), values.GetItemId(), pictureItemType, pictures.PictureItemArea{
-			Left:   uint16(values.GetCropLeft()),   //nolint: gosec
-			Top:    uint16(values.GetCropTop()),    //nolint: gosec
-			Width:  uint16(values.GetCropWidth()),  //nolint: gosec
-			Height: uint16(values.GetCropHeight()), //nolint: gosec
+			Left:   uint16(values.GetCropLeft()),   //nolint:gosec // The area model stores uint16 pixels.
+			Top:    uint16(values.GetCropTop()),    //nolint:gosec // The area model stores uint16 pixels.
+			Width:  uint16(values.GetCropWidth()),  //nolint:gosec // The area model stores uint16 pixels.
+			Height: uint16(values.GetCropHeight()), //nolint:gosec // The area model stores uint16 pixels.
 		},
 	)
 	if err != nil {

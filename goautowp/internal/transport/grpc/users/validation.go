@@ -32,7 +32,7 @@ func contactErrorText(err error) string {
 	}
 }
 
-func validateUser( //nolint: funlen
+func validateUser(
 	user *pb.User,
 	languages map[string]config.LanguageConfig,
 	maskPaths []string,

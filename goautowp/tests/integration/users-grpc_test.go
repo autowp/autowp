@@ -1,11 +1,9 @@
 package integration
 
 import (
-	"math/rand"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Nerzal/gocloak/v14"
 	"github.com/autowp/goautowp/api/pb"
@@ -40,7 +38,7 @@ func registerRandomUser(t *testing.T) (string, int64) {
 	)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	email := "test" + strconv.Itoa(random.Int()) + "@example.com"
 	name := "ivan"
 	password := "password"
@@ -174,7 +172,7 @@ func TestCreateUpdateDeleteUser(t *testing.T) {
 
 	client := pb.NewUsersClient(conn)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	userEmail := "test" + strconv.Itoa(random.Int()) + "@example.com"
 

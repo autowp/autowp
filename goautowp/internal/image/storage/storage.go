@@ -919,7 +919,7 @@ func (s *Storage) FormattedImages(
 			schema.ImageFormattedTableFormatCol.Eq(formatName),
 		)
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if errors.Is(err, sql.ErrNoRows) {
 		return make(map[int]Image), nil
 	}
@@ -992,7 +992,7 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey 
 	var isLastPage bool
 
 	for !isLastPage {
-		fmt.Printf( //nolint:forbidigo
+		fmt.Printf( //nolint:forbidigo // CLI report output.
 			"Fetch next `%d` from `%s`\n",
 			listBrokenImagesPerPage,
 			lastKey,
@@ -1022,7 +1022,7 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey 
 
 			err = s.isKeyExists(ctx, dir, st.Filepath)
 			if err != nil {
-				fmt.Println(st.Filepath) //nolint:forbidigo
+				fmt.Println(st.Filepath) //nolint:forbidigo // CLI report output.
 			}
 		}
 	}
@@ -1030,7 +1030,7 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey 
 	return nil
 }
 
-func (s *Storage) ListUnlinkedObjects( //nolint: maintidx
+func (s *Storage) ListUnlinkedObjects( //nolint:maintidx // Report all storage reconciliation outcomes together.
 	ctx context.Context, dirName string, moveToLostAndFound bool, offset string,
 ) error {
 	dir := s.dir(dirName)
@@ -1083,7 +1083,7 @@ PAGINATION:
 			}
 
 			if !success {
-				fmt.Printf("\n%s (%v bytes)\n", *item.Key, *item.Size) //nolint:forbidigo
+				fmt.Printf("\n%s (%v bytes)\n", *item.Key, *item.Size) //nolint:forbidigo // CLI report output.
 
 				_, ok := foundLostImages[*item.Size]
 				if !ok {
@@ -1123,7 +1123,7 @@ PAGINATION:
 					if itemBytes == nil {
 						itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
 						if err != nil {
-							fmt.Printf( //nolint:forbidigo
+							fmt.Printf( //nolint:forbidigo // CLI report output.
 								"getObjectBytes(%s, %s): %v\n",
 								bucket, *item.Key, err.Error(),
 							)
@@ -1134,7 +1134,7 @@ PAGINATION:
 
 					equal, err := s.isObjectBytesEqual(ctx, bucket, sameSizeKey, itemBytes)
 					if err != nil {
-						fmt.Printf( //nolint:forbidigo
+						fmt.Printf( //nolint:forbidigo // CLI report output.
 							"isObjectBytesEqual(%s, %s): %v\n",
 							bucket, sameSizeKey, err.Error(),
 						)
@@ -1148,27 +1148,27 @@ PAGINATION:
 				}
 
 				if len(lostSameSizeKeys) > 0 {
-					fmt.Println("Found same size keys lost objects:") //nolint:forbidigo
+					fmt.Println("Found same size keys lost objects:") //nolint:forbidigo // CLI report output.
 
 					for lostSameSizeKey, errMsg := range lostSameSizeKeys {
-						fmt.Println(lostSameSizeKey + ": " + errMsg + "\n") //nolint:forbidigo
+						fmt.Println(lostSameSizeKey + ": " + errMsg + "\n") //nolint:forbidigo // CLI report output.
 					}
 				} else {
-					fmt.Println("No same size keys lost objects found") //nolint:forbidigo
+					fmt.Println("No same size keys lost objects found") //nolint:forbidigo // CLI report output.
 
 					switch {
 					case len(nonLostSameKeys) > 0:
-						fmt.Println("But found some equal VALID images:") //nolint:forbidigo
+						fmt.Println("But found some equal VALID images:") //nolint:forbidigo // CLI report output.
 
 						for _, nonLostSameKey := range nonLostSameKeys {
-							fmt.Println("- " + nonLostSameKey) //nolint:forbidigo
+							fmt.Println("- " + nonLostSameKey) //nolint:forbidigo // CLI report output.
 						}
 
 						const prefix = "lost-and-has-valid-copy/"
 						if moveToLostAndFound && !strings.HasPrefix(*item.Key, prefix) {
 							err = s.moveWithPrefix(ctx, bucket, *item.Key, prefix)
 							if err != nil {
-								fmt.Printf( //nolint:forbidigo
+								fmt.Printf( //nolint:forbidigo // CLI report output.
 									"moveWithPrefix(%s, %s, %s): %v\n",
 									bucket, *item.Key, prefix, err.Error(),
 								)
@@ -1183,7 +1183,7 @@ PAGINATION:
 						if itemBytes == nil {
 							itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
 							if err != nil {
-								fmt.Printf( //nolint:forbidigo
+								fmt.Printf( //nolint:forbidigo // CLI report output.
 									"getObjectBytes(%s, %s): %v\n", bucket, *item.Key, err.Error(),
 								)
 
@@ -1195,7 +1195,7 @@ PAGINATION:
 							if key != *item.Key {
 								equal, err := s.isObjectBytesEqual(ctx, bucket, key, itemBytes)
 								if err != nil {
-									fmt.Printf( //nolint:forbidigo
+									fmt.Printf( //nolint:forbidigo // CLI report output.
 										"isObjectBytesEqual(%s, %s): %v\n", bucket, key, err.Error(),
 									)
 
@@ -1209,10 +1209,10 @@ PAGINATION:
 						}
 
 						if len(lostEqual) > 0 {
-							fmt.Println("But found some equal LOST images:") //nolint:forbidigo
+							fmt.Println("But found some equal LOST images:") //nolint:forbidigo // CLI report output.
 
 							for _, key := range lostEqual {
-								fmt.Println("- " + key) //nolint:forbidigo
+								fmt.Println("- " + key) //nolint:forbidigo // CLI report output.
 							}
 						}
 					default:
@@ -1220,7 +1220,7 @@ PAGINATION:
 						if moveToLostAndFound && !strings.HasPrefix(*item.Key, prefix) {
 							err = s.moveWithPrefix(ctx, bucket, *item.Key, prefix)
 							if err != nil {
-								fmt.Printf( //nolint:forbidigo
+								fmt.Printf( //nolint:forbidigo // CLI report output.
 									"moveWithPrefix(%s, %s, %s): %v\n",
 									bucket, *item.Key, prefix, err.Error(),
 								)
@@ -1256,7 +1256,7 @@ func (s *Storage) ImageEXIF(
 	}
 
 	if !exifStr.Valid || exifStr.String == "" {
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Missing EXIF is allowed.
 	}
 
 	var exif map[string]map[string]any
@@ -1265,7 +1265,7 @@ func (s *Storage) ImageEXIF(
 	if err != nil {
 		logging.Warnf("failed to unmarshal exif json of `%d`: %s", id, err.Error())
 
-		return nil, nil //nolint: nilnil
+		return nil, nil //nolint:nilnil // Ignore malformed EXIF after logging it.
 	}
 
 	return exif, nil
@@ -1400,7 +1400,7 @@ func fileNameWithoutExtension(fileName string) string {
 	return base
 }
 
-func (s *Storage) doFormatImage( //nolint: maintidx
+func (s *Storage) doFormatImage( //nolint:maintidx // Keep the ordered image transforms in one pipeline.
 	ctx context.Context,
 	imageID int,
 	formatName string,
@@ -1748,7 +1748,7 @@ func (s *Storage) dirCounter(ctx context.Context, dirName string) (int, error) {
 func indexByAttempt(attempt int) int {
 	const powBase = 10
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Randomize filename collision retries.
 
 	float := float64(attempt)
 	minVal := int(math.Pow(powBase, float-1))
@@ -1885,7 +1885,7 @@ func (s *Storage) images(ctx context.Context, imageIDs []int) (map[int]Image, er
 		From(schema.ImageTable).
 		Where(schema.ImageTableIDCol.In(imageIDs))
 
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if errors.Is(err, sql.ErrNoRows) {
 		return make(map[int]Image), nil
 	}
@@ -2003,7 +2003,7 @@ func (s *Storage) moveWithPrefix(
 		return err
 	}
 
-	fmt.Printf("was MOVED from `%s` to `%s`\n", copySource, dest) //nolint:forbidigo
+	fmt.Printf("was MOVED from `%s` to `%s`\n", copySource, dest) //nolint:forbidigo // CLI report output.
 
 	return nil
 }

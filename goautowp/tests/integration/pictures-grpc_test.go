@@ -3,7 +3,6 @@ package integration
 import (
 	"database/sql"
 	"fmt"
-	"math/rand"
 	"net"
 	"net/http"
 	"strconv"
@@ -41,7 +40,7 @@ func TestView(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -71,7 +70,7 @@ func TestVote(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -139,7 +138,7 @@ func TestModerVote(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -268,7 +267,7 @@ func TestFlopNormalizeAndRepair(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -317,7 +316,7 @@ func TestDeleteSimilar(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -347,7 +346,7 @@ func TestPictureItemAreaAndPerspective(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		IsGroup:    true,
@@ -433,7 +432,7 @@ func TestPictureItemSetPictureItemItemID(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	itemID1 := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-1-%d", random.Int()),
@@ -497,7 +496,7 @@ func TestCreatePictureItemAuthorByOwner(t *testing.T) {
 	testerToken, err := kc.Login(ctx, keycloakClientID, "", cfg.Keycloak.Realm, testUsername, testPassword)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	personID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("person-%d", random.Int()),
@@ -562,7 +561,7 @@ func TestCreatePictureItemBlockedWhenAuthorSuppressed(t *testing.T) {
 	adminToken, err := kc.Login(ctx, keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	suppressedPersonID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("Suppressed Author %d", random.Int()),
@@ -629,7 +628,7 @@ func TestPictureCrop(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -698,7 +697,7 @@ func TestPictureCropByOneAxis(t *testing.T) {
 	imageStorage, err := cnt.ImageStorage(t.Context())
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -778,7 +777,7 @@ func TestInvalidPictureCrop(t *testing.T) {
 	imageStorage, err := cnt.ImageStorage(t.Context())
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -881,7 +880,7 @@ func TestClearReplacePicture(t *testing.T) {
 	goquDB, err := cnt.GoquDB(t.Context())
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -927,7 +926,7 @@ func TestUpdatePicturePoint(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -1052,7 +1051,7 @@ func TestUpdatePicture(t *testing.T) {
 	goquDB, err := cnt.GoquDB(t.Context())
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -1182,7 +1181,7 @@ func TestUpdatePictureCopyrights(t *testing.T) {
 
 	textStorageRepository := textstorage.New(goquDB)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -1270,7 +1269,7 @@ func TestUpdatePictureCopyrightsRecordsGdprObjectionHit(t *testing.T) {
 	token, err := kc.Login(ctx, keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	apiCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
 
 	itemID := createItem(t, &pb.Item{
@@ -1352,7 +1351,7 @@ func TestGetPicturesHasCopyrightsFilter(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, testerToken)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -1441,7 +1440,7 @@ func TestGetPicturesLicensesFilter(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, testerToken)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -1528,7 +1527,7 @@ func TestUpdatePictureStatus(t *testing.T) {
 	goquDB, err := cnt.GoquDB(t.Context())
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -1668,7 +1667,7 @@ func TestReplacePicture(t *testing.T) {
 	goquDB, err := cnt.GoquDB(t.Context())
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -1827,7 +1826,7 @@ func TestGetPictureWithPerspectivePrefix(t *testing.T) {
 	itemsClient := pb.NewItemsClient(conn)
 	cfg := cnt.Config()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	kc := cnt.Keycloak()
 	token, err := kc.Login(ctx, keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword)
@@ -1910,7 +1909,7 @@ func TestGetPicturePath(t *testing.T) {
 	client := pb.NewPicturesClient(conn)
 	itemsClient := pb.NewItemsClient(conn)
 	cfg := cnt.Config()
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	kc := cnt.Keycloak()
 	token, err := kc.Login(ctx, keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword)
@@ -2125,7 +2124,7 @@ func TestGetPictureIP(t *testing.T) {
 	ctx := t.Context()
 	kc := cnt.Keycloak()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	ips := []net.IP{net.IPv4(172, 18, 0, 1), net.IPv4allrouter, net.IPv4allsys, net.IPv4bcast}
 
@@ -2183,7 +2182,7 @@ func TestInbox(t *testing.T) {
 	ctx := t.Context()
 	kc := cnt.Keycloak()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	identity := "t" + strconv.Itoa(int(random.Uint32()%100000))
 
 	var pgIP schema.NullInet
@@ -2250,9 +2249,9 @@ func TestInbox(t *testing.T) {
 		&pb.InboxRequest{
 			Language: "en",
 			Date: &date.Date{
-				Year:  int32(yesterday.Year()),  //nolint:gosec
-				Month: int32(yesterday.Month()), //nolint:gosec
-				Day:   int32(yesterday.Day()),   //nolint:gosec
+				Year:  int32(yesterday.Year()),  //nolint:gosec // Calendar fields fit in int32.
+				Month: int32(yesterday.Month()), //nolint:gosec // Calendar fields fit in int32.
+				Day:   int32(yesterday.Day()),   //nolint:gosec // Calendar fields fit in int32.
 			},
 		},
 	)
@@ -2305,7 +2304,7 @@ func TestNewbox(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
@@ -2379,7 +2378,7 @@ func TestCorrectFileNamesVote(t *testing.T) {
 	client := pb.NewPicturesClient(conn)
 	itemsClient := pb.NewItemsClient(conn)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	vehicleName := fmt.Sprintf("Toyota %d Corolla", randomInt)
@@ -2429,7 +2428,7 @@ func TestCorrectFileNamesVote(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	httpResponse, err := http.DefaultClient.Do(request) //nolint: bodyclose
+	httpResponse, err := http.DefaultClient.Do(request) //nolint:bodyclose // Deferred util.Close handles the body.
 	require.NoError(t, err)
 
 	defer util.Close(httpResponse.Body)
@@ -2477,7 +2476,7 @@ func TestCorrectFileNamesVote(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	httpResponse, err = http.DefaultClient.Do(request) //nolint: bodyclose
+	httpResponse, err = http.DefaultClient.Do(request) //nolint:bodyclose // Deferred util.Close handles the body.
 	require.NoError(t, err)
 
 	defer util.Close(httpResponse.Body)
@@ -2531,7 +2530,7 @@ func TestCorrectFileNamesVote(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	httpResponse, err = http.DefaultClient.Do(request) //nolint: bodyclose
+	httpResponse, err = http.DefaultClient.Do(request) //nolint:bodyclose // Deferred util.Close handles the body.
 	require.NoError(t, err)
 
 	defer util.Close(httpResponse.Body)
@@ -2550,7 +2549,7 @@ func TestGetGallery(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		IsGroup:    true,
@@ -2675,7 +2674,7 @@ func TestGetPersonPictures(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	randomInt := random.Int()
 
 	itemID := createItem(t, &pb.Item{
@@ -2733,7 +2732,7 @@ func TestGetCanonicalRouteHidesRemovingFromAnonymous(t *testing.T) {
 	goquDB, err := cnt.GoquDB(ctx)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	itemID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,

@@ -72,7 +72,7 @@ func (s *Server) GetUserSummary(
 	}
 
 	return &pb.ForumsUserSummary{
-		SubscriptionsCount: int32(subscriptionsCount), //nolint: gosec
+		SubscriptionsCount: int32(subscriptionsCount), //nolint:gosec // Subscription counts use int32 on the wire.
 	}, nil
 }
 

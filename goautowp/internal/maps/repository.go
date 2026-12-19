@@ -59,7 +59,8 @@ const (
 )
 
 func (s *Repository) ItemPoints(ctx context.Context, lngLo, latLo, lngHi, latHi float64) ([]schema.NullPoint, error) {
-	rows, err := s.itemPointsSelect(lngLo, latLo, lngHi, latHi).Executor().QueryContext(ctx) //nolint:sqlclosecheck
+	//nolint:sqlclosecheck // Deferred util.Close handles rows.
+	rows, err := s.itemPointsSelect(lngLo, latLo, lngHi, latHi).Executor().QueryContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +108,7 @@ func (s *Repository) ItemPointsWithContent(
 		schema.ItemTableName,
 		lang,
 	).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck
+		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -219,7 +220,7 @@ func (s *Repository) Pictures(ctx context.Context, ids []int) ([]Picture, error)
 	).
 		From(schema.PictureTable).
 		Where(schema.PictureTableIDCol.In(ids)).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck
+		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -278,7 +279,7 @@ func (s *Repository) pictureIDsInRange(
 			),
 		).
 		Limit(uint(limit)).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck
+		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -328,7 +329,7 @@ func (s *Repository) pictureCellsInRange(
 			goqu.L("FLOOR((ST_X(?::geometry) - ?) / ?)", schema.PictureTablePointCol, lngLo, cellLng),
 			goqu.L("FLOOR((ST_Y(?::geometry) - ?) / ?)", schema.PictureTablePointCol, latLo, cellLat),
 		).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck
+		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}

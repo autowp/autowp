@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"math/rand"
 	"net"
 	"strconv"
 	"testing"
@@ -28,7 +27,7 @@ func createItemWithPoint(t *testing.T) {
 func createItemWithPointAt(t *testing.T, latitude, longitude float64) int64 {
 	t.Helper()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	return createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("factory-%d", random.Int()),
@@ -231,7 +230,7 @@ func createPictureWithPointAt(t *testing.T, latitude, longitude float64) string 
 	goquDB, err := cnt.GoquDB(ctx)
 	require.NoError(t, err)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	identity := "m" + strconv.Itoa(int(random.Uint32()%100000))
 
 	point, err := geom.NewPoint(geom.XY).SetCoords(geom.Coord{longitude, latitude})
@@ -287,7 +286,7 @@ func TestGetPicturePointsSingle(t *testing.T) {
 	// a grid-cell edge regardless of the jitter.
 	const bounds = "-1,50.5,0.9,52.5"
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	latitude := 51.0 + random.Float64()*0.5
 	longitude := -0.5 + random.Float64()*1.0
 
@@ -339,7 +338,7 @@ func TestGetPicturePointsCluster(t *testing.T) {
 	cellLng := (boundsLngHi - boundsLngLo) / maps.PictureGridSize
 	cellLat := (boundsLatHi - boundsLatLo) / maps.PictureGridSize
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 	cellLngIndex := 2 + random.Intn(maps.PictureGridSize-4)
 	cellLatIndex := 2 + random.Intn(maps.PictureGridSize-4)
 	baseLongitude := boundsLngLo + (float64(cellLngIndex)+0.5)*cellLng
@@ -405,7 +404,7 @@ func TestGetPicturePointsIndividual(t *testing.T) {
 
 	bounds := fmt.Sprintf("%f,%f,%f,%f", centerLng-delta, centerLat-delta, centerLng+delta, centerLat+delta)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec
+	random := newFixtureRand()
 
 	identities := make(map[string]bool, pictureCount)
 

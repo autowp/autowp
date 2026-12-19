@@ -70,7 +70,7 @@ func TestGetTheme(t *testing.T) {
 	require.NotEmpty(t, theme.GetName())
 }
 
-//nolint:paralleltest
+//nolint:paralleltest // Checks shared forum ordering.
 func TestGetLastTopicAndLastMessage(t *testing.T) {
 	ctx := t.Context()
 

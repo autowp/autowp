@@ -718,7 +718,7 @@ func (s *Container) Keycloak() *gocloak.GoCloak {
 	return s.keycloakLocked()
 }
 
-func (s *Container) EmailSender() email.Sender { //nolint: ireturn
+func (s *Container) EmailSender() email.Sender {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1396,7 +1396,7 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 		return nil, fmt.Errorf("BanChecker(): %w", err)
 	}
 
-	ginEngine.Use(middleware.BanGinMiddleware(banChecker)) //nolint: contextcheck
+	ginEngine.Use(middleware.BanGinMiddleware(banChecker)) //nolint:contextcheck // Gin supplies the request context.
 
 	monitoringAuth, err := s.authLocked(ctx)
 	if err != nil {
@@ -1408,28 +1408,28 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 
 	yoomoney.SetupRouter(ctx, ginEngine)
 
-	tg.SetupRouter(ginEngine) //nolint: contextcheck
+	tg.SetupRouter(ginEngine) //nolint:contextcheck // Gin supplies the request context.
 
 	picturesREST, err := s.picturesRESTLocked(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("PicturesREST(): %w", err)
 	}
 
-	picturesREST.SetupRouter(ginEngine) //nolint: contextcheck
+	picturesREST.SetupRouter(ginEngine) //nolint:contextcheck // Gin supplies the request context.
 
 	itemsREST, err := s.itemsRESTLocked(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("ItemsREST(): %w", err)
 	}
 
-	itemsREST.SetupRouter(ginEngine) //nolint: contextcheck
+	itemsREST.SetupRouter(ginEngine) //nolint:contextcheck // Gin supplies the request context.
 
 	usersREST, err := s.usersRESTLocked(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("UsersREST(): %w", err)
 	}
 
-	usersREST.SetupRouter(ginEngine) //nolint: contextcheck
+	usersREST.SetupRouter(ginEngine) //nolint:contextcheck // Gin supplies the request context.
 
 	messagingWS, err := s.messagingWSLocked(ctx)
 	if err != nil {
@@ -1603,7 +1603,7 @@ func (s *Container) grpcServerWithServicesLocked(ctx context.Context) (*grpc.Ser
 			grpclogging.StreamServerInterceptor(middleware.InterceptorLogger(logger), loggerOpts...),
 			middleware.RequestContextStreamServerInterceptor(),
 			realip.StreamServerInterceptorOpts(opts...),
-			middleware.BanStreamServerInterceptor(banChecker), //nolint: contextcheck
+			middleware.BanStreamServerInterceptor(banChecker), //nolint:contextcheck // The stream owns the RPC context.
 			//nolint:contextcheck // Context comes from grpc.ServerStream.
 			middleware.MonitoringStreamInterceptor(
 				s.trafficRecorder,
@@ -2760,7 +2760,7 @@ func (s *Container) keycloakLocked() *gocloak.GoCloak {
 	return s.keyCloak
 }
 
-func (s *Container) emailSenderLocked() email.Sender { //nolint: ireturn
+func (s *Container) emailSenderLocked() email.Sender {
 	if s.emailSender == nil {
 		cfg := s.Config()
 

@@ -121,7 +121,7 @@ func (s *Fetcher) Fetch(
 			},
 		)
 
-		sqSelect.Limit = uint32(needMore) //nolint: gosec
+		sqSelect.Limit = uint32(needMore) //nolint:gosec // The query limit is the remaining batch size.
 
 		morePictures, _, err := s.picturesRepository.Pictures(
 			ctx, sqSelect, nil, pictures.OrderByPerspectivesGroupPerspectives, false,
@@ -199,7 +199,7 @@ func (s *Fetcher) Fetch(
 	return &Result{
 		LargeFormat:   useLargeFormat,
 		Pictures:      result,
-		TotalPictures: int32(totalPictures), //nolint: gosec
+		TotalPictures: int32(totalPictures), //nolint:gosec // Picture counts use the int32 API.
 	}, nil
 }
 

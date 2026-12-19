@@ -223,7 +223,7 @@ func (s *Server) ResolveContentReport(
 }
 
 func contentReportRowToGRPC(row schema.ContentReportRow) *pb.ContentReport {
-	out := &pb.ContentReport{ //nolint:exhaustruct
+	out := &pb.ContentReport{
 		Id:         row.ID,
 		EntityType: pb.ContentReportEntityType(row.EntityType),
 		EntityId:   row.EntityID,

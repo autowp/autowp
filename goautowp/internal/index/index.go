@@ -57,7 +57,7 @@ func (s *Cache) GenerateBrandsCache(ctx context.Context, lang string) error {
 		return err
 	}
 
-	cacheBytes, err := json.Marshal(resultArray) //nolint: musttag
+	cacheBytes, err := json.Marshal(resultArray) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (s *Cache) BrandsCache(ctx context.Context, lang string) ([]*items.BrandsLi
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(brandsCacheKey, lang)).Result()
 	if err == nil {
-		err = json.Unmarshal([]byte(item), &cache) //nolint: musttag
+		err = json.Unmarshal([]byte(item), &cache) //nolint:musttag // Internal cache keys use Go field names.
 	} else if errors.Is(err, redis.Nil) {
 		err = nil
 	}
@@ -107,7 +107,7 @@ func (s *Cache) GenerateTopBrandsCache(ctx context.Context, lang string) error {
 	cache.Items = list
 	cache.Total = count
 
-	cacheBytes, err := json.Marshal(cache) //nolint: musttag
+	cacheBytes, err := json.Marshal(cache) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func (s *Cache) TopBrandsCache(ctx context.Context, lang string) (TopBrandsCache
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(topBrandsCacheKey, lang)).Result()
 	if err == nil {
-		err = json.Unmarshal([]byte(item), &cache) //nolint: musttag
+		err = json.Unmarshal([]byte(item), &cache) //nolint:musttag // Internal cache keys use Go field names.
 	} else if errors.Is(err, redis.Nil) {
 		err = nil
 	}
@@ -170,7 +170,7 @@ func (s *Cache) GenerateTwinsCache(ctx context.Context, lang string) error {
 		return err
 	}
 
-	cacheBytes, err := json.Marshal(twinsData) //nolint: musttag
+	cacheBytes, err := json.Marshal(twinsData) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ func (s *Cache) TwinsCache(ctx context.Context, lang string) (TwinsCache, error)
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(twinsCacheKey, lang)).Result()
 	if err == nil {
-		err = json.Unmarshal([]byte(item), &twinsData) //nolint: musttag
+		err = json.Unmarshal([]byte(item), &twinsData) //nolint:musttag // Internal cache keys use Go field names.
 	} else if errors.Is(err, redis.Nil) {
 		err = nil
 	}
@@ -213,7 +213,7 @@ func (s *Cache) GenerateCategoriesCache(ctx context.Context, lang string) error 
 		return err
 	}
 
-	b, err := json.Marshal(res) //nolint: musttag
+	b, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func (s *Cache) CategoriesCache(ctx context.Context, lang string) ([]items.Item,
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(categoriesCacheKey, lang)).Result()
 	if err == nil {
-		err = json.Unmarshal([]byte(item), &res) //nolint: musttag
+		err = json.Unmarshal([]byte(item), &res) //nolint:musttag // Internal cache keys use Go field names.
 	} else if errors.Is(err, redis.Nil) {
 		err = nil
 	}
@@ -260,7 +260,7 @@ func (s *Cache) GeneratePersonsCache(
 		return err
 	}
 
-	b, err := json.Marshal(res) //nolint: musttag
+	b, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
 		return err
 	}
@@ -275,7 +275,7 @@ func (s *Cache) PersonsCache(
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(personsCacheKey, pictureItemType, lang)).Result()
 	if err == nil {
-		err = json.Unmarshal([]byte(item), &res) //nolint: musttag
+		err = json.Unmarshal([]byte(item), &res) //nolint:musttag // Internal cache keys use Go field names.
 	} else if errors.Is(err, redis.Nil) {
 		err = nil
 	}
@@ -312,7 +312,7 @@ func (s *Cache) GenerateFactoriesCache(ctx context.Context, lang string) error {
 		return err
 	}
 
-	b, err := json.Marshal(res) //nolint: musttag
+	b, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
 		return err
 	}
@@ -325,7 +325,7 @@ func (s *Cache) FactoriesCache(ctx context.Context, lang string) ([]items.Item, 
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(factoriesCacheKey, lang)).Result()
 	if err == nil {
-		err = json.Unmarshal([]byte(item), &res) //nolint: musttag
+		err = json.Unmarshal([]byte(item), &res) //nolint:musttag // Internal cache keys use Go field names.
 	} else if errors.Is(err, redis.Nil) {
 		err = nil
 	}

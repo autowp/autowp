@@ -25,7 +25,7 @@ const (
 	engineInheritField = "engine_inherit"
 )
 
-func validateItem( //nolint: maintidx
+func validateItem( //nolint:maintidx // Check field dependencies together.
 	ctx context.Context,
 	item *pb.Item,
 	repository *items.Repository,
@@ -145,7 +145,8 @@ func validateItem( //nolint: maintidx
 	}
 
 	touchesToday := maskPaths == nil || util.Contains(maskPaths, "today")
-	endYearInPast := item.GetEndYear() > 0 && item.GetEndYear() < int32(time.Now().Year()) //nolint: gosec
+	//nolint:gosec // Calendar years fit in int32.
+	endYearInPast := item.GetEndYear() > 0 && item.GetEndYear() < int32(time.Now().Year())
 
 	if touchesToday && endYearInPast {
 		item.Today = &wrapperspb.BoolValue{Value: false}

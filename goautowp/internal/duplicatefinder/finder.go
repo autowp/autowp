@@ -156,7 +156,7 @@ func (s *Finder) Index(ctx context.Context, id int64, url string) error {
 		return err
 	}
 
-	resp, err := http.DefaultClient.Do(req) //nolint:bodyclose
+	resp, err := http.DefaultClient.Do(req) //nolint:bodyclose // Deferred util.Close handles the body.
 	if err != nil {
 		return err
 	}
@@ -250,7 +250,7 @@ func hammingDistance(a, b []byte) int {
 // Postgres has no cast from bytea to bit/bit varying, so the hash can't be
 // passed through as a []byte parameter.
 func bitString(hash []byte) string {
-	out := make([]byte, 0, len(hash)*8) //nolint:mnd
+	out := make([]byte, 0, len(hash)*8) //nolint:mnd // Each hash byte expands to eight bits.
 	for _, b := range hash {
 		for i := 7; i >= 0; i-- {
 			bit := byte('0')

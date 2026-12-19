@@ -75,7 +75,7 @@ func (s *Repository) Events(
 	paginator := util.Paginator{
 		SQLSelect:         sqSelect,
 		ItemCountPerPage:  eventsPerPage,
-		CurrentPageNumber: int32(options.Page), //nolint: gosec
+		CurrentPageNumber: int32(options.Page), //nolint:gosec // Paginator fields use int32.
 	}
 
 	pages, err := paginator.GetPages(ctx)

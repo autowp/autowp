@@ -132,7 +132,8 @@ func TestAddComment(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestCommentReplyNotificationShouldBeDelivered(t *testing.T) { //nolint:paralleltest
+//nolint:paralleltest // Observes shared reply notifications.
+func TestCommentReplyNotificationShouldBeDelivered(t *testing.T) {
 	ctx := t.Context()
 
 	client := pb.NewCommentsClient(conn)
@@ -559,7 +560,7 @@ func TestMessagesByUserIdentity(t *testing.T) {
 	require.NoError(t, err)
 }
 
-//nolint:paralleltest
+//nolint:paralleltest // Moves comments between shared topics.
 func TestMoveComment(t *testing.T) {
 	ctx := t.Context()
 

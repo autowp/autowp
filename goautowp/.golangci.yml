@@ -156,6 +156,10 @@ linters:
     gomoddirectives:
       replace-allow-list:
         - github.com/doug-martin/goqu/v9
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
     mnd:
       ignored-numbers:
         - "2"

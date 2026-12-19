@@ -584,7 +584,7 @@ func (s *Repository) AcceptedContentCountByItemID(
 	}
 
 	for _, row := range rows {
-		result[row.ItemID] = int32(row.Count) //nolint:gosec
+		result[row.ItemID] = int32(row.Count) //nolint:gosec // Picture counts use the int32 API.
 	}
 
 	return result, nil
@@ -808,8 +808,8 @@ func (s *Repository) PicturesPaginator(
 
 	return &util.Paginator{
 		SQLSelect:         sqSelect,
-		ItemCountPerPage:  int32(options.Limit), //nolint: gosec
-		CurrentPageNumber: int32(options.Page),  //nolint: gosec
+		ItemCountPerPage:  int32(options.Limit), //nolint:gosec // Paginator fields use int32.
+		CurrentPageNumber: int32(options.Page),  //nolint:gosec // Paginator fields use int32.
 	}, nil
 }
 
@@ -2274,7 +2274,7 @@ func (s *Repository) FileNamePattern(ctx context.Context, pictureID int64) (stri
 		maxPictureItems   = 3
 	)
 
-	random := rand.New( //nolint: gosec
+	random := rand.New( //nolint:gosec // Generate a public filename.
 		rand.NewPCG(uint64(time.Now().UnixNano()), uint64(time.Now().UnixNano())),
 	)
 	result := strconv.FormatInt(int64((random.Uint32()%maxFilenameNumber)+1), 10)
@@ -2640,7 +2640,7 @@ func (s *Repository) AddPictureFromReader(
 		"picture",
 		storage.GenerateOptions{
 			Extension: ext,
-			Pattern:   fmt.Sprintf("autowp_%d", rand.Int()), //nolint: gosec
+			Pattern:   fmt.Sprintf("autowp_%d", rand.Int()), //nolint:gosec // Vary the storage filename.
 		},
 	)
 	if err != nil {
@@ -2775,7 +2775,7 @@ func (s *Repository) updatePictureSummary(ctx context.Context, id int64) error {
 	return err
 }
 
-func (s *Repository) orderBy( //nolint: maintidx
+func (s *Repository) orderBy( //nolint:maintidx // Keep picture sort modes together.
 	sqSelect *goqu.SelectDataset, options *query.PictureListOptions, order OrderBy, groupBy bool,
 ) (*goqu.SelectDataset, bool, error) {
 	var (
@@ -3353,10 +3353,10 @@ func (s *Repository) randomIdentity() string {
 	alphaNum := []rune("abcdefghijklmnopqrstuvwxyz0123456789")
 
 	res := make([]rune, schema.PicturesTableIdentityLength)
-	res[0] = alpha[rand.IntN(len(alpha))] //nolint: gosec
+	res[0] = alpha[rand.IntN(len(alpha))] //nolint:gosec // Public picture slug, not a credential.
 
 	for i := 1; i < schema.PicturesTableIdentityLength; i++ {
-		res[i] = alphaNum[rand.IntN(len(alphaNum))] //nolint: gosec
+		res[i] = alphaNum[rand.IntN(len(alphaNum))] //nolint:gosec // Public picture slug, not a credential.
 	}
 
 	return string(res)

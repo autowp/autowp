@@ -86,7 +86,8 @@ func TestBanCheckerRefetchesAfterTTL(t *testing.T) {
 func TestBanCheckerTreatsLookupFailureAsNotBannedAndDoesNotCacheIt(t *testing.T) {
 	t.Parallel()
 
-	repository := &fakeBanRepository{banned: true, err: errors.New("database is down")} //nolint: err113
+	//nolint:err113 // Synthetic error for this test case.
+	repository := &fakeBanRepository{banned: true, err: errors.New("database is down")}
 
 	checker := NewBanChecker(repository)
 
