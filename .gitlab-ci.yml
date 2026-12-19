@@ -65,6 +65,8 @@ test-root:
     - dclint .
     - git ls-files -z -- '*.sh' | xargs -0 shellcheck --
     - shellcheck -s sh .husky/commit-msg
+    - git ls-files -z -- '*.sh' ':!**/skills/**' | xargs -0 shfmt -d
+    - shfmt -ln posix -d .husky/commit-msg
     - trivy fs --no-progress --skip-dirs cache --severity CRITICAL --exit-code 1 .
     - grype dir:. --exclude './cache/**' --fail-on critical
   rules:
