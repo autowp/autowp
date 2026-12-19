@@ -23,6 +23,10 @@ stages:
   - deploy
 
 test-chart:
+  variables:
+    KUBERNETES_VERSION: "1.38.0"
+    KUBERNETES_SCHEMA: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json"
+    CRD_SCHEMA: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
   services:
     - name: docker:dind
       alias: docker
@@ -39,11 +43,16 @@ test-chart:
   script:
     - cd chart
     - sonar-scanner -Dsonar.login=$SONAR_TOKEN
-    - echo "$DOCKER_PASSWORD" | helm registry login -u="$DOCKER_USERNAME" --password-stdin docker.io
-    - test -s Chart.lock
-    - helm dependency build --skip-refresh
+    - &helm-login echo "$DOCKER_PASSWORD" | helm registry login -u="$DOCKER_USERNAME" --password-stdin docker.io
+    - &helm-lock test -s Chart.lock
+    - &helm-build helm dependency build --skip-refresh
     - helm lint .
     - helm unittest .
+    - manifests=$(mktemp -d)
+    - trap 'rm -rf -- "$manifests"' EXIT
+    - helm template lint . --kube-version "$KUBERNETES_VERSION" > "$manifests/default.yaml"
+    - helm template lint . --kube-version "$KUBERNETES_VERSION" --set networkPolicy.enabled=true,networkPolicy.egress.enabled=true,goautowp.podMonitor.enabled=true > "$manifests/network.yaml"
+    - kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -schema-location "$KUBERNETES_SCHEMA" -schema-location "$CRD_SCHEMA" "$manifests/default.yaml" "$manifests/network.yaml"
     - dockerize -wait tcp://docker:2375 -timeout 30s
     - echo "$DOCKER_PASSWORD" | docker login -u="$DOCKER_USERNAME" --password-stdin docker.io
     - bash ../scripts/check-nginx.sh
@@ -185,6 +194,9 @@ publish-chart:
   stage: publish
   script:
     - cd chart
+    - *helm-login
+    - *helm-lock
+    - *helm-build
     - helm repo add --username helm --password "$DEPLOY_TOKEN" gitlab https://gitlab.pereslegin.ru/api/v4/projects/$CI_PROJECT_ID/packages/helm/stable
     - helm cm-push ./ --version="$CI_COMMIT_TAG" gitlab
   rules:
@@ -283,9 +295,9 @@ deploy:
   stage: deploy
   script:
     - cd chart
-    - echo "$DOCKER_PASSWORD" | helm registry login -u="$DOCKER_USERNAME" --password-stdin docker.io
-    - test -s Chart.lock
-    - helm dependency build --skip-refresh
+    - *helm-login
+    - *helm-lock
+    - *helm-build
     - helm -n autowp upgrade autowp . -f "$VALUES" --timeout 20m --set frontend.image.tag=$CI_COMMIT_TAG --set goautowp.image.tag=$CI_COMMIT_TAG
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d.*/
