@@ -73,12 +73,12 @@
             }
             @default {
               <!-- Unreachable: every placeholder: link in aboutText (about.ts) matches
-                   one of the cases above. -->
+                  one of the cases above. -->
             }
           }
         } @else {
           <!-- <remark>'s own default link template, replicated here since overriding one node type
-               replaces it entirely. -->
+              replaces it entirely. -->
           <a [href]="node.url" [title]="node.title ?? ''" [remarkNode]="node"></a>
         }
       </ng-template>

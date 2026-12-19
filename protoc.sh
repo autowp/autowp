@@ -33,13 +33,13 @@ esac
 mkdir -p goautowp/api/pb
 
 protoc --proto_path="/usr/local/include" \
-       --proto_path=. \
-       --go_out=goautowp/api/pb \
-       --go_opt=paths=source_relative \
-       --go-grpc_out=goautowp/api/pb \
-       --go-grpc_opt=paths=source_relative \
-       "${frontend_options[@]}" \
-       spec.proto
+  --proto_path=. \
+  --go_out=goautowp/api/pb \
+  --go_opt=paths=source_relative \
+  --go-grpc_out=goautowp/api/pb \
+  --go-grpc_opt=paths=source_relative \
+  "${frontend_options[@]}" \
+  spec.proto
 
 # Remove stubs generated at the old location to avoid duplicate descriptor registration.
 rm -f goautowp/spec.pb.go goautowp/spec_grpc.pb.go

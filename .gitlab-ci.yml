@@ -54,8 +54,12 @@ test-root:
       - cache/grype/
     when: always
   script:
-    - editorconfig-checker -v -exclude '(^|/)cache/' .editorconfig
+    - git ls-files -z -- ':!*.go' ':!.claude/skills/**' | xargs -0 editorconfig-checker
+    # gofmt handles Go indentation, including raw strings containing aligned SQL.
+    - git ls-files -z -- '*.go' | xargs -0 editorconfig-checker -disable-indentation
     - dclint .
+    - git ls-files -z -- '*.sh' | xargs -0 shellcheck --
+    - shellcheck -s sh .husky/commit-msg
     - trivy fs --no-progress --skip-dirs cache --severity CRITICAL --exit-code 1 .
     - grype dir:. --exclude './cache/**' --fail-on critical
   rules:
@@ -78,6 +82,7 @@ test-frontend:
     - npm ci --prefix frontend --include=dev
     - ./protoc.sh
     - cd frontend/
+    - npm run lint:rules
     - sonar-scanner -Dsonar.login=$SONAR_TOKEN
     - hadolint Dockerfile
     - npx ng lint

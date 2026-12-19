@@ -15,8 +15,8 @@
   >
     <div class="jcrop-img-holder">
       <!-- Fully static: opacity/position come from .jcrop-vline/.jcrop-hline (jcrop.scss) -
-           contrast the dragbars/handles below, which still get mousedown/touchstart wired up to
-           onDragStart below. -->
+          contrast the dragbars/handles below, which still get mousedown/touchstart wired up to
+          onDragStart below. -->
       <div class="jcrop-hline"></div>
       <div class="jcrop-hline bottom"></div>
       <div class="jcrop-vline right"></div>
@@ -38,7 +38,7 @@
     </div>
     <div class="jcrop-handles-holder" [style.display]="handlesVisible() ? '' : 'none'">
       <!-- cursor/opacity/position/class are static (jcrop.scss); z-index is inline since
-           it's the one thing genuinely unique per element, not shareable via a class. -->
+          it's the one thing genuinely unique per element, not shareable via a class. -->
       @for (dragbar of dragbars; track dragbar.ord) {
         <div
           class="jcrop-dragbar ord-{{ dragbar.ord }}"

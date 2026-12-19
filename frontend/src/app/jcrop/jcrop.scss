@@ -19,7 +19,7 @@
 }
 
 /* The selection box itself - clips/positions the border lines, crop preview, and resize
-   handles/dragbars nested inside it. */
+  handles/dragbars nested inside it. */
 .jcrop-sel {
   position: absolute;
   z-index: 600;
@@ -40,7 +40,7 @@
 }
 
 /* The invisible "start a new selection" overlay, moved (via .jcrop-selection-tracker) rather than
-   sized/positioned like the outer .jcrop-tracker below, since it always exactly fills #sel. */
+  sized/positioned like the outer .jcrop-tracker below, since it always exactly fills #sel. */
 .jcrop-selection-tracker {
   cursor: move;
   z-index: 360;
@@ -192,7 +192,7 @@
 }
 
 /* Resize cursor per ordinal - shared between handles and dragbars (the .ord-* class is the same
-   set on both), unlike the sizing/position rules above which differ by role. */
+  set on both), unlike the sizing/position rules above which differ by role. */
 .ord-e {
   cursor: e-resize;
 }
@@ -226,7 +226,7 @@
 }
 
 /* The crop preview clipped inside .jcrop-img-holder and the full working image respectively -
-   position/left/top are set by Jcrop (jcrop.ts), the rest never changes. */
+  position/left/top are set by Jcrop (jcrop.ts), the rest never changes. */
 .jcrop-preview,
 .jcrop-working-image {
   position: absolute;

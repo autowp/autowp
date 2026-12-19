@@ -49,7 +49,7 @@ RUN apt-get update -qqy && \
         --no-create-home \
         --uid "${UID}" \
         "${USER}" \
-     && \
+    && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* && \
     # The Ubuntu image includes an unused Pebble binary with its own Go runtime.
