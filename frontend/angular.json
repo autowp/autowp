@@ -210,7 +210,10 @@
               "src/**/*.ts",
               "src/**/*.html",
               "*.json",
-              "src/**/*.json"
+              "src/**/*.json",
+              "*.mjs",
+              "scripts/**/*.mjs",
+              "tools/**/*.mjs"
             ]
           }
         }

@@ -20,6 +20,7 @@
           <a
             [routerLink]="['/twins', brand.catname]"
             [class]="'brandicon brandicon-' + cssClass(brand)"
+            [attr.aria-label]="brand.name"
             [style.background-image]="'url(' + icons.image + ')'"
           ></a>
         }

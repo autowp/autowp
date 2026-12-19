@@ -17144,6 +17144,14 @@ Usi lo stesso pulsante, modulo o lo stesso indirizzo per segnalare contenuti che
         <source>Ban for 24 hours</source>
         <target>Blocca per 24 ore</target>
       </trans-unit>
+      <trans-unit id="2910103291700866630" datatype="html">
+        <source>Show subcategories</source>
+        <target>Mostra sottocategorie</target>
+      </trans-unit>
+      <trans-unit id="1075078425186174259" datatype="html">
+        <source>Choose parent brand</source>
+        <target>Scegli la marca principale</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

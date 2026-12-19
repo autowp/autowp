@@ -11,17 +11,6 @@ export interface APIItemChildsCounts {
   tuning: number;
 }
 
-export interface APIPathTreeItem {
-  catname: string;
-  item_type_id: ItemType;
-  parents: APIPathTreeItemParent[];
-}
-
-export interface APIPathTreeItemParent {
-  catname: string;
-  item: APIPathTreeItem;
-}
-
 export const allowedItemTypeCombinations: Record<ItemType, ItemType[]> = {
   [ItemType.ITEM_TYPE_BRAND]: [ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_VEHICLE, ItemType.ITEM_TYPE_ENGINE],
   [ItemType.ITEM_TYPE_CATEGORY]: [ItemType.ITEM_TYPE_VEHICLE, ItemType.ITEM_TYPE_CATEGORY, ItemType.ITEM_TYPE_BRAND],

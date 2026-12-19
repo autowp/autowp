@@ -103,7 +103,7 @@ const provideKeycloakInAppInitializer = (
   });
 };
 
-export function provideKeycloakSSR(options: ProvideKeycloakOptions): EnvironmentProviders {
+function provideKeycloakSSR(options: ProvideKeycloakOptions): EnvironmentProviders {
   const keycloak = new Keycloak(options.config);
 
   const providers = options.providers ?? [];

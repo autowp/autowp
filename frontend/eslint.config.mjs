@@ -9,6 +9,7 @@ import {default as eslintPluginPrettierRecommended} from 'eslint-plugin-prettier
 import rxjsX from 'eslint-plugin-rxjs-x';
 import sonarjs from 'eslint-plugin-sonarjs';
 import {defineConfig, globalIgnores} from 'eslint/config';
+import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 import angularStyle from './tools/eslint/angular-style.mjs';
@@ -25,6 +26,11 @@ export default defineConfig([
     'src/grpc/**/*',
   ]),
   json.configs.recommended,
+  {
+    files: ['**/*.mjs'],
+    extends: [eslint.configs.recommended],
+    languageOptions: {globals: globals.nodeBuiltin},
+  },
   {
     extends: [
       // Apply the recommended core rules
@@ -152,7 +158,6 @@ export default defineConfig([
       '@angular-eslint/template/no-call-expression': 'off',
       '@angular-eslint/template/no-inline-styles': 'off',
       '@angular-eslint/template/i18n': 'off',
-      '@angular-eslint/template/elements-content': 'off',
       '@angular-eslint/template/cyclomatic-complexity': 'off',
       '@angular-eslint/template/prefer-ngsrc': 'off',
     },

@@ -42,7 +42,7 @@ export interface NgGrpcWebClientSettings {
  * GrpcClientFactory implementation based on grpc-web
  */
 @Service()
-export class NgGrpcWebClientFactory implements GrpcClientFactory<NgGrpcWebClientSettings> {
+class NgGrpcWebClientFactory implements GrpcClientFactory<NgGrpcWebClientSettings> {
   readonly #httpClient = inject(HttpClient);
   // Keep Node's Buffer out of the browser path and avoid the per-byte atob conversion during SSR.
   readonly #decodeBase64 = isPlatformServer(inject(PLATFORM_ID))
@@ -72,7 +72,7 @@ export class NgGrpcWebClientFactory implements GrpcClientFactory<NgGrpcWebClient
 /**
  * GrpcClient implementation based on grpc-web
  */
-export class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
+class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
   readonly #withCredentials: boolean;
 
   public serverStream = () => {

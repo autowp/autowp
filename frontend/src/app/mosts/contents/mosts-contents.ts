@@ -25,7 +25,7 @@ import {map} from 'rxjs';
 
 import {MostsService} from '../mosts.service';
 
-export interface MostsVehicleTypeTranslated extends MostsVehicleType.AsObject {
+interface MostsVehicleTypeTranslated extends MostsVehicleType.AsObject {
   nameTranslated?: string;
 }
 

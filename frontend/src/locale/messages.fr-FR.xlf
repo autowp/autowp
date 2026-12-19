@@ -17142,6 +17142,14 @@ Utilisez le même bouton, le même formulaire ou la même adresse pour signaler 
         <source>Ban for 24 hours</source>
         <target>Bannir pendant 24 heures</target>
       </trans-unit>
+      <trans-unit id="2910103291700866630" datatype="html">
+        <source>Show subcategories</source>
+        <target>Afficher les sous-catégories</target>
+      </trans-unit>
+      <trans-unit id="1075078425186174259" datatype="html">
+        <source>Choose parent brand</source>
+        <target>Choisir la marque parente</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

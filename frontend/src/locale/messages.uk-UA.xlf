@@ -17139,6 +17139,14 @@ Use the same button or email address to report material that infringes a tradema
         <source>Ban for 24 hours</source>
         <target>Заблокувати на 24 години</target>
       </trans-unit>
+      <trans-unit id="2910103291700866630" datatype="html">
+        <source>Show subcategories</source>
+        <target>Показати підкатегорії</target>
+      </trans-unit>
+      <trans-unit id="1075078425186174259" datatype="html">
+        <source>Choose parent brand</source>
+        <target>Вибрати батьківську марку</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -83,6 +83,7 @@ test-frontend:
     - ./protoc.sh
     - cd frontend/
     - npm run lint:rules
+    - npm run knip
     - sonar-scanner -Dsonar.login=$SONAR_TOKEN
     - hadolint Dockerfile
     - npx ng lint

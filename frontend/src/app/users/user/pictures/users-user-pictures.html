@@ -28,6 +28,7 @@
             <a
               [routerLink]="['/users', user.identity, 'pictures', brand.catname]"
               [class]="'brandicon brandicon-' + cssClass(brand)"
+              [attr.aria-label]="brand.nameOnly"
               [style.background-image]="'url(' + icons.image + ')'"
             ></a>
           }

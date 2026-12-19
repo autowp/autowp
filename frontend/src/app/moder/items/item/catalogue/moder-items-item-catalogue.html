@@ -53,7 +53,13 @@
                       >Select …</a
                     >
                     <div ngbDropdown>
-                      <button type="button" ngbDropdownToggle class="btn btn-secondary"></button>
+                      <button
+                        type="button"
+                        ngbDropdownToggle
+                        class="btn btn-secondary"
+                        aria-label="Choose parent brand"
+                        i18n-aria-label
+                      ></button>
                       @if (canHaveParentBrand()) {
                         <div ngbDropdownMenu>
                           <ng-container>

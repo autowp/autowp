@@ -17140,6 +17140,14 @@ Utilice el mismo botón, formulario o la misma dirección para denunciar materia
         <source>Ban for 24 hours</source>
         <target>Bloquear durante 24 horas</target>
       </trans-unit>
+      <trans-unit id="2910103291700866630" datatype="html">
+        <source>Show subcategories</source>
+        <target>Mostrar subcategorías</target>
+      </trans-unit>
+      <trans-unit id="1075078425186174259" datatype="html">
+        <source>Choose parent brand</source>
+        <target>Elegir la marca superior</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

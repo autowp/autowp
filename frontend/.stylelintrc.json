@@ -4,6 +4,6 @@
     "stylelint-config-standard-scss"
   ],
   "rules": {
-    "no-descending-specificity": null
+    "no-descending-specificity": true
   }
 }

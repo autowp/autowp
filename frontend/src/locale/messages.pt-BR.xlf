@@ -17141,6 +17141,14 @@ Use o mesmo botão, formulário ou o mesmo endereço para denunciar material que
         <source>Ban for 24 hours</source>
         <target>Bloquear por 24 horas</target>
       </trans-unit>
+      <trans-unit id="2910103291700866630" datatype="html">
+        <source>Show subcategories</source>
+        <target>Mostrar subcategorias</target>
+      </trans-unit>
+      <trans-unit id="1075078425186174259" datatype="html">
+        <source>Choose parent brand</source>
+        <target>Escolher a marca principal</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

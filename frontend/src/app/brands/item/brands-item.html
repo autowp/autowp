@@ -22,6 +22,7 @@
   <a
     class="brandicon brandicon-{{ cssClass() }}"
     [routerLink]="['/', brand.catname]"
+    [attr.aria-label]="brand.name"
     [style.background-image]="'url(' + icons().image + ')'"
   ></a>
   <h4>

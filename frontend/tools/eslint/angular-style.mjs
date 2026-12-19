@@ -58,7 +58,7 @@ const componentNames = {
         for (const property of metadata.properties) {
           if (property.type !== 'Property' || property.computed) continue;
           const name = property.key.name ?? property.key.value;
-          if (!['templateUrl', 'styleUrl', 'styleUrls'].includes(name)) continue;
+          if (!['styleUrl', 'styleUrls', 'templateUrl'].includes(name)) continue;
           const urls = property.value.type === 'ArrayExpression' ? property.value.elements : [property.value];
           for (const url of urls) {
             // Computed metadata is left to Angular's compiler; lint only static resource paths.
@@ -91,10 +91,10 @@ const memberOrder = {
         for (const member of node.body) {
           // Arrow-function properties are fields too: their position affects initialization.
           const field = [
-            'PropertyDefinition',
-            'TSAbstractPropertyDefinition',
             'AccessorProperty',
+            'PropertyDefinition',
             'StaticBlock',
+            'TSAbstractPropertyDefinition',
             'TSIndexSignature',
           ].includes(member.type);
           const rank = field ? 0 : member.kind === 'constructor' ? 1 : 2;

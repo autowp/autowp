@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  "entry": ["scripts/*.mjs"],
+  // Installed in the runner image and invoked by ../protoc.sh.
+  "ignoreBinaries": ["protoc"],
+  "ignoreDependencies": [
+    // SCSS imports in src/app/bootstrap.scss and src/app/styles.scss.
+    "bootstrap",
+    "bootstrap-icons",
+    // Angular CLI schematics, editor integration and local translation tooling.
+    "@angular-eslint/schematics",
+    "@angular/language-service",
+    "@crowdin/cli",
+    // ../protoc.sh selects the pinned generator by its executable path.
+    "@ngx-grpc/protoc-gen-ng"
+  ]
+}

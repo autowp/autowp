@@ -15,7 +15,13 @@
             } @else {
               <div ngbDropdown class="d-inline-block" placement="bottom-right" (openChange)="dropdownOpenChange(item)">
                 <a [routerLink]="item.routerLink" [innerHtml]="item.item.nameHtml"></a>&ngsp;
-                <a ngbDropdownToggle style="cursor: pointer"></a>
+                <button
+                  type="button"
+                  class="btn btn-link p-0 align-baseline"
+                  ngbDropdownToggle
+                  aria-label="Show subcategories"
+                  i18n-aria-label
+                ></button>
                 <div ngbDropdownMenu>
                   @if (!item.loaded) {
                     <div class="dropdown-item">

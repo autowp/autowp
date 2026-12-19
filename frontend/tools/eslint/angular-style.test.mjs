@@ -1,8 +1,7 @@
+import {Linter} from 'eslint';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {test} from 'node:test';
-
-import {Linter} from 'eslint';
 import tseslint from 'typescript-eslint';
 
 import angularStyle from './angular-style.mjs';

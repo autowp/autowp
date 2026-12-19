@@ -15809,6 +15809,20 @@ Transmission is not considered</source>
           <context context-type="linenumber">162,165</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="2910103291700866630" datatype="html">
+        <source>Show subcategories</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/categories/category/categories-category.html</context>
+          <context context-type="linenumber">22,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1075078425186174259" datatype="html">
+        <source>Choose parent brand</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/moder/items/item/catalogue/moder-items-item-catalogue.html</context>
+          <context context-type="linenumber">60,62</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>
