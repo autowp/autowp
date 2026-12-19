@@ -19,6 +19,7 @@ function lint(code, filename = 'user-profile.ts') {
         rules: {
           'local-angular/component-names': 'error',
           'local-angular/member-order': 'error',
+          'local-angular/resource-auth-id': 'error',
         },
       },
     ],
@@ -133,4 +134,56 @@ test('require-disable-reason also checks Angular template comments', () => {
     rules: {'local-angular/require-disable-reason': 'error'},
   });
   assert.ok(messages.some((message) => message.messageId === 'missing'));
+});
+
+const resourceImport = "import {rxResource} from '@angular/core/rxjs-interop';";
+
+test('requires every auth signal read by params in the SSR snapshot id', () => {
+  const messages = lint(
+    resourceImport +
+      `
+    class Page {
+      #authenticated = signal(false);
+      data = rxResource({
+        params: () => {
+          if (this.#authenticated() === undefined) return undefined;
+          return {user: this.#authenticated(), moderator: this.isModer()};
+        },
+        id: 'authenticated-isModer',
+        stream: () => EMPTY,
+      });
+    }`,
+  );
+  assert.deepEqual(
+    messages.map((message) => message.messageId),
+    ['missing', 'missing'],
+  );
+});
+
+test('accepts auth-aware ids, client-only resources and calls shadowing the import', () => {
+  assert.deepEqual(
+    lint(
+      resourceImport +
+        [
+          'rxResource({params: () => this.authenticated(), id: `page-${this.authenticated() ? "auth" : "anon"}`});',
+          'rxResource({params: () => this.isModer()});',
+          'rxResource({id: "static", params: () => ({authenticated: false})});',
+          'function helper(rxResource) { rxResource({id: "local", params: () => isAuth()}); }',
+        ].join('\n'),
+    ),
+    [],
+  );
+});
+
+test('recognizes aliased and namespace imports and distinguishes role arguments', () => {
+  const code = `
+    import {rxResource as load} from '@angular/core/rxjs-interop';
+    import * as interop from '@angular/core/rxjs-interop';
+    load({id: 'user', params: () => isAuthenticated()});
+    interop.rxResource({id: String(this.hasRole(Role.User)), params: () => this.hasRole(Role.Admin)});
+  `;
+  assert.deepEqual(
+    lint(code).map((m) => m.messageId),
+    ['missing', 'missing'],
+  );
 });

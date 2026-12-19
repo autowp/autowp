@@ -1,0 +1,59 @@
+suite: Application values schema
+templates:
+  - goautowp/serve.yaml
+tests:
+  - it: rejects zero SSR workers
+    set:
+      frontend.workers: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: 'frontend/workers'
+  - it: requires the cache byte limit to be a decimal string
+    set:
+      frontend.ssrCache.maxBytes: 67108864
+    asserts:
+      - failedTemplate:
+          errorPattern: 'frontend/ssrCache/maxBytes'
+  - it: rejects unknown pull policies
+    set:
+      goautowp.image.pullPolicy: Sometimes
+    asserts:
+      - failedTemplate:
+          errorPattern: 'goautowp/image/pullPolicy'
+  - it: rejects unsupported connection lifetime units
+    set:
+      goautowp.postgresPool.connMaxLifetime: 10x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'goautowp/postgresPool/connMaxLifetime'
+  - it: rejects ports above the TCP range
+    set:
+      postgres.port: 65536
+    asserts:
+      - failedTemplate:
+          errorPattern: 'postgres/port'
+  - it: requires the frontend image tag
+    set:
+      frontend.image.tag: null
+    asserts:
+      - failedTemplate:
+          errorPattern: 'frontend/image.*tag'
+  - it: rejects misspelled queue settings
+    set:
+      frontend.render.maxQueue: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: 'frontend/render.*maxQueue'
+  - it: rejects string booleans in network policy switches
+    set:
+      networkPolicy.enabled: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'networkPolicy/enabled'
+  - it: requires each language to specify a locale and hostname
+    set:
+      languages:
+        - code: en
+    asserts:
+      - failedTemplate:
+          errorPattern: 'languages/0.*locale.*hostname'

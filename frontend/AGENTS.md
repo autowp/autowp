@@ -9,12 +9,17 @@ npm ci
 ng serve                                 # dev server
 ng build --configuration production      # production build (also: npm run build)
 ng lint                                  # eslint, includes Angular template rules
-npm run lint:root                        # ESLint for repository-level .mjs files and scripts/
+npm run lint:root                        # tracked JS and JSON outside frontend, excluding skills and lockfiles
+node --test scripts/grpc-optional-fields.test.mjs  # after running ./protoc.sh from the repository root
 npm run lint:rules                       # tests for the local ESLint rules
 npm run knip                             # unused files, exports and dependency checks
 npm run lint:i18n                        # verify language mappings, extracted messages and XLF translations
 npx stylelint "src/**/*.scss"
 ```
+
+For `rxResource` data that varies with authentication or permissions, include the relevant
+signals from `params` in the SSR transfer `id`. When authentication only gates a request for
+shared public data, document why a fixed key is safe at the call site.
 
 When adding a language, keep the code and locale pair in `chart/values.yaml` in sync with
 all three Angular environments. The code selects a Go language in `goautowp/defaults.yaml`

@@ -31,9 +31,14 @@ export default defineConfig([
   {files: ['**/*.{ts,mjs}'], extends: [regexp.configs.recommended]},
   {linterOptions: {reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error'}},
   {
-    files: ['**/*.{ts,mjs,html}'],
+    files: ['**/*.{ts,mjs,js,cjs,html}'],
     plugins: {'local-angular': angularStyle},
     rules: {'local-angular/require-disable-reason': 'error'},
+  },
+  {
+    files: ['**/*.{js,cjs}'],
+    extends: [eslint.configs.recommended],
+    languageOptions: {sourceType: 'commonjs', globals: globals.node},
   },
   {
     files: ['**/*.mjs'],
@@ -99,6 +104,7 @@ export default defineConfig([
       // Unlike member-ordering, the local rule keeps arrow-function properties in the field group.
       '@typescript-eslint/member-ordering': 'off',
       'local-angular/member-order': 'error',
+      'local-angular/resource-auth-id': 'error',
       '@typescript-eslint/prefer-readonly': 'error',
       // Angular's own Validators.required/Validators.maxLength(...)/etc are static methods passed
       // by bare reference into a validators: [...] array - the exact pattern this rule normally
@@ -243,7 +249,7 @@ export default defineConfig([
   eslintPluginPrettierRecommended,
   // Root scripts share this config but are outside Prettier's frontend config lookup.
   {
-    files: ['**/*.mjs'],
+    files: ['**/*.{mjs,js,cjs}'],
     rules: {'prettier/prettier': ['error', prettierOptions]},
   },
   {

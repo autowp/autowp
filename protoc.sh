@@ -9,9 +9,11 @@ case "$*" in
       echo "Missing frontend generator. Run: npm ci --prefix frontend --include=dev" >&2
       exit 1
     fi
+    generated=$(mktemp -d)
+    trap 'rm -rf -- "$generated"' EXIT
     frontend_options=(
       --plugin=protoc-gen-ng=frontend/node_modules/.bin/protoc-gen-ng
-      --ng_out=frontend/src/grpc
+      --ng_out="$generated"
     )
     ;;
   --go-only) ;;
@@ -48,7 +50,7 @@ protoc --proto_path="/usr/local/include" \
   spec.proto
 
 if ((${#frontend_options[@]})); then
-  node frontend/scripts/grpc-optional-fields.mjs
+  node frontend/scripts/grpc-optional-fields.mjs "$generated"
 fi
 
 if ((${#go_options[@]})); then

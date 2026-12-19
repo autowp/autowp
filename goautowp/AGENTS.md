@@ -281,7 +281,8 @@ picture-item and distance dependencies. All extractor tests have left the applic
   rollbacks for versions 16 and 17 may be empty. Keep migrations from the latest release
   tag unchanged and add a new version for corrections. From the repository root, run
   `node --test scripts/check-migrations.test.mjs` to validate all pairs and version numbers.
-  CI checks new and modified forward migrations
+  Run `sqlfluff lint --disable-noqa goautowp/migrations` from the repository root to
+  check PostgreSQL in both directions. CI also checks new and modified forward migrations
   with Squawk. From the repository root, run
   `node_modules/.bin/squawk check goautowp/migrations/NNN_name.up.sql`.
 - **`internal/attrsamqp/`, `internal/duplicatefinder/`, `internal/traffic/monitoring.go`** — background AMQP consumers

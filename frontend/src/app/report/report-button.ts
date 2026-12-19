@@ -65,6 +65,7 @@ export class ReportButton {
   // Only fetched once the form is open for an anonymous visitor - authenticated reports need no
   // captcha, and this keeps the site key off every picture/comment view.
   protected readonly recaptchaKeyResource = rxResource({
+    // eslint-disable-next-line local-angular/resource-auth-id -- Auth only gates the request for a shared public site key.
     id: 'report-recaptcha-key',
     params: () => {
       if (this.authenticated() === undefined) return undefined;

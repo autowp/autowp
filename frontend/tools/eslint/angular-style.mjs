@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import resourceAuthId from './resource-auth-id.mjs';
+
 function kebabCase(name) {
   return name
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
@@ -132,5 +134,6 @@ export default {
     'component-names': componentNames,
     'member-order': memberOrder,
     'require-disable-reason': requireDisableReason,
+    'resource-auth-id': resourceAuthId,
   },
 };

@@ -7,7 +7,7 @@
     "start": "ng serve",
     "build": "ng build --configuration production",
     "lint": "ng lint --cache",
-    "lint:root": "cd .. && eslint --config frontend/eslint.config.mjs \"{*.mjs,scripts/**/*.mjs}\"",
+    "lint:root": "cd .. && git ls-files -z -- '*.mjs' '*.js' '*.cjs' '*.json' ':!frontend/**' ':!**/skills/**' ':!package-lock.json' ':!**/package-lock.json' ':!skills-lock.json' | xargs -0 eslint --config frontend/eslint.config.mjs",
     "lint:rules": "node --test tools/eslint/*.test.mjs",
     "lint:i18n": "node --test scripts/check-i18n.test.mjs && ng extract-i18n --output-path tmp/i18n && node scripts/check-i18n.mjs",
     "proto:generate": "cd .. && ./protoc.sh --frontend-only",
