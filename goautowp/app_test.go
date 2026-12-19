@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestImageStorageListBrokenImages(t *testing.T) {
 	cfg := config.LoadConfig(".")
 	app := NewApplication(cfg)
 
-	err := app.ImageStorageListBrokenImages(t.Context(), "picture", "")
+	err := app.ImageStorageListBrokenImages(t.Context(), "picture", "", io.Discard)
 	require.NoError(t, err)
 }
 
@@ -71,7 +72,7 @@ func TestImageStorageListUnlinkedObjects(t *testing.T) {
 	cfg := config.LoadConfig(".")
 	app := NewApplication(cfg)
 
-	err := app.ImageStorageListUnlinkedObjects(t.Context(), "format", true, "")
+	err := app.ImageStorageListUnlinkedObjects(t.Context(), "format", true, "", io.Discard)
 	require.NoError(t, err)
 }
 

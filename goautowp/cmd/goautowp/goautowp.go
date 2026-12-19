@@ -230,6 +230,7 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 								ctx,
 								command.String(dirFlag),
 								command.String(offsetFlag),
+								command.Writer,
 							)
 						},
 					},
@@ -260,6 +261,7 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 								command.String(dirFlag),
 								command.Bool("move-to-lost-and-found"),
 								command.String(offsetFlag),
+								command.Writer,
 							)
 						},
 					},

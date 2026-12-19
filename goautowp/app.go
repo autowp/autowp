@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -900,22 +901,24 @@ func (s *Application) ImageStorageListBrokenImages(
 	ctx context.Context,
 	dir string,
 	offset string,
+	out io.Writer,
 ) error {
 	is, err := s.container.ImageStorage(ctx)
 	if err != nil {
 		return err
 	}
 
-	return is.ListBrokenImages(ctx, dir, offset)
+	return is.ListBrokenImages(ctx, dir, offset, out)
 }
 
 func (s *Application) ImageStorageListUnlinkedObjects(
 	ctx context.Context, dir string, moveToLostAndFound bool, offset string,
+	out io.Writer,
 ) error {
 	is, err := s.container.ImageStorage(ctx)
 	if err != nil {
 		return err
 	}
 
-	return is.ListUnlinkedObjects(ctx, dir, moveToLostAndFound, offset)
+	return is.ListUnlinkedObjects(ctx, dir, moveToLostAndFound, offset, out)
 }

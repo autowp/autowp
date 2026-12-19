@@ -983,7 +983,7 @@ func (s *Storage) FormattedImages(
 	return result, nil
 }
 
-func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey string) error {
+func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey string, out io.Writer) error {
 	dir := s.dir(dirName)
 	if dir == nil {
 		return fmt.Errorf("%w: `%s`", errDirNotFound, dirName)
@@ -992,11 +992,13 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey 
 	var isLastPage bool
 
 	for !isLastPage {
-		fmt.Printf( //nolint:forbidigo // CLI report output.
+		if _, err := fmt.Fprintf(out,
 			"Fetch next `%d` from `%s`\n",
 			listBrokenImagesPerPage,
 			lastKey,
-		)
+		); err != nil {
+			return err
+		}
 
 		var sts []struct {
 			Filepath string `db:"filepath"`
@@ -1022,7 +1024,9 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey 
 
 			err = s.isKeyExists(ctx, dir, st.Filepath)
 			if err != nil {
-				fmt.Println(st.Filepath) //nolint:forbidigo // CLI report output.
+				if _, writeErr := fmt.Fprintln(out, st.Filepath); writeErr != nil {
+					return writeErr
+				}
 			}
 		}
 	}
@@ -1030,8 +1034,8 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey 
 	return nil
 }
 
-func (s *Storage) ListUnlinkedObjects( //nolint:maintidx // Report all storage reconciliation outcomes together.
-	ctx context.Context, dirName string, moveToLostAndFound bool, offset string,
+func (s *Storage) ListUnlinkedObjects(
+	ctx context.Context, dirName string, moveToLostAndFound bool, offset string, out io.Writer,
 ) error {
 	dir := s.dir(dirName)
 	if dir == nil {
@@ -1057,7 +1061,6 @@ func (s *Storage) ListUnlinkedObjects( //nolint:maintidx // Report all storage r
 		ContinuationToken: marker,
 	})
 
-PAGINATION:
 	for paginator.HasMorePages() {
 		var id int64
 
@@ -1067,8 +1070,6 @@ PAGINATION:
 		}
 
 		for _, item := range output.Contents {
-			var itemBytes []byte
-
 			success, err := s.db.Select(schema.ImageTableIDCol).
 				From(schema.ImageTable).
 				Where(
@@ -1077,164 +1078,26 @@ PAGINATION:
 				).
 				ScanValContext(ctx, &id)
 			if err != nil {
-				logging.Error(err.Error())
-
-				break PAGINATION
+				return err
 			}
 
 			if !success {
-				fmt.Printf("\n%s (%v bytes)\n", *item.Key, *item.Size) //nolint:forbidigo // CLI report output.
-
-				_, ok := foundLostImages[*item.Size]
-				if !ok {
-					foundLostImages[*item.Size] = make([]string, 0)
-				}
-
-				foundLostImages[*item.Size] = append(foundLostImages[*item.Size], *item.Key)
-
-				var (
-					sameSizeKeys     []string
-					lostSameSizeKeys = make(map[string]string)
-					nonLostSameKeys  []string
-				)
-
-				err = s.db.Select(schema.ImageTableFilepathCol).
-					From(schema.ImageTable).
-					Where(
-						schema.ImageTableDirCol.Eq(dirName),
-						schema.ImageTableFilesizeCol.Eq(*item.Size),
-					).
-					Limit(maxSameSizeObjectsToFetch).
-					ScanValsContext(ctx, &sameSizeKeys)
-				if err != nil {
-					logging.Error(err.Error())
-
-					break PAGINATION
-				}
-
-				for _, sameSizeKey := range sameSizeKeys {
-					err = s.isKeyExists(ctx, dir, sameSizeKey)
-					if err != nil {
-						lostSameSizeKeys[sameSizeKey] = err.Error()
-
-						continue
-					}
-
-					if itemBytes == nil {
-						itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
-						if err != nil {
-							fmt.Printf( //nolint:forbidigo // CLI report output.
-								"getObjectBytes(%s, %s): %v\n",
-								bucket, *item.Key, err.Error(),
-							)
-
-							break PAGINATION
-						}
-					}
-
-					equal, err := s.isObjectBytesEqual(ctx, bucket, sameSizeKey, itemBytes)
-					if err != nil {
-						fmt.Printf( //nolint:forbidigo // CLI report output.
-							"isObjectBytesEqual(%s, %s): %v\n",
-							bucket, sameSizeKey, err.Error(),
-						)
-
-						break PAGINATION
-					}
-
-					if equal {
-						nonLostSameKeys = append(nonLostSameKeys, sameSizeKey)
-					}
-				}
-
-				if len(lostSameSizeKeys) > 0 {
-					fmt.Println("Found same size keys lost objects:") //nolint:forbidigo // CLI report output.
-
-					for lostSameSizeKey, errMsg := range lostSameSizeKeys {
-						fmt.Println(lostSameSizeKey + ": " + errMsg + "\n") //nolint:forbidigo // CLI report output.
-					}
-				} else {
-					fmt.Println("No same size keys lost objects found") //nolint:forbidigo // CLI report output.
-
-					switch {
-					case len(nonLostSameKeys) > 0:
-						fmt.Println("But found some equal VALID images:") //nolint:forbidigo // CLI report output.
-
-						for _, nonLostSameKey := range nonLostSameKeys {
-							fmt.Println("- " + nonLostSameKey) //nolint:forbidigo // CLI report output.
-						}
-
-						const prefix = "lost-and-has-valid-copy/"
-						if moveToLostAndFound && !strings.HasPrefix(*item.Key, prefix) {
-							err = s.moveWithPrefix(ctx, bucket, *item.Key, prefix)
-							if err != nil {
-								fmt.Printf( //nolint:forbidigo // CLI report output.
-									"moveWithPrefix(%s, %s, %s): %v\n",
-									bucket, *item.Key, prefix, err.Error(),
-								)
-
-								break PAGINATION
-							}
-						}
-
-					case len(foundLostImages[*item.Size]) > 1:
-						var lostEqual []string
-
-						if itemBytes == nil {
-							itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
-							if err != nil {
-								fmt.Printf( //nolint:forbidigo // CLI report output.
-									"getObjectBytes(%s, %s): %v\n", bucket, *item.Key, err.Error(),
-								)
-
-								break PAGINATION
-							}
-						}
-
-						for _, key := range foundLostImages[*item.Size] {
-							if key != *item.Key {
-								equal, err := s.isObjectBytesEqual(ctx, bucket, key, itemBytes)
-								if err != nil {
-									fmt.Printf( //nolint:forbidigo // CLI report output.
-										"isObjectBytesEqual(%s, %s): %v\n", bucket, key, err.Error(),
-									)
-
-									break PAGINATION
-								}
-
-								if equal {
-									lostEqual = append(lostEqual, key)
-								}
-							}
-						}
-
-						if len(lostEqual) > 0 {
-							fmt.Println("But found some equal LOST images:") //nolint:forbidigo // CLI report output.
-
-							for _, key := range lostEqual {
-								fmt.Println("- " + key) //nolint:forbidigo // CLI report output.
-							}
-						}
-					default:
-						const prefix = "lost-and-found/"
-						if moveToLostAndFound && !strings.HasPrefix(*item.Key, prefix) {
-							err = s.moveWithPrefix(ctx, bucket, *item.Key, prefix)
-							if err != nil {
-								fmt.Printf( //nolint:forbidigo // CLI report output.
-									"moveWithPrefix(%s, %s, %s): %v\n",
-									bucket, *item.Key, prefix, err.Error(),
-								)
-
-								break PAGINATION
-							}
-						}
-					}
+				if err := s.reportUnlinked(
+					ctx,
+					dirName,
+					dir,
+					item,
+					foundLostImages,
+					moveToLostAndFound,
+					out,
+				); err != nil {
+					return err
 				}
 			}
 		}
 	}
 
-	return err
+	return nil
 }
 
 func (s *Storage) ImageEXIF(
@@ -1969,16 +1832,165 @@ func (s *Storage) isObjectBytesEqual(
 	return bytes.Equal(actualBytes, expectedBytes), nil
 }
 
+func (s *Storage) reportUnlinked(
+	ctx context.Context,
+	dirName string,
+	dir *Dir,
+	item types.Object,
+	foundLostImages map[int64][]string,
+	moveToLostAndFound bool,
+	out io.Writer,
+) error {
+	bucket := dir.Bucket()
+
+	var itemBytes []byte
+
+	if _, writeErr := fmt.Fprintf(out, "\n%s (%v bytes)\n", *item.Key, *item.Size); writeErr != nil {
+		return writeErr
+	}
+
+	previous := foundLostImages[*item.Size]
+
+	var (
+		prefix           string
+		sameSizeKeys     []string
+		lostSameSizeKeys = make(map[string]string)
+		nonLostSameKeys  []string
+	)
+
+	err := s.db.Select(schema.ImageTableFilepathCol).
+		From(schema.ImageTable).
+		Where(
+			schema.ImageTableDirCol.Eq(dirName),
+			schema.ImageTableFilesizeCol.Eq(*item.Size),
+		).
+		Limit(maxSameSizeObjectsToFetch).
+		ScanValsContext(ctx, &sameSizeKeys)
+	if err != nil {
+		return err
+	}
+
+	for _, sameSizeKey := range sameSizeKeys {
+		err = s.isKeyExists(ctx, dir, sameSizeKey)
+		if err != nil {
+			lostSameSizeKeys[sameSizeKey] = err.Error()
+
+			continue
+		}
+
+		if itemBytes == nil {
+			itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
+			if err != nil {
+				return fmt.Errorf("getObjectBytes(%s, %s): %w", bucket, *item.Key, err)
+			}
+		}
+
+		equal, err := s.isObjectBytesEqual(ctx, bucket, sameSizeKey, itemBytes)
+		if err != nil {
+			return fmt.Errorf("isObjectBytesEqual(%s, %s): %w", bucket, sameSizeKey, err)
+		}
+
+		if equal {
+			nonLostSameKeys = append(nonLostSameKeys, sameSizeKey)
+		}
+	}
+
+	if len(lostSameSizeKeys) > 0 {
+		if _, writeErr := fmt.Fprintln(out, "Found same size keys lost objects:"); writeErr != nil {
+			return writeErr
+		}
+
+		for lostSameSizeKey, errMsg := range lostSameSizeKeys {
+			if _, writeErr := fmt.Fprintf(out, "%s: %s\n\n", lostSameSizeKey, errMsg); writeErr != nil {
+				return writeErr
+			}
+		}
+	} else {
+		if _, writeErr := fmt.Fprintln(out, "No same size keys lost objects found"); writeErr != nil {
+			return writeErr
+		}
+
+		switch {
+		case len(nonLostSameKeys) > 0:
+			if _, writeErr := fmt.Fprintln(out, "But found some equal VALID images:"); writeErr != nil {
+				return writeErr
+			}
+
+			for _, nonLostSameKey := range nonLostSameKeys {
+				if _, writeErr := fmt.Fprintln(out, "- "+nonLostSameKey); writeErr != nil {
+					return writeErr
+				}
+			}
+
+			prefix = "lost-and-has-valid-copy/"
+
+		case len(previous) > 0:
+			var lostEqual []string
+
+			if itemBytes == nil {
+				itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
+				if err != nil {
+					return fmt.Errorf("getObjectBytes(%s, %s): %w", bucket, *item.Key, err)
+				}
+			}
+
+			for _, key := range previous {
+				if key != *item.Key {
+					equal, err := s.isObjectBytesEqual(ctx, bucket, key, itemBytes)
+					if err != nil {
+						return fmt.Errorf("isObjectBytesEqual(%s, %s): %w", bucket, key, err)
+					}
+
+					if equal {
+						lostEqual = append(lostEqual, key)
+					}
+				}
+			}
+
+			if len(lostEqual) > 0 {
+				if _, writeErr := fmt.Fprintln(out, "But found some equal LOST images:"); writeErr != nil {
+					return writeErr
+				}
+
+				for _, key := range lostEqual {
+					if _, writeErr := fmt.Fprintln(out, "- "+key); writeErr != nil {
+						return writeErr
+					}
+				}
+			}
+		default:
+			prefix = "lost-and-found/"
+		}
+	}
+
+	key := *item.Key
+	if moveToLostAndFound && prefix != "" && !strings.HasPrefix(key, prefix) {
+		if err := s.moveWithPrefix(ctx, bucket, key, prefix, out); err != nil {
+			return fmt.Errorf("moveWithPrefix(%s, %s, %s): %w", bucket, key, prefix, err)
+		}
+
+		// Later comparisons must read the object at its new location.
+		key = prefix + key
+	}
+
+	foundLostImages[*item.Size] = append(previous, key)
+
+	return nil
+}
+
 func (s *Storage) moveWithPrefix(
 	ctx context.Context,
 	bucket string,
 	key string,
 	prefix string,
+	out io.Writer,
 ) error {
 	copySource := bucket + "/" + key
 	dest := prefix + key
 
-	ctx = context.WithoutCancel(ctx)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	s3Client, err := s.s3Client(ctx)
 	if err != nil {
@@ -1995,7 +2007,11 @@ func (s *Storage) moveWithPrefix(
 		return err
 	}
 
-	_, err = s3Client.DeleteObject(ctx, &s3.DeleteObjectInput{
+	// Finish the move once the copy has succeeded.
+	deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+
+	_, err = s3Client.DeleteObject(deleteCtx, &s3.DeleteObjectInput{
 		Bucket: &bucket,
 		Key:    &key,
 	})
@@ -2003,7 +2019,7 @@ func (s *Storage) moveWithPrefix(
 		return err
 	}
 
-	fmt.Printf("was MOVED from `%s` to `%s`\n", copySource, dest) //nolint:forbidigo // CLI report output.
+	_, err = fmt.Fprintf(out, "was MOVED from `%s` to `%s`\n", copySource, dest)
 
-	return nil
+	return err
 }
