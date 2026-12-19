@@ -29,6 +29,17 @@ test('requires a single non-empty translation and preserves placeholders', () =>
   check(unit('<x equiv-text="count" id="COUNT"/>', target(x)));
 });
 
+test('rejects unfinished translations even when the target has text and all placeholders', () => {
+  const withState = (state) => unit(x, `<target state="${state}">Total: ${x}</target>`);
+  for (const state of ['needs-translation', 'needs-review-translation', 'new', 'unknown', '']) {
+    assert.throws(() => check(withState(state)), /translation:1 \(a\): unexpected translation state/);
+  }
+  for (const state of ['final', 'signed-off', 'translated']) {
+    check(withState(state));
+  }
+  check(unit(x, target(x)));
+});
+
 test('checks placeholders in each plural form including locale-specific forms', () => {
   const source = `{VAR_PLURAL, plural, one {${x} item} other {${x} items}}`;
   const forms = (count) =>

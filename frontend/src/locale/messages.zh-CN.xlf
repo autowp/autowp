@@ -3811,9 +3811,7 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
           <context context-type="sourcefile">src/app/categories/categories-index.html</context>
           <context context-type="linenumber">32,34</context>
         </context-group>
-        <target state="needs-translation">
-                  <x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/>
-                </target>
+        <target state="translated"><x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/></target>
       </trans-unit>
       <trans-unit id="8703067378271945384" datatype="html">
         <source>{VAR_PLURAL, plural, one {<x id="INTERPOLATION"/> vehicle} other {<x id="INTERPOLATION"/> vehicles}}</source>
@@ -7105,7 +7103,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/items/moder-items.html</context>
           <context context-type="linenumber">175,176</context>
         </context-group>
-        <target state="needs-translation">id asc</target>
+        <target state="translated">按 ID 升序</target>
       </trans-unit>
       <trans-unit id="2143716099362647800" datatype="html">
         <source>children count</source>
@@ -9021,78 +9019,58 @@ Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [th
           <context context-type="sourcefile">src/app/telegram/telegram.html</context>
           <context context-type="linenumber">15,88</context>
         </context-group>
-        <target state="needs-translation">[Telegram](https://telegram.org/) - is primarily a system of instant messaging, like WhatsApp or Viber.
+        <target state="translated">[Telegram](https://telegram.org/) 是一款类似于 WhatsApp 和 Viber 的即时通信应用。除了收发消息和文件，它还有许多其他功能。我们使用其中两项，公开群组和机器人。
 
-In addition to the messaging and file transfer, there are many other possibilities, which will go to the description of a lot of time.
+# 公开群组
 
-We only use two of them: public groups and bots.
+我们为所有网站访客开设了两个公开群组。点击链接并按照提示操作即可加入。
+* [英语群组](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
+* [俄语群组](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
 
-# Public group
+# 机器人
 
-There are a public English-language and Russian-language groups for all site visitors.
+为了方便您使用 WheelsAge，我们为 [Telegram](https://telegram.org/) 开发了一个机器人。希望它实用又易用。
 
-Join them is very simple - just click the link and follow the instructions:
+机器人的用户名是 [@autowp_bot](tg:msg)。它会通过 Telegram 消息向您发送网站通知。
 
-* [English-language](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
-* [Russian-language](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
+如需了解有关 Telegram 机器人的更多信息，请参阅 &lt;https://core.telegram.org/bots/faq&gt;
 
-# Bot
+目前支持以下通知
+* 收到新私信。[详情…](#messages)
+* 新图片已通过审核。[详情…](#new)
+* 有新上传的图片等待审核。此功能仅供已完成身份验证的用户使用。[详情…](#inbox)
 
-To make you WheelsAge surfing more convenient we just created a "bot" for [telegram](https://telegram.org/) app. We hope it could be useful and easy to use.
+## 机器人命令
 
-The bot name: [@autowp_bot](tg:msg).
+### 开始使用 — `/start`
 
-In short, the bot is a kind of telegram user, which can send you notifications from the site as messages.
+发送此命令即可获取当前可用的命令列表。
 
-Learn more about telegram bots: &lt;https://core.telegram.org/bots/faq&gt;
+### 私信 — `/messages`
 
-Currently supported features:
-* Notifications about newly personal messages. [Details …](#messages)
-* Notifications about newly accepted pictures. [Details …](#new)
-* Notifications about newly uploaded (but still waiting for accept) pictures (this feature works only authorized users). [Details …](#inbox)
+发送 `/messages on` 即可订阅新私信通知。发送 `/messages off` 即可取消订阅。
 
-## Bot commands
+### 新图片 — `/new`
 
-### Start: `/start`
+发送 `/new BMW` 即可订阅宝马的新图片通知。再次发送 `/new BMW` 即可取消订阅。
 
-By sending this command you will receive the list of currently supported commands.
+### 待审核图片 — `/inbox`
 
-### Personal messages: `/messages`
+请先使用 `/me` 完成身份验证。
 
-Send `/messages on` for subscribing to notifications about new personal messages.
+发送 `/inbox BMW` 即可在有新的宝马图片上传时收到通知。再次发送 `/inbox BMW` 即可取消订阅。
 
-Send `/messages off` to unsubscribe.
+### 绑定账号 — `/me`
 
-### New pictures: `/new`
+此命令可将您的 Telegram 账号与本站账号绑定。
 
-Send `/new BMW` for subscribing to new photos of BMW.
+发送 `/me` 即可获取身份验证说明。
 
-Send `/new BMW` again to unsubscribe.
+发送 `/me 123456789` 即可申请确认码。请将 123456789 替换为个人资料页上的账号编号。例如，[Juliano Scotini](/users/juliano-scotini) 的账号编号是 17322。
 
+确认码将通过[站内私信](/account/messages?folder=system)发送给您。
 
-### Inbox: `/inbox`
-
-Authorization by `/me` is required.
-
-Send `/inbox BMW` for subscribing to notifications about new uploads to BMW.
-
-Send `/inbox BMW` again to unsubscribe.
-
-### Me (authorization): `/me`
-
-This command allows you to associate themselves (telegram user) with an account on our site.
-
-Send `/me` to receive instructions for authorization.
-
-Send `/me 123456789` to receive confirmation code.
-
-Where 123456789 - is your account number, which you can find on your profile page. For example, [Juliano Scotini](/users/juliano-scotini) has number 17322
-
-Confirmation code will be sent to you via [the private messaging system](/account/messages?folder=system)
-
-Send `/me 123456789 ХХХХХХХХХХХХХХХХ` to finish the process of association your telegram account without website user.
-
-Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [the private messaging system](/account/messages?folder=system)</target>
+发送 `/me 123456789 ХХХХХХХХХХХХХХХХ` 即可完成绑定。请将 `ХХХХХХХХХХХХХХХХ` 替换为您通过[站内私信](/account/messages?folder=system)收到的确认码。</target>
       </trans-unit>
       <trans-unit id="6252477042619596689" datatype="html">
         <source>Thumbnail is cropped (<x id="INTERPOLATION" equiv-text="{{ picture.cropResolution }}"/>)</source>
@@ -9172,23 +9150,23 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/upload/index/upload-index.html</context>
           <context context-type="linenumber">13,33</context>
         </context-group>
-        <target state="needs-translation">If you have images that you didn't find on this site and they match the site's theme, you can add them to our catalog using the form below.
+        <target state="translated">如果您有在本站未找到的图片，且符合本站主题，您可以使用下方表单将其添加到我们的目录中。
 
-It would be great if you could indicate what kind of car is shown in the picture to make it easier to add and avoid mistakes.
+如果您能说明图片中是什么车型，那就太好了，这样可以更方便地添加图片并避免出错。
 
-Requirements for images:
+添加图片的要求：
 
 * [JPEG](https://ru.wikipedia.org/wiki/JPEG)、[PNG](https://ru.wikipedia.org/wiki/PNG)、[WebP](https://ru.wikipedia.org/wiki/WebP) 或 [AVIF](https://ru.wikipedia.org/wiki/AVIF) 格式。分辨率从 640×360 到 10000×10000。
-* The image should be of the highest possible quality and free of any resizing or compression artifacts (blurring, fuzziness, color bleeding, ridged lines, etc.). Exceptions include rare photos (manufacturer photos) and scans from brochures. The decision to leave such photos on the site is made by the moderators.
-* Absence of inscriptions and logos of third-party sites, applied by non-authors/owners of the material.
-* The car must be in its original factory appearance. There should be no signs of any homemade tuning, and preferably no changes due to aging.
-* The primary and sole subject of the image should be the car, engine, automaker logo, automobile factory, or museum. The presence of extraneous objects or people in the frame is undesirable.
-* Amateur photos of your car, your friends' cars, or any other car you see on the street, as well as photos from car shows, will not be accepted on the site unless you're a professional.
-* For the first photographs of the car, reduced requirements may apply.
+* 图片应尽可能保证最高的可用质量，不应含有各种缩放或压缩产生的伪影（模糊、不清晰、色彩渗出、直线锯齿等）。稀有照片（厂商提供）和宣传册扫描件除外。是否将此类照片保留在网站上由版主团队决定。
+* 不得含有非作者/所有者添加的其他网站的文字或标志。
+* 汽车应保持出厂时的原始外观。不应有*自行改装*的痕迹，最好没有与汽车老化相关的变化。
+* 图片的主要且唯一主题应为汽车、发动机、汽车公司徽标、汽车工厂或博物馆。画面中出现无关物品或人物是不受欢迎的。
+* 除非您是专业摄影师，否则本站不接受您为自己的车、朋友的车或街上偶遇的其他车辆拍摄的业余照片，也不接受在车展上拍摄的照片。
+* 汽车的首批照片可能适用较低的要求。
 
-**We kindly ask** you to make sure that your images are not already in the catalogue before adding them.
+**请您**在添加图片前确认目录中尚无这些图片。
 
-Please note that image submissions are moderated. This means that all images will be reviewed by the site's editors before being added to the catalog.</target>
+上传的图片需要经过审核。本站编辑会在将图片加入目录之前逐一审核。</target>
       </trans-unit>
       <trans-unit id="7135702134770124349" datatype="html">
         <source>Selection</source>
@@ -9704,7 +9682,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">61</context>
         </context-group>
-        <target state="needs-translation">mm</target>
+        <target state="translated">毫米</target>
       </trans-unit>
       <trans-unit id="8480467935501771472" datatype="html">
         <source>millimeter</source>
@@ -9784,7 +9762,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">81</context>
         </context-group>
-        <target state="needs-translation">rpm</target>
+        <target state="translated">转/分</target>
       </trans-unit>
       <trans-unit id="7741483951228795184" datatype="html">
         <source>rotates per minute</source>
@@ -9800,7 +9778,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">85</context>
         </context-group>
-        <target state="needs-translation">Nm</target>
+        <target state="translated">牛·米</target>
       </trans-unit>
       <trans-unit id="6139960238669220865" datatype="html">
         <source>Newton-meter</source>
@@ -9816,7 +9794,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">89</context>
         </context-group>
-        <target state="needs-translation">km/h</target>
+        <target state="translated">千米/时</target>
       </trans-unit>
       <trans-unit id="7412135163409598680" datatype="html">
         <source>kilometers per hour</source>
@@ -9832,7 +9810,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">93</context>
         </context-group>
-        <target state="needs-translation">s</target>
+        <target state="translated">秒</target>
       </trans-unit>
       <trans-unit id="227749613426254192" datatype="html">
         <source>seconds</source>
@@ -9896,7 +9874,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">109</context>
         </context-group>
-        <target state="needs-translation">l/100km</target>
+        <target state="translated">升/100公里</target>
       </trans-unit>
       <trans-unit id="4316534825609155292" datatype="html">
         <source>liters per 100 kilometers</source>
@@ -9912,7 +9890,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">113</context>
         </context-group>
-        <target state="needs-translation">CO2 g/km</target>
+        <target state="translated">二氧化碳排放量（克/公里）</target>
       </trans-unit>
       <trans-unit id="2805957935346446393" datatype="html">
         <source>grams of CO2 per kilometer</source>
@@ -9952,7 +9930,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">125</context>
         </context-group>
-        <target state="needs-translation">PS</target>
+        <target state="translated">公制马力</target>
       </trans-unit>
       <trans-unit id="1125774387276902855" datatype="html">
         <source>Pferdestärke</source>
@@ -9968,7 +9946,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">129</context>
         </context-group>
-        <target state="needs-translation">kW</target>
+        <target state="translated">千瓦</target>
       </trans-unit>
       <trans-unit id="3209161316514993369" datatype="html">
         <source>kilowatt</source>
@@ -10572,7 +10550,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">220</context>
         </context-group>
-        <target state="needs-translation">Landau</target>
+        <target state="translated">兰道式敞篷车</target>
       </trans-unit>
       <trans-unit id="1142525485987957027" datatype="html">
         <source>Liftback-coupe</source>
@@ -10580,7 +10558,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">221</context>
         </context-group>
-        <target state="needs-translation">Liftback-coupe</target>
+        <target state="translated">掀背式双门轿跑车</target>
       </trans-unit>
       <trans-unit id="5329005012018515497" datatype="html">
         <source>Liftback-sedan</source>
@@ -10588,7 +10566,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">222</context>
         </context-group>
-        <target state="needs-translation">Liftback-sedan</target>
+        <target state="translated">掀背式轿车</target>
       </trans-unit>
       <trans-unit id="8493305782300906686" datatype="html">
         <source>Limousine</source>
@@ -10640,7 +10618,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">228</context>
         </context-group>
-        <target state="needs-translation">SUV</target>
+        <target state="translated">运动型多用途车</target>
       </trans-unit>
       <trans-unit id="2707209257741900645" datatype="html">
         <source>SUV-cabrio</source>
@@ -10664,7 +10642,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">231</context>
         </context-group>
-        <target state="needs-translation">Phaeton</target>
+        <target state="translated">辉腾式敞篷车</target>
       </trans-unit>
       <trans-unit id="6541976377673512417" datatype="html">
         <source>Pickup</source>
@@ -10728,7 +10706,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">239</context>
         </context-group>
-        <target state="needs-translation">Town car</target>
+        <target state="translated">敞篷驾驶室轿车</target>
       </trans-unit>
       <trans-unit id="4164629084786240119" datatype="html">
         <source>Tracked platform</source>
@@ -10813,7 +10791,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">252</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Broughams</target>
+        <target state="translated">布鲁厄姆式轿车</target>
       </trans-unit>
       <trans-unit id="car-type-rp/bus" datatype="html">
         <source>Buses</source>
@@ -10921,7 +10899,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">264</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Liftback-coupes</target>
+        <target state="translated">掀背式双门轿跑车</target>
       </trans-unit>
       <trans-unit id="car-type-rp/liftback-sedan" datatype="html">
         <source>Liftback-sedans</source>
@@ -11064,7 +11042,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">280</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Targa</target>
+        <target state="translated">塔格式敞篷车</target>
       </trans-unit>
       <trans-unit id="car-type-rp/tonneau" datatype="html">
         <source>Tonneaus</source>
@@ -11073,7 +11051,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">281</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Tonneaus</target>
+        <target state="translated">后入式敞篷车</target>
       </trans-unit>
       <trans-unit id="car-type-rp/town-car" datatype="html">
         <source>Town cars</source>
@@ -11082,7 +11060,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">282</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Town cars</target>
+        <target state="translated">敞篷驾驶室轿车</target>
       </trans-unit>
       <trans-unit id="car-type-rp/tracked" datatype="html">
         <source>Tracked platforms</source>

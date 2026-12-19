@@ -3811,9 +3811,7 @@ Algunos de ellos descubiertos por otros visitantes pueden encontrarse [here](/ac
           <context context-type="sourcefile">src/app/categories/categories-index.html</context>
           <context context-type="linenumber">32,34</context>
         </context-group>
-        <target state="needs-translation">
-                  <x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/>
-                </target>
+        <target state="translated"><x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/></target>
       </trans-unit>
       <trans-unit id="8703067378271945384" datatype="html">
         <source>{VAR_PLURAL, plural, one {<x id="INTERPOLATION"/> vehicle} other {<x id="INTERPOLATION"/> vehicles}}</source>
@@ -9026,78 +9024,58 @@ Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [th
           <context context-type="sourcefile">src/app/telegram/telegram.html</context>
           <context context-type="linenumber">15,88</context>
         </context-group>
-        <target state="needs-translation">[Telegram](https://telegram.org/) - is primarily a system of instant messaging, like WhatsApp or Viber.
+        <target state="translated">[Telegram](https://telegram.org/) es una aplicación de mensajería instantánea similar a WhatsApp o Viber. Además de intercambiar mensajes y archivos, permite hacer muchas otras cosas. Nosotros usamos dos de sus funciones, los grupos públicos y los bots.
 
-In addition to the messaging and file transfer, there are many other possibilities, which will go to the description of a lot of time.
+# Grupos públicos
 
-We only use two of them: public groups and bots.
-
-# Public group
-
-There are a public English-language and Russian-language groups for all site visitors.
-
-Join them is very simple - just click the link and follow the instructions:
-
-* [English-language](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
-* [Russian-language](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
+Tenemos dos grupos abiertos a todos los visitantes del sitio. Para unirse, abra el enlace y siga las instrucciones.
+* [Grupo en inglés](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
+* [Grupo en ruso](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
 
 # Bot
 
-To make you WheelsAge surfing more convenient we just created a "bot" for [telegram](https://telegram.org/) app. We hope it could be useful and easy to use.
+Para facilitarle el uso de WheelsAge, hemos creado un bot para [Telegram](https://telegram.org/). Esperamos que le resulte útil y fácil de usar.
 
-The bot name: [@autowp_bot](tg:msg).
+El bot se llama [@autowp_bot](tg:msg). Le envía notificaciones del sitio como mensajes de Telegram.
 
-In short, the bot is a kind of telegram user, which can send you notifications from the site as messages.
+Más información sobre los bots de Telegram en &lt;https://core.telegram.org/bots/faq&gt;
 
-Learn more about telegram bots: &lt;https://core.telegram.org/bots/faq&gt;
+Puede recibir las siguientes notificaciones
+* Nuevos mensajes privados. [Más información…](#messages)
+* Nuevas fotos aceptadas. [Más información…](#new)
+* Fotos recién subidas que aún están pendientes de aprobación. Esta función requiere autenticación. [Más información…](#inbox)
 
-Currently supported features:
-* Notifications about newly personal messages. [Details …](#messages)
-* Notifications about newly accepted pictures. [Details …](#new)
-* Notifications about newly uploaded (but still waiting for accept) pictures (this feature works only authorized users). [Details …](#inbox)
+## Comandos del bot
 
-## Bot commands
+### Inicio — `/start`
 
-### Start: `/start`
+Envíe este comando para obtener la lista de comandos disponibles.
 
-By sending this command you will receive the list of currently supported commands.
+### Mensajes privados — `/messages`
 
-### Personal messages: `/messages`
+Envíe `/messages on` para recibir notificaciones de nuevos mensajes privados. Para darse de baja, envíe `/messages off`.
 
-Send `/messages on` for subscribing to notifications about new personal messages.
+### Nuevas fotos — `/new`
 
-Send `/messages off` to unsubscribe.
+Envíe `/new BMW` para recibir avisos de nuevas fotos de BMW. Para darse de baja, vuelva a enviar `/new BMW`.
 
-### New pictures: `/new`
+### Fotos pendientes de aprobación — `/inbox`
 
-Send `/new BMW` for subscribing to new photos of BMW.
+Primero debe autenticarse con `/me`.
 
-Send `/new BMW` again to unsubscribe.
+Envíe `/inbox BMW` para recibir avisos cuando se suban fotos de BMW. Para darse de baja, vuelva a enviar `/inbox BMW`.
 
+### Vincular su cuenta — `/me`
 
-### Inbox: `/inbox`
+Este comando vincula su cuenta de Telegram con su cuenta del sitio.
 
-Authorization by `/me` is required.
+Envíe `/me` para recibir instrucciones de autenticación.
 
-Send `/inbox BMW` for subscribing to notifications about new uploads to BMW.
+Envíe `/me 123456789` para solicitar un código de confirmación. Sustituya 123456789 por el número de cuenta que figura en su perfil. Por ejemplo, el número de [Juliano Scotini](/users/juliano-scotini) es 17322.
 
-Send `/inbox BMW` again to unsubscribe.
+Recibirá el código de confirmación en sus [mensajes privados](/account/messages?folder=system).
 
-### Me (authorization): `/me`
-
-This command allows you to associate themselves (telegram user) with an account on our site.
-
-Send `/me` to receive instructions for authorization.
-
-Send `/me 123456789` to receive confirmation code.
-
-Where 123456789 - is your account number, which you can find on your profile page. For example, [Juliano Scotini](/users/juliano-scotini) has number 17322
-
-Confirmation code will be sent to you via [the private messaging system](/account/messages?folder=system)
-
-Send `/me 123456789 ХХХХХХХХХХХХХХХХ` to finish the process of association your telegram account without website user.
-
-Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [the private messaging system](/account/messages?folder=system)</target>
+Para completar la vinculación, envíe `/me 123456789 ХХХХХХХХХХХХХХХХ`. Sustituya `ХХХХХХХХХХХХХХХХ` por el código que recibió por [mensaje privado](/account/messages?folder=system).</target>
       </trans-unit>
       <trans-unit id="6252477042619596689" datatype="html">
         <source>Thumbnail is cropped (<x id="INTERPOLATION" equiv-text="{{ picture.cropResolution }}"/>)</source>
@@ -9177,23 +9155,23 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/upload/index/upload-index.html</context>
           <context context-type="linenumber">13,33</context>
         </context-group>
-        <target state="needs-translation">If you have images that you didn't find on this site and they match the site's theme, you can add them to our catalog using the form below.
+        <target state="translated">Si tiene imágenes que no ha encontrado en este sitio y coinciden con la temática del sitio, puede añadirlas a nuestro catálogo usando el formulario de abajo.
 
-It would be great if you could indicate what kind of car is shown in the picture to make it easier to add and avoid mistakes.
+Sería estupendo que especificara qué coche aparece en la imagen, para facilitar su incorporación y evitar errores.
 
-Requirements for images:
+Requisitos para las imágenes añadidas:
 
 * Formato [JPEG](https://ru.wikipedia.org/wiki/JPEG), [PNG](https://ru.wikipedia.org/wiki/PNG), [WebP](https://ru.wikipedia.org/wiki/WebP) o [AVIF](https://ru.wikipedia.org/wiki/AVIF). Resolución de 640×360 a 10000×10000.
-* The image should be of the highest possible quality and free of any resizing or compression artifacts (blurring, fuzziness, color bleeding, ridged lines, etc.). Exceptions include rare photos (manufacturer photos) and scans from brochures. The decision to leave such photos on the site is made by the moderators.
-* Absence of inscriptions and logos of third-party sites, applied by non-authors/owners of the material.
-* The car must be in its original factory appearance. There should be no signs of any homemade tuning, and preferably no changes due to aging.
-* The primary and sole subject of the image should be the car, engine, automaker logo, automobile factory, or museum. The presence of extraneous objects or people in the frame is undesirable.
-* Amateur photos of your car, your friends' cars, or any other car you see on the street, as well as photos from car shows, will not be accepted on the site unless you're a professional.
-* For the first photographs of the car, reduced requirements may apply.
+* La imagen debe, en la medida de lo posible, tener la mayor calidad disponible, y no debe contener artefactos de redimensionado o compresión (desenfoque, falta de nitidez, sangrado de color, dentado de líneas rectas, etc.). Se hacen excepciones para fotos raras (del fabricante) y escaneos de folletos. La decisión de mantener dicha foto en el sitio la toma el equipo de moderación.
+* Ausencia de textos o logotipos de sitios ajenos añadidos por alguien que no sea el autor/propietario del material.
+* El coche debe tener el aspecto original, como al salir de fábrica. No debe haber señales de *preparación casera*, y es preferible que no haya cambios relacionados con el envejecimiento del coche.
+* El tema principal y único de la imagen debe ser un coche, un motor, el logotipo de una marca de automóviles, una fábrica de coches o un museo. La presencia de objetos o personas ajenas en el encuadre no es deseable.
+* A menos que sea fotógrafo profesional, no se aceptarán fotos de aficionados de su coche, de los coches de sus amigos ni de otros vehículos que vea en la calle, ni tampoco fotos de salones del automóvil.
+* Para las primeras fotos de un coche pueden aplicarse requisitos más bajos.
 
-**We kindly ask** you to make sure that your images are not already in the catalogue before adding them.
+**Le rogamos** que compruebe que sus imágenes no estén ya en el catálogo antes de añadirlas.
 
-Please note that image submissions are moderated. This means that all images will be reviewed by the site's editors before being added to the catalog.</target>
+Las imágenes enviadas están sujetas a moderación. Los editores del sitio revisarán todas las imágenes antes de incorporarlas al catálogo.</target>
       </trans-unit>
       <trans-unit id="7135702134770124349" datatype="html">
         <source>Selection</source>
@@ -9957,7 +9935,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">125</context>
         </context-group>
-        <target state="needs-translation">PS</target>
+        <target state="translated">CV</target>
       </trans-unit>
       <trans-unit id="1125774387276902855" datatype="html">
         <source>Pferdestärke</source>
@@ -9965,7 +9943,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">126</context>
         </context-group>
-        <target state="needs-translation">Pferdestärke</target>
+        <target state="translated">Caballo de vapor</target>
       </trans-unit>
       <trans-unit id="4191115177501431481" datatype="html">
         <source>kW</source>
@@ -10561,7 +10539,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">218</context>
         </context-group>
-        <target state="needs-translation">Fastback-sedan</target>
+        <target state="translated">Sedán fastback</target>
       </trans-unit>
       <trans-unit id="3914308433495001917" datatype="html">
         <source>Hatchback</source>
@@ -10577,7 +10555,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">220</context>
         </context-group>
-        <target state="needs-translation">Landau</target>
+        <target state="translated">Landó</target>
       </trans-unit>
       <trans-unit id="1142525485987957027" datatype="html">
         <source>Liftback-coupe</source>
@@ -10585,7 +10563,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">221</context>
         </context-group>
-        <target state="needs-translation">Liftback-coupe</target>
+        <target state="translated">Cupé liftback</target>
       </trans-unit>
       <trans-unit id="5329005012018515497" datatype="html">
         <source>Liftback-sedan</source>
@@ -10593,7 +10571,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">222</context>
         </context-group>
-        <target state="needs-translation">Liftback-sedan</target>
+        <target state="translated">Sedán liftback</target>
       </trans-unit>
       <trans-unit id="8493305782300906686" datatype="html">
         <source>Limousine</source>
@@ -10601,7 +10579,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">223</context>
         </context-group>
-        <target state="needs-translation">Limousine</target>
+        <target state="translated">Limusina</target>
       </trans-unit>
       <trans-unit id="2735224459503660581" datatype="html">
         <source>Minibus</source>
@@ -10617,7 +10595,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">225</context>
         </context-group>
-        <target state="needs-translation">Minivan</target>
+        <target state="translated">Monovolumen</target>
       </trans-unit>
       <trans-unit id="2702820418990327385" datatype="html">
         <source>Moto</source>
@@ -10645,7 +10623,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">228</context>
         </context-group>
-        <target state="needs-translation">SUV</target>
+        <target state="translated">SUV</target>
       </trans-unit>
       <trans-unit id="2707209257741900645" datatype="html">
         <source>SUV-cabrio</source>
@@ -10653,7 +10631,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">229</context>
         </context-group>
-        <target state="needs-translation">SUV-cabrio</target>
+        <target state="translated">SUV descapotable</target>
       </trans-unit>
       <trans-unit id="4112388295615322676" datatype="html">
         <source>Short-SUV</source>
@@ -10661,7 +10639,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">230</context>
         </context-group>
-        <target state="needs-translation">Short-SUV</target>
+        <target state="translated">SUV de batalla corta</target>
       </trans-unit>
       <trans-unit id="5743983258333372549" datatype="html">
         <source>Phaeton</source>
@@ -10669,7 +10647,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">231</context>
         </context-group>
-        <target state="needs-translation">Phaeton</target>
+        <target state="translated">Faetón</target>
       </trans-unit>
       <trans-unit id="6541976377673512417" datatype="html">
         <source>Pickup</source>
@@ -10677,7 +10655,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">232</context>
         </context-group>
-        <target state="needs-translation">Pickup</target>
+        <target state="translated">Camioneta pickup</target>
       </trans-unit>
       <trans-unit id="2076169541151135391" datatype="html">
         <source>Roadster</source>
@@ -10685,7 +10663,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">233</context>
         </context-group>
-        <target state="needs-translation">Roadster</target>
+        <target state="translated">Roadster</target>
       </trans-unit>
       <trans-unit id="5066476643808062415" datatype="html">
         <source>Sedan</source>
@@ -10733,7 +10711,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">239</context>
         </context-group>
-        <target state="needs-translation">Town car</target>
+        <target state="translated">Cupé de ciudad</target>
       </trans-unit>
       <trans-unit id="4164629084786240119" datatype="html">
         <source>Tracked platform</source>
@@ -10800,7 +10778,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">250</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">4-door hardtops</target>
+        <target state="translated">Hardtops de cuatro puertas</target>
       </trans-unit>
       <trans-unit id="car-type-rp/barchetta" datatype="html">
         <source>Barchettas</source>
@@ -10818,7 +10796,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">252</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Broughams</target>
+        <target state="translated">Broughams</target>
       </trans-unit>
       <trans-unit id="car-type-rp/bus" datatype="html">
         <source>Buses</source>
@@ -10863,7 +10841,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">257</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Light vans</target>
+        <target state="translated">Furgonetas ligeras</target>
       </trans-unit>
       <trans-unit id="car-type-rp/coupe" datatype="html">
         <source>Coupes</source>
@@ -10872,7 +10850,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">258</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Coupes</target>
+        <target state="translated">Cupés</target>
       </trans-unit>
       <trans-unit id="car-type-rp/crossover" datatype="html">
         <source>Crossovers</source>
@@ -10881,7 +10859,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">259</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Crossovers</target>
+        <target state="translated">Crossovers</target>
       </trans-unit>
       <trans-unit id="car-type-rp/fastback-coupe" datatype="html">
         <source>Fastback-coupes</source>
@@ -10890,7 +10868,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">260</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Fastback-coupes</target>
+        <target state="translated">Cupés fastback</target>
       </trans-unit>
       <trans-unit id="car-type-rp/fastback-sedan" datatype="html">
         <source>Fastback-sedans</source>
@@ -10899,7 +10877,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">261</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Fastback-sedans</target>
+        <target state="translated">Sedanes fastback</target>
       </trans-unit>
       <trans-unit id="car-type-rp/hatchback" datatype="html">
         <source>Hatchbacks</source>
@@ -10908,7 +10886,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">262</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Hatchbacks</target>
+        <target state="translated">Compactos con portón trasero</target>
       </trans-unit>
       <trans-unit id="car-type-rp/landau" datatype="html">
         <source>Landaus</source>
@@ -10926,7 +10904,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">264</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Liftback-coupes</target>
+        <target state="translated">Cupés liftback</target>
       </trans-unit>
       <trans-unit id="car-type-rp/liftback-sedan" datatype="html">
         <source>Liftback-sedans</source>
@@ -11034,7 +11012,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">276</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Roadsters</target>
+        <target state="translated">Roadsters</target>
       </trans-unit>
       <trans-unit id="car-type-rp/sedan" datatype="html">
         <source>Sedans</source>
@@ -11043,7 +11021,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">277</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Sedans</target>
+        <target state="translated">Sedanes</target>
       </trans-unit>
       <trans-unit id="8536950071569306218" datatype="html">
         <source>Singleseaters</source>
@@ -11060,7 +11038,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">279</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Spyders</target>
+        <target state="translated">Spyders</target>
       </trans-unit>
       <trans-unit id="car-type-rp/targa" datatype="html">
         <source>Targa</source>
@@ -11069,7 +11047,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">280</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Targa</target>
+        <target state="translated">Targa</target>
       </trans-unit>
       <trans-unit id="car-type-rp/tonneau" datatype="html">
         <source>Tonneaus</source>
@@ -11078,7 +11056,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">281</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Tonneaus</target>
+        <target state="translated">Tonneaus</target>
       </trans-unit>
       <trans-unit id="car-type-rp/town-car" datatype="html">
         <source>Town cars</source>
@@ -11087,7 +11065,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">282</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Town cars</target>
+        <target state="translated">Cupés de ciudad</target>
       </trans-unit>
       <trans-unit id="car-type-rp/tracked" datatype="html">
         <source>Tracked platforms</source>
@@ -11096,7 +11074,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">283</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Tracked platforms</target>
+        <target state="translated">Plataformas de orugas</target>
       </trans-unit>
       <trans-unit id="car-type-rp/tractor" datatype="html">
         <source>Tractors</source>
@@ -11105,7 +11083,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">284</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Tractors</target>
+        <target state="translated">Tractores</target>
       </trans-unit>
       <trans-unit id="car-type-rp/truck" datatype="html">
         <source>Trucks</source>
@@ -11123,7 +11101,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">286</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Tourings</target>
+        <target state="translated">Familiares</target>
       </trans-unit>
       <trans-unit id="car-type-rp/van" datatype="html">
         <source>Vans</source>
@@ -11132,7 +11110,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">287</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Vans</target>
+        <target state="translated">Furgonetas</target>
       </trans-unit>
       <trans-unit id="5078093263968018666" datatype="html">
         <source>geometry</source>

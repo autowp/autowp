@@ -3811,9 +3811,7 @@ Alcuni di essi scoperti da altri visitatori possono essere trovati [here](/accou
           <context context-type="sourcefile">src/app/categories/categories-index.html</context>
           <context context-type="linenumber">32,34</context>
         </context-group>
-        <target state="needs-translation">
-                  <x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/>
-                </target>
+        <target state="translated"><x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/></target>
       </trans-unit>
       <trans-unit id="8703067378271945384" datatype="html">
         <source>{VAR_PLURAL, plural, one {<x id="INTERPOLATION"/> vehicle} other {<x id="INTERPOLATION"/> vehicles}}</source>
@@ -9175,23 +9173,23 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/upload/index/upload-index.html</context>
           <context context-type="linenumber">13,33</context>
         </context-group>
-        <target state="needs-translation">If you have images that you didn't find on this site and they match the site's theme, you can add them to our catalog using the form below.
+        <target state="translated">Se avete immagini che non avete trovato su questo sito e che corrispondono al tema del sito, potete aggiungerle al nostro catalogo utilizzando il modulo qui sotto.
 
-It would be great if you could indicate what kind of car is shown in the picture to make it easier to add and avoid mistakes.
+Sarebbe fantastico se specificaste quale auto è raffigurata nell'immagine, per facilitarne l'aggiunta ed evitare errori.
 
-Requirements for images:
+Requisiti per le immagini aggiunte:
 
 * Formato [JPEG](https://ru.wikipedia.org/wiki/JPEG), [PNG](https://ru.wikipedia.org/wiki/PNG), [WebP](https://ru.wikipedia.org/wiki/WebP) o [AVIF](https://ru.wikipedia.org/wiki/AVIF). Risoluzione da 640×360 fino a 10000×10000.
-* The image should be of the highest possible quality and free of any resizing or compression artifacts (blurring, fuzziness, color bleeding, ridged lines, etc.). Exceptions include rare photos (manufacturer photos) and scans from brochures. The decision to leave such photos on the site is made by the moderators.
-* Absence of inscriptions and logos of third-party sites, applied by non-authors/owners of the material.
-* The car must be in its original factory appearance. There should be no signs of any homemade tuning, and preferably no changes due to aging.
-* The primary and sole subject of the image should be the car, engine, automaker logo, automobile factory, or museum. The presence of extraneous objects or people in the frame is undesirable.
-* Amateur photos of your car, your friends' cars, or any other car you see on the street, as well as photos from car shows, will not be accepted on the site unless you're a professional.
-* For the first photographs of the car, reduced requirements may apply.
+* L'immagine deve, se possibile, avere la migliore qualità disponibile, e non deve contenere artefatti di ridimensionamento o compressione (sfocatura, mancanza di nitidezza, sbavature di colore, seghettatura delle linee rette, ecc.). Fanno eccezione le foto rare (del produttore) e le scansioni di depliant. La decisione di mantenere tale foto sul sito è presa dal team di moderazione.
+* Assenza di scritte o loghi di siti terzi aggiunti da qualcuno che non sia l'autore/proprietario del materiale.
+* L'auto deve avere l'aspetto originale, come all'uscita dalla fabbrica. Non devono essere presenti segni di *tuning fatto in casa*, ed è preferibile che non vi siano modifiche legate all'invecchiamento dell'auto.
+* Il soggetto principale e unico dell'immagine deve essere un'auto, un motore, il logo di una casa automobilistica, una fabbrica automobilistica o un museo. La presenza di oggetti o persone estranee nell'inquadratura è sconsigliata.
+* Se non siete fotografi professionisti, non saranno accettate foto amatoriali della vostra auto, di quelle dei vostri amici o di altre auto viste per strada, né foto scattate ai saloni dell’auto.
+* Per le prime foto di un'auto possono applicarsi requisiti ridotti.
 
-**We kindly ask** you to make sure that your images are not already in the catalogue before adding them.
+**Vi chiediamo** di verificare che le immagini non siano già presenti nel catalogo prima di aggiungerle.
 
-Please note that image submissions are moderated. This means that all images will be reviewed by the site's editors before being added to the catalog.</target>
+Le immagini inviate sono soggette a moderazione. La redazione del sito le esaminerà tutte prima di aggiungerle al catalogo.</target>
       </trans-unit>
       <trans-unit id="7135702134770124349" datatype="html">
         <source>Selection</source>
@@ -9955,7 +9953,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">125</context>
         </context-group>
-        <target state="needs-translation">PS</target>
+        <target state="translated">CV</target>
       </trans-unit>
       <trans-unit id="1125774387276902855" datatype="html">
         <source>Pferdestärke</source>
@@ -10575,7 +10573,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">220</context>
         </context-group>
-        <target state="needs-translation">Landau</target>
+        <target state="translated">Landau</target>
       </trans-unit>
       <trans-unit id="1142525485987957027" datatype="html">
         <source>Liftback-coupe</source>
@@ -10591,7 +10589,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">222</context>
         </context-group>
-        <target state="needs-translation">Liftback-sedan</target>
+        <target state="translated">Berlina liftback</target>
       </trans-unit>
       <trans-unit id="8493305782300906686" datatype="html">
         <source>Limousine</source>
@@ -10599,7 +10597,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">223</context>
         </context-group>
-        <target state="needs-translation">Limousine</target>
+        <target state="translated">Limousine</target>
       </trans-unit>
       <trans-unit id="2735224459503660581" datatype="html">
         <source>Minibus</source>
@@ -10607,7 +10605,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">224</context>
         </context-group>
-        <target state="needs-translation">Minibus</target>
+        <target state="translated">Minibus</target>
       </trans-unit>
       <trans-unit id="3763253313212325479" datatype="html">
         <source>Minivan</source>
@@ -10615,7 +10613,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">225</context>
         </context-group>
-        <target state="needs-translation">Minivan</target>
+        <target state="translated">Monovolume</target>
       </trans-unit>
       <trans-unit id="2702820418990327385" datatype="html">
         <source>Moto</source>
@@ -10643,7 +10641,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">228</context>
         </context-group>
-        <target state="needs-translation">SUV</target>
+        <target state="translated">SUV</target>
       </trans-unit>
       <trans-unit id="2707209257741900645" datatype="html">
         <source>SUV-cabrio</source>
@@ -10651,7 +10649,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">229</context>
         </context-group>
-        <target state="needs-translation">SUV-cabrio</target>
+        <target state="translated">SUV cabriolet</target>
       </trans-unit>
       <trans-unit id="4112388295615322676" datatype="html">
         <source>Short-SUV</source>
@@ -10667,7 +10665,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">231</context>
         </context-group>
-        <target state="needs-translation">Phaeton</target>
+        <target state="translated">Phaeton</target>
       </trans-unit>
       <trans-unit id="6541976377673512417" datatype="html">
         <source>Pickup</source>
@@ -11067,7 +11065,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">280</context>
         </context-group>
         <note priority="1" from="description">Vehicle type in context of "most fastest among Roadsters"</note>
-        <target state="needs-translation">Targa</target>
+        <target state="translated">Targa</target>
       </trans-unit>
       <trans-unit id="car-type-rp/tonneau" datatype="html">
         <source>Tonneaus</source>

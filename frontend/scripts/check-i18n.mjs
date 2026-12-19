@@ -71,6 +71,11 @@ export function checkCatalog(xml, file, reference, translated = false) {
       if (targets.length !== 1 || !targets[0].children.some((node) => node.name || node.cases || node.value?.trim())) {
         throw new Error(`${location}: expected one non-empty target`);
       }
+      // XLIFF 1.2 allows targets without a state. Reject explicit unfinished or unknown states.
+      const state = targets[0].attrs.find((attr) => attr.name === 'state')?.value;
+      if (state !== undefined && !['final', 'signed-off', 'translated'].includes(state)) {
+        throw new Error(`${location}: unexpected translation state "${state}"`);
+      }
       if (!checkPlaceholders(source, content(targets[0].children)))
         throw new Error(`${location}: placeholder mismatch`);
     }

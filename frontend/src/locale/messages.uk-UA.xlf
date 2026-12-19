@@ -3225,9 +3225,9 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
           <context context-type="sourcefile">src/app/cars/specifications-editor/cars-specifications-editor.html</context>
           <context context-type="linenumber">33,41</context>
         </context-group>
-        <target state="needs-translation">**Attention!** You probably have accumulated a significant number of errors.
+        <target state="translated">**Увага!** Можливо, у вас накопичилося багато помилок.
 
-Some of them discovered by other visitors can be found [here](/account/specs-conflicts)</target>
+Деякі з них помітили інші відвідувачі. Переглянути їх можна [тут](/account/specs-conflicts).</target>
       </trans-unit>
       <trans-unit id="314315645942131479" datatype="html">
         <source>Info</source>
@@ -3811,9 +3811,7 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
           <context context-type="sourcefile">src/app/categories/categories-index.html</context>
           <context context-type="linenumber">32,34</context>
         </context-group>
-        <target state="needs-translation">
-                  <x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/>
-                </target>
+        <target state="translated"><x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/></target>
       </trans-unit>
       <trans-unit id="8703067378271945384" datatype="html">
         <source>{VAR_PLURAL, plural, one {<x id="INTERPOLATION"/> vehicle} other {<x id="INTERPOLATION"/> vehicles}}</source>
@@ -7101,7 +7099,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/items/moder-items.html</context>
           <context context-type="linenumber">174,175</context>
         </context-group>
-        <target state="needs-translation">id desc</target>
+        <target state="translated">За спаданням ID</target>
       </trans-unit>
       <trans-unit id="1023716708657035091" datatype="html">
         <source>id asc</source>
@@ -7109,7 +7107,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/items/moder-items.html</context>
           <context context-type="linenumber">175,176</context>
         </context-group>
-        <target state="needs-translation">id asc</target>
+        <target state="translated">За зростанням ID</target>
       </trans-unit>
       <trans-unit id="2143716099362647800" datatype="html">
         <source>children count</source>
@@ -9028,78 +9026,58 @@ Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [th
           <context context-type="sourcefile">src/app/telegram/telegram.html</context>
           <context context-type="linenumber">15,88</context>
         </context-group>
-        <target state="needs-translation">[Telegram](https://telegram.org/) - is primarily a system of instant messaging, like WhatsApp or Viber.
+        <target state="translated">[Telegram](https://telegram.org/) — месенджер, схожий на WhatsApp і Viber. Окрім обміну повідомленнями й файлами, він має багато інших можливостей. Ми користуємося двома з них — публічними групами й ботами.
 
-In addition to the messaging and file transfer, there are many other possibilities, which will go to the description of a lot of time.
+# Публічні групи
 
-We only use two of them: public groups and bots.
+Маємо дві групи для всіх відвідувачів сайту. Щоб приєднатися, перейдіть за посиланням і дотримуйтеся інструкцій.
+* [Група англійською мовою](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
+* [Група російською мовою](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
 
-# Public group
+# Бот
 
-There are a public English-language and Russian-language groups for all site visitors.
+Щоб вам було зручніше користуватися WheelsAge, ми створили бота для [Telegram](https://telegram.org/). Сподіваємося, він буде корисним і простим у використанні.
 
-Join them is very simple - just click the link and follow the instructions:
+Наш бот — [@autowp_bot](tg:msg). Він надсилає сповіщення із сайту як звичайні повідомлення Telegram.
 
-* [English-language](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
-* [Russian-language](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
+Докладніше про ботів Telegram — &lt;https://core.telegram.org/bots/faq&gt;
 
-# Bot
+Які сповіщення можна отримувати
+* Про нові особисті повідомлення. [Докладніше…](#messages)
+* Про нові прийняті фотографії. [Докладніше…](#new)
+* Про завантажені фотографії, що ще чекають на перевірку. Ця можливість доступна лише після авторизації. [Докладніше…](#inbox)
 
-To make you WheelsAge surfing more convenient we just created a "bot" for [telegram](https://telegram.org/) app. We hope it could be useful and easy to use.
+## Команди бота
 
-The bot name: [@autowp_bot](tg:msg).
+### Початок роботи — `/start`
 
-In short, the bot is a kind of telegram user, which can send you notifications from the site as messages.
+Надішліть цю команду, щоб отримати список доступних команд.
 
-Learn more about telegram bots: &lt;https://core.telegram.org/bots/faq&gt;
+### Особисті повідомлення — `/messages`
 
-Currently supported features:
-* Notifications about newly personal messages. [Details …](#messages)
-* Notifications about newly accepted pictures. [Details …](#new)
-* Notifications about newly uploaded (but still waiting for accept) pictures (this feature works only authorized users). [Details …](#inbox)
+Надішліть `/messages on`, щоб отримувати сповіщення про нові особисті повідомлення. Щоб відписатися, надішліть `/messages off`.
 
-## Bot commands
+### Нові фотографії — `/new`
 
-### Start: `/start`
+Надішліть `/new BMW`, щоб отримувати сповіщення про нові фотографії BMW. Щоб відписатися, знову надішліть `/new BMW`.
 
-By sending this command you will receive the list of currently supported commands.
+### Фотографії на перевірці — `/inbox`
 
-### Personal messages: `/messages`
+Спочатку авторизуйтеся за допомогою команди `/me`.
 
-Send `/messages on` for subscribing to notifications about new personal messages.
+Надішліть `/inbox BMW`, щоб отримувати сповіщення про нові завантаження до розділу BMW. Щоб відписатися, знову надішліть `/inbox BMW`.
 
-Send `/messages off` to unsubscribe.
+### Прив’язка облікового запису — `/me`
 
-### New pictures: `/new`
+Ця команда пов’язує ваш обліковий запис Telegram з обліковим записом на сайті.
 
-Send `/new BMW` for subscribing to new photos of BMW.
+Надішліть `/me`, щоб отримати інструкції з авторизації.
 
-Send `/new BMW` again to unsubscribe.
+Надішліть `/me 123456789`, щоб запитати код підтвердження. Замість 123456789 вкажіть номер свого облікового запису. Він є на сторінці профілю. Наприклад, у [Juliano Scotini](/users/juliano-scotini) номер 17322.
 
+Код підтвердження надійде в [особисті повідомлення](/account/messages?folder=system).
 
-### Inbox: `/inbox`
-
-Authorization by `/me` is required.
-
-Send `/inbox BMW` for subscribing to notifications about new uploads to BMW.
-
-Send `/inbox BMW` again to unsubscribe.
-
-### Me (authorization): `/me`
-
-This command allows you to associate themselves (telegram user) with an account on our site.
-
-Send `/me` to receive instructions for authorization.
-
-Send `/me 123456789` to receive confirmation code.
-
-Where 123456789 - is your account number, which you can find on your profile page. For example, [Juliano Scotini](/users/juliano-scotini) has number 17322
-
-Confirmation code will be sent to you via [the private messaging system](/account/messages?folder=system)
-
-Send `/me 123456789 ХХХХХХХХХХХХХХХХ` to finish the process of association your telegram account without website user.
-
-Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [the private messaging system](/account/messages?folder=system)</target>
+Щоб завершити прив’язку, надішліть `/me 123456789 ХХХХХХХХХХХХХХХХ`. Замість `ХХХХХХХХХХХХХХХХ` підставте код з [особистого повідомлення](/account/messages?folder=system).</target>
       </trans-unit>
       <trans-unit id="6252477042619596689" datatype="html">
         <source>Thumbnail is cropped (<x id="INTERPOLATION" equiv-text="{{ picture.cropResolution }}"/>)</source>
@@ -9179,23 +9157,23 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/upload/index/upload-index.html</context>
           <context context-type="linenumber">13,33</context>
         </context-group>
-        <target state="needs-translation">If you have images that you didn't find on this site and they match the site's theme, you can add them to our catalog using the form below.
+        <target state="translated">Якщо у вас є зображення, яких ви не знайшли на цьому сайті, і вони відповідають тематиці сайту, ви можете додати їх до нашого каталогу, скориставшись формою, розташованою нижче.
 
-It would be great if you could indicate what kind of car is shown in the picture to make it easier to add and avoid mistakes.
+Було б чудово, якби ви вказали, який автомобіль зображено на картинці, щоб полегшити її додавання та уникнути помилки.
 
-Requirements for images:
+Вимоги до картинок, що додаються:
 
 * Формат [JPEG](https://ru.wikipedia.org/wiki/JPEG), [PNG](https://ru.wikipedia.org/wiki/PNG), [WebP](https://ru.wikipedia.org/wiki/WebP) або [AVIF](https://ru.wikipedia.org/wiki/AVIF). Роздільна здатність від 640×360 до 10000×10000.
-* The image should be of the highest possible quality and free of any resizing or compression artifacts (blurring, fuzziness, color bleeding, ridged lines, etc.). Exceptions include rare photos (manufacturer photos) and scans from brochures. The decision to leave such photos on the site is made by the moderators.
-* Absence of inscriptions and logos of third-party sites, applied by non-authors/owners of the material.
-* The car must be in its original factory appearance. There should be no signs of any homemade tuning, and preferably no changes due to aging.
-* The primary and sole subject of the image should be the car, engine, automaker logo, automobile factory, or museum. The presence of extraneous objects or people in the frame is undesirable.
-* Amateur photos of your car, your friends' cars, or any other car you see on the street, as well as photos from car shows, will not be accepted on the site unless you're a professional.
-* For the first photographs of the car, reduced requirements may apply.
+* Зображення повинно, по можливості, бути максимально доступної якості, не містити різних артефактів зміни розміру чи компресії (розмиття, нечіткості, розпливання кольорів, зубчастості прямих ліній тощо). Виняток становлять рідкісні фото (виробника), скани з проспектів. Рішення про залишення такого фото на сайті приймає модераторський склад.
+* Відсутність написів і логотипів сторонніх сайтів, нанесених не авторами/власниками матеріалу.
+* Автомобіль повинен мати первісний вигляд, як під час виходу із заводу. Не повинні бути присутні ознаки *саморобного тюнінгу*, бажана відсутність змін, пов'язаних зі старінням автомобіля.
+* Основною і єдиною темою зображення повинен бути автомобіль, двигун, логотип автокомпанії, автомобільний завод або музей. Наявність у кадрі сторонніх предметів або людей - небажана.
+* Якщо ви не професійний фотограф, ми не приймаємо аматорських знімків вашого автомобіля, машин ваших друзів чи інших автомобілів на вулиці, а також знімків з автовиставок.
+* Для перших фотографій автомобіля можливі знижені вимоги.
 
-**We kindly ask** you to make sure that your images are not already in the catalogue before adding them.
+**Будь ласка**, перед завантаженням переконайтеся, що цих зображень ще немає в каталозі.
 
-Please note that image submissions are moderated. This means that all images will be reviewed by the site's editors before being added to the catalog.</target>
+Усі завантажені зображення проходять модерацію. Перш ніж додати їх до каталогу, редактори сайту перевіряють кожне зображення.</target>
       </trans-unit>
       <trans-unit id="7135702134770124349" datatype="html">
         <source>Selection</source>
@@ -9959,7 +9937,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">125</context>
         </context-group>
-        <target state="needs-translation">PS</target>
+        <target state="translated">к. с.</target>
       </trans-unit>
       <trans-unit id="1125774387276902855" datatype="html">
         <source>Pferdestärke</source>
@@ -9967,7 +9945,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">126</context>
         </context-group>
-        <target state="needs-translation">Pferdestärke</target>
+        <target state="translated">Метрична кінська сила</target>
       </trans-unit>
       <trans-unit id="4191115177501431481" datatype="html" approved="yes">
         <source>kW</source>
@@ -10579,7 +10557,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">220</context>
         </context-group>
-        <target state="needs-translation">Landau</target>
+        <target state="translated">Ландо</target>
       </trans-unit>
       <trans-unit id="1142525485987957027" datatype="html" approved="yes">
         <source>Liftback-coupe</source>
@@ -10595,7 +10573,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">222</context>
         </context-group>
-        <target state="needs-translation">Liftback-sedan</target>
+        <target state="translated">Ліфтбек-седан</target>
       </trans-unit>
       <trans-unit id="8493305782300906686" datatype="html" approved="yes">
         <source>Limousine</source>
@@ -10619,7 +10597,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">225</context>
         </context-group>
-        <target state="needs-translation">Minivan</target>
+        <target state="translated">Мінівен</target>
       </trans-unit>
       <trans-unit id="2702820418990327385" datatype="html" approved="yes">
         <source>Moto</source>
@@ -10655,7 +10633,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">229</context>
         </context-group>
-        <target state="needs-translation">SUV-cabrio</target>
+        <target state="translated">Позашляховик-кабріолет</target>
       </trans-unit>
       <trans-unit id="4112388295615322676" datatype="html">
         <source>Short-SUV</source>
@@ -10663,7 +10641,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">230</context>
         </context-group>
-        <target state="needs-translation">Short-SUV</target>
+        <target state="translated">Короткобазний позашляховик</target>
       </trans-unit>
       <trans-unit id="5743983258333372549" datatype="html">
         <source>Phaeton</source>
@@ -10671,7 +10649,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">231</context>
         </context-group>
-        <target state="needs-translation">Phaeton</target>
+        <target state="translated">Фаетон</target>
       </trans-unit>
       <trans-unit id="6541976377673512417" datatype="html" approved="yes">
         <source>Pickup</source>
@@ -13536,7 +13514,7 @@ Transmission is not considered</source>
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">676</context>
         </context-group>
-        <target state="needs-translation">Flex-fuel</target>
+        <target state="translated">Багатопаливний</target>
       </trans-unit>
       <trans-unit id="6864179469118293727" datatype="html">
         <source>×2</source>
@@ -16840,9 +16818,7 @@ Use the same button, form, or email address to report material that infringes a 
       </trans-unit>
       <trans-unit id="4490720463270350584" datatype="html">
         <source> Attribute values </source>
-        <target state="needs-translation">
-      Attribute values
-    </target>
+        <target state="translated">Значення атрибутів</target>
       </trans-unit>
       <trans-unit id="3625859417927520024" datatype="html">
         <source>id</source>
@@ -17018,9 +16994,7 @@ Use the same button, form, or email address to report material that infringes a 
       </trans-unit>
       <trans-unit id="7563035552061651664" datatype="html">
         <source> Send </source>
-        <target state="needs-translation">
-    Send
-  </target>
+        <target state="translated">Надіслати</target>
       </trans-unit>
       <trans-unit id="6089388762632948181" datatype="html">
         <source>Dots Per Inch</source>
@@ -17060,15 +17034,11 @@ Use the same button, form, or email address to report material that infringes a 
       </trans-unit>
       <trans-unit id="8038022357825891130" datatype="html">
         <source> Delete user photo </source>
-        <target state="needs-translation">
-                    Delete user photo
-                  </target>
+        <target state="translated">Видалити фото користувача</target>
       </trans-unit>
       <trans-unit id="1857481439031093618" datatype="html">
         <source> Delete user </source>
-        <target state="needs-translation">
-                      Delete user
-                    </target>
+        <target state="translated">Видалити користувача</target>
       </trans-unit>
     </body>
   </file>

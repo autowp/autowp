@@ -2683,7 +2683,7 @@ All images are posted for educational purposes.</source>
           <context context-type="sourcefile">src/app/index/brands/brand/index-brands-brand.html</context>
           <context context-type="linenumber">27,28</context>
         </context-group>
-        <target state="needs-translation">New <x id="INTERPOLATION" equiv-text="{{ brand.name }}"/> vehicles</target>
+        <target state="translated">Новыя аўтамабілі <x id="INTERPOLATION" equiv-text="{{ brand.name }}"/></target>
       </trans-unit>
       <trans-unit id="6331108159069677440" datatype="html">
         <source>pictures:</source>
@@ -2839,7 +2839,7 @@ All images are posted for educational purposes.</source>
           <context context-type="sourcefile">src/app/cars/specifications-editor/engine/cars-specifications-editor-engine.html</context>
           <context context-type="linenumber">35,37</context>
         </context-group>
-        <target state="needs-translation">Inherit engine</target>
+        <target state="translated">Успадкаваць рухавік</target>
       </trans-unit>
       <trans-unit id="6333870909032477273" datatype="html">
         <source>[not selected]</source>
@@ -3225,9 +3225,9 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
           <context context-type="sourcefile">src/app/cars/specifications-editor/cars-specifications-editor.html</context>
           <context context-type="linenumber">33,41</context>
         </context-group>
-        <target state="needs-translation">**Attention!** You probably have accumulated a significant number of errors.
+        <target state="translated">**Увага!** Магчыма, у вас назапасілася шмат памылак.
 
-Some of them discovered by other visitors can be found [here](/account/specs-conflicts)</target>
+Некаторыя з іх заўважылі іншыя наведвальнікі. Паглядзець іх можна [тут](/account/specs-conflicts).</target>
       </trans-unit>
       <trans-unit id="314315645942131479" datatype="html">
         <source>Info</source>
@@ -3595,7 +3595,7 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
           <context context-type="sourcefile">src/app/catalogue/recent/catalogue-recent.html</context>
           <context context-type="linenumber">16,18</context>
         </context-group>
-        <target state="needs-translation">Latest pictures of <x id="INTERPOLATION" equiv-text="{{ brand.nameOnly }}"/></target>
+        <target state="translated">Апошнія фатаграфіі <x id="INTERPOLATION" equiv-text="{{ brand.nameOnly }}"/></target>
       </trans-unit>
       <trans-unit id="729499279769796692" datatype="html">
         <source>Last pictures of <x id="PH" equiv-text="brand.nameText"/></source>
@@ -4504,7 +4504,7 @@ In addition, we can offer in return to [choose the next vehicle of the day](/don
           <context context-type="sourcefile">src/app/donate/log/donate-log.html</context>
           <context context-type="linenumber">23,27</context>
         </context-group>
-        <target state="needs-translation">Sum</target>
+        <target state="translated">Сума</target>
       </trans-unit>
       <trans-unit id="8573264472238970365" datatype="html">
         <source>Purpose</source>
@@ -4714,7 +4714,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
           <context context-type="sourcefile">src/app/donate/vod/donate-vod.html</context>
           <context context-type="linenumber">139,141</context>
         </context-group>
-        <target state="needs-translation">about <x id="INTERPOLATION" equiv-text="{{ '$' + (vod.sum / usdToRub).toFixed(2) }}"/></target>
+        <target state="translated">каля <x id="INTERPOLATION" equiv-text="{{ '$' + (vod.sum / usdToRub).toFixed(2) }}"/></target>
       </trans-unit>
       <trans-unit id="5935484553436714139" datatype="html">
         <source>Credit card</source>
@@ -4818,7 +4818,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
           <context context-type="sourcefile">src/app/feedback/feedback.html</context>
           <context context-type="linenumber">32,33</context>
         </context-group>
-        <target state="needs-translation">John</target>
+        <target state="translated">Ян</target>
       </trans-unit>
       <trans-unit id="1890300073702152532" datatype="html">
         <source>E-mail</source>
@@ -5158,7 +5158,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/index/brands/brand/index-brands-brand.ts</context>
           <context context-type="linenumber">37</context>
         </context-group>
-        <target state="needs-translation">New <x id="PH" equiv-text="name"/> vehicles</target>
+        <target state="translated">Новыя аўтамабілі <x id="PH" equiv-text="name"/></target>
       </trans-unit>
       <trans-unit id="7126464771610287155" datatype="html">
         <source>all</source>
@@ -5246,7 +5246,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/index/donate/index-donate.html</context>
           <context context-type="linenumber">9,10</context>
         </context-group>
-        <target state="needs-translation">Our goal is to cover <x id="INTERPOLATION" equiv-text="{{ goal | currency: 'EUR' }}"/> that is the cost of 1 year of website existence.</target>
+        <target state="translated">Наша мэта — сабраць <x id="INTERPOLATION" equiv-text="{{ goal | currency: 'EUR' }}"/> на год працы сайта.</target>
       </trans-unit>
       <trans-unit id="7003127234678662689" datatype="html">
         <source>Want to know which car was the fastest? Do you want to know how much the most powerful mining truck weighs? Come and find out.</source>
@@ -5422,7 +5422,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/info/text/text-revision-page.html</context>
           <context context-type="linenumber">44,45</context>
         </context-group>
-        <target state="needs-translation">Revision <x id="INTERPOLATION" equiv-text="{{ data.prev.revision }}"/></target>
+        <target state="translated">Версія <x id="INTERPOLATION" equiv-text="{{ data.prev.revision }}"/></target>
       </trans-unit>
       <trans-unit id="5917856654640607017" datatype="html">
         <source>vehicle of the day</source>
@@ -6634,7 +6634,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/users/user/users-user.html</context>
           <context context-type="linenumber">45,46</context>
         </context-group>
-        <target state="needs-translation">Database id: <x id="INTERPOLATION" equiv-text="{{ item.id }}"/></target>
+        <target state="translated">Ідэнтыфікатар у базе даных: <x id="INTERPOLATION" equiv-text="{{ item.id }}"/></target>
       </trans-unit>
       <trans-unit id="4233571198469151828" datatype="html">
         <source>Changes notifications subscription</source>
@@ -6816,7 +6816,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/items/item/pictures/moder-items-item-pictures.html</context>
           <context context-type="linenumber">19,21</context>
         </context-group>
-        <target state="needs-translation">No pictures</target>
+        <target state="translated">Няма фатаграфій</target>
       </trans-unit>
       <trans-unit id="6707982161582486769" datatype="html">
         <source>Parent selection</source>
@@ -7100,7 +7100,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/items/moder-items.html</context>
           <context context-type="linenumber">174,175</context>
         </context-group>
-        <target state="needs-translation">id desc</target>
+        <target state="translated">Па змяншэнні ID</target>
       </trans-unit>
       <trans-unit id="1023716708657035091" datatype="html">
         <source>id asc</source>
@@ -7108,7 +7108,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/items/moder-items.html</context>
           <context context-type="linenumber">175,176</context>
         </context-group>
-        <target state="needs-translation">id asc</target>
+        <target state="translated">Па ўзрастанні ID</target>
       </trans-unit>
       <trans-unit id="2143716099362647800" datatype="html">
         <source>children count</source>
@@ -7288,7 +7288,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">30,31</context>
         </context-group>
-        <target state="needs-translation"><x id="INTERPOLATION" equiv-text="{{ resolution }}"/> (aspect is about <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>)</target>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ resolution }}"/> (суадносіны бакоў прыкладна <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>)</target>
       </trans-unit>
       <trans-unit id="1494518490116523821" datatype="html">
         <source>Select all</source>
@@ -7644,7 +7644,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/pictures/item/moder-pictures-item.html</context>
           <context context-type="linenumber">476,477</context>
         </context-group>
-        <target state="needs-translation">Accepted pictures count still <x id="INTERPOLATION" equiv-text="{{ picture.acceptedCount }}"/></target>
+        <target state="translated">Колькасць прынятых фатаграфій па-ранейшаму <x id="INTERPOLATION" equiv-text="{{ picture.acceptedCount }}"/></target>
       </trans-unit>
       <trans-unit id="7565123818995251031" datatype="html">
         <source>Edit and repair</source>
@@ -8036,7 +8036,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/pictures/moder-pictures.html</context>
           <context context-type="linenumber">185,188</context>
         </context-group>
-        <target state="needs-translation">Exclude item</target>
+        <target state="translated">Выключыць аб’ект</target>
       </trans-unit>
       <trans-unit id="311237892335411584" datatype="html">
         <source>Uploaded by</source>
@@ -8052,7 +8052,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/pictures/moder-pictures.html</context>
           <context context-type="linenumber">315,319</context>
         </context-group>
-        <target state="needs-translation">Added from (date)</target>
+        <target state="translated">Дададзена з (дата)</target>
       </trans-unit>
       <trans-unit id="6041110561275441142" datatype="html">
         <source>Special name only</source>
@@ -8644,7 +8644,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/picture-moder-vote/picture-moder-vote/picture-moder-vote.html</context>
           <context context-type="linenumber">41,47</context>
         </context-group>
-        <target state="needs-translation">Cancel my vote</target>
+        <target state="translated">Адмяніць мой голас</target>
       </trans-unit>
       <trans-unit id="7196314374383723661" datatype="html">
         <source>Already voted:</source>
@@ -9027,78 +9027,58 @@ Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [th
           <context context-type="sourcefile">src/app/telegram/telegram.html</context>
           <context context-type="linenumber">15,88</context>
         </context-group>
-        <target state="needs-translation">[Telegram](https://telegram.org/) - is primarily a system of instant messaging, like WhatsApp or Viber.
+        <target state="translated">[Telegram](https://telegram.org/) — мэсэнджар, падобны да WhatsApp і Viber. Акрамя абмену паведамленнямі і файламі, у ім ёсць шмат іншых магчымасцей. Мы карыстаемся дзвюма з іх — публічнымі групамі і ботамі.
 
-In addition to the messaging and file transfer, there are many other possibilities, which will go to the description of a lot of time.
+# Публічныя групы
 
-We only use two of them: public groups and bots.
+У нас ёсць дзве групы для ўсіх наведвальнікаў сайта. Каб далучыцца, перайдзіце па спасылцы і выканайце інструкцыі.
+* [Група на англійскай мове](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
+* [Група на рускай мове](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
 
-# Public group
+# Бот
 
-There are a public English-language and Russian-language groups for all site visitors.
+Каб вам было зручней карыстацца WheelsAge, мы стварылі бота для [Telegram](https://telegram.org/). Спадзяёмся, што ён будзе карысны і просты ў карыстанні.
 
-Join them is very simple - just click the link and follow the instructions:
+Наш бот — [@autowp_bot](tg:msg). Ён дасылае апавяшчэнні з сайта ў выглядзе звычайных паведамленняў Telegram.
 
-* [English-language](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
-* [Russian-language](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
+Больш пра ботаў Telegram — &lt;https://core.telegram.org/bots/faq&gt;
 
-# Bot
+Якія апавяшчэнні можна атрымліваць
+* Пра новыя асабістыя паведамленні. [Падрабязней…](#messages)
+* Пра новыя прынятыя фатаграфіі. [Падрабязней…](#new)
+* Пра загружаныя фатаграфіі, якія яшчэ чакаюць праверкі. Гэтая магчымасць даступная толькі пасля аўтарызацыі. [Падрабязней…](#inbox)
 
-To make you WheelsAge surfing more convenient we just created a "bot" for [telegram](https://telegram.org/) app. We hope it could be useful and easy to use.
+## Каманды бота
 
-The bot name: [@autowp_bot](tg:msg).
+### Пачатак працы — `/start`
 
-In short, the bot is a kind of telegram user, which can send you notifications from the site as messages.
+Дашліце гэтую каманду, каб атрымаць спіс даступных каманд.
 
-Learn more about telegram bots: &lt;https://core.telegram.org/bots/faq&gt;
+### Асабістыя паведамленні — `/messages`
 
-Currently supported features:
-* Notifications about newly personal messages. [Details …](#messages)
-* Notifications about newly accepted pictures. [Details …](#new)
-* Notifications about newly uploaded (but still waiting for accept) pictures (this feature works only authorized users). [Details …](#inbox)
+Дашліце `/messages on`, каб атрымліваць апавяшчэнні пра новыя асабістыя паведамленні. Каб адпісацца, дашліце `/messages off`.
 
-## Bot commands
+### Новыя фатаграфіі — `/new`
 
-### Start: `/start`
+Дашліце `/new BMW`, каб атрымліваць апавяшчэнні пра новыя фатаграфіі BMW. Каб адпісацца, зноў дашліце `/new BMW`.
 
-By sending this command you will receive the list of currently supported commands.
+### Фатаграфіі на праверцы — `/inbox`
 
-### Personal messages: `/messages`
+Спачатку аўтарызуйцеся з дапамогай каманды `/me`.
 
-Send `/messages on` for subscribing to notifications about new personal messages.
+Дашліце `/inbox BMW`, каб атрымліваць апавяшчэнні пра новыя загрузкі ў раздзел BMW. Каб адпісацца, зноў дашліце `/inbox BMW`.
 
-Send `/messages off` to unsubscribe.
+### Прывязка ўліковага запісу — `/me`
 
-### New pictures: `/new`
+Гэтая каманда звязвае ваш уліковы запіс Telegram з уліковым запісам на сайце.
 
-Send `/new BMW` for subscribing to new photos of BMW.
+Дашліце `/me`, каб атрымаць інструкцыі па аўтарызацыі.
 
-Send `/new BMW` again to unsubscribe.
+Дашліце `/me 123456789`, каб запытаць код пацвярджэння. Замест 123456789 пазначце нумар свайго ўліковага запісу. Ён ёсць на старонцы профілю. Напрыклад, у [Juliano Scotini](/users/juliano-scotini) нумар 17322.
 
+Код пацвярджэння прыйдзе ў [асабістыя паведамленні](/account/messages?folder=system).
 
-### Inbox: `/inbox`
-
-Authorization by `/me` is required.
-
-Send `/inbox BMW` for subscribing to notifications about new uploads to BMW.
-
-Send `/inbox BMW` again to unsubscribe.
-
-### Me (authorization): `/me`
-
-This command allows you to associate themselves (telegram user) with an account on our site.
-
-Send `/me` to receive instructions for authorization.
-
-Send `/me 123456789` to receive confirmation code.
-
-Where 123456789 - is your account number, which you can find on your profile page. For example, [Juliano Scotini](/users/juliano-scotini) has number 17322
-
-Confirmation code will be sent to you via [the private messaging system](/account/messages?folder=system)
-
-Send `/me 123456789 ХХХХХХХХХХХХХХХХ` to finish the process of association your telegram account without website user.
-
-Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [the private messaging system](/account/messages?folder=system)</target>
+Каб завяршыць прывязку, дашліце `/me 123456789 ХХХХХХХХХХХХХХХХ`. Замест `ХХХХХХХХХХХХХХХХ` падстаўце код з [асабістага паведамлення](/account/messages?folder=system).</target>
       </trans-unit>
       <trans-unit id="6252477042619596689" datatype="html">
         <source>Thumbnail is cropped (<x id="INTERPOLATION" equiv-text="{{ picture.cropResolution }}"/>)</source>
@@ -9178,23 +9158,23 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/upload/index/upload-index.html</context>
           <context context-type="linenumber">13,33</context>
         </context-group>
-        <target state="needs-translation">If you have images that you didn't find on this site and they match the site's theme, you can add them to our catalog using the form below.
+        <target state="translated">Калі ў вас ёсць выявы, якіх вы не знайшлі на гэтым сайце і яны адпавядаюць тэматыцы сайта, вы можаце дадаць іх у наш каталог, скарыстаўшыся формай, размешчанай ніжэй.
 
-It would be great if you could indicate what kind of car is shown in the picture to make it easier to add and avoid mistakes.
+Было б выдатна, калі б вы ўказалі, які аўтамабіль паказаны на карцінцы, каб аблегчыць яе даданне і пазбегнуць памылкі.
 
-Requirements for images:
+Патрабаванні, якія прад'яўляюцца да дадаваных карцінак:
 
 * Фармат [JPEG](https://ru.wikipedia.org/wiki/JPEG), [PNG](https://ru.wikipedia.org/wiki/PNG), [WebP](https://ru.wikipedia.org/wiki/WebP) ці [AVIF](https://ru.wikipedia.org/wiki/AVIF). Дазвол ад 640×360 да 10000×10000.
-* The image should be of the highest possible quality and free of any resizing or compression artifacts (blurring, fuzziness, color bleeding, ridged lines, etc.). Exceptions include rare photos (manufacturer photos) and scans from brochures. The decision to leave such photos on the site is made by the moderators.
-* Absence of inscriptions and logos of third-party sites, applied by non-authors/owners of the material.
-* The car must be in its original factory appearance. There should be no signs of any homemade tuning, and preferably no changes due to aging.
-* The primary and sole subject of the image should be the car, engine, automaker logo, automobile factory, or museum. The presence of extraneous objects or people in the frame is undesirable.
-* Amateur photos of your car, your friends' cars, or any other car you see on the street, as well as photos from car shows, will not be accepted on the site unless you're a professional.
-* For the first photographs of the car, reduced requirements may apply.
+* Выява павінна па магчымасці быць максімальна даступнай якасці, не змяшчаць розных артэфактаў змены памеру ці кампрэсіі (размытасці, нячоткасці, расплывання колераў, рабрыстасці прамых ліній і г.д.). Выключэнне складаюць рэдкія фота (вытворцы), сканы з праспектаў. Рашэнне аб пакіданні такога фота на сайце прымае мадэратарскі склад.
+* Адсутнасць надпісаў і лагатыпаў старонніх сайтаў, нанесеных не аўтарамі/уладальнікамі матэрыялу.
+* Аўтамабіль павінен мець першапачатковы выгляд, як пры выхадзе з завода. Не павінны прысутнічаць прыкметы *саматужнага тюнінгу*, пажадана адсутнасць змен, звязаных са старэннем аўтамабіля.
+* Асноўнай і адзінай тэмай выявы павінен быць аўтамабіль, рухавік, лагатып аўтакампаніі, аўтамабільны завод ці музей. Наяўнасць у кадры старонніх прадметаў ці людзей - непажаданая.
+* Калі вы не прафесійны фатограф, мы не прымаем аматарскія здымкі вашага аўтамабіля, машын вашых сяброў або іншых аўтамабіляў на вуліцы, а таксама здымкі з аўтавыстаў.
+* Для першых фатаграфій аўтамабіля магчымыя паніжаныя патрабаванні.
 
-**We kindly ask** you to make sure that your images are not already in the catalogue before adding them.
+**Калі ласка**, перад загрузкай пераканайцеся, што гэтых выяў яшчэ няма ў каталогу.
 
-Please note that image submissions are moderated. This means that all images will be reviewed by the site's editors before being added to the catalog.</target>
+Усе загружаныя выявы праходзяць мадэрацыю. Перш чым дадаць іх у каталог, рэдактары сайта іх правяраюць.</target>
       </trans-unit>
       <trans-unit id="7135702134770124349" datatype="html">
         <source>Selection</source>
@@ -9446,7 +9426,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/users/user/users-user.html</context>
           <context context-type="linenumber">82,86</context>
         </context-group>
-        <target state="needs-translation">User's log</target>
+        <target state="translated">Журнал карыстальніка</target>
       </trans-unit>
       <trans-unit id="6018163423115831013" datatype="html">
         <source>All achievements</source>
@@ -9958,7 +9938,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">125</context>
         </context-group>
-        <target state="needs-translation">PS</target>
+        <target state="translated">к. с.</target>
       </trans-unit>
       <trans-unit id="1125774387276902855" datatype="html">
         <source>Pferdestärke</source>
@@ -9966,7 +9946,7 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">126</context>
         </context-group>
-        <target state="needs-translation">Pferdestärke</target>
+        <target state="translated">Метрычная конская сіла</target>
       </trans-unit>
       <trans-unit id="4191115177501431481" datatype="html">
         <source>kW</source>
@@ -13535,7 +13515,7 @@ Transmission is not considered</source>
           <context context-type="sourcefile">src/app/utils/translations.ts</context>
           <context context-type="linenumber">676</context>
         </context-group>
-        <target state="needs-translation">Flex-fuel</target>
+        <target state="translated">Шматпаліўны</target>
       </trans-unit>
       <trans-unit id="6864179469118293727" datatype="html">
         <source>×2</source>
@@ -16839,9 +16819,7 @@ Use the same button, form, or email address to report material that infringes a 
       </trans-unit>
       <trans-unit id="4490720463270350584" datatype="html">
         <source> Attribute values </source>
-        <target state="needs-translation">
-      Attribute values
-    </target>
+        <target state="translated">Значэнні атрыбутаў</target>
       </trans-unit>
       <trans-unit id="3625859417927520024" datatype="html">
         <source>id</source>
@@ -16985,9 +16963,7 @@ Use the same button, form, or email address to report material that infringes a 
       </trans-unit>
       <trans-unit id="360156508109943519" datatype="html">
         <source> other modification </source>
-        <target state="needs-translation">
-            other modification
-          </target>
+        <target state="translated">іншая мадыфікацыя</target>
       </trans-unit>
       <trans-unit id="2540928673754771904" datatype="html">
         <source>Persons (content)</source>
@@ -17015,9 +16991,7 @@ Use the same button, form, or email address to report material that infringes a 
       </trans-unit>
       <trans-unit id="7563035552061651664" datatype="html">
         <source> Send </source>
-        <target state="needs-translation">
-    Send
-  </target>
+        <target state="translated">Адправіць</target>
       </trans-unit>
       <trans-unit id="6089388762632948181" datatype="html">
         <source>Dots Per Inch</source>
@@ -17057,15 +17031,11 @@ Use the same button, form, or email address to report material that infringes a 
       </trans-unit>
       <trans-unit id="8038022357825891130" datatype="html">
         <source> Delete user photo </source>
-        <target state="needs-translation">
-                    Delete user photo
-                  </target>
+        <target state="translated">Выдаліць фота карыстальніка</target>
       </trans-unit>
       <trans-unit id="1857481439031093618" datatype="html">
         <source> Delete user </source>
-        <target state="needs-translation">
-                      Delete user
-                    </target>
+        <target state="translated">Выдаліць карыстальніка</target>
       </trans-unit>
     </body>
   </file>

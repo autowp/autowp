@@ -2683,7 +2683,7 @@ All images are posted for educational purposes.</source>
           <context context-type="sourcefile">src/app/index/brands/brand/index-brands-brand.html</context>
           <context context-type="linenumber">27,28</context>
         </context-group>
-        <target state="needs-translation">New <x id="INTERPOLATION" equiv-text="{{ brand.name }}"/> vehicles</target>
+        <target state="translated">כלי רכב חדשים של <x id="INTERPOLATION" equiv-text="{{ brand.name }}"/></target>
       </trans-unit>
       <trans-unit id="6331108159069677440" datatype="html">
         <source>pictures:</source>
@@ -2839,7 +2839,7 @@ All images are posted for educational purposes.</source>
           <context context-type="sourcefile">src/app/cars/specifications-editor/engine/cars-specifications-editor-engine.html</context>
           <context context-type="linenumber">35,37</context>
         </context-group>
-        <target state="needs-translation">Inherit engine</target>
+        <target state="translated">ירושת נתוני המנוע</target>
       </trans-unit>
       <trans-unit id="6333870909032477273" datatype="html">
         <source>[not selected]</source>
@@ -3595,7 +3595,7 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
           <context context-type="sourcefile">src/app/catalogue/recent/catalogue-recent.html</context>
           <context context-type="linenumber">16,18</context>
         </context-group>
-        <target state="needs-translation">Latest pictures of <x id="INTERPOLATION" equiv-text="{{ brand.nameOnly }}"/></target>
+        <target state="translated">התמונות האחרונות של <x id="INTERPOLATION" equiv-text="{{ brand.nameOnly }}"/></target>
       </trans-unit>
       <trans-unit id="729499279769796692" datatype="html">
         <source>Last pictures of <x id="PH" equiv-text="brand.nameText"/></source>
@@ -3811,9 +3811,7 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
           <context context-type="sourcefile">src/app/categories/categories-index.html</context>
           <context context-type="linenumber">32,34</context>
         </context-group>
-        <target state="needs-translation">
-                  <x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/>
-                </target>
+        <target state="translated"><x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/></target>
       </trans-unit>
       <trans-unit id="8703067378271945384" datatype="html">
         <source>{VAR_PLURAL, plural, one {<x id="INTERPOLATION"/> vehicle} other {<x id="INTERPOLATION"/> vehicles}}</source>
@@ -4715,7 +4713,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
           <context context-type="sourcefile">src/app/donate/vod/donate-vod.html</context>
           <context context-type="linenumber">139,141</context>
         </context-group>
-        <target state="needs-translation">about <x id="INTERPOLATION" equiv-text="{{ '$' + (vod.sum / usdToRub).toFixed(2) }}"/></target>
+        <target state="translated">בערך <x id="INTERPOLATION" equiv-text="{{ '$' + (vod.sum / usdToRub).toFixed(2) }}"/></target>
       </trans-unit>
       <trans-unit id="5935484553436714139" datatype="html">
         <source>Credit card</source>
@@ -5159,7 +5157,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/index/brands/brand/index-brands-brand.ts</context>
           <context context-type="linenumber">37</context>
         </context-group>
-        <target state="needs-translation">New <x id="PH" equiv-text="name"/> vehicles</target>
+        <target state="translated">כלי רכב חדשים של <x id="PH" equiv-text="name"/></target>
       </trans-unit>
       <trans-unit id="7126464771610287155" datatype="html">
         <source>all</source>
@@ -5247,7 +5245,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/index/donate/index-donate.html</context>
           <context context-type="linenumber">9,10</context>
         </context-group>
-        <target state="needs-translation">Our goal is to cover <x id="INTERPOLATION" equiv-text="{{ goal | currency: 'EUR' }}"/> that is the cost of 1 year of website existence.</target>
+        <target state="translated">המטרה שלנו היא לגייס <x id="INTERPOLATION" equiv-text="{{ goal | currency: 'EUR' }}"/> כדי לכסות את עלות הפעלת האתר למשך שנה.</target>
       </trans-unit>
       <trans-unit id="7003127234678662689" datatype="html">
         <source>Want to know which car was the fastest? Do you want to know how much the most powerful mining truck weighs? Come and find out.</source>
@@ -5423,7 +5421,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/info/text/text-revision-page.html</context>
           <context context-type="linenumber">44,45</context>
         </context-group>
-        <target state="needs-translation">Revision <x id="INTERPOLATION" equiv-text="{{ data.prev.revision }}"/></target>
+        <target state="translated">גרסה <x id="INTERPOLATION" equiv-text="{{ data.prev.revision }}"/></target>
       </trans-unit>
       <trans-unit id="5917856654640607017" datatype="html">
         <source>vehicle of the day</source>
@@ -6635,7 +6633,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/users/user/users-user.html</context>
           <context context-type="linenumber">45,46</context>
         </context-group>
-        <target state="needs-translation">Database id: <x id="INTERPOLATION" equiv-text="{{ item.id }}"/></target>
+        <target state="translated">מזהה במסד הנתונים: <x id="INTERPOLATION" equiv-text="{{ item.id }}"/></target>
       </trans-unit>
       <trans-unit id="4233571198469151828" datatype="html">
         <source>Changes notifications subscription</source>
@@ -6817,7 +6815,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/items/item/pictures/moder-items-item-pictures.html</context>
           <context context-type="linenumber">19,21</context>
         </context-group>
-        <target state="needs-translation">No pictures</target>
+        <target state="translated">אין תמונות</target>
       </trans-unit>
       <trans-unit id="6707982161582486769" datatype="html">
         <source>Parent selection</source>
@@ -7289,7 +7287,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">30,31</context>
         </context-group>
-        <target state="needs-translation"><x id="INTERPOLATION" equiv-text="{{ resolution }}"/> (aspect is about <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>)</target>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ resolution }}"/> (יחס רוחב־גובה משוער: <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>)</target>
       </trans-unit>
       <trans-unit id="1494518490116523821" datatype="html">
         <source>Select all</source>
@@ -7643,7 +7641,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/pictures/item/moder-pictures-item.html</context>
           <context context-type="linenumber">476,477</context>
         </context-group>
-        <target state="needs-translation">Accepted pictures count still <x id="INTERPOLATION" equiv-text="{{ picture.acceptedCount }}"/></target>
+        <target state="translated">מספר התמונות שאושרו עדיין עומד על <x id="INTERPOLATION" equiv-text="{{ picture.acceptedCount }}"/></target>
       </trans-unit>
       <trans-unit id="7565123818995251031" datatype="html">
         <source>Edit and repair</source>
@@ -8035,7 +8033,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/pictures/moder-pictures.html</context>
           <context context-type="linenumber">185,188</context>
         </context-group>
-        <target state="needs-translation">Exclude item</target>
+        <target state="translated">החרגת פריט</target>
       </trans-unit>
       <trans-unit id="311237892335411584" datatype="html">
         <source>Uploaded by</source>
@@ -8051,7 +8049,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/moder/pictures/moder-pictures.html</context>
           <context context-type="linenumber">315,319</context>
         </context-group>
-        <target state="needs-translation">Added from (date)</target>
+        <target state="translated">נוסף מתאריך</target>
       </trans-unit>
       <trans-unit id="6041110561275441142" datatype="html">
         <source>Special name only</source>
@@ -8643,7 +8641,7 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="sourcefile">src/app/picture-moder-vote/picture-moder-vote/picture-moder-vote.html</context>
           <context context-type="linenumber">41,47</context>
         </context-group>
-        <target state="needs-translation">Cancel my vote</target>
+        <target state="translated">ביטול ההצבעה שלי</target>
       </trans-unit>
       <trans-unit id="7196314374383723661" datatype="html">
         <source>Already voted:</source>
@@ -16975,9 +16973,7 @@ Use the same button, form, or email address to report material that infringes a 
       </trans-unit>
       <trans-unit id="360156508109943519" datatype="html">
         <source> other modification </source>
-        <target state="needs-translation">
-            other modification
-          </target>
+        <target state="translated">גרסה אחרת</target>
       </trans-unit>
       <trans-unit id="2540928673754771904" datatype="html">
         <source>Persons (content)</source>

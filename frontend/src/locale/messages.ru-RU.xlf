@@ -9028,78 +9028,58 @@ Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [th
           <context context-type="sourcefile">src/app/telegram/telegram.html</context>
           <context context-type="linenumber">15,88</context>
         </context-group>
-        <target state="needs-translation">[Telegram](https://telegram.org/) - is primarily a system of instant messaging, like WhatsApp or Viber.
+        <target state="translated">[Telegram](https://telegram.org/) — мессенджер, похожий на WhatsApp и Viber. Помимо обмена сообщениями и файлами, в нём есть много других возможностей. На сайте мы используем две из них — публичные группы и ботов.
 
-In addition to the messaging and file transfer, there are many other possibilities, which will go to the description of a lot of time.
+# Публичные группы
 
-We only use two of them: public groups and bots.
+У нас есть две группы для всех посетителей сайта. Чтобы присоединиться, перейдите по ссылке и следуйте инструкциям.
+* [Группа на английском языке](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
+* [Группа на русском языке](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
 
-# Public group
+# Бот
 
-There are a public English-language and Russian-language groups for all site visitors.
+Чтобы вам было удобнее пользоваться WheelsAge, мы создали бота для [Telegram](https://telegram.org/). Надеемся, вам будет легко с ним работать.
 
-Join them is very simple - just click the link and follow the instructions:
+Наш бот — [@autowp_bot](tg:msg). Он отправляет уведомления с сайта в виде обычных сообщений Telegram.
 
-* [English-language](https://t.me/joinchat/AAAAAAvxJESUMQcUM-I5YA)
-* [Russian-language](https://t.me/joinchat/AAAAAA0NvB5g7SEsWv61Rw)
+Подробнее о ботах Telegram — &lt;https://core.telegram.org/bots/faq&gt;
 
-# Bot
+Какие уведомления можно получать
+* О новых личных сообщениях. [Подробнее…](#messages)
+* О новых принятых фотографиях. [Подробнее…](#new)
+* О загруженных фотографиях, которые ещё ждут проверки. Эта возможность доступна только авторизованным пользователям. [Подробнее…](#inbox)
 
-To make you WheelsAge surfing more convenient we just created a "bot" for [telegram](https://telegram.org/) app. We hope it could be useful and easy to use.
+## Команды бота
 
-The bot name: [@autowp_bot](tg:msg).
+### Начало работы — `/start`
 
-In short, the bot is a kind of telegram user, which can send you notifications from the site as messages.
+Отправьте эту команду, чтобы получить список доступных команд.
 
-Learn more about telegram bots: &lt;https://core.telegram.org/bots/faq&gt;
+### Личные сообщения — `/messages`
 
-Currently supported features:
-* Notifications about newly personal messages. [Details …](#messages)
-* Notifications about newly accepted pictures. [Details …](#new)
-* Notifications about newly uploaded (but still waiting for accept) pictures (this feature works only authorized users). [Details …](#inbox)
+Отправьте `/messages on`, чтобы получать уведомления о новых личных сообщениях. Чтобы отписаться, отправьте `/messages off`.
 
-## Bot commands
+### Новые фотографии — `/new`
 
-### Start: `/start`
+Отправьте `/new BMW`, чтобы получать уведомления о новых фотографиях BMW. Чтобы отписаться, снова отправьте `/new BMW`.
 
-By sending this command you will receive the list of currently supported commands.
+### Фотографии на проверке — `/inbox`
 
-### Personal messages: `/messages`
+Сначала авторизуйтесь с помощью команды `/me`.
 
-Send `/messages on` for subscribing to notifications about new personal messages.
+Отправьте `/inbox BMW`, чтобы получать уведомления о новых загрузках в раздел BMW. Чтобы отписаться, снова отправьте `/inbox BMW`.
 
-Send `/messages off` to unsubscribe.
+### Привязка аккаунта — `/me`
 
-### New pictures: `/new`
+Эта команда связывает ваш аккаунт Telegram с учётной записью на сайте.
 
-Send `/new BMW` for subscribing to new photos of BMW.
+Отправьте `/me`, чтобы получить инструкцию по авторизации.
 
-Send `/new BMW` again to unsubscribe.
+Отправьте `/me 123456789`, чтобы запросить код подтверждения. Вместо 123456789 подставьте номер своего аккаунта. Он указан на странице профиля. Например, у [Juliano Scotini](/users/juliano-scotini) номер 17322.
 
+Код подтверждения придёт в [личные сообщения](/account/messages?folder=system).
 
-### Inbox: `/inbox`
-
-Authorization by `/me` is required.
-
-Send `/inbox BMW` for subscribing to notifications about new uploads to BMW.
-
-Send `/inbox BMW` again to unsubscribe.
-
-### Me (authorization): `/me`
-
-This command allows you to associate themselves (telegram user) with an account on our site.
-
-Send `/me` to receive instructions for authorization.
-
-Send `/me 123456789` to receive confirmation code.
-
-Where 123456789 - is your account number, which you can find on your profile page. For example, [Juliano Scotini](/users/juliano-scotini) has number 17322
-
-Confirmation code will be sent to you via [the private messaging system](/account/messages?folder=system)
-
-Send `/me 123456789 ХХХХХХХХХХХХХХХХ` to finish the process of association your telegram account without website user.
-
-Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [the private messaging system](/account/messages?folder=system)</target>
+Чтобы завершить привязку, отправьте `/me 123456789 ХХХХХХХХХХХХХХХХ`. Вместо `ХХХХХХХХХХХХХХХХ` подставьте код из [личного сообщения](/account/messages?folder=system).</target>
       </trans-unit>
       <trans-unit id="6252477042619596689" datatype="html">
         <source>Thumbnail is cropped (<x id="INTERPOLATION" equiv-text="{{ picture.cropResolution }}"/>)</source>
