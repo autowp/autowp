@@ -25,22 +25,78 @@ const (
 	engineInheritField = "engine_inherit"
 )
 
-func validateItem( //nolint:maintidx // Check field dependencies together.
+type itemValidation struct {
+	item              *pb.Item
+	maskPaths         []string
+	repository        *items.Repository
+	isVehicleOrEngine bool
+	violations        []*errdetails.BadRequest_FieldViolation
+}
+
+func validateItem(
 	ctx context.Context,
 	item *pb.Item,
 	repository *items.Repository,
 	maskPaths []string,
 	roles []string,
 ) ([]*errdetails.BadRequest_FieldViolation, error) {
-	if maskPaths == nil || util.Contains(maskPaths, "is_group") {
+	check := itemValidation{
+		item:       item,
+		maskPaths:  maskPaths,
+		repository: repository,
+		isVehicleOrEngine: item.GetItemTypeId() == pb.ItemType_ITEM_TYPE_VEHICLE ||
+			item.GetItemTypeId() == pb.ItemType_ITEM_TYPE_ENGINE,
+		violations: make([]*errdetails.BadRequest_FieldViolation, 0),
+	}
+	if err := check.validateTypeAndEngine(ctx, roles); err != nil {
+		return nil, err
+	}
+
+	check.validateDependentFields()
+
+	if err := check.validateNames(ctx); err != nil {
+		return nil, err
+	}
+
+	if err := check.validateBodyAndSpec(ctx); err != nil {
+		return nil, err
+	}
+
+	if err := check.validateModelYears(); err != nil {
+		return nil, err
+	}
+
+	if err := check.validateProduction(); err != nil {
+		return nil, err
+	}
+
+	return check.violations, nil
+}
+
+func (v *itemValidation) includes(field string) bool {
+	return v.maskPaths == nil || util.Contains(v.maskPaths, field)
+}
+
+func (v *itemValidation) add(field string, descriptions ...string) {
+	for _, description := range descriptions {
+		v.violations = append(
+			v.violations,
+			&errdetails.BadRequest_FieldViolation{Field: field, Description: description},
+		)
+	}
+}
+
+func (v *itemValidation) validateTypeAndEngine(ctx context.Context, roles []string) error {
+	item := v.item
+	if v.includes("is_group") {
 		switch item.GetItemTypeId() {
 		case pb.ItemType_ITEM_TYPE_VEHICLE, pb.ItemType_ITEM_TYPE_ENGINE, pb.ItemType_ITEM_TYPE_UNKNOWN:
 			if item.GetId() > 0 {
-				_, err := repository.ItemParent(ctx, &query.ItemParentListOptions{
+				_, err := v.repository.ItemParent(ctx, &query.ItemParentListOptions{
 					ParentID: item.GetId(),
 				}, items.ItemParentFields{})
 				if err != nil && !errors.Is(err, items.ErrItemNotFound) {
-					return nil, err
+					return err
 				}
 
 				if err == nil {
@@ -59,15 +115,6 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 		}
 	}
 
-	var (
-		result   = make([]*errdetails.BadRequest_FieldViolation, 0)
-		problems []string
-		err      error
-	)
-
-	isVehicleOrEngine := item.GetItemTypeId() == pb.ItemType_ITEM_TYPE_VEHICLE ||
-		item.GetItemTypeId() == pb.ItemType_ITEM_TYPE_ENGINE
-
 	switch item.GetItemTypeId() {
 	case pb.ItemType_ITEM_TYPE_VEHICLE,
 		pb.ItemType_ITEM_TYPE_ENGINE,
@@ -81,83 +128,69 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 	case pb.ItemType_ITEM_TYPE_UNKNOWN:
 		fallthrough
 	default:
-		result = append(result, &errdetails.BadRequest_FieldViolation{
-			Field:       "item_type_id",
-			Description: "unexpected `item_type_id`",
-		})
+		v.add("item_type_id", "unexpected `item_type_id`")
 	}
 
 	canEditEngine := util.Contains(roles, users.RoleCarsModer)
 
-	if maskPaths == nil || util.Contains(maskPaths, engineInheritField) {
+	if v.includes(engineInheritField) {
 		if item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_VEHICLE {
 			if item.GetId() > 0 || item.GetEngineInherit() {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       engineInheritField,
-					Description: "engine_inherit can be used only for vehicle",
-				})
+				v.add(engineInheritField, "engine_inherit can be used only for vehicle")
 			}
 		} else {
 			changesRestrictedEngineInherit := item.GetId() > 0 || (item.GetId() == 0 && item.GetEngineInherit())
 			if changesRestrictedEngineInherit && !canEditEngine {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       engineInheritField,
-					Description: "permission denied",
-				})
+				v.add(engineInheritField, "permission denied")
 			}
 		}
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, engineItemIDField) {
+	if v.includes(engineItemIDField) {
 		changesRestrictedEngineItemID := item.GetId() > 0 || (item.GetId() == 0 && item.GetEngineItemId() > 0)
 
 		switch {
 		case item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_VEHICLE:
 			if item.GetId() > 0 || item.GetEngineItemId() > 0 {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       engineItemIDField,
-					Description: "engine_item_id can be used only for vehicle",
-				})
+				v.add(engineItemIDField, "engine_item_id can be used only for vehicle")
 			}
 		case changesRestrictedEngineItemID && !canEditEngine:
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       engineItemIDField,
-				Description: "permission denied",
-			})
+			v.add(engineItemIDField, "permission denied")
 		default:
 			if item.GetEngineItemId() > 0 {
-				_, err = repository.Item(ctx, &query.ItemListOptions{
+				_, err := v.repository.Item(ctx, &query.ItemListOptions{
 					ItemID: item.GetEngineItemId(),
 					TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDEngine},
 				}, nil)
 				if err != nil && !errors.Is(err, items.ErrItemNotFound) {
-					return nil, err
+					return err
 				}
 
 				if err != nil {
-					result = append(result, &errdetails.BadRequest_FieldViolation{
-						Field:       engineItemIDField,
-						Description: err.Error(),
-					})
+					v.add(engineItemIDField, err.Error())
 				}
 			}
 		}
 	}
 
-	touchesToday := maskPaths == nil || util.Contains(maskPaths, "today")
-	//nolint:gosec // Calendar years fit in int32.
-	endYearInPast := item.GetEndYear() > 0 && item.GetEndYear() < int32(time.Now().Year())
+	return nil
+}
+
+func (v *itemValidation) validateDependentFields() {
+	item := v.item
+	touchesToday := v.includes("today")
+	endYearInPast := item.GetEndYear() > 0 && int(item.GetEndYear()) < time.Now().Year()
 
 	if touchesToday && endYearInPast {
 		item.Today = &wrapperspb.BoolValue{Value: false}
 	}
 
-	touchesSpecID := maskPaths == nil || util.Contains(maskPaths, "spec_id")
+	touchesSpecID := v.includes("spec_id")
 	if touchesSpecID && item.GetSpecId() > 0 && item.GetSpecInherit() {
 		item.SpecId = 0
 	}
 
-	touchesLocation := maskPaths == nil || util.Contains(maskPaths, "location")
+	touchesLocation := v.includes("location")
 	isLocationlessType := !util.Contains(
 		[]pb.ItemType{pb.ItemType_ITEM_TYPE_FACTORY, pb.ItemType_ITEM_TYPE_MUSEUM},
 		item.GetItemTypeId(),
@@ -165,55 +198,46 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 	if touchesLocation && isLocationlessType {
 		if item.GetLocation() != nil {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "location",
-				Description: "location can be used only for factory or museum",
-			})
+			v.add("location", "location can be used only for factory or museum")
 		}
 	}
 
-	touchesFullName := maskPaths == nil || util.Contains(maskPaths, "full_name")
+	touchesFullName := v.includes("full_name")
 	if touchesFullName &&
 		item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_BRAND && len(item.GetFullName()) > 0 {
-		result = append(result, &errdetails.BadRequest_FieldViolation{
-			Field:       "full_name",
-			Description: "full_name can be used only for brand",
-		})
+		v.add("full_name", "full_name can be used only for brand")
 	}
 
-	if !isVehicleOrEngine {
-		if (maskPaths == nil || util.Contains(maskPaths, "is_concept")) && item.GetIsConcept() {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "is_concept",
-				Description: "is_concept can be used only for vehicle or engine",
-			})
+	if !v.isVehicleOrEngine {
+		if v.includes("is_concept") && item.GetIsConcept() {
+			v.add("is_concept", "is_concept can be used only for vehicle or engine")
 		}
 
-		if (maskPaths == nil || util.Contains(maskPaths, "is_concept_inherit")) &&
+		if v.includes("is_concept_inherit") &&
 			item.GetIsConceptInherit() {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "is_concept_inherit",
-				Description: "is_concept_inherit can be used only for vehicle or engine",
-			})
+			v.add("is_concept_inherit", "is_concept_inherit can be used only for vehicle or engine")
 		}
 
-		if (maskPaths == nil || util.Contains(maskPaths, "produced")) && item.GetProduced() != nil {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "produced",
-				Description: "produced can be used only for vehicle or engine",
-			})
+		if v.includes("produced") && item.GetProduced() != nil {
+			v.add("produced", "produced can be used only for vehicle or engine")
 		}
 
-		if (maskPaths == nil || util.Contains(maskPaths, "produced_exactly")) &&
+		if v.includes("produced_exactly") &&
 			item.GetProducedExactly() {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "produced_exactly",
-				Description: "produced_exactly can be used only for vehicle or engine",
-			})
+			v.add("produced_exactly", "produced_exactly can be used only for vehicle or engine")
 		}
 	}
+}
 
-	if maskPaths == nil || util.Contains(maskPaths, nameField) {
+func (v *itemValidation) validateNames(ctx context.Context) error {
+	item := v.item
+
+	var (
+		problems []string
+		err      error
+	)
+
+	if v.includes(nameField) {
 		nameInputFilter := validation.InputFilter{
 			Filters: []validation.FilterInterface{
 				&validation.StringTrimFilter{},
@@ -229,18 +253,13 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 		item.Name, problems, err = nameInputFilter.IsValidString(item.GetName())
 		if err != nil {
-			return nil, err
+			return err
 		}
 
-		for _, fv := range problems {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       nameField,
-				Description: fv,
-			})
-		}
+		v.add(nameField, problems...)
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, "full_name") {
+	if v.includes("full_name") {
 		fullNameInputFilter := validation.InputFilter{
 			Filters: []validation.FilterInterface{
 				&validation.StringTrimFilter{},
@@ -253,52 +272,38 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 		item.FullName, problems, err = fullNameInputFilter.IsValidString(item.GetFullName())
 		if err != nil {
-			return nil, err
+			return err
 		}
 
-		for _, fv := range problems {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "full_name",
-				Description: fv,
-			})
-		}
+		v.add("full_name", problems...)
 	}
 
 	if item.GetItemTypeId() == pb.ItemType_ITEM_TYPE_VEHICLE {
 		if item.GetEngineItemId() > 0 &&
-			(maskPaths == nil || util.Contains(maskPaths, engineItemIDField)) {
-			exists, err := repository.Exists(ctx, query.ItemListOptions{
+			v.includes(engineItemIDField) {
+			exists, err := v.repository.Exists(ctx, query.ItemListOptions{
 				ItemID: item.GetEngineItemId(),
 				TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDEngine},
 			})
 			if err != nil {
-				return nil, err
+				return err
 			}
 
 			if !exists {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       engineItemIDField,
-					Description: fmt.Sprintf("engine `%d` not found", item.GetEngineItemId()),
-				})
+				v.add(engineItemIDField, fmt.Sprintf("engine `%d` not found", item.GetEngineItemId()))
 			}
 		}
 	} else {
-		if item.GetEngineItemId() > 0 && (maskPaths == nil || util.Contains(maskPaths, engineItemIDField)) {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       engineItemIDField,
-				Description: "engine_item_id can be used only for vehicle",
-			})
+		if item.GetEngineItemId() > 0 && v.includes(engineItemIDField) {
+			v.add(engineItemIDField, "engine_item_id can be used only for vehicle")
 		}
 
-		if item.GetEngineInherit() && (maskPaths == nil || util.Contains(maskPaths, engineInheritField)) {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       engineInheritField,
-				Description: "engine_inherit can be used only for vehicle",
-			})
+		if item.GetEngineInherit() && v.includes(engineInheritField) {
+			v.add(engineInheritField, "engine_inherit can be used only for vehicle")
 		}
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, catnameField) {
+	if v.includes(catnameField) {
 		if util.Contains(
 			[]pb.ItemType{pb.ItemType_ITEM_TYPE_CATEGORY, pb.ItemType_ITEM_TYPE_BRAND},
 			item.GetItemTypeId(),
@@ -319,42 +324,42 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 			item.Catname, problems, err = catnameInputFilter.IsValidString(item.GetCatname())
 			if err != nil {
-				return nil, err
+				return err
 			}
 
-			for _, fv := range problems {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       catnameField,
-					Description: fv,
-				})
-			}
+			v.add(catnameField, problems...)
 
 			if len(problems) == 0 {
-				exists, err := repository.Exists(
+				exists, err := v.repository.Exists(
 					ctx,
 					query.ItemListOptions{Catname: item.GetCatname(), ExcludeID: item.GetId()},
 				)
 				if err != nil {
-					return nil, err
+					return err
 				}
 
 				if exists {
-					result = append(result, &errdetails.BadRequest_FieldViolation{
-						Field:       catnameField,
-						Description: fmt.Sprintf("`%s` already exists", item.GetCatname()),
-					})
+					v.add(catnameField, fmt.Sprintf("`%s` already exists", item.GetCatname()))
 				}
 			}
 		} else if len(item.GetCatname()) > 0 {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       catnameField,
-				Description: "catname can be used only for brand or category",
-			})
+			v.add(catnameField, "catname can be used only for brand or category")
 		}
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, "body") {
-		if isVehicleOrEngine {
+	return nil
+}
+
+func (v *itemValidation) validateBodyAndSpec(ctx context.Context) error {
+	item := v.item
+
+	var (
+		problems []string
+		err      error
+	)
+
+	if v.includes("body") {
+		if v.isVehicleOrEngine {
 			bodyInputFilter := validation.InputFilter{
 				Filters: []validation.FilterInterface{
 					&validation.StringTrimFilter{},
@@ -370,57 +375,51 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 			item.Body, problems, err = bodyInputFilter.IsValidString(item.GetBody())
 			if err != nil {
-				return nil, err
+				return err
 			}
 
-			for _, fv := range problems {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       "body",
-					Description: fv,
-				})
-			}
+			v.add("body", problems...)
 		} else if len(item.GetBody()) > 0 {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "body",
-				Description: "body can be used only with vehicle or engine",
-			})
+			v.add("body", "body can be used only with vehicle or engine")
 		}
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, "spec_id") {
-		if isVehicleOrEngine {
+	if v.includes("spec_id") {
+		if v.isVehicleOrEngine {
 			if item.GetSpecId() != 0 {
-				exists, err := repository.SpecExists(ctx, item.GetSpecId())
+				exists, err := v.repository.SpecExists(ctx, item.GetSpecId())
 				if err != nil {
-					return nil, err
+					return err
 				}
 
 				if !exists {
-					result = append(result, &errdetails.BadRequest_FieldViolation{
-						Field:       "spec_id",
-						Description: fmt.Sprintf("spec `%d` not found", item.GetSpecId()),
-					})
+					v.add("spec_id", fmt.Sprintf("spec `%d` not found", item.GetSpecId()))
 				}
 			}
 		} else {
 			if item.GetSpecId() > 0 {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       "spec_id",
-					Description: "spec_id can be used only with vehicle or engine",
-				})
+				v.add("spec_id", "spec_id can be used only with vehicle or engine")
 			}
 
 			if item.GetSpecInherit() {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       "spec_inherit",
-					Description: "spec_inherit can be used only with vehicle or engine",
-				})
+				v.add("spec_inherit", "spec_inherit can be used only with vehicle or engine")
 			}
 		}
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, "begin_model_year") {
-		if isVehicleOrEngine {
+	return nil
+}
+
+func (v *itemValidation) validateModelYears() error {
+	item := v.item
+
+	var (
+		problems []string
+		err      error
+	)
+
+	if v.includes("begin_model_year") {
+		if v.isVehicleOrEngine {
 			if item.GetBeginModelYear() > 0 {
 				var maxYear int32 = schema.ItemYearMax
 
@@ -438,26 +437,18 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 					item.GetBeginModelYear(),
 				)
 				if err != nil {
-					return nil, err
+					return err
 				}
 
-				for _, fv := range problems {
-					result = append(result, &errdetails.BadRequest_FieldViolation{
-						Field:       "begin_model_year",
-						Description: fv,
-					})
-				}
+				v.add("begin_model_year", problems...)
 			}
 		} else if item.GetBeginModelYear() > 0 {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "begin_model_year",
-				Description: "begin_model_year can be used only with vehicle or engine",
-			})
+			v.add("begin_model_year", "begin_model_year can be used only with vehicle or engine")
 		}
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, "begin_model_year_fraction") {
-		if isVehicleOrEngine {
+	if v.includes("begin_model_year_fraction") {
+		if v.isVehicleOrEngine {
 			if len(item.GetBeginModelYearFraction()) > 0 {
 				beginModelYearFractionInputFilter := validation.InputFilter{
 					Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
@@ -470,26 +461,18 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 					item.GetBeginModelYearFraction(),
 				)
 				if err != nil {
-					return nil, err
+					return err
 				}
 
-				for _, fv := range problems {
-					result = append(result, &errdetails.BadRequest_FieldViolation{
-						Field:       "begin_model_year_fraction",
-						Description: fv,
-					})
-				}
+				v.add("begin_model_year_fraction", problems...)
 			}
 		} else if len(item.GetBeginModelYearFraction()) > 0 {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "begin_model_year_fraction",
-				Description: "begin_model_year_fraction can be used only with vehicle or engine",
-			})
+			v.add("begin_model_year_fraction", "begin_model_year_fraction can be used only with vehicle or engine")
 		}
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, "end_model_year") {
-		if isVehicleOrEngine {
+	if v.includes("end_model_year") {
+		if v.isVehicleOrEngine {
 			if item.GetEndModelYear() > 0 {
 				var minYear int32 = schema.ItemYearMin
 
@@ -507,26 +490,18 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 					item.GetEndModelYear(),
 				)
 				if err != nil {
-					return nil, err
+					return err
 				}
 
-				for _, fv := range problems {
-					result = append(result, &errdetails.BadRequest_FieldViolation{
-						Field:       "end_model_year",
-						Description: fv,
-					})
-				}
+				v.add("end_model_year", problems...)
 			}
 		} else if item.GetEndModelYear() > 0 {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "end_model_year",
-				Description: "end_model_year can be used only with vehicle or engine",
-			})
+			v.add("end_model_year", "end_model_year can be used only with vehicle or engine")
 		}
 	}
 
-	if maskPaths == nil || util.Contains(maskPaths, "end_model_year_fraction") {
-		if isVehicleOrEngine {
+	if v.includes("end_model_year_fraction") {
+		if v.isVehicleOrEngine {
 			if len(item.GetEndModelYearFraction()) > 0 {
 				endModelYearFractionInputFilter := validation.InputFilter{
 					Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
@@ -539,25 +514,28 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 					item.GetEndModelYearFraction(),
 				)
 				if err != nil {
-					return nil, err
+					return err
 				}
 
-				for _, fv := range problems {
-					result = append(result, &errdetails.BadRequest_FieldViolation{
-						Field:       "end_model_year_fraction",
-						Description: fv,
-					})
-				}
+				v.add("end_model_year_fraction", problems...)
 			}
 		} else if len(item.GetEndModelYearFraction()) > 0 {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "end_model_year_fraction",
-				Description: "end_model_year_fraction can be used only with vehicle or engine",
-			})
+			v.add("end_model_year_fraction", "end_model_year_fraction can be used only with vehicle or engine")
 		}
 	}
 
-	if (maskPaths == nil || util.Contains(maskPaths, "begin_year")) && item.GetBeginYear() > 0 {
+	return nil
+}
+
+func (v *itemValidation) validateProduction() error {
+	item := v.item
+
+	var (
+		problems []string
+		err      error
+	)
+
+	if v.includes("begin_year") && item.GetBeginYear() > 0 {
 		var maxYear int32 = schema.ItemYearMax
 
 		if item.GetEndYear() > 0 {
@@ -572,18 +550,13 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 		item.BeginYear, problems, err = beginYearInputFilter.IsValidInt32(item.GetBeginYear())
 		if err != nil {
-			return nil, err
+			return err
 		}
 
-		for _, fv := range problems {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "begin_year",
-				Description: fv,
-			})
-		}
+		v.add("begin_year", problems...)
 	}
 
-	if (maskPaths == nil || util.Contains(maskPaths, "begin_month")) && item.GetBeginMonth() > 0 {
+	if v.includes("begin_month") && item.GetBeginMonth() > 0 {
 		beginMonthInputFilter := validation.InputFilter{
 			Validators: []validation.ValidatorInterface{
 				&validation.Between{Min: int32(time.January), Max: int32(time.December)},
@@ -592,18 +565,13 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 		item.BeginMonth, problems, err = beginMonthInputFilter.IsValidInt32(item.GetBeginMonth())
 		if err != nil {
-			return nil, err
+			return err
 		}
 
-		for _, fv := range problems {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "begin_month",
-				Description: fv,
-			})
-		}
+		v.add("begin_month", problems...)
 	}
 
-	if (maskPaths == nil || util.Contains(maskPaths, "end_year")) && item.GetEndYear() > 0 {
+	if v.includes("end_year") && item.GetEndYear() > 0 {
 		var minYear int32 = schema.ItemYearMin
 
 		if item.GetBeginYear() > 0 {
@@ -618,18 +586,13 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 		item.EndYear, problems, err = endYearInputFilter.IsValidInt32(item.GetEndYear())
 		if err != nil {
-			return nil, err
+			return err
 		}
 
-		for _, fv := range problems {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "end_year",
-				Description: fv,
-			})
-		}
+		v.add("end_year", problems...)
 	}
 
-	if (maskPaths == nil || util.Contains(maskPaths, "end_month")) && item.GetEndMonth() > 0 {
+	if v.includes("end_month") && item.GetEndMonth() > 0 {
 		endMonthInputFilter := validation.InputFilter{
 			Validators: []validation.ValidatorInterface{
 				&validation.Between{Min: int32(time.January), Max: int32(time.December)},
@@ -638,18 +601,13 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 		item.EndMonth, problems, err = endMonthInputFilter.IsValidInt32(item.GetEndMonth())
 		if err != nil {
-			return nil, err
+			return err
 		}
 
-		for _, fv := range problems {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "end_month",
-				Description: fv,
-			})
-		}
+		v.add("end_month", problems...)
 	}
 
-	if (maskPaths == nil || util.Contains(maskPaths, "produced")) && item.GetProduced() != nil {
+	if v.includes("produced") && item.GetProduced() != nil {
 		producedInputFilter := validation.InputFilter{
 			Validators: []validation.ValidatorInterface{
 				&validation.Between{Min: 0, Max: math.MaxInt32},
@@ -660,18 +618,13 @@ func validateItem( //nolint:maintidx // Check field dependencies together.
 
 		produced, problems, err = producedInputFilter.IsValidInt32(item.GetProduced().GetValue())
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		item.GetProduced().Value = produced
 
-		for _, fv := range problems {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "produced",
-				Description: fv,
-			})
-		}
+		v.add("produced", problems...)
 	}
 
-	return result, nil
+	return nil
 }

@@ -92,7 +92,38 @@ func (s *Extractor) Extract(
 	return result[0], nil
 }
 
-func (s *Extractor) ExtractRows( //nolint:maintidx // Batch the requested picture relations together.
+// pictureBatch holds the data for a single ExtractRows call. Each preload owns
+// its result map until Wait completes, then all rows share read-only access.
+type pictureBatch struct {
+	extractor         *Extractor
+	stats             map[int64]comments.TopicStat
+	subscribed        map[int64]bool
+	copyrights        map[int32]string
+	rightsVotes       map[int64]pictures.ModerVoteCounts
+	acceptedStats     map[int64]pictures.RelatedAcceptedStat
+	authorSuggestions map[int64][]*pb.PictureAuthorSuggestion
+	siblingsByID      map[int64]*pb.PictureSiblings
+	votesByID         map[int64]*pictures.VoteSummary
+	viewsByID         map[int64]int32
+	moderVotes        map[int64]pictures.ModerVoteSummary
+	pictureItems      map[int64][]*pb.PictureItem
+	moderVoteItems    map[int64][]*pb.PictureModerVote
+	paths             map[int64][]*pb.PathTreePictureItem
+
+	namesData           map[int64]pictures.PictureNameFormatterOptions
+	images              map[int]*storage.Image
+	formatted           map[string]map[int]storage.Image
+	fields              *pb.PictureFields
+	userCtx             authn.User
+	lang                string
+	isModer             bool
+	picturesRepository  *pictures.Repository
+	imageStorage        *storage.Storage
+	i18nBundle          *i18nbundle.I18n
+	dfDistanceExtractor *dfdistanceextractor.Extractor
+}
+
+func (s *Extractor) ExtractRows(
 	ctx context.Context,
 	rows []*schema.PictureRow,
 	fields *pb.PictureFields,
@@ -108,13 +139,6 @@ func (s *Extractor) ExtractRows( //nolint:maintidx // Batch the requested pictur
 	if fields == nil {
 		fields = &pb.PictureFields{}
 	}
-
-	var (
-		namesData map[int64]pictures.PictureNameFormatterOptions
-		err       error
-		result    = make([]*pb.Picture, 0, len(rows))
-		images    = make(map[int]*storage.Image)
-	)
 
 	picturesRepository, err := s.dependencies.PicturesRepository(ctx)
 	if err != nil {
@@ -145,282 +169,37 @@ func (s *Extractor) ExtractRows( //nolint:maintidx // Batch the requested pictur
 		}
 	}
 
-	// These preloads are independent of each other - each is its own round trip to Postgres or
-	// S3, writing its own map that the row loop below reads - so fan them out and wait once.
-	// The only ordering constraint is images -> formatted (format requests are keyed by image
-	// id), kept sequential inside a single task.
-	var (
-		stats             map[int64]comments.TopicStat
-		subscribed        map[int64]bool
-		copyrights        map[int32]string
-		rightsVotes       map[int64]pictures.ModerVoteCounts
-		acceptedStats     map[int64]pictures.RelatedAcceptedStat
-		authorSuggestions map[int64][]*pb.PictureAuthorSuggestion
-		siblingsByID      map[int64]*pb.PictureSiblings
-		votesByID         map[int64]*pictures.VoteSummary
-		viewsByID         map[int64]int32
-		moderVotes        map[int64]pictures.ModerVoteSummary
-		pictureItems      map[int64][]*pb.PictureItem
-		moderVoteItems    map[int64][]*pb.PictureModerVote
-		paths             map[int64][]*pb.PathTreePictureItem
-		formatted         = make(map[string]map[int]storage.Image, pictureImageFormatCount)
-	)
-
-	pictureIDs := make([]int64, 0, len(rows))
-	inboxIDs := make(map[int64]struct{})
-	textIDs := make(map[int32]struct{})
-	acceptedIDs := make(map[int64]struct{})
-	authorIDs := make(map[int64]struct{})
-
-	for _, row := range rows {
-		pictureIDs = append(pictureIDs, row.ID)
-		if fields.GetAcceptedCount() || (fields.GetIsLast() && row.Status == schema.PictureStatusAccepted) {
-			acceptedIDs[row.ID] = struct{}{}
-		}
-
-		if fields.GetAuthorSuggestions() &&
-			(isModer || (userCtx.UserID != 0 && row.OwnerID.Valid && row.OwnerID.Int64 == userCtx.UserID)) {
-			authorIDs[row.ID] = struct{}{}
-		}
-
-		if fields.GetRights() && row.Status == schema.PictureStatusInbox {
-			inboxIDs[row.ID] = struct{}{}
-		}
-
-		if fields.GetCopyrights() && row.CopyrightsTextID.Valid {
-			textIDs[row.CopyrightsTextID.Int32] = struct{}{}
-		}
+	batch := pictureBatch{
+		extractor:          s,
+		fields:             fields,
+		lang:               lang,
+		userCtx:            userCtx,
+		isModer:            isModer,
+		picturesRepository: picturesRepository,
+		imageStorage:       imageStorage,
+		i18nBundle:         i18nBundle,
+		images:             make(map[int]*storage.Image),
+		formatted:          make(map[string]map[int]storage.Image, pictureImageFormatCount),
 	}
-
-	preloadGroup, preloadCtx := errgroup.WithContext(ctx)
-	preloadGroup.SetLimit(extraction.PictureParallelism(ctx))
-	// Nested item and picture reads execute within this task's single slot.
-	preloadCtx = extraction.WithInlineLookups(preloadCtx)
-	preloadCtx = extraction.WithPictureParallelism(preloadCtx, 1)
-
-	if fields.GetSubscribed() && userCtx.UserID > 0 {
-		preloadGroup.Go(func() error {
-			var err error
-
-			subscribed, err = commentsRepository.SubscribedTopics(preloadCtx, userCtx.UserID,
-				schema.CommentMessageTypeIDPictures, pictureIDs)
-
-			return err
-		})
-	}
-
-	if fields.GetRights() {
-		preloadGroup.Go(func() error {
-			var err error
-
-			rightsVotes, err = picturesRepository.ModerVoteCountsBatch(preloadCtx, slices.Collect(maps.Keys(inboxIDs)))
-
-			return err
-		})
-	}
-
-	if fields.GetCopyrights() {
-		preloadGroup.Go(func() error {
-			var err error
-
-			copyrights, err = textstorageRepository.Texts(preloadCtx, slices.Collect(maps.Keys(textIDs)))
-
-			return err
-		})
-	}
-
-	if fields.GetAcceptedCount() || fields.GetIsLast() {
-		preloadGroup.Go(func() error {
-			var err error
-
-			acceptedStats, err = picturesRepository.RelatedAcceptedStats(
-				preloadCtx,
-				slices.Collect(maps.Keys(acceptedIDs)),
-			)
-
-			return err
-		})
-	}
-
-	if fields.GetAuthorSuggestions() {
-		preloadGroup.Go(func() error {
-			var err error
-
-			authorSuggestions, err = s.preloadAuthorSuggestions(
-				preloadCtx,
-				picturesRepository,
-				slices.Collect(maps.Keys(authorIDs)),
-				lang,
-				userCtx,
-			)
-
-			return err
-		})
-	}
-
-	if request := fields.GetSiblings(); request != nil {
-		preloadGroup.Go(func() error {
-			var err error
-
-			nestedCtx := extraction.WithPictureParallelism(preloadCtx, 1)
-			siblingsByID, err = s.preloadSiblings(
-				nestedCtx,
-				picturesRepository,
-				pictureIDs,
-				request.GetFields(),
-				lang,
-				userCtx,
-			)
-
-			return err
-		})
-	}
-
-	if fields.GetModerVote() || (fields.GetModerVoted() && userCtx.UserID != 0) {
-		preloadGroup.Go(func() error {
-			if fields.GetModerVote() {
-				var preloadErr error
-
-				moderVotes, preloadErr = picturesRepository.ModerVoteSummaries(preloadCtx, pictureIDs, userCtx.UserID)
-
-				return preloadErr
-			}
-
-			votedIDs, preloadErr := picturesRepository.ModerVotedPictureIDs(preloadCtx, pictureIDs, userCtx.UserID)
-			if preloadErr != nil {
-				return preloadErr
-			}
-
-			moderVotes = make(map[int64]pictures.ModerVoteSummary, len(votedIDs))
-			for _, id := range votedIDs {
-				moderVotes[id] = pictures.ModerVoteSummary{Voted: true}
-			}
-
-			return nil
-		})
-	}
-
-	if request := fields.GetPictureItem(); request != nil {
-		preloadGroup.Go(func() error {
-			var preloadErr error
-
-			pictureItems, preloadErr = s.preloadPictureItems(preloadCtx, pictureIDs, request, lang, userCtx)
-
-			return preloadErr
-		})
-	}
-
-	if request := fields.GetPictureModerVotes(); request != nil {
-		preloadGroup.Go(func() error {
-			var preloadErr error
-
-			moderVoteItems, preloadErr = s.preloadPictureModerVotes(preloadCtx, pictureIDs, request)
-
-			return preloadErr
-		})
-	}
-
-	if fields.GetCommentsCount() {
-		preloadGroup.Go(func() error {
-			var preloadErr error
-
-			stats, preloadErr = s.preloadTopicsStat(preloadCtx, pictureIDs, userCtx.UserID)
-
-			return preloadErr
-		})
-	}
-
-	if fields.GetVotes() {
-		preloadGroup.Go(func() error {
-			var preloadErr error
-
-			votesByID, preloadErr = picturesRepository.GetVotesBatch(preloadCtx, pictureIDs, userCtx.UserID)
-
-			return preloadErr
-		})
-	}
-
-	if fields.GetViews() {
-		preloadGroup.Go(func() error {
-			var preloadErr error
-
-			viewsByID, preloadErr = picturesRepository.PictureViewsBatch(preloadCtx, pictureIDs)
-
-			return preloadErr
-		})
-	}
-
-	if fields.GetNameText() || fields.GetNameHtml() {
-		preloadGroup.Go(func() error {
-			var preloadErr error
-
-			namesData, preloadErr = picturesRepository.NameData(preloadCtx, rows, pictures.NameDataOptions{
-				Language: lang,
-			})
-
-			return preloadErr
-		})
-	}
-
-	if pathRequest := fields.GetPath(); pathRequest != nil {
-		parentID := pathRequest.GetParentId()
-
-		preloadGroup.Go(func() error {
-			var preloadErr error
-
-			paths, preloadErr = s.preloadPaths(preloadCtx, rows, parentID)
-
-			return preloadErr
-		})
-	}
-
-	// One task for both image steps because they are ordered: the formatted-variant requests can
-	// need the raw image rows (crop dimensions for the gallery format). The raw rows are loaded
-	// only when a caller wants the original/gallery image or is a moderator; the formatted
-	// variants - thumbnails included - are loaded whenever any field asks for one, regardless.
-	preloadGroup.Go(func() error {
-		if fields.GetImage() || fields.GetImageGallery() || isModer {
-			ids := make([]int, 0, len(rows))
-			for _, row := range rows {
-				if row.ImageID.Valid {
-					ids = append(ids, int(row.ImageID.Int64))
-				}
-			}
-
-			loadedImages, preloadErr := imageStorage.Images(preloadCtx, ids)
-			if preloadErr != nil {
-				return preloadErr
-			}
-
-			maps.Copy(images, loadedImages)
-		}
-
-		// Formatted variants for the whole batch: one query per format asked for, rather than one
-		// per format per row - a gallery of two dozen pictures used to make two dozen of them.
-		// FormattedImages looks the format up for a set of images and generates the ones that are
-		// missing, exactly as FormattedImage does for one.
-		for formatName, formatIDs := range pictureImageFormatRequests(rows, fields, images) {
-			formattedImages, preloadErr := imageStorage.FormattedImages(preloadCtx, formatIDs, formatName)
-			if preloadErr != nil {
-				return preloadErr
-			}
-
-			formatted[formatName] = formattedImages
-		}
-
-		return nil
-	})
-
-	if err = preloadGroup.Wait(); err != nil {
+	if err := batch.preload(ctx, rows, commentsRepository, textstorageRepository); err != nil {
 		return nil, err
 	}
 
-	var dfDistanceExtractor *dfdistanceextractor.Extractor
 	if fields.GetDfDistance() != nil {
-		dfDistanceExtractor, err = s.dependencies.DfDistanceExtractor(ctx)
+		batch.dfDistanceExtractor, err = s.dependencies.DfDistanceExtractor(ctx)
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	result := make([]*pb.Picture, len(rows))
+	for i, row := range rows {
+		picture, err := batch.picture(row)
+		if err != nil {
+			return nil, err
+		}
+
+		result[i] = picture
 	}
 
 	// Remaining reads share one bounded queue across all pictures. Batched maps
@@ -431,343 +210,8 @@ func (s *Extractor) ExtractRows( //nolint:maintidx // Batch the requested pictur
 	groupCtx = extraction.WithInlineLookups(groupCtx)
 	groupCtx = extraction.WithPictureParallelism(groupCtx, 1)
 
-	for _, row := range rows {
-		resultRow := &pb.Picture{
-			Id:               row.ID,
-			Identity:         row.Identity,
-			Width:            uint32(row.Width),
-			Height:           uint32(row.Height),
-			CopyrightsTextId: util.NullInt32ToScalar(row.CopyrightsTextID),
-			OwnerId:          util.NullInt64ToScalar(row.OwnerID),
-			Status:           picturemapper.StatusToProto(row.Status),
-			Resolution:       fmt.Sprintf("%d×%d", row.Width, row.Height),
-			CreateTime:       timestamppb.New(row.CreatedAt),
-			TakenDate: &date.Date{
-				Year:  int32(util.NullInt16ToScalar(row.TakenYear)),
-				Month: int32(util.NullByteToScalar(row.TakenMonth)),
-				Day:   int32(util.NullByteToScalar(row.TakenDay)),
-			},
-			DpiX:           util.NullInt32ToScalar(row.DPIX),
-			DpiY:           util.NullInt32ToScalar(row.DPIY),
-			License:        picturemapper.LicenseToProto(row.LicenseID),
-			SourceUrl:      util.NullStringToString(row.SourceURL),
-			AuthorWithheld: row.AuthorSuppressionID.Valid,
-		}
-
-		if row.ChangeStatusUserID.Valid {
-			resultRow.ChangeStatusUserId = row.ChangeStatusUserID.Int64
-		}
-
-		if row.ChangeSourceURLUserID.Valid {
-			resultRow.ChangeSourceUrlUserId = row.ChangeSourceURLUserID.Int64
-		}
-
-		if row.ChangeSourceURLDate.Valid {
-			resultRow.ChangeSourceUrlDate = timestamppb.New(row.ChangeSourceURLDate.Time)
-		}
-
-		if isModer && fields.GetSpecialName() {
-			resultRow.SpecialName = util.NullStringToString(row.Name)
-		}
-
-		if isModer && row.ImageID.Valid {
-			if img, ok := images[int(row.ImageID.Int64)]; ok {
-				resultRow.Cropped = img.CropHeight() > 0 && img.CropWidth() > 0
-				if resultRow.GetCropped() {
-					resultRow.CropResolution = fmt.Sprintf(
-						"%d×%d",
-						img.CropWidth(),
-						img.CropHeight(),
-					)
-				}
-			}
-		}
-
-		if fields.GetNameText() || fields.GetNameHtml() {
-			nameData, ok := namesData[row.ID]
-			if ok {
-				pictureNameFormatter := pictures.NewPictureNameFormatter(
-					items.NewItemNameFormatter(i18nBundle),
-					i18nBundle,
-				)
-
-				if fields.GetNameText() {
-					resultRow.NameText, err = pictureNameFormatter.FormatText(nameData, lang)
-					if err != nil {
-						return nil, err
-					}
-				}
-
-				if fields.GetNameHtml() {
-					resultRow.NameHtml, err = pictureNameFormatter.FormatHTML(nameData, lang)
-					if err != nil {
-						return nil, err
-					}
-				}
-			}
-		}
-
-		if row.Point.Valid {
-			resultRow.Point = &latlng.LatLng{
-				Latitude:  row.Point.Point.Y(),
-				Longitude: row.Point.Point.X(),
-			}
-		}
-
-		if fields.GetImage() && row.ImageID.Valid {
-			if image, ok := images[int(row.ImageID.Int64)]; ok {
-				resultRow.Image = imagemapper.FromStorage(image)
-			}
-		}
-
-		if fields.GetThumbMedium() && row.ImageID.Valid {
-			if image, ok := formatted[imagemapper.ThumbMediumFormat][int(row.ImageID.Int64)]; ok {
-				resultRow.ThumbMedium = imagemapper.FromStorage(&image)
-			}
-		}
-
-		if fields.GetThumbLarge() && row.ImageID.Valid {
-			if image, ok := formatted[imagemapper.ThumbLargeFormat][int(row.ImageID.Int64)]; ok {
-				resultRow.ThumbLarge = imagemapper.FromStorage(&image)
-			}
-		}
-
-		if fields.GetImageGalleryFull() && row.ImageID.Valid {
-			if image, ok := formatted[pictureGalleryFullFormat][int(row.ImageID.Int64)]; ok {
-				resultRow.ImageGalleryFull = imagemapper.FromStorage(&image)
-			}
-		}
-
-		if fields.GetImageGallery() && row.ImageID.Valid {
-			if image, ok := formatted[pictureGalleryFormat][int(row.ImageID.Int64)]; ok {
-				resultRow.ImageGallery = imagemapper.FromStorage(&image)
-			}
-		}
-
-		if fields.GetPreviewLarge() && row.ImageID.Valid {
-			if image, ok := formatted[picturePreviewLargeFormat][int(row.ImageID.Int64)]; ok {
-				resultRow.PreviewLarge = imagemapper.FromStorage(&image)
-			}
-		}
-
-		if fields.GetViews() {
-			resultRow.Views = viewsByID[row.ID]
-		}
-
-		if fields.GetVotes() {
-			if vote := votesByID[row.ID]; vote != nil {
-				resultRow.Votes = &pb.PicturesVoteSummary{
-					Value:    vote.Value,
-					Positive: vote.Positive,
-					Negative: vote.Negative,
-				}
-			}
-		}
-
-		if fields.GetCommentsCount() {
-			stat := stats[row.ID]
-
-			resultRow.CommentsCountTotal = stat.Messages
-			resultRow.CommentsCountNew = stat.NewMessages
-		}
-
-		if fields.GetModerVote() {
-			resultRow.ModerVoteCount = moderVotes[row.ID].Count
-			resultRow.ModerVoteVote = moderVotes[row.ID].Vote
-		}
-
-		if paths != nil {
-			resultRow.Path = paths[row.ID]
-		}
-
-		pictureItemRequest := fields.GetPictureItem()
-		if pictureItemRequest != nil {
-			resultRow.PictureItems = &pb.PictureItems{Items: pictureItems[row.ID]}
-		}
-
-		dfDistanceRequest := fields.GetDfDistance()
-		if dfDistanceRequest != nil {
-			group.Go(func() error {
-				ddOptions, err := querymapper.DfDistanceListOptionsFromProto(dfDistanceRequest.GetOptions())
-				if err != nil {
-					return err
-				}
-
-				if ddOptions == nil {
-					ddOptions = &query.DfDistanceListOptions{}
-				}
-
-				ddOptions.SrcPictureID = row.ID
-
-				ddRows, err := picturesRepository.DfDistances(
-					groupCtx,
-					ddOptions,
-					dfDistanceRequest.GetLimit(),
-				)
-				if err != nil {
-					return err
-				}
-
-				res, err := dfDistanceExtractor.ExtractRows(
-					groupCtx,
-					ddRows,
-					dfDistanceRequest.GetFields(),
-					lang,
-					userCtx,
-				)
-				if err != nil {
-					return err
-				}
-
-				resultRow.DfDistances = &pb.DfDistances{
-					Items: res,
-				}
-
-				return nil
-			})
-		}
-
-		if fields.GetAcceptedCount() {
-			resultRow.AcceptedCount = acceptedStats[row.ID].Count
-		}
-
-		if fields.GetCopyrights() && row.CopyrightsTextID.Valid {
-			resultRow.Copyrights = copyrights[row.CopyrightsTextID.Int32]
-		}
-
-		if fields.GetAuthorSuggestions() &&
-			(isModer || (userCtx.UserID != 0 && row.OwnerID.Valid && row.OwnerID.Int64 == userCtx.UserID)) {
-			resultRow.AuthorSuggestions = authorSuggestions[row.ID]
-		}
-
-		if fields.GetExif() && row.ImageID.Valid {
-			group.Go(func() error {
-				exif, err := imageStorage.ImageEXIF(groupCtx, int(row.ImageID.Int64))
-				if err != nil {
-					return err
-				}
-
-				var exifStr strings.Builder
-
-				skipSections := []string{"FILE", "COMPUTED"}
-
-				if len(exif) > 0 {
-					for key, section := range exif {
-						if util.Contains(skipSections, key) {
-							continue
-						}
-
-						exifStr.WriteString("<p>[" + html.EscapeString(key) + "]")
-
-						var exifStrSb strings.Builder
-						for name, val := range section {
-							exifStrSb.WriteString("<br />" + html.EscapeString(
-								fmt.Sprintf(
-									"%s: %v",
-									name, val,
-								)),
-							)
-						}
-
-						exifStrSb.WriteString("</p>")
-					}
-				}
-
-				resultRow.Exif = exifStr.String()
-
-				return nil
-			})
-		}
-
-		if fields.GetIsLast() {
-			resultRow.IsLast = row.Status == schema.PictureStatusAccepted && acceptedStats[row.ID].Others == 0
-		}
-
-		if fields.GetModerVoted() && userCtx.UserID != 0 {
-			resultRow.ModerVoted = moderVotes[row.ID].Voted
-		}
-
-		pictureModerVoteRequest := fields.GetPictureModerVotes()
-		if pictureModerVoteRequest != nil {
-			resultRow.PictureModerVotes = &pb.PictureModerVotes{Items: moderVoteItems[row.ID]}
-		}
-
-		replaceableRequest := fields.GetReplaceable()
-		if replaceableRequest != nil && row.ReplacePictureID.Valid {
-			group.Go(func() error {
-				pOptions, err := querymapper.PictureListOptionsFromProto(replaceableRequest.GetOptions())
-				if err != nil {
-					return err
-				}
-
-				if pOptions == nil {
-					pOptions = &query.PictureListOptions{}
-				}
-
-				pOptions.ID = row.ReplacePictureID.Int64
-
-				pFields := picturemapper.FieldsFromProto(replaceableRequest.GetFields())
-
-				pRow, err := picturesRepository.Picture(groupCtx, pOptions, pFields, pictures.OrderByNone)
-				if err != nil {
-					return err
-				}
-
-				res, err := s.Extract(groupCtx, pRow, replaceableRequest.GetFields(), lang, userCtx)
-				if err != nil {
-					return err
-				}
-
-				resultRow.Replaceable = res
-
-				return nil
-			})
-		}
-
-		if fields.GetRights() {
-			resultRow.Rights = &pb.PictureRights{
-				Move: util.Contains(userCtx.Roles, users.RolePicturesModer),
-				Unaccept: (row.Status == schema.PictureStatusAccepted) &&
-					util.Contains(userCtx.Roles, users.RolePicturesModer),
-				Accept: (row.Status == schema.PictureStatusInbox && rightsVotes[row.ID].Negative == 0) &&
-					util.Contains(userCtx.Roles, users.RolePicturesModer),
-				Restore: (row.Status == schema.PictureStatusRemoving) &&
-					util.Contains(userCtx.Roles, users.RoleAdmin),
-				Normalize: (row.Status == schema.PictureStatusInbox) &&
-					util.Contains(userCtx.Roles, users.RolePicturesModer),
-				Flop: (row.Status == schema.PictureStatusInbox) &&
-					util.Contains(userCtx.Roles, users.RolePicturesModer),
-				Crop:   util.Contains(userCtx.Roles, users.RolePicturesModer),
-				Delete: row.Status == schema.PictureStatusInbox && rightsVotes[row.ID].Positive == 0,
-			}
-		}
-
-		if fields.GetSiblings() != nil {
-			resultRow.Siblings = siblingsByID[row.ID]
-		}
-
-		if row.IP.IsValid() && util.Contains(userCtx.Roles, users.RoleModer) {
-			resultRow.IpAddress = row.IP.Addr().Unmap().String()
-		}
-
-		if fields.GetSubscribed() && userCtx.UserID > 0 {
-			resultRow.Subscribed = subscribed[row.ID]
-		}
-
-		if fields.GetPaginator() != nil {
-			group.Go(func() error {
-				paginator, err := s.buildPicturesPaginator(groupCtx, row, fields.GetPaginator(), picturesRepository)
-				if err != nil {
-					return err
-				}
-
-				resultRow.Paginator = paginator
-
-				return nil
-			})
-		}
-
-		result = append(result, resultRow)
+	for i, row := range rows {
+		batch.queueReads(groupCtx, group, row, result[i])
 	}
 
 	if err = group.Wait(); err != nil {
@@ -775,6 +219,640 @@ func (s *Extractor) ExtractRows( //nolint:maintidx // Batch the requested pictur
 	}
 
 	return result, nil
+}
+
+func (b *pictureBatch) preload(
+	ctx context.Context,
+	rows []*schema.PictureRow,
+	commentsRepository *comments.Repository,
+	textstorageRepository *textstorage.Repository,
+) error {
+	// These preloads are independent of each other - each is its own round trip to Postgres or
+	// S3, writing its own map that the row loop below reads - so fan them out and wait once.
+	// The only ordering constraint is images -> formatted (format requests are keyed by image
+	// id), kept sequential inside a single task.
+	pictureIDs := make([]int64, 0, len(rows))
+	inboxIDs := make(map[int64]struct{})
+	textIDs := make(map[int32]struct{})
+	acceptedIDs := make(map[int64]struct{})
+	authorIDs := make(map[int64]struct{})
+
+	for _, row := range rows {
+		pictureIDs = append(pictureIDs, row.ID)
+		if b.fields.GetAcceptedCount() || (b.fields.GetIsLast() && row.Status == schema.PictureStatusAccepted) {
+			acceptedIDs[row.ID] = struct{}{}
+		}
+
+		if b.fields.GetAuthorSuggestions() &&
+			(b.isModer || (b.userCtx.UserID != 0 && row.OwnerID.Valid && row.OwnerID.Int64 == b.userCtx.UserID)) {
+			authorIDs[row.ID] = struct{}{}
+		}
+
+		if b.fields.GetRights() && row.Status == schema.PictureStatusInbox {
+			inboxIDs[row.ID] = struct{}{}
+		}
+
+		if b.fields.GetCopyrights() && row.CopyrightsTextID.Valid {
+			textIDs[row.CopyrightsTextID.Int32] = struct{}{}
+		}
+	}
+
+	preloadGroup, preloadCtx := errgroup.WithContext(ctx)
+	preloadGroup.SetLimit(extraction.PictureParallelism(ctx))
+	// Nested item and picture reads execute within this task's single slot.
+	preloadCtx = extraction.WithInlineLookups(preloadCtx)
+	preloadCtx = extraction.WithPictureParallelism(preloadCtx, 1)
+
+	if b.fields.GetSubscribed() && b.userCtx.UserID > 0 {
+		preloadGroup.Go(func() error {
+			var err error
+
+			b.subscribed, err = commentsRepository.SubscribedTopics(preloadCtx, b.userCtx.UserID,
+				schema.CommentMessageTypeIDPictures, pictureIDs)
+
+			return err
+		})
+	}
+
+	if b.fields.GetRights() {
+		preloadGroup.Go(func() error {
+			var err error
+
+			b.rightsVotes, err = b.picturesRepository.ModerVoteCountsBatch(
+				preloadCtx,
+				slices.Collect(maps.Keys(inboxIDs)),
+			)
+
+			return err
+		})
+	}
+
+	if b.fields.GetCopyrights() {
+		preloadGroup.Go(func() error {
+			var err error
+
+			b.copyrights, err = textstorageRepository.Texts(preloadCtx, slices.Collect(maps.Keys(textIDs)))
+
+			return err
+		})
+	}
+
+	if b.fields.GetAcceptedCount() || b.fields.GetIsLast() {
+		preloadGroup.Go(func() error {
+			var err error
+
+			b.acceptedStats, err = b.picturesRepository.RelatedAcceptedStats(
+				preloadCtx,
+				slices.Collect(maps.Keys(acceptedIDs)),
+			)
+
+			return err
+		})
+	}
+
+	if b.fields.GetAuthorSuggestions() {
+		preloadGroup.Go(func() error {
+			var err error
+
+			b.authorSuggestions, err = b.extractor.preloadAuthorSuggestions(
+				preloadCtx,
+				b.picturesRepository,
+				slices.Collect(maps.Keys(authorIDs)),
+				b.lang,
+				b.userCtx,
+			)
+
+			return err
+		})
+	}
+
+	b.queueRelations(preloadCtx, preloadGroup, pictureIDs)
+
+	if b.fields.GetNameText() || b.fields.GetNameHtml() {
+		preloadGroup.Go(func() error {
+			var preloadErr error
+
+			b.namesData, preloadErr = b.picturesRepository.NameData(preloadCtx, rows, pictures.NameDataOptions{
+				Language: b.lang,
+			})
+
+			return preloadErr
+		})
+	}
+
+	if pathRequest := b.fields.GetPath(); pathRequest != nil {
+		parentID := pathRequest.GetParentId()
+
+		preloadGroup.Go(func() error {
+			var preloadErr error
+
+			b.paths, preloadErr = b.extractor.preloadPaths(preloadCtx, rows, parentID)
+
+			return preloadErr
+		})
+	}
+
+	preloadGroup.Go(func() error { return b.preloadImages(preloadCtx, rows) })
+
+	return preloadGroup.Wait()
+}
+
+func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *errgroup.Group, pictureIDs []int64) {
+	if request := b.fields.GetSiblings(); request != nil {
+		preloadGroup.Go(func() error {
+			var err error
+
+			nestedCtx := extraction.WithPictureParallelism(preloadCtx, 1)
+			b.siblingsByID, err = b.extractor.preloadSiblings(
+				nestedCtx,
+				b.picturesRepository,
+				pictureIDs,
+				request.GetFields(),
+				b.lang,
+				b.userCtx,
+			)
+
+			return err
+		})
+	}
+
+	if b.fields.GetModerVote() || (b.fields.GetModerVoted() && b.userCtx.UserID != 0) {
+		preloadGroup.Go(func() error {
+			if b.fields.GetModerVote() {
+				var preloadErr error
+
+				b.moderVotes, preloadErr = b.picturesRepository.ModerVoteSummaries(
+					preloadCtx,
+					pictureIDs,
+					b.userCtx.UserID,
+				)
+
+				return preloadErr
+			}
+
+			votedIDs, preloadErr := b.picturesRepository.ModerVotedPictureIDs(preloadCtx, pictureIDs, b.userCtx.UserID)
+			if preloadErr != nil {
+				return preloadErr
+			}
+
+			b.moderVotes = make(map[int64]pictures.ModerVoteSummary, len(votedIDs))
+			for _, id := range votedIDs {
+				b.moderVotes[id] = pictures.ModerVoteSummary{Voted: true}
+			}
+
+			return nil
+		})
+	}
+
+	if request := b.fields.GetPictureItem(); request != nil {
+		preloadGroup.Go(func() error {
+			var preloadErr error
+
+			b.pictureItems, preloadErr = b.extractor.preloadPictureItems(
+				preloadCtx,
+				pictureIDs,
+				request,
+				b.lang,
+				b.userCtx,
+			)
+
+			return preloadErr
+		})
+	}
+
+	if request := b.fields.GetPictureModerVotes(); request != nil {
+		preloadGroup.Go(func() error {
+			var preloadErr error
+
+			b.moderVoteItems, preloadErr = b.extractor.preloadPictureModerVotes(preloadCtx, pictureIDs, request)
+
+			return preloadErr
+		})
+	}
+
+	if b.fields.GetCommentsCount() {
+		preloadGroup.Go(func() error {
+			var preloadErr error
+
+			b.stats, preloadErr = b.extractor.preloadTopicsStat(preloadCtx, pictureIDs, b.userCtx.UserID)
+
+			return preloadErr
+		})
+	}
+
+	if b.fields.GetVotes() {
+		preloadGroup.Go(func() error {
+			var preloadErr error
+
+			b.votesByID, preloadErr = b.picturesRepository.GetVotesBatch(preloadCtx, pictureIDs, b.userCtx.UserID)
+
+			return preloadErr
+		})
+	}
+
+	if b.fields.GetViews() {
+		preloadGroup.Go(func() error {
+			var preloadErr error
+
+			b.viewsByID, preloadErr = b.picturesRepository.PictureViewsBatch(preloadCtx, pictureIDs)
+
+			return preloadErr
+		})
+	}
+}
+
+// Gallery format requests depend on the crop dimensions of the original images.
+func (b *pictureBatch) preloadImages(preloadCtx context.Context, rows []*schema.PictureRow) error {
+	if b.fields.GetImage() || b.fields.GetImageGallery() || b.isModer {
+		ids := make([]int, 0, len(rows))
+		for _, row := range rows {
+			if row.ImageID.Valid {
+				ids = append(ids, int(row.ImageID.Int64))
+			}
+		}
+
+		loadedImages, preloadErr := b.imageStorage.Images(preloadCtx, ids)
+		if preloadErr != nil {
+			return preloadErr
+		}
+
+		maps.Copy(b.images, loadedImages)
+	}
+
+	// Formatted variants for the whole batch: one query per format asked for, rather than one
+	// per format per row - a gallery of two dozen pictures used to make two dozen of them.
+	// FormattedImages looks the format up for a set of images and generates the ones that are
+	// missing, exactly as FormattedImage does for one.
+	for formatName, formatIDs := range pictureImageFormatRequests(rows, b.fields, b.images) {
+		formattedImages, preloadErr := b.imageStorage.FormattedImages(preloadCtx, formatIDs, formatName)
+		if preloadErr != nil {
+			return preloadErr
+		}
+
+		b.formatted[formatName] = formattedImages
+	}
+
+	return nil
+}
+
+func (b *pictureBatch) picture(row *schema.PictureRow) (*pb.Picture, error) {
+	resultRow := &pb.Picture{
+		Id:               row.ID,
+		Identity:         row.Identity,
+		Width:            uint32(row.Width),
+		Height:           uint32(row.Height),
+		CopyrightsTextId: util.NullInt32ToScalar(row.CopyrightsTextID),
+		OwnerId:          util.NullInt64ToScalar(row.OwnerID),
+		Status:           picturemapper.StatusToProto(row.Status),
+		Resolution:       fmt.Sprintf("%d×%d", row.Width, row.Height),
+		CreateTime:       timestamppb.New(row.CreatedAt),
+		TakenDate: &date.Date{
+			Year:  int32(util.NullInt16ToScalar(row.TakenYear)),
+			Month: int32(util.NullByteToScalar(row.TakenMonth)),
+			Day:   int32(util.NullByteToScalar(row.TakenDay)),
+		},
+		DpiX:           util.NullInt32ToScalar(row.DPIX),
+		DpiY:           util.NullInt32ToScalar(row.DPIY),
+		License:        picturemapper.LicenseToProto(row.LicenseID),
+		SourceUrl:      util.NullStringToString(row.SourceURL),
+		AuthorWithheld: row.AuthorSuppressionID.Valid,
+	}
+
+	if row.ChangeStatusUserID.Valid {
+		resultRow.ChangeStatusUserId = row.ChangeStatusUserID.Int64
+	}
+
+	if row.ChangeSourceURLUserID.Valid {
+		resultRow.ChangeSourceUrlUserId = row.ChangeSourceURLUserID.Int64
+	}
+
+	if row.ChangeSourceURLDate.Valid {
+		resultRow.ChangeSourceUrlDate = timestamppb.New(row.ChangeSourceURLDate.Time)
+	}
+
+	if b.isModer && b.fields.GetSpecialName() {
+		resultRow.SpecialName = util.NullStringToString(row.Name)
+	}
+
+	var err error
+
+	if b.fields.GetNameText() || b.fields.GetNameHtml() {
+		nameData, ok := b.namesData[row.ID]
+		if ok {
+			pictureNameFormatter := pictures.NewPictureNameFormatter(
+				items.NewItemNameFormatter(b.i18nBundle),
+				b.i18nBundle,
+			)
+
+			if b.fields.GetNameText() {
+				resultRow.NameText, err = pictureNameFormatter.FormatText(nameData, b.lang)
+				if err != nil {
+					return nil, err
+				}
+			}
+
+			if b.fields.GetNameHtml() {
+				resultRow.NameHtml, err = pictureNameFormatter.FormatHTML(nameData, b.lang)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
+	if row.Point.Valid {
+		resultRow.Point = &latlng.LatLng{
+			Latitude:  row.Point.Point.Y(),
+			Longitude: row.Point.Point.X(),
+		}
+	}
+
+	b.setImages(row, resultRow)
+	b.setRelations(row, resultRow)
+
+	return resultRow, nil
+}
+
+func (b *pictureBatch) setImages(row *schema.PictureRow, resultRow *pb.Picture) {
+	if b.isModer && row.ImageID.Valid {
+		if img, ok := b.images[int(row.ImageID.Int64)]; ok {
+			resultRow.Cropped = img.CropHeight() > 0 && img.CropWidth() > 0
+			if resultRow.GetCropped() {
+				resultRow.CropResolution = fmt.Sprintf(
+					"%d×%d",
+					img.CropWidth(),
+					img.CropHeight(),
+				)
+			}
+		}
+	}
+
+	if b.fields.GetImage() && row.ImageID.Valid {
+		if image, ok := b.images[int(row.ImageID.Int64)]; ok {
+			resultRow.Image = imagemapper.FromStorage(image)
+		}
+	}
+
+	if b.fields.GetThumbMedium() && row.ImageID.Valid {
+		if image, ok := b.formatted[imagemapper.ThumbMediumFormat][int(row.ImageID.Int64)]; ok {
+			resultRow.ThumbMedium = imagemapper.FromStorage(&image)
+		}
+	}
+
+	if b.fields.GetThumbLarge() && row.ImageID.Valid {
+		if image, ok := b.formatted[imagemapper.ThumbLargeFormat][int(row.ImageID.Int64)]; ok {
+			resultRow.ThumbLarge = imagemapper.FromStorage(&image)
+		}
+	}
+
+	if b.fields.GetImageGalleryFull() && row.ImageID.Valid {
+		if image, ok := b.formatted[pictureGalleryFullFormat][int(row.ImageID.Int64)]; ok {
+			resultRow.ImageGalleryFull = imagemapper.FromStorage(&image)
+		}
+	}
+
+	if b.fields.GetImageGallery() && row.ImageID.Valid {
+		if image, ok := b.formatted[pictureGalleryFormat][int(row.ImageID.Int64)]; ok {
+			resultRow.ImageGallery = imagemapper.FromStorage(&image)
+		}
+	}
+
+	if b.fields.GetPreviewLarge() && row.ImageID.Valid {
+		if image, ok := b.formatted[picturePreviewLargeFormat][int(row.ImageID.Int64)]; ok {
+			resultRow.PreviewLarge = imagemapper.FromStorage(&image)
+		}
+	}
+}
+
+func (b *pictureBatch) setRelations(row *schema.PictureRow, resultRow *pb.Picture) {
+	if b.fields.GetViews() {
+		resultRow.Views = b.viewsByID[row.ID]
+	}
+
+	if b.fields.GetVotes() {
+		if vote := b.votesByID[row.ID]; vote != nil {
+			resultRow.Votes = &pb.PicturesVoteSummary{
+				Value:    vote.Value,
+				Positive: vote.Positive,
+				Negative: vote.Negative,
+			}
+		}
+	}
+
+	if b.fields.GetCommentsCount() {
+		stat := b.stats[row.ID]
+
+		resultRow.CommentsCountTotal = stat.Messages
+		resultRow.CommentsCountNew = stat.NewMessages
+	}
+
+	if b.fields.GetModerVote() {
+		resultRow.ModerVoteCount = b.moderVotes[row.ID].Count
+		resultRow.ModerVoteVote = b.moderVotes[row.ID].Vote
+	}
+
+	if b.paths != nil {
+		resultRow.Path = b.paths[row.ID]
+	}
+
+	pictureItemRequest := b.fields.GetPictureItem()
+	if pictureItemRequest != nil {
+		resultRow.PictureItems = &pb.PictureItems{Items: b.pictureItems[row.ID]}
+	}
+
+	if b.fields.GetAcceptedCount() {
+		resultRow.AcceptedCount = b.acceptedStats[row.ID].Count
+	}
+
+	if b.fields.GetCopyrights() && row.CopyrightsTextID.Valid {
+		resultRow.Copyrights = b.copyrights[row.CopyrightsTextID.Int32]
+	}
+
+	if b.fields.GetAuthorSuggestions() &&
+		(b.isModer || (b.userCtx.UserID != 0 && row.OwnerID.Valid && row.OwnerID.Int64 == b.userCtx.UserID)) {
+		resultRow.AuthorSuggestions = b.authorSuggestions[row.ID]
+	}
+
+	if b.fields.GetIsLast() {
+		resultRow.IsLast = row.Status == schema.PictureStatusAccepted && b.acceptedStats[row.ID].Others == 0
+	}
+
+	if b.fields.GetModerVoted() && b.userCtx.UserID != 0 {
+		resultRow.ModerVoted = b.moderVotes[row.ID].Voted
+	}
+
+	pictureModerVoteRequest := b.fields.GetPictureModerVotes()
+	if pictureModerVoteRequest != nil {
+		resultRow.PictureModerVotes = &pb.PictureModerVotes{Items: b.moderVoteItems[row.ID]}
+	}
+
+	if b.fields.GetRights() {
+		resultRow.Rights = &pb.PictureRights{
+			Move: util.Contains(b.userCtx.Roles, users.RolePicturesModer),
+			Unaccept: (row.Status == schema.PictureStatusAccepted) &&
+				util.Contains(b.userCtx.Roles, users.RolePicturesModer),
+			Accept: (row.Status == schema.PictureStatusInbox && b.rightsVotes[row.ID].Negative == 0) &&
+				util.Contains(b.userCtx.Roles, users.RolePicturesModer),
+			Restore: (row.Status == schema.PictureStatusRemoving) &&
+				util.Contains(b.userCtx.Roles, users.RoleAdmin),
+			Normalize: (row.Status == schema.PictureStatusInbox) &&
+				util.Contains(b.userCtx.Roles, users.RolePicturesModer),
+			Flop: (row.Status == schema.PictureStatusInbox) &&
+				util.Contains(b.userCtx.Roles, users.RolePicturesModer),
+			Crop:   util.Contains(b.userCtx.Roles, users.RolePicturesModer),
+			Delete: row.Status == schema.PictureStatusInbox && b.rightsVotes[row.ID].Positive == 0,
+		}
+	}
+
+	if b.fields.GetSiblings() != nil {
+		resultRow.Siblings = b.siblingsByID[row.ID]
+	}
+
+	if row.IP.IsValid() && util.Contains(b.userCtx.Roles, users.RoleModer) {
+		resultRow.IpAddress = row.IP.Addr().Unmap().String()
+	}
+
+	if b.fields.GetSubscribed() && b.userCtx.UserID > 0 {
+		resultRow.Subscribed = b.subscribed[row.ID]
+	}
+}
+
+func (b *pictureBatch) queueReads(
+	groupCtx context.Context,
+	group *errgroup.Group,
+	row *schema.PictureRow,
+	resultRow *pb.Picture,
+) {
+	dfDistanceRequest := b.fields.GetDfDistance()
+	if dfDistanceRequest != nil {
+		group.Go(func() error {
+			ddOptions, err := querymapper.DfDistanceListOptionsFromProto(dfDistanceRequest.GetOptions())
+			if err != nil {
+				return err
+			}
+
+			if ddOptions == nil {
+				ddOptions = &query.DfDistanceListOptions{}
+			}
+
+			ddOptions.SrcPictureID = row.ID
+
+			ddRows, err := b.picturesRepository.DfDistances(
+				groupCtx,
+				ddOptions,
+				dfDistanceRequest.GetLimit(),
+			)
+			if err != nil {
+				return err
+			}
+
+			res, err := b.dfDistanceExtractor.ExtractRows(
+				groupCtx,
+				ddRows,
+				dfDistanceRequest.GetFields(),
+				b.lang,
+				b.userCtx,
+			)
+			if err != nil {
+				return err
+			}
+
+			resultRow.DfDistances = &pb.DfDistances{
+				Items: res,
+			}
+
+			return nil
+		})
+	}
+
+	if b.fields.GetExif() && row.ImageID.Valid {
+		group.Go(func() error {
+			exif, err := b.imageStorage.ImageEXIF(groupCtx, int(row.ImageID.Int64))
+			if err != nil {
+				return err
+			}
+
+			var exifStr strings.Builder
+
+			skipSections := []string{"FILE", "COMPUTED"}
+
+			if len(exif) > 0 {
+				for key, section := range exif {
+					if util.Contains(skipSections, key) {
+						continue
+					}
+
+					exifStr.WriteString("<p>[" + html.EscapeString(key) + "]")
+
+					var exifStrSb strings.Builder
+					for name, val := range section {
+						exifStrSb.WriteString("<br />" + html.EscapeString(
+							fmt.Sprintf(
+								"%s: %v",
+								name, val,
+							)),
+						)
+					}
+
+					exifStrSb.WriteString("</p>")
+				}
+			}
+
+			resultRow.Exif = exifStr.String()
+
+			return nil
+		})
+	}
+
+	replaceableRequest := b.fields.GetReplaceable()
+	if replaceableRequest != nil && row.ReplacePictureID.Valid {
+		group.Go(func() error {
+			pOptions, err := querymapper.PictureListOptionsFromProto(replaceableRequest.GetOptions())
+			if err != nil {
+				return err
+			}
+
+			if pOptions == nil {
+				pOptions = &query.PictureListOptions{}
+			}
+
+			pOptions.ID = row.ReplacePictureID.Int64
+
+			pFields := picturemapper.FieldsFromProto(replaceableRequest.GetFields())
+
+			pRow, err := b.picturesRepository.Picture(groupCtx, pOptions, pFields, pictures.OrderByNone)
+			if err != nil {
+				return err
+			}
+
+			res, err := b.extractor.Extract(groupCtx, pRow, replaceableRequest.GetFields(), b.lang, b.userCtx)
+			if err != nil {
+				return err
+			}
+
+			resultRow.Replaceable = res
+
+			return nil
+		})
+	}
+
+	if b.fields.GetPaginator() != nil {
+		group.Go(func() error {
+			paginator, err := b.extractor.buildPicturesPaginator(
+				groupCtx,
+				row,
+				b.fields.GetPaginator(),
+				b.picturesRepository,
+			)
+			if err != nil {
+				return err
+			}
+
+			resultRow.Paginator = paginator
+
+			return nil
+		})
+	}
 }
 
 // buildPicturesPaginator computes the sibling-pictures paginator for row
