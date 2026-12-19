@@ -1,6 +1,7 @@
 package schema_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/autowp/goautowp/internal/schema"
@@ -52,4 +53,15 @@ func TestNullAttributeTypeIDValue(t *testing.T) {
 	value, err = valid.Value()
 	require.NoError(t, err)
 	require.Equal(t, schema.AttrsAttributeTypeIDString, value)
+}
+
+func TestNullAttributeTypeIDRange(t *testing.T) {
+	t.Parallel()
+
+	var value schema.NullAttributeTypeID
+	for _, n := range []int64{math.MaxInt32 + 1, math.MinInt32 - 1} {
+		require.NoError(t, value.Scan(int64(schema.AttrsAttributeTypeIDText)))
+		require.Error(t, value.Scan(n))
+		require.False(t, value.Valid)
+	}
 }

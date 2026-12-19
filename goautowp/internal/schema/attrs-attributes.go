@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"math"
 
 	"github.com/doug-martin/goqu/v9"
 )
@@ -27,14 +28,15 @@ func (n *NullAttributeTypeID) Scan(value any) error {
 		return nil
 	}
 
-	n.Valid = true
+	rawID, ok := value.(int64)
+	if !ok || rawID < math.MinInt32 || rawID > math.MaxInt32 {
+		n.AttributeTypeID, n.Valid = AttrsAttributeTypeIDUnknown, false
 
-	v, ok := value.(int64)
-	if !ok {
 		return errUnsupportedAttributeTypeID
 	}
 
-	n.AttributeTypeID = AttrsAttributeTypeID(v) //nolint:gosec // Database values encode the attribute type enum.
+	n.AttributeTypeID = AttrsAttributeTypeID(rawID)
+	n.Valid = true
 
 	return nil
 }

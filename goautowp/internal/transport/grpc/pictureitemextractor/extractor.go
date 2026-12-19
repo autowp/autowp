@@ -2,6 +2,7 @@ package pictureitemextractor
 
 import (
 	"context"
+	"database/sql"
 	"maps"
 	"slices"
 
@@ -144,17 +145,13 @@ func (s *Extractor) ExtractRows(
 
 	for _, row := range rows {
 		resultRow := &pb.PictureItem{
-			PictureId: row.PictureID,
-			ItemId:    row.ItemID,
-			Type:      picturemapper.ItemTypeToProto(row.Type),
-			//nolint:gosec // Crop geometry uses unsigned pixels.
-			CropLeft: uint32(util.NullInt32ToScalar(row.CropLeft)),
-			//nolint:gosec // Crop geometry uses unsigned pixels.
-			CropTop: uint32(util.NullInt32ToScalar(row.CropTop)),
-			//nolint:gosec // Crop geometry uses unsigned pixels.
-			CropWidth: uint32(util.NullInt32ToScalar(row.CropWidth)),
-			//nolint:gosec // Crop geometry uses unsigned pixels.
-			CropHeight:        uint32(util.NullInt32ToScalar(row.CropHeight)),
+			PictureId:         row.PictureID,
+			ItemId:            row.ItemID,
+			Type:              picturemapper.ItemTypeToProto(row.Type),
+			CropLeft:          cropPixels(row.CropLeft),
+			CropTop:           cropPixels(row.CropTop),
+			CropWidth:         cropPixels(row.CropWidth),
+			CropHeight:        cropPixels(row.CropHeight),
 			PerspectiveId:     util.NullInt32ToScalar(row.PerspectiveID),
 			AddUserId:         util.NullInt64ToScalar(row.AddUserID),
 			PerspectiveUserId: util.NullInt64ToScalar(row.PerspectiveUserID),
@@ -366,4 +363,13 @@ func (s *Extractor) preloadItemParentCache(
 	}
 
 	return result, nil
+}
+
+// Negative legacy coordinates mean no usable crop, just like NULL.
+func cropPixels(value sql.NullInt32) uint32 {
+	if !value.Valid || value.Int32 < 0 {
+		return 0
+	}
+
+	return uint32(value.Int32)
 }
