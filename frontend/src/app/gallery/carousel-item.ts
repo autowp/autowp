@@ -112,7 +112,7 @@ export class CarouselItem implements AfterViewInit {
   protected readonly cropLoading = signal(true);
 
   protected readonly nameHtml = computed(() => {
-    // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization
+    // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the markup in backend-formatted item names.
     return this.#sanitizer.bypassSecurityTrustHtml(this.item().nameHtml);
   });
 

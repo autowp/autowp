@@ -56,7 +56,7 @@ export class Donate implements OnInit {
       url.searchParams.append(key, map[key]);
     }
 
-    // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization
+    // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- The iframe URL uses a fixed YooMoney endpoint and encoded parameters.
     this.frameUrl = this.#domSanitizer.bypassSecurityTrustResourceUrl(url.toString());
   }
 

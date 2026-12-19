@@ -313,10 +313,7 @@ export class Gallery implements OnInit {
 
   private loadPage$(page: number, state: GalleryState): Observable<GalleryResponse> {
     const request = galleryFilterParams(state, this.#languageService.language);
-    // galleryFilterParams() always constructs and sets `options` on the PicturesRequest it
-    // returns - TS just can't see that across the function boundary since the field itself is
-    // optional on the generated proto message type.
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- galleryFilterParams always initializes options.
     request.options!.status = state.status;
     request.page = page;
 

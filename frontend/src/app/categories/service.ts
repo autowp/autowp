@@ -78,10 +78,7 @@ export class CategoriesService {
             pathCatnames.push(item.catname);
           }
           pathItems.push({
-            // PathRequest's response always populates .item for every path segment it returns -
-            // the optional-chained reads above are for TS's benefit navigating the proto message
-            // shape, not because a segment can actually come back without one.
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- PathRequest populates item for every returned segment.
             item: item.item!,
             loaded: false,
             parentId: item.parentId,

@@ -75,7 +75,7 @@ if (environment.production) {
 const provideKeycloakInAppInitializer = (
   keycloak: Keycloak,
   options: ProvideKeycloakOptions,
-  // eslint-disable-next-line sonarjs/function-return-type
+  // eslint-disable-next-line sonarjs/function-return-type -- An absent Keycloak initializer contributes an empty provider list.
 ): EnvironmentProviders | Provider[] => {
   const {initOptions, features = []} = options;
 
@@ -162,7 +162,7 @@ export const appConfig: ApplicationConfig = {
         enableLogging: false, // !environment.production,
         onLoad: 'check-sso',
         silentCheckSsoRedirectUri:
-          // eslint-disable-next-line no-restricted-globals
+          // eslint-disable-next-line no-restricted-globals -- SSO needs the browser origin before Angular injection is available.
           (typeof window !== 'undefined' ? window.location.origin : '') + '/assets/silent-check-sso.html',
       },
     }),

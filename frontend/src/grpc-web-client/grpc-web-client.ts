@@ -57,10 +57,10 @@ class NgGrpcWebClientFactory implements GrpcClientFactory<NgGrpcWebClientSetting
     // signature), but kept defensive rather than trusting that type: generated client code calls
     // this reflectively, so a caller passing undefined at runtime wouldn't be caught by the type
     // system.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Reflective callers may omit the custom settings.
     const settings = customSettings || this.#defaultSettings;
 
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Fail early when neither caller nor factory provides settings.
     if (!settings) {
       throw new Error(`grpc-web client factory: no settings provided for ${serviceId}`);
     }
@@ -140,7 +140,7 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
     // Resolve to an absolute same-origin URL rather than a bare relative path: the SSR
     // HttpTransferCache keys responses by the literal request URL, and HTTP_TRANSFER_CACHE_ORIGIN_MAP
     // (set in app.config.server.ts) rewrites the SSR origin to match this one on the client.
-    // eslint-disable-next-line no-restricted-globals
+    // eslint-disable-next-line no-restricted-globals -- Browser origin must match the SSR transfer cache key.
     const host = this.settings.host || (typeof window !== 'undefined' ? window.location.origin : '');
     const url = host + path;
 
@@ -154,7 +154,7 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
         responseType: 'text',
       })
       .pipe(
-        // eslint-disable-next-line sonarjs/cognitive-complexity
+        // eslint-disable-next-line sonarjs/cognitive-complexity -- Decode the HTTP response, gRPC frames and trailers in wire order.
         switchMap((response): Observable<GrpcEvent<S>> => {
           let contentType = response.headers.get('Content-Type');
           if (!contentType) {
@@ -267,12 +267,12 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
                       Number(trailers[GRPC_STATUS_HEADER]),
                       StatusCode.UNKNOWN,
                     );
-                    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+                    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Remove the status field before exposing the remaining metadata.
                     delete trailers[GRPC_STATUS_HEADER];
                   }
                   if (GRPC_MESSAGE_HEADER in trailers) {
                     grpcStatusMessage = trailers[GRPC_MESSAGE_HEADER];
-                    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+                    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Remove the message field before exposing the remaining metadata.
                     delete trailers[GRPC_MESSAGE_HEADER];
                   }
                   events.push(this.handleError_(new RpcError(grpcStatusCode, grpcStatusMessage, trailers)));

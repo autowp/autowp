@@ -449,7 +449,7 @@ export class ModerPictures implements OnInit {
 
   readonly #request = toSignal(
     this.#route.queryParamMap.pipe(
-      // eslint-disable-next-line sonarjs/cognitive-complexity
+      // eslint-disable-next-line sonarjs/cognitive-complexity -- Apply query parameters to the filter form and its request together.
       map((params) => {
         this.addedFrom().value.set(params.get('added_from') ?? '');
         this.status.set(params.get('status') ? params.get('status') : null);

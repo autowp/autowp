@@ -27,7 +27,7 @@ export class CarsSpecificationsEditorResult {
       this.#attrsClient
         .getSpecifications(new GetSpecificationsRequest({itemId: item.id, language: this.#languageService.language}))
         .pipe(
-          // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization
+          // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the specification table markup rendered by the backend.
           map((response) => this.#sanitizer.bypassSecurityTrustHtml(response.html)),
         ),
   });

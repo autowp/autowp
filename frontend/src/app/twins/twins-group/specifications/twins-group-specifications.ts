@@ -71,7 +71,7 @@ export class TwinsGroupSpecifications {
 
     const response = this.htmlResource.value();
 
-    // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization
+    // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the specification table markup rendered by the backend.
     return response ? this.#sanitizer.bypassSecurityTrustHtml(response.html) : null;
   });
 

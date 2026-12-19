@@ -108,4 +108,29 @@ const memberOrder = {
   },
 };
 
-export default {rules: {'component-names': componentNames, 'member-order': memberOrder}};
+const requireDisableReason = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {missing: 'Explain this ESLint suppression after --.'},
+  },
+  create(context) {
+    return {
+      Program() {
+        for (const directive of context.sourceCode.getDisableDirectives().directives) {
+          if (directive.type !== 'enable' && !directive.justification.trim()) {
+            context.report({node: directive.node, messageId: 'missing'});
+          }
+        }
+      },
+    };
+  },
+};
+
+export default {
+  rules: {
+    'component-names': componentNames,
+    'member-order': memberOrder,
+    'require-disable-reason': requireDisableReason,
+  },
+};

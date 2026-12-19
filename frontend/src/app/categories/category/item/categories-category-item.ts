@@ -144,7 +144,7 @@ export class CategoriesCategoryItem {
                 '/category',
                 ...(itemParent.item?.itemTypeId === ItemType.ITEM_TYPE_CATEGORY
                   ? [itemParent.item.catname]
-                  : // eslint-disable-next-line sonarjs/no-nested-conditional
+                  : // eslint-disable-next-line sonarjs/no-nested-conditional -- Prefer a direct category over a nested path or fallback.
                     category
                     ? [category.catname, ...pathCatnames, itemParent.catname]
                     : []),

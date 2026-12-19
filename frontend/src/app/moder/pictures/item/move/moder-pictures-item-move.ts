@@ -255,10 +255,7 @@ export class ModerPicturesItemMove implements OnInit {
             item: new ItemListOptions({
               typeId: ItemType.ITEM_TYPE_VEHICLE,
             }),
-            // brandID comes straight from params.get('brand_id') (no `?? ''`) - a literal
-            // `?brand_id=` query value still yields '', which must be treated the same as "no
-            // filter" as null is, not passed through as a real (nonexistent) empty brand id.
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty brand_id also means no filter.
             parentId: brandID ? brandID : undefined,
           }),
           order: ItemParentsRequest.Order.NAME,
@@ -284,10 +281,7 @@ export class ModerPicturesItemMove implements OnInit {
             item: new ItemListOptions({
               typeId: ItemType.ITEM_TYPE_ENGINE,
             }),
-            // brandID comes straight from params.get('brand_id') (no `?? ''`) - a literal
-            // `?brand_id=` query value still yields '', which must be treated the same as "no
-            // filter" as null is, not passed through as a real (nonexistent) empty brand id.
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty brand_id also means no filter.
             parentId: brandID ? brandID : undefined,
           }),
           order: ItemParentsRequest.Order.NAME,
@@ -308,10 +302,7 @@ export class ModerPicturesItemMove implements OnInit {
           limit: 500,
           options: new ItemListOptions({
             ancestor: new ItemParentCacheListOptions({
-              // brandID comes straight from params.get('brand_id') (no `?? ''`) - a literal
-              // `?brand_id=` query value still yields '', which must be treated the same as "no
-              // filter" as null is, not passed through as a real (nonexistent) empty brand id.
-              // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+              // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty brand_id also means no filter.
               parentId: brandID ? brandID : undefined,
             }),
             isConcept: true,

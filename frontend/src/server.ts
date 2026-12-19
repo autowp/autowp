@@ -119,7 +119,7 @@ const ssrCache = new SsrPageCache({
 // any of it - these are internal Angular implementation details with no declared shape - so
 // `any` and the no-unsafe-* family are disabled for the block rather than faked with speculative
 // interfaces that would silently drift from reality on the next Angular version bump.
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- The SSR adapter accesses untyped private Angular engine methods. */
 async function getAngularServerAppForRequest(this: any, request: Request): Promise<unknown> {
   const potentialLocale = request.headers.get('accept-language');
 
@@ -276,9 +276,7 @@ for (const lang of environment.languages) {
  * The server listens on the port defined by the `PORT` environment variable, or defaults to 4000.
  */
 if (isMainModule(import.meta.url) || process.env['pm_id']) {
-  // An explicitly-set but empty `PORT=` env var should still fall back to the default, not be
-  // passed through as an empty string port.
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty PORT should select the default port.
   const port = process.env['PORT'] || 4000;
 
   if (cluster.isPrimary && workers > 1) {

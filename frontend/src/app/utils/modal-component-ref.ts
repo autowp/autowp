@@ -9,6 +9,6 @@ import type {NgbModalRef} from '@ng-bootstrap/ng-bootstrap';
  */
 export function getModalComponentRef<T>(modalRef: NgbModalRef): ComponentRef<T> {
   // @ts-expect-error: TS2341: Property _contentRef is private and only accessible within class NgbModalRef
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- NgbModalRef exposes the component ref only through private internals.
   return modalRef._contentRef.componentRef as ComponentRef<T>;
 }

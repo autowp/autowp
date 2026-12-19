@@ -7,7 +7,7 @@ export const environment = {
   apiUrl: '',
   gaTrackingId: '',
   grpcHost: '',
-  // eslint-disable-next-line sonarjs/no-clear-text-protocols
+  // eslint-disable-next-line sonarjs/no-clear-text-protocols -- SSR uses the internal gRPC service on the cluster network.
   ssrGrpcHost: 'http://goautowp-serve:8080',
   keycloak: {
     clientId: 'frontend',

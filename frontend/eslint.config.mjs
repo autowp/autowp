@@ -26,6 +26,12 @@ export default defineConfig([
     'src/grpc/**/*',
   ]),
   json.configs.recommended,
+  {linterOptions: {reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error'}},
+  {
+    files: ['**/*.{ts,mjs,html}'],
+    plugins: {'local-angular': angularStyle},
+    rules: {'local-angular/require-disable-reason': 'error'},
+  },
   {
     files: ['**/*.mjs'],
     extends: [eslint.configs.recommended],
@@ -47,7 +53,6 @@ export default defineConfig([
     // Set the custom processor which will allow us to have our inline Component templates extracted
     // and treated as if they are HTML files (and therefore have the .html config below applied to them)
     processor: angular.processInlineTemplates,
-    plugins: {'local-angular': angularStyle},
     languageOptions: {
       // Required for the *TypeChecked rule sets above - they need real TypeScript type info, not
       // just syntax. `projectService` auto-discovers and builds the program from tsconfig.json

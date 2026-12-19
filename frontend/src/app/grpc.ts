@@ -21,7 +21,7 @@ export const notFoundError = (): Observable<never> =>
   // catchError as a bare GrpcStatusEvent too (it's what @ngx-grpc's client itself rejects with),
   // and isNotFoundError()/other `instanceof GrpcStatusEvent` checks throughout the app rely on
   // both paths having the exact same shape.
-  // eslint-disable-next-line rxjs-x/throw-error
+  // eslint-disable-next-line rxjs-x/throw-error -- Match the GrpcStatusEvent emitted by the generated client.
   throwError(() => new GrpcStatusEvent(StatusCode.NOT_FOUND, 'Not found', new GrpcMetadata()));
 
 /**
@@ -33,13 +33,13 @@ export const isNotFoundError = (error: unknown): boolean => {
   // StatusCode enum), so comparing it against StatusCode.NOT_FOUND is a real numeric-code
   // comparison, not a mismatched-enum bug.
   if (error instanceof GrpcStatusEvent) {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison -- Both gRPC clients use the same numeric status codes.
     return error.statusCode === StatusCode.NOT_FOUND;
   }
   return (
     error instanceof Error &&
     error.cause instanceof GrpcStatusEvent &&
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison -- Both gRPC clients use the same numeric status codes.
     error.cause.statusCode === StatusCode.NOT_FOUND
   );
 };

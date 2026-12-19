@@ -1,6 +1,6 @@
 import {UrlSegment} from '@angular/router';
 
-// eslint-disable-next-line sonarjs/cognitive-complexity
+// eslint-disable-next-line sonarjs/cognitive-complexity -- Match the ordered catalogue URL variants in one pass.
 export function cataloguePathMatcher(url: UrlSegment[]) {
   if (url.length <= 0) {
     return null;

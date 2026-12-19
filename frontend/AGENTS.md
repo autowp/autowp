@@ -66,6 +66,8 @@ in `angular.json`) — don't assume Karma/Jest is set up.
   before narrowing visibility; this distinction is reviewed manually.
 - **Naming checks** — the local ESLint `local-angular/component-names` rule checks component class,
   filename and colocated template/style names. Run `npm run lint:rules` when changing lint rules.
+- **ESLint suppressions** — name the rule and explain the exception after ` -- ` on the directive
+  itself. Prefer `eslint-disable-next-line` and remove unused directives and redundant inline settings.
 
 - **`preserveWhitespaces: false`** — set globally in `tsconfig.json`'s `angularCompilerOptions`
   (Angular's SSR recommendation); no component overrides it, and none should. When a template edit

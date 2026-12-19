@@ -1,3 +1,4 @@
+import angular from 'angular-eslint';
 import {Linter} from 'eslint';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -100,4 +101,36 @@ test('requires constructors before methods, but leaves interfaces alone', () => 
     ['order'],
   );
   assert.deepEqual(lint('interface Example { run(): void; value: number; }'), []);
+});
+
+test('require-disable-reason checks line and block directives using ESLint justifications', () => {
+  const verify = (code) =>
+    linter.verify(code, {
+      plugins: {'local-angular': angularStyle},
+      rules: {'local-angular/require-disable-reason': 'error', 'no-debugger': 'error'},
+    });
+  for (const code of [
+    '// eslint-disable-next-line no-debugger\ndebugger;',
+    'debugger; // eslint-disable-line no-debugger',
+    '/* eslint-disable no-debugger */ debugger; /* eslint-enable no-debugger */',
+  ]) {
+    assert.deepEqual(
+      verify(code).map((problem) => problem.messageId),
+      ['missing'],
+    );
+  }
+  assert.deepEqual(
+    verify('/* eslint-disable no-debugger -- Fixture. */ debugger; /* eslint-enable no-debugger */'),
+    [],
+  );
+  assert.deepEqual(verify('// eslint-disable-next-line no-debugger -- Fixture.\ndebugger;'), []);
+});
+
+test('require-disable-reason also checks Angular template comments', () => {
+  const messages = linter.verify('<!-- eslint-disable-next-line no-debugger -->\n<div></div>', {
+    languageOptions: {parser: angular.templateParser},
+    plugins: {'local-angular': angularStyle},
+    rules: {'local-angular/require-disable-reason': 'error'},
+  });
+  assert.ok(messages.some((message) => message.messageId === 'missing'));
 });

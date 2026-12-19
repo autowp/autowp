@@ -20,8 +20,6 @@ export function browserWindow(): null | Window {
   const platformId = inject(PLATFORM_ID);
   const document = inject(DOCUMENT);
 
-  // The one place allowed to read defaultView: wrapping it in the PLATFORM_ID check is exactly
-  // what this helper exists for.
-  // eslint-disable-next-line no-restricted-syntax
+  // eslint-disable-next-line no-restricted-syntax -- This helper guards defaultView with isPlatformBrowser.
   return isPlatformBrowser(platformId) ? document.defaultView : null;
 }

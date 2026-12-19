@@ -180,7 +180,7 @@ const BG_OPACITY = 0.6;
   changeDetection: ChangeDetectionStrategy.OnPush,
   // .jcrop-* selectors in jcrop.scss are unscoped, so this stays None rather than the
   // Angular default - switching to emulated encapsulation hasn't been verified safe.
-  // eslint-disable-next-line @angular-eslint/use-component-view-encapsulation
+  // eslint-disable-next-line @angular-eslint/use-component-view-encapsulation -- The crop widget relies on global .jcrop-* selectors.
   encapsulation: ViewEncapsulation.None,
   // Permanently bound (Angular can't attach/detach a document listener conditionally) and forward
   // every event unconditionally - onDocumentMove()/onDocumentEnd() gate on whether a drag is actually
@@ -328,7 +328,7 @@ export class Jcrop {
   // to the min-size and in-bounds constraints, then normalizes via flipCoords/makeObj. Callers persist
   // the clamp themselves via #setCoordsPressed()/#setCoordsCurrent(). Inherently branchy - splitting
   // it up to satisfy the complexity budget below would risk the geometry itself.
-  // eslint-disable-next-line sonarjs/cognitive-complexity
+  // eslint-disable-next-line sonarjs/cognitive-complexity -- Keep the coupled crop bounds and aspect ratio calculations together.
   readonly #coordsFixed = computed<FixedCrop>(() => {
     let x1 = this.#x1(),
       x2 = this.#x2(),

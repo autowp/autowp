@@ -89,10 +89,10 @@ export class GrpcWebStreamParser {
   private processFrameByte(b: number): boolean {
     // b is a raw wire byte, not our FrameType enum - comparing it against a known enum constant
     // is legitimate here.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison -- Compare a wire byte with its numeric frame tag.
     if (b === FrameType.DATA) {
       this.#frame = FrameType.DATA;
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison -- Compare a wire byte with its numeric frame tag.
     } else if (b === FrameType.TRAILER) {
       this.#frame = FrameType.TRAILER;
     } else {

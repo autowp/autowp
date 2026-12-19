@@ -97,7 +97,7 @@ export class CatalogueVehiclesSpecifications {
                 language: this.#languageService.language,
               }),
             )
-            // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization
+            // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the specification table markup rendered by the backend.
             .pipe(map((response) => this.#sanitizer.bypassSecurityTrustHtml(response.html)))
         );
       }
@@ -108,7 +108,7 @@ export class CatalogueVehiclesSpecifications {
             .getSpecifications(
               new GetSpecificationsRequest({itemId: item.id, language: this.#languageService.language}),
             )
-            // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization
+            // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the specification table markup rendered by the backend.
             .pipe(map((response) => this.#sanitizer.bypassSecurityTrustHtml(response.html)))
         );
       }

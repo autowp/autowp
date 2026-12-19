@@ -13,7 +13,7 @@ import {ToastsService} from '../../../../../toasts/toasts.service';
 import {ModerItemsItemSelectParentTree} from '../tree/moder-items-item-select-parent-tree';
 @Component({
   selector: 'app-moder-items-item-select-parent-tree-item',
-  // eslint-disable-next-line @angular-eslint/no-forward-ref
+  // eslint-disable-next-line @angular-eslint/no-forward-ref -- The tree and its child component reference each other.
   imports: [ResourceStatus, forwardRef(() => ModerItemsItemSelectParentTree)],
   templateUrl: './moder-items-item-select-parent-tree-item.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

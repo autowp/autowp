@@ -78,7 +78,7 @@ export class ModerAttrsAttribute {
         // typescript-eslint's type-checked linting reports item.id here as "error typed"
         // (effectively `any`), but `npx tsc --noEmit` on this file directly shows zero
         // diagnostics - a false positive from eslint's own type resolution, not a real type hole.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- The parser loses the generated attribute type in this loop.
         typeMap[item.id] = item.name;
       }
       return typeMap;

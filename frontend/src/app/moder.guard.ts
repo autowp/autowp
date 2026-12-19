@@ -20,7 +20,7 @@ export const moderGuard: CanActivateFn = () => {
   // CanActivateFn legitimately allows boolean | UrlTree, e.g. to redirect unauthorized users to
   // /error-403.
   return combineLatest([auth.authenticated$, auth.hasRole$(Role.MODER)]).pipe(
-    // eslint-disable-next-line sonarjs/function-return-type
+    // eslint-disable-next-line sonarjs/function-return-type -- Angular guards return either a boolean or a redirect tree.
     map(([authenticated, isModer]) => {
       if (!authenticated) {
         if (win) {

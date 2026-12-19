@@ -22,10 +22,7 @@ const formatterFor = (language: string): Intl.RelativeTimeFormat => {
 @Pipe({
   name: 'timeAgo',
   standalone: true,
-  // Impure so the text keeps up with wall-clock time; re-renders are driven by #tick (a signal
-  // the host view reads through transform()), not by NgZone - so this works the same under zoneless
-  // change detection.
-  // eslint-disable-next-line @angular-eslint/no-pipe-impure
+  // eslint-disable-next-line @angular-eslint/no-pipe-impure -- Relative time needs refreshing even when the input date stays fixed.
   pure: false,
 })
 export class TimeAgoPipe implements OnDestroy, PipeTransform {
