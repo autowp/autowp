@@ -277,7 +277,9 @@ picture-item and distance dependencies. All extractor tests have left the applic
 - **`migrations/`** — golang-migrate SQL migrations (paired `NNN_name.up.sql` /
   `NNN_name.down.sql`), applied by `Application.MigratePostgres` / the `migrate-postgres` CLI
   command and automatically before `serve`. Use consecutive versions starting at 1 and
-  the same name for both directions. From the repository root, run
+  the same name for both directions. Both files need SQL statements. Only the historical
+  rollbacks for versions 16 and 17 may be empty. Keep migrations from the latest release
+  tag unchanged and add a new version for corrections. From the repository root, run
   `node --test scripts/check-migrations.test.mjs` to validate all pairs and version numbers.
   CI checks new and modified forward migrations
   with Squawk. From the repository root, run
