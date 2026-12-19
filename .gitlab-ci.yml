@@ -54,6 +54,11 @@ test-root:
       - cache/grype/
     when: always
   script:
+    - HUSKY=0 npm ci --include=dev
+    - bash scripts/check-changes.sh
+    - git ls-files -z -- '*.md' ':!**/skills/**' ':!CLAUDE.md' ':!GEMINI.md' ':!**/CLAUDE.md' ':!**/GEMINI.md' | xargs -0 node_modules/.bin/markdownlint-cli2
+    # Helm renders these templates before parsing YAML.
+    - git ls-files -z -- '*.yml' '*.yaml' ':!**/skills/**' ':!chart/templates/**' ':!chart/configs/goautowp/config.yaml' | xargs -0 yamllint -s
     - git ls-files -z -- ':!*.go' ':!.claude/skills/**' | xargs -0 editorconfig-checker
     # gofmt handles Go indentation, including raw strings containing aligned SQL.
     - git ls-files -z -- '*.go' | xargs -0 editorconfig-checker -disable-indentation
@@ -107,6 +112,7 @@ test-goautowp-lint:
     - dclint .
     - go mod download
     - go mod verify
+    - go mod tidy -diff
     - golangci-lint run ./... -v --timeout 20m
     - govulncheck ./...
   interruptible: true

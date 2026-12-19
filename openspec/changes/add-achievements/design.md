@@ -49,6 +49,7 @@ threshold immediately after.
 This was chosen over re-deriving a live `COUNT(*)` from each series' source table
 (`picture`, `log_event`, `attrs_user_values`, `comment_message`) on every single action,
 for three reasons:
+
 1. **Performance** — O(1) per action instead of a table/log scan. This is not
    theoretical: an earlier draft of this design had Picture Buster counting via a
    `LIKE` scan over `log_event` on every single queue-for-removal action.

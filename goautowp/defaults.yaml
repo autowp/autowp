@@ -56,7 +56,7 @@ smtp:
 feedback:
   from: Robot autowp.ru <no-reply@autowp.ru>
   to:
-  - autowp@gmail.com
+    - autowp@gmail.com
   subject: AutoWP Feedback
 keycloak:
   url: http://127.0.0.1:8081
@@ -69,75 +69,75 @@ languages:
   en:
     hostname: en.localhost
     timezone: Europe/London
-    name    : English
-    flag    : flag-icon flag-icon-gb
-    aliases : []
+    name: English
+    flag: flag-icon flag-icon-gb
+    aliases: []
   zh:
     hostname: zh.localhost
     timezone: Asia/Shanghai
-    name    : 中文
-    flag    : flag-icon flag-icon-cn
-    aliases : []
+    name: 中文
+    flag: flag-icon flag-icon-cn
+    aliases: []
   ru:
     hostname: ru.localhost
     timezone: Europe/Moscow
-    name    : Русский
-    flag    : flag-icon flag-icon-ru
-    aliases : []
+    name: Русский
+    flag: flag-icon flag-icon-ru
+    aliases: []
   pt-br:
     hostname: br.localhost
     timezone: Brazil/West
-    name    : Português brasileiro
-    flag    : flag-icon flag-icon-br
-    aliases : []
+    name: Português brasileiro
+    flag: flag-icon flag-icon-br
+    aliases: []
   fr:
     hostname: fr.localhost
     timezone: Europe/Paris
-    name    : Français
-    flag    : flag-icon flag-icon-fr
-    aliases : []
+    name: Français
+    flag: flag-icon flag-icon-fr
+    aliases: []
   be:
     hostname: be.localhost
     timezone: Europe/Minsk
-    name    : Беларуская
-    flag    : flag-icon flag-icon-by
-    aliases : []
+    name: Беларуская
+    flag: flag-icon flag-icon-by
+    aliases: []
   uk:
     hostname: uk.localhost
     timezone: Europe/Kiev
-    name    : Українська
-    flag    : flag-icon flag-icon-ua
-    aliases : []
+    name: Українська
+    flag: flag-icon flag-icon-ua
+    aliases: []
   es:
     hostname: es.localhost
     timezone: Europe/Madrid
-    name    : Español
-    flag    : flag-icon flag-icon-es
-    aliases : []
+    name: Español
+    flag: flag-icon flag-icon-es
+    aliases: []
   it:
     hostname: it.localhost
     timezone: Europe/Rome
-    name    : Italiano
-    flag    : flag-icon flag-icon-it
-    aliases : []
+    name: Italiano
+    flag: flag-icon flag-icon-it
+    aliases: []
   he:
     hostname: he.localhost
     timezone: Asia/Jerusalem
-    name    : עִברִית
-    flag    : flag-icon flag-icon-he
-    aliases : []
+    name: עִברִית
+    flag: flag-icon flag-icon-he
+    aliases: []
   de:
     hostname: de.localhost
     timezone: Europe/Berlin
-    name    : Deutsch
-    flag    : flag-icon flag-icon-de
-    aliases : []
+    name: Deutsch
+    flag: flag-icon flag-icon-de
+    aliases: []
   ja:
     hostname: ja.localhost
     timezone: Asia/Tokyo
-    name    : 日本語
-    flag    : flag-icon flag-icon-jp
-    aliases : []
+    name: 日本語
+    flag: flag-icon flag-icon-jp
+    aliases: []
 captcha: true
 mock-email-sender: true
 image-storage:
@@ -251,7 +251,7 @@ image-storage:
       quality: 60
   s3:
     region: ""
-    #version: latest
+    # version: latest
     endpoint: http://minio:19000
     credentials:
       key: key

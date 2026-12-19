@@ -12,22 +12,28 @@
 
 ======
 
-## Requirements
+## Local checks
 
+Run `npm ci` in the repository root to install Commitlint, Buf and markdownlint.
+Use `bash scripts/check-changes.sh origin/master` to check commit messages since
+the given revision and compare the working copy of `spec.proto` with that revision.
+The script requires the same `protoc` and Google API imports as `protoc.sh`.
+In CI the script selects the merge request base or the previous push revision.
+
+Run `go mod tidy -diff` in `goautowp/` to check the module files without rewriting
+them. See [frontend checks](frontend/AGENTS.md) for the Angular and translation checks.
 
 ## Credits
 
 - [Dmitry P.](https://github.com/autowp)
 - [Contributors](https://github.com/autowp/autowp/contributors)
 
-
 ## License
 
 The MIT License (MIT). Please see [License File](https://github.com/autowp/autowp/blob/master/LICENSE) for more information.
 
-<a href="https://angular.io/"><img src="icons/angular.svg" height="60"></a>
-<a href="https://www.jetbrains.com/webstorm/"><img src="icons/webstorm.svg" height="60"></a>
-<a href="https://www.jetbrains.com/go/"><img src="icons/goland.svg" height="60" ></a>
-<a href="https://hub.docker.com/r/autowp/autowp-frontend"><img src="icons/docker.png" height="60"></a>
-<a href="https://crowdin.com/project/autowp"><img src="icons/crowdin.svg" height="60"></a>
-
+<a href="https://angular.io/"><img alt="Angular" src="icons/angular.svg" height="60"></a>
+<a href="https://www.jetbrains.com/webstorm/"><img alt="WebStorm" src="icons/webstorm.svg" height="60"></a>
+<a href="https://www.jetbrains.com/go/"><img alt="GoLand" src="icons/goland.svg" height="60" ></a>
+<a href="https://hub.docker.com/r/autowp/autowp-frontend"><img alt="Docker" src="icons/docker.png" height="60"></a>
+<a href="https://crowdin.com/project/autowp"><img alt="Crowdin" src="icons/crowdin.svg" height="60"></a>
