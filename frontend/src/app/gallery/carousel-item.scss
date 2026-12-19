@@ -139,28 +139,23 @@ $control-width: 7.5%;
   }
 
   &.like {
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    left: 50% - $control-width * 2.5;
+    left: calc(50% - $control-width * 2.5);
   }
 
   &.dislike {
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    left: 50% - $control-width * 1.5;
+    left: calc(50% - $control-width * 1.5);
   }
 
   &.download {
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    left: 50% - $control-width * 0.5;
+    left: calc(50% - $control-width * 0.5);
   }
 
   &.details {
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    left: 50% + $control-width * 0.5;
+    left: calc(50% + $control-width * 0.5);
   }
 
   &.comments {
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    left: 50% + $control-width * 1.5;
+    left: calc(50% + $control-width * 1.5);
   }
 }
 

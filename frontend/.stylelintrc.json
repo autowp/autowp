@@ -3,6 +3,10 @@
     "stylelint-config-standard",
     "stylelint-config-standard-scss"
   ],
+  "reportDescriptionlessDisables": true,
+  "reportInvalidScopeDisables": true,
+  "reportNeedlessDisables": true,
+  "reportUnscopedDisables": true,
   "rules": {
     "no-descending-specificity": true
   }
