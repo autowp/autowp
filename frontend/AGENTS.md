@@ -40,7 +40,10 @@ in `angular.json`) — don't assume Karma/Jest is set up.
   `server.ts` (Express SSR entry), `app.config.ts` / `app.config.server.ts` split
   client/server providers, `app.routes.ts` / `app.routes.server.ts` split client/server routing.
 - **`src/grpc/`** — generated grpc-web client from `spec.proto` (via `@ngx-grpc`); treat as
-  read-only/regenerate-only, mirrors the Go server definitions.
+  read-only/regenerate-only, mirrors the Go server definitions. Run `npm run proto:generate`
+  from the frontend directory or `./protoc.sh` from the root. Both run
+  `scripts/grpc-optional-fields.mjs` to align generated types with protobuf defaults
+  under `exactOptionalPropertyTypes`.
 - Keep `@ngx-grpc/protoc-gen-ng` pinned to `3.1.2`. Do not upgrade the generator to `5.x`.
   Version 5 generates `BinaryReader.readPackableInt64StringInto` calls that the installed
   `google-protobuf` 3.x runtime lacks. This breaks decoding of packed `int64` lists in

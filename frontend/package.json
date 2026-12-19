@@ -10,7 +10,7 @@
     "lint:root": "cd .. && eslint --config frontend/eslint.config.mjs \"{*.mjs,scripts/**/*.mjs}\"",
     "lint:rules": "node --test tools/eslint/*.test.mjs",
     "lint:i18n": "node --test scripts/check-i18n.test.mjs && ng extract-i18n --output-path tmp/i18n && node scripts/check-i18n.mjs",
-    "proto:generate": "protoc --plugin=protoc-gen-ng=./node_modules/.bin/protoc-gen-ng --ng_out=config=./ngx-grpc.conf.js:generated -I ../goautowp spec.proto",
+    "proto:generate": "cd .. && ./protoc.sh --frontend-only",
     "serve:ssr:wheelsage": "node dist/server/server.js",
     "knip": "knip --include-entry-exports --treat-config-hints-as-errors"
   },

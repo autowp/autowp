@@ -1,8 +1,6 @@
 {
   "$schema": "./node_modules/knip/schema-jsonc.json",
   "entry": ["scripts/*.mjs"],
-  // Installed in the runner image and invoked by ../protoc.sh.
-  "ignoreBinaries": ["protoc"],
   "ignoreDependencies": [
     // SCSS imports in src/app/bootstrap.scss and src/app/styles.scss.
     "bootstrap",

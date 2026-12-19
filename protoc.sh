@@ -4,7 +4,7 @@ set -e
 
 frontend_options=()
 case "$*" in
-  "")
+  "" | --frontend-only)
     if [[ ! -x frontend/node_modules/.bin/protoc-gen-ng ]]; then
       echo "Missing frontend generator. Run: npm ci --prefix frontend --include=dev" >&2
       exit 1
@@ -16,7 +16,7 @@ case "$*" in
     ;;
   --go-only) ;;
   *)
-    echo "Usage: $0 [--go-only]" >&2
+    echo "Usage: $0 [--go-only|--frontend-only]" >&2
     exit 2
     ;;
 esac
@@ -30,16 +30,28 @@ esac
 #            -I=. \
 #            spec.proto
 
-mkdir -p goautowp/api/pb
+go_options=()
+if [[ "$*" != --frontend-only ]]; then
+  mkdir -p goautowp/api/pb
+  go_options=(
+    --go_out=goautowp/api/pb
+    --go_opt=paths=source_relative
+    --go-grpc_out=goautowp/api/pb
+    --go-grpc_opt=paths=source_relative
+  )
+fi
 
 protoc --proto_path="/usr/local/include" \
   --proto_path=. \
-  --go_out=goautowp/api/pb \
-  --go_opt=paths=source_relative \
-  --go-grpc_out=goautowp/api/pb \
-  --go-grpc_opt=paths=source_relative \
+  "${go_options[@]}" \
   "${frontend_options[@]}" \
   spec.proto
 
-# Remove stubs generated at the old location to avoid duplicate descriptor registration.
-rm -f goautowp/spec.pb.go goautowp/spec_grpc.pb.go
+if ((${#frontend_options[@]})); then
+  node frontend/scripts/grpc-optional-fields.mjs
+fi
+
+if ((${#go_options[@]})); then
+  # Remove stubs generated at the old location to avoid duplicate descriptor registration.
+  rm -f goautowp/spec.pb.go goautowp/spec_grpc.pb.go
+fi
