@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {checkCatalog} from './check-i18n.mjs';
+import {checkCatalog, checkLanguages} from './check-i18n.mjs';
 
-const xml = (units) => `<xliff><file><body>${units}</body></file></xliff>`;
+const xml = (units) => `<xliff><file source-language="en" target-language="ru"><body>${units}</body></file></xliff>`;
 const unit = (source, target = '', key = 'a') =>
   `<trans-unit id="${key}"><source>${source}</source>${target}</trans-unit>`;
 const target = (text) => `<target>${text}</target>`;
 const x = '<x id="COUNT"/>';
 const reference = checkCatalog(xml(unit(x)), 'source');
-const check = (units) => checkCatalog(xml(units), 'translation', reference, true);
+const check = (units) => checkCatalog(xml(units), 'translation', reference, {targetLocale: 'ru'});
 
 test('rejects duplicate, missing, obsolete and stale messages', () => {
   assert.throws(() => check(unit(x, target(x)).repeat(2)), /duplicate ID/);
@@ -45,7 +45,58 @@ test('checks placeholders in each plural form including locale-specific forms', 
   const forms = (count) =>
     target(`{VAR_PLURAL, plural, one {${x} элемент} few {${count} элемента} other {${x} элементов}}`);
   const ref = checkCatalog(xml(unit(source)), 'source');
-  const validate = (count) => checkCatalog(xml(unit(source, forms(count))), 'translation', ref, true);
+  const validate = (count) => checkCatalog(xml(unit(source, forms(count))), 'translation', ref, {targetLocale: 'ru'});
   validate(x);
   assert.throws(() => validate(''), /placeholder mismatch/);
+});
+
+function languagesFixture() {
+  const languages = [
+    {code: 'en', locale: 'en-GB'},
+    {code: 'pt-br', locale: 'pt-BR'},
+  ];
+  const translation = 'src/locale/messages.pt-BR.xlf';
+  return {
+    project: {
+      i18n: {sourceLocale: {code: 'en-GB'}, locales: {'pt-BR': {translation}}},
+      architect: {
+        build: {
+          options: {localize: ['pt-BR', 'en-GB']},
+          configurations: {production: {}, serve: {localize: ['en-GB']}},
+        },
+      },
+    },
+    languages,
+    goCodes: ['pt-br', 'en'],
+    goFiles: ['en.json', 'pt-br.json'],
+    catalogs: [translation, 'src/locale/messages.xlf'],
+    environments: {'environment.prod.ts': structuredClone(languages)},
+  };
+}
+
+test('compares exact language mappings independently of order and the serve subset', () => {
+  const data = languagesFixture();
+  checkLanguages(data);
+  const [en, pt] = data.environments['environment.prod.ts'];
+  [en.locale, pt.locale] = [pt.locale, en.locale];
+  assert.throws(() => checkLanguages(data), /environment.prod.ts/);
+});
+
+test('rejects missing, extra and duplicate locales and files', () => {
+  const data = languagesFixture();
+  assert.throws(() => checkLanguages({...data, goCodes: [...data.goCodes, 'fr']}), /chart\/values.yaml codes/);
+  assert.throws(() => checkLanguages({...data, goFiles: ['en.json']}), /Go translations/);
+  assert.throws(() => checkLanguages({...data, catalogs: [...data.catalogs, 'extra.xlf']}), /Angular translations/);
+  const {build} = data.project.architect;
+  build.configurations.production.localize = ['pt-BR'];
+  assert.throws(() => checkLanguages(data), /production localize/);
+  build.configurations.production.localize = ['pt-BR', 'en-GB', 'en-GB'];
+  assert.throws(() => checkLanguages(data), /production localize/);
+});
+
+test('validates XLIFF language headers including the base English source', () => {
+  const catalog = xml(unit(x, target(x)));
+  checkCatalog(catalog, 'ru', reference, {sourceLocale: 'en-GB', targetLocale: 'ru'});
+  assert.throws(() => checkCatalog(catalog, 'ru', reference, {sourceLocale: 'de'}), /source-language/);
+  assert.throws(() => checkCatalog(catalog, 'fr', reference, {targetLocale: 'fr'}), /target-language/);
 });

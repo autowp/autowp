@@ -12,9 +12,14 @@ ng lint                                  # eslint, includes Angular template rul
 npm run lint:root                        # ESLint for repository-level .mjs files and scripts/
 npm run lint:rules                       # tests for the local ESLint rules
 npm run knip                             # unused files, exports and dependency checks
-npm run lint:i18n                        # compare extracted messages and all XLF translations
+npm run lint:i18n                        # verify language mappings, extracted messages and XLF translations
 npx stylelint "src/**/*.scss"
 ```
+
+When adding a language, keep the code and locale pair in `chart/values.yaml` in sync with
+all three Angular environments. The code selects a Go language in `goautowp/defaults.yaml`
+and its JSON catalog. The locale selects the Angular production build and XLF translation.
+The source locale uses `messages.xlf`. The local serve configuration can use a subset.
 
 Clear generated `frontend/dist` before running `ng lint`. Avoid moving build outputs to
 `/tmp` on tmpfs because retained copies consume RAM and swap. Keep `dist` excluded from
