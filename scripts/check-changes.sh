@@ -26,5 +26,5 @@ build_descriptor() {
 }
 build_descriptor . current
 build_descriptor "$work" previous
-node_modules/.bin/buf lint "$work/current.binpb" --config buf.yaml --path spec.proto
+node scripts/check-buf-lint.mjs "$work/previous.binpb" "$work/current.binpb"
 node_modules/.bin/buf breaking "$work/current.binpb" --config buf.yaml --path spec.proto --against "$work/previous.binpb"

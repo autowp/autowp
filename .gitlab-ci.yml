@@ -55,6 +55,7 @@ test-root:
     when: always
   script:
     - HUSKY=0 npm ci --include=dev
+    - node --test scripts/check-buf-lint.test.mjs
     - bash scripts/check-changes.sh
     - git ls-files -z -- '*.md' ':!**/skills/**' ':!CLAUDE.md' ':!GEMINI.md' ':!**/CLAUDE.md' ':!**/GEMINI.md' | xargs -0 node_modules/.bin/markdownlint-cli2
     # Helm renders these templates before parsing YAML.
