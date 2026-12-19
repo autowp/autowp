@@ -7,14 +7,11 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/testutil"
-	"github.com/autowp/goautowp/internal/util"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -42,19 +39,7 @@ func SetItemLogoRequest(t *testing.T, itemID int64, file string) *http.Request {
 		multipartWriter = multipart.NewWriter(buf)
 	)
 
-	part, err := multipartWriter.CreateFormFile("file", filepath.Base(file))
-	require.NoError(t, err)
-
-	handle, err := os.OpenFile(file, os.O_RDONLY, 0)
-	require.NoError(t, err)
-
-	defer util.Close(handle)
-
-	fileBytes, err := io.ReadAll(handle)
-	require.NoError(t, err)
-
-	_, err = part.Write(fileBytes)
-	require.NoError(t, err)
+	testutil.WriteUploadFixture(t, multipartWriter, file)
 
 	err = multipartWriter.Close()
 	require.NoError(t, err)

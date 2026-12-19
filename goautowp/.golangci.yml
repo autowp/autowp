@@ -174,11 +174,12 @@ linters:
       ignore-tests: true
   exclusions:
     generated: lax
-    presets:
-      - comments
-      - common-false-positives
-      - legacy
-      - std-error-handling
+    rules:
+      # Documentation is optional. Keep checking the form of existing comments.
+      - linters: [revive]
+        text: '^package-comments: should have a package comment$'
+      - linters: [revive]
+        text: '^exported: .* should have comment( \(or a comment on this block\))? or be unexported$'
     paths:
       - spec_grpc.pb.go
       - spec.pb.go

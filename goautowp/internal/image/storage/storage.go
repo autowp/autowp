@@ -600,11 +600,11 @@ func (s *Storage) ChangeImageName(ctx context.Context, imageID int, options Gene
 
 func (s *Storage) AddImageFromFilepath(
 	ctx context.Context,
-	file string,
+	rootDir, file string,
 	dirName string,
 	options GenerateOptions,
 ) (int, error) {
-	handle, err := os.Open(file)
+	handle, err := os.OpenInRoot(rootDir, file)
 	if err != nil {
 		return 0, err
 	}

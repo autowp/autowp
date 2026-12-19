@@ -237,7 +237,7 @@ func TestBuildBrandsSprite(t *testing.T) {
 		require.NoError(t, err)
 
 		imageID, err := imageStorage.AddImageFromFilepath(
-			t.Context(),
+			t.Context(), ".",
 			"./tests/testdata/images/png.png",
 			"brand",
 			storage.GenerateOptions{},

@@ -69,21 +69,9 @@ func CreatePictureRequest(
 		multipartWriter = multipart.NewWriter(buf)
 	)
 
-	part, err := multipartWriter.CreateFormFile("file", filepath.Base(file))
-	require.NoError(t, err)
+	WriteUploadFixture(t, multipartWriter, file)
 
-	handle, err := os.OpenFile(file, os.O_RDONLY, 0)
-	require.NoError(t, err)
-
-	defer util.Close(handle)
-
-	fileBytes, err := io.ReadAll(handle)
-	require.NoError(t, err)
-
-	_, err = part.Write(fileBytes)
-	require.NoError(t, err)
-
-	part, err = multipartWriter.CreateFormField("comment")
+	part, err := multipartWriter.CreateFormField("comment")
 	require.NoError(t, err)
 	_, err = part.Write([]byte(data.Comment))
 	require.NoError(t, err)
@@ -129,4 +117,23 @@ func CreatePictureRequest(
 	req.RemoteAddr = "127.0.0.1:1234"
 
 	return req
+}
+
+// WriteUploadFixture adds a file from tests/testdata to an integration test upload.
+func WriteUploadFixture(t *testing.T, writer *multipart.Writer, file string) {
+	t.Helper()
+
+	const root = "../testdata"
+
+	name, err := filepath.Rel(root, file)
+	require.NoError(t, err)
+	handle, err := os.OpenInRoot(root, name)
+	require.NoError(t, err)
+
+	defer func() { require.NoError(t, handle.Close()) }()
+
+	part, err := writer.CreateFormFile("file", filepath.Base(name))
+	require.NoError(t, err)
+	_, err = io.Copy(part, handle)
+	require.NoError(t, err)
 }

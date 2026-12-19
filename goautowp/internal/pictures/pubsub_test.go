@@ -16,7 +16,7 @@ func TestSubscribeReturnsOnQuit(t *testing.T) {
 	// and calling Subscribe()/Channel() never blocks — only an actual read would. This
 	// verifies Subscribe() honors quit without needing a live Redis connection.
 	redisClient := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
-	defer redisClient.Close()
+	defer func() { require.NoError(t, redisClient.Close()) }()
 
 	hub := NewHub()
 	quit := make(chan bool)

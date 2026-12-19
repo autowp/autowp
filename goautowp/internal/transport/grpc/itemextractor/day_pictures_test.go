@@ -93,7 +93,7 @@ func TestItemOfDayPicturesCancellationDuringSelection(t *testing.T) {
 	held, err := connectionPool.Conn(ctx)
 	require.NoError(t, err)
 
-	defer held.Close()
+	defer func() { require.NoError(t, held.Close()) }()
 
 	started := make(chan struct{}, 2)
 

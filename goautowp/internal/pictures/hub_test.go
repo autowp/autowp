@@ -43,14 +43,14 @@ func TestHubBroadcastReachesAllClients(t *testing.T) {
 	connA, respA, err := websocket.DefaultDialer.Dial(wsURL, nil)
 	require.NoError(t, err)
 
-	defer connA.Close()
-	defer respA.Body.Close()
+	defer func() { require.NoError(t, connA.Close()) }()
+	defer func() { require.NoError(t, respA.Body.Close()) }()
 
 	connB, respB, err := websocket.DefaultDialer.Dial(wsURL, nil)
 	require.NoError(t, err)
 
-	defer connB.Close()
-	defer respB.Body.Close()
+	defer func() { require.NoError(t, connB.Close()) }()
+	defer func() { require.NoError(t, respB.Body.Close()) }()
 
 	require.Eventually(t, func() bool {
 		hub.mu.Lock()

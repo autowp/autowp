@@ -104,16 +104,18 @@ func (s *Finder) ListenAMQP(ctx context.Context, quitChan chan bool) error {
 		return err
 	}
 
-	done := false
-	for !done {
+consume:
+	for {
 		select {
 		case <-quitChan:
 			logging.Info("DuplicateFinder got quit signal")
 
-			done = true
+			break consume
+		case msg, ok := <-msgs:
+			if !ok {
+				break consume
+			}
 
-			break
-		case msg := <-msgs:
 			if msg.ContentType != "application/json" {
 				logging.Errorf("unexpected mime `%v`", msg.ContentType)
 

@@ -2,6 +2,7 @@ package attrs
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -96,7 +97,8 @@ func TestAttrsActualValueGroupsCancellationAndFailure(t *testing.T) {
 	connection, err := pool.Conn(ctx)
 	require.NoError(t, err)
 
-	defer connection.Close()
+	release := sync.OnceFunc(func() { require.NoError(t, connection.Close()) })
+	defer release()
 
 	started := make(chan struct{}, 4)
 
@@ -119,7 +121,7 @@ func TestAttrsActualValueGroupsCancellationAndFailure(t *testing.T) {
 
 	cancel()
 	require.ErrorIs(t, <-done, context.Canceled)
-	require.NoError(t, connection.Close())
+	release()
 
 	db.Logger(nil)
 

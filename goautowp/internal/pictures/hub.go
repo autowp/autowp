@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/gorilla/websocket"
 )
 
@@ -22,9 +23,10 @@ var newPictureFrame = []byte(`{"type":"new_picture"}`)
 
 // WSClient is a single live WebSocket connection subscribed to accept notifications.
 type WSClient struct {
-	hub  *Hub
-	conn *websocket.Conn
-	send chan []byte
+	hub       *Hub
+	conn      *websocket.Conn
+	send      chan []byte
+	closeConn func()
 }
 
 // Hub is the in-process registry of live /ws/pictures connections for this server
@@ -45,9 +47,10 @@ func NewHub() *Hub {
 // WritePump (in its own goroutine) on the returned client.
 func (h *Hub) Register(conn *websocket.Conn) *WSClient {
 	client := &WSClient{
-		hub:  h,
-		conn: conn,
-		send: make(chan []byte, wsSendBufferSize),
+		hub:       h,
+		conn:      conn,
+		send:      make(chan []byte, wsSendBufferSize),
+		closeConn: sync.OnceFunc(func() { util.Close(conn) }),
 	}
 
 	h.mu.Lock()
@@ -70,7 +73,7 @@ func (h *Hub) Broadcast() {
 		default:
 			// Slow consumer: close it instead of blocking the hub. ReadPump will
 			// observe the close and unregister the client.
-			go client.conn.Close()
+			go client.closeConn()
 		}
 	}
 }
@@ -90,7 +93,7 @@ func (c *WSClient) WritePump() {
 
 	defer func() {
 		ticker.Stop()
-		c.conn.Close()
+		c.closeConn()
 	}()
 
 	for {
@@ -123,7 +126,7 @@ func (c *WSClient) WritePump() {
 func (c *WSClient) ReadPump() {
 	defer func() {
 		c.hub.unregister(c)
-		c.conn.Close()
+		c.closeConn()
 	}()
 
 	c.conn.SetReadLimit(wsReadLimit)

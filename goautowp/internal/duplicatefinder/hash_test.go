@@ -22,7 +22,7 @@ func TestHammingDistance(t *testing.T) {
 func hashFile(t *testing.T, path string) []byte {
 	t.Helper()
 
-	file, err := os.Open(path)
+	file, err := os.OpenInRoot("../../tests/testdata/images", path)
 	require.NoError(t, err)
 
 	defer func() {
@@ -42,9 +42,9 @@ func hashFile(t *testing.T, path string) []byte {
 func TestGetFileHashSimilarity(t *testing.T) {
 	t.Parallel()
 
-	large := hashFile(t, "../../tests/testdata/images/large.jpg")
-	small := hashFile(t, "../../tests/testdata/images/small.jpg")
-	unrelated := hashFile(t, "../../tests/testdata/images/test.jpg")
+	large := hashFile(t, "large.jpg")
+	small := hashFile(t, "small.jpg")
+	unrelated := hashFile(t, "test.jpg")
 
 	require.LessOrEqual(t, hammingDistance(large, small), 10)
 	require.Greater(t, hammingDistance(large, unrelated), threshold)

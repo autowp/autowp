@@ -19,7 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
-const TestImageFile = "../../internal/image/storage/_files/Towers_Schiphol_small.jpg"
+const TestImageFile = "Towers_Schiphol_small.jpg"
 
 // registerRandomUser creates a fresh Keycloak user, logs it in through the backend once (so the
 // local users row is provisioned) and returns its access token and local id.
@@ -225,6 +225,7 @@ func TestCreateUpdateDeleteUser(t *testing.T) {
 
 	imageID, err := imageStorage.AddImageFromFilepath(
 		ctx,
+		"../../internal/image/storage/_files",
 		TestImageFile,
 		"user",
 		storage.GenerateOptions{},

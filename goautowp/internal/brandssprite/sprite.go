@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/autowp/goautowp/internal/config"
@@ -54,9 +55,8 @@ func (r *Resolver) ResolveEndpoint(_ context.Context, params s3.EndpointParamete
 	}, nil
 }
 
-func downloadFile(ctx context.Context, filepath string, url string) error {
-	// Create the file
-	out, err := os.Create(filepath)
+func downloadFile(ctx context.Context, root *os.Root, name, url string) error {
+	out, err := root.Create(name)
 	if err != nil {
 		return err
 	}
@@ -79,7 +79,6 @@ func downloadFile(ctx context.Context, filepath string, url string) error {
 		return fmt.Errorf("%w: %s", errBadStatus, resp.Status)
 	}
 
-	// Writer the body to file
 	_, err = io.Copy(out, resp.Body)
 
 	return err
@@ -110,6 +109,18 @@ func Build(
 	if err != nil {
 		return err
 	}
+
+	defer func() {
+		if err := os.RemoveAll(tmpDir); err != nil {
+			logging.Error(err)
+		}
+	}()
+
+	root, err := os.OpenRoot(tmpDir)
+	if err != nil {
+		return err
+	}
+	defer util.Close(root)
 
 	mw := imagick.NewMagickWand()
 	defer mw.Destroy()
@@ -149,16 +160,16 @@ func Build(
 		}
 
 		catname := strings.ReplaceAll(brand.Catname.String, ".", "_")
-		path := tmpDir + "/" + catname + ".png"
+		filename := fmt.Sprintf("%d.png", index)
 
-		err = downloadFile(ctx, path, img.Src())
+		err = downloadFile(ctx, root, filename, img.Src())
 		if err != nil {
 			return err
 		}
 
 		mwi := imagick.NewMagickWand()
 
-		err = mwi.ReadImage(path)
+		err = mwi.ReadImage(filepath.Join(tmpDir, filename))
 		if err != nil {
 			mwi.Destroy()
 
@@ -185,7 +196,7 @@ func Build(
 		index++
 	}
 
-	destImg := tmpDir + "/" + ImageFilename
+	destImg := filepath.Join(tmpDir, ImageFilename)
 
 	logging.Info("Montage ...")
 
@@ -245,7 +256,7 @@ func Build(
 		return err
 	}
 
-	handle, err := os.Open(destImg)
+	handle, err := root.Open(ImageFilename)
 	if err != nil {
 		return err
 	}

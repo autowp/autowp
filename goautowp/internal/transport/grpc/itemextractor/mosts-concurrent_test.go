@@ -171,7 +171,7 @@ func TestMostsItemsConcurrentExtraction(t *testing.T) {
 	connection, err := pool.Conn(ctx)
 	require.NoError(t, err)
 
-	defer connection.Close()
+	defer func() { require.NoError(t, connection.Close()) }()
 
 	childCtx, stop := context.WithCancel(ctx)
 	defer stop()

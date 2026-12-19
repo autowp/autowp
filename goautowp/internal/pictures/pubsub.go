@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/logging"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -49,7 +50,7 @@ func Subscribe(ctx context.Context, redisClient *redis.Client, hub *Hub, quit ch
 
 func subscribeOnce(ctx context.Context, redisClient *redis.Client, hub *Hub, quit chan bool) error {
 	pubsub := redisClient.Subscribe(ctx, PubSubChannel)
-	defer pubsub.Close()
+	defer util.Close(pubsub)
 
 	ch := pubsub.Channel()
 

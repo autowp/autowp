@@ -141,7 +141,7 @@ func TestDfDistanceExtractorConcurrentRows(t *testing.T) {
 	connection, err := pool.Conn(t.Context())
 	require.NoError(t, err)
 
-	defer connection.Close()
+	defer func() { require.NoError(t, connection.Close()) }()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

@@ -36,7 +36,7 @@ func TestS3AddImageFromFilepathChangeNameAndDelete(t *testing.T) {
 	imageStorage, err := NewStorage(goquDB, cfg.ImageStorage)
 	require.NoError(t, err)
 
-	imageID, err := imageStorage.AddImageFromFilepath(ctx, TestImageFile, "brand", GenerateOptions{
+	imageID, err := imageStorage.AddImageFromFilepath(ctx, ".", TestImageFile, "brand", GenerateOptions{
 		Pattern: "folder/file",
 	})
 	require.NoError(t, err)
@@ -143,7 +143,7 @@ func TestS3AddImageWithPreferredName(t *testing.T) {
 	mw, err := NewStorage(goquDB, cfg.ImageStorage)
 	require.NoError(t, err)
 
-	imageID, err := mw.AddImageFromFilepath(ctx, TestImageFile, "test", GenerateOptions{
+	imageID, err := mw.AddImageFromFilepath(ctx, ".", TestImageFile, "test", GenerateOptions{
 		PreferredName: "zeliboba",
 	})
 	require.NoError(t, err)
@@ -175,7 +175,7 @@ func TestAddImageAndCrop(t *testing.T) {
 	mw, err := NewStorage(goquDB, cfg.ImageStorage)
 	require.NoError(t, err)
 
-	imageID, err := mw.AddImageFromFilepath(ctx, TestImageFile2, "brand", GenerateOptions{})
+	imageID, err := mw.AddImageFromFilepath(ctx, ".", TestImageFile2, "brand", GenerateOptions{})
 	require.NoError(t, err)
 	require.NotEmpty(t, imageID)
 
@@ -254,14 +254,14 @@ func TestFlopNormalizeAndMultipleRequest(t *testing.T) {
 	mw, err := NewStorage(goquDB, cfg.ImageStorage)
 	require.NoError(t, err)
 
-	imageID1, err := mw.AddImageFromFilepath(ctx, TestImageFile, "brand", GenerateOptions{})
+	imageID1, err := mw.AddImageFromFilepath(ctx, ".", TestImageFile, "brand", GenerateOptions{})
 	require.NoError(t, err)
 	require.NotEmpty(t, imageID1)
 
 	err = mw.Flop(ctx, imageID1)
 	require.NoError(t, err)
 
-	imageID2, err := mw.AddImageFromFilepath(ctx, TestImageFile2, "brand", GenerateOptions{})
+	imageID2, err := mw.AddImageFromFilepath(ctx, ".", TestImageFile2, "brand", GenerateOptions{})
 	require.NoError(t, err)
 	require.NotEmpty(t, imageID2)
 
@@ -299,7 +299,7 @@ func TestRequestFormattedImageAgain(t *testing.T) {
 	mw, err := NewStorage(goquDB, cfg.ImageStorage)
 	require.NoError(t, err)
 
-	imageID, err := mw.AddImageFromFilepath(ctx, TestImageFile2, "brand", GenerateOptions{})
+	imageID, err := mw.AddImageFromFilepath(ctx, ".", TestImageFile2, "brand", GenerateOptions{})
 	require.NoError(t, err)
 	require.NotEmpty(t, imageID)
 
@@ -387,7 +387,7 @@ func TestFormatImageRetrySelectsRequestedFormat(t *testing.T) {
 	imageStorage, err := NewStorage(goqu.New("postgres", database), cfg.ImageStorage)
 	require.NoError(t, err)
 
-	imageID, err := imageStorage.AddImageFromFilepath(ctx, TestImageFile, "brand", GenerateOptions{})
+	imageID, err := imageStorage.AddImageFromFilepath(ctx, ".", TestImageFile, "brand", GenerateOptions{})
 	require.NoError(t, err)
 
 	logo, err := imageStorage.FormattedImage(ctx, imageID, "logo")

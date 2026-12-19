@@ -164,7 +164,7 @@ func TestBrandSectionsCancelReads(t *testing.T) {
 			connection, err := pool.Conn(ctx)
 			require.NoError(t, err)
 
-			defer connection.Close()
+			defer func() { require.NoError(t, connection.Close()) }()
 
 			started := make(chan struct{}, 4)
 

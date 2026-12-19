@@ -192,7 +192,7 @@ func createTestPicture(t *testing.T, extractor *testExtractor, itemID int64, per
 	require.NoError(t, err)
 	imageID, err := images.AddImageFromFilepath(
 		t.Context(),
-		"../../../../tests/testdata/images/test.jpg",
+		"../../../../tests/testdata/images", "test.jpg",
 		"picture",
 		storage.GenerateOptions{},
 	)
