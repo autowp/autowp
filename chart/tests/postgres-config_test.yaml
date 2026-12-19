@@ -1,0 +1,17 @@
+suite: PostgreSQL connection configuration
+templates:
+  - goautowp/cm.yaml
+tests:
+  - it: connects the application and migrations to the same port with escaped credentials
+    set:
+      postgres.hostname: postgres.internal
+      postgres.port: 5433
+      traffic.postgres.username: 'user@domain'
+      traffic.postgres.password: 'pass: word+/%?#'
+    asserts:
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'postgres-dsn: "postgres://user%40domain:pass%3A%20word%2B%2F%25%3F%23@postgres\.internal:5433/traffic\?sslmode=disable"'
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'postgres-migrations:\s+dsn: "postgres://user%40domain:pass%3A%20word%2B%2F%25%3F%23@postgres\.internal:5433/traffic\?sslmode=disable"'

@@ -32,28 +32,20 @@ esac
 #            -I=. \
 #            spec.proto
 
-go_options=()
+common_options=(--fatal_warnings --proto_path=/usr/local/include --proto_path=.)
 if [[ "$*" != --frontend-only ]]; then
   mkdir -p goautowp/api/pb
-  go_options=(
-    --go_out=goautowp/api/pb
-    --go_opt=paths=source_relative
-    --go-grpc_out=goautowp/api/pb
-    --go-grpc_opt=paths=source_relative
-  )
-fi
+  protoc "${common_options[@]}" \
+    --go_out=goautowp/api/pb --go_opt=paths=source_relative \
+    --go-grpc_out=goautowp/api/pb --go-grpc_opt=paths=source_relative \
+    spec.proto
 
-protoc --proto_path="/usr/local/include" \
-  --proto_path=. \
-  "${go_options[@]}" \
-  "${frontend_options[@]}" \
-  spec.proto
-
-if ((${#frontend_options[@]})); then
-  node frontend/scripts/grpc-optional-fields.mjs "$generated"
-fi
-
-if ((${#go_options[@]})); then
   # Remove stubs generated at the old location to avoid duplicate descriptor registration.
   rm -f goautowp/spec.pb.go goautowp/spec_grpc.pb.go
+fi
+
+if ((${#frontend_options[@]})); then
+  # The Angular gRPC client decodes Status from error trailers outside the service contract.
+  protoc "${common_options[@]}" "${frontend_options[@]}" spec.proto google/rpc/status.proto
+  node frontend/scripts/grpc-optional-fields.mjs "$generated"
 fi

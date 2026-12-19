@@ -6,8 +6,7 @@
     "types": ["node"],
     "typeRoots": ["../node_modules/@types"],
     "allowSyntheticDefaultImports": true,
-    "resolveJsonModule": true,
-    "noUnusedLocals": false
+    "resolveJsonModule": true
   },
   "exclude": [
     "test.ts",

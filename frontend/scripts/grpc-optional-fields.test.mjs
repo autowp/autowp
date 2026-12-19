@@ -57,6 +57,7 @@ test('fresh Go and Angular stubs match the build and need no further processing'
   writeFileSync(join(grpc, '.keep'), 'keep');
   copyFileSync(join(root, 'frontend/src/grpc/spec.pb.ts'), join(grpc, 'obsolete.pb.ts'));
   execFileSync(join(root, 'protoc.sh'), {cwd: work});
+  assert.match(readFileSync(join(grpc, 'google/rpc/status.pb.ts'), 'utf8'), /export class Status\b/);
   assert.equal(readFileSync(join(grpc, '.keep'), 'utf8'), 'keep');
 
   for (const [directory, suffix] of [

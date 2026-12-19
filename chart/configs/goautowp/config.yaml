@@ -32,9 +32,9 @@ postgres-pool:
   max-idle-conns: {{ .Values.goautowp.postgresPool.maxIdleConns }}
   conn-max-lifetime: {{ .Values.goautowp.postgresPool.connMaxLifetime | quote }}
   conn-max-idle-time: {{ .Values.goautowp.postgresPool.connMaxIdleTime | quote }}
-postgres-dsn: postgres://{{ .Values.traffic.postgres.username }}:{{ .Values.traffic.postgres.password }}@{{ .Values.postgres.hostname }}:{{ .Values.postgres.port }}/traffic?sslmode=disable
+postgres-dsn: {{ include "autowp.goautowp.postgresDSN" . | quote }}
 postgres-migrations:
-  dsn: postgres://{{ .Values.traffic.postgres.username }}:{{ .Values.traffic.postgres.password }}@{{ .Values.postgres.hostname }}/traffic?sslmode=disable
+  dsn: {{ include "autowp.goautowp.postgresDSN" . | quote }}
 recaptcha:
   public-key: {{ .Values.reCaptcha.publicKey }}
   private-key: {{ .Values.reCaptcha.privateKey }}

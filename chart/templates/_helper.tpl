@@ -99,6 +99,12 @@ networkPolicy.egress.enabled - see templates/networkpolicy.yaml.
 {{- end }}
 {{- end -}}
 
+{{- define "autowp.goautowp.postgresDSN" -}}
+{{- $user := .Values.traffic.postgres.username | urlquery | replace "+" "%20" -}}
+{{- $password := .Values.traffic.postgres.password | urlquery | replace "+" "%20" -}}
+{{- printf "postgres://%s:%s@%s:%v/traffic?sslmode=disable" $user $password .Values.postgres.hostname .Values.postgres.port -}}
+{{- end -}}
+
 {{- define "autowp.goautowp.rabbitmqEnv" -}}
 - name: RABBITMQ_PASSWORD
   valueFrom:

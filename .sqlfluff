@@ -4,4 +4,4 @@ templater = raw
 processes = 1
 # Include large data migrations. Published SQL is immutable, so skip layout rules.
 large_file_skip_byte_limit = 0
-rules = AL04, AL08, AM07, AM08, CV05, CV06, RF01, ST03, ST10
+rules = AL04, AL08, AL09, AM01, AM06, AM07, AM08, AM09, CV02, CV03, CV05, CV06, RF01, RF07, ST03, ST08, ST10, ST12

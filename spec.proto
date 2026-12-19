@@ -10,7 +10,6 @@ import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/wrappers.proto";
 import "google/rpc/error_details.proto";
-import "google/rpc/status.proto";
 import "google/type/date.proto";
 import "google/type/latlng.proto";
 

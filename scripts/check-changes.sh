@@ -26,10 +26,12 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 git show "$base:spec.proto" > "$work/spec.proto"
 build_descriptor() {
-  protoc -I /usr/local/include -I "$1" --include_imports --include_source_info \
+  protoc -I /usr/local/include -I "$1" "${@:3}" --include_imports --include_source_info \
     --descriptor_set_out="$work/$2.binpb" "$1/spec.proto"
 }
-build_descriptor . current
+# Older revisions may still contain warnings.
+build_descriptor . current --fatal_warnings
 build_descriptor "$work" previous
 node scripts/check-buf-lint.mjs "$work/previous.binpb" "$work/current.binpb"
-node_modules/.bin/buf breaking "$work/current.binpb" --config buf.yaml --path spec.proto --against "$work/previous.binpb"
+# Removing a Google import does not delete the upstream API from our contract.
+node_modules/.bin/buf breaking "$work/current.binpb" --config buf.yaml --path spec.proto --exclude-imports --against "$work/previous.binpb"
