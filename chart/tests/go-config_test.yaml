@@ -1,0 +1,30 @@
+suite: Go configuration embedded in the Secret
+templates:
+  - goautowp/cm.yaml
+tests:
+  - it: preserves YAML-sensitive keys and language strings
+    set:
+      reCaptcha.publicKey: "00123"
+      reCaptcha.privateKey: "sample: value # literal"
+      yoomoney.price: "010"
+      languages:
+        - code: "no"
+          locale: nb-NO
+          hostname: "00123"
+          aliases: ["true"]
+    asserts:
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'donations-vod-price: 10\s'
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'price: "010"'
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'public-key: "00123"'
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'private-key: "sample: value # literal"'
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: '"no":\s+hostname: "00123"\s+aliases:\s+- "true"'

@@ -1,5 +1,4 @@
 gin-mode: debug
-log-level: debug
 public-rest:
   cors:
     origin:

@@ -25,20 +25,20 @@ image-storage:
       bucket: 'naming'
   formats:
     test:
-      fitType: 0
+      fit-type: 0
       width: 160
       height: 120
       background: '#fff'
       strip: true
 #    picture-gallery:
-#      fitType: 2
+#      fit-type: 2
 #      width: 1024
 #      height: 768
-#      reduceOnly: true
+#      reduce-only: true
 #      strip: true
 #      format: 'jpeg'
 #    with-processor:
-#      fitType: 0
+#      fit-type: 0
 #      width: 160
 #      height: 120
 #      background: '#fff'

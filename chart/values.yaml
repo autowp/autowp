@@ -153,10 +153,6 @@ goautowp:
     tag: v8.92.1
     pullPolicy: IfNotPresent
     pullSecrets: []
-  sentry:
-    dsn: https://1234567890abcdef1234567890abcdef@sentry.example.com/1
-  postgres:
-    password: password
   ## gRPC calls that take at least this long are logged at warn level, which is the level
   ## production runs at - the middleware logger reports every finished call, but at info, so
   ## without this only failed calls are visible and a slow-but-successful one leaves no trace.

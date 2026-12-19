@@ -52,7 +52,9 @@ block, so add `--jsonfile x.json` and grep it, or run the failing tests directly
 
 Config is loaded via `config.LoadConfig(".")` (viper), layering `goautowp/defaults.yaml` with
 `goautowp/config.yaml` (local overrides, gitignored-style test config). See `goautowp/internal/config/` for
-the typed config structs.
+the typed config structs. Both YAML and Viper use the `yaml` tags. Each layer must pass
+strict decoding before merging. Run `go run ./cmd/check-config < config.yaml` to validate
+an override against defaults without resolving credentials or starting services.
 
 Shared test assets live in `goautowp/tests/testdata/` (images, PostgreSQL dump and Keycloak realm).
 Test environment initialization scripts live in `goautowp/tests/environment/`; both Compose files

@@ -1,138 +1,145 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
-	"sync"
+	"io"
+	"io/fs"
+	"os"
+	"reflect"
 	"time"
 
 	"github.com/autowp/goautowp/internal/logging"
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/viper"
+	"go.yaml.in/yaml/v3"
 )
 
 // MigrationsConfig MigrationsConfig.
 type MigrationsConfig struct {
-	DSN string `mapstructure:"dsn" yaml:"dsn"`
-	Dir string `mapstructure:"dir" yaml:"dir"`
+	DSN string `yaml:"dsn"`
+	Dir string `yaml:"dir"`
 }
 
 // PostgresPoolConfig bounds the *sql.DB connection pool shared by every request in this process -
 // left at Go's unbounded default, a burst of concurrent requests can open enough connections to
 // hit Postgres' own max_connections before any single one of them is overloaded.
 type PostgresPoolConfig struct {
-	MaxOpenConns    int           `mapstructure:"max-open-conns"     yaml:"max-open-conns"`
-	MaxIdleConns    int           `mapstructure:"max-idle-conns"     yaml:"max-idle-conns"`
-	ConnMaxLifetime time.Duration `mapstructure:"conn-max-lifetime"  yaml:"conn-max-lifetime"`
-	ConnMaxIdleTime time.Duration `mapstructure:"conn-max-idle-time" yaml:"conn-max-idle-time"`
+	MaxOpenConns    int           `yaml:"max-open-conns"`
+	MaxIdleConns    int           `yaml:"max-idle-conns"`
+	ConnMaxLifetime time.Duration `yaml:"conn-max-lifetime"`
+	ConnMaxIdleTime time.Duration `yaml:"conn-max-idle-time"`
 }
 
 // LanguageConfig LanguageConfig.
 type LanguageConfig struct {
-	Hostname string   `mapstructure:"hostname" yaml:"hostname"`
-	Timezone string   `mapstructure:"timezone" yaml:"timezone"`
-	Name     string   `mapstructure:"name"     yaml:"name"`
-	Flag     string   `mapstructure:"flag"     yaml:"flag"`
-	Aliases  []string `mapstructure:"aliases"  yaml:"aliases"`
+	Hostname string   `yaml:"hostname"`
+	Timezone string   `yaml:"timezone"`
+	Name     string   `yaml:"name"`
+	Flag     string   `yaml:"flag"`
+	Aliases  []string `yaml:"aliases"`
 }
 
 // KeycloakConfig KeycloakConfig.
 type KeycloakConfig struct {
-	URL          string `mapstructure:"url"           yaml:"url"`
-	ClientID     string `mapstructure:"client-id"     yaml:"client-id"`
-	ClientSecret string `mapstructure:"client-secret" yaml:"client-secret"`
-	Realm        string `mapstructure:"realm"         yaml:"realm"`
+	URL          string `yaml:"url"`
+	ClientID     string `yaml:"client-id"`
+	ClientSecret string `yaml:"client-secret"`
+	Realm        string `yaml:"realm"`
 }
 
 // SMTPConfig SMTPConfig.
 type SMTPConfig struct {
-	Hostname string `mapstructure:"hostname" yaml:"hostname"`
-	Port     int    `mapstructure:"port"     yaml:"port"`
-	SSL      bool   `mapstructure:"ssl"      yaml:"ssl"`
-	Username string `mapstructure:"username" yaml:"username"`
-	Password string `mapstructure:"password" yaml:"password"`
+	Hostname string `yaml:"hostname"`
+	Port     int    `yaml:"port"`
+	SSL      bool   `yaml:"ssl"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
 }
 
 // FileStorageConfig FileStorageConfig.
 type FileStorageConfig struct {
-	S3     S3Config `mapstructure:"s3"     yaml:"s3"`
-	Bucket string   `mapstructure:"bucket" yaml:"bucket"`
+	S3     S3Config `yaml:"s3"`
+	Bucket string   `yaml:"bucket"`
 }
 
 // S3Config S3Config.
 type S3Config struct {
-	Credentials          S3CredentialsConfig `mapstructure:"credentials"             yaml:"credentials"`
-	Region               string              `mapstructure:"region"                  yaml:"region"`
-	Endpoint             string              `mapstructure:"endpoint"                yaml:"endpoint"`
-	UsePathStyleEndpoint bool                `mapstructure:"use_path_style_endpoint" yaml:"use_path_style_endpoint"`
+	Credentials          S3CredentialsConfig `yaml:"credentials"`
+	Region               string              `yaml:"region"`
+	Endpoint             string              `yaml:"endpoint"`
+	UsePathStyleEndpoint bool                `yaml:"use_path_style_endpoint"`
 }
 
 // S3CredentialsConfig S3CredentialsConfig.
 type S3CredentialsConfig struct {
-	Key    string `mapstructure:"key"    yaml:"key"`
-	Secret string `mapstructure:"secret" yaml:"secret"`
+	Key    string `yaml:"key"`
+	Secret string `yaml:"secret"`
 }
 
 // DuplicateFinderConfig DuplicateFinderConfig.
 type DuplicateFinderConfig struct {
-	Queue string `mapstructure:"queue" yaml:"queue"`
+	Queue string `yaml:"queue"`
 }
 
 // RestCorsConfig RestCorsConfig.
 type RestCorsConfig struct {
-	Origin []string `mapstructure:"origin"`
+	Origin []string `yaml:"origin"`
 }
 
 // RestConfig RestConfig.
 type RestConfig struct {
-	Listen string         `mapstructure:"listen"`
-	Cors   RestCorsConfig `mapstructure:"cors"`
+	Listen string         `yaml:"listen"`
+	Cors   RestCorsConfig `yaml:"cors"`
 }
 
 // RecaptchaConfig RecaptchaConfig.
 type RecaptchaConfig struct {
-	PublicKey  string `mapstructure:"public-key"  yaml:"public-key"`
-	PrivateKey string `mapstructure:"private-key" yaml:"private-key"`
+	PublicKey  string `yaml:"public-key"`
+	PrivateKey string `yaml:"private-key"`
 }
 
 // FeedbackConfig FeedbackConfig.
 type FeedbackConfig struct {
-	From    string   `mapstructure:"from"    yaml:"from"`
-	To      []string `mapstructure:"to"      yaml:"to"`
-	Subject string   `mapstructure:"subject" yaml:"subject"`
+	From    string   `yaml:"from"`
+	To      []string `yaml:"to"`
+	Subject string   `yaml:"subject"`
 }
 
 type TelegramConfig struct {
-	AccessToken  string `mapstructure:"access-token"  yaml:"access-token"`
-	WebHook      string `mapstructure:"webhook"       yaml:"webhook"`
-	WebhookToken string `mapstructure:"webhook-token" yaml:"webhook-token"`
+	AccessToken  string `yaml:"access-token"`
+	WebHook      string `yaml:"webhook"`
+	WebhookToken string `yaml:"webhook-token"`
 }
 
 type AboutConfig struct {
-	Developer      string `mapstructure:"developer"        yaml:"developer"`
-	FrTranslator   string `mapstructure:"fr-translator"    yaml:"fr-translator"`
-	ZhTranslator   string `mapstructure:"zh-translator"    yaml:"zh-translator"`
-	BeTranslator   string `mapstructure:"be-translator"    yaml:"be-translator"`
-	PtBrTranslator string `mapstructure:"pt-br-translator" yaml:"pt-br-translator"`
+	Developer      string `yaml:"developer"`
+	FrTranslator   string `yaml:"fr-translator"`
+	ZhTranslator   string `yaml:"zh-translator"`
+	BeTranslator   string `yaml:"be-translator"`
+	PtBrTranslator string `yaml:"pt-br-translator"`
 }
 
 type YoomoneyConfig struct {
-	Secret string `mapstructure:"secret" yaml:"secret"`
-	Price  string `mapstructure:"price"  yaml:"price"`
+	Secret string `yaml:"secret"`
+	Price  string `yaml:"price"`
 }
 
 type GRPCConfig struct {
-	Listen string `mapstructure:"listen" yaml:"listen"`
+	Listen string `yaml:"listen"`
 	// SlowCallThreshold makes calls that take at least this long visible in the log at warn level
 	// (see SlowCallUnaryServerInterceptor); the middleware logger reports finished calls at info,
 	// which production's log level hides. 0 turns it off.
-	SlowCallThreshold time.Duration `mapstructure:"slow-call-threshold" yaml:"slow-call-threshold"`
+	SlowCallThreshold time.Duration `yaml:"slow-call-threshold"`
 }
 
 type MetricsConfig struct {
-	Listen string `mapstructure:"listen" yaml:"listen"`
+	Listen string `yaml:"listen"`
 }
 
 type AttrsAttrs struct {
-	AttrsUpdateValuesQueue string `mapstructure:"update_values_queue" yaml:"update_values_queue"`
+	AttrsUpdateValuesQueue string `yaml:"update_values_queue"`
 }
 
 // Config Application config definition.
@@ -140,69 +147,143 @@ type Config struct {
 	// GinMode is gin.DebugMode/TestMode/ReleaseMode. Applied at startup (see cmd/goautowp), where
 	// the --ginmode flag overrides it when passed explicitly - without this the key that every
 	// deployment sets in its config.yaml went nowhere and gin ran in debug mode in production.
-	GinMode            string                    `mapstructure:"gin-mode"             yaml:"gin-mode"`
-	GRPC               GRPCConfig                `mapstructure:"grpc"                 yaml:"grpc"`
-	Metrics            MetricsConfig             `mapstructure:"metrics"              yaml:"metrics"`
-	Attrs              AttrsAttrs                `mapstructure:"attrs"                yaml:"attrs"`
-	PublicRest         RestConfig                `mapstructure:"public-rest"          yaml:"public-rest"`
-	DuplicateFinder    DuplicateFinderConfig     `mapstructure:"duplicate_finder"     yaml:"duplicate_finder"`
-	FileStorage        FileStorageConfig         `mapstructure:"file-storage"         yaml:"file-storage"`
-	RabbitMQ           string                    `mapstructure:"rabbitmq"             yaml:"rabbitmq"`
-	MonitoringQueue    string                    `mapstructure:"monitoring_queue"     yaml:"monitoring_queue"`
-	Telegram           TelegramConfig            `mapstructure:"telegram"             yaml:"telegram"`
-	PostgresDSN        string                    `mapstructure:"postgres-dsn"         yaml:"postgres-dsn"`
-	PostgresPool       PostgresPoolConfig        `mapstructure:"postgres-pool"        yaml:"postgres-pool"`
-	PostgresMigrations MigrationsConfig          `mapstructure:"postgres-migrations"  yaml:"postgres-migrations"`
-	Recaptcha          RecaptchaConfig           `mapstructure:"recaptcha"            yaml:"recaptcha"`
-	MockEmailSender    bool                      `mapstructure:"mock-email-sender"    yaml:"mock-email-sender"`
-	SMTP               SMTPConfig                `mapstructure:"smtp"                 yaml:"smtp"`
-	Feedback           FeedbackConfig            `mapstructure:"feedback"             yaml:"feedback"`
-	Keycloak           KeycloakConfig            `mapstructure:"keycloak"             yaml:"keycloak"`
-	UsersSalt          string                    `mapstructure:"users-salt"           yaml:"users-salt"`
-	EmailSalt          string                    `mapstructure:"email-salt"           yaml:"email-salt"`
-	Languages          map[string]LanguageConfig `mapstructure:"languages"            yaml:"languages"`
-	Captcha            bool                      `mapstructure:"captcha"              yaml:"captcha"`
-	ImageStorage       ImageStorageConfig        `mapstructure:"image-storage"        yaml:"image-storage"`
-	Redis              string                    `mapstructure:"redis"                yaml:"redis"`
-	DonationsVodPrice  int32                     `mapstructure:"donations-vod-price"  yaml:"donations-vod-price"`
-	About              AboutConfig               `mapstructure:"about"                yaml:"about"`
-	ContentLanguages   []string                  `mapstructure:"content-languages"    yaml:"content-languages"`
-	MessageInterval    int64                     `mapstructure:"message-interval"     yaml:"message-interval"`
-	MostsMinCarsCount  int                       `mapstructure:"mosts-min-cars-count" yaml:"mosts-min-cars-count"`
-	YoomoneyConfig     YoomoneyConfig            `mapstructure:"yoomoney"             yaml:"yoomoney"`
-	TrustedNetwork     string                    `mapstructure:"trusted-network"      yaml:"trusted-network"`
+	GinMode            string                    `yaml:"gin-mode"`
+	GRPC               GRPCConfig                `yaml:"grpc"`
+	Metrics            MetricsConfig             `yaml:"metrics"`
+	Attrs              AttrsAttrs                `yaml:"attrs"`
+	PublicRest         RestConfig                `yaml:"public-rest"`
+	DuplicateFinder    DuplicateFinderConfig     `yaml:"duplicate_finder"`
+	FileStorage        FileStorageConfig         `yaml:"file-storage"`
+	RabbitMQ           string                    `yaml:"rabbitmq"`
+	MonitoringQueue    string                    `yaml:"monitoring_queue"`
+	Telegram           TelegramConfig            `yaml:"telegram"`
+	PostgresDSN        string                    `yaml:"postgres-dsn"`
+	PostgresPool       PostgresPoolConfig        `yaml:"postgres-pool"`
+	PostgresMigrations MigrationsConfig          `yaml:"postgres-migrations"`
+	Recaptcha          RecaptchaConfig           `yaml:"recaptcha"`
+	MockEmailSender    bool                      `yaml:"mock-email-sender"`
+	SMTP               SMTPConfig                `yaml:"smtp"`
+	Feedback           FeedbackConfig            `yaml:"feedback"`
+	Keycloak           KeycloakConfig            `yaml:"keycloak"`
+	UsersSalt          string                    `yaml:"users-salt"`
+	EmailSalt          string                    `yaml:"email-salt"`
+	Languages          map[string]LanguageConfig `yaml:"languages"`
+	Captcha            bool                      `yaml:"captcha"`
+	ImageStorage       ImageStorageConfig        `yaml:"image-storage"`
+	Redis              string                    `yaml:"redis"`
+	DonationsVodPrice  int32                     `yaml:"donations-vod-price"`
+	About              AboutConfig               `yaml:"about"`
+	ContentLanguages   []string                  `yaml:"content-languages"`
+	MessageInterval    int64                     `yaml:"message-interval"`
+	MostsMinCarsCount  int                       `yaml:"mosts-min-cars-count"`
+	YoomoneyConfig     YoomoneyConfig            `yaml:"yoomoney"`
+	TrustedNetwork     string                    `yaml:"trusted-network"`
 }
 
-var configMutex = sync.RWMutex{}
+var (
+	errInvalidDocument = errors.New("expected a single YAML mapping")
+	errExpectedInteger = errors.New("expected an integer, got a floating-point value")
+)
 
-// LoadConfig LoadConfig.
+// Both YAML and mapstructure otherwise silently truncate fractional values.
+func rejectFloatToInteger(from, to reflect.Kind, value any) (any, error) {
+	if from == reflect.Float64 && to >= reflect.Int && to <= reflect.Uint64 {
+		return nil, errExpectedInteger
+	}
+
+	return value, nil
+}
+
+// Validate each layer before Viper merges it. A merge can discard unknown empty
+// objects and incompatible overrides such as a scalar in place of a mapping.
+func validateYAML(data []byte) error {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+
+	var layer *Config
+
+	err := decoder.Decode(&layer)
+	if err != nil {
+		return fmt.Errorf("decode YAML: %w", err)
+	}
+
+	if layer == nil || !errors.Is(decoder.Decode(new(yaml.Node)), io.EOF) {
+		return errInvalidDocument
+	}
+
+	return nil
+}
+
+// ReadConfig merges defaults with the supplied YAML or the local config file.
+// It does not resolve credentials, so CI can validate a rendered Secret offline.
+func ReadConfig(path string, override io.Reader) (Config, error) {
+	dir := os.DirFS(path)
+
+	defaults, err := fs.ReadFile(dir, "defaults.yaml")
+	if err != nil {
+		return Config{}, fmt.Errorf("read defaults: %w", err)
+	}
+
+	var data []byte
+	if override == nil {
+		data, err = fs.ReadFile(dir, "config.yaml")
+	} else {
+		data, err = io.ReadAll(override)
+	}
+
+	if err != nil {
+		return Config{}, fmt.Errorf("read config: %w", err)
+	}
+
+	return decodeConfig(defaults, data)
+}
+
+func decodeConfig(defaults, data []byte) (Config, error) {
+	err := validateYAML(defaults)
+	if err != nil {
+		return Config{}, fmt.Errorf("defaults.yaml: %w", err)
+	}
+
+	err = validateYAML(data)
+	if err != nil {
+		return Config{}, fmt.Errorf("config.yaml: %w", err)
+	}
+
+	settings := viper.New()
+	settings.SetConfigType("yaml")
+
+	err = settings.ReadConfig(bytes.NewReader(defaults))
+	if err != nil {
+		return Config{}, fmt.Errorf("read defaults: %w", err)
+	}
+
+	err = settings.MergeConfig(bytes.NewReader(data))
+	if err != nil {
+		return Config{}, fmt.Errorf("merge config: %w", err)
+	}
+
+	var cfg Config
+
+	err = settings.UnmarshalExact(&cfg, func(options *mapstructure.DecoderConfig) {
+		options.TagName = "yaml"
+		options.WeaklyTypedInput = false
+		options.DecodeHook = mapstructure.ComposeDecodeHookFunc(
+			rejectFloatToInteger,
+			mapstructure.StringToTimeDurationHookFunc(),
+		)
+	})
+	if err != nil {
+		return Config{}, fmt.Errorf("decode config: %w", err)
+	}
+
+	return cfg, nil
+}
+
+// LoadConfig loads the application configuration and resolves runtime credentials.
 func LoadConfig(path string) Config {
-	configMutex.Lock()
-	defer configMutex.Unlock()
-
-	cfg := Config{}
-
-	viper.SetConfigName("defaults")
-	viper.SetConfigType("yaml")
-	viper.AddConfigPath(path)
-
-	err := viper.ReadInConfig()
+	cfg, err := ReadConfig(path, nil)
 	if err != nil {
 		panic(err)
-	}
-
-	viper.SetConfigName("config")
-	viper.SetConfigType("yaml")
-	viper.AddConfigPath(path)
-
-	err = viper.MergeInConfig()
-	if err != nil {
-		panic(err)
-	}
-
-	err = viper.Unmarshal(&cfg)
-	if err != nil {
-		panic(fmt.Errorf("fatal error unmarshal config: %w", err))
 	}
 
 	cfg.RabbitMQ, err = rabbitMQURL(cfg.RabbitMQ)

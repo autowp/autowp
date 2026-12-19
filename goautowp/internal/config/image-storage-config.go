@@ -9,46 +9,46 @@ const (
 )
 
 type ImageStorageNamingStrategyConfig struct {
-	Strategy string `mapstructure:"strategy"`
+	Strategy string `yaml:"strategy"`
 	Options  struct {
-		Deep int `mapstructure:"deep"`
-	} `mapstructure:"options"`
+		Deep int `yaml:"deep"`
+	} `yaml:"options"`
 }
 
 type ImageStorageDirConfig struct {
-	NamingStrategy ImageStorageNamingStrategyConfig `mapstructure:"naming-strategy"`
-	Bucket         string                           `mapstructure:"bucket"`
+	NamingStrategy ImageStorageNamingStrategyConfig `yaml:"naming-strategy"`
+	Bucket         string                           `yaml:"bucket"`
 }
 
 type ImageStorageConfig struct {
-	Dirs    map[string]ImageStorageDirConfig           `mapstructure:"dirs"`
-	Formats map[string]ImageStorageSamplerFormatConfig `mapstructure:"formats"`
+	Dirs    map[string]ImageStorageDirConfig           `yaml:"dirs"`
+	Formats map[string]ImageStorageSamplerFormatConfig `yaml:"formats"`
 	S3      struct {
-		Region      string `mapstructure:"region"`
-		Endpoint    string `mapstructure:"endpoint"`
+		Region      string `yaml:"region"`
+		Endpoint    string `yaml:"endpoint"`
 		Credentials struct {
-			Key    string `mapstructure:"key"`
-			Secret string `mapstructure:"secret"`
-		} `mapstructure:"credentials"`
-		UsePathStyleEndpoint bool `mapstructure:"use_path_style_endpoint"`
-	} `mapstructure:"s3"`
+			Key    string `yaml:"key"`
+			Secret string `yaml:"secret"`
+		} `yaml:"credentials"`
+		UsePathStyleEndpoint bool `yaml:"use_path_style_endpoint"`
+	} `yaml:"s3"`
 	SrcOverride struct {
-		Host   string `mapstructure:"host"`
-		Scheme string `mapstructure:"scheme"`
-	} `mapstructure:"src-override"`
+		Host   string `yaml:"host"`
+		Scheme string `yaml:"scheme"`
+	} `yaml:"src-override"`
 }
 
 type ImageStorageSamplerFormatConfig struct {
-	FitType          FitType `mapstructure:"fit-type"`
-	Width            int     `mapstructure:"width"`
-	Height           int     `mapstructure:"height"`
-	Background       string  `mapstructure:"background"`
-	Strip            bool    `mapstructure:"strip"`
-	ReduceOnly       bool    `mapstructure:"reduce-only"`
-	ProportionalCrop bool    `mapstructure:"proportional-crop"`
-	Format           string  `mapstructure:"format"`
-	IgnoreCrop       bool    `mapstructure:"ignore-crop"`
-	Widest           float64 `mapstructure:"widest"`
-	Highest          float64 `mapstructure:"highest"`
-	Quality          uint    `mapstructure:"quality"`
+	FitType          FitType `yaml:"fit-type"`
+	Width            int     `yaml:"width"`
+	Height           int     `yaml:"height"`
+	Background       string  `yaml:"background"`
+	Strip            bool    `yaml:"strip"`
+	ReduceOnly       bool    `yaml:"reduce-only"`
+	ProportionalCrop bool    `yaml:"proportional-crop"`
+	Format           string  `yaml:"format"`
+	IgnoreCrop       bool    `yaml:"ignore-crop"`
+	Widest           float64 `yaml:"widest"`
+	Highest          float64 `yaml:"highest"`
+	Quality          uint    `yaml:"quality"`
 }

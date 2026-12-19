@@ -1,5 +1,13 @@
 # Helm chart upgrades
 
+Remove `goautowp.sentry` and `goautowp.postgres` from existing values files before
+upgrading. The chart schema rejects these unused sections. The PostgreSQL user and
+password come from `traffic.postgres`, and the hostname and port come from `postgres`.
+
+The backend validates the YAML embedded in the Secret against its Go configuration
+before startup. Omit the obsolete `log-level`, `sentry` and `feedback.captcha` keys
+from custom backend configurations. The top-level `captcha` setting remains supported.
+
 The application chart uses `cloudpirates/common` 2.2.1 for names, labels, images
 and pull secrets, sharing the same library version as RabbitMQ and Valkey.
 Images use the CloudPirates format: to pin an

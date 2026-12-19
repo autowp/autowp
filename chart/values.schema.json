@@ -173,15 +173,9 @@
     "goautowp": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["image", "sentry", "slowCallThreshold", "postgresPool", "podMonitor"],
+      "required": ["image", "slowCallThreshold", "postgresPool", "podMonitor"],
       "properties": {
         "image": {"$ref": "#/definitions/image"},
-        "postgres": {"type": "object", "properties": {"password": {"type": "string"}}},
-        "sentry": {
-          "type": "object",
-          "required": ["dsn"],
-          "properties": {"dsn": {"type": "string"}}
-        },
         "slowCallThreshold": {"$ref": "#/definitions/duration"},
         "postgresPool": {
           "type": "object",

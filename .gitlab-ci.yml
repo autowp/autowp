@@ -32,6 +32,11 @@ test-chart:
       alias: docker
   stage: test
   cache:
+    - &config-cache
+      key: go-config
+      paths:
+        - cache/go/mod/
+        - cache/go/build/
     - key: security-scanners
       paths:
         - cache/trivy/
@@ -52,6 +57,9 @@ test-chart:
     - trap 'rm -rf -- "$manifests"' EXIT
     - helm template lint . --kube-version "$KUBERNETES_VERSION" > "$manifests/default.yaml"
     - helm template lint . --kube-version "$KUBERNETES_VERSION" --set networkPolicy.enabled=true,networkPolicy.egress.enabled=true,goautowp.podMonitor.enabled=true > "$manifests/network.yaml"
+    - set -o pipefail
+    - yq -e -N 'select(.kind == "Secret" and .stringData."config.yaml" != null) | .stringData."config.yaml"' "$manifests/default.yaml" | go -C ../goautowp run ./cmd/check-config
+    - yq -e -N 'select(.kind == "Secret" and .stringData."config.yaml" != null) | .stringData."config.yaml"' "$manifests/network.yaml" | go -C ../goautowp run ./cmd/check-config
     - kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -schema-location "$KUBERNETES_SCHEMA" -schema-location "$CRD_SCHEMA" "$manifests/default.yaml" "$manifests/network.yaml"
     - dockerize -wait tcp://docker:2375 -timeout 30s
     - echo "$DOCKER_PASSWORD" | docker login -u="$DOCKER_USERNAME" --password-stdin docker.io
@@ -299,6 +307,7 @@ publish-goautowp:
 deploy:
   stage: deploy
   variables: *kubernetes-schemas
+  cache: *config-cache
   script:
     - cd chart
     - *helm-login
@@ -310,6 +319,7 @@ deploy:
     - trap 'rm -f -- "$manifest"' EXIT
     - helm -n autowp template autowp . --is-upgrade --kube-version "$KUBERNETES_VERSION" "${release_args[@]}" > "$manifest" 2>/dev/null || { echo "Production Helm rendering failed" >&2; exit 1; }
     - set -o pipefail
+    - yq -e -N 'select(.kind == "Secret" and .stringData."config.yaml" != null) | .stringData."config.yaml"' "$manifest" 2>/dev/null | go -C ../goautowp run ./cmd/check-config 2>/dev/null || { echo "Invalid production Go configuration" >&2; exit 1; }
     - kubeconform -strict -summary -output json -kubernetes-version "$KUBERNETES_VERSION" -schema-location "$KUBERNETES_SCHEMA" -schema-location "$CRD_SCHEMA" "$manifest" 2>/dev/null | jq -e '.summary | select(.valid > 0 and .skipped == 0)'
     - helm -n autowp upgrade autowp . "${release_args[@]}" --timeout 20m
   rules:

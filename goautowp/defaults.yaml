@@ -5,9 +5,6 @@ grpc:
   listen: ":8082"
   # Calls at least this slow are logged at warn level - see GRPCConfig.SlowCallThreshold.
   slow-call-threshold: 1s
-sentry:
-  dsn: ""
-  environment: development
 metrics:
   listen: ":2112"
 duplicate_finder:
@@ -16,9 +13,6 @@ attrs:
   update_values_queue: attrs_update_values
 file-storage:
   bucket: files
-  srcOverride:
-    host: '127.0.0.1'
-    port: '19000'
   s3:
     credentials:
       key: AKIAIOSFODNN7EXAMPLE
@@ -257,7 +251,6 @@ image-storage:
       key: key
       secret: secret
     use_path_style_endpoint: true
-  srcOverride: []
 telegram:
   access-token: "example"
   webhook: "http://localhost/api/telegram/webhook/token/example"

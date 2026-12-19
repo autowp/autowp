@@ -1,5 +1,4 @@
 gin-mode: "release"
-log-level: "warn"
 public-rest:
   listen: ":8080"
   cors:
@@ -10,9 +9,6 @@ public-rest:
 grpc:
   listen: ":8082"
   slow-call-threshold: {{ .Values.goautowp.slowCallThreshold | quote }}
-sentry:
-  dsn: {{ .Values.goautowp.sentry.dsn | quote }}
-  environment: production
 duplicate_finder:
   queue: duplicate_finder
 file-storage:
@@ -36,8 +32,8 @@ postgres-dsn: {{ include "autowp.goautowp.postgresDSN" . | quote }}
 postgres-migrations:
   dsn: {{ include "autowp.goautowp.postgresDSN" . | quote }}
 recaptcha:
-  public-key: {{ .Values.reCaptcha.publicKey }}
-  private-key: {{ .Values.reCaptcha.privateKey }}
+  public-key: {{ .Values.reCaptcha.publicKey | quote }}
+  private-key: {{ .Values.reCaptcha.privateKey | quote }}
 smtp:
   username: {{ .Values.smtp.username | quote }}
   password: {{ .Values.smtp.password | quote }}
@@ -45,7 +41,6 @@ smtp:
   port: {{ .Values.smtp.port }}
   ssl: {{ .Values.smtp.ssl }}
 feedback:
-  captcha: true
   from: Robot autowp.ru <no-reply@autowp.ru>
   to:
     - {{ .Values.feedback.to | quote}}
@@ -59,12 +54,12 @@ email-salt: {{ .Values.emailSalt | quote }}
 users-salt: {{ .Values.usersSalt | quote }}
 languages:
 {{- range .Values.languages }}
-  {{ .code }}:
-    hostname: {{ .hostname }}
+  {{ .code | quote }}:
+    hostname: {{ .hostname | quote }}
     {{- with .aliases }}
     aliases:
       {{- range . }}
-      - {{ . }}
+      - {{ . | quote }}
       {{- end }}
     {{- end }}
 {{- end }}
@@ -85,7 +80,7 @@ telegram:
   access-token: {{ .Values.telegram.accessToken | quote }}
   webhook: {{ (printf "https://www.autowp.ru/telegram/webhook/token/%s" .Values.telegram.webhookToken) | quote }}
   webhook-token: {{ .Values.telegram.webhookToken | quote }}
-donations-vod-price: {{ .Values.yoomoney.price }}
+donations-vod-price: {{ regexReplaceAll "^0+" (toString .Values.yoomoney.price) "" | default "0" }}
 about:
   developer: "1"
   fr-translator: "3282"
