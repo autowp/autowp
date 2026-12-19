@@ -103,7 +103,7 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
     path: string,
     req: Q,
     metadata: GrpcMetadata,
-    reqclss: GrpcMessageClass<Q>,
+    _reqclss: GrpcMessageClass<Q>,
     resclss: GrpcMessageClass<S>,
   ): Observable<GrpcEvent<S>> {
     let headers = new HttpHeaders({

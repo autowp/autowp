@@ -23,7 +23,7 @@ stages:
   - deploy
 
 test-chart:
-  variables:
+  variables: &kubernetes-schemas
     KUBERNETES_VERSION: "1.38.0"
     KUBERNETES_SCHEMA: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json"
     CRD_SCHEMA: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
@@ -71,6 +71,7 @@ test-root:
     when: always
   script:
     - HUSKY=0 npm ci --include=dev
+    - node_modules/.bin/buf format --diff --exit-code spec.proto
     - gitlab-ci-local --json-schema-validation --validate-dependency-chain --variable CI_COMMIT_TAG=
     - gitlab-ci-local --json-schema-validation --validate-dependency-chain --variable CI_COMMIT_TAG=v1.0.0
     - node --test scripts/*.test.mjs
@@ -297,12 +298,20 @@ publish-goautowp:
 
 deploy:
   stage: deploy
+  variables: *kubernetes-schemas
   script:
     - cd chart
     - *helm-login
     - *helm-lock
     - *helm-build
-    - helm -n autowp upgrade autowp . -f "$VALUES" --timeout 20m --set frontend.image.tag=$CI_COMMIT_TAG --set goautowp.image.tag=$CI_COMMIT_TAG
+    - release_args=(-f "$VALUES" --set-string "frontend.image.tag=$CI_COMMIT_TAG,goautowp.image.tag=$CI_COMMIT_TAG")
+    # Neither rendered Secrets nor validation errors containing production values belong in the job log.
+    - manifest=$(mktemp --suffix=.yaml)
+    - trap 'rm -f -- "$manifest"' EXIT
+    - helm -n autowp template autowp . --is-upgrade --kube-version "$KUBERNETES_VERSION" "${release_args[@]}" > "$manifest" 2>/dev/null || { echo "Production Helm rendering failed" >&2; exit 1; }
+    - set -o pipefail
+    - kubeconform -strict -summary -output json -kubernetes-version "$KUBERNETES_VERSION" -schema-location "$KUBERNETES_SCHEMA" -schema-location "$CRD_SCHEMA" "$manifest" 2>/dev/null | jq -e '.summary | select(.valid > 0 and .skipped == 0)'
+    - helm -n autowp upgrade autowp . "${release_args[@]}" --timeout 20m
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d.*/
   environment:

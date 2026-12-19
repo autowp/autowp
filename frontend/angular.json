@@ -211,6 +211,7 @@
               "src/**/*.ts",
               "src/**/*.html",
               "*.json",
+              "*.jsonc",
               "src/**/*.json",
               "*.mjs",
               "scripts/**/*.mjs",

@@ -28,6 +28,7 @@ export default defineConfig([
     'src/grpc/**/*',
   ]),
   json.configs.recommended,
+  {...json.configs['recommended-with-comments'], files: ['**/*.jsonc']},
   {files: ['**/*.{ts,mjs}'], extends: [regexp.configs.recommended]},
   {linterOptions: {reportUnusedDisableDirectives: 'error', reportUnusedInlineConfigs: 'error'}},
   {

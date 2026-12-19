@@ -1,18 +1,19 @@
 syntax = "proto3";
 package goautowp;
 
-import "google/protobuf/empty.proto";
-import "google/protobuf/wrappers.proto";
-import "google/protobuf/timestamp.proto";
-import "google/protobuf/struct.proto";
-import "google/protobuf/field_mask.proto";
-import "google/type/latlng.proto";
-import "google/type/date.proto";
-import "google/rpc/status.proto";
-import "google/rpc/error_details.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+import "google/rpc/error_details.proto";
+import "google/rpc/status.proto";
+import "google/type/date.proto";
+import "google/type/latlng.proto";
+
 // #import "google/api/client.proto";
 
 option go_package = "github.com/autowp/goautowp/api/pb";
@@ -25,19 +26,13 @@ service Autowp {
     };
   }
   rpc GetIP(GetIPRequest) returns (IP) {
-    option (google.api.http) = {
-      get: "/v3/autowp/ip/{ip}"
-    };
+    option (google.api.http) = {get: "/v3/autowp/ip/{ip}"};
   }
   rpc GetReCaptchaConfig(google.protobuf.Empty) returns (ReCaptchaConfig) {
-    option (google.api.http) = {
-      get: "/v3/autowp/recaptcha-config"
-    };
+    option (google.api.http) = {get: "/v3/autowp/recaptcha-config"};
   }
   rpc GetTimezones(google.protobuf.Empty) returns (Timezones) {
-    option (google.api.http) = {
-      get: "/v3/autowp/timezones"
-    };
+    option (google.api.http) = {get: "/v3/autowp/timezones"};
   }
   rpc CreateContentReport(CreateContentReportRequest) returns (google.protobuf.Empty) {}
   rpc GetContentReports(ContentReportsRequest) returns (ContentReportsResponse) {}
@@ -51,13 +46,11 @@ service Autowp {
   rpc AcknowledgeGdprObjectionHit(AcknowledgeGdprObjectionHitRequest) returns (google.protobuf.Empty) {}
   // GetGdprObjectionAffectedPictures returns ids of pictures this case's author-suppression was
   // applied to (picture.author_suppression_id), for the suppression-list page's reverse lookup.
-  rpc GetGdprObjectionAffectedPictures(GetGdprObjectionAffectedPicturesRequest)
-      returns (GetGdprObjectionAffectedPicturesResponse) {}
+  rpc GetGdprObjectionAffectedPictures(GetGdprObjectionAffectedPicturesRequest) returns (GetGdprObjectionAffectedPicturesResponse) {}
   // GetGdprObjectionCleanupCandidates / ResolveGdprObjectionCleanupCandidate manage the
   // moderator-review queue of content (copyrights text, comments) found to mention a case's name
   // but not handled automatically - see migration 55.
-  rpc GetGdprObjectionCleanupCandidates(GetGdprObjectionCleanupCandidatesRequest)
-      returns (GetGdprObjectionCleanupCandidatesResponse) {}
+  rpc GetGdprObjectionCleanupCandidates(GetGdprObjectionCleanupCandidatesRequest) returns (GetGdprObjectionCleanupCandidatesResponse) {}
   rpc ResolveGdprObjectionCleanupCandidate(ResolveGdprObjectionCleanupCandidateRequest) returns (google.protobuf.Empty) {}
   // AddGdprObjectionCleanupCandidate manually attaches a picture to a case's cleanup-candidate
   // queue - for content the SuppressAuthor-time site-wide search missed (a spelling variant, or a
@@ -79,14 +72,10 @@ service Forums {
 
 service Articles {
   rpc GetList(ArticlesRequest) returns (ArticlesResponse) {
-    option (google.api.http) = {
-      get: "/v3/articles"
-    };
+    option (google.api.http) = {get: "/v3/articles"};
   }
   rpc GetItemByCatname(ArticleByCatnameRequest) returns (Article) {
-    option (google.api.http) = {
-      get: "/v3/articles/{catname}"
-    };
+    option (google.api.http) = {get: "/v3/articles/{catname}"};
   }
 }
 
@@ -104,19 +93,13 @@ service Traffic {
     };
   }
   rpc DeleteTrafficBlacklistItem(DeleteTrafficBlacklistItemRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/v3/traffic/blacklist/{ip}"
-    };
+    option (google.api.http) = {delete: "/v3/traffic/blacklist/{ip}"};
   }
   rpc DeleteTrafficWhitelistItem(DeleteTrafficWhitelistItemRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/v3/traffic/whitelist/{ip}"
-    };
+    option (google.api.http) = {delete: "/v3/traffic/whitelist/{ip}"};
   }
   rpc GetTrafficTop(google.protobuf.Empty) returns (TrafficTopResponse) {
-    option (google.api.http) = {
-      get: "/v3/traffic/top"
-    };
+    option (google.api.http) = {get: "/v3/traffic/top"};
   }
   rpc GetTrafficNetworks(google.protobuf.Empty) returns (TrafficNetworksResponse) {}
   rpc GetTrafficNetworkIPs(GetTrafficNetworkIPsRequest) returns (TrafficTopResponse) {}
@@ -128,9 +111,7 @@ service Traffic {
   rpc GetTrafficSources(google.protobuf.Empty) returns (TrafficSourcesResponse) {}
   rpc GetTrafficSourceIPs(GetTrafficSourceIPsRequest) returns (TrafficTopResponse) {}
   rpc GetTrafficWhitelistItems(GetTrafficWhitelistItemsRequest) returns (TrafficWhitelistItems) {
-    option (google.api.http) = {
-      get: "/v3/traffic/whitelist"
-    };
+    option (google.api.http) = {get: "/v3/traffic/whitelist"};
   }
 }
 
@@ -142,28 +123,20 @@ service Contacts {
     };
   }
   rpc DeleteContact(DeleteContactRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/v3/contacts/{user_id}"
-    };
+    option (google.api.http) = {delete: "/v3/contacts/{user_id}"};
   }
   rpc GetContact(GetContactRequest) returns (Contact) {
-    option (google.api.http) = {
-      get: "/v3/contacts/{user_id}"
-    };
+    option (google.api.http) = {get: "/v3/contacts/{user_id}"};
   }
   rpc GetContacts(google.protobuf.Empty) returns (ContactItems) {
-    option (google.api.http) = {
-      get: "/v3/contacts"
-    };
+    option (google.api.http) = {get: "/v3/contacts"};
   }
 }
 
 service Users {
   rpc DeleteUser(DeleteUserRequest) returns (google.protobuf.Empty) {}
   rpc GetUser(GetUserRequest) returns (User) {
-    option (google.api.http) = {
-      get: "/v3/users/{user_id}"
-    };
+    option (google.api.http) = {get: "/v3/users/{user_id}"};
   }
   rpc Me(MeRequest) returns (User) {}
   rpc UpdateUser(UpdateUserRequest) returns (google.protobuf.Empty) {}
@@ -237,24 +210,16 @@ service Items {
   rpc GetPath(PathRequest) returns (PathResponse) {}
   rpc GetAlpha(google.protobuf.Empty) returns (AlphaResponse) {}
   rpc GetBrandVehicleTypes(GetBrandVehicleTypesRequest) returns (BrandVehicleTypeItems) {
-    option (google.api.http) = {
-      get: "/v3/items/brand-vehicle-types"
-    };
+    option (google.api.http) = {get: "/v3/items/brand-vehicle-types"};
   }
   rpc GetVehicleTypes(google.protobuf.Empty) returns (VehicleTypeItems) {
-    option (google.api.http) = {
-      get: "/v3/items/vehicle-types"
-    };
+    option (google.api.http) = {get: "/v3/items/vehicle-types"};
   }
   rpc GetSpecs(google.protobuf.Empty) returns (SpecsItems) {
-    option (google.api.http) = {
-      get: "/v3/items/specs"
-    };
+    option (google.api.http) = {get: "/v3/items/specs"};
   }
   rpc GetBrandIcons(google.protobuf.Empty) returns (BrandIcons) {
-    option (google.api.http) = {
-      get: "/v3/items/brand-icons"
-    };
+    option (google.api.http) = {get: "/v3/items/brand-icons"};
   }
   // SuppressAuthor is the one-click GDPR erasure/objection action on a person item's moderator
   // card: it unlinks the person from every picture it is credited AUTHOR of, discards any pending
@@ -305,9 +270,7 @@ service Pictures {
   rpc Flop(PictureIDRequest) returns (google.protobuf.Empty) {}
   rpc CorrectFileNames(PictureIDRequest) returns (google.protobuf.Empty) {}
   rpc DeleteSimilar(DeleteSimilarRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/v3/pictures/{id}/similar/{similar_picture_id}"
-    };
+    option (google.api.http) = {delete: "/v3/pictures/{id}/similar/{similar_picture_id}"};
   }
   rpc Repair(PictureIDRequest) returns (google.protobuf.Empty) {}
   rpc GetPicture(PicturesRequest) returns (Picture) {}
@@ -327,37 +290,25 @@ service Pictures {
   rpc GetCanonicalRoute(CanonicalRouteRequest) returns (CanonicalRoute) {}
   rpc GetGallery(GalleryRequest) returns (GalleryResponse) {}
   rpc GetPerspectives(google.protobuf.Empty) returns (PerspectivesItems) {
-    option (google.api.http) = {
-      get: "/v3/pictures/perspectives"
-    };
+    option (google.api.http) = {get: "/v3/pictures/perspectives"};
   }
   rpc GetPerspectivePages(google.protobuf.Empty) returns (PerspectivePagesItems) {
-    option (google.api.http) = {
-      get: "/v3/pictures/perspective-pages"
-    };
+    option (google.api.http) = {get: "/v3/pictures/perspective-pages"};
   }
 }
 
 service Messaging {
   rpc GetMessagesNewCount(google.protobuf.Empty) returns (MessageNewCount) {
-    option (google.api.http) = {
-      get: "/v3/messaging/messages-new-count"
-    };
+    option (google.api.http) = {get: "/v3/messaging/messages-new-count"};
   }
   rpc GetMessagesSummary(google.protobuf.Empty) returns (MessageSummary) {
-    option (google.api.http) = {
-      get: "/v3/messaging/messages-summary"
-    };
+    option (google.api.http) = {get: "/v3/messaging/messages-summary"};
   }
   rpc DeleteMessage(MessagingDeleteMessage) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/v3/messaging/messages/{message_id}"
-    };
+    option (google.api.http) = {delete: "/v3/messaging/messages/{message_id}"};
   }
   rpc ClearFolder(MessagingClearFolder) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/v3/messaging/clear-folder"
-    };
+    option (google.api.http) = {delete: "/v3/messaging/clear-folder"};
   }
   rpc CreateMessage(CreateMessageRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {
@@ -366,77 +317,53 @@ service Messaging {
     };
   }
   rpc GetMessages(MessagingGetMessagesRequest) returns (MessagingGetMessagesResponse) {
-    option (google.api.http) = {
-      get: "/v3/messaging/messages"
-    };
+    option (google.api.http) = {get: "/v3/messaging/messages"};
   }
 }
 
 service Statistics {
   rpc GetPulse(PulseRequest) returns (PulseResponse) {
-    option (google.api.http) = {
-      get: "/v3/statistics/pulse"
-    };
+    option (google.api.http) = {get: "/v3/statistics/pulse"};
   }
   rpc GetAboutData(google.protobuf.Empty) returns (AboutDataResponse) {
-    option (google.api.http) = {
-      get: "/v3/statistics/about-data"
-    };
+    option (google.api.http) = {get: "/v3/statistics/about-data"};
   }
 }
 
 service Donations {
   rpc GetVODData(google.protobuf.Empty) returns (VODDataResponse) {}
   rpc GetTransactions(google.protobuf.Empty) returns (DonationsTransactionsResponse) {
-    option (google.api.http) = {
-      get: "/v3/donations/transactions"
-    };
+    option (google.api.http) = {get: "/v3/donations/transactions"};
   }
 }
 
 service Text {
   rpc GetText(GetTextRequest) returns (GetTextResponse) {
-    option (google.api.http) = {
-      get: "/v3/text/{id}"
-    };
+    option (google.api.http) = {get: "/v3/text/{id}"};
   }
 }
 
 service Attrs {
   rpc GetAttribute(GetAttributeRequest) returns (AttrAttribute) {
-    option (google.api.http) = {
-      get: "/v3/attrs/attributes/{id}"
-    };
+    option (google.api.http) = {get: "/v3/attrs/attributes/{id}"};
   }
   rpc ListAttributes(ListAttributesRequest) returns (ListAttributesResponse) {
-    option (google.api.http) = {
-      get: "/v3/attrs/attributes"
-    };
+    option (google.api.http) = {get: "/v3/attrs/attributes"};
   }
   rpc GetAttributeTypes(google.protobuf.Empty) returns (AttrAttributeTypesResponse) {
-    option (google.api.http) = {
-      get: "/v3/attrs/attribute-types"
-    };
+    option (google.api.http) = {get: "/v3/attrs/attribute-types"};
   }
   rpc GetListOptions(AttrListOptionsRequest) returns (AttrListOptionsResponse) {
-    option (google.api.http) = {
-      get: "/v3/attrs/list-options"
-    };
+    option (google.api.http) = {get: "/v3/attrs/list-options"};
   }
   rpc GetUnits(google.protobuf.Empty) returns (AttrUnitsResponse) {
-    option (google.api.http) = {
-      get: "/v3/attrs/units"
-    };
+    option (google.api.http) = {get: "/v3/attrs/units"};
   }
   rpc GetZoneAttributes(AttrZoneAttributesRequest) returns (AttrZoneAttributesResponse) {
-    option (google.api.http) = {
-      get: "/v3/attrs/zone-attributes"
-    };
+    option (google.api.http) = {get: "/v3/attrs/zone-attributes"};
   }
   rpc GetZones(google.protobuf.Empty) returns (AttrZonesResponse) {
-    option (google.api.http) = {
-      get: "/v3/attrs/zones"
-    };
+    option (google.api.http) = {get: "/v3/attrs/zones"};
   }
   rpc GetValues(AttrValuesRequest) returns (AttrValuesResponse) {}
   rpc GetUserValues(AttrUserValuesRequest) returns (AttrUserValuesResponse) {}
@@ -445,14 +372,10 @@ service Attrs {
   rpc MoveUserValues(MoveAttrUserValuesRequest) returns (google.protobuf.Empty) {}
   rpc GetConflicts(AttrConflictsRequest) returns (AttrConflictsResponse) {}
   rpc GetSpecifications(GetSpecificationsRequest) returns (GetSpecificationsResponse) {
-    option (google.api.http) = {
-      get: "/v3/attrs/specifications"
-    };
+    option (google.api.http) = {get: "/v3/attrs/specifications"};
   }
   rpc GetChildSpecifications(GetSpecificationsRequest) returns (GetSpecificationsResponse) {
-    option (google.api.http) = {
-      get: "/v3/attrs/child-specifications"
-    };
+    option (google.api.http) = {get: "/v3/attrs/child-specifications"};
   }
   rpc GetChartParameters(google.protobuf.Empty) returns (ChartParameters) {}
   rpc GetChartData(ChartDataRequest) returns (ChartData) {}
@@ -460,14 +383,10 @@ service Attrs {
 
 service Votings {
   rpc GetVoting(VotingRequest) returns (Voting) {
-    option (google.api.http) = {
-      get: "/v3/votings/{id}"
-    };
+    option (google.api.http) = {get: "/v3/votings/{id}"};
   }
   rpc GetVotingVariantVotes(VotingRequest) returns (VotingVariantVotes) {
-    option (google.api.http) = {
-      get: "/v3/votings/{id}/variant-votes"
-    };
+    option (google.api.http) = {get: "/v3/votings/{id}/variant-votes"};
   }
   rpc Vote(CreateVoteRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {
@@ -479,14 +398,10 @@ service Votings {
 
 service Achievements {
   rpc GetUserAchievements(GetUserAchievementsRequest) returns (UserAchievementsList) {
-    option (google.api.http) = {
-      get: "/v3/achievements/user/{user_id}"
-    };
+    option (google.api.http) = {get: "/v3/achievements/user/{user_id}"};
   }
   rpc GetAchievementStats(google.protobuf.Empty) returns (AchievementStatsList) {
-    option (google.api.http) = {
-      get: "/v3/achievements/stats"
-    };
+    option (google.api.http) = {get: "/v3/achievements/stats"};
   }
 }
 
@@ -988,7 +903,7 @@ message CreateContactRequest {
 }
 
 message CommentVoteItems {
-  repeated CommentVote items  = 1;
+  repeated CommentVote items = 1;
 }
 
 message CommentVote {
@@ -1533,31 +1448,31 @@ enum PictureItemType {
 }
 
 enum ItemType {
-  ITEM_TYPE_UNKNOWN    = 0;
-  ITEM_TYPE_VEHICLE    = 1;
-  ITEM_TYPE_ENGINE     = 2;
-  ITEM_TYPE_CATEGORY   = 3;
-  ITEM_TYPE_TWINS      = 4;
-  ITEM_TYPE_BRAND      = 5;
-  ITEM_TYPE_FACTORY    = 6;
-  ITEM_TYPE_MUSEUM     = 7;
-  ITEM_TYPE_PERSON     = 8;
-  ITEM_TYPE_COPYRIGHT  = 9;
+  ITEM_TYPE_UNKNOWN = 0;
+  ITEM_TYPE_VEHICLE = 1;
+  ITEM_TYPE_ENGINE = 2;
+  ITEM_TYPE_CATEGORY = 3;
+  ITEM_TYPE_TWINS = 4;
+  ITEM_TYPE_BRAND = 5;
+  ITEM_TYPE_FACTORY = 6;
+  ITEM_TYPE_MUSEUM = 7;
+  ITEM_TYPE_PERSON = 8;
+  ITEM_TYPE_COPYRIGHT = 9;
 }
 
 enum ItemParentType {
   ITEM_TYPE_DEFAULT = 0;
-  ITEM_TYPE_TUNING  = 1;
-  ITEM_TYPE_SPORT   = 2;
-  ITEM_TYPE_DESIGN  = 3;
+  ITEM_TYPE_TUNING = 1;
+  ITEM_TYPE_SPORT = 2;
+  ITEM_TYPE_DESIGN = 3;
 }
 
 enum PictureStatus {
-  PICTURE_STATUS_UNKNOWN  = 0;
+  PICTURE_STATUS_UNKNOWN = 0;
   PICTURE_STATUS_ACCEPTED = 1;
   PICTURE_STATUS_REMOVING = 2;
-  PICTURE_STATUS_REMOVED  = 3;
-  PICTURE_STATUS_INBOX    = 4;
+  PICTURE_STATUS_REMOVED = 3;
+  PICTURE_STATUS_INBOX = 4;
 }
 
 message GetTopPersonsListRequest {
@@ -2286,8 +2201,8 @@ message UpdateModerVoteRequest {
 }
 
 message PicturesUserSummary {
-    int32 inbox_count = 1;
-    int32 accepted_count = 2;
+  int32 inbox_count = 1;
+  int32 accepted_count = 2;
 }
 
 message PictureIDRequest {
