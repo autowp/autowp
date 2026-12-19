@@ -4,7 +4,6 @@ metadata:
   name: {{ include "autowp.static.fullname" . | quote }}
 data:
   nginx.conf: |-
-    user  nginx;
     worker_processes  auto;
 
     error_log /dev/stderr warn;

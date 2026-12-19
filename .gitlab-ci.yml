@@ -23,6 +23,9 @@ stages:
   - deploy
 
 test-chart:
+  services:
+    - name: docker:dind
+      alias: docker
   stage: test
   cache:
     - key: security-scanners
@@ -40,6 +43,9 @@ test-chart:
     - helm dependency update
     - helm lint .
     - helm unittest .
+    - dockerize -wait tcp://docker:2375 -timeout 30s
+    - echo "$DOCKER_PASSWORD" | docker login -u="$DOCKER_USERNAME" --password-stdin docker.io
+    - bash ../scripts/check-nginx.sh
     - kube-linter lint .
     - trivy config --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --config-data ./trusted-registries.yaml --ignorefile .trivyignore.yaml . --report=summary
   rules:
