@@ -6,12 +6,12 @@ require (
 	cloud.google.com/go v0.123.0
 	github.com/Nerzal/gocloak/v14 v14.0.4
 	github.com/ajdnik/imghash/v2 v2.5.2
-	github.com/aws/aws-sdk-go-v2 v1.51.0
-	github.com/aws/aws-sdk-go-v2/config v1.34.1
-	github.com/aws/aws-sdk-go-v2/credentials v1.22.1
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1
-	github.com/aws/smithy-go v1.31.1
-	github.com/dlclark/regexp2/v2 v2.14.0
+	github.com/aws/aws-sdk-go-v2 v1.51.1
+	github.com/aws/aws-sdk-go-v2/config v1.34.2
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
+	github.com/aws/smithy-go v1.31.2
+	github.com/dlclark/regexp2/v2 v2.15.0
 	github.com/doug-martin/goqu/v9 v9.27.1
 	github.com/dpapathanasiou/go-recaptcha v0.0.0-20190121160230-be5090b17804
 	github.com/drexedam/gravatar v0.0.0-20210327211422-e94eea8c338e
@@ -20,9 +20,9 @@ require (
 	github.com/dsoprea/go-jpeg-image-structure/v2 v2.0.0-20221012074422-4f3f7e934102
 	github.com/dsoprea/go-png-image-structure/v2 v2.0.0-20210512210324-29b889a6093d
 	github.com/dsoprea/go-utility/v2 v2.0.0-20221003172846-a3e1774ef349
-	github.com/gabriel-vasile/mimetype v1.4.16
+	github.com/gabriel-vasile/mimetype v1.4.17
 	github.com/gen2brain/avif v0.6.0
-	github.com/gin-contrib/cors v1.7.11
+	github.com/gin-contrib/cors v1.7.12
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-telegram-bot-api/telegram-bot-api/v5 v5.5.1
 	github.com/golang-migrate/migrate/v4 v4.20.1
@@ -43,9 +43,9 @@ require (
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
 	github.com/twpayne/go-geom v1.7.0
-	github.com/urfave/cli/v3 v3.15.2
+	github.com/urfave/cli/v3 v3.16.0
 	github.com/wneessen/go-mail v0.8.2
-	golang.org/x/exp v0.0.0-20261216152054-b7a3c825e62f
+	golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
@@ -59,19 +59,19 @@ require (
 )
 
 require (
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.0 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.15 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.18 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.18 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.18 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.30 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.19 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.18 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.16.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.41.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.57.1 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.1 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.19 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.31 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.20 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.19 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.1 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.16.0 // indirect
@@ -96,8 +96,8 @@ require (
 	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
-	github.com/golang/geo v0.0.0-20261211231113-b8a198b3c317 // indirect
-	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
+	github.com/golang/geo v0.0.0-20261218081236-70ef4d6e12e6 // indirect
+	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/leodido/go-urn v1.5.0 // indirect
@@ -133,7 +133,7 @@ require (
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
-	gonum.org/v1/gonum v0.17.0 // indirect
+	gonum.org/v1/gonum v0.18.0 // indirect
 	google.golang.org/grpc/cmd/protoc-gen-go-grpc v1.6.2 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	nhooyr.io/websocket v1.8.17 // indirect
