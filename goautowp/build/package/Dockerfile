@@ -13,6 +13,8 @@ ENTRYPOINT ["/goautowp"]
 
 WORKDIR /
 
+# Follow Ubuntu security updates for these packages when rebuilding the image.
+# hadolint ignore=DL3008
 RUN apt-get update -qqy && \
     apt-get -qqy upgrade && \
     apt-get -qqy --no-install-recommends install \
