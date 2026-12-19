@@ -19,7 +19,7 @@
     <div class="photo">
       @if (row.user; as user) {
         @if (!user.deleted) {
-          <a class="photo" [routerLink]="['/users', user.identity ? user.identity : 'user' + user.id]">
+          <a class="photo" [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`]">
             @if (user.avatar) {
               <img alt="" class="rounded" loading="lazy" [src]="user.avatar.src" />
             }
@@ -161,12 +161,7 @@
           </a>
         }
         @if (row.message.ipAddress) {
-          <i
-            class="float-end bi bi-eye"
-            aria-hidden="true"
-            style="margin-right: 20px"
-            [ngbTooltip]="row.message.ipAddress"
-          ></i>
+          <i class="float-end bi bi-eye ip-address" aria-hidden="true" [ngbTooltip]="row.message.ipAddress"></i>
         }
         @if (row.message.moderatorAttention === ModeratorAttention.REQUIRED) {
           <div class="moderator-attention-sign">

@@ -54,6 +54,7 @@ export interface CommentInList extends CommentMessage {
   selector: 'app-comments-list',
   imports: [NgbTooltip, UserLink, RouterLink, UserText, CommentsForm, DatePipe, TimeAgoPipe, FormField, ReportButton],
   templateUrl: './comments-list.html',
+  styleUrl: './comments-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CommentsList implements OnInit {

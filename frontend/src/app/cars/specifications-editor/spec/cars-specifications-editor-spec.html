@@ -23,12 +23,12 @@
               @let attr = editor.attributes[$index];
               <tr [class.subform-header]="!!attr.childs.length">
                 @if (attr.childs.length > 0) {
-                  <td colspan="4" [style.padding-left]="attr.deep * 20 + 'px'">
+                  <td colspan="4" [style.padding-left.px]="attr.deep * 20">
                     <h4>{{ attr.name }}</h4>
                   </td>
                 } @else {
                   <td>
-                    <div [style.padding-left]="attr.deep * 20 + 'px'">{{ attr.name }}</div>
+                    <div [style.padding-left.px]="attr.deep * 20">{{ attr.name }}</div>
                   </td>
                   <td>
                     <div class="input-group input-group-sm">

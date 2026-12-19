@@ -3177,14 +3177,6 @@ Alle Bilder werden zu Bildungszwecken veröffentlicht.</target>
           <context context-type="linenumber">44,50</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="8872760939430796181" datatype="html">
-        <source> Attributes </source>
-        <target state="translated"> Attribute </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/cars/specifications-editor/spec/cars-specifications-editor-spec.html</context>
-          <context context-type="linenumber">6,10</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="3908660935118355033" datatype="html">
         <source>Your value</source>
         <target state="translated">Ihr Wert</target>
@@ -5671,14 +5663,6 @@ Wenn Sie noch nicht registriert sind, tun Sie dies jetzt bitte [on the registrat
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/index/donate/index-donate.html</context>
           <context context-type="linenumber">9,10</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="1419479195323304896" datatype="html">
-        <source>Cryptocurrencies</source>
-        <target state="translated">Kryptowährungen</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/index/donate/index-donate.html</context>
-          <context context-type="linenumber">69,71</context>
         </context-group>
       </trans-unit>
       <trans-unit id="7003127234678662689" datatype="html">
@@ -16480,14 +16464,6 @@ Getriebe wird nicht berücksichtigt</target>
       <target state="translated"> Fügen Sie einen Link zu Ihrem Profil oder einen Benutzernamen ein. Links zu Ihren externen Profilen werden auf Ihrer öffentlichen Profilseite angezeigt.
 </target>
       </trans-unit>
-      <trans-unit id="4521809816404920210" datatype="html">
-        <source>Add contact</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/contacts-editor/account-contacts-editor.html</context>
-          <context context-type="linenumber">1</context>
-        </context-group>
-      <target state="translated">Kontakt hinzufügen</target>
-      </trans-unit>
       <trans-unit id="6587585621942452305" datatype="html">
         <source>link or username</source>
         <context-group purpose="location">
@@ -16607,10 +16583,6 @@ Getriebe wird nicht berücksichtigt</target>
       <trans-unit id="5118258460735275925" datatype="html">
         <source>You have no pictures awaiting moderation.</source>
       <target state="translated">Sie haben keine Fotos, die auf Moderation warten.</target>
-      </trans-unit>
-      <trans-unit id="7233713600443564600" datatype="html">
-        <source>Perspective:</source>
-      <target state="translated">Perspektive:</target>
       </trans-unit>
       <trans-unit id="9065795501872450602" datatype="html">
         <source>Licence</source>
@@ -16896,10 +16868,6 @@ Getriebe wird nicht berücksichtigt</target>
         <source>PD</source>
         <target state="translated">PD</target>
       </trans-unit>
-      <trans-unit id="7715336365341452272" datatype="html">
-        <source>all groups</source>
-        <target state="translated">alle Gruppen</target>
-      </trans-unit>
       <trans-unit id="5610292640913590235" datatype="html">
         <source>All groups</source>
         <target state="translated">Alle Gruppen</target>
@@ -17047,14 +17015,6 @@ Getriebe wird nicht berücksichtigt</target>
           <context context-type="linenumber">25</context>
         </context-group>
         <target state="translated">GDPR-Sperrliste</target>
-      </trans-unit>
-      <trans-unit id="5211958463651370124" datatype="html">
-        <source>Internal, admin-only record of names that objected to / requested erasure of being used as a public photo-author credit. Never shown publicly. See &quot;Suppress author&quot; on a person&apos;s moderator card to add an entry automatically.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/gdpr-objections/moder-gdpr-objections.html</context>
-          <context context-type="linenumber">18,26</context>
-        </context-group>
-        <target state="translated">Interner, nur für Administratoren sichtbarer Datensatz von Namen, die der Verwendung als öffentlicher Foto-Autorenvermerk widersprochen oder deren Löschung beantragt haben. Wird niemals öffentlich angezeigt. Siehe „Autor sperren“ auf der Moderatorenkarte einer Person, um einen Eintrag automatisch hinzuzufügen.</target>
       </trans-unit>
       <trans-unit id="877345616307472545" datatype="html">
         <source>Only show entries hit again</source>
@@ -17208,22 +17168,6 @@ Getriebe wird nicht berücksichtigt</target>
         </context-group>
         <target state="translated">Autor-Sperrung bestätigen</target>
       </trans-unit>
-      <trans-unit id="3104251512108244161" datatype="html">
-        <source>Author unlinked from <x id="unlinkedPicturesCount" equiv-text="response.unlinkedPicturesCount"/> picture(s) and added to the GDPR suppression list. Stored-file metadata cleanup for these pictures is running in the background and may take a while for a large number of pictures.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/moder-items-item.ts</context>
-          <context context-type="linenumber">312</context>
-        </context-group>
-        <target state="translated">Der Autor wurde von <x id="unlinkedPicturesCount" equiv-text="response.unlinkedPicturesCount"/> Bild(ern) getrennt und der GDPR-Sperrliste hinzugefügt. Die Bereinigung der Metadaten der gespeicherten Dateien für diese Bilder läuft im Hintergrund und kann bei einer großen Anzahl von Bildern eine Weile dauern.</target>
-      </trans-unit>
-      <trans-unit id="3969470890262023196" datatype="html">
-        <source>Also review the copyrights text on <x id="count" equiv-text="response.copyrightsTextPictureIds.length"/> picture(s).</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/moder-items-item.ts</context>
-          <context context-type="linenumber">317</context>
-        </context-group>
-        <target state="translated">Prüfen Sie außerdem den Copyright-Text bei <x id="count" equiv-text="response.copyrightsTextPictureIds.length"/> Bild(ern).</target>
-      </trans-unit>
       <trans-unit id="2488327635935037030" datatype="html">
         <source>Author information withheld at the photographer&apos;s request.</source>
         <context-group purpose="location">
@@ -17359,14 +17303,6 @@ Getriebe wird nicht berücksichtigt</target>
           <context context-type="linenumber">217,220</context>
         </context-group>
         <target state="translated">Bild anhängen</target>
-      </trans-unit>
-      <trans-unit id="4100023054527262582" datatype="html">
-        <source><x id="count" equiv-text="candidateCount"/> possible mention(s) elsewhere (copyrights text / comments) were found for manual review on the GDPR suppression list page.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/moder-items-item.ts</context>
-          <context context-type="linenumber">319</context>
-        </context-group>
-        <target state="translated"><x id="count" equiv-text="candidateCount"/> mögliche Erwähnung(en) an anderer Stelle (Copyright-Text / Kommentare) gefunden - zur manuellen Prüfung auf der GDPR-Sperrlisten-Seite verfügbar.</target>
       </trans-unit>
       <trans-unit id="779193610822771115" datatype="html">
         <source>Author unlinked from <x id="unlinkedPicturesCount" equiv-text="response.unlinkedPicturesCount"/> picture(s) and added to the GDPR suppression list. Stored-file metadata cleanup and a search for other mentions (copyrights text / comments) are running in the background and may take a while - check the GDPR suppression list page for results.</source>
@@ -17511,6 +17447,190 @@ Getriebe wird nicht berücksichtigt</target>
       <trans-unit id="1075078425186174259" datatype="html">
         <source>Choose parent brand</source>
         <target>Übergeordnete Marke auswählen</target>
+      </trans-unit>
+      <trans-unit id="886816275599225753" datatype="html">
+        <source>breadcrumb</source>
+        <target state="translated">Brotkrumennavigation</target>
+      </trans-unit>
+      <trans-unit id="9015896454134824142" datatype="html">
+        <source>Version: <x id="INTERPOLATION" equiv-text="{{ version.release }}"/></source>
+        <target state="translated">Version: <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="8255834268347738766" datatype="html">
+        <source>Toggle navigation</source>
+        <target state="translated">Navigation ein- oder ausblenden</target>
+      </trans-unit>
+      <trans-unit id="1715373473261069991" datatype="html">
+        <source>Twitter</source>
+        <target state="translated">Twitter</target>
+      </trans-unit>
+      <trans-unit id="1534029177398918729" datatype="html">
+        <source>GitHub</source>
+        <target state="translated">GitHub</target>
+      </trans-unit>
+      <trans-unit id="3625859417927520024" datatype="html">
+        <source>id</source>
+        <target state="translated">id</target>
+      </trans-unit>
+      <trans-unit id="525378870317084455" datatype="html">
+        <source>PayPal</source>
+        <target state="translated">PayPal</target>
+      </trans-unit>
+      <trans-unit id="6269613883607736991" datatype="html">
+        <source>Boosty</source>
+        <target state="translated">Boosty</target>
+      </trans-unit>
+      <trans-unit id="5595078181148425220" datatype="html">
+        <source>Redirecting…</source>
+        <target state="translated">Weiterleitung…</target>
+      </trans-unit>
+      <trans-unit id="4747940509314227461" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ gallery.current + 1 }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ gallery.items.length }}"/></source>
+        <target state="translated"><x id="INTERPOLATION"/> von <x id="INTERPOLATION_1"/></target>
+      </trans-unit>
+      <trans-unit id="9088090835836614500" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ state.monthlyCharge | currency: &apos;EUR&apos; }}"/> required for the next month</source>
+        <target state="translated"><x id="INTERPOLATION"/> für den nächsten Monat benötigt</target>
+      </trans-unit>
+      <trans-unit id="6721830202444849493" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ operation.sum | currency: operation.currency }}"/> by <x id="INTERPOLATION_1" equiv-text="{{ operation.contributor }}"/>, <x id="INTERPOLATION_2" equiv-text="{{
+                operation.createdAt ? (operation.createdAt.toDate() | timeAgo) : &apos;&apos;
+              }}"/></source>
+        <target state="translated"><x id="INTERPOLATION"/> von <x id="INTERPOLATION_1"/>, <x id="INTERPOLATION_2"/></target>
+      </trans-unit>
+      <trans-unit id="3929281485914893910" datatype="html">
+        <source>and</source>
+        <target state="translated">und</target>
+      </trans-unit>
+      <trans-unit id="1719091699885493218" datatype="html">
+        <source>by</source>
+        <target state="translated">von</target>
+      </trans-unit>
+      <trans-unit id="3304972143698843178" datatype="html">
+        <source>Event</source>
+        <target state="translated">Ereignis</target>
+      </trans-unit>
+      <trans-unit id="4996025398338893894" datatype="html">
+        <source>Item:</source>
+        <target state="translated">Eintrag:</target>
+      </trans-unit>
+      <trans-unit id="7108703553356296657" datatype="html">
+        <source>Picture:</source>
+        <target state="translated">Bild:</target>
+      </trans-unit>
+      <trans-unit id="4129457602276717848" datatype="html">
+        <source>Task list</source>
+        <target state="translated">Aufgabenliste</target>
+      </trans-unit>
+      <trans-unit id="5122447994604445431" datatype="html">
+        <source>Clear pictures <x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/pictures&quot; [queryParams]=&quot;{special_name: 1}&quot;&gt;"/>special names<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/></source>
+        <target state="translated"><x id="START_LINK"/>Sonderbezeichnungen<x id="CLOSE_LINK"/> von Bildern entfernen</target>
+      </trans-unit>
+      <trans-unit id="6451105156045609092" datatype="html">
+        <source> &quot;<x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/pictures&quot; [queryParams]=&quot;{status: &apos;custom1&apos;, perspective_id: 25}&quot;&gt;"/>Mixed<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/>&quot; to pictures with few cars </source>
+        <target state="translated">Bilder mit mehreren Autos als „<x id="START_LINK"/>Gemischt<x id="CLOSE_LINK"/>“ kennzeichnen</target>
+      </trans-unit>
+      <trans-unit id="5616054550122702682" datatype="html">
+        <source>Split <x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/items/too-big&quot;&gt;"/>too big cars<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/></source>
+        <target state="translated"><x id="START_LINK"/>Zu große Fahrzeuggruppen<x id="CLOSE_LINK"/> aufteilen</target>
+      </trans-unit>
+      <trans-unit id="45243279710973527" datatype="html">
+        <source>Move years to model years in North America</source>
+        <target state="translated">In Nordamerika Baujahre in Modelljahre umwandeln</target>
+      </trans-unit>
+      <trans-unit id="9033584965186141240" datatype="html">
+        <source> Dash in soviet vehicle names, e.g <x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/cars/index/name/%D0%92%D0%90%D0%97/no_name/%D0%92%D0%90%D0%97-/no_parent/0/order/1&quot;
+          &gt;"/>ВАЗ<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a
+        &gt;"/></source>
+        <target state="translated">Bindestrich in sowjetischen Fahrzeugnamen, z. B. <x id="START_LINK"/>ВАЗ<x id="CLOSE_LINK"/></target>
+      </trans-unit>
+      <trans-unit id="2584456431794288405" datatype="html">
+        <source> Missed type in sidebar menu of <x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/cars/index/vehicle_type_id/empty/vehicle_childs_type_id/17/item_type_id/1&quot;&gt;"/>Trucks<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/> and <x id="START_LINK_1" equiv-text="&lt;a routerLink=&quot;/moder/cars/index/vehicle_type_id/empty/vehicle_childs_type_id/19/item_type_id/1&quot;&gt;"/>Buses<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/></source>
+        <target state="translated">Fehlender Typ im Seitenmenü von <x id="START_LINK"/>Lkw<x id="CLOSE_LINK"/> und <x id="START_LINK_1"/>Bussen<x id="CLOSE_LINK"/></target>
+      </trans-unit>
+      <trans-unit id="3888989108184062865" datatype="html">
+        <source>Item parent</source>
+        <target state="translated">Übergeordneter Eintrag</target>
+      </trans-unit>
+      <trans-unit id="1565777888344626327" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ language().value().language | uppercase }}"/> Name</source>
+        <target state="translated">Name (<x id="INTERPOLATION"/>)</target>
+      </trans-unit>
+      <trans-unit id="1721340361184094307" datatype="html">
+        <source>DPI:</source>
+        <target state="translated">DPI:</target>
+      </trans-unit>
+      <trans-unit id="6783110936904214939" datatype="html">
+        <source>Toggle Dropdown</source>
+        <target state="translated">Dropdown-Menü umschalten</target>
+      </trans-unit>
+      <trans-unit id="8565047863751949788" datatype="html">
+        <source>add to (content)</source>
+        <target state="translated">hinzufügen zu (Inhalt)</target>
+      </trans-unit>
+      <trans-unit id="8388961336695723120" datatype="html">
+        <source>add to (author)</source>
+        <target state="translated">hinzufügen zu (Urheber)</target>
+      </trans-unit>
+      <trans-unit id="7016115767747694776" datatype="html">
+        <source>add to (copyrights)</source>
+        <target state="translated">hinzufügen zu (Urheberrechte)</target>
+      </trans-unit>
+      <trans-unit id="5240715034343998794" datatype="html">
+        <source>EXIF</source>
+        <target state="translated">EXIF</target>
+      </trans-unit>
+      <trans-unit id="3996729313688946339" datatype="html">
+        <source>Similar picture</source>
+        <target state="translated">Ähnliches Bild</target>
+      </trans-unit>
+      <trans-unit id="6714433335821071625" datatype="html">
+        <source>That is not similar</source>
+        <target state="translated">Die Bilder sind nicht ähnlich</target>
+      </trans-unit>
+      <trans-unit id="2540928673754771904" datatype="html">
+        <source>Persons (content)</source>
+        <target state="translated">Personen (Bildinhalt)</target>
+      </trans-unit>
+      <trans-unit id="1154302991101599012" datatype="html">
+        <source>Persons (author)</source>
+        <target state="translated">Personen (Urheber)</target>
+      </trans-unit>
+      <trans-unit id="2875399809131466863" datatype="html">
+        <source>Unknown stat</source>
+        <target state="translated">Unbekannte Statistik</target>
+      </trans-unit>
+      <trans-unit id="6089388762632948181" datatype="html">
+        <source>Dots Per Inch</source>
+        <target state="translated">Punkte pro Zoll</target>
+      </trans-unit>
+      <trans-unit id="3330040801415354394" datatype="html">
+        <source>DPI</source>
+        <target state="translated">DPI</target>
+      </trans-unit>
+      <trans-unit id="2340664682417154043" datatype="html">
+        <source>cm</source>
+        <target state="translated">cm</target>
+      </trans-unit>
+      <trans-unit id="3590805807378700861" datatype="html">
+        <source>Google</source>
+        <target state="translated">Google</target>
+      </trans-unit>
+      <trans-unit id="4440081753597585133" datatype="html">
+        <source>LinkedIn</source>
+        <target state="translated">LinkedIn</target>
+      </trans-unit>
+      <trans-unit id="55701353440365615" datatype="html">
+        <source>Reddit</source>
+        <target state="translated">Reddit</target>
+      </trans-unit>
+      <trans-unit id="5073753467039594647" datatype="html">
+        <source>Pinterest</source>
+        <target state="translated">Pinterest</target>
+      </trans-unit>
+      <trans-unit id="538058680381007581" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ picture.views / 1000 | number: &apos;1.0-1&apos; }}"/>K</source>
+        <target state="translated"><x id="INTERPOLATION"/> Tsd.</target>
       </trans-unit>
     </body>
   </file>

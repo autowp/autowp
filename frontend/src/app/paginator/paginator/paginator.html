@@ -32,7 +32,7 @@
               @if (page !== data.current) {
                 <a routerLink="." queryParamsHandling="merge" [queryParams]="{page: page}">{{ padd(page) }}</a>
               } @else {
-                <strong style="font-size: 20px; margin: 0 3px">{{ padd(page) }}</strong>
+                <strong class="current-page">{{ padd(page) }}</strong>
               }
             </span>
           }

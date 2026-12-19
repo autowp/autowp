@@ -1,6 +1,6 @@
 @let picture = picture$ | async;
 
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -50,8 +50,7 @@
       </div>
       @if (map$ | async; as map) {
         <div
-          style="height: 500px"
-          class="mb-4 w-100"
+          class="mb-4 w-100 picture-map"
           leaflet
           [leafletCenter]="map.center"
           [leafletOptions]="map.leafletOptions"

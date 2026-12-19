@@ -1,7 +1,7 @@
 @if (row(); as row) {
   <div class="row">
     <div class="col-sm-4">
-      <div [style.margin-left]="deep() * 40 + 'px'">{{ row.shortName }}</div>
+      <div [style.margin-left.px]="deep() * 40">{{ row.shortName }}</div>
     </div>
     <div class="col-sm-8">{{ row.name }}</div>
   </div>

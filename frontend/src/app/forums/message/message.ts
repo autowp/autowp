@@ -13,7 +13,7 @@ import {MESSAGES_PER_PAGE} from '../forums.module';
 @Component({
   selector: 'app-forums-message',
   standalone: true,
-  template: '<h2>Redirecting …</h2>',
+  template: '<h2 i18n>Redirecting…</h2>',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Message implements OnDestroy, OnInit {

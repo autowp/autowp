@@ -13,7 +13,7 @@
             }
             {{ item.label }}
             @if (item.countResource?.hasValue() && item.countResource.value(); as count) {
-              <span [class]="'badge rounded-pill ' + (item.badgeClass ?? 'text-bg-secondary')">{{ count }}</span>
+              <span [class]="`badge rounded-pill ${item.badgeClass ?? 'text-bg-secondary'}`">{{ count }}</span>
             }
           </a>
           @if (item.countResource; as resource) {

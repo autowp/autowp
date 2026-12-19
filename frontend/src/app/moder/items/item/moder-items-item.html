@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -73,7 +73,7 @@
   </div>
 
   @if (tab(); as activeTab) {
-    <div class="nav nav-pills" style="margin-bottom: 10px">
+    <div class="nav nav-pills section-spacing">
       <a class="nav-link me-1" routerLink="." [class.active]="activeTab === 'meta'" [queryParams]="{tab: 'meta'}">
         <span class="glyphicon glyphicon-pencil me-1"></span>
         <span i18n>Meta</span>

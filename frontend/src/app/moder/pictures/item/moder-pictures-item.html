@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -68,10 +68,10 @@
       <div class="card card-body">
         <div>
           <ng-container i18n>Public URL:</ng-container>&ngsp;
-          <a [routerLink]="['/picture', picture.identity]">/picture/{{ picture.identity }}</a>
+          <a [routerLink]="['/picture', picture.identity]">{{ `/picture/${picture.identity}` }}</a>
         </div>
         @if (picture.image) {
-          <div style="overflow: hidden; text-overflow: ellipsis">
+          <div class="picture-url">
             <ng-container i18n>Image:</ng-container>&ngsp;
             <a [href]="picture.image.src">{{ picture.image.src }}</a>
           </div>
@@ -82,7 +82,7 @@
         <div>
           <a [routerLink]="['/moder/pictures', picture.id, 'place']">
             <span class="bi bi-pin-map me-1" aria-hidden="true"></span>
-            Location
+            <ng-container i18n>Location</ng-container>
             @if (picture.point) {
               <span>: {{ picture.point.latitude }},{{ picture.point.longitude }}</span>
             }
@@ -99,7 +99,7 @@
         </div>
         @if (picture.dpiX || picture.dpiY) {
           <div>
-            DPI:
+            <ng-container i18n>DPI:</ng-container>&ngsp;
             <strong>{{ picture.dpiX }}×{{ picture.dpiY }}</strong>
           </div>
         }
@@ -185,7 +185,7 @@
               }
               @if (picture.rights?.move) {
                 <td>
-                  <div class="btn-group" style="white-space: nowrap">
+                  <div class="btn-group text-nowrap">
                     <a
                       class="btn btn-secondary"
                       [routerLink]="['/moder/pictures', picture.id, 'move']"
@@ -202,14 +202,14 @@
                         <div class="btn-group" ngbDropdown role="group" placement="bottom-right">
                           <button type="button" class="btn btn-secondary" ngbDropdownToggle>
                             <span class="caret" aria-hidden="true"></span>
-                            <span class="visually-hidden">Toggle Dropdown</span>
+                            <span class="visually-hidden"><ng-container i18n>Toggle Dropdown</ng-container></span>
                           </button>
                           <div class="dropdown-menu" ngbDropdownMenu>
                             @if (lastItem.item && !lastItem.hasItem) {
                               <button
                                 type="button"
                                 class="dropdown-item"
-                                (click)="moveItem(picture.id + '', item.type, item.itemId, lastItem.item.id)"
+                                (click)="moveItem(`${picture.id}`, item.type, item.itemId, lastItem.item.id)"
                               >
                                 <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>
                                 <ng-container i18n>move to</ng-container>&ngsp;
@@ -243,9 +243,9 @@
                 <td>
                   <button
                     type="button"
-                    class="btn btn-danger"
+                    class="btn btn-danger m-0"
                     aria-label="Delete"
-                    style="margin: 0"
+                    i18n-aria-label
                     (click)="deletePictureItem(item)"
                   >
                     <span class="bi bi-x me-1" aria-hidden="true"></span>
@@ -263,26 +263,26 @@
           @if (lastItem.item && !lastItem.hasItem) {
             @if (lastItem.item.itemTypeId !== ItemType.ITEM_TYPE_COPYRIGHT) {
               <div>
-                <button type="button" class="btn btn-secondary" (click)="addItem(picture.id + '', lastItem.item, 1)">
+                <button type="button" class="btn btn-secondary" (click)="addItem(`${picture.id}`, lastItem.item, 1)">
                   <i class="bi bi-plus me-1" aria-hidden="true"></i>
-                  <ng-container i18n>add to</ng-container> (content)
+                  <ng-container i18n>add to (content)</ng-container>
                   <span [innerHTML]="lastItem.item.nameHtml"></span>
                 </button>
               </div>
             }
             @if (lastItem.item.itemTypeId === ItemType.ITEM_TYPE_PERSON) {
               <div>
-                <button type="button" class="btn btn-secondary" (click)="addItem(picture.id + '', lastItem.item, 2)">
+                <button type="button" class="btn btn-secondary" (click)="addItem(`${picture.id}`, lastItem.item, 2)">
                   <i class="bi bi-plus me-1" aria-hidden="true"></i>
-                  <ng-container i18n>add to</ng-container> (author)
+                  <ng-container i18n>add to (author)</ng-container>
                   <span [innerHTML]="lastItem.item.nameHtml"></span>
                 </button>
               </div>
             } @else if (lastItem.item.itemTypeId === ItemType.ITEM_TYPE_COPYRIGHT) {
               <div>
-                <button type="button" class="btn btn-secondary" (click)="addItem(picture.id + '', lastItem.item, 3)">
+                <button type="button" class="btn btn-secondary" (click)="addItem(`${picture.id}`, lastItem.item, 3)">
                   <i class="bi bi-plus me-1" aria-hidden="true"></i>
-                  <ng-container i18n>add to</ng-container> (copyrights)
+                  <ng-container i18n>add to (copyrights)</ng-container>
                   <span [innerHTML]="lastItem.item.nameHtml"></span>
                 </button>
               </div>
@@ -448,8 +448,8 @@
           }
         </div>
         @if (picture.exif) {
-          <h3>EXIF</h3>
-          <div class="card card-body small mb-4" style="overflow: auto" [innerHTML]="picture.exif"></div>
+          <h3><ng-container i18n>EXIF</ng-container></h3>
+          <div class="card card-body small mb-4 overflow-auto" [innerHTML]="picture.exif"></div>
         }
       </div>
       <div class="col-md-6">
@@ -459,9 +459,9 @@
             <div>
               <p>
                 <ng-container i18n>Photo suggested to replace</ng-container>&ngsp;
-                <a [routerLink]="['/picture', picture.replaceable.identity]"
-                  >/picture/{{ picture.replaceable.identity }}</a
-                >
+                <a [routerLink]="['/picture', picture.replaceable.identity]">{{
+                  `/picture/${picture.replaceable.identity}`
+                }}</a>
               </p>
               @if (picture.rights?.accept) {
                 <button type="button" class="btn btn-success" (click)="acceptReplace(picture.id)">
@@ -604,7 +604,7 @@
           </div>
         }
         @if ((picture.dfDistances?.items || []).length) {
-          <h3>Similar picture</h3>
+          <h3><ng-container i18n>Similar picture</ng-container></h3>
           <div class="card card-body mb-4">
             @for (dfDistance of picture.dfDistances?.items || []; track dfDistance.dstPictureId) {
               <p class="alert alert-warning" role="alert">
@@ -619,7 +619,7 @@
                 </a>
               </p>
               <button type="button" class="btn btn-warning" (click)="cancelSimilar(dfDistance)">
-                That is not similar
+                <ng-container i18n>That is not similar</ng-container>
               </button>
             }
             @if (similarLoading()) {

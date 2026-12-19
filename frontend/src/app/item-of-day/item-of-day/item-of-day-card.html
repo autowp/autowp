@@ -9,7 +9,7 @@
       }
       @if (user$() | async; as user) {
         &ngsp;<span>
-          <span class="text-nowrap">by <app-user [user]="user" /></span>
+          <span class="text-nowrap"><ng-container i18n>by</ng-container>&ngsp;<app-user [user]="user" /></span>
         </span>
       }
     </small>
@@ -18,7 +18,7 @@
   <h2 class="placeholder-glow">
     <span class="placeholder w-25 me-1"></span>
     <small>
-      <span class="placeholder" style="width: 10%"></span>
+      <span class="placeholder date-placeholder"></span>
     </small>
   </h2>
 }

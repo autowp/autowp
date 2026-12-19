@@ -4,7 +4,7 @@
     <div>
       @if ((response.items || []).length > 0) {
         @if (response.brand?.brandicon?.src) {
-          <img alt="" style="float: right; margin: 0 0 5px 5px" [src]="response.brand.brandicon.src" />
+          <img alt="" class="brand-preview" [src]="response.brand.brandicon.src" />
         }
         @for (item of (response.items || []).slice(0, 10); track item.id) {
           <p [innerHTML]="item.nameHtml"></p>
@@ -12,7 +12,7 @@
         @if ((response.items || []).length > 10) {
           <p><em i18n>and others</em></p>
         }
-        <br style="clear: both" />
+        <br class="clear-both" />
       }
     </div>
   }
@@ -23,7 +23,7 @@
     class="brandicon brandicon-{{ cssClass() }}"
     [routerLink]="['/', brand.catname]"
     [attr.aria-label]="brand.name"
-    [style.background-image]="'url(' + icons().image + ')'"
+    [style.background-image]="`url(${icons().image})`"
   ></a>
   <h4>
     <a class="me-1" [routerLink]="['/', brand.catname]">{{ brand.name }}</a>

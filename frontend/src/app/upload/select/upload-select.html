@@ -43,7 +43,7 @@
           @if (conceptsOpen()) {
             <ul class="list-unstyled">
               @for (item of brand.concepts; track item) {
-                <li style="margin-left: 16px">
+                <li class="ms-3">
                   <app-upload-select-tree-item [item]="item" />
                 </li>
               }

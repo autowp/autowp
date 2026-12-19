@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -21,10 +21,10 @@
   <table class="table table-bordered table-striped" aria-describedby="header">
     <thead>
       <tr>
-        <th scope="col">id</th>
+        <th scope="col"><ng-container i18n>id</ng-container></th>
         <th scope="col"></th>
         <th scope="col" i18n>Login</th>
-        <th scope="col">E-mail</th>
+        <th scope="col"><ng-container i18n>E-mail</ng-container></th>
         <th scope="col" i18n>Name</th>
         <th scope="col" i18n>Profile</th>
         <th scope="col" i18n>Last visit</th>
@@ -37,7 +37,7 @@
           <td>{{ user.id }}</td>
           <td>
             @if (user.photo) {
-              <img alt="" style="max-width: 300px; max-height: 300px" [src]="user.photo.src" />
+              <img alt="" class="profile-photo" [src]="user.photo.src" />
             }
           </td>
           <td>{{ user.login }}</td>

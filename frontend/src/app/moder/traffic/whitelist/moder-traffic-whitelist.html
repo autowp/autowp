@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -57,14 +57,14 @@
             }
           </td>
           <td>
-            <a i18n [href]="'http://nic.ru/whois/?query=' + item.ipAddress">whois</a>
+            <a i18n [href]="`http://nic.ru/whois/?query=${item.ipAddress}`">whois</a>
           </td>
           <td>
             <button
               type="button"
-              class="btn btn-danger"
-              style="margin: 0"
+              class="btn btn-danger m-0"
               aria-label="Delete"
+              i18n-aria-label
               (click)="deleteItem(item)"
             >
               <i class="bi bi-x" aria-hidden="true"></i>

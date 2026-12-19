@@ -1,7 +1,7 @@
 @if (brandResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
 } @else if (brandResource.value(); as brand) {
-  <nav aria-label="breadcrumb">
+  <nav aria-label="breadcrumb" i18n-aria-label>
     <ol class="breadcrumb">
       <li class="breadcrumb-item">
         <a routerLink="/" i18n>Index page</a>

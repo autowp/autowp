@@ -19,14 +19,14 @@
         i18n-placeholder
         placeholder="link or username"
         [formField]="row.value"
-        [class.is-invalid]="rowErrors()[i] || invalidParams()['contacts[' + i + ']']"
+        [class.is-invalid]="rowErrors()[i] || invalidParams()[`contacts[${i}]`]"
         (input)="onValueInput(i)"
         (blur)="validateRow(i)"
       />
       @if (rowErrors()[i]; as message) {
         <p class="invalid-feedback d-block">{{ message }}</p>
       } @else {
-        @for (message of invalidParams() | invalidParams: 'contacts[' + i + ']'; track message) {
+        @for (message of invalidParams() | invalidParams: `contacts[${i}]`; track message) {
           <p class="invalid-feedback d-block">{{ message }}</p>
         }
       }

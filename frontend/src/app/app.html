@@ -9,6 +9,7 @@
         type="button"
         aria-expanded="false"
         aria-label="Toggle navigation"
+        i18n-aria-label
         (click)="isNavbarCollapsed.set(!isNavbarCollapsed())"
       >
         <span class="navbar-toggler-icon"></span>
@@ -57,7 +58,7 @@
                 <div class="placeholder-glow">
                   @for (item of categoriesPlaceholders; track item) {
                     <span class="dropdown-item disabled">
-                      <span class="placeholder" [style.width]="item.width + 'rem'"></span>
+                      <span class="placeholder" [style.width.rem]="item.width"></span>
                     </span>
                   }
                 </div>
@@ -164,7 +165,7 @@
                 @for (lang of languages; track lang.code) {
                   <a
                     class="dropdown-item"
-                    [href]="'//' + lang.hostname + urlPath"
+                    [href]="`//${lang.hostname}${urlPath}`"
                     [class.active]="lang.code === language"
                   >
                     <i aria-hidden="true" [class]="lang.flag"></i>
@@ -205,13 +206,25 @@
       <div class="row">
         <div class="col-md-6">
           <p class="links">
-            <a href="https://twitter.com/autowp_ru" placement="top" ngbTooltip="Twitter" class="d-inline-block">
+            <a
+              href="https://twitter.com/autowp_ru"
+              placement="top"
+              ngbTooltip="Twitter"
+              i18n-ngbTooltip
+              class="d-inline-block"
+            >
               <i class="bi bi-twitter" aria-hidden="true"></i>
             </a>
-            <a href="https://github.com/autowp/autowp" placement="top" ngbTooltip="GitHub" class="d-inline-block">
+            <a
+              href="https://github.com/autowp/autowp"
+              placement="top"
+              ngbTooltip="GitHub"
+              i18n-ngbTooltip
+              class="d-inline-block"
+            >
               <i class="bi bi-github" aria-hidden="true"></i>
             </a>
-            <a routerLink="/telegram" placement="top" ngbTooltip="Telegram" class="d-inline-block">
+            <a routerLink="/telegram" placement="top" ngbTooltip="Telegram" i18n-ngbTooltip class="d-inline-block">
               <i class="bi bi-telegram" aria-hidden="true"></i>
             </a>
             <a routerLink="/feedback" placement="top" ngbTooltip="Feedback" i18n-ngbTooltip class="d-inline-block">
@@ -242,8 +255,8 @@ All images are posted for educational purposes."
         @if (urlPath$ | async; as urlPath) {
           @for (lang of languages; track lang.code) {
             @if (lang.code !== language) {
-              <a placement="top" [href]="'//' + lang.hostname + urlPath" [ngbTooltip]="lang.name">
-                <i aria-hidden="true" [class]="lang.flag + ' me-1'"></i>
+              <a placement="top" [href]="`//${lang.hostname}${urlPath}`" [ngbTooltip]="lang.name">
+                <i aria-hidden="true" [class]="`${lang.flag} me-1`"></i>
                 <span class="text-uppercase">{{ lang.code }}</span>
               </a>
             }

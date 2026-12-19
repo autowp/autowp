@@ -7,6 +7,7 @@ import {RouterLink} from '@angular/router';
   selector: 'app-picture-paginator',
   imports: [RouterLink],
   templateUrl: './picture-paginator.html',
+  styleUrl: './picture-paginator.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PicturePaginator {

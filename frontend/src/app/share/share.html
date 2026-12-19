@@ -5,6 +5,7 @@
     class="btn btn-sm bi bi-twitter me-1"
     aria-hidden="true"
     title="Twitter"
+    i18n-title
     [href]="buildURL('https://twitter.com/intent/tweet/?', {url: url(), text: text()})"
   ></a>
   <a
@@ -13,6 +14,7 @@
     class="btn btn-sm bi bi-google me-1"
     aria-hidden="true"
     title="Google"
+    i18n-title
     [href]="buildURL('https://plus.google.com/share?', {url: url()})"
   ></a>
   <a
@@ -21,6 +23,7 @@
     class="btn btn-sm bi bi-linkedin me-1"
     aria-hidden="true"
     title="LinkedIn"
+    i18n-title
     [href]="
       buildURL('https://www.linkedin.com/shareArticle?', {mini: 'true', url: url(), title: text(), source: url()})
     "
@@ -31,6 +34,7 @@
     class="btn btn-sm bi bi-reddit me-1"
     aria-hidden="true"
     title="Reddit"
+    i18n-title
     [href]="buildURL('https://reddit.com/submit/?', {url: url()})"
   ></a>
   <a
@@ -39,6 +43,7 @@
     class="btn btn-sm bi bi-pinterest me-1"
     aria-hidden="true"
     title="Pinterest"
+    i18n-title
     [href]="buildURL('https://pinterest.com/pin/create/button/?', {url: url(), media: url(), description: text()})"
   ></a>
   <a
@@ -47,6 +52,7 @@
     class="btn btn-sm bi bi-telegram me-1"
     aria-hidden="true"
     title="Telegram"
+    i18n-title
     [href]="buildURL('https://telegram.me/share/url?', {text: text(), url: url()})"
   ></a>
   <a
@@ -55,6 +61,7 @@
     class="btn btn-sm bi bi-envelope-open me-1"
     aria-hidden="true"
     title="E-mail"
+    i18n-title
     [href]="buildURL('mailto:?', {subject: text(), body: url()})"
   ></a>
 </div>

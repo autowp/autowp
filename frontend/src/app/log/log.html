@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -18,9 +18,9 @@
   <table class="table table-condensed table-striped" aria-describedby="header">
     <thead>
       <tr>
-        <th>User</th>
-        <th>Event</th>
-        <th>Object</th>
+        <th><ng-container i18n>User</ng-container></th>
+        <th><ng-container i18n>Event</ng-container></th>
+        <th><ng-container i18n>Object</ng-container></th>
       </tr>
     </thead>
     <tbody>
@@ -38,13 +38,13 @@
           <td>
             @for (item of event.items; track item.id) {
               <div>
-                Item:
+                <ng-container i18n>Item:</ng-container>&ngsp;
                 <a [routerLink]="['/moder/items/item', item.id]" [innerHTML]="item.nameHtml"></a>
               </div>
             }
             @for (picture of event.pictures; track picture.id) {
               <div>
-                Picture:
+                <ng-container i18n>Picture:</ng-container>&ngsp;
                 <a [routerLink]="['/moder/pictures', picture.id]" [innerHTML]="picture.nameHtml"></a>
               </div>
             }

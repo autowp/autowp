@@ -1,14 +1,14 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
     </li>
     @if (userData(); as user) {
       <li class="breadcrumb-item">
-        <a [routerLink]="['/users', user.identity ? user.identity : 'user' + user.id]">{{ user.name }}</a>
+        <a [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`]">{{ user.name }}</a>
       </li>
       <li class="breadcrumb-item">
-        <a i18n [routerLink]="['/users', user.identity ? user.identity : 'user' + user.id, 'pictures']"
+        <a i18n [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`, 'pictures']"
           >User's pictures</a
         >
       </li>

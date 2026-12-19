@@ -2,7 +2,7 @@
 @let perspectiveOptions = perspectiveOptions$ | async;
 
 <app-resource-status [resource]="dataResource" />
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -120,7 +120,7 @@
             }
           }
         </button>
-        <div ngbDropdownMenu style="max-height: 200px; overflow-y: auto">
+        <div ngbDropdownMenu class="filter-options">
           @for (option of vehicleTypeOptions; track option.value) {
             <a
               class="dropdown-item"
@@ -148,7 +148,7 @@
             }
           }
         </button>
-        <div ngbDropdownMenu style="max-height: 200px; overflow-y: auto">
+        <div ngbDropdownMenu class="filter-options">
           @for (option of perspectiveOptions; track option.value) {
             <a
               class="dropdown-item"
@@ -465,7 +465,7 @@
     </h2>
 
     <app-resource-status [resource]="moderVoteTemplatesResource" />
-    <div style="margin-bottom: 20px">
+    <div class="picture-actions">
       <div class="btn-group">
         @if (data(); as data) {
           <button

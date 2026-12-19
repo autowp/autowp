@@ -40,6 +40,7 @@ interface InfoText {
   selector: 'app-info-text',
   imports: [RouterLink, UserLink, AsyncPipe, DiffEditorComponent],
   templateUrl: './text-revision-page.html',
+  styleUrl: './text-revision-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TextRevisionPage implements OnInit {

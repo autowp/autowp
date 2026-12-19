@@ -28,6 +28,7 @@ import {debounceTime, distinctUntilChanged, map, of, switchMap} from 'rxjs';
   selector: 'app-moder-items-item-catalogue',
   imports: [RouterLink, NgbTypeahead, NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, FormField],
   templateUrl: './moder-items-item-catalogue.html',
+  styleUrl: './moder-items-item-catalogue.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemCatalogue {

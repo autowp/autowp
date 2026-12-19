@@ -41,6 +41,7 @@ interface AttrUserValueListItem {
   selector: 'app-cars-specs-admin',
   imports: [NgbTooltip, UserLink, FormField, DatePipe, TimeAgoPipe],
   templateUrl: './cars-specs-admin.html',
+  styleUrl: './cars-specs-admin.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CarsSpecsAdmin implements OnInit {

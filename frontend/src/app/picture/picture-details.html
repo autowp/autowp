@@ -36,8 +36,7 @@
         <div class="picture-preview-medium">
           <span
             tabindex="0"
-            class="d-block rounded mb-4"
-            style="cursor: pointer"
+            class="d-block rounded mb-4 gallery-trigger"
             (auxclick)="openSource(picture)"
             (click)="openGallery(picture, $event)"
             (keyup.enter)="openGallery(picture, $event)"
@@ -265,7 +264,7 @@
       @for (pictureItem of contentItems(); track pictureItem.itemId) {
         @if (pictureItem.item; as item) {
           @if (item.description) {
-            <remark style="margin-bottom: 10px" [markdown]="item.description" />
+            <remark class="section-spacing" [markdown]="item.description" />
           }
           @if (item.hasText && item.route) {
             <p>
@@ -286,14 +285,16 @@
       <p i18n>Image specifications:</p>
       <ul>
         <li>
-          <ng-container i18n>Resolution</ng-container>: <strong>{{ picture.width + '×' + picture.height }}</strong>
+          <ng-container i18n>Resolution</ng-container>: <strong>{{ `${picture.width}×${picture.height}` }}</strong>
           @if (picture.dpiX || picture.dpiY) {
-            &#64; <strong>{{ picture.dpiX + '×' + picture.dpiY }}</strong>&ngsp;
-            <a href="https://en.wikipedia.org/wiki/Dots_per_inch"><abbr title="Dots Per Inch">DPI</abbr></a>
+            &#64; <strong>{{ `${picture.dpiX}×${picture.dpiY}` }}</strong>&ngsp;
+            <a href="https://en.wikipedia.org/wiki/Dots_per_inch"
+              ><abbr title="Dots Per Inch" i18n-title i18n>DPI</abbr></a
+            >
             @if (picture.dpiX > 0 && picture.dpiY > 0) {
               {{ (2.54 * picture.width) / picture.dpiX | number: '1.2-2' }}×{{
                 (2.54 * picture.height) / picture.dpiY | number: '1.2-2'
-              }}cm
+              }}<ng-container i18n>cm</ng-container>
             }
           }
         </li>
@@ -398,7 +399,7 @@
           @if (contentItems(); as items) {
             @if (items.length > 1) {
               <li ngbDropdown>
-                <button type="button" ngbDropdownToggle class="btn btn-link" style="padding: 0">
+                <button type="button" ngbDropdownToggle class="btn btn-link p-0">
                   <ng-container i18n>Add picture</ng-container>&ngsp;
                   <span class="caret" aria-hidden="true"></span>
                 </button>
@@ -452,19 +453,19 @@
             <li>
               @if (moderVote.vote) {
                 <span>
-                  <i style="color: green" class="bi bi-hand-thumbs-up-fill me-1" aria-hidden="true"></i>
+                  <i class="bi bi-hand-thumbs-up-fill me-1 vote-positive" aria-hidden="true"></i>
                   @if (moderVote.user; as user) {
                     <app-user [user]="user" />
                   }
-                  <span class="ms-1" style="color: green">{{ moderVote.reason }}</span>
+                  <span class="ms-1 vote-positive">{{ moderVote.reason }}</span>
                 </span>
               } @else {
                 <span>
-                  <i style="color: red" class="bi bi-hand-thumbs-down-fill me-1" aria-hidden="true"></i>
+                  <i class="bi bi-hand-thumbs-down-fill me-1 vote-negative" aria-hidden="true"></i>
                   @if (moderVote.user; as user) {
                     <app-user [user]="user" />
                   }
-                  <span class="ms-1" style="color: red">{{ moderVote.reason }}</span>
+                  <span class="ms-1 vote-negative">{{ moderVote.reason }}</span>
                 </span>
               }
             </li>

@@ -4,7 +4,7 @@
   <ng-template #brandTemplate let-model="result">
     <span [innerHTML]="model.nameHtml"></span>
   </ng-template>
-  <div class="input-group mb-3" style="max-width: 20rem">
+  <div class="input-group mb-3 similarity-filter">
     <input
       placeholder="Brand"
       i18n-placeholder
@@ -37,7 +37,7 @@
           @if (picture.replaceable; as replaceable) {
             <p class="alert alert-info small" role="alert">
               <ng-container i18n>Photo suggested to replace</ng-container>&ngsp;
-              <a [routerLink]="['/picture', replaceable.identity]">/picture/{{ replaceable.identity }}</a>
+              <a [routerLink]="['/picture', replaceable.identity]">{{ `/picture/${replaceable.identity}` }}</a>
             </p>
           }
         </div>
@@ -50,7 +50,7 @@
                   @if (dstPicture.replaceable; as replaceable) {
                     <p class="alert alert-info small" role="alert">
                       <ng-container i18n>Photo suggested to replace</ng-container>&ngsp;
-                      <a [routerLink]="['/picture', replaceable.identity]">/picture/{{ replaceable.identity }}</a>
+                      <a [routerLink]="['/picture', replaceable.identity]">{{ `/picture/${replaceable.identity}` }}</a>
                     </p>
                   }
                 }
@@ -58,7 +58,7 @@
                 <button
                   type="button"
                   class="btn btn-warning btn-sm"
-                  [disabled]="hideLoadingKey() === picture.id + '-' + dfDistance.dstPictureId"
+                  [disabled]="hideLoadingKey() === `${picture.id}-${dfDistance.dstPictureId}`"
                   (click)="hideSimilar(picture, dfDistance)"
                 >
                   <i class="bi bi-x-circle me-1" aria-hidden="true"></i>

@@ -69,6 +69,7 @@ interface UploadProgress {
     InboxPicturesGrid,
   ],
   templateUrl: './upload-index.html',
+  styleUrl: './upload-index.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UploadIndex implements OnInit {

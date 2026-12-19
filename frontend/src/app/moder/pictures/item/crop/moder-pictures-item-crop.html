@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -35,7 +35,7 @@
         />
       </div>
     }
-    <div style="margin-bottom: 100px">
+    <div class="crop-actions">
       <span class="me-1" i18n>{{ resolution }} (aspect is about {{ aspect }})</span>
       <button type="button" class="btn btn-secondary" i18n (click)="selectAll()">Select all</button>
       <span class="float-end">

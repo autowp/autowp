@@ -13,7 +13,9 @@
           }
         </ol>
       } @else {
-        <div class="carousel-numbers">{{ gallery.current + 1 }} of {{ gallery.items.length }}</div>
+        <div class="carousel-numbers">
+          <ng-container i18n>{{ gallery.current + 1 }} of {{ gallery.items.length }}</ng-container>
+        </div>
       }
       <div class="carousel-inner">
         @for (item of gallery.items; track $index) {

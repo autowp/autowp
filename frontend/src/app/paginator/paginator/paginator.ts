@@ -77,6 +77,7 @@ function computeWindow(pageCount: number, current: number): PageWindow {
   selector: 'app-paginator',
   imports: [RouterLink],
   templateUrl: './paginator.html',
+  styleUrl: './paginator.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Paginator {

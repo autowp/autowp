@@ -1,7 +1,7 @@
 @if (catalogueResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
 } @else {
-  <nav aria-label="breadcrumb">
+  <nav aria-label="breadcrumb" i18n-aria-label>
     <ol class="breadcrumb">
       <li class="breadcrumb-item">
         <a routerLink="/" i18n>Index page</a>
@@ -42,7 +42,7 @@
           @if (canAddItem && item.isGroup) {
             <i class="bi bi-plus ms-2 me-1" aria-hidden="true"></i>
             <a
-              style="text-transform: lowercase"
+              class="text-lowercase"
               routerLink="/moder/items/new"
               [queryParams]="{item_type_id: item.itemTypeId, parent_id: item.id}"
               >{{ getItemTypeTranslation(item.itemTypeId, 'add-sub-item') }}</a

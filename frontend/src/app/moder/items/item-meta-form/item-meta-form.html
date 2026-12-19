@@ -79,8 +79,7 @@
         <input
           type="text"
           id="body"
-          style="width: 30%"
-          class="form-control"
+          class="form-control spec-field"
           [class.is-invalid]="
             (body().invalid() && (body().dirty() || body().touched())) || (invalidParams() && invalidParams()['body'])
           "
@@ -99,8 +98,7 @@
       <div class="col-md-10">
         <select
           id="spec_id"
-          style="width: 30%"
-          class="form-select"
+          class="form-select spec-field"
           [class.is-invalid]="
             (specID().invalid() && (specID().dirty() || specID().touched())) ||
             (invalidParams() && invalidParams()['spec_id'])
@@ -421,8 +419,7 @@
       <div class="col-md-10">
         <select
           id="is_concept"
-          style="width: 20%"
-          class="form-select"
+          class="form-select concept-select"
           [class.is-invalid]="
             (isConcept().invalid() && (isConcept().dirty() || isConcept().touched())) ||
             (invalidParams() && invalidParams()['is_concept'])
@@ -463,7 +460,7 @@
   @if (!form.point().hidden()) {
     @let point = form.point;
     <div class="mb-3 row">
-      <label class="col-md-2 col-form-label" for="point">Point</label>
+      <label class="col-md-2 col-form-label" for="point"><ng-container i18n>Point</ng-container></label>
       <div class="col-md-10 coords">
         <app-map-point id="point" [formField]="point" />
       </div>

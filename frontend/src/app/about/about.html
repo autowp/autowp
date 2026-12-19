@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -54,7 +54,8 @@
             }
             @case ('github') {
               <i class="bi bi-github me-1" aria-hidden="true"></i>
-              <a href="https://github.com/autowp/autowp">https://github.com/autowp/autowp</a>
+              @let repository = 'https://github.com/autowp/autowp';
+              <a [href]="repository">{{ repository }}</a>
             }
             @case ('total-pictures') {
               {{ ready.about.totalPictures | number }}
@@ -88,4 +89,6 @@
   <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
 }
 
-<p>Version: {{ version.release }}</p>
+<p>
+  <ng-container i18n>Version: {{ version.release }}</ng-container>
+</p>

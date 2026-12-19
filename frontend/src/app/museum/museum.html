@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -25,7 +25,7 @@
     @defer {
       <app-museum-map [latitude]="item.location.latitude" [longitude]="item.location.longitude" />
     } @placeholder {
-      <div style="height: 300px" class="mb-4 w-100"></div>
+      <div class="mb-4 w-100 location-map"></div>
     }
   }
   @if (linksResource.error(); as error) {

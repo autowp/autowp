@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -18,7 +18,7 @@
 </nav>
 
 <div class="page-header">
-  <h1>Item parent</h1>
+  <h1><ng-container i18n>Item parent</ng-container></h1>
 </div>
 
 <app-resource-status [resource]="itemResource" />
@@ -42,13 +42,13 @@
   @let editForm = editor.form;
   <form method="post" class="form-horizontal" novalidate (submit)="$event.preventDefault(); save(editor)">
     <div class="mb-3 row">
-      <label class="col-md-2 col-form-label" for="catname">Catname</label>
+      <label class="col-md-2 col-form-label" for="catname"><ng-container i18n>Catname</ng-container></label>
       <div class="col-md-10">
         <input type="text" id="catname" class="form-control" [formField]="editForm.catname" />
       </div>
     </div>
     <div class="mb-3 row">
-      <label class="col-md-2 col-form-label" for="type">Type</label>
+      <label class="col-md-2 col-form-label" for="type"><ng-container i18n>Type</ng-container></label>
       <div class="col-md-10">
         <select class="form-select" id="type" [formField]="editForm.type">
           @for (option of typeOptions; track option.value) {
@@ -60,15 +60,15 @@
     @for (language of editForm.languages; track language().value().language) {
       @let errors = editor.errors()[language().value().language] ?? {};
       <div class="mb-3 row">
-        <label class="col-md-2 col-form-label" [for]="'name' + language().value().language"
-          >{{ language().value().language | uppercase }} Name</label
+        <label class="col-md-2 col-form-label" [for]="`name${language().value().language}`"
+          ><ng-container i18n>{{ language().value().language | uppercase }} Name</ng-container></label
         >
         <div class="col-md-10">
           <input
             type="text"
             class="form-control"
             [class.is-invalid]="(errors | invalidParams: 'name').length > 0"
-            [id]="'name' + language().value().language"
+            [id]="`name${language().value().language}`"
             [formField]="language.name"
           />
           @for (message of errors | invalidParams: 'name'; track message) {

@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -223,7 +223,7 @@
         <div class="col-sm-4">
           <h3>
             {{ item.item.ipAddress }}
-            <a [href]="item.item.whoisUrl">whois</a>
+            <a [href]="item.item.whoisUrl"><ng-container i18n>whois</ng-container></a>
           </h3>
           <p>{{ item.hostname$ | async }}</p>
         </div>
@@ -235,7 +235,7 @@
               }
               @if (item.item.ban.byUser) {
                 <span>
-                  by
+                  <ng-container i18n>by</ng-container>&ngsp;
                   <app-user [user]="item.item.ban.byUser" />
                 </span>
               }

@@ -5,7 +5,7 @@
 } @else if (dataResource.value(); as data) {
   @if (data.current && data.category) {
     <app-gallery
-      [filter]="{itemID: '' + data.current.id}"
+      [filter]="{itemID: `${data.current.id}`}"
       [current]="identity() || null"
       [galleryPrefix]="
         (currentRouterLinkPrefix(data.category, data.current, data.pathCatnames) || []).concat(['gallery'])

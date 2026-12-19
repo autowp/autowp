@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -18,7 +18,7 @@
     <div>
       @for (topic of topics$ | async; track topic.id) {
         <p>
-          <button type="button" class="btn btn-link" (click)="selectTopic(messageID + '', topic)">
+          <button type="button" class="btn btn-link" (click)="selectTopic(`${messageID}`, topic)">
             {{ topic.name }}
           </button>
         </p>

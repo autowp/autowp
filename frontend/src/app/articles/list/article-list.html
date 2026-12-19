@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -21,7 +21,7 @@
         <li>
           @if (article.previewUrl) {
             <a [routerLink]="article.routerLink">
-              <img alt="" style="float: left; margin: 0 10px 4px 0" loading="lazy" [src]="article.previewUrl" />
+              <img alt="" class="article-preview" loading="lazy" [src]="article.previewUrl" />
             </a>
           }
           <p>

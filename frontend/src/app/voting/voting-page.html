@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -14,7 +14,7 @@
   </div>
   @if (voting) {
     <div class="card card-body mb-4">
-      <p style="white-space: pre-line">{{ voting.text }}</p>
+      <p class="voting-text">{{ voting.text }}</p>
       <hr />
       @if (voting.canVote) {
         <form (submit)="vote(voting); $event.preventDefault()">
@@ -58,7 +58,7 @@
               <p class="text-info">{{ variant.text }}</p>
             }
             <ngb-progressbar
-              style="clear: both"
+              class="clear-both"
               [type]="variant.isMax ? 'success' : variant.isMin ? 'danger' : 'primary'"
               [value]="variant.percent"
               >{{ variant.votes > 0 ? variant.votes : '' }}</ngb-progressbar
@@ -75,5 +75,5 @@
       {{ endDate(voting) | date: 'mediumDate' }}
     </p>
   }
-  <app-comments [itemID]="voting.id + ''" [typeID]="CommentsType.VOTINGS_TYPE_ID" />
+  <app-comments [itemID]="`${voting.id}`" [typeID]="CommentsType.VOTINGS_TYPE_ID" />
 }

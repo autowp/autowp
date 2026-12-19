@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -27,9 +27,9 @@
           @if (iconsData(); as icons) {
             <a
               [routerLink]="['/users', user.identity, 'pictures', brand.catname]"
-              [class]="'brandicon brandicon-' + cssClass(brand)"
+              [class]="`brandicon brandicon-${cssClass(brand)}`"
               [attr.aria-label]="brand.nameOnly"
-              [style.background-image]="'url(' + icons.image + ')'"
+              [style.background-image]="`url(${icons.image})`"
             ></a>
           }
           <h4>

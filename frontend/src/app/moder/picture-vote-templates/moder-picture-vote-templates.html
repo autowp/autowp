@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -23,7 +23,13 @@
       <i class="bi bi-hand-thumbs-down-fill text-danger" aria-hidden="true"></i>
     }
     <span class="mx-2">{{ template.message }}</span>
-    <button type="button" class="btn btn-danger btn-sm" aria-label="Delete" (click)="deleteTemplate(template)">
+    <button
+      type="button"
+      class="btn btn-danger btn-sm"
+      aria-label="Delete"
+      i18n-aria-label
+      (click)="deleteTemplate(template)"
+    >
       <span class="bi bi-x" aria-hidden="true"></span>
     </button>
   </p>

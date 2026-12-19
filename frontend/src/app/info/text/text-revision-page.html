@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -51,7 +51,7 @@
     }
   </div>
   <ngx-monaco-diff-editor
-    style="min-height: 400px"
+    class="revision-editor"
     [options]="options"
     [originalModel]="data.prevModel"
     [modifiedModel]="data.currentModel"

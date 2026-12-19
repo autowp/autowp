@@ -153,14 +153,45 @@ export default defineConfig([
     // and inline templates as long as we have the `processor` set on our TypeScript config above)
     files: ['**/*.html'],
     rules: {
-      '@angular-eslint/template/prefer-template-literal': 'off',
+      '@angular-eslint/template/prefer-template-literal': 'error',
       '@angular-eslint/template/no-interpolation-in-attributes': ['error', {allowSubstringInterpolation: true}],
       '@angular-eslint/template/no-call-expression': 'off',
-      '@angular-eslint/template/no-inline-styles': 'off',
-      '@angular-eslint/template/i18n': 'off',
+      '@angular-eslint/template/no-inline-styles': ['error', {allowBindToStyle: 'dynamic'}],
+      '@angular-eslint/template/i18n': [
+        'error',
+        {
+          // Angular generates message IDs. Only ignore non-text attributes.
+          checkId: false,
+          ignoreAttributes: [
+            'accept',
+            'action',
+            'active',
+            'aria-describedby',
+            'aria-labelledby',
+            'aria-live',
+            'container',
+            'd',
+            'inputmode',
+            'loading',
+            'media',
+            'method',
+            'ngbNavItem',
+            'placement',
+            'queryParamsHandling',
+            'rel',
+            'scope',
+            'triggers',
+          ],
+        },
+      ],
       '@angular-eslint/template/cyclomatic-complexity': 'off',
       '@angular-eslint/template/prefer-ngsrc': 'off',
     },
+  },
+  {
+    // These documents are served as static HTML outside Angular's template compiler.
+    files: ['src/index.html', 'src/assets/silent-check-sso.html'],
+    rules: {'@angular-eslint/template/i18n': 'off'},
   },
   {
     extends: ['depend/flat/recommended'],

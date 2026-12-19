@@ -540,13 +540,12 @@
         <target state="translated">Последняя</target>
       </trans-unit>
       <trans-unit id="ngb.progressbar.value" datatype="html">
-        <source>
-          <x id="INTERPOLATION"/>
-        </source>
+        <source><x id="INTERPOLATION"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">node_modules/src/progressbar/progressbar.ts</context>
           <context context-type="linenumber">41</context>
         </context-group>
+      <target state="translated"><x id="INTERPOLATION"/></target>
       </trans-unit>
       <trans-unit id="ngb.timepicker.HH" datatype="html">
         <source>HH</source>
@@ -645,13 +644,12 @@
         <target state="translated">Уменьшить секунды</target>
       </trans-unit>
       <trans-unit id="ngb.timepicker.PM" datatype="html">
-        <source>
-          <x id="INTERPOLATION"/>
-        </source>
+        <source><x id="INTERPOLATION"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">node_modules/src/timepicker/timepicker.ts</context>
           <context context-type="linenumber">440</context>
         </context-group>
+      <target state="translated"><x id="INTERPOLATION"/></target>
       </trans-unit>
       <trans-unit id="ngb.toast.close-aria" datatype="html">
         <source>Close</source>
@@ -1947,26 +1945,6 @@ Good luck.</source>
         </context-group>
         <target state="translated">Изменить</target>
       </trans-unit>
-      <trans-unit id="6596013940941591641" datatype="html">
-        <source>
-            Delete all sent messages
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/messages/account-messages.html</context>
-          <context context-type="linenumber">11,15</context>
-        </context-group>
-        <target state="translated">Удалить все отправленные сообщения</target>
-      </trans-unit>
-      <trans-unit id="1252352831693623725" datatype="html">
-        <source>
-            Delete all system notifications
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/messages/account-messages.html</context>
-          <context context-type="linenumber">17,24</context>
-        </context-group>
-        <target state="translated">Удалить все системные уведомления</target>
-      </trans-unit>
       <trans-unit id="8283283518834338374" datatype="html" approved="yes">
         <source>System notification</source>
         <context-group purpose="location">
@@ -2879,18 +2857,6 @@ All images are posted for educational purposes.</source>
         </context-group>
         <target state="translated">Выбрать двигатель</target>
       </trans-unit>
-      <trans-unit id="890818651100939185" datatype="html">
-        <source>
-            Don&apos;t inherit engine
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/cars/specifications-editor/engine/cars-specifications-editor-engine.html</context>
-          <context context-type="linenumber">38,44</context>
-        </context-group>
-        <target state="needs-translation">
-            Don't inherit engine
-          </target>
-      </trans-unit>
       <trans-unit id="8019489043321305309" datatype="html">
         <source>Specs editor of <x id="INTERPOLATION" equiv-text="{{ item.nameText }}"/></source>
         <context-group purpose="location">
@@ -3111,16 +3077,6 @@ All images are posted for educational purposes.</source>
         </context-group>
         <target state="translated">другая модификация</target>
       </trans-unit>
-      <trans-unit id="1793334095899778874" datatype="html">
-        <source>
-          Attributes
-        </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/cars/specifications-editor/spec/cars-specifications-editor-spec.html</context>
-          <context context-type="linenumber">6,10</context>
-        </context-group>
-        <target state="translated">Атрибуты</target>
-      </trans-unit>
       <trans-unit id="3908660935118355033" datatype="html">
         <source>Your value</source>
         <context-group purpose="location">
@@ -3316,26 +3272,6 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
           <context context-type="linenumber">142,145</context>
         </context-group>
         <target state="translated">Админ</target>
-      </trans-unit>
-      <trans-unit id="7268251020272700756" datatype="html">
-        <source>
-              Refresh inheritance
-            </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/cars/specifications-editor/cars-specifications-editor.html</context>
-          <context context-type="linenumber">146,153</context>
-        </context-group>
-        <target state="translated">Обновить наследование</target>
-      </trans-unit>
-      <trans-unit id="7147380428352250004" datatype="html">
-        <source>
-      Attribute values
-    </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/cars/specs-admin/cars-specs-admin.html</context>
-          <context context-type="linenumber">4,9</context>
-        </context-group>
-        <target state="translated">Значения атрибутов</target>
       </trans-unit>
       <trans-unit id="2354817630223808522" datatype="html">
         <source>Move</source>
@@ -3870,9 +3806,7 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
         <target state="translated">Изображения</target>
       </trans-unit>
       <trans-unit id="n-vehicles" datatype="html">
-        <source>
-          <x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/>
-        </source>
+        <source> <x id="ICU" equiv-text="{descendantsCount, plural, one {{{descendantsCount}} vehicle} other {{{descendantsCount}} vehicles}}"/> </source>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/categories/categories-index.html</context>
           <context context-type="linenumber">32,34</context>
@@ -5307,19 +5241,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
         </context-group>
         <target state="translated">Помощь проекту</target>
       </trans-unit>
-      <trans-unit id="5053110876506076483" datatype="html">
-        <source>
-    Due to financial restrictions and difficult economy situation in regions where most of our contributors live, we are
-    forced to open a fundraiser to pay the hosting for our website. This project is aimed to remain free to use and
-    fully advertising free in the future.
-  </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/index/donate/index-donate.html</context>
-          <context context-type="linenumber">4,9</context>
-        </context-group>
-        <target state="translated">
-В связи с финансовыми ограничениями и сложной экономической ситуацией в регионах проживания большинства наших контрибьюторов, мы открываем сбор средств на оплату хостинга для нашего сайта. Наш проект хочет оставаться бесплатным и свободным от рекламы и в дальнейшем.  </target>
-      </trans-unit>
       <trans-unit id="689935378171918736" datatype="html">
         <source>Our goal is to cover <x id="INTERPOLATION" equiv-text="{{ goal | currency: &apos;EUR&apos; }}"/> that is the cost of 1 year of website existence.</source>
         <context-group purpose="location">
@@ -5327,14 +5248,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="linenumber">9,10</context>
         </context-group>
         <target state="translated">Наша цель - это собрать <x id="INTERPOLATION" equiv-text="{{ goal | currency: 'EUR' }}"/>, чтобы покрыть стоимость года работы сайта.</target>
-      </trans-unit>
-      <trans-unit id="1419479195323304896" datatype="html">
-        <source>Cryptocurrencies</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/index/donate/index-donate.html</context>
-          <context context-type="linenumber">69,71</context>
-        </context-group>
-        <target state="translated">Криптовалюты</target>
       </trans-unit>
       <trans-unit id="7003127234678662689" datatype="html">
         <source>Want to know which car was the fastest? Do you want to know how much the most powerful mining truck weighs? Come and find out.</source>
@@ -5635,16 +5548,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="linenumber">31,34</context>
         </context-group>
         <target state="translated">отправлено</target>
-      </trans-unit>
-      <trans-unit id="8898432406475654012" datatype="html">
-        <source>
-    cancel
-  </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/message-dialog/modal-message/modal-message.html</context>
-          <context context-type="linenumber">38,41</context>
-        </context-group>
-        <target state="translated">отмена</target>
       </trans-unit>
       <trans-unit id="4129844194772988318" datatype="html">
         <source>Moderator page</source>
@@ -6594,21 +6497,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
         </context-group>
         <target state="translated">Турбо объединятор в группы</target>
       </trans-unit>
-      <trans-unit id="4283184373352054269" datatype="html">
-        <source>
-          Catalogue
-        </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/catalogue/moder-items-item-catalogue.html</context>
-          <context context-type="linenumber">19,23</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/moder-pictures-item.html</context>
-          <context context-type="linenumber">126,131</context>
-        </context-group>
-        <target state="translated">
-Каталог        </target>
-      </trans-unit>
       <trans-unit id="2981219928115418649" datatype="html">
         <source>Link</source>
         <context-group purpose="location">
@@ -6817,17 +6705,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
         </context-group>
         <target state="translated">Дерево</target>
       </trans-unit>
-      <trans-unit id="4537003861717573327" datatype="html">
-        <source>
-            Links
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/links/moder-items-item-links.html</context>
-          <context context-type="linenumber">7,11</context>
-        </context-group>
-        <target state="translated">
-Ссылки          </target>
-      </trans-unit>
       <trans-unit id="6162693758764653365" datatype="html">
         <source>Text</source>
         <context-group purpose="location">
@@ -6891,16 +6768,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="linenumber">45,49</context>
         </context-group>
         <target state="translated">клуб</target>
-      </trans-unit>
-      <trans-unit id="8472552930770359314" datatype="html">
-        <source>
-        Links
-      </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/links/moder-items-item-links.html</context>
-          <context context-type="linenumber">71,75</context>
-        </context-group>
-        <target state="translated">Ссылки</target>
       </trans-unit>
       <trans-unit id="5504215712938414294" datatype="html">
         <source>* Logotypes must be in PNG format.
@@ -7756,16 +7623,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="linenumber">437,440</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="7769297402531588594" datatype="html">
-        <source>
-                  Revoke acceptance
-                </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/moder-pictures-item.html</context>
-          <context context-type="linenumber">448,452</context>
-        </context-group>
-        <target state="translated">Отклонить</target>
-      </trans-unit>
       <trans-unit id="6181266094051602977" datatype="html">
         <source>In delete queue</source>
         <context-group purpose="location">
@@ -7902,16 +7759,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
         </context-group>
         <target state="translated">до</target>
       </trans-unit>
-      <trans-unit id="6035749666512750084" datatype="html">
-        <source>
-                    unban
-                  </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/moder-pictures-item.html</context>
-          <context context-type="linenumber">599,602</context>
-        </context-group>
-        <target state="translated">разбанить</target>
-      </trans-unit>
       <trans-unit id="508734394943632528" datatype="html">
         <source>For period</source>
         <context-group purpose="location">
@@ -8032,17 +7879,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
         </context-group>
         <target state="translated">двое суток</target>
       </trans-unit>
-      <trans-unit id="5468828866745333226" datatype="html">
-        <source>
-            other modification
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/move/item/moder-picture-move-item.html</context>
-          <context context-type="linenumber">37,44</context>
-        </context-group>
-        <target state="translated">
-другая модификация          </target>
-      </trans-unit>
       <trans-unit id="5785589475073855681" datatype="html">
         <source>Move picture</source>
         <context-group purpose="location">
@@ -8134,39 +7970,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="linenumber">833</context>
         </context-group>
         <target state="translated">Двигатели</target>
-      </trans-unit>
-      <trans-unit id="8291173941681949873" datatype="html">
-        <source>
-            logotype
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/move/moder-pictures-item-move.html</context>
-          <context context-type="linenumber">311,314</context>
-        </context-group>
-        <target state="translated">
-логотип          </target>
-      </trans-unit>
-      <trans-unit id="2511092685809893279" datatype="html">
-        <source>
-            mixed (few vehicles on one picture)
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/move/moder-pictures-item-move.html</context>
-          <context context-type="linenumber">324,328</context>
-        </context-group>
-        <target state="translated">
-разное (несколько автомобилей на одной картинке)          </target>
-      </trans-unit>
-      <trans-unit id="2753358012759915106" datatype="html">
-        <source>
-            unsorted (not existent vehicle or engine)
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/move/moder-pictures-item-move.html</context>
-          <context context-type="linenumber">337,342</context>
-        </context-group>
-        <target state="translated">
-несортировано (автомобиль или двигатель, которого нет на сайте)          </target>
       </trans-unit>
       <trans-unit id="471816275243265264" datatype="html">
         <source>Location</source>
@@ -8291,17 +8094,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="linenumber">372,374</context>
         </context-group>
         <target state="translated">Сортировать по</target>
-      </trans-unit>
-      <trans-unit id="842607115054568872" datatype="html">
-        <source>
-            Accept
-          </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/moder-pictures.html</context>
-          <context context-type="linenumber">422,426</context>
-        </context-group>
-        <target state="translated">
-Принять          </target>
       </trans-unit>
       <trans-unit id="2493435737760509619" datatype="html">
         <source>Want accept</source>
@@ -8835,17 +8627,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
         </context-group>
         <target state="translated">Сохранить как шаблон</target>
       </trans-unit>
-      <trans-unit id="4921558409600955887" datatype="html">
-        <source>
-    Send
-  </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/picture-moder-vote/picture-moder-vote/modal/picture-moder-vote-modal.html</context>
-          <context context-type="linenumber">27,30</context>
-        </context-group>
-        <target state="translated">
-Отправить  </target>
-      </trans-unit>
       <trans-unit id="3315162991066854597" datatype="html">
         <source>Custom …</source>
         <context-group purpose="location">
@@ -9053,26 +8834,6 @@ If you are not registered yet, please do so now [on the registration page](/sign
           <context context-type="linenumber">385,387</context>
         </context-group>
         <target state="translated">Модераторы об этом фото:</target>
-      </trans-unit>
-      <trans-unit id="6840875943701166998" datatype="html">
-        <source>
-                      Revoke acceptance
-                    </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/picture/picture-details.html</context>
-          <context context-type="linenumber">432,436</context>
-        </context-group>
-        <target state="translated">Отклонить</target>
-      </trans-unit>
-      <trans-unit id="9193599304199301271" datatype="html">
-        <source>
-                      Restore
-                    </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/picture/picture-details.html</context>
-          <context context-type="linenumber">440,445</context>
-        </context-group>
-        <target state="translated">Восстановить</target>
       </trans-unit>
       <trans-unit id="445751465783209809" datatype="html">
         <source>Edit picture №<x id="INTERPOLATION" equiv-text="{{ picture.id }}"/></source>
@@ -9396,16 +9157,6 @@ Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [th
         </context-group>
         <target state="translated">группа</target>
       </trans-unit>
-      <trans-unit id="7033546072109838704" datatype="html">
-        <source><x id="INTERPOLATION" equiv-text="{{ resolution }}"/> (aspect is about <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>)
-  </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/upload/crop/upload-crop.html</context>
-          <context context-type="linenumber">21,23</context>
-        </context-group>
-        <target state="translated">
-<x id="INTERPOLATION" equiv-text="{{ resolution }}"/> (аспект — около <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>)  </target>
-      </trans-unit>
       <trans-unit id="uploadRules" datatype="html">
         <source>If you have images that you didn&apos;t find on this site and they match the site&apos;s theme, you can add them to our catalog using the form below.
 
@@ -9413,7 +9164,7 @@ It would be great if you could indicate what kind of car is shown in the picture
 
 Requirements for images:
 
-* [JPEG](https://ru.wikipedia.org/wiki/JPEG) or [PNG](https://ru.wikipedia.org/wiki/PNG) format. Resolution from 640×360 up to 10000×10000.
+* [JPEG](https://ru.wikipedia.org/wiki/JPEG), [PNG](https://ru.wikipedia.org/wiki/PNG), [WebP](https://ru.wikipedia.org/wiki/WebP), or [AVIF](https://ru.wikipedia.org/wiki/AVIF) format. Resolution from 640×360 up to 10000×10000.
 * The image should be of the highest possible quality and free of any resizing or compression artifacts (blurring, fuzziness, color bleeding, ridged lines, etc.). Exceptions include rare photos (manufacturer photos) and scans from brochures. The decision to leave such photos on the site is made by the moderators.
 * Absence of inscriptions and logos of third-party sites, applied by non-authors/owners of the material.
 * The car must be in its original factory appearance. There should be no signs of any homemade tuning, and preferably no changes due to aging.
@@ -9802,28 +9553,6 @@ Please note that image submissions are moderated. This means that all images wil
         </context-group>
         <target state="translated">Для модераторов</target>
       </trans-unit>
-      <trans-unit id="6791577087713387545" datatype="html">
-        <source>
-                    Delete user photo
-                  </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/users/user/users-user.html</context>
-          <context context-type="linenumber">186,190</context>
-        </context-group>
-        <target state="translated">
-Удалить фотографию пользователя                  </target>
-      </trans-unit>
-      <trans-unit id="7803457346563626843" datatype="html">
-        <source>
-                      Delete user
-                    </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/users/user/users-user.html</context>
-          <context context-type="linenumber">199,204</context>
-        </context-group>
-        <target state="translated">
-Удалить пользователя                    </target>
-      </trans-unit>
       <trans-unit id="6900442375109868348" datatype="html">
         <source>Last visit from IP-address:</source>
         <context-group purpose="location">
@@ -9831,16 +9560,6 @@ Please note that image submissions are moderated. This means that all images wil
           <context context-type="linenumber">204,205</context>
         </context-group>
         <target state="translated">Последний раз заходил с IP-адреса:</target>
-      </trans-unit>
-      <trans-unit id="3309939775417655383" datatype="html">
-        <source>
-                          unban
-                        </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/users/user/users-user.html</context>
-          <context context-type="linenumber">225,229</context>
-        </context-group>
-        <target state="translated">разбанить</target>
       </trans-unit>
       <trans-unit id="n-produced" datatype="html">
         <source>{VAR_PLURAL, plural, one {Produced in <x id="INTERPOLATION"/> copy} other {Produced in <x id="INTERPOLATION"/> copies}}</source>
@@ -15070,7 +14789,7 @@ It would be great if you specified what car is shown in the picture, to make it 
 
 Requirements for added images:
 
-* [JPEG](http://ru.wikipedia.org/wiki/JPEG) or [PNG](http://ru.wikipedia.org/wiki/PNG) format. Resolution from  640×360 up to 10000×10000.
+* [JPEG](http://ru.wikipedia.org/wiki/JPEG), [PNG](http://ru.wikipedia.org/wiki/PNG), [WebP](http://ru.wikipedia.org/wiki/WebP), or [AVIF](http://ru.wikipedia.org/wiki/AVIF) format. Resolution from 640×360 up to 10000×10000.
 * The image should, if possible, be of the highest quality available, and should not contain resizing or compression artifacts (blurring, fuzziness, color bleeding, jagged straight lines, etc.). Exceptions are made for rare photos (from the manufacturer) and scans from brochures. The decision to keep such a photo on the site is made by the moderator team.
 * No captions or logos of unrelated sites added by someone other than the author/owner of the material.
 * The car should look as it did when it left the factory. There should be no signs of *home-made tuning*, and it is preferable that there be no changes related to the car&apos;s aging.
@@ -15091,7 +14810,7 @@ Please note that adding pictures is moderated. That is, all pictures will be rev
 
 Требования, предъявляемые к добавляемым картинкам:
 
-* [JPEG](http://ru.wikipedia.org/wiki/JPEG) or [PNG](http://ru.wikipedia.org/wiki/PNG) format. Resolution from  640×360 up to 10000×10000.
+* Формат [JPEG](https://ru.wikipedia.org/wiki/JPEG), [PNG](https://ru.wikipedia.org/wiki/PNG), [WebP](https://ru.wikipedia.org/wiki/WebP) или [AVIF](https://ru.wikipedia.org/wiki/AVIF). Разрешение от 640×360 до 10000×10000.
 * Изображение должно по возможности быть максимально доступного качества, не содержать различных артефактов изменения размера или компрессии (размытия, нечёткости, расплытия цветов, ребристости прямых линий и т.д.). Исключение составляют редкие фото(производителя), сканы из проспектов. Решение об оставлении такого фото на сайте принимает модераторский состав.
 * Отсутствие надписей и логотипов посторонних сайтов, нанесенных не авторами/владельцами материала.
 * Автомобиль должен иметь первоначальный вид как при выходе с завода. Не должны присутствовать признаки *самодельного тюнинга*, желательно отсутствие изменений, связанных со старением автомобиля.
@@ -15800,7 +15519,7 @@ The websites **wheelsage.org** and **autowp.ru** (the &quot;Site&quot;) host pic
 
 The quickest way is the **&quot;Report&quot;** button shown on every picture and comment — choose &quot;Copyright infringement&quot; and, if you can, add the details below.
 
-You can also email us at [autowp@gmail.com](mailto:autowp@gmail.com) with the subject line &quot;Copyright complaint&quot;. Please include:
+For material the &quot;Report&quot; button doesn&apos;t cover (a forum post, a user profile, or anything else), use the notice form below, or email us at [autowp@gmail.com](mailto:autowp@gmail.com) with the subject line &quot;Copyright complaint&quot;. Please include:
 
 * identification of the work you say is infringed (for example, a link to the original, or a description);
 * the address (URL) of the material on the Site that you are complaining about;
@@ -15818,7 +15537,7 @@ Accounts of users who repeatedly upload infringing material are suspended or clo
 
 ## If your upload was removed
 
-If material you uploaded was removed and you believe that was a mistake — because the work is yours, you have permission to use it, or it was misidentified — you can ask us to restore it. Use the appeal link in the message we sent you, or email [autowp@gmail.com](mailto:autowp@gmail.com), and include:
+If material you uploaded was removed and you believe that was a mistake — because the work is yours, you have permission to use it, or it was misidentified — you can ask us to restore it. Use the appeal link in the message we sent you, use the appeal form below, or email [autowp@gmail.com](mailto:autowp@gmail.com), and include:
 
 * the address (URL) or identifier of the material that was removed;
 * the reason you believe the removal was a mistake;
@@ -15828,7 +15547,7 @@ We may share your response, including your identity, with the person who complai
 
 ## Trademarks, privacy, and other rights
 
-Use the same button or email address to report material that infringes a trademark, discloses private information, or uses someone&apos;s image or name without the consent the law requires. Describe the right you are relying on and identify the material as above.
+Use the same button, form, or email address to report material that infringes a trademark, discloses private information, or uses someone&apos;s image or name without the consent the law requires. Describe the right you are relying on and identify the material as above.
 
 ## Contact
 
@@ -16103,14 +15822,6 @@ Use the same button or email address to report material that infringes a tradema
       <target state="translated"> Вставьте ссылку на ваш профиль или имя пользователя. Ссылки на ваши внешние профили показываются на вашей публичной странице профиля.
 </target>
       </trans-unit>
-      <trans-unit id="4521809816404920210" datatype="html">
-        <source>Add contact</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/contacts-editor/account-contacts-editor.html</context>
-          <context context-type="linenumber">1</context>
-        </context-group>
-      <target state="translated">Добавить контакт</target>
-      </trans-unit>
       <trans-unit id="6587585621942452305" datatype="html">
         <source>link or username</source>
         <context-group purpose="location">
@@ -16230,10 +15941,6 @@ Use the same button or email address to report material that infringes a tradema
       <trans-unit id="5118258460735275925" datatype="html">
         <source>You have no pictures awaiting moderation.</source>
       <target state="translated">У вас нет фотографий, ожидающих модерации.</target>
-      </trans-unit>
-      <trans-unit id="7233713600443564600" datatype="html">
-        <source>Perspective:</source>
-      <target state="translated">Ракурс:</target>
       </trans-unit>
       <trans-unit id="9065795501872450602" datatype="html">
         <source>Licence</source>
@@ -16519,10 +16226,6 @@ Use the same button or email address to report material that infringes a tradema
         <source>PD</source>
         <target state="translated">PD</target>
       </trans-unit>
-      <trans-unit id="7715336365341452272" datatype="html">
-        <source>all groups</source>
-        <target state="translated">все группы</target>
-      </trans-unit>
       <trans-unit id="5610292640913590235" datatype="html">
         <source>All groups</source>
         <target state="translated">Все группы</target>
@@ -16670,14 +16373,6 @@ Use the same button or email address to report material that infringes a tradema
           <context context-type="linenumber">25</context>
         </context-group>
         <target state="translated">Список блокировки GDPR</target>
-      </trans-unit>
-      <trans-unit id="5211958463651370124" datatype="html">
-        <source>Internal, admin-only record of names that objected to / requested erasure of being used as a public photo-author credit. Never shown publicly. See &quot;Suppress author&quot; on a person&apos;s moderator card to add an entry automatically.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/gdpr-objections/moder-gdpr-objections.html</context>
-          <context context-type="linenumber">18,26</context>
-        </context-group>
-        <target state="translated">Внутренняя запись, доступная только администраторам: имена, по которым поступило возражение против использования как подписи автора фото или запрос на удаление. Никогда не показывается публично. См. кнопку «Заблокировать автора» на карточке персоны в модераторке, чтобы добавить запись автоматически.</target>
       </trans-unit>
       <trans-unit id="877345616307472545" datatype="html">
         <source>Only show entries hit again</source>
@@ -16831,22 +16526,6 @@ Use the same button or email address to report material that infringes a tradema
         </context-group>
         <target state="translated">Подтвердить блокировку автора</target>
       </trans-unit>
-      <trans-unit id="3104251512108244161" datatype="html">
-        <source>Author unlinked from <x id="unlinkedPicturesCount" equiv-text="response.unlinkedPicturesCount"/> picture(s) and added to the GDPR suppression list. Stored-file metadata cleanup for these pictures is running in the background and may take a while for a large number of pictures.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/moder-items-item.ts</context>
-          <context context-type="linenumber">312</context>
-        </context-group>
-        <target state="translated">Автор отвязан от <x id="unlinkedPicturesCount" equiv-text="response.unlinkedPicturesCount"/> фото и добавлен в список блокировки GDPR. Очистка метаданных хранимых файлов для этих фото выполняется в фоновом режиме и может занять время при большом количестве фото.</target>
-      </trans-unit>
-      <trans-unit id="3969470890262023196" datatype="html">
-        <source>Also review the copyrights text on <x id="count" equiv-text="response.copyrightsTextPictureIds.length"/> picture(s).</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/moder-items-item.ts</context>
-          <context context-type="linenumber">317</context>
-        </context-group>
-        <target state="translated">Также проверьте текст копирайта на <x id="count" equiv-text="response.copyrightsTextPictureIds.length"/> фото.</target>
-      </trans-unit>
       <trans-unit id="2488327635935037030" datatype="html">
         <source>Author information withheld at the photographer&apos;s request.</source>
         <context-group purpose="location">
@@ -16982,14 +16661,6 @@ Use the same button or email address to report material that infringes a tradema
           <context context-type="linenumber">217,220</context>
         </context-group>
         <target state="translated">Прикрепить фото</target>
-      </trans-unit>
-      <trans-unit id="4100023054527262582" datatype="html">
-        <source><x id="count" equiv-text="candidateCount"/> possible mention(s) elsewhere (copyrights text / comments) were found for manual review on the GDPR suppression list page.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/items/item/moder-items-item.ts</context>
-          <context context-type="linenumber">319</context>
-        </context-group>
-        <target state="translated">Найдено <x id="count" equiv-text="candidateCount"/> возможных упоминаний в других местах (текст копирайта / комментарии) — доступны для ручной проверки на странице suppression list GDPR.</target>
       </trans-unit>
       <trans-unit id="779193610822771115" datatype="html">
         <source>Author unlinked from <x id="unlinkedPicturesCount" equiv-text="response.unlinkedPicturesCount"/> picture(s) and added to the GDPR suppression list. Stored-file metadata cleanup and a search for other mentions (copyrights text / comments) are running in the background and may take a while - check the GDPR suppression list page for results.</source>
@@ -17134,6 +16805,263 @@ Use the same button or email address to report material that infringes a tradema
       <trans-unit id="1075078425186174259" datatype="html">
         <source>Choose parent brand</source>
         <target>Выбрать родительскую марку</target>
+      </trans-unit>
+      <trans-unit id="886816275599225753" datatype="html">
+        <source>breadcrumb</source>
+        <target state="translated">Навигационная цепочка</target>
+      </trans-unit>
+      <trans-unit id="9015896454134824142" datatype="html">
+        <source>Version: <x id="INTERPOLATION" equiv-text="{{ version.release }}"/></source>
+        <target state="translated">Версия: <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="7308508897775085064" datatype="html">
+        <source> Delete all sent messages </source>
+        <target state="translated">Удалить все отправленные сообщения</target>
+      </trans-unit>
+      <trans-unit id="5347297289718037727" datatype="html">
+        <source> Delete all system notifications </source>
+        <target state="translated">Удалить все системные уведомления</target>
+      </trans-unit>
+      <trans-unit id="8255834268347738766" datatype="html">
+        <source>Toggle navigation</source>
+        <target state="translated">Показать или скрыть меню</target>
+      </trans-unit>
+      <trans-unit id="1715373473261069991" datatype="html">
+        <source>Twitter</source>
+        <target state="translated">Twitter</target>
+      </trans-unit>
+      <trans-unit id="1534029177398918729" datatype="html">
+        <source>GitHub</source>
+        <target state="translated">GitHub</target>
+      </trans-unit>
+      <trans-unit id="4128997330861107494" datatype="html">
+        <source> Refresh inheritance </source>
+        <target state="translated">Обновить наследование</target>
+      </trans-unit>
+      <trans-unit id="4490720463270350584" datatype="html">
+        <source> Attribute values </source>
+        <target state="translated">Значения атрибутов</target>
+      </trans-unit>
+      <trans-unit id="3625859417927520024" datatype="html">
+        <source>id</source>
+        <target state="translated">id</target>
+      </trans-unit>
+      <trans-unit id="525378870317084455" datatype="html">
+        <source>PayPal</source>
+        <target state="translated">PayPal</target>
+      </trans-unit>
+      <trans-unit id="6269613883607736991" datatype="html">
+        <source>Boosty</source>
+        <target state="translated">Boosty</target>
+      </trans-unit>
+      <trans-unit id="5595078181148425220" datatype="html">
+        <source>Redirecting…</source>
+        <target state="translated">Перенаправление…</target>
+      </trans-unit>
+      <trans-unit id="4747940509314227461" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ gallery.current + 1 }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ gallery.items.length }}"/></source>
+        <target state="translated"><x id="INTERPOLATION"/> из <x id="INTERPOLATION_1"/></target>
+      </trans-unit>
+      <trans-unit id="7340146609468547461" datatype="html">
+        <source> Due to financial restrictions and difficult economy situation in regions where most of our contributors live, we are forced to open a fundraiser to pay the hosting for our website. This project is aimed to remain free to use and fully advertising free in the future. </source>
+        <target state="translated">
+В связи с финансовыми ограничениями и сложной экономической ситуацией в регионах проживания большинства наших контрибьюторов, мы открываем сбор средств на оплату хостинга для нашего сайта. Наш проект хочет оставаться бесплатным и свободным от рекламы и в дальнейшем.  </target>
+      </trans-unit>
+      <trans-unit id="9088090835836614500" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ state.monthlyCharge | currency: &apos;EUR&apos; }}"/> required for the next month</source>
+        <target state="translated"><x id="INTERPOLATION"/> требуется на следующий месяц</target>
+      </trans-unit>
+      <trans-unit id="6721830202444849493" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ operation.sum | currency: operation.currency }}"/> by <x id="INTERPOLATION_1" equiv-text="{{ operation.contributor }}"/>, <x id="INTERPOLATION_2" equiv-text="{{
+                operation.createdAt ? (operation.createdAt.toDate() | timeAgo) : &apos;&apos;
+              }}"/></source>
+        <target state="translated"><x id="INTERPOLATION"/> от <x id="INTERPOLATION_1"/>, <x id="INTERPOLATION_2"/></target>
+      </trans-unit>
+      <trans-unit id="3929281485914893910" datatype="html">
+        <source>and</source>
+        <target state="translated">и</target>
+      </trans-unit>
+      <trans-unit id="1719091699885493218" datatype="html">
+        <source>by</source>
+        <target state="translated">автор</target>
+      </trans-unit>
+      <trans-unit id="3304972143698843178" datatype="html">
+        <source>Event</source>
+        <target state="translated">Событие</target>
+      </trans-unit>
+      <trans-unit id="4996025398338893894" datatype="html">
+        <source>Item:</source>
+        <target state="translated">Объект:</target>
+      </trans-unit>
+      <trans-unit id="7108703553356296657" datatype="html">
+        <source>Picture:</source>
+        <target state="translated">Изображение:</target>
+      </trans-unit>
+      <trans-unit id="7858668225672857957" datatype="html">
+        <source> cancel </source>
+        <target state="translated">отмена</target>
+      </trans-unit>
+      <trans-unit id="4129457602276717848" datatype="html">
+        <source>Task list</source>
+        <target state="translated">Список задач</target>
+      </trans-unit>
+      <trans-unit id="5122447994604445431" datatype="html">
+        <source>Clear pictures <x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/pictures&quot; [queryParams]=&quot;{special_name: 1}&quot;&gt;"/>special names<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/></source>
+        <target state="translated">Очистить <x id="START_LINK"/>особые названия<x id="CLOSE_LINK"/> изображений</target>
+      </trans-unit>
+      <trans-unit id="6451105156045609092" datatype="html">
+        <source> &quot;<x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/pictures&quot; [queryParams]=&quot;{status: &apos;custom1&apos;, perspective_id: 25}&quot;&gt;"/>Mixed<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/>&quot; to pictures with few cars </source>
+        <target state="translated">Назначить ракурс «<x id="START_LINK"/>Смешанный<x id="CLOSE_LINK"/>» изображениям с несколькими автомобилями</target>
+      </trans-unit>
+      <trans-unit id="5616054550122702682" datatype="html">
+        <source>Split <x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/items/too-big&quot;&gt;"/>too big cars<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/></source>
+        <target state="translated">Разделить <x id="START_LINK"/>слишком большие группы автомобилей<x id="CLOSE_LINK"/></target>
+      </trans-unit>
+      <trans-unit id="45243279710973527" datatype="html">
+        <source>Move years to model years in North America</source>
+        <target state="translated">Заменить годы выпуска на модельные годы в Северной Америке</target>
+      </trans-unit>
+      <trans-unit id="9033584965186141240" datatype="html">
+        <source> Dash in soviet vehicle names, e.g <x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/cars/index/name/%D0%92%D0%90%D0%97/no_name/%D0%92%D0%90%D0%97-/no_parent/0/order/1&quot;
+          &gt;"/>ВАЗ<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a
+        &gt;"/></source>
+        <target state="translated">Дефис в названиях советских автомобилей, например <x id="START_LINK"/>ВАЗ<x id="CLOSE_LINK"/></target>
+      </trans-unit>
+      <trans-unit id="2584456431794288405" datatype="html">
+        <source> Missed type in sidebar menu of <x id="START_LINK" ctype="x-a" equiv-text="&lt;a routerLink=&quot;/moder/cars/index/vehicle_type_id/empty/vehicle_childs_type_id/17/item_type_id/1&quot;&gt;"/>Trucks<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/> and <x id="START_LINK_1" equiv-text="&lt;a routerLink=&quot;/moder/cars/index/vehicle_type_id/empty/vehicle_childs_type_id/19/item_type_id/1&quot;&gt;"/>Buses<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/></source>
+        <target state="translated">Пропущенный тип в боковом меню разделов «<x id="START_LINK"/>Грузовики<x id="CLOSE_LINK"/>» и «<x id="START_LINK_1"/>Автобусы<x id="CLOSE_LINK"/>»</target>
+      </trans-unit>
+      <trans-unit id="3888989108184062865" datatype="html">
+        <source>Item parent</source>
+        <target state="translated">Родительский объект</target>
+      </trans-unit>
+      <trans-unit id="1565777888344626327" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ language().value().language | uppercase }}"/> Name</source>
+        <target state="translated">Название (<x id="INTERPOLATION"/>)</target>
+      </trans-unit>
+      <trans-unit id="4909507493030141386" datatype="html">
+        <source> Catalogue </source>
+        <target state="translated">Каталог</target>
+      </trans-unit>
+      <trans-unit id="2456433949573962818" datatype="html">
+        <source> Links </source>
+        <target state="translated">Ссылки</target>
+      </trans-unit>
+      <trans-unit id="1721340361184094307" datatype="html">
+        <source>DPI:</source>
+        <target state="translated">DPI:</target>
+      </trans-unit>
+      <trans-unit id="6783110936904214939" datatype="html">
+        <source>Toggle Dropdown</source>
+        <target state="translated">Показать или скрыть список</target>
+      </trans-unit>
+      <trans-unit id="8565047863751949788" datatype="html">
+        <source>add to (content)</source>
+        <target state="translated">добавить к (содержание)</target>
+      </trans-unit>
+      <trans-unit id="8388961336695723120" datatype="html">
+        <source>add to (author)</source>
+        <target state="translated">добавить к (автор)</target>
+      </trans-unit>
+      <trans-unit id="7016115767747694776" datatype="html">
+        <source>add to (copyrights)</source>
+        <target state="translated">добавить к (авторские права)</target>
+      </trans-unit>
+      <trans-unit id="5240715034343998794" datatype="html">
+        <source>EXIF</source>
+        <target state="translated">EXIF</target>
+      </trans-unit>
+      <trans-unit id="3996729313688946339" datatype="html">
+        <source>Similar picture</source>
+        <target state="translated">Похожее изображение</target>
+      </trans-unit>
+      <trans-unit id="6714433335821071625" datatype="html">
+        <source>That is not similar</source>
+        <target state="translated">Изображения не похожи</target>
+      </trans-unit>
+      <trans-unit id="4381350782112431906" datatype="html">
+        <source> unban </source>
+        <target state="translated">разбанить</target>
+      </trans-unit>
+      <trans-unit id="360156508109943519" datatype="html">
+        <source> other modification </source>
+        <target state="translated">
+другая модификация          </target>
+      </trans-unit>
+      <trans-unit id="2540928673754771904" datatype="html">
+        <source>Persons (content)</source>
+        <target state="translated">Люди (на фото)</target>
+      </trans-unit>
+      <trans-unit id="1154302991101599012" datatype="html">
+        <source>Persons (author)</source>
+        <target state="translated">Люди (авторы)</target>
+      </trans-unit>
+      <trans-unit id="7438180181954211209" datatype="html">
+        <source> logotype </source>
+        <target state="translated">логотип</target>
+      </trans-unit>
+      <trans-unit id="4247356224998806331" datatype="html">
+        <source> mixed (few vehicles on one picture) </source>
+        <target state="translated">разное (несколько автомобилей на одной картинке)</target>
+      </trans-unit>
+      <trans-unit id="5385194421953870402" datatype="html">
+        <source> unsorted (not existent vehicle or engine) </source>
+        <target state="translated">несортировано (автомобиль или двигатель, которого нет на сайте)</target>
+      </trans-unit>
+      <trans-unit id="2875399809131466863" datatype="html">
+        <source>Unknown stat</source>
+        <target state="translated">Неизвестный показатель</target>
+      </trans-unit>
+      <trans-unit id="7563035552061651664" datatype="html">
+        <source> Send </source>
+        <target state="translated">
+Отправить  </target>
+      </trans-unit>
+      <trans-unit id="6089388762632948181" datatype="html">
+        <source>Dots Per Inch</source>
+        <target state="translated">Точек на дюйм</target>
+      </trans-unit>
+      <trans-unit id="3330040801415354394" datatype="html">
+        <source>DPI</source>
+        <target state="translated">DPI</target>
+      </trans-unit>
+      <trans-unit id="2340664682417154043" datatype="html">
+        <source>cm</source>
+        <target state="translated">см</target>
+      </trans-unit>
+      <trans-unit id="3565945316550033944" datatype="html">
+        <source> Restore </source>
+        <target state="translated">Восстановить</target>
+      </trans-unit>
+      <trans-unit id="3590805807378700861" datatype="html">
+        <source>Google</source>
+        <target state="translated">Google</target>
+      </trans-unit>
+      <trans-unit id="4440081753597585133" datatype="html">
+        <source>LinkedIn</source>
+        <target state="translated">LinkedIn</target>
+      </trans-unit>
+      <trans-unit id="55701353440365615" datatype="html">
+        <source>Reddit</source>
+        <target state="translated">Reddit</target>
+      </trans-unit>
+      <trans-unit id="5073753467039594647" datatype="html">
+        <source>Pinterest</source>
+        <target state="translated">Pinterest</target>
+      </trans-unit>
+      <trans-unit id="538058680381007581" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ picture.views / 1000 | number: &apos;1.0-1&apos; }}"/>K</source>
+        <target state="translated"><x id="INTERPOLATION"/> тыс.</target>
+      </trans-unit>
+      <trans-unit id="8038022357825891130" datatype="html">
+        <source> Delete user photo </source>
+        <target state="translated">
+Удалить фотографию пользователя                  </target>
+      </trans-unit>
+      <trans-unit id="1857481439031093618" datatype="html">
+        <source> Delete user </source>
+        <target state="translated">
+Удалить пользователя                    </target>
       </trans-unit>
     </body>
   </file>

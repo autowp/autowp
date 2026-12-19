@@ -26,6 +26,7 @@ import {ToastsService} from '../../../../toasts/toasts.service';
   selector: 'app-moder-pictures-item-crop',
   imports: [RouterLink, Jcrop],
   templateUrl: './moder-pictures-item-crop.html',
+  styleUrl: './moder-pictures-item-crop.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPicturesItemCrop implements OnDestroy, OnInit {

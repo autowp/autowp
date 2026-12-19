@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -33,7 +33,7 @@
     <div>
       @for (info of line.characters; track info) {
         <div>
-          <h2 [id]="'char' + info.id">→ {{ info.character }}</h2>
+          <h2 [id]="`char${info.id}`">→ {{ info.character }}</h2>
           <div class="brand-icons row">
             @for (brand of info.items; track brand.id) {
               <div class="col-12 col-sm-6 col-md-4 col-lg-4">

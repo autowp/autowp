@@ -62,6 +62,7 @@ interface ObjectionInList {
   selector: 'app-moder-gdpr-objections',
   imports: [ResourceStatus, FormField, RouterLink, Paginator, AsyncPipe, DatePipe],
   templateUrl: './moder-gdpr-objections.html',
+  styleUrl: './moder-gdpr-objections.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerGdprObjections implements OnInit {

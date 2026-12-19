@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -10,7 +10,7 @@
   <h1 id="header" i18n>Statistics</h1>
 </div>
 
-<ul class="nav nav-pills" style="margin-bottom: 10px">
+<ul class="nav nav-pills section-spacing">
   <li class="nav-item">
     <a class="nav-link" i18n [class.active]="rating() === Rating.SPECS" [routerLink]="['/users/rating', Rating.SPECS]"
       >Specifications</a

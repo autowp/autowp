@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -41,6 +41,7 @@ In addition, we can offer in return to [choose the next vehicle of the day](/don
           src="https://www.paypalobjects.com/ru_RU/RU/i/btn/btn_donateCC_LG.gif"
           name="submit"
           alt="PayPal"
+          i18n-alt
         />
         <img alt="" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1" />
       </form>
@@ -53,6 +54,7 @@ In addition, we can offer in return to [choose the next vehicle of the day](/don
           src="https://www.paypalobjects.com/fr_FR/FR/i/btn/btn_donateCC_LG.gif"
           name="submit"
           alt="PayPal"
+          i18n-alt
         />
         <img alt="" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1" />
       </form>
@@ -65,6 +67,7 @@ In addition, we can offer in return to [choose the next vehicle of the day](/don
           src="https://www.paypalobjects.com/en_US/GB/i/btn/btn_donateCC_LG.gif"
           name="submit"
           alt="PayPal"
+          i18n-alt
         />
         <img alt="" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1" />
       </form>
@@ -73,9 +76,9 @@ In addition, we can offer in return to [choose the next vehicle of the day](/don
   <div class="col-6 mb-3">
     <p class="boosty">
       <ng-container i18n>Donate with</ng-container>&ngsp;
-      <a href="https://boosty.to/autowp/donate"><img src="assets/boosty.svg" alt="Boosty" /></a>
+      <a href="https://boosty.to/autowp/donate"><img src="assets/boosty.svg" alt="Boosty" i18n-alt /></a>
     </p>
   </div>
 </div>
 
-<iframe width="100%" height="318" title="YooMoney" [src]="frameUrl"></iframe>
+<iframe width="100%" height="318" title="YooMoney" i18n-title [src]="frameUrl"></iframe>

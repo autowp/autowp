@@ -137,6 +137,7 @@ function toPlainVehicleTypes(options: VehicleType[], deep: number): VehicleTypeI
     FormField,
   ],
   templateUrl: './moder-pictures.html',
+  styleUrl: './moder-pictures.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPictures implements OnInit {

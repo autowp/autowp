@@ -56,6 +56,7 @@ function normalizeLng(lng: number) {
   selector: 'app-moder-pictures-place',
   imports: [RouterLink, FormField, LeafletModule, AsyncPipe],
   templateUrl: './moder-pictures-item-place.html',
+  styleUrl: './moder-pictures-item-place.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPicturesItemPlace implements OnInit {

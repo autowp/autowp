@@ -8,7 +8,7 @@ import Keycloak from 'keycloak-js';
 @Component({
   selector: 'app-login',
   standalone: true,
-  template: 'Redirecting …',
+  template: '<ng-container i18n>Redirecting…</ng-container>',
   styleUrls: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -89,7 +89,7 @@
           show_copyrights: null,
           brand_id: null,
         }"
-        ><ng-container i18n>Persons</ng-container> (content)</a
+        ><ng-container i18n>Persons (content)</ng-container></a
       >
     }
     @if (showAuthors$ | async) {
@@ -106,7 +106,7 @@
           show_copyrights: null,
           brand_id: null,
         }"
-        ><ng-container i18n>Persons</ng-container> (author)</a
+        ><ng-container i18n>Persons (author)</ng-container></a
       >
     }
     @if (showCopyrights$ | async) {

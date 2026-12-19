@@ -25,6 +25,7 @@ import {VotingVotes} from './votes/voting-votes';
   selector: 'app-voting',
   imports: [RouterLink, FormField, NgbProgressbar, Comments, DatePipe],
   templateUrl: './voting-page.html',
+  styleUrl: './voting-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VotingPage {

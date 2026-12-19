@@ -107,6 +107,7 @@ import {ModerPicturesPerspectivePicker} from '../perspective-picker/moder-pictur
     RemarkModule,
   ],
   templateUrl: './moder-pictures-item.html',
+  styleUrl: './moder-pictures-item.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPicturesItem {

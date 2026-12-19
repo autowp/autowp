@@ -11,7 +11,7 @@
             @if (!contact.user.deleted) {
               <a
                 class="photo"
-                [routerLink]="['/users', contact.user.identity ? contact.user.identity : 'user' + contact.user.id]"
+                [routerLink]="['/users', contact.user.identity ? contact.user.identity : `user${contact.user.id}`]"
               >
                 @if (contact.user.avatar) {
                   <img alt="" class="rounded" loading="lazy" [src]="contact.user.avatar.src" />

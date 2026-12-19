@@ -53,6 +53,7 @@ const unresolvedSimilarPictureListOptions = () =>
   selector: 'app-moder-pictures-similar',
   imports: [Paginator, RouterLink, Thumbnail, NgbTypeahead, FormField],
   templateUrl: './moder-pictures-similar.html',
+  styleUrl: './moder-pictures-similar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPicturesSimilar implements OnInit {

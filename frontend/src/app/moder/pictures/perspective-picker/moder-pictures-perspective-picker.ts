@@ -9,6 +9,7 @@ import {APIPerspectiveService} from '../../../api/perspective/perspective.servic
   selector: 'app-moder-pictures-perspective-picker',
   imports: [FormField, AsyncPipe],
   templateUrl: './moder-pictures-perspective-picker.html',
+  styleUrl: './moder-pictures-perspective-picker.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPicturesPerspectivePicker {

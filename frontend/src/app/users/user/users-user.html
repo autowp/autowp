@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -75,7 +75,7 @@
                 </p>
               }
               <p>
-                <a i18n [routerLink]="['/users', user.identity ? user.identity : 'user' + user.id, 'pictures']"
+                <a i18n [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`, 'pictures']"
                   >User's pictures</a
                 >
               </p>
@@ -104,12 +104,7 @@
                         class="card card-body mb-3 d-flex flex-row align-items-center gap-3 text-body text-decoration-none"
                         [fragment]="achievement.code"
                       >
-                        <img
-                          width="48"
-                          height="48"
-                          alt=""
-                          [src]="'/assets/achievements/' + achievement.code + '.svg'"
-                        />
+                        <img width="48" height="48" alt="" [src]="`/assets/achievements/${achievement.code}.svg`" />
                         <div>
                           <div class="fw-semibold">{{ getAchievementTranslation(achievement.code) }}</div>
                           <div class="text-muted small mb-0">
@@ -130,15 +125,9 @@
                         <a
                           routerLink="/achievements"
                           [fragment]="progress.code"
-                          [ngbTooltip]="
-                            getAchievementTranslation(progress.code) +
-                            ': ' +
-                            progress.current +
-                            ' / ' +
-                            progress.threshold
-                          "
+                          [ngbTooltip]="`${getAchievementTranslation(progress.code)}: ${progress.current} / ${progress.threshold}`"
                         >
-                          <img width="48" height="48" alt="" [src]="'/assets/achievements/' + progress.code + '.svg'" />
+                          <img width="48" height="48" alt="" [src]="`/assets/achievements/${progress.code}.svg`" />
                         </a>
                       </li>
                     }
@@ -183,7 +172,7 @@
               <h2>
                 <ng-container i18n>Recent comments</ng-container>&ngsp;
                 <small>
-                  <a i18n [routerLink]="['/users', user.identity ? user.identity : 'user' + user.id, 'comments']"
+                  <a i18n [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`, 'comments']"
                     >all</a
                   >
                 </small>
@@ -314,7 +303,7 @@
                       }
                     </p>
                     @if (canBan()) {
-                      <div style="margin: 10px 0">
+                      <div class="unban-action">
                         <button type="button" class="btn btn-success" i18n (click)="removeFromBlacklist(ip.address)">
                           unban
                         </button>

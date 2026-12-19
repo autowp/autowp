@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -62,7 +62,7 @@
               @if (row.objection.hasSourceText) {
                 <div class="mt-1">
                   @if (row.sourceText() !== null) {
-                    <pre class="small text-break border rounded p-2 bg-body-secondary" style="white-space: pre-wrap">{{
+                    <pre class="small text-break border rounded p-2 bg-body-secondary objection-details">{{
                       row.sourceText()
                     }}</pre>
                   } @else {
@@ -143,7 +143,7 @@
                             ) {
                               <i class="bi bi-image me-1" aria-hidden="true"></i>
                               <a [routerLink]="['/moder/pictures', item.candidate.entityId]">{{
-                                '#' + item.candidate.entityId
+                                `#${item.candidate.entityId}`
                               }}</a>&ngsp;
                               <span class="text-muted" i18n>(copyrights text)</span>
                             } @else if (
@@ -154,7 +154,7 @@
                               @if (getCommentLink$(item.candidate.entityId) | async; as link) {
                                 <a [routerLink]="link.route">{{ link.preview }}</a>
                               } @else {
-                                <span class="text-muted">{{ '#' + item.candidate.entityId }}</span>&ngsp;
+                                <span class="text-muted">{{ `#${item.candidate.entityId}` }}</span>&ngsp;
                                 <span class="text-muted" i18n>(comment not found)</span>
                               }
                             }
@@ -203,8 +203,7 @@
                     <input
                       type="text"
                       inputmode="numeric"
-                      class="form-control form-control-sm"
-                      style="max-width: 8rem"
+                      class="form-control form-control-sm objection-status"
                       placeholder="Picture ID"
                       i18n-placeholder
                       [formField]="row.addCandidatePictureId"
@@ -276,7 +275,7 @@
   }
 }
 @if (isModer()) {
-  <div class="card card-body mb-4" style="max-width: 40rem">
+  <div class="card card-body mb-4 moderation-form">
     <h2 class="h5" i18n>Add entry manually</h2>
     <form novalidate (submit)="$event.preventDefault(); create()">
       <div class="mb-2">

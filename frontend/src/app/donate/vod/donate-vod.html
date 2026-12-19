@@ -2,7 +2,7 @@
 @let item = item$ | async;
 @let anonymous = anonymous$ | async;
 
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -140,7 +140,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
     <p>
       <ng-container i18n>Price:</ng-container>&ngsp;
       <strong>{{ vod.sum }}<ng-container i18n>rubles</ng-container></strong>
-      (<span i18n>about {{ '$' + (vod.sum / usdToRub).toFixed(2) }}</span
+      (<span i18n>about {{ `$${(vod.sum / usdToRub).toFixed(2)}` }}</span
       >)
     </p>
   }

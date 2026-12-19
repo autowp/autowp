@@ -20,6 +20,7 @@ import {UserLink} from '../../user/user/user-link';
   selector: 'app-moder-users',
   imports: [RouterLink, UserLink, NgbTooltip, Paginator, DatePipe, TimeAgoPipe],
   templateUrl: './moder-users.html',
+  styleUrl: './moder-users.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerUsers implements OnInit {

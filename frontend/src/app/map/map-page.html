@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -38,8 +38,7 @@
 
 @defer {
   <div
-    style="width: 100%; height: 600px"
-    class="mb-4 map-container"
+    class="mb-4 map-container main-map"
     leaflet
     [leafletOptions]="options"
     [leafletLayers]="markers"

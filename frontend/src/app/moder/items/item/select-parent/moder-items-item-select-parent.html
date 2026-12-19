@@ -1,4 +1,4 @@
-<nav aria-label="breadcrumb">
+<nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
       <a routerLink="/" i18n>Index page</a>
@@ -24,7 +24,7 @@
 @if (itemID$ | async; as itemID) {
   @if (tab$ | async; as tab) {
     <!-- prettier-ignore -->
-    <div class="nav nav-pills" style="margin-bottom: 10px">
+    <div class="nav nav-pills section-spacing">
       @if (showCatalogueTab$ | async) {
         <a
           class="nav-link"
