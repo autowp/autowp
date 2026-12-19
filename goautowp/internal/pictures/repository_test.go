@@ -375,7 +375,7 @@ func TestImageBlackEdgeCrop(t *testing.T) {
 	image, err := imageStorage.FormattedImage(ctx, int(picture.ImageID.Int64), "picture-thumb-large")
 	require.NoError(t, err)
 
-	imageBlob, err := imageStorage.ImageBlob(ctx, image.ID())
+	imageBlob, err := imageStorage.ImageBlob(ctx, int(image.ID()))
 	require.NoError(t, err)
 
 	mw := imagick.NewMagickWand()

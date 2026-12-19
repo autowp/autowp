@@ -12,7 +12,7 @@ import (
 )
 
 type RelatedAcceptedStat struct {
-	Count  int64 `db:"count"`
+	Count  int32 `db:"count"`
 	Others int64 `db:"others"`
 }
 

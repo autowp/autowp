@@ -275,9 +275,14 @@ func (s *Server) GetTopBrandsList(
 		}
 	}
 
+	count, err := util.Count32(int64(cache.Total))
+	if err != nil {
+		return nil, status.Error(codes.OutOfRange, err.Error())
+	}
+
 	return &pb.TopBrandsList{
 		Brands: brands,
-		Total:  int32(cache.Total), //nolint:gosec // Counts use int32 on the wire.
+		Total:  count,
 	}, nil
 }
 
@@ -383,9 +388,14 @@ func (s *Server) GetTopTwinsBrandsList(
 		}
 	}
 
+	count, err := util.Count32(int64(twinsData.Count))
+	if err != nil {
+		return nil, status.Error(codes.OutOfRange, err.Error())
+	}
+
 	return &pb.TopTwinsBrandsList{
 		Items: is,
-		Count: int32(twinsData.Count), //nolint:gosec // Counts use int32 on the wire.
+		Count: count,
 	}, nil
 }
 
@@ -1169,35 +1179,35 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 	}
 
 	var (
-		totalBrands                        int
-		totalCars                          int
+		totalBrands                        int32
+		totalCars                          int32
 		totalCarAttrs                      int32
 		carAttrsValues                     int32
 		carsWith4OrMorePictures            int32
-		itemsWithBeginYear                 int
-		itemsWithBeginAndEndYears          int
-		itemsWithBeginAndEndYearsAndMonths int
-		brandsWithLogo                     int
-		totalPictures                      int
-		picturesWithCopyrights             int
+		itemsWithBeginYear                 int32
+		itemsWithBeginAndEndYears          int32
+		itemsWithBeginAndEndYearsAndMonths int32
+		brandsWithLogo                     int32
+		totalPictures                      int32
+		picturesWithCopyrights             int32
 	)
 
 	lookups := []func(context.Context) error{
 		func(ctx context.Context) error {
 			var err error
 
-			totalBrands, err = s.repository.Count(ctx, query.ItemListOptions{
+			totalBrands, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
 				TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-			})
+			}))
 
 			return err
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			totalCars, err = s.repository.Count(ctx, query.ItemListOptions{
+			totalCars, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
 				TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDVehicle},
-			})
+			}))
 
 			return err
 		},
@@ -1225,57 +1235,57 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 		func(ctx context.Context) error {
 			var err error
 
-			itemsWithBeginYear, err = s.repository.Count(ctx, query.ItemListOptions{
+			itemsWithBeginYear, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
 				HasBeginYear: true,
-			})
+			}))
 
 			return err
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			itemsWithBeginAndEndYears, err = s.repository.Count(ctx, query.ItemListOptions{
+			itemsWithBeginAndEndYears, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
 				HasBeginYear: true,
 				HasEndYear:   true,
-			})
+			}))
 
 			return err
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			itemsWithBeginAndEndYearsAndMonths, err = s.repository.Count(ctx, query.ItemListOptions{
+			itemsWithBeginAndEndYearsAndMonths, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
 				HasBeginYear:  true,
 				HasEndYear:    true,
 				HasBeginMonth: true,
 				HasEndMonth:   true,
-			})
+			}))
 
 			return err
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			brandsWithLogo, err = s.repository.Count(ctx, query.ItemListOptions{
+			brandsWithLogo, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
 				HasLogo: true,
 				TypeID:  []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-			})
+			}))
 
 			return err
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			totalPictures, err = s.picturesRepository.Count(ctx, &query.PictureListOptions{})
+			totalPictures, err = util.CountResult32(s.picturesRepository.Count(ctx, &query.PictureListOptions{}))
 
 			return err
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			picturesWithCopyrights, err = s.picturesRepository.Count(ctx, &query.PictureListOptions{
+			picturesWithCopyrights, err = util.CountResult32(s.picturesRepository.Count(ctx, &query.PictureListOptions{
 				HasCopyrights: true,
-			})
+			}))
 
 			return err
 		},
@@ -1285,42 +1295,47 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	totalValues, err := util.Count32(int64(totalCars) * int64(totalCarAttrs))
+	if err != nil {
+		return nil, status.Error(codes.OutOfRange, err.Error())
+	}
+
 	return &pb.StatsResponse{
 		Values: []*pb.StatsValue{
 			{
 				Name:  "moder/statistics/photos-with-copyrights",
-				Total: int32(totalPictures),          //nolint:gosec // Counts use int32 on the wire.
-				Value: int32(picturesWithCopyrights), //nolint:gosec // Counts use int32 on the wire.
+				Total: totalPictures,
+				Value: picturesWithCopyrights,
 			},
 			{
 				Name:  "moder/statistics/vehicles-with-4-or-more-photos",
-				Total: int32(totalCars), //nolint:gosec // Counts use int32 on the wire.
+				Total: totalCars,
 				Value: carsWith4OrMorePictures,
 			},
 			{
 				Name:  "moder/statistics/specifications-values",
-				Total: int32(totalCars) * totalCarAttrs, //nolint:gosec // Counts use int32 on the wire.
+				Total: totalValues,
 				Value: carAttrsValues,
 			},
 			{
 				Name:  "moder/statistics/brand-logos",
-				Total: int32(totalBrands),    //nolint:gosec // Counts use int32 on the wire.
-				Value: int32(brandsWithLogo), //nolint:gosec // Counts use int32 on the wire.
+				Total: totalBrands,
+				Value: brandsWithLogo,
 			},
 			{
 				Name:  "moder/statistics/from-years",
-				Total: int32(totalCars),          //nolint:gosec // Counts use int32 on the wire.
-				Value: int32(itemsWithBeginYear), //nolint:gosec // Counts use int32 on the wire.
+				Total: totalCars,
+				Value: itemsWithBeginYear,
 			},
 			{
 				Name:  "moder/statistics/from-and-to-years",
-				Total: int32(totalCars),                 //nolint:gosec // Counts use int32 on the wire.
-				Value: int32(itemsWithBeginAndEndYears), //nolint:gosec // Counts use int32 on the wire.
+				Total: totalCars,
+				Value: itemsWithBeginAndEndYears,
 			},
 			{
 				Name:  "moder/statistics/from-and-to-years-and-months",
-				Total: int32(totalCars),                          //nolint:gosec // Counts use int32 on the wire.
-				Value: int32(itemsWithBeginAndEndYearsAndMonths), //nolint:gosec // Counts use int32 on the wire.
+				Total: totalCars,
+				Value: itemsWithBeginAndEndYearsAndMonths,
 			},
 		},
 	}, nil
@@ -3602,10 +3617,15 @@ func (s *Server) formatOtherGroups(
 				return nil, err
 			}
 
+			count, err := util.Count32(int64(picturesCount))
+			if err != nil {
+				return nil, err
+			}
+
 			groups = append(groups, &pb.BrandSection{
 				RouterLink: frontend.BrandGroupRoute(brandCatname, groupType.Catname),
 				Name:       translated,
-				Count:      int32(picturesCount), //nolint:gosec // Counts use int32 on the wire.
+				Count:      count,
 			})
 		}
 	}

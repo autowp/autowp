@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"maps"
+	"math"
 	"slices"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -969,7 +970,12 @@ func (s *Extractor) orientedPictureList(
 		}
 	}
 
-	if len(left) > 0 {
+	remaining := len(left)
+	if remaining > math.MaxInt32 {
+		return nil, util.ErrInvalidPagination
+	}
+
+	if remaining > 0 {
 		rows, _, err := pictureRepository.Pictures(ctx, &query.PictureListOptions{
 			ExcludeIDs: usedIDs,
 			Status:     schema.PictureStatusAccepted,
@@ -978,7 +984,7 @@ func (s *Extractor) orientedPictureList(
 					ParentID: itemID,
 				},
 			},
-			Limit: uint32(len(left)), //nolint:gosec // Limit the query to outstanding items.
+			Limit: uint32(remaining),
 		}, nil, pictures.OrderByResolutionDesc, false)
 		if err != nil {
 			return nil, err

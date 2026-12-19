@@ -66,13 +66,13 @@ func (s *Server) GetUserSummary(
 		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
 	}
 
-	subscriptionsCount, err := s.forums.GetUserSummary(ctx, userCtx.UserID)
+	subscriptionsCount, err := util.CountResult32(s.forums.GetUserSummary(ctx, userCtx.UserID))
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &pb.ForumsUserSummary{
-		SubscriptionsCount: int32(subscriptionsCount), //nolint:gosec // Subscription counts use int32 on the wire.
+		SubscriptionsCount: subscriptionsCount,
 	}, nil
 }
 

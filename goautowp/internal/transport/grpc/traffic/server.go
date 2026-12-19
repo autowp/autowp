@@ -233,9 +233,14 @@ func (s *Server) extractTop(
 	lookups := make([]func(context.Context) error, 0, 2*len(items))
 
 	for idx, item := range items {
+		count, err := util.Count32(int64(item.Count))
+		if err != nil {
+			return nil, err
+		}
+
 		resultRow := &pb.TrafficTopItem{
 			IpAddress: item.IP.String(),
-			Count:     int32(item.Count), //nolint:gosec // Counts use int32 on the wire.
+			Count:     count,
 			WhoisUrl:  "https://nic.ru/whois/?query=" + url.QueryEscape(item.IP.String()),
 		}
 		result[idx] = resultRow

@@ -23,6 +23,7 @@ import (
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/telegram"
+	"github.com/autowp/goautowp/internal/transport/grpc/picturemapper"
 	"github.com/autowp/goautowp/internal/transport/http/httperrors"
 	"github.com/autowp/goautowp/internal/transport/picturevalidation"
 	"github.com/autowp/goautowp/internal/users"
@@ -142,7 +143,10 @@ func (s *PicturePostForm) Validate() (map[string]map[string]string, error) {
 		result[pictureSourceURLField] = map[string]string{invalidFieldKey: fv}
 	}
 
-	if picturevalidation.LicenseRequiresSourceURL(pb.PictureLicense(s.LicenseID)) && sourceURL == "" {
+	license := pb.PictureLicense(s.LicenseID)
+	if !picturevalidation.ValidLicense(license) {
+		result["license_id"] = map[string]string{invalidFieldKey: "unknown license"}
+	} else if picturevalidation.LicenseRequiresSourceURL(license) && sourceURL == "" {
 		result[pictureSourceURLField] = map[string]string{
 			invalidFieldKey: "source_url is required for this licence",
 		}
@@ -284,7 +288,7 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 
 	ctxWithoutCancel := context.WithoutCancel(ctx)
 
-	license := schema.PictureLicense(values.LicenseID) //nolint:gosec // Map the form ID to the license enum.
+	license := picturemapper.LicenseFromProto(pb.PictureLicense(values.LicenseID))
 
 	pictureID, err := s.picturesRepository.AddPictureFromReader(
 		ctxWithoutCancel,

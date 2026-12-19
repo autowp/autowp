@@ -14,6 +14,7 @@ import (
 	"github.com/autowp/goautowp/internal/maps"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/imagemapper"
+	"github.com/autowp/goautowp/internal/util"
 	"google.golang.org/genproto/googleapis/type/latlng"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -143,11 +144,16 @@ func (s *Server) GetPicturePoints(
 			continue
 		}
 
+		count, err := util.Count32(cell.Count)
+		if err != nil {
+			return nil, status.Error(codes.OutOfRange, err.Error())
+		}
+
 		points = append(points, &pb.MapPicturePoint{
 			Kind: &pb.MapPicturePoint_Cluster{
 				Cluster: &pb.MapPictureCluster{
 					Location: &latlng.LatLng{Latitude: cell.AvgLat, Longitude: cell.AvgLng},
-					Count:    int32(cell.Count), //nolint:gosec // Counts use int32 on the wire.
+					Count:    count,
 				},
 			},
 		})

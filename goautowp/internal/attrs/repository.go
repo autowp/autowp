@@ -292,7 +292,7 @@ func (s *Repository) TotalValues(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	return int32(result), nil //nolint:gosec // Attribute totals use the int32 repository API.
+	return util.Count32(result)
 }
 
 func (s *Repository) TotalZoneAttrs(ctx context.Context, zoneID int64) (int32, error) {
@@ -308,7 +308,7 @@ func (s *Repository) TotalZoneAttrs(ctx context.Context, zoneID int64) (int32, e
 		return 0, err
 	}
 
-	return int32(result), nil //nolint:gosec // Attribute totals use the int32 repository API.
+	return util.Count32(result)
 }
 
 func (s *Repository) TopUserBrands(
@@ -372,7 +372,7 @@ func (s *Repository) ValuesCount(
 		return 0, err
 	}
 
-	return int32(result), nil //nolint:gosec // Attribute totals use the int32 repository API.
+	return util.Count32(result)
 }
 
 func (s *Repository) ValuesSelect(
@@ -3800,8 +3800,8 @@ func (s *Repository) specPicture(
 		if image != nil {
 			result = &CarSpecTableItemImage{
 				Src:    image.Src(),
-				Width:  image.Width(),
-				Height: image.Height(),
+				Width:  int(image.Width()),
+				Height: int(image.Height()),
 			}
 		}
 	}

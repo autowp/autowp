@@ -1367,7 +1367,7 @@ func (s *Repository) MessagesCountFromTimestamp(
 		return 0, err
 	}
 
-	return int32(cnt), nil //nolint:gosec // Comment counts use the int32 API.
+	return util.Count32(cnt)
 }
 
 type TopicStat struct {
@@ -1437,7 +1437,7 @@ func (s *Repository) TopicsStatForUser(
 	if len(viewedRows) > 0 {
 		var rows []struct {
 			ItemID int64 `db:"item_id"`
-			Count  int64 `db:"new_messages"`
+			Count  int32 `db:"new_messages"`
 		}
 
 		// Use the captured timestamps, as the per-topic implementation did. Reading
@@ -1457,7 +1457,7 @@ func (s *Repository) TopicsStatForUser(
 		}
 
 		for _, row := range rows {
-			unread[row.ItemID] = int32(row.Count) //nolint:gosec // Unread counts use the int32 API.
+			unread[row.ItemID] = row.Count
 		}
 	}
 

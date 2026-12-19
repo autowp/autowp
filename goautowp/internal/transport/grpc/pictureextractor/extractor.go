@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 
@@ -629,7 +628,7 @@ func (s *Extractor) ExtractRows( //nolint:maintidx // Batch the requested pictur
 		}
 
 		if fields.GetAcceptedCount() {
-			resultRow.AcceptedCount = int32(acceptedStats[row.ID].Count) //nolint:gosec // Counts use int32 on the wire.
+			resultRow.AcceptedCount = acceptedStats[row.ID].Count
 		}
 
 		if fields.GetCopyrights() && row.CopyrightsTextID.Valid {
@@ -815,15 +814,20 @@ func (s *Extractor) buildPicturesPaginator(
 		return nil, err
 	}
 
-	if total >= maxPaginatorLength {
-		return nil, nil //nolint:nilnil // Skip oversized paginators.
+	if total <= 0 || total >= maxPaginatorLength {
+		return nil, nil //nolint:nilnil // Skip empty or oversized paginators.
 	}
 
-	filter.Limit = uint32(total) //nolint:gosec // Bounded by maxPaginatorLength.
+	filter.Limit = uint32(total)
 
 	paginatorPictures, _, err := picturesRepository.Pictures(ctx, filter, nil, orderBy, false)
 	if err != nil {
 		return nil, err
+	}
+
+	// A concurrent deletion can shorten the list between COUNT and SELECT.
+	if len(paginatorPictures) != int(total) {
+		return nil, nil //nolint:nilnil // Omit navigation when the count is stale.
 	}
 
 	var pageNumber int32
@@ -855,7 +859,7 @@ func (s *Extractor) buildPicturesPaginator(
 		previous = pages.Current - 1
 	}
 
-	if pages.Current+1 <= pages.PageCount {
+	if pages.Current < pages.PageCount {
 		next = pages.Current + 1
 	}
 
@@ -902,46 +906,20 @@ func (s *Extractor) buildPicturesPaginator(
 // pageNumbersInRange returns up to pageRange page numbers centered on current, clamped to
 // [1, pageCount] - the page-link window shown around the current sibling picture.
 func pageNumbersInRange(pageCount, current, pageRange int32) []int32 {
-	if pageRange > pageCount {
-		pageRange = pageCount
+	if pageCount <= 0 || pageRange <= 0 {
+		return nil
 	}
 
-	delta := int32(math.Ceil(float64(pageRange) / 2.0))
+	width := min(pageRange, pageCount)
+	current = max(1, min(current, pageCount))
+	offset := min(max(0, current-1-(width-1)/2), pageCount-width)
 
-	lowerBound := pageCount - pageRange + 1
-	upperBound := pageCount
-
-	if current-delta <= pageCount-pageRange {
-		if current-delta < 0 {
-			delta = current
-		}
-
-		offset := current - delta
-		lowerBound = offset + 1
-		upperBound = offset + pageRange
+	pages := make([]int32, width)
+	for i := range width {
+		pages[i] = offset + i + 1
 	}
 
-	lowerBound = clampPageNumber(lowerBound, pageCount)
-	upperBound = clampPageNumber(upperBound, pageCount)
-
-	pageNumbers := make([]int32, upperBound-lowerBound+1)
-	for pageNumber := lowerBound; pageNumber <= upperBound; pageNumber++ {
-		pageNumbers[pageNumber-lowerBound] = pageNumber
-	}
-
-	return pageNumbers
-}
-
-func clampPageNumber(pageNumber, pageCount int32) int32 {
-	if pageNumber < 1 {
-		pageNumber = 1
-	}
-
-	if pageCount > 0 && pageNumber > pageCount {
-		pageNumber = pageCount
-	}
-
-	return pageNumber
+	return pages
 }
 
 func (s *Extractor) preloadTopicsStat(

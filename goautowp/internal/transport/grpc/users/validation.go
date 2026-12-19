@@ -96,53 +96,75 @@ func validateUser(
 		}
 	}
 
-	if util.Contains(maskPaths, "contacts") {
-		seen := make(map[pb.UserContactPlatform]bool)
+	return result, nil
+}
 
-		for i, contact := range user.GetContacts() {
-			field := fmt.Sprintf("contacts[%d]", i)
-			platform := contact.GetPlatform()
+func parseContacts(
+	userID int64,
+	contacts []*pb.UserContact,
+) ([]schema.UserContactRow, []*errdetails.BadRequest_FieldViolation) {
+	var result []*errdetails.BadRequest_FieldViolation
 
-			if platform == pb.UserContactPlatform_USER_CONTACT_PLATFORM_UNSPECIFIED {
-				if contact.GetUsername() != "" {
-					result = append(result, &errdetails.BadRequest_FieldViolation{
-						Field:       field,
-						Description: "Select a platform",
-					})
-				}
+	rows := make([]schema.UserContactRow, 0, len(contacts))
+	seen := make(map[pb.UserContactPlatform]bool)
 
-				continue
-			}
+	for i, contact := range contacts {
+		field := fmt.Sprintf("contacts[%d]", i)
+		platform := contact.GetPlatform()
 
-			platformID := schema.UserContactPlatform(platform) //nolint:gosec // proto enum, small range
-
-			username, err := usercontacts.Parse(platformID, contact.GetUsername())
-			if err != nil {
+		if platform == pb.UserContactPlatform_USER_CONTACT_PLATFORM_UNSPECIFIED {
+			if contact.GetUsername() != "" {
 				result = append(result, &errdetails.BadRequest_FieldViolation{
 					Field:       field,
-					Description: contactErrorText(err),
+					Description: "Select a platform",
 				})
-
-				continue
 			}
 
-			if username == "" {
-				continue // blank row — dropped on save
-			}
-
-			if seen[platform] {
-				result = append(result, &errdetails.BadRequest_FieldViolation{
-					Field:       field,
-					Description: "This platform is already listed",
-				})
-
-				continue
-			}
-
-			seen[platform] = true
-			contact.Username = username // normalised in place for the handler to persist
+			continue
 		}
+
+		if platform < pb.UserContactPlatform_USER_CONTACT_PLATFORM_DRIVE2 ||
+			platform > pb.UserContactPlatform_USER_CONTACT_PLATFORM_VK {
+			result = append(
+				result,
+				&errdetails.BadRequest_FieldViolation{
+					Field:       field,
+					Description: contactErrorText(usercontacts.ErrUnknownPlatform),
+				},
+			)
+
+			continue
+		}
+
+		platformID := schema.UserContactPlatform(platform)
+
+		username, err := usercontacts.Parse(platformID, contact.GetUsername())
+		if err != nil {
+			result = append(result, &errdetails.BadRequest_FieldViolation{
+				Field:       field,
+				Description: contactErrorText(err),
+			})
+
+			continue
+		}
+
+		if username == "" {
+			continue // blank row — dropped on save
+		}
+
+		if seen[platform] {
+			result = append(result, &errdetails.BadRequest_FieldViolation{
+				Field:       field,
+				Description: "This platform is already listed",
+			})
+
+			continue
+		}
+
+		seen[platform] = true
+
+		rows = append(rows, schema.UserContactRow{UserID: userID, Platform: platformID, Username: username})
 	}
 
-	return result, nil
+	return rows, result
 }

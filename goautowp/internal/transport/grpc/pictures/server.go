@@ -178,8 +178,8 @@ func (s *Server) Vote(
 	}, nil
 }
 
-func (s *Server) ValidatePictureModerVoteTemplateRow(
-	tpl *schema.PictureModerVoteTemplateRow,
+func validateModerVoteTemplate(
+	tpl *pb.ModerVoteTemplate,
 ) ([]*errdetails.BadRequest_FieldViolation, error) {
 	result := make([]*errdetails.BadRequest_FieldViolation, 0)
 
@@ -196,7 +196,7 @@ func (s *Server) ValidatePictureModerVoteTemplateRow(
 		},
 	}
 
-	tpl.Message, problems, err = messageInputFilter.IsValidString(tpl.Message)
+	tpl.Message, problems, err = messageInputFilter.IsValidString(tpl.GetMessage())
 	if err != nil {
 		return nil, err
 	}
@@ -228,19 +228,24 @@ func (s *Server) CreateModerVoteTemplate(
 		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
 	}
 
-	tpl := schema.PictureModerVoteTemplateRow{
-		UserID:  userCtx.UserID,
-		Message: in.GetMessage(),
-		Vote:    int8(in.GetVote()), //nolint:gosec // Vote values fit in int8.
-	}
-
-	fvs, err := s.ValidatePictureModerVoteTemplateRow(&tpl)
+	fvs, err := validateModerVoteTemplate(in)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	vote, violation := moderVote(in.GetVote())
+	if violation != nil {
+		fvs = append(fvs, violation)
+	}
+
 	if len(fvs) > 0 {
 		return nil, grpcerrors.FieldViolations(fvs)
+	}
+
+	tpl := schema.PictureModerVoteTemplateRow{
+		UserID:  userCtx.UserID,
+		Message: in.GetMessage(),
+		Vote:    vote,
 	}
 
 	tpl, err = s.repository.CreateModerVoteTemplate(ctx, tpl)
@@ -370,6 +375,11 @@ func (s *Server) UpdateModerVote(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	templateVote, violation := moderVote(in.GetVote())
+	if violation != nil {
+		InvalidParams = append(InvalidParams, violation)
+	}
+
 	if len(InvalidParams) > 0 {
 		return nil, grpcerrors.FieldViolations(InvalidParams)
 	}
@@ -378,7 +388,7 @@ func (s *Server) UpdateModerVote(
 	reason := in.GetReason()
 
 	var vote uint8
-	if in.GetVote() > 0 {
+	if templateVote > 0 {
 		vote = 1
 	}
 
@@ -422,7 +432,7 @@ func (s *Server) UpdateModerVote(
 			tpl := schema.PictureModerVoteTemplateRow{
 				UserID:  userCtx.UserID,
 				Message: reason,
-				Vote:    int8(in.GetVote()), //nolint:gosec // Vote values fit in int8.
+				Vote:    templateVote,
 			}
 
 			_, err = s.repository.CreateModerVoteTemplate(ctx, tpl)
@@ -487,26 +497,6 @@ func validateUpdateModerVoteRequest(
 		})
 	}
 
-	voteInputFilter := validation.InputFilter{
-		Validators: []validation.ValidatorInterface{
-			&validation.InArray{
-				HaystackInt32: []int32{-1, 1},
-			},
-		},
-	}
-
-	request.Vote, problems, err = voteInputFilter.IsValidInt32(request.GetVote())
-	if err != nil {
-		return nil, err
-	}
-
-	for _, fv := range problems {
-		result = append(result, &errdetails.BadRequest_FieldViolation{
-			Field:       "vote",
-			Description: fv,
-		})
-	}
-
 	return result, nil
 }
 
@@ -523,17 +513,17 @@ func (s *Server) GetUserSummary(
 		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
 	}
 
-	var acceptedCount, inboxCount int
+	var acceptedCount, inboxCount int32
 
 	group, countCtx := errgroup.WithContext(ctx)
 
 	group.Go(func() error {
 		var err error
 
-		acceptedCount, err = s.repository.Count(countCtx, &query.PictureListOptions{
+		acceptedCount, err = util.CountResult32(s.repository.Count(countCtx, &query.PictureListOptions{
 			Status:  schema.PictureStatusAccepted,
 			OwnerID: userCtx.UserID,
-		})
+		}))
 
 		return err
 	})
@@ -541,10 +531,10 @@ func (s *Server) GetUserSummary(
 	group.Go(func() error {
 		var err error
 
-		inboxCount, err = s.repository.Count(countCtx, &query.PictureListOptions{
+		inboxCount, err = util.CountResult32(s.repository.Count(countCtx, &query.PictureListOptions{
 			Status:  schema.PictureStatusInbox,
 			OwnerID: userCtx.UserID,
-		})
+		}))
 
 		return err
 	})
@@ -554,8 +544,8 @@ func (s *Server) GetUserSummary(
 	}
 
 	return &pb.PicturesUserSummary{
-		AcceptedCount: int32(acceptedCount), //nolint:gosec // Counts use int32 on the wire.
-		InboxCount:    int32(inboxCount),    //nolint:gosec // Counts use int32 on the wire.
+		AcceptedCount: acceptedCount,
+		InboxCount:    inboxCount,
 	}, nil
 }
 
@@ -1149,14 +1139,23 @@ func (s *Server) UpdatePicture(
 		}
 	}
 
-	inDate := values.GetTakenDate()
+	var inDate takenDate
+	if util.Contains(maskPaths, "taken_date") {
+		inDate, err = parseTakenDate(values.GetTakenDate())
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if util.Contains(maskPaths, "license") && !picturevalidation.ValidLicense(values.GetLicense()) {
+		return nil, status.Error(codes.InvalidArgument, "unknown license")
+	}
 
 	ctx = context.WithoutCancel(ctx)
 
 	success, err := s.repository.UpdatePicture(
 		ctx, pictureID, values.GetSpecialName(),
-		//nolint:gosec // Calendar components fit the storage fields.
-		int16(inDate.GetYear()), int8(inDate.GetMonth()), int8(inDate.GetDay()),
+		inDate.year, inDate.month, inDate.day,
 		maskPaths,
 	)
 	if err != nil {
@@ -1991,7 +1990,7 @@ func (s *Server) GetGallery(
 				return nil, status.Error(codes.Internal, err.Error())
 			}
 
-			repoOptions.Page = uint32(page) //nolint:gosec // The repository uses unsigned page numbers.
+			repoOptions.Page = page
 		}
 	}
 
@@ -2435,14 +2434,12 @@ func (s *Server) setPictureItemArea(
 
 	pictureItemType := picturemapper.ItemTypeFromProto(values.GetType())
 
-	err := s.repository.SetPictureItemArea(
-		ctx, values.GetPictureId(), values.GetItemId(), pictureItemType, pictures.PictureItemArea{
-			Left:   uint16(values.GetCropLeft()),   //nolint:gosec // The area model stores uint16 pixels.
-			Top:    uint16(values.GetCropTop()),    //nolint:gosec // The area model stores uint16 pixels.
-			Width:  uint16(values.GetCropWidth()),  //nolint:gosec // The area model stores uint16 pixels.
-			Height: uint16(values.GetCropHeight()), //nolint:gosec // The area model stores uint16 pixels.
-		},
-	)
+	area, err := pictureItemArea(values)
+	if err != nil {
+		return err
+	}
+
+	err = s.repository.SetPictureItemArea(ctx, values.GetPictureId(), values.GetItemId(), pictureItemType, area)
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
 	}
@@ -3351,7 +3348,7 @@ func (s *Server) expandSmallItems(items []*NewboxGroupDraft) []*NewboxGroupDraft
 
 func (s *Server) getPicturePage(
 	ctx context.Context, filter *query.PictureListOptions, identity string, order pictures.OrderBy,
-) (int32, error) {
+) (uint32, error) {
 	filterCopy := *filter
 	filterCopy.Identity = ""
 	filterCopy.Limit = 0
@@ -3364,7 +3361,12 @@ func (s *Server) getPicturePage(
 
 	for index, row := range rows {
 		if row.Identity == identity {
-			return int32(math.Floor(float64(index)/float64(galleryItemsPerPage))) + 1, nil
+			page := index/galleryItemsPerPage + 1
+			if page < 1 || page > math.MaxInt32 {
+				return 0, util.ErrInvalidPagination
+			}
+
+			return uint32(page), nil
 		}
 	}
 

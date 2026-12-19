@@ -515,6 +515,15 @@ func (s *Server) UpdateUser(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	var contacts []schema.UserContactRow
+
+	if util.Contains(maskPaths, "contacts") {
+		var violations []*errdetails.BadRequest_FieldViolation
+
+		contacts, violations = parseContacts(userCtx.UserID, values.GetContacts())
+		InvalidParams = append(InvalidParams, violations...)
+	}
+
 	if len(InvalidParams) > 0 {
 		return nil, grpcerrors.FieldViolations(InvalidParams)
 	}
@@ -541,23 +550,6 @@ func (s *Server) UpdateUser(
 	}
 
 	if util.Contains(maskPaths, "contacts") {
-		contacts := make([]schema.UserContactRow, 0, len(values.GetContacts()))
-
-		for _, contact := range values.GetContacts() {
-			if contact.GetUsername() == "" {
-				continue
-			}
-
-			//nolint:gosec // platform is a proto enum with a small range
-			platformID := schema.UserContactPlatform(contact.GetPlatform())
-
-			contacts = append(contacts, schema.UserContactRow{
-				UserID:   userCtx.UserID,
-				Platform: platformID,
-				Username: contact.GetUsername(),
-			})
-		}
-
 		if err = s.userRepository.SetUserContacts(ctx, userCtx.UserID, contacts); err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
 		}

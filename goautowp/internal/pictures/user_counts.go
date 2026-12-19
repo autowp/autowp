@@ -16,7 +16,7 @@ func (s *Repository) AcceptedCountsByOwnerIDs(ctx context.Context, ids []int64) 
 
 	var rows []struct {
 		OwnerID int64 `db:"owner_id"`
-		Count   int64 `db:"count"`
+		Count   int32 `db:"count"`
 	}
 
 	err := s.db.Select(schema.PictureTableOwnerIDCol, goqu.COUNT(goqu.Star()).As("count")).
@@ -29,7 +29,7 @@ func (s *Repository) AcceptedCountsByOwnerIDs(ctx context.Context, ids []int64) 
 	}
 
 	for _, row := range rows {
-		counts[row.OwnerID] = int32(row.Count) //nolint:gosec // Picture counts use the int32 API.
+		counts[row.OwnerID] = row.Count
 	}
 
 	return counts, nil

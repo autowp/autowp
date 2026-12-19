@@ -35,10 +35,10 @@ var (
 )
 
 type ImageRow struct {
-	ID         int    `db:"id"          goqu:"pk,skipinsert"`
-	Width      int    `db:"width"`
-	Height     int    `db:"height"`
-	Filesize   int    `db:"filesize"`
+	ID         int32  `db:"id"          goqu:"pk,skipinsert"`
+	Width      int32  `db:"width"`
+	Height     int32  `db:"height"`
+	Filesize   int32  `db:"filesize"`
 	Filepath   string `db:"filepath"`
 	Dir        string `db:"dir"`
 	CropLeft   uint16 `db:"crop_left"`

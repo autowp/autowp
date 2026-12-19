@@ -57,10 +57,9 @@ func (s *Repository) listSelect(
 			sqSelect = sqSelect.Order(wrappedOrderBy...)
 		}
 
-		paginator := util.Paginator{
-			SQLSelect:         sqSelect,
-			ItemCountPerPage:  int32(options.Limit), //nolint:gosec // Paginator fields use int32.
-			CurrentPageNumber: int32(options.Page),  //nolint:gosec // Paginator fields use int32.
+		paginator, err := util.NewPaginator(sqSelect, options.Limit, options.Page)
+		if err != nil {
+			return nil, nil, err
 		}
 
 		if pagination {

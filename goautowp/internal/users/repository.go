@@ -274,10 +274,9 @@ func (s *Repository) Users(
 	var pages *util.Pages
 
 	if options.Limit > 0 {
-		paginator := util.Paginator{
-			SQLSelect:         sqSelect,
-			ItemCountPerPage:  int32(options.Limit), //nolint:gosec // Paginator fields use int32.
-			CurrentPageNumber: int32(options.Page),  //nolint:gosec // Paginator fields use int32.
+		paginator, err := util.NewPaginator(sqSelect, options.Limit, options.Page)
+		if err != nil {
+			return nil, nil, err
 		}
 
 		pages, err = paginator.GetPages(ctx)
@@ -285,7 +284,7 @@ func (s *Repository) Users(
 			return nil, nil, err
 		}
 
-		sqSelect, err = paginator.GetItemsByPage(ctx, int32(options.Page)) //nolint:gosec // Paginator fields use int32.
+		sqSelect, err = paginator.GetCurrentItems(ctx)
 		if err != nil {
 			return nil, nil, err
 		}

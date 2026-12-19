@@ -72,10 +72,9 @@ func (s *Repository) Events(
 		sqSelect = sqSelect.Where(schema.LogEventTableUserIDCol.Eq(options.UserID))
 	}
 
-	paginator := util.Paginator{
-		SQLSelect:         sqSelect,
-		ItemCountPerPage:  eventsPerPage,
-		CurrentPageNumber: int32(options.Page), //nolint:gosec // Paginator fields use int32.
+	paginator, err := util.NewPaginator(sqSelect, eventsPerPage, options.Page)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	pages, err := paginator.GetPages(ctx)

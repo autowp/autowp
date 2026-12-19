@@ -2,6 +2,7 @@ package util
 
 import (
 	"context"
+	"errors"
 	"math"
 
 	"github.com/doug-martin/goqu/v9"
@@ -17,6 +18,16 @@ type Paginator struct {
 	CurrentPageNumber   int32
 	itemCount           int32
 	itemCountCalculated bool
+}
+
+var ErrInvalidPagination = errors.New("page or page size outside the non-negative int32 range")
+
+func NewPaginator(ds *goqu.SelectDataset, limit, page uint32) (*Paginator, error) {
+	if limit > math.MaxInt32 || page > math.MaxInt32 {
+		return nil, ErrInvalidPagination
+	}
+
+	return &Paginator{SQLSelect: ds, ItemCountPerPage: int32(limit), CurrentPageNumber: int32(page)}, nil
 }
 
 type Pages struct {
@@ -77,20 +88,21 @@ func (s *Paginator) GetItemsByPage(
 		return nil, err
 	}
 
-	offset := (pageNumber - 1) * s.ItemCountPerPage
-	ds := *s.SQLSelect
+	limit := s.ItemCountPerPage
+	if limit < 0 {
+		return nil, ErrInvalidPagination
+	}
+	// A normalized page starts within the int32 total, even on 32-bit hosts.
+	offset := (int64(pageNumber) - 1) * int64(limit)
+	if offset < 0 || offset > math.MaxInt32 {
+		return nil, ErrInvalidPagination
+	}
 
-	//nolint:gosec // The SQL builder uses unsigned pagination.
-	return ds.Offset(uint(offset)).Limit(uint(s.ItemCountPerPage)), nil
+	return s.SQLSelect.Offset(uint(offset)).Limit(uint(limit)), nil
 }
 
 func (s *Paginator) GetCurrentItems(ctx context.Context) (*goqu.SelectDataset, error) {
-	pageNumber, err := s.getCurrentPageNumber(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return s.GetItemsByPage(ctx, pageNumber)
+	return s.GetItemsByPage(ctx, s.CurrentPageNumber)
 }
 
 func (s *Paginator) GetTotalItemCount(ctx context.Context) (int32, error) {
@@ -113,11 +125,15 @@ func (s *Paginator) calculatePageCount(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	if s.ItemCountPerPage <= 0 {
+	if s.ItemCountPerPage < 0 {
+		return 0, ErrInvalidPagination
+	}
+
+	if s.ItemCountPerPage == 0 || count == 0 {
 		return 0, nil
 	}
 
-	return int32(math.Ceil(float64(count) / float64(s.ItemCountPerPage))), nil
+	return 1 + (count-1)/s.ItemCountPerPage, nil
 }
 
 func (s *Paginator) calculateCount(ctx context.Context) (int32, error) {
@@ -153,7 +169,7 @@ func (s *Paginator) calculateCount(ctx context.Context) (int32, error) {
 		}
 	}
 
-	return int32(res), nil //nolint:gosec // Paginator totals use int32.
+	return Count32(res)
 }
 
 func (s *Paginator) getCurrentPageNumber(ctx context.Context) (int32, error) {
@@ -170,7 +186,11 @@ func (s *Paginator) normalizePageNumber(ctx context.Context, pageNumber int32) (
 		return 0, err
 	}
 
-	if pageCount > 0 && pageNumber > pageCount {
+	if pageCount == 0 {
+		return 1, nil
+	}
+
+	if pageNumber > pageCount {
 		pageNumber = pageCount
 	}
 

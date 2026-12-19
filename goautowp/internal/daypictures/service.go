@@ -10,6 +10,7 @@ import (
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 )
 
@@ -263,7 +264,5 @@ func (s *Service) dateCount(ctx context.Context, date civil.Date) (int32, error)
 		listOptions.CreatedAt = &date
 	}
 
-	res, err := s.picturesRepository.Count(ctx, &listOptions)
-
-	return int32(res), err //nolint:gosec // Daily counts use the int32 API.
+	return util.CountResult32(s.picturesRepository.Count(ctx, &listOptions))
 }

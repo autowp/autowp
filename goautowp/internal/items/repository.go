@@ -644,7 +644,7 @@ func (s *Repository) ItemLanguageCount(
 		return 0, sql.ErrNoRows
 	}
 
-	return int32(count), nil //nolint:gosec // Item totals use the int32 repository API.
+	return util.Count32(int64(count))
 }
 
 func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]ItemLanguage, error) {
@@ -902,7 +902,7 @@ func (s *Repository) ItemsWithPicturesCount(
 		return 0, err
 	}
 
-	return int32(result), nil //nolint:gosec // Item totals use the int32 repository API.
+	return util.Count32(result)
 }
 
 func (s *Repository) CreateItemParent(
@@ -1444,10 +1444,9 @@ func (s *Repository) ItemParents(
 	var pages *util.Pages
 
 	if listOptions.Limit > 0 {
-		paginator := util.Paginator{
-			SQLSelect:         sqSelect,
-			ItemCountPerPage:  int32(listOptions.Limit), //nolint:gosec // Paginator fields use int32.
-			CurrentPageNumber: int32(listOptions.Page),  //nolint:gosec // Paginator fields use int32.
+		paginator, err := util.NewPaginator(sqSelect, listOptions.Limit, listOptions.Page)
+		if err != nil {
+			return nil, nil, err
 		}
 
 		pages, err = paginator.GetPages(ctx)
@@ -2247,7 +2246,7 @@ func (s *Repository) LinksCount(
 		return 0, sql.ErrNoRows
 	}
 
-	return int32(count), nil //nolint:gosec // Item totals use the int32 repository API.
+	return util.Count32(int64(count))
 }
 
 func (s *Repository) Links(
@@ -2550,7 +2549,7 @@ func (s *Repository) RebuildItemOrderCache(ctx context.Context) error {
 			}
 		}
 
-		if pages.PageCount == int32(page) {
+		if page >= int(pages.PageCount) {
 			break
 		}
 	}

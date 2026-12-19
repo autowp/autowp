@@ -7,6 +7,13 @@ import (
 
 const pictureSourceURLMaxLength = 500
 
+// ValidLicense includes the explicit unknown license used for an unset field.
+func ValidLicense(license pb.PictureLicense) bool {
+	_, ok := pb.PictureLicense_name[int32(license)]
+
+	return ok
+}
+
 // LicenseRequiresSourceURL reports whether a licence is a public/open claim (CC family,
 // public domain) rather than the default "unset" or "all rights reserved" - such a claim needs a
 // source URL a moderator or reuser can check, unlike "all rights reserved" which grants no reuse

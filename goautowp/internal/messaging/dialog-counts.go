@@ -19,7 +19,7 @@ func (s *Repository) dialogCounts(ctx context.Context, userID int64, peers []int
 
 	var rows []struct {
 		UserID int64 `db:"user_id"`
-		Count  int64 `db:"count"`
+		Count  int32 `db:"count"`
 	}
 	// A single OR counts self-addressed messages once, including when only one
 	// of the two deletion flags permits visibility, just like getDialogSelect.
@@ -34,7 +34,7 @@ func (s *Repository) dialogCounts(ctx context.Context, userID int64, peers []int
 	}
 
 	for _, row := range rows {
-		counts[row.UserID] = int32(row.Count) //nolint:gosec // Match GetDialogCount's conversion.
+		counts[row.UserID] = row.Count
 	}
 
 	return counts, nil

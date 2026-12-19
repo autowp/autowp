@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/util"
 )
 
 const largeFormatThreshold = 30
@@ -52,7 +54,7 @@ func New(
 func (s *Fetcher) Fetch(
 	ctx context.Context, item schema.ItemRow, options Options,
 ) (*Result, error) {
-	totalPictures, err := s.totalPictures(ctx, item.ID, options)
+	totalPictures, err := util.CountResult32(s.totalPictures(ctx, item.ID, options))
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +113,10 @@ func (s *Fetcher) Fetch(
 
 	needMore := len(perspectiveGroupIDs) - len(usedIDs)
 
+	if needMore > math.MaxInt32 {
+		return nil, util.ErrInvalidPagination
+	}
+
 	if needMore > 0 {
 		sqSelect := s.pictureSelect(
 			item.ID,
@@ -121,7 +127,7 @@ func (s *Fetcher) Fetch(
 			},
 		)
 
-		sqSelect.Limit = uint32(needMore) //nolint:gosec // The query limit is the remaining batch size.
+		sqSelect.Limit = uint32(needMore)
 
 		morePictures, _, err := s.picturesRepository.Pictures(
 			ctx, sqSelect, nil, pictures.OrderByPerspectivesGroupPerspectives, false,
@@ -199,7 +205,7 @@ func (s *Fetcher) Fetch(
 	return &Result{
 		LargeFormat:   useLargeFormat,
 		Pictures:      result,
-		TotalPictures: int32(totalPictures), //nolint:gosec // Picture counts use the int32 API.
+		TotalPictures: totalPictures,
 	}, nil
 }
 

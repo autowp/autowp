@@ -8,6 +8,7 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/statistics"
+	"github.com/autowp/goautowp/internal/util"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -34,14 +35,19 @@ const (
 	tensOfThousands = 10 * thousands
 )
 
-func roundTo(value int32, to int32) int32 {
-	if rest := value % to; rest > to/2 {
-		value = value - rest + to
-	} else {
-		value -= rest
+func roundTo(value int64, to int64) (int32, error) {
+	if value < 0 || value > math.MaxInt32 || to <= 0 || to > math.MaxInt32 {
+		return 0, util.ErrCountOutOfRange
 	}
 
-	return value
+	rest := value % to
+
+	value -= rest
+	if rest > to/2 {
+		value += to
+	}
+
+	return util.Count32(value)
 }
 
 type Server struct {
@@ -248,7 +254,7 @@ func (s *Server) totalUsers(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	return roundTo(int32(result), thousands), nil //nolint:gosec // Rounding takes an int32 count.
+	return roundTo(result, thousands)
 }
 
 func (s *Server) picturesStat(ctx context.Context) (int32, int32, error) {
@@ -257,7 +263,17 @@ func (s *Server) picturesStat(ctx context.Context) (int32, int32, error) {
 		return 0, 0, err
 	}
 
-	return roundTo(picsStat.Count, tensOfThousands), int32(math.Round(picsStat.Size.Float64)), nil
+	count, err := roundTo(int64(picsStat.Count), tensOfThousands)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	size := math.Round(picsStat.Size.Float64)
+	if math.IsNaN(size) || size < 0 || size > math.MaxInt32 {
+		return 0, 0, util.ErrCountOutOfRange
+	}
+
+	return count, int32(size), nil
 }
 
 func (s *Server) totalItems(ctx context.Context) (int32, error) {
@@ -266,7 +282,7 @@ func (s *Server) totalItems(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	return roundTo(int32(result), thousands), nil //nolint:gosec // Rounding takes an int32 count.
+	return roundTo(result, thousands)
 }
 
 func (s *Server) totalComments(ctx context.Context) (int32, error) {
@@ -275,5 +291,5 @@ func (s *Server) totalComments(ctx context.Context) (int32, error) {
 		return 0, err
 	}
 
-	return roundTo(int32(result), thousands), nil //nolint:gosec // Rounding takes an int32 count.
+	return roundTo(result, thousands)
 }

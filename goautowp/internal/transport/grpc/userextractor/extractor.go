@@ -216,7 +216,13 @@ func (s *Extractor) extract(
 		user.LongAway = longAway
 		user.Green = row.Green
 		user.SpecsWeight = row.SpecsWeight
-		user.PicturesAdded = int32(row.PicturesAdded) //nolint:gosec // Counts use int32 on the wire.
+
+		count, err := util.Count32(row.PicturesAdded)
+		if err != nil {
+			return nil, err
+		}
+
+		user.PicturesAdded = count
 
 		if fields.GetRegDate() && row.RegDate != nil {
 			user.CreateTime = timestamppb.New(*row.RegDate)

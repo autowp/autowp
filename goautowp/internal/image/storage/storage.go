@@ -176,7 +176,7 @@ func (s *Storage) Images(ctx context.Context, ids []int) (map[int]*Image, error)
 			return nil, err
 		}
 
-		result[st.ID] = &img
+		result[int(st.ID)] = &img
 	}
 
 	return result, nil
@@ -386,7 +386,7 @@ func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
 	ctx = context.WithoutCancel(ctx)
 
 	err = s.Flush(ctx, FlushOptions{
-		Image: row.ID,
+		Image: int(row.ID),
 	})
 	if err != nil {
 		return err
@@ -826,11 +826,11 @@ func (s *Storage) SetImageCrop(ctx context.Context, imageID int, crop sampler.Cr
 		crop = sampler.Crop(util.IntersectBounds(util.Rect[int](crop), util.Rect[int]{
 			Left:   0,
 			Top:    0,
-			Width:  img.Width(),
-			Height: img.Height(),
+			Width:  int(img.Width()),
+			Height: int(img.Height()),
 		}))
 
-		isFull := crop.Left == 0 && crop.Top == 0 && crop.Width == img.Width() && crop.Height == img.Height()
+		isFull := crop.Left == 0 && crop.Top == 0 && crop.Width == int(img.Width()) && crop.Height == int(img.Height())
 		if isFull {
 			crop.Left = 0
 			crop.Top = 0
@@ -1911,7 +1911,7 @@ func (s *Storage) images(ctx context.Context, imageIDs []int) (map[int]Image, er
 			return nil, err
 		}
 
-		result[img.id] = img
+		result[int(img.id)] = img
 	}
 
 	if err = rows.Err(); err != nil {

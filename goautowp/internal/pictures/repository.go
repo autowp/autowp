@@ -569,7 +569,7 @@ func (s *Repository) AcceptedContentCountByItemID(
 
 	var rows []struct {
 		ItemID int64 `db:"item_id"`
-		Count  int   `db:"count"`
+		Count  int32 `db:"count"`
 	}
 
 	err = sqSelect.
@@ -584,7 +584,7 @@ func (s *Repository) AcceptedContentCountByItemID(
 	}
 
 	for _, row := range rows {
-		result[row.ItemID] = int32(row.Count) //nolint:gosec // Picture counts use the int32 API.
+		result[row.ItemID] = row.Count
 	}
 
 	return result, nil
@@ -806,11 +806,7 @@ func (s *Repository) PicturesPaginator(
 		return nil, fmt.Errorf("PictureSelect(): %w", err)
 	}
 
-	return &util.Paginator{
-		SQLSelect:         sqSelect,
-		ItemCountPerPage:  int32(options.Limit), //nolint:gosec // Paginator fields use int32.
-		CurrentPageNumber: int32(options.Page),  //nolint:gosec // Paginator fields use int32.
-	}, nil
+	return util.NewPaginator(sqSelect, options.Limit, options.Page)
 }
 
 func (s *Repository) Pictures(
@@ -2662,7 +2658,7 @@ func (s *Repository) AddPictureFromReader(
 	// add record to db
 	success, err := s.db.Insert(schema.PictureTable).
 		Rows(newPictureRow(pictureInsertParams{
-			fileSize:         img.FileSize(),
+			fileSize:         int(img.FileSize()),
 			height:           imageConfig.Height,
 			identity:         identity,
 			imageID:          imageID,

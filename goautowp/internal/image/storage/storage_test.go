@@ -121,8 +121,8 @@ func TestAddImageFromBlobAndFormat(t *testing.T) {
 	formattedImage, err := mw.FormattedImage(ctx, imageID, "test")
 	require.NoError(t, err)
 
-	require.Equal(t, 160, formattedImage.Width())
-	require.Equal(t, 120, formattedImage.Height())
+	require.Equal(t, int32(160), formattedImage.Width())
+	require.Equal(t, int32(120), formattedImage.Height())
 	require.Positive(t, formattedImage.FileSize())
 	require.NotEmpty(t, formattedImage.Src())
 }
@@ -230,8 +230,8 @@ func TestAddImageAndCrop(t *testing.T) {
 	formattedImage, err := mw.FormattedImage(ctx, imageID, "picture-gallery")
 	require.NoError(t, err)
 
-	require.Equal(t, 1020, formattedImage.Width())
-	require.Equal(t, 500, formattedImage.Height())
+	require.Equal(t, int32(1020), formattedImage.Width())
+	require.Equal(t, int32(500), formattedImage.Height())
 	require.Positive(t, formattedImage.FileSize())
 	require.NotEmpty(t, formattedImage.Src())
 
@@ -308,16 +308,16 @@ func TestRequestFormattedImageAgain(t *testing.T) {
 	formattedImage, err := mw.FormattedImage(ctx, imageID, formatName)
 	require.NoError(t, err)
 
-	require.Equal(t, 160, formattedImage.Width())
-	require.Equal(t, 120, formattedImage.Height())
+	require.Equal(t, int32(160), formattedImage.Width())
+	require.Equal(t, int32(120), formattedImage.Height())
 	require.Positive(t, formattedImage.FileSize())
 	require.NotEmpty(t, formattedImage.Src())
 
 	formattedImage, err = mw.FormattedImage(ctx, imageID, formatName)
 	require.NoError(t, err)
 
-	require.Equal(t, 160, formattedImage.Width())
-	require.Equal(t, 120, formattedImage.Height())
+	require.Equal(t, int32(160), formattedImage.Width())
+	require.Equal(t, int32(120), formattedImage.Height())
 	require.Positive(t, formattedImage.FileSize())
 	require.NotEmpty(t, formattedImage.Src())
 }
@@ -403,7 +403,7 @@ func TestFormatImageRetrySelectsRequestedFormat(t *testing.T) {
 		require.NoError(t, err)
 		retriedID, err := imageStorage.doFormatImage(ctx, imageID, format)
 		require.NoError(t, err)
-		require.Equal(t, formatted.id, retriedID, "retry must select format %s", format)
+		require.Equal(t, int(formatted.id), retriedID, "retry must select format %s", format)
 	}
 
 	require.NoError(t, imageStorage.RemoveImage(ctx, imageID))

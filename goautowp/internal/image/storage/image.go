@@ -1,11 +1,11 @@
 package storage
 
 type Image struct {
-	id         int
-	width      int
-	height     int
+	id         int32
+	width      int32
+	height     int32
 	filepath   string
-	filesize   int
+	filesize   int32
 	src        string
 	dir        string
 	cropLeft   uint16
@@ -14,7 +14,7 @@ type Image struct {
 	cropHeight uint16
 }
 
-func (s Image) ID() int {
+func (s Image) ID() int32 {
 	return s.id
 }
 
@@ -22,15 +22,15 @@ func (s Image) Src() string {
 	return s.src
 }
 
-func (s Image) Width() int {
+func (s Image) Width() int32 {
 	return s.width
 }
 
-func (s Image) Height() int {
+func (s Image) Height() int32 {
 	return s.height
 }
 
-func (s Image) FileSize() int {
+func (s Image) FileSize() int32 {
 	return s.filesize
 }
 

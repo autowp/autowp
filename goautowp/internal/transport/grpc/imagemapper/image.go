@@ -11,11 +11,11 @@ func FromStorage(image *storage.Image) *pb.Image {
 	}
 
 	return &pb.Image{
-		Id:         int32(image.ID()), //nolint:gosec // Preserve the protobuf image ID type.
+		Id:         image.ID(),
 		Src:        image.Src(),
-		Width:      int32(image.Width()),    //nolint:gosec // Pixel dimensions fit in int32.
-		Height:     int32(image.Height()),   //nolint:gosec // Pixel dimensions fit in int32.
-		Filesize:   int32(image.FileSize()), //nolint:gosec // The protobuf file size field is int32.
+		Width:      image.Width(),
+		Height:     image.Height(),
+		Filesize:   image.FileSize(),
 		CropLeft:   int32(image.CropLeft()),
 		CropTop:    int32(image.CropTop()),
 		CropWidth:  int32(image.CropWidth()),
