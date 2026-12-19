@@ -18,6 +18,8 @@ go test -race ./tests/integration      # extracted integration suite
 Keep suppressions local and name an enabled linter. Explain the exception on the directive,
 for example `//nolint:sqlclosecheck // Deferred util.Close handles rows.`
 Remove the directive when the warning no longer applies.
+Use `//nolint:gosec` with a reason for security lint exceptions. The suppression check
+rejects `#nosec` and `gosec:disable` in Go comments.
 
 Run `go test ./internal/i18nbundle` after editing translations. All embedded locales
 must match the English keys and template parameters, with additional conjunctions

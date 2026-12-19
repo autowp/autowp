@@ -145,8 +145,7 @@ consume:
 	return rabbitMQ.Close()
 }
 
-// Index picture image
-// #nosec G107
+// Index calculates and stores the picture hash and updates duplicate distances.
 func (s *Finder) Index(ctx context.Context, id int64, url string) error {
 	logging.Infof("Indexing picture %v", id)
 
