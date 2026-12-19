@@ -89,6 +89,7 @@ export class UserText {
         umatch = res[1];
         url = umatch;
       } else {
+        if (!res[2]) break;
         umatch = res[2];
         url = 'https://' + umatch;
       }
@@ -156,7 +157,7 @@ export class UserText {
   private tryUserLink$(uri: URLParse<string>): Observable<CommentTextElement | null> {
     const re = /^\/users\/([^/]+)$/i;
     const matches = re.exec(uri.pathname);
-    if (!matches) {
+    if (!matches?.[1]) {
       return of(null);
     }
 
@@ -183,7 +184,7 @@ export class UserText {
     const re = /\/pictures?\/([^/]+)$/i;
     const matches = re.exec(uri.pathname);
 
-    if (!matches) {
+    if (!matches?.[1]) {
       return of(null);
     }
 

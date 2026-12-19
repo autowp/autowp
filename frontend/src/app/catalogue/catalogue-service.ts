@@ -118,11 +118,10 @@ export class CatalogueService {
           )
           .pipe(
             switchMap((response) => {
-              const items = response.items ?? [];
-              if (items.length <= 0) {
+              const parentItem = response.items?.[0];
+              if (!parentItem) {
                 return notFoundError();
               }
-              const parentItem = items[0];
 
               return of<Parent>({
                 id: parentItem.itemId,
@@ -190,7 +189,7 @@ export class CatalogueService {
               }),
             }),
           )
-          .pipe(map((response) => (response.items?.length ? response.items[0] : null)));
+          .pipe(map((response) => response.items?.[0] ?? null));
       }),
     );
   }

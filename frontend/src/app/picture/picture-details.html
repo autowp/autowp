@@ -4,8 +4,8 @@
       <h2>
         <span [innerHTML]="picture.nameHtml"></span>
         @if (pictureItemsData(); as items) {
-          @if (items.length === 1 && items[0].item?.design) {
-            @if (items[0].item.design; as design) {
+          @if (items.length === 1) {
+            @if (items[0]?.item?.design; as design) {
               <sup class="design-brand ms-2">
                 <ng-container i18n>designed by</ng-container>&ngsp;
                 <a [routerLink]="design.route">{{ design.name }}</a>
@@ -18,8 +18,8 @@
       <h1>
         <span [innerHTML]="picture.nameHtml"></span>
         @if (pictureItemsData(); as items) {
-          @if (items.length === 1 && items[0].item?.design) {
-            @if (items[0].item.design; as design) {
+          @if (items.length === 1) {
+            @if (items[0]?.item?.design; as design) {
               <sup class="design-brand ms-2">
                 <ng-container i18n>designed by</ng-container>&ngsp;
                 <a [routerLink]="design.route">{{ design.name }}</a>
@@ -45,7 +45,7 @@
           </span>
           @if (pictureItemsData(); as pictureItems) {
             @if (pictureItems.length === 1) {
-              @if (pictureItems[0].item; as item) {
+              @if (pictureItems[0]?.item; as item) {
                 @if (item.altNames && item.altNames.length > 0) {
                   <div class="languages">
                     <p i18n>In other languages</p>

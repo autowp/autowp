@@ -1,11 +1,11 @@
 import {UrlSegment} from '@angular/router';
 
 export function categoriesPathMatcher(url: UrlSegment[]) {
-  if (url.length <= 0) {
+  const category = url[0];
+  if (!category) {
     return null;
   }
 
-  const category = url[0];
   const consumed: UrlSegment[] = [category];
   const path: string[] = [];
   for (const segment of url.slice(1)) {

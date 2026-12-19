@@ -472,12 +472,14 @@
       @if (itemsData(); as items) {
         <div class="col-md-10">
           @for (child of items; track child.id) {
-            <div class="checkbox">
-              <label>
-                <input type="checkbox" [formField]="form.items[$index].selected" />&ngsp;
-                <span [innerHTML]="child.nameHtml"></span>
-              </label>
-            </div>
+            @if (form.items[$index]; as row) {
+              <div class="checkbox">
+                <label>
+                  <input type="checkbox" [formField]="row.selected" />&ngsp;
+                  <span [innerHTML]="child.nameHtml"></span>
+                </label>
+              </div>
+            }
           }
         </div>
       }
@@ -489,19 +491,21 @@
       @if (picturesData(); as data) {
         <div class="col-md-10 multicheckbox-pictures row">
           @for (picture of data; track picture) {
-            <div class="col-md-3 mb-4">
-              <button
-                type="button"
-                class="btn btn-secondary"
-                [class.btn-success]="form.pictures[$index].selected().value()"
-                [disabled]="sending()"
-                (click)="onPictureClick(form.pictures[$index].selected)"
-              >
-                @if (picture.picture$ | async; as pic) {
-                  <img alt="" class="rounded w-100" [src]="pic.thumbMedium?.src" [title]="pic.nameText" />
-                }
-              </button>
-            </div>
+            @if (form.pictures[$index]; as row) {
+              <div class="col-md-3 mb-4">
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  [class.btn-success]="row.selected().value()"
+                  [disabled]="sending()"
+                  (click)="onPictureClick(row.selected)"
+                >
+                  @if (picture.picture$ | async; as pic) {
+                    <img alt="" class="rounded w-100" [src]="pic.thumbMedium?.src" [title]="pic.nameText" />
+                  }
+                </button>
+              </div>
+            }
           }
         </div>
       }

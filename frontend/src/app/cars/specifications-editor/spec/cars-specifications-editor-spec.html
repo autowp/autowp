@@ -20,140 +20,141 @@
           </thead>
           <tbody>
             @for (control of form.rows; track control) {
-              @let attr = editor.attributes[$index];
-              <tr [class.subform-header]="!!attr.childs.length">
-                @if (attr.childs.length > 0) {
-                  <td colspan="4" [style.padding-left.px]="attr.deep * 20">
-                    <h4>{{ attr.name }}</h4>
-                  </td>
-                } @else {
-                  <td>
-                    <div [style.padding-left.px]="attr.deep * 20">{{ attr.name }}</div>
-                  </td>
-                  <td>
-                    <div class="input-group input-group-sm">
-                      <div class="input-group-prepend">
-                        <button
-                          type="button"
-                          class="btn btn-secondary btn-sm"
-                          ngbTooltip="not applicable"
-                          i18n-ngbTooltip
-                          [disabled]="form().submitting()"
-                          [class.active]="control.notApplicable().value()"
-                          (click)="control.notApplicable().value.set(!control.notApplicable().value())"
-                        >
-                          <span class="bi bi-trash" aria-hidden="true"></span>
-                        </button>
-                      </div>
-                      @if (attr.typeId === AttrAttributeTypeId.LIST || attr.typeId === AttrAttributeTypeId.TREE) {
-                        @if (attr.isMultiple) {
-                          <app-select-multiple
-                            [formField]="control.list"
-                            [options]="(attr.options$ | async) ?? []"
-                            [label]="attr.name"
-                          />
-                        } @else {
-                          <select class="form-select form-select-sm" [formField]="control.value">
+              @if (editor.attributes[$index]; as attr) {
+                <tr [class.subform-header]="!!attr.childs.length">
+                  @if (attr.childs.length > 0) {
+                    <td colspan="4" [style.padding-left.px]="attr.deep * 20">
+                      <h4>{{ attr.name }}</h4>
+                    </td>
+                  } @else {
+                    <td>
+                      <div [style.padding-left.px]="attr.deep * 20">{{ attr.name }}</div>
+                    </td>
+                    <td>
+                      <div class="input-group input-group-sm">
+                        <div class="input-group-prepend">
+                          <button
+                            type="button"
+                            class="btn btn-secondary btn-sm"
+                            ngbTooltip="not applicable"
+                            i18n-ngbTooltip
+                            [disabled]="form().submitting()"
+                            [class.active]="control.notApplicable().value()"
+                            (click)="control.notApplicable().value.set(!control.notApplicable().value())"
+                          >
+                            <span class="bi bi-trash" aria-hidden="true"></span>
+                          </button>
+                        </div>
+                        @if (attr.typeId === AttrAttributeTypeId.LIST || attr.typeId === AttrAttributeTypeId.TREE) {
+                          @if (attr.isMultiple) {
+                            <app-select-multiple
+                              [formField]="control.list"
+                              [options]="(attr.options$ | async) ?? []"
+                              [label]="attr.name"
+                            />
+                          } @else {
+                            <select class="form-select form-select-sm" [formField]="control.value">
+                              @for (option of attr.options$ | async; track option.id) {
+                                <option [value]="option.id">{{ option.name }}</option>
+                              }
+                            </select>
+                          }
+                        } @else if (attr.typeId === AttrAttributeTypeId.BOOLEAN) {
+                          <select
+                            class="form-select form-select-sm"
+                            [formField]="control.value"
+                            [class.is-invalid]="
+                              control.value().invalid() && (control.value().dirty() || control.value().touched())
+                            "
+                          >
                             @for (option of attr.options$ | async; track option.id) {
                               <option [value]="option.id">{{ option.name }}</option>
                             }
                           </select>
+                        } @else if (attr.typeId === AttrAttributeTypeId.INTEGER) {
+                          <input
+                            type="number"
+                            class="form-control form-control-sm"
+                            [formField]="control.value"
+                            [class.is-invalid]="
+                              control.value().invalid() && (control.value().dirty() || control.value().touched())
+                            "
+                          />
+                        } @else if (attr.typeId === AttrAttributeTypeId.FLOAT) {
+                          <input
+                            type="number"
+                            class="form-control form-control-sm"
+                            [step]="attr.step"
+                            [formField]="control.value"
+                            [class.is-invalid]="
+                              control.value().invalid() && (control.value().dirty() || control.value().touched())
+                            "
+                          />
+                        } @else if (attr.typeId === AttrAttributeTypeId.STRING) {
+                          <input
+                            type="text"
+                            class="form-control form-control-sm"
+                            [formField]="control.value"
+                            [class.is-invalid]="
+                              control.value().invalid() && (control.value().dirty() || control.value().touched())
+                            "
+                          />
                         }
-                      } @else if (attr.typeId === AttrAttributeTypeId.BOOLEAN) {
-                        <select
-                          class="form-select form-select-sm"
-                          [formField]="control.value"
-                          [class.is-invalid]="
-                            control.value().invalid() && (control.value().dirty() || control.value().touched())
-                          "
-                        >
-                          @for (option of attr.options$ | async; track option.id) {
-                            <option [value]="option.id">{{ option.name }}</option>
-                          }
-                        </select>
-                      } @else if (attr.typeId === AttrAttributeTypeId.INTEGER) {
-                        <input
-                          type="number"
-                          class="form-control form-control-sm"
-                          [formField]="control.value"
-                          [class.is-invalid]="
-                            control.value().invalid() && (control.value().dirty() || control.value().touched())
-                          "
-                        />
-                      } @else if (attr.typeId === AttrAttributeTypeId.FLOAT) {
-                        <input
-                          type="number"
-                          class="form-control form-control-sm"
-                          [step]="attr.step"
-                          [formField]="control.value"
-                          [class.is-invalid]="
-                            control.value().invalid() && (control.value().dirty() || control.value().touched())
-                          "
-                        />
-                      } @else if (attr.typeId === AttrAttributeTypeId.STRING) {
-                        <input
-                          type="text"
-                          class="form-control form-control-sm"
-                          [formField]="control.value"
-                          [class.is-invalid]="
-                            control.value().invalid() && (control.value().dirty() || control.value().touched())
-                          "
-                        />
+                        @if (attr.typeId === AttrAttributeTypeId.TEXT) {
+                          <textarea class="form-control form-control-sm" [formField]="control.value"></textarea>
+                        }
+                        @if (attr.unitId !== '0') {
+                          <span class="unit input-group-text" [title]="attr.unitName">{{ attr.unitAbbr }}</span>
+                        }
+                      </div>
+                      @if (attr.description) {
+                        <small>{{ attr.description }}</small>
                       }
-                      @if (attr.typeId === AttrAttributeTypeId.TEXT) {
-                        <textarea class="form-control form-control-sm" [formField]="control.value"></textarea>
+                    </td>
+                    <td class="actual">
+                      @if (valuesResource.hasValue() ? valuesResource.value() : undefined; as values) {
+                        @if (values.get(attr.id); as value) {
+                          <div>
+                            @if (value.value?.isEmpty) {
+                              <em i18n>none</em>
+                            } @else {
+                              <span>
+                                {{ value.valueText }}
+                                @if (attr.unitId !== '0') {
+                                  <span class="unit" [title]="attr.unitName">{{ attr.unitAbbr }}</span>
+                                }
+                              </span>
+                            }
+                          </div>
+                        }
                       }
-                      @if (attr.unitId !== '0') {
-                        <span class="unit input-group-text" [title]="attr.unitName">{{ attr.unitAbbr }}</span>
+                    </td>
+                    <td>
+                      @if (userValuesResource.hasValue() ? userValuesResource.value() : undefined; as userValues) {
+                        @for (value of userValues.get(attr.id); track value) {
+                          <div>
+                            @if (value.userValue.value?.isEmpty) {
+                              <em i18n>none</em>
+                            } @else {
+                              <span>{{ value.userValue.valueText }}</span>
+                            }
+                            &ngsp;
+                            @if (value.user$ | async; as user) {
+                              <app-user [user]="user" />
+                            }
+                            @if (value.userValue.updateTime?.toDate(); as date) {
+                              <span class="date"
+                                >[<span [ngbTooltip]="date | date: 'medium'">{{ date | timeAgo }}</span
+                                >]</span
+                              >
+                            }
+                          </div>
+                        }
                       }
-                    </div>
-                    @if (attr.description) {
-                      <small>{{ attr.description }}</small>
-                    }
-                  </td>
-                  <td class="actual">
-                    @if (valuesResource.hasValue() ? valuesResource.value() : undefined; as values) {
-                      @if (values.get(attr.id); as value) {
-                        <div>
-                          @if (value.value?.isEmpty) {
-                            <em i18n>none</em>
-                          } @else {
-                            <span>
-                              {{ value.valueText }}
-                              @if (attr.unitId !== '0') {
-                                <span class="unit" [title]="attr.unitName">{{ attr.unitAbbr }}</span>
-                              }
-                            </span>
-                          }
-                        </div>
-                      }
-                    }
-                  </td>
-                  <td>
-                    @if (userValuesResource.hasValue() ? userValuesResource.value() : undefined; as userValues) {
-                      @for (value of userValues.get(attr.id); track value) {
-                        <div>
-                          @if (value.userValue.value?.isEmpty) {
-                            <em i18n>none</em>
-                          } @else {
-                            <span>{{ value.userValue.valueText }}</span>
-                          }
-                          &ngsp;
-                          @if (value.user$ | async; as user) {
-                            <app-user [user]="user" />
-                          }
-                          @if (value.userValue.updateTime?.toDate(); as date) {
-                            <span class="date"
-                              >[<span [ngbTooltip]="date | date: 'medium'">{{ date | timeAgo }}</span
-                              >]</span
-                            >
-                          }
-                        </div>
-                      }
-                    }
-                  </td>
-                }
-              </tr>
+                    </td>
+                  }
+                </tr>
+              }
             }
             <tr>
               <td>

@@ -5,9 +5,9 @@ import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {socialContactUrl, socialPlatform} from '@services/user-contact';
 
 interface RenderedContact {
-  bi?: string;
+  bi: string | undefined;
   name: string;
-  svg?: string;
+  svg: string | undefined;
   url: string;
 }
 

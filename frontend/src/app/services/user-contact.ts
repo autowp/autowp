@@ -271,7 +271,7 @@ function extractFromUrl(platform: SocialPlatform, url: URL): ParseContactResult 
   }
   const match = platform.pathRes.map((re) => re.exec(url.pathname)).find((m) => m !== null);
 
-  return match ? {username: match[1]} : {error: 'not-a-profile'};
+  return match?.[1] ? {username: match[1]} : {error: 'not-a-profile'};
 }
 
 function extractFromHandle(platform: SocialPlatform, trimmed: string): ParseContactResult {

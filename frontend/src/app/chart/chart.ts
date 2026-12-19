@@ -143,8 +143,10 @@ export class Chart implements OnInit {
   }
 
   protected selectParam(parameters: ChartParameter[], number: number) {
+    const parameter = parameters[number];
+    if (!parameter) return;
     this.activeParameter.set(number);
-    this.loadData(parameters[this.activeParameter()].id);
+    this.loadData(parameter.id);
 
     return false;
   }

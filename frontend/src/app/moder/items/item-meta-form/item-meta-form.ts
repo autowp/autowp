@@ -131,7 +131,7 @@ export function itemMetaFormResultsToAPIItem(result: ItemMetaFormResult): Item {
     producedExactly: result.produced?.exactly ?? false,
     specId: result.spec_id === 'inherited' ? undefined : (result.spec_id ?? undefined),
     specInherit: result.spec_id === 'inherited',
-    today: result.end?.today === null ? undefined : new BoolValue({value: result.end?.today}),
+    today: result.end?.today == null ? undefined : new BoolValue({value: result.end.today}),
   });
 }
 

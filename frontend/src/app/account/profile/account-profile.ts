@@ -170,12 +170,8 @@ export class AccountProfile implements OnInit {
   }
 
   protected onChange(user: User, event: Event) {
-    const files = [].slice.call((event.target as HTMLInputElement).files);
-    if (files.length <= 0) {
-      return;
-    }
-
-    const file = files[0];
+    const file = (event.target as HTMLInputElement).files?.item(0);
+    if (!file) return;
 
     const formData: FormData = new FormData();
     formData.append('photo', file);

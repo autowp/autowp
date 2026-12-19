@@ -92,17 +92,17 @@ export class Copyright implements OnInit {
     stream: () => this.#reCaptchaService.get$(),
   });
 
-  protected readonly reasons: {label: string; value: string}[] = [
+  protected readonly reasons = [
     {label: $localize`Copyright infringement`, value: 'copyright'},
     {label: $localize`Trademark infringement`, value: 'trademark'},
     {label: $localize`Disclosure of private information`, value: 'privacy'},
     {label: $localize`Other`, value: 'other'},
-  ];
+  ] satisfies [{label: string; value: string}, ...{label: string; value: string}[]];
 
-  protected readonly capacities: {label: string; value: string}[] = [
+  protected readonly capacities = [
     {label: $localize`I am the rights holder`, value: 'rights-holder'},
     {label: $localize`I am authorised to act on behalf of the rights holder`, value: 'agent'},
-  ];
+  ] satisfies [{label: string; value: string}, ...{label: string; value: string}[]];
 
   readonly #reportFormModel = signal({
     accurate: false,

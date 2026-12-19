@@ -45,12 +45,10 @@ export class GrpcWebStreamParser {
   #countMessageBytes = 0;
 
   parse(inputBytes: Uint8Array): Message[] | null {
-    let pos = 0;
-
-    while (pos < inputBytes.length) {
+    for (const [pos, byte] of inputBytes.entries()) {
       switch (this.#state) {
         case State.INIT: {
-          const res = this.processFrameByte(inputBytes[pos]);
+          const res = this.processFrameByte(byte);
           if (!res) {
             this.error_(inputBytes, pos, 'invalid frame byte');
           }
@@ -61,11 +59,11 @@ export class GrpcWebStreamParser {
           break;
         }
         case State.LENGTH: {
-          this.processLengthByte(inputBytes[pos]);
+          this.processLengthByte(byte);
           break;
         }
         case State.MESSAGE: {
-          this.processMessageByte(inputBytes[pos]);
+          this.processMessageByte(byte);
           break;
         }
         default: {
@@ -74,7 +72,6 @@ export class GrpcWebStreamParser {
       }
 
       this.#streamPos++;
-      pos++;
     }
 
     const msgs = this.#result;

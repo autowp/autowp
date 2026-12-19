@@ -17,8 +17,8 @@ export class Share {
 
   protected buildURL(url: string, params: Record<string, string>): string {
     let p = new HttpParams();
-    for (const key of Object.keys(params)) {
-      p = p.set(key, params[key]);
+    for (const [key, value] of Object.entries(params)) {
+      p = p.set(key, value);
     }
 
     return url + p.toString();

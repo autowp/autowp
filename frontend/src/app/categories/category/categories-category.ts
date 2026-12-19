@@ -89,7 +89,7 @@ export class CategoriesCategory {
       const current = this.categoryData()?.current;
       this.pageEnv.set({
         pageId: PageId.CATEGORIES,
-        title: current?.nameText,
+        ...(current && {title: current.nameText}),
       });
     });
   }

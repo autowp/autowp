@@ -101,6 +101,7 @@ export class ModerTraffic implements OnInit {
 
   protected unbanRange(network: string): void {
     const [address, bits] = network.split('/');
+    if (!address) return;
     const host = !bits || bits === (address.includes(':') ? '128' : '32');
     this.networkMutation.set(network);
     const request = host

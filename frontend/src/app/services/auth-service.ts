@@ -123,7 +123,7 @@ export class AuthService {
   }
 
   signOut$(): Observable<void> {
-    return from(this.#keycloak.logout({redirectUri: this.#window?.location.href}));
+    return from(this.#keycloak.logout(this.#window ? {redirectUri: this.#window.location.href} : {}));
   }
 
   private readSession(): AuthSession | null | undefined {

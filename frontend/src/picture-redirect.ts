@@ -15,7 +15,9 @@ import {lastValueFrom, timeout} from 'rxjs';
 // Match the guard's createUrlTree(commands) without bootstrapping components.
 // The first command can contain slashes (e.g. '/category'); later commands are single segments.
 function canonicalUrl(commands: string[]): null | string {
-  const parts = [...commands[0].split('/').filter(Boolean), ...commands.slice(1)];
+  const [first, ...rest] = commands;
+  if (!first) return null;
+  const parts = [...first.split('/').filter(Boolean), ...rest];
   if (parts.some((part) => !part || part === '.' || part === '..')) {
     return null;
   }
@@ -49,7 +51,7 @@ export function createPictureRedirect(grpcHost: string): (request: Request) => P
       return null;
     }
     const match = /^\/picture\/([^/;]+)\/?$/.exec(request.path);
-    if (!match) {
+    if (!match?.[1]) {
       return null;
     }
 

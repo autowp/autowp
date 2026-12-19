@@ -165,9 +165,9 @@ export class App {
   readonly #currentPath = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects.split(/[?#]/)[0]),
+      map((event) => event.urlAfterRedirects.split(/[?#]/)[0] ?? ''),
     ),
-    {initialValue: this.router.url.split(/[?#]/)[0]},
+    {initialValue: this.router.url.split(/[?#]/)[0] ?? ''},
   );
   readonly #termsGateExemptPaths = ['/tos', '/policy', '/rules'];
   // 'modal' blocks the page like before; on a page the gate itself links to, 'banner' drops the

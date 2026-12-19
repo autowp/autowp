@@ -602,7 +602,8 @@ export class Jcrop {
   // position fresh on every call, so it's never stale even if the image was hidden when the page
   // first loaded.
   #mouseAbs(e: JcropMouseEvent): Point {
-    const src = isTouchEvent(e) ? e.changedTouches[0] : e;
+    const src = isTouchEvent(e) ? (e.changedTouches[0] ?? e.touches[0]) : e;
+    if (!src) return [this.#x1(), this.#y1()];
 
     // #window is only null during SSR, where this component is never actually rendered - harmless
     // fallback for an unreachable branch.

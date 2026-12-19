@@ -216,28 +216,29 @@ export class ModerPicturesItemMove implements OnInit {
     ),
   );
 
-  protected readonly persons$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages}> =
+  protected readonly persons$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> =
     this.authorsAndPersons$(this.searchPersonControl, PictureItemType.PICTURE_ITEM_CONTENT);
 
-  protected readonly authors$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages}> =
+  protected readonly authors$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> =
     this.authorsAndPersons$(this.searchAuthorControl, PictureItemType.PICTURE_ITEM_AUTHOR);
 
-  protected readonly copyrights$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages}> = this.#page$.pipe(
-    switchMap((page) =>
-      this.getItems$(
-        new ItemsRequest({
-          fields: new ItemFields({nameHtml: true}),
-          language: this.#languageService.language,
-          limit: 50,
-          options: new ItemListOptions({
-            typeId: ItemType.ITEM_TYPE_COPYRIGHT,
+  protected readonly copyrights$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> =
+    this.#page$.pipe(
+      switchMap((page) =>
+        this.getItems$(
+          new ItemsRequest({
+            fields: new ItemFields({nameHtml: true}),
+            language: this.#languageService.language,
+            limit: 50,
+            options: new ItemListOptions({
+              typeId: ItemType.ITEM_TYPE_COPYRIGHT,
+            }),
+            page,
           }),
-          page,
-        }),
-        PictureItemType.PICTURE_ITEM_COPYRIGHTS,
+          PictureItemType.PICTURE_ITEM_COPYRIGHTS,
+        ),
       ),
-    ),
-  );
+    );
 
   protected readonly vehicles$: Observable<ItemParent[]> = this.brandId$.pipe(
     switchMap((brandID) =>
@@ -291,31 +292,32 @@ export class ModerPicturesItemMove implements OnInit {
     map((response) => response.items ?? []),
   );
 
-  protected readonly concepts$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages}> = this.brandId$.pipe(
-    switchMap((brandID) =>
-      this.getItems$(
-        new ItemsRequest({
-          fields: new ItemFields({
-            nameHtml: true,
-          }),
-          language: this.#languageService.language,
-          limit: 500,
-          options: new ItemListOptions({
-            ancestor: new ItemParentCacheListOptions({
-              // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty brand_id also means no filter.
-              parentId: brandID ? brandID : undefined,
+  protected readonly concepts$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> =
+    this.brandId$.pipe(
+      switchMap((brandID) =>
+        this.getItems$(
+          new ItemsRequest({
+            fields: new ItemFields({
+              nameHtml: true,
             }),
-            isConcept: true,
-            typeId: ItemType.ITEM_TYPE_VEHICLE,
+            language: this.#languageService.language,
+            limit: 500,
+            options: new ItemListOptions({
+              ancestor: new ItemParentCacheListOptions({
+                // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty brand_id also means no filter.
+                parentId: brandID ? brandID : undefined,
+              }),
+              isConcept: true,
+              typeId: ItemType.ITEM_TYPE_VEHICLE,
+            }),
+            page: 1,
           }),
-          page: 1,
-        }),
-        PictureItemType.PICTURE_ITEM_COPYRIGHTS,
+          PictureItemType.PICTURE_ITEM_COPYRIGHTS,
+        ),
       ),
-    ),
-  );
+    );
 
-  protected readonly brands$: Observable<{items: Item[][]; paginator?: Pages}> = combineLatest([
+  protected readonly brands$: Observable<{items: Item[][]; paginator?: Pages | undefined}> = combineLatest([
     this.#page$,
     toObservable(this.searchBrandControl().value).pipe(distinctUntilChanged(), debounceTime(30)),
   ]).pipe(
@@ -367,7 +369,7 @@ export class ModerPicturesItemMove implements OnInit {
   private getItems$(
     request: ItemsRequest,
     selectionType: PictureItemType,
-  ): Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages}> {
+  ): Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> {
     return combineLatest([this.src$, this.#itemsClient.list(new ItemsRequest(request))]).pipe(
       map(([src, {items, paginator}]) => ({
         items: (items ?? []).map((item) => ({
@@ -389,7 +391,7 @@ export class ModerPicturesItemMove implements OnInit {
   private authorsAndPersons$(
     searchControl: FieldTree<string>,
     selectionType: PictureItemType,
-  ): Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages}> {
+  ): Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> {
     return combineLatest([
       this.#page$,
       toObservable(searchControl().value).pipe(distinctUntilChanged(), debounceTime(30)),

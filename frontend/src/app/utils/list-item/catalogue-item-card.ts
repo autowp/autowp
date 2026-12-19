@@ -12,7 +12,7 @@ import {ItemHeading} from '../item-header/item-heading';
 export interface CatalogueListItem {
   acceptedPicturesCount: number | undefined;
   canEditSpecs: boolean | undefined;
-  categories?: Item[];
+  categories?: Item[] | undefined;
   childsCounts: APIItemChildsCounts | null;
   contributors?: (null | User)[];
   description: null | string;
@@ -21,7 +21,7 @@ export interface CatalogueListItem {
     count: number;
     routerLink: string[];
   };
-  engineVehicles?: Item[];
+  engineVehicles?: Item[] | undefined;
   hasText: boolean;
   id: string;
   itemTypeId: ItemType;
@@ -35,13 +35,13 @@ export interface CatalogueListItem {
   produced: number | undefined;
   producedExactly: boolean | null;
   specsRouterLink: null | string[];
-  twinsGroups?: Item[];
+  twinsGroups?: Item[] | undefined;
 }
 
 export interface CatalogueListItemPicture {
   picture: null | Picture;
-  routerLink?: string[];
-  thumb?: Image | null;
+  routerLink?: string[] | undefined;
+  thumb?: Image | null | undefined;
 }
 
 @Component({

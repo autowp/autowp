@@ -57,7 +57,7 @@ export class Comments implements OnInit {
   // Constructed in ngOnInit() (with an explicit injector) rather than as a field initializer:
   // itemID/typeID are *required* inputs, unreadable until Angular has bound them, which happens
   // after construction but before ngOnInit.
-  protected dataResource!: ResourceRef<undefined | {messages: CommentMessage[]; paginator?: Pages}>;
+  protected dataResource!: ResourceRef<undefined | {messages: CommentMessage[]; paginator?: Pages | undefined}>;
 
   protected readonly CommentsType = CommentsType;
 
@@ -85,7 +85,7 @@ export class Comments implements OnInit {
       },
       stream: ({
         params: {authenticated, itemID, limit, page, typeID},
-      }): Observable<undefined | {messages: CommentMessage[]; paginator?: Pages}> => {
+      }): Observable<undefined | {messages: CommentMessage[]; paginator?: Pages | undefined}> => {
         if (!typeID || !itemID) {
           return of(undefined);
         }

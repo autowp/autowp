@@ -143,7 +143,7 @@ export class ModerComments implements OnInit {
 
   protected readonly data$: Observable<{
     comments: {comment: CommentMessage; user$: Observable<APIUser2 | null>}[];
-    paginator?: Pages;
+    paginator?: Pages | undefined;
   }> = combineLatest([this.userID$, this.#moderatorAttention$, this.#picturesOfItemID$, this.#page$]).pipe(
     switchMap(([userID, moderatorAttention, picturesOfItemID, page]) => {
       this.moderatorAttention().value.set(String(moderatorAttention));

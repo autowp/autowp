@@ -30,7 +30,7 @@ import {Paginator} from '../../paginator/paginator/paginator';
 
 interface InboxData {
   items: InboxPicture[];
-  paginator?: Pages;
+  paginator?: Pages | undefined;
 }
 
 @Component({

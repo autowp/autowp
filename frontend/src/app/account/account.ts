@@ -13,10 +13,10 @@ import {of} from 'rxjs';
 
 interface SidebarItem {
   active?: boolean;
-  count?: number;
+  count?: number | undefined;
   icon?: string;
   name: string;
-  newCount?: number;
+  newCount?: number | undefined;
   pageId?: PageId;
   routerLink?: string[];
   routerLinkParams?: Record<string, string>;

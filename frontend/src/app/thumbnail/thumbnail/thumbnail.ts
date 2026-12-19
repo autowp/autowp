@@ -105,6 +105,7 @@ export class Thumbnail implements OnInit {
 
   protected savePerspective(pictureItem: PictureItem, index: number): void {
     const field = this.perspectiveForm[index];
+    if (!field) return;
     void submit(field, async () => {
       const perspectiveId = Number(field.perspective().value());
       try {

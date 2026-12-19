@@ -52,8 +52,8 @@ export class Donate implements OnInit {
     };
 
     const url = new URL('https://yoomoney.ru/quickpay/shop-widget');
-    for (const key in map) {
-      url.searchParams.append(key, map[key]);
+    for (const [key, value] of Object.entries(map)) {
+      url.searchParams.append(key, value);
     }
 
     // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- The iframe URL uses a fixed YooMoney endpoint and encoded parameters.

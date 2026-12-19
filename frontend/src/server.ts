@@ -110,7 +110,7 @@ const pictureRedirect = createPictureRedirect(environment.ssrGrpcHost);
 const cacheOptions = ssrPageCacheOptionsFromEnv(process.env);
 const ssrCache = new SsrPageCache({
   ...cacheOptions,
-  maxBytes: cacheOptions.maxBytes === undefined ? undefined : Math.floor(cacheOptions.maxBytes / workers),
+  ...(cacheOptions.maxBytes !== undefined && {maxBytes: Math.floor(cacheOptions.maxBytes / workers)}),
 });
 
 // This whole block monkey-patches AngularNodeAppEngine's private, undocumented internals

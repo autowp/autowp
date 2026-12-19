@@ -33,7 +33,7 @@ import {PageId} from '@services/page-id';
 import {ItemHeading} from '@utils/item-header/item-heading';
 import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
 import {getItemTypeTranslation} from '@utils/translations';
-import {errorMessage, isNotFoundError} from 'app/grpc';
+import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {map, of} from 'rxjs';
 
@@ -146,7 +146,8 @@ export class CatalogueVehicles {
       return data ? {authenticated: this.#authenticated(), isModer: this.isModer(), path: data.path} : undefined;
     },
     stream: ({params: {isModer, path}}): Observable<Item> => {
-      const last = path[path.length - 1];
+      const last = path.at(-1);
+      if (!last) return notFoundError();
 
       if (last.item?.isGroup) {
         return of(last.item);

@@ -34,6 +34,8 @@
       "@utils/*": ["./src/app/utils/*"]
     },
     "strictNullChecks": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
     "strict": true
   },
   "angularCompilerOptions": {

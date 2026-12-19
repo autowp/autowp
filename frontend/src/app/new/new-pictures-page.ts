@@ -21,8 +21,8 @@ import {NewListItem} from './list-item/new-list-item';
 
 interface APINewGroupRepacked {
   chunks?: Picture[][];
-  item?: Item;
-  pictures?: Picture[];
+  item?: Item | undefined;
+  pictures?: Picture[] | undefined;
   totalPictures?: number;
   type: string;
 }

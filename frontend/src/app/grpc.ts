@@ -95,17 +95,12 @@ export const extractFieldViolations = (response: GrpcStatusEvent): FieldViolatio
 };
 
 export const fieldViolations2InvalidParams = (fvs: FieldViolation[]): InvalidParams => {
-  const result: InvalidParams = {};
+  const result = new Map<string, Record<string, string>>();
 
   fvs.forEach((fv) => {
-    // Object.hasOwn(), not `!result[fv.field]`: without noUncheckedIndexedAccess, TS types a
-    // Record's index access as always-present, so this reads as "always false" to the type
-    // checker even though the key is genuinely absent until a field is seen for the first time.
-    if (!Object.hasOwn(result, fv.field)) {
-      result[fv.field] = {};
-    }
-    result[fv.field][fv.description] = fv.description;
+    const field = result.get(fv.field);
+    result.set(fv.field, {...field, [fv.description]: fv.description});
   });
 
-  return result;
+  return Object.fromEntries(result);
 };

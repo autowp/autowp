@@ -90,12 +90,9 @@ export class CatalogueVehiclesGallery {
       return undefined;
     }
 
-    const itemID = data.path[data.path.length - 1].item?.id;
-    const exact = this.#exact();
-    return {
-      exactItemID: exact ? itemID : undefined,
-      itemID: exact ? undefined : itemID,
-    };
+    const itemID = data.path.at(-1)?.item?.id;
+    if (!itemID) return undefined;
+    return this.#exact() ? {exactItemID: itemID} : {itemID};
   });
 
   protected readonly errorMessage = errorMessage;

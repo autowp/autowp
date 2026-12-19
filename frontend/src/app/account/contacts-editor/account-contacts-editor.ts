@@ -70,6 +70,7 @@ export class AccountContactsEditor {
   /** On input: detect the platform from a pasted URL, then validate against the chosen platform. */
   protected onValueInput(index: number): void {
     const row = this.contactsForm.rows[index];
+    if (!row) return;
     const detected = detectContact(row.value().value());
 
     if (detected) {
@@ -85,6 +86,7 @@ export class AccountContactsEditor {
 
   protected validateRow(index: number): void {
     const row = this.contactsForm.rows[index];
+    if (!row) return;
     const platform = numericEnumValue(UserContactPlatform, Number(row.platform().value()), this.UNSPECIFIED);
     const raw = row.value().value().trim();
 

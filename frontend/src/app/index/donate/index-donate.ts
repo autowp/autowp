@@ -31,28 +31,31 @@ export class IndexDonate {
 
   protected readonly state$ = this.#donations.getTransactions(new Empty()).pipe(
     map((res) => {
-      const operations = res.items ?? [];
+      const operations = (res.items ?? []).flatMap((operation) => {
+        const rate = rates[operation.currency];
+        return rate === undefined ? [] : [{operation, normalizedSum: (rate * operation.sum) / 100}];
+      });
       const donations = operations
-        .filter((d) => d.sum > 0)
-        .map((d) => ({
+        .filter(({operation}) => operation.sum > 0)
+        .map(({operation: d, normalizedSum}) => ({
           contributor: d.contributor,
           createdAt: d.createTime,
           currency: d.currency,
-          normalizedSum: (rates[d.currency] * d.sum) / 100,
+          normalizedSum,
           purpose: d.purpose,
           sum: d.sum / 100,
         }));
-      const charges = operations.filter((d) => d.sum < 0);
-      const totalChargesSum = charges.reduce((sum, d) => sum + (d.sum * rates[d.currency]) / 100, 0);
-      const totalDonationsSum = donations.reduce((sum, d) => sum + d.sum * rates[d.currency], 0);
+      const charges = operations.filter(({operation}) => operation.sum < 0);
+      const totalChargesSum = charges.reduce((sum, d) => sum + d.normalizedSum, 0);
+      const totalDonationsSum = donations.reduce((sum, d) => sum + d.normalizedSum, 0);
 
       const total = Math.max(-totalChargesSum + this.#monthlyCharge, totalDonationsSum);
 
       return {
-        charges: charges.map((o) => ({
+        charges: charges.map(({operation: o, normalizedSum}) => ({
           createdAt: o.createTime,
           currency: o.currency,
-          percent: (-100 * o.sum * rates[o.currency]) / 100 / total,
+          percent: (-100 * normalizedSum) / total,
           purpose: o.purpose,
           sum: o.sum / 100,
         })),
@@ -60,7 +63,7 @@ export class IndexDonate {
           contributor: o.contributor,
           createdAt: o.createdAt,
           currency: o.currency,
-          percent: (100 * o.sum * rates[o.currency]) / total,
+          percent: (100 * o.normalizedSum) / total,
           sum: o.sum,
         })),
         monthlyCharge: this.#monthlyCharge,

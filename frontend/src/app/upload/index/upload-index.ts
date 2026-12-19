@@ -172,7 +172,7 @@ export class UploadIndex implements OnInit {
   protected doLogin() {
     void this.#keycloak.login({
       locale: this.#languageService.language,
-      redirectUri: this.#window?.location.href,
+      ...(this.#window && {redirectUri: this.#window.location.href}),
     });
   }
 

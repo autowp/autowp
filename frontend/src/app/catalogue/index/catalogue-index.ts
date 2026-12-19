@@ -122,11 +122,12 @@ export class CatalogueIndex {
         )
         .pipe(
           switchMap((response) => {
-            if (!response.items || response.items.length <= 0) {
+            const first = response.items?.[0];
+            if (!first) {
               return notFoundError();
             }
 
-            return of(response.items[0]);
+            return of(first);
           }),
         );
     },

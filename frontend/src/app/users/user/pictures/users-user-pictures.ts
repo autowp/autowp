@@ -28,7 +28,7 @@ import {map, of, switchMap} from 'rxjs';
 function addCSS(document: Document, url: string) {
   const cssId = 'brands-css';
   if (!document.getElementById(cssId)) {
-    const head = document.getElementsByTagName('head')[0];
+    const head = document.head;
     const link = document.createElement('link');
     link.id = cssId;
     link.rel = 'stylesheet';

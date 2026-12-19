@@ -80,7 +80,7 @@ export class CatalogueVehiclesSpecifications {
 
   protected readonly item = computed<Item | undefined>(() => {
     const data = this.catalogueData();
-    const item = data?.path[data.path.length - 1].item;
+    const item = data?.path.at(-1)?.item;
     return item ?? undefined;
   });
 

@@ -77,9 +77,9 @@ export class CategoriesService {
           if (item.item?.itemTypeId !== ItemType.ITEM_TYPE_CATEGORY) {
             pathCatnames.push(item.catname);
           }
+          if (!item.item) continue;
           pathItems.push({
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- PathRequest populates item for every returned segment.
-            item: item.item!,
+            item: item.item,
             loaded: false,
             parentId: item.parentId,
             routerLink: ['/category', catname].concat(pathCatnames),
@@ -88,7 +88,7 @@ export class CategoriesService {
 
         return {
           category,
-          current: path[path.length - 1].item,
+          current: path.at(-1)?.item,
           path: path,
           pathCatnames,
           pathItems,

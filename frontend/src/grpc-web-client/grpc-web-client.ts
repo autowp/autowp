@@ -148,7 +148,7 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
       .request('POST', url, {
         withCredentials: this.#withCredentials,
         headers,
-        timeout: requestTimeout,
+        ...(requestTimeout !== undefined && {timeout: requestTimeout}),
         body: uint8ArrayToBase64(payload),
         observe: 'response',
         responseType: 'text',

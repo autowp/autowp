@@ -141,9 +141,8 @@ export class CatalogueVehiclesPicturesPicture {
       if (this.#authenticated() === undefined) return undefined;
       const data = this.catalogueData();
       const identity = this.identity();
-      return data && identity
-        ? {authenticated: !!this.#authenticated(), identity, itemID: data.path[data.path.length - 1].itemId}
-        : undefined;
+      const itemID = data?.path.at(-1)?.itemId;
+      return itemID && identity ? {authenticated: !!this.#authenticated(), identity, itemID} : undefined;
     },
     stream: ({params: {identity, itemID}}): Observable<Picture> =>
       this.#picturesClient.getPicture(
