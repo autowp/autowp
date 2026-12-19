@@ -1,7 +1,7 @@
 {
   "name": "autowp",
   "private": true,
-  "description": "Repo-wide tooling (commit messages, Protobuf and Markdown) for the wheelsage.org / autowp.ru monorepo. See frontend/package.json for the Angular app's own tooling.",
+  "description": "Repo-wide tooling (commit messages, Protobuf, SQL migrations and Markdown) for the wheelsage.org / autowp.ru monorepo. See frontend/package.json for the Angular app's own tooling.",
   "scripts": {
     "prepare": "husky"
   },
@@ -10,6 +10,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "husky": "^9.1.7",
-    "markdownlint-cli2": "^0.25.0"
+    "markdownlint-cli2": "^0.25.0",
+    "squawk-cli": "^2.75.0"
   }
 }

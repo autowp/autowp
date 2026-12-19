@@ -12,6 +12,10 @@ fi
 gitleaks git --redact --verbose --log-opts="--diff-merges=first-parent $base..HEAD"
 node_modules/.bin/commitlint --from "$base" --to HEAD
 
+# Check forward migrations only. Rollbacks intentionally undo schema changes.
+git diff --name-only -z --diff-filter=ACMRT "$base" HEAD -- 'goautowp/migrations/*.up.sql' |
+  xargs -0 -r node_modules/.bin/squawk check
+
 # Use the same Google API definitions as protoc.sh for both revisions.
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

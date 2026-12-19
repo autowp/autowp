@@ -1,0 +1,3 @@
+pg_version = "18"
+# golang-migrate sends each file as a single query (x-multi-statement is disabled).
+assume_in_transaction = true
