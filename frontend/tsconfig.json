@@ -37,6 +37,9 @@
     "strict": true
   },
   "angularCompilerOptions": {
+    "extendedDiagnostics": {
+      "defaultCategory": "error"
+    },
     "preserveWhitespaces": false,
     "strictInjectionParameters": true,
     "strictInputAccessModifiers": true,
