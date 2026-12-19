@@ -40,7 +40,8 @@ test-chart:
     - cd chart
     - sonar-scanner -Dsonar.login=$SONAR_TOKEN
     - echo "$DOCKER_PASSWORD" | helm registry login -u="$DOCKER_USERNAME" --password-stdin docker.io
-    - helm dependency update
+    - test -s Chart.lock
+    - helm dependency build --skip-refresh
     - helm lint .
     - helm unittest .
     - dockerize -wait tcp://docker:2375 -timeout 30s
@@ -278,7 +279,8 @@ deploy:
   script:
     - cd chart
     - echo "$DOCKER_PASSWORD" | helm registry login -u="$DOCKER_USERNAME" --password-stdin docker.io
-    - helm dependency build
+    - test -s Chart.lock
+    - helm dependency build --skip-refresh
     - helm -n autowp upgrade autowp . -f "$VALUES" --timeout 20m --set frontend.image.tag=$CI_COMMIT_TAG --set goautowp.image.tag=$CI_COMMIT_TAG
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d.*/
