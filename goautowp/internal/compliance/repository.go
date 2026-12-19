@@ -244,10 +244,7 @@ func (s *Repository) List(ctx context.Context, opts ListOptions) ([]schema.GdprO
 		sqSelect = sqSelect.Where(schema.GdprObjectionTableHitCountCol.Gt(0))
 	}
 
-	page := opts.Page
-	if page < 1 {
-		page = 1
-	}
+	page := max(opts.Page, 1)
 
 	paginator := util.Paginator{
 		SQLSelect:         sqSelect,

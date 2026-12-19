@@ -94,11 +94,7 @@ func (s *Application) ServeGRPC(ctx context.Context, quit chan bool) error {
 func runWorker(wg *sync.WaitGroup, name string, fn func() error) {
 	const panicStackBufSize = 64 << 10
 
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
-
+	wg.Go(func() {
 		defer func() {
 			panicValue := recover()
 			if panicValue == nil {
@@ -118,7 +114,7 @@ func runWorker(wg *sync.WaitGroup, name string, fn func() error) {
 		if err := fn(); err != nil {
 			slog.With("worker", name).Error(err.Error())
 		}
-	}()
+	})
 }
 
 func (s *Application) Serve(ctx context.Context, options ServeOptions, quit chan bool) error {

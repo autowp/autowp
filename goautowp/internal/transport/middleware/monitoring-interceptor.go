@@ -45,10 +45,10 @@ func (stream *monitoringServerStream) Context() context.Context { return stream.
 func MonitoringUnaryInterceptor(recorder requestRecorder, auth monitoringAuth) grpc.UnaryServerInterceptor {
 	return func(
 		ctx context.Context,
-		req interface{},
+		req any,
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
-	) (interface{}, error) {
+	) (any, error) {
 		var exempt bool
 
 		ctx, exempt = monitoringUser(ctx, auth)
@@ -63,7 +63,7 @@ func MonitoringUnaryInterceptor(recorder requestRecorder, auth monitoringAuth) g
 }
 
 func MonitoringStreamInterceptor(recorder requestRecorder, auth monitoringAuth) grpc.StreamServerInterceptor {
-	return func(srv interface{}, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	return func(srv any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		ctx, exempt := monitoringUser(stream.Context(), auth)
 		if !exempt {
 			if ip, ok := realip.FromContext(ctx); ok {

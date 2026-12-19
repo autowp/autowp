@@ -237,10 +237,7 @@ func (s Sampler) cropImage(mw *imagick.MagickWand, crop Crop, format Format) err
 
 		if cRatio > fRatio {
 			// crop wider than format, need more height
-			targetHeight := int(math.Round(float64(cropWidth) / fRatio))
-			if targetHeight > height {
-				targetHeight = height
-			}
+			targetHeight := min(int(math.Round(float64(cropWidth)/fRatio)), height)
 
 			addedHeight := targetHeight - cropHeight
 
@@ -252,10 +249,7 @@ func (s Sampler) cropImage(mw *imagick.MagickWand, crop Crop, format Format) err
 			cropHeight = targetHeight
 		} else {
 			// crop higher than format, need more width
-			targetWidth := int(math.Round(float64(cropHeight) * fRatio))
-			if targetWidth > width {
-				targetWidth = width
-			}
+			targetWidth := min(int(math.Round(float64(cropHeight)*fRatio)), width)
 
 			addedWidth := targetWidth - cropWidth
 

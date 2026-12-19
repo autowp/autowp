@@ -416,7 +416,7 @@ func (s *Repository) notifyGranted(ctx context.Context, user *schema.UsersRow, a
 
 	return s.messagingRepository.CreateMessageFromTemplate(
 		ctx, 0, user.ID, achievementGrantedMessageID,
-		map[string]interface{}{
+		map[string]any{
 			achievementMessageProfileURLKey: profileURL,
 			achievementMessageNameKey:       name,
 		},

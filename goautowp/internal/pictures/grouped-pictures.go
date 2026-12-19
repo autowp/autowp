@@ -28,7 +28,7 @@ func (s *Repository) GroupedPictures(
 			return nil, fmt.Errorf("PictureSelect(): %w", err)
 		}
 
-		var orderColumns []interface{}
+		var orderColumns []any
 
 		if selection.GetClauses().HasOrder() {
 			for _, column := range selection.GetClauses().Order().Columns() {

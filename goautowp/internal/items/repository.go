@@ -3303,7 +3303,7 @@ func (s *Repository) wrapperOrderBy(
 	wrappedAlias string,
 	orderBy OrderBy,
 	lang string,
-) ([]exp.OrderedExpression, []interface{}, error) {
+) ([]exp.OrderedExpression, []any, error) {
 	wrapperAliasTable := goqu.T(wrapperAlias)
 	wrappedAliasTable := goqu.T(wrappedAlias)
 
@@ -3311,27 +3311,27 @@ func (s *Repository) wrapperOrderBy(
 	case OrderByDescendantsCount:
 		col := wrappedAliasTable.Col(colDescendantsCount)
 
-		return []exp.OrderedExpression{col.Desc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Desc()}, []any{col}, nil
 	case OrderByDescendantsCountBrands:
 		col := wrappedAliasTable.Col(colDescendantsCount)
 
 		return []exp.OrderedExpression{
 			wrapperAliasTable.Col(schema.ItemTablePositionColName).Asc(),
 			col.Desc(),
-		}, []interface{}{col}, nil
+		}, []any{col}, nil
 	case OrderByChildsCount:
 		col := wrappedAliasTable.Col(colChildsCount)
 
-		return []exp.OrderedExpression{col.Desc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Desc()}, []any{col}, nil
 	case OrderByDescendantPicturesCount:
 		col := wrappedAliasTable.Col(colDescendantPicturesCount)
 
-		return []exp.OrderedExpression{col.Desc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Desc()}, []any{col}, nil
 	case OrderByCreatedAt:
 		return []exp.OrderedExpression{
 			wrapperAliasTable.Col(schema.ItemTableCreatedAtColName).Desc(),
 			wrapperAliasTable.Col(schema.ItemTableIDColName).Desc(),
-		}, []interface{}{}, nil
+		}, []any{}, nil
 	case OrderByName:
 		nameExpr, err := (NameOnlyColumn{DB: s.db}).SelectExpr(wrapperAlias, lang)
 		if err != nil {
@@ -3344,19 +3344,19 @@ func (s *Repository) wrapperOrderBy(
 			wrapperAliasTable.Col(schema.ItemTableSpecIDColName).Asc(),
 			wrapperAliasTable.Col(schema.ItemTableBeginOrderCacheColName).Asc(),
 			wrapperAliasTable.Col(schema.ItemTableEndOrderCacheColName).Asc(),
-		}, []interface{}{}, nil
+		}, []any{}, nil
 	case OrderByDescendantsParentsCount:
 		col := wrappedAliasTable.Col(colDescendantsParentsCount)
 
-		return []exp.OrderedExpression{col.Desc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Desc()}, []any{col}, nil
 	case OrderByStarCount:
 		col := wrappedAliasTable.Col(colStarCount)
 
-		return []exp.OrderedExpression{col.Desc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Desc()}, []any{col}, nil
 	case OrderByItemParentParentTimestamp:
 		col := wrappedAliasTable.Col(colItemParentParentTimestamp)
 
-		return []exp.OrderedExpression{col.Desc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Desc()}, []any{col}, nil
 	case OrderByAge:
 		nameExpr, err := (NameOnlyColumn{DB: s.db}).SelectExpr(wrapperAlias, lang)
 		if err != nil {
@@ -3369,23 +3369,23 @@ func (s *Repository) wrapperOrderBy(
 			nameExpr.Asc(),
 			wrapperAliasTable.Col(schema.ItemTableBodyColName).Asc(),
 			wrapperAliasTable.Col(schema.ItemTableSpecIDColName).Asc(),
-		}, []interface{}{}, nil
+		}, []any{}, nil
 	case OrderByIDDesc:
 		col := wrappedAliasTable.Col(schema.ItemTableIDColName)
 
-		return []exp.OrderedExpression{col.Desc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Desc()}, []any{col}, nil
 	case OrderByIDAsc:
 		col := wrappedAliasTable.Col(schema.ItemTableIDColName)
 
-		return []exp.OrderedExpression{col.Asc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Asc()}, []any{col}, nil
 	case OrderByAttrsUserValuesUpdateDate:
 		col := wrappedAliasTable.Col(colAttrsUserValuesUpdateDate)
 
-		return []exp.OrderedExpression{col.Desc()}, []interface{}{col}, nil
+		return []exp.OrderedExpression{col.Desc()}, []any{col}, nil
 	case OrderByNone:
 	}
 
-	return nil, []interface{}{}, nil
+	return nil, []any{}, nil
 }
 
 func (s *Repository) wrappedOrderBy(alias string, orderBy OrderBy, lang string) ([]exp.OrderedExpression, error) {
@@ -3947,7 +3947,7 @@ func (s *Repository) recomputeItemLanguageCache(ctx context.Context, itemID int6
 		}
 	}
 
-	records := make([]interface{}, 0, len(cachedLanguages))
+	records := make([]any, 0, len(cachedLanguages))
 	resolvedLangs := make([]string, 0, len(cachedLanguages))
 
 	for lang := range cachedLanguages {

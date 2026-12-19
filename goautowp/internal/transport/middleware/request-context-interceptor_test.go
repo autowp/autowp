@@ -144,7 +144,7 @@ func TestRequestContextErrorNormalization(t *testing.T) {
 				ctx,
 				"response",
 				&grpc.UnaryServerInfo{FullMethod: method},
-				func(_ context.Context, req interface{}) (interface{}, error) { return req, test.returned },
+				func(_ context.Context, req any) (any, error) { return req, test.returned },
 			)
 			require.Equal(t, "response", response)
 			require.Equal(t, test.code, status.Code(err))
@@ -162,14 +162,14 @@ func TestRequestContextErrorNormalization(t *testing.T) {
 	}
 }
 
-func requestContextLogRecords(t *testing.T, data *bytes.Buffer) []map[string]interface{} {
+func requestContextLogRecords(t *testing.T, data *bytes.Buffer) []map[string]any {
 	t.Helper()
 
 	lines := bytes.Split(bytes.TrimSpace(data.Bytes()), []byte("\n"))
-	records := make([]map[string]interface{}, 0, len(lines))
+	records := make([]map[string]any, 0, len(lines))
 
 	for _, line := range lines {
-		var record map[string]interface{}
+		var record map[string]any
 		require.NoError(t, json.Unmarshal(line, &record))
 		records = append(records, record)
 	}
@@ -215,12 +215,12 @@ func TestRequestContextLogging(t *testing.T) {
 				ctx,
 				nil,
 				info,
-				func(ctx context.Context, req interface{}) (interface{}, error) {
+				func(ctx context.Context, req any) (any, error) {
 					return RequestContextUnaryServerInterceptor()(
 						ctx,
 						req,
 						info,
-						func(context.Context, interface{}) (interface{}, error) {
+						func(context.Context, any) (any, error) {
 							if test.cancel {
 								cancel()
 							}
@@ -247,7 +247,7 @@ func TestRequestContextPreservesErrgroupFailure(t *testing.T) {
 		t.Context(),
 		nil,
 		&grpc.UnaryServerInfo{FullMethod: "/review.Context/Errgroup"},
-		func(ctx context.Context, _ interface{}) (interface{}, error) {
+		func(ctx context.Context, _ any) (any, error) {
 			group, childCtx := errgroup.WithContext(ctx)
 			group.Go(func() error { return failure })
 			group.Go(func() error {
@@ -281,7 +281,7 @@ func TestRequestContextStreamCancellation(t *testing.T) {
 		nil,
 		&requestContextTestStream{getContext: func() context.Context { return ctx }},
 		&grpc.StreamServerInfo{FullMethod: "/review.Context/Stream"},
-		func(interface{}, grpc.ServerStream) error {
+		func(any, grpc.ServerStream) error {
 			cancel()
 
 			return status.Error(codes.Internal, "pq: canceling statement due to user request (57014)")
@@ -308,12 +308,12 @@ func TestSlowCanceledRequestRemainsVisible(t *testing.T) {
 			ctx,
 			nil,
 			info,
-			func(ctx context.Context, req interface{}) (interface{}, error) {
+			func(ctx context.Context, req any) (any, error) {
 				return RequestContextUnaryServerInterceptor()(
 					ctx,
 					req,
 					info,
-					func(context.Context, interface{}) (interface{}, error) {
+					func(context.Context, any) (any, error) {
 						time.Sleep(2 * time.Second)
 						cancel()
 

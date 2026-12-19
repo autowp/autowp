@@ -84,20 +84,15 @@ func (s *Repository) listSelect(
 		wrappedAlias := "wrapped"
 		wrappedIDCol := goqu.T(wrappedAlias).Col(schema.ItemTableIDColName)
 		wrappedColumns := s.wrappedSelectColumns(orderBy)
-		wrappedColumnsExpr := make([]interface{}, 0, len(wrappedColumns))
 
-		for _, mapItem := range toSortedColumns(wrappedColumns) {
-			expr, err := mapItem.col.SelectExpr(query.ItemAlias, options.Language)
-			if err != nil {
-				return nil, nil, err
-			}
-
-			wrappedColumnsExpr = append(wrappedColumnsExpr, expr.As(mapItem.key))
+		wrappedColumnsExpr, err := wrappedSelectExpressions(wrappedColumns, options.Language)
+		if err != nil {
+			return nil, nil, err
 		}
 
 		wrapperColumns := s.columnsByFields(fields, options.AggregateDescendantPictures)
-		wrapperColumnsExpr := make([]interface{}, 0, len(wrapperColumns))
-		groupByColumnsExpr := make([]interface{}, 0, len(wrapperColumns))
+		wrapperColumnsExpr := make([]any, 0, len(wrapperColumns))
+		groupByColumnsExpr := make([]any, 0, len(wrapperColumns))
 
 		for _, mapItem := range toSortedColumns(wrapperColumns) {
 			var expr AliaseableExpression
@@ -168,7 +163,7 @@ func (s *Repository) listSelect(
 
 		columns := s.columnsByFields(fields, options.AggregateDescendantPictures)
 
-		res := make([]interface{}, 0, len(columns))
+		res := make([]any, 0, len(columns))
 
 		for _, mapItem := range toSortedColumns(columns) {
 			expr, err := mapItem.col.SelectExpr(query.ItemAlias, options.Language)
@@ -197,4 +192,19 @@ func (s *Repository) listSelect(
 	}
 
 	return sqSelect, pages, nil
+}
+
+func wrappedSelectExpressions(columns map[string]Column, language string) ([]any, error) {
+	expressions := make([]any, 0, len(columns))
+
+	for _, column := range toSortedColumns(columns) {
+		expr, err := column.col.SelectExpr(query.ItemAlias, language)
+		if err != nil {
+			return nil, err
+		}
+
+		expressions = append(expressions, expr.As(column.key))
+	}
+
+	return expressions, nil
 }

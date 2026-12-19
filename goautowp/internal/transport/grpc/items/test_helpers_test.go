@@ -27,7 +27,7 @@ type itemBatchQueryLogger struct {
 	beforeQuery func()
 }
 
-func (s *itemBatchQueryLogger) Printf(_ string, _ ...interface{}) {
+func (s *itemBatchQueryLogger) Printf(_ string, _ ...any) {
 	s.queries.Add(1)
 
 	if s.beforeQuery != nil {

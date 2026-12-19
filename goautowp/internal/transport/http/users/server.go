@@ -9,6 +9,7 @@ import (
 	_ "image/jpeg" // JPEG support
 	_ "image/png"  // PNG support
 	"net/http"
+	"slices"
 	"strconv"
 
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -113,15 +114,7 @@ func (s *Server) postPhotoAction(ctx *gin.Context) {
 		sampler.ContentTypeImageXPNG,
 	}
 
-	mimeIsAllowed := false
-
-	for _, allowedMime := range allowedMimes {
-		if mime.Is(allowedMime) {
-			mimeIsAllowed = true
-
-			break
-		}
-	}
+	mimeIsAllowed := slices.ContainsFunc(allowedMimes, mime.Is)
 
 	if !mimeIsAllowed {
 		ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{

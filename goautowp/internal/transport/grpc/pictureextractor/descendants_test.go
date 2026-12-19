@@ -11,7 +11,6 @@ import (
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
-	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemparentextractor"
 	"github.com/autowp/goautowp/internal/transport/grpc/picturemapper"
@@ -93,7 +92,7 @@ func TestItemParentDescendantPicturesBatchMatchesIndividualReads(t *testing.T) {
 
 	rows := make([]*items.ItemParent, 0, 6)
 	for _, id := range []int64{20, 10, 30, 50, 10, 0} {
-		rows = append(rows, &items.ItemParent{ItemParentRow: schema.ItemParentRow{ItemID: id, ParentID: 99}})
+		rows = append(rows, &items.ItemParent{ItemID: id, ParentID: 99})
 	}
 
 	for _, order := range []pb.PicturesRequest_Order{
@@ -212,7 +211,7 @@ func TestGroupedPicturesLimitsAndErrors(t *testing.T) {
 	require.NoError(t, err)
 	result, err := extractor.ExtractRows(
 		t.Context(),
-		[]*items.ItemParent{{ItemParentRow: schema.ItemParentRow{ItemID: 10}}},
+		[]*items.ItemParent{{ItemID: 10}},
 		&pb.ItemParentFields{ChildDescendantPictures: &pb.PicturesRequest{}},
 		"en",
 		authn.User{},
@@ -235,7 +234,7 @@ func TestDescendantPicturesBatchCancellationAndNestedError(t *testing.T) {
 
 	db.Logger(&testutil.QueryLogger{BeforeQuery: func() { started <- struct{}{} }})
 
-	rows := []*items.ItemParent{{ItemParentRow: schema.ItemParentRow{ItemID: 10, ParentID: 20}}}
+	rows := []*items.ItemParent{{ItemID: 10, ParentID: 20}}
 	fields := &pb.ItemParentFields{
 		Item: &pb.ItemFields{NameText: true}, Parent: &pb.ItemFields{NameText: true},
 		ChildDescendantPictures: &pb.PicturesRequest{Fields: &pb.PictureFields{Rights: true}},

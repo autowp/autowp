@@ -44,13 +44,13 @@ var (
 type Claims struct {
 	jwx.Claims
 
-	Audience       interface{}    `json:"aud,omitempty"`
+	Audience       any            `json:"aud,omitempty"`
 	Locale         string         `json:"locale,omitempty"`
-	ResourceAccess ResourceAccess `json:"resource_access,omitempty"`
+	ResourceAccess ResourceAccess `json:"resource_access"`
 }
 
 type ResourceAccess struct {
-	Autowp AutowpResourceAccess `json:"autowp,omitempty"`
+	Autowp AutowpResourceAccess `json:"autowp"`
 }
 
 type AutowpResourceAccess struct {
@@ -182,7 +182,7 @@ func (s *Repository) Users(
 
 	var row schema.UsersRow
 
-	valuePtrs := []interface{}{
+	valuePtrs := []any{
 		&row.ID, &row.Name, &row.Deleted, &row.Identity, &row.LastOnline, &row.Green, &row.SpecsWeight, &row.Img,
 		&row.EMail, &row.PicturesTotal, &row.SpecsVolume, &row.Language, &row.UUID, &row.TermsVersion,
 		&row.ContactsPublic,
@@ -191,7 +191,7 @@ func (s *Repository) Users(
 	alias := query.UserTableAlias
 	aliasTable := goqu.T(alias)
 
-	columns := []interface{}{
+	columns := []any{
 		aliasTable.Col(schema.UserTableIDColName), aliasTable.Col(schema.UserTableNameColName),
 		aliasTable.Col(
 			schema.UserTableDeletedColName,
@@ -338,7 +338,7 @@ func (s *Repository) SetUserContacts(
 		return err
 	}
 
-	records := make([]interface{}, 0, len(contacts))
+	records := make([]any, 0, len(contacts))
 
 	for _, contact := range contacts {
 		if contact.Username == "" {

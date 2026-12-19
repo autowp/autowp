@@ -17,7 +17,7 @@ type AliaseableExpression interface {
 
 type Column interface {
 	SelectExpr(alias string, lang string) (AliaseableExpression, error)
-	GroupByExpr() interface{}
+	GroupByExpr() any
 }
 
 type DescendantsCountColumn struct {
@@ -38,7 +38,7 @@ func (s DescendantsCountColumn) SelectExpr(alias string, _ string) (AliaseableEx
 	return goqu.L("?", sqSelect), nil
 }
 
-func (s DescendantsCountColumn) GroupByExpr() interface{} {
+func (s DescendantsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -67,7 +67,7 @@ func (s NewDescendantsCountColumn) SelectExpr(
 	return goqu.L("?", sqSelect), nil
 }
 
-func (s NewDescendantsCountColumn) GroupByExpr() interface{} {
+func (s NewDescendantsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -99,7 +99,7 @@ func (s DescendantTwinsGroupsCountColumn) SelectExpr(
 	return goqu.L("?", sqSelect), nil
 }
 
-func (s DescendantTwinsGroupsCountColumn) GroupByExpr() interface{} {
+func (s DescendantTwinsGroupsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -125,7 +125,7 @@ func (s DescendantPicturesCountColumn) SelectExpr(
 	), nil
 }
 
-func (s DescendantPicturesCountColumn) GroupByExpr() interface{} {
+func (s DescendantPicturesCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -146,7 +146,7 @@ func (s ChildsCountColumn) SelectExpr(alias string, _ string) (AliaseableExpress
 	return goqu.L("?", sqSelect), nil
 }
 
-func (s ChildsCountColumn) GroupByExpr() interface{} {
+func (s ChildsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -167,7 +167,7 @@ func (s ParentsCountColumn) SelectExpr(alias string, _ string) (AliaseableExpres
 	return goqu.L("?", sqSelect), nil
 }
 
-func (s ParentsCountColumn) GroupByExpr() interface{} {
+func (s ParentsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -204,7 +204,7 @@ func (s TextstorageRefColumn) SelectExpr(alias string, lang string) (AliaseableE
 		nil
 }
 
-func (s TextstorageRefColumn) GroupByExpr() interface{} {
+func (s TextstorageRefColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -237,7 +237,7 @@ func (s NameDefaultColumn) SelectExpr(alias string, _ string) (AliaseableExpress
 	), nil
 }
 
-func (s NameDefaultColumn) GroupByExpr() interface{} {
+func (s NameDefaultColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -281,10 +281,10 @@ func LeftJoinItemLanguageCache(
 // a query with any GROUP BY at all (see Repository.List, ItemParentSelect, TopUserBrands) must
 // append these; callers with no GROUP BY at all don't need it - a plain joined column is fine on
 // its own as long as nothing else in that query forces group-by/aggregate semantics.
-func GroupByItemLanguageCacheCols(alias string) []interface{} {
+func GroupByItemLanguageCacheCols(alias string) []any {
 	joinAlias := itemLanguageCacheJoinAlias(alias)
 
-	return []interface{}{
+	return []any{
 		goqu.T(joinAlias).Col(schema.ItemLanguageCacheTableItemIDColName),
 		goqu.T(joinAlias).Col(schema.ItemLanguageCacheTableLanguageColName),
 	}
@@ -305,7 +305,7 @@ func (s NameOnlyColumn) SelectExpr(alias string, _ string) (AliaseableExpression
 	), nil
 }
 
-func (s NameOnlyColumn) GroupByExpr() interface{} {
+func (s NameOnlyColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -335,7 +335,7 @@ func (s CommentsAttentionsCountColumn) SelectExpr(
 	return goqu.L("?", sqSelect), nil
 }
 
-func (s CommentsAttentionsCountColumn) GroupByExpr() interface{} {
+func (s CommentsAttentionsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -365,7 +365,7 @@ func (s StatusPicturesCountColumn) SelectExpr(
 	return goqu.L("?", sqSelect), nil
 }
 
-func (s StatusPicturesCountColumn) GroupByExpr() interface{} {
+func (s StatusPicturesCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -388,7 +388,7 @@ func (s ExactPicturesCountColumn) SelectExpr(alias string, _ string) (Aliaseable
 	return goqu.L("?", sqSelect), nil
 }
 
-func (s ExactPicturesCountColumn) GroupByExpr() interface{} {
+func (s ExactPicturesCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -412,7 +412,7 @@ func (s MostsActiveColumn) SelectExpr(alias string, _ string) (AliaseableExpress
 	return goqu.L("? >= ?", sqSelect, s.mostsMinCarsCount), nil
 }
 
-func (s MostsActiveColumn) GroupByExpr() interface{} {
+func (s MostsActiveColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -429,7 +429,7 @@ func (s DescendantsParentsCountColumn) SelectExpr(
 	return goqu.COUNT(goqu.DISTINCT(goqu.T(cAlias).Col(schema.ItemParentTableParentIDColName))), nil
 }
 
-func (s DescendantsParentsCountColumn) GroupByExpr() interface{} {
+func (s DescendantsParentsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -456,7 +456,7 @@ func (s NewDescendantsParentsCountColumn) SelectExpr(
 	), nil
 }
 
-func (s NewDescendantsParentsCountColumn) GroupByExpr() interface{} {
+func (s NewDescendantsParentsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -469,7 +469,7 @@ func (s ChildItemsCountColumn) SelectExpr(alias string, _ string) (AliaseableExp
 	return goqu.COUNT(goqu.DISTINCT(ipcAliasTable.Col(schema.ItemParentTableItemIDColName))), nil
 }
 
-func (s ChildItemsCountColumn) GroupByExpr() interface{} {
+func (s ChildItemsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -488,7 +488,7 @@ func (s NewChildItemsCountColumn) SelectExpr(alias string, _ string) (Aliaseable
 	), nil
 }
 
-func (s NewChildItemsCountColumn) GroupByExpr() interface{} {
+func (s NewChildItemsCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -500,7 +500,7 @@ func (s SimpleColumn) SelectExpr(alias string, _ string) (AliaseableExpression, 
 	return goqu.T(alias).Col(s.col), nil
 }
 
-func (s SimpleColumn) GroupByExpr() interface{} {
+func (s SimpleColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -510,7 +510,7 @@ func (s SpecNameColumn) SelectExpr(_ string, _ string) (AliaseableExpression, er
 	return schema.SpecTableNameCol, nil
 }
 
-func (s SpecNameColumn) GroupByExpr() interface{} {
+func (s SpecNameColumn) GroupByExpr() any {
 	return schema.SpecTableNameCol
 }
 
@@ -520,7 +520,7 @@ func (s SpecShortNameColumn) SelectExpr(_ string, _ string) (AliaseableExpressio
 	return schema.SpecTableShortNameCol, nil
 }
 
-func (s SpecShortNameColumn) GroupByExpr() interface{} {
+func (s SpecShortNameColumn) GroupByExpr() any {
 	return schema.SpecTableShortNameCol
 }
 
@@ -530,7 +530,7 @@ func (s StarCountColumn) SelectExpr(_ string, _ string) (AliaseableExpression, e
 	return goqu.COUNT(goqu.Star()), nil
 }
 
-func (s StarCountColumn) GroupByExpr() interface{} {
+func (s StarCountColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -547,7 +547,7 @@ func (s ItemParentParentTimestampColumn) SelectExpr(
 		nil
 }
 
-func (s ItemParentParentTimestampColumn) GroupByExpr() interface{} {
+func (s ItemParentParentTimestampColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -564,7 +564,7 @@ func (s AttrsUserValuesUpdateDateColumn) SelectExpr(
 		nil
 }
 
-func (s AttrsUserValuesUpdateDateColumn) GroupByExpr() interface{} {
+func (s AttrsUserValuesUpdateDateColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -584,7 +584,7 @@ func (s HasChildSpecsColumn) SelectExpr(alias string, _ string) (AliaseableExpre
 	), nil
 }
 
-func (s HasChildSpecsColumn) GroupByExpr() interface{} {
+func (s HasChildSpecsColumn) GroupByExpr() any {
 	return nil
 }
 
@@ -601,6 +601,6 @@ func (s HasSpecsColumn) SelectExpr(alias string, _ string) (AliaseableExpression
 	), nil
 }
 
-func (s HasSpecsColumn) GroupByExpr() interface{} {
+func (s HasSpecsColumn) GroupByExpr() any {
 	return nil
 }

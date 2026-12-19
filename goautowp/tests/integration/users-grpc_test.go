@@ -46,14 +46,14 @@ func registerRandomUser(t *testing.T) (string, int64) {
 	password := "password"
 
 	_, err = kc.CreateUser(ctx, clientToken.AccessToken, cfg.Keycloak.Realm, gocloak.User{
-		Enabled:       gocloak.BoolP(true),
-		EmailVerified: gocloak.BoolP(true),
+		Enabled:       new(true),
+		EmailVerified: new(true),
 		Username:      &email,
 		FirstName:     &name,
 		LastName:      &name,
 		Email:         &email,
 		Credentials: []gocloak.CredentialRepresentation{{
-			Type:  gocloak.StringP("password"),
+			Type:  new("password"),
 			Value: &password,
 		}},
 	})
@@ -194,14 +194,14 @@ func TestCreateUpdateDeleteUser(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = kc.CreateUser(ctx, clientToken.AccessToken, cfg.Keycloak.Realm, gocloak.User{
-		Enabled:       gocloak.BoolP(true),
-		EmailVerified: gocloak.BoolP(true),
+		Enabled:       new(true),
+		EmailVerified: new(true),
 		Username:      &userEmail,
 		FirstName:     &name,
 		LastName:      &lastName,
 		Email:         &userEmail,
 		Credentials: []gocloak.CredentialRepresentation{{
-			Type:  gocloak.StringP("password"),
+			Type:  new("password"),
 			Value: &password,
 		}},
 	})

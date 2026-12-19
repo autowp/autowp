@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -244,15 +245,7 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 		sampler.ContentTypeImageAVIF,
 	}
 
-	mimeIsAllowed := false
-
-	for _, allowedMime := range allowedMimes {
-		if mime.Is(allowedMime) {
-			mimeIsAllowed = true
-
-			break
-		}
-	}
+	mimeIsAllowed := slices.ContainsFunc(allowedMimes, mime.Is)
 
 	if !mimeIsAllowed {
 		ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{

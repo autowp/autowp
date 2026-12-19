@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -122,7 +123,7 @@ func legacyRemainingPictureFields(t *testing.T, extractor *pictureFieldFixture, 
 			result[index].IsLast = !exists
 		}
 
-		if fields.GetAuthorSuggestions() && (containsRole(user.Roles, users.RoleModer) ||
+		if fields.GetAuthorSuggestions() && (slices.Contains(user.Roles, users.RoleModer) ||
 			(user.UserID != 0 && row.OwnerID.Valid && row.OwnerID.Int64 == user.UserID)) {
 			suggestions, err := repository.PictureAuthorSuggestions(ctx, row.ID)
 			require.NoError(t, err)
@@ -213,16 +214,6 @@ func legacyRemainingPictureFields(t *testing.T, extractor *pictureFieldFixture, 
 	}
 
 	return result
-}
-
-func containsRole(roles []string, role string) bool {
-	for _, value := range roles {
-		if value == role {
-			return true
-		}
-	}
-
-	return false
 }
 
 func TestPictureRemainingBatchesMatchIndividualReads(t *testing.T) {

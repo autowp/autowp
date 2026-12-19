@@ -47,7 +47,7 @@ func TestSSRForwardedClientIP(t *testing.T) {
 				resolve := realip.UnaryServerInterceptorOpts(ClientIPOptions("10.244.0.0/16")...)
 				called := false
 
-				_, err := resolve(ctx, nil, info, func(ctx context.Context, req interface{}) (interface{}, error) {
+				_, err := resolve(ctx, nil, info, func(ctx context.Context, req any) (any, error) {
 					ip, ok := realip.FromContext(ctx)
 					require.True(t, ok)
 					require.Equal(t, tc.want, ip.String())
@@ -58,7 +58,7 @@ func TestSSRForwardedClientIP(t *testing.T) {
 						ctx,
 						req,
 						info,
-						func(ctx context.Context, req interface{}) (interface{}, error) {
+						func(ctx context.Context, req any) (any, error) {
 							return MonitoringUnaryInterceptor(
 								recorder,
 								&fakeMonitoringAuth{},
@@ -66,7 +66,7 @@ func TestSSRForwardedClientIP(t *testing.T) {
 								ctx,
 								req,
 								info,
-								func(context.Context, interface{}) (interface{}, error) {
+								func(context.Context, any) (any, error) {
 									called = true
 
 									return nil, nil

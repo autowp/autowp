@@ -151,7 +151,7 @@ func (s *Monitoring) AddCounts(ctx context.Context, counts []MonitoringCount) er
 
 	rows := make([]string, 0, len(counts))
 
-	values := make([]interface{}, 0, len(counts)*fieldsPerCount)
+	values := make([]any, 0, len(counts)*fieldsPerCount)
 	for _, count := range counts {
 		rows = append(rows, "(?::inet, ?::timestamptz, ?::integer)")
 		values = append(values, count.IP, count.Timestamp, count.Count)
@@ -229,7 +229,7 @@ func (s *Monitoring) ListByBanProfile(
 	ctx context.Context,
 	profile AutobanProfile,
 ) ([]net.IP, error) {
-	group := append([]interface{}{schema.IPMonitoringTableIPCol}, profile.Group...)
+	group := append([]any{schema.IPMonitoringTableIPCol}, profile.Group...)
 
 	const numberOfRecordsToScanForAutoban = 1000
 

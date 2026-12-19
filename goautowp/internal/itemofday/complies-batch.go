@@ -2,6 +2,7 @@ package itemofday
 
 import (
 	"context"
+	"slices"
 
 	"github.com/autowp/goautowp/internal/schema"
 )
@@ -12,10 +13,8 @@ func (s *Repository) CompliesBatch(ctx context.Context, ids []int64) (map[int64]
 		return result, nil
 	}
 
-	for _, id := range ids {
-		if id == 0 {
-			return nil, errItemIDMustBeDefined
-		}
+	if slices.Contains(ids, 0) {
+		return nil, errItemIDMustBeDefined
 	}
 
 	var rows []CandidateRecord

@@ -82,7 +82,7 @@ func TestListByBanProfile(t *testing.T) { //nolint:paralleltest
 	ips, err := svc.ListByBanProfile(ctx, AutobanProfile{
 		Limit:  1,
 		Reason: "test",
-		Group:  []interface{}{},
+		Group:  []any{},
 		Time:   time.Hour,
 	})
 	require.NoError(t, err)

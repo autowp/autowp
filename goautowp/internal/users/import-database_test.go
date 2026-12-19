@@ -28,12 +28,13 @@ func TestEnsureUserImportedCreatesAndSynchronizesUser(t *testing.T) {
 	repository := users.NewRepository(db, "", map[string]config.LanguageConfig{
 		"en": {Timezone: "UTC"},
 	}, nil, config.KeycloakConfig{}, 0, nil)
-	claims := users.Claims{}
-	claims.Subject = uuid.NewString()
-	claims.Email = uuid.NewString() + "@test.io"
-	claims.GivenName = "First"
-	claims.FamilyName = "Imported"
-	claims.Locale = "EN"
+	claims := users.Claims{
+		Subject:    uuid.NewString(),
+		Email:      uuid.NewString() + "@test.io",
+		GivenName:  "First",
+		FamilyName: "Imported",
+		Locale:     "EN",
+	}
 	claims.ResourceAccess.Autowp.Roles = []string{users.RoleGreenUser}
 	id, err := repository.EnsureUserImported(t.Context(), claims, net.ParseIP("192.0.2.1"))
 	require.NoError(t, err)

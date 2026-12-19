@@ -67,7 +67,7 @@ func (s *userImports) ensure(
 			return 0, err
 		}
 
-		pending := s.group.DoChan(input.uuid, func() (interface{}, error) {
+		pending := s.group.DoChan(input.uuid, func() (any, error) {
 			return s.synchronize(ctx, input, importUser)
 		})
 

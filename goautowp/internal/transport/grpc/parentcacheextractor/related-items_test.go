@@ -25,16 +25,14 @@ func TestItemParentExtractorBatchesRelatedItems(t *testing.T) {
 	rows := make([]*items.ItemParent, 0, 5)
 	rows = append(rows, []*items.ItemParent{
 		{
-			ItemParentRow: schema.ItemParentRow{
-				ItemID:   ids[1],
-				ParentID: ids[0],
-				Catname:  "first",
-				Type:     schema.ItemParentTypeTuning,
-			},
+			ItemID:   ids[1],
+			ParentID: ids[0],
+			Catname:  "first",
+			Type:     schema.ItemParentTypeTuning,
 		},
-		{ItemParentRow: schema.ItemParentRow{ItemID: ids[0], ParentID: ids[0], Catname: "second"}},
-		{ItemParentRow: schema.ItemParentRow{ItemID: -999, ParentID: ids[0]}},
-		{ItemParentRow: schema.ItemParentRow{ItemID: ids[1], ParentID: -999}},
+		{ItemID: ids[0], ParentID: ids[0], Catname: "second"},
+		{ItemID: -999, ParentID: ids[0]},
+		{ItemID: ids[1], ParentID: -999},
 	}...)
 
 	rows = append(rows, rows[0])

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"html/template"
 	"io"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -56,13 +57,7 @@ func Close(c io.Closer) {
 }
 
 func Contains[T cmp.Ordered](s []T, e T) bool {
-	for _, a := range s {
-		if a == e {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(s, e)
 }
 
 func SQLNullInt64ToPtr(v sql.NullInt64) *int64 {
@@ -259,8 +254,7 @@ func NullBoolToBoolPtr(value sql.NullBool) *bool {
 }
 
 func isPgErrorCode(err error, code string) bool {
-	var pgErr *pq.Error
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pq.Error](err); ok {
 		return string(pgErr.Code) == code
 	}
 
@@ -278,7 +272,7 @@ func IsPgDeadlockError(err error) bool {
 func ScanValContextAndRetryOnDeadlock(
 	ctx context.Context,
 	sd *goqu.SelectDataset,
-	i interface{},
+	i any,
 ) (bool, error) {
 	var (
 		res               bool

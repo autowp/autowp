@@ -15,7 +15,7 @@ import (
 
 type zoneBatchLogger struct{ count atomic.Int64 }
 
-func (s *zoneBatchLogger) Printf(_ string, _ ...interface{}) { s.count.Add(1) }
+func (s *zoneBatchLogger) Printf(_ string, _ ...any) { s.count.Add(1) }
 
 func TestZoneByItemsListBatch(t *testing.T) {
 	t.Parallel()

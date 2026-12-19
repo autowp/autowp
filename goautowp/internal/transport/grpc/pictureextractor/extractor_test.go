@@ -13,21 +13,17 @@ import (
 
 func pathTreeTestItem(id int64, catname string) *items.Item {
 	return &items.Item{
-		ItemRow: schema.ItemRow{
-			ID:         id,
-			Catname:    sql.NullString{String: catname, Valid: true},
-			ItemTypeID: schema.ItemTableItemTypeIDVehicle,
-		},
+		ID:         id,
+		Catname:    sql.NullString{String: catname, Valid: true},
+		ItemTypeID: schema.ItemTableItemTypeIDVehicle,
 	}
 }
 
 func pathTreeTestParent(itemID int64, parentID int64, catname string) *items.ItemParent {
 	return &items.ItemParent{
-		ItemParentRow: schema.ItemParentRow{
-			ItemID:   itemID,
-			ParentID: parentID,
-			Catname:  catname,
-		},
+		ItemID:   itemID,
+		ParentID: parentID,
+		Catname:  catname,
 	}
 }
 

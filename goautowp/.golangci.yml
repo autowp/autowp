@@ -68,6 +68,7 @@ linters:
     - mirror
     - misspell
     - mnd
+    - modernize
     - musttag
     - nakedret
     # - nestif # complexity metric, noisy on this codebase (50+ findings capped) and overlaps gocognit/maintidx

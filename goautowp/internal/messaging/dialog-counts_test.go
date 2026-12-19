@@ -15,7 +15,7 @@ import (
 
 type dialogQueryLogger struct{ queries []string }
 
-func (s *dialogQueryLogger) Printf(_ string, args ...interface{}) {
+func (s *dialogQueryLogger) Printf(_ string, args ...any) {
 	s.queries = append(s.queries, fmt.Sprint(args...))
 }
 

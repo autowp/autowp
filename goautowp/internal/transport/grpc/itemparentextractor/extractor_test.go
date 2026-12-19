@@ -7,7 +7,6 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/items"
-	"github.com/autowp/goautowp/internal/schema"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,8 +15,8 @@ func TestItemParentExtractorEmptyAndUnselectedFields(t *testing.T) {
 
 	extractor := &Extractor{}
 	rows := []*items.ItemParent{
-		{ItemParentRow: schema.ItemParentRow{ItemID: 7, ParentID: 9}},
-		{ItemParentRow: schema.ItemParentRow{ItemID: 8, ParentID: 9}},
+		{ItemID: 7, ParentID: 9},
+		{ItemID: 8, ParentID: 9},
 	}
 	result, err := extractor.ExtractRows(t.Context(), rows, nil, "en", authn.User{})
 	require.NoError(t, err)

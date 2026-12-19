@@ -43,33 +43,27 @@ func newDuplicateParentExtractor(t *testing.T) (*parentDuplicateFixture, *goqu.D
 func duplicateParentRows() []*items.ItemParent {
 	rows := [...]*items.ItemParent{
 		{
-			ItemParentRow: schema.ItemParentRow{
-				ItemID:   10,
-				ParentID: 100,
-				Type:     schema.ItemParentTypeDefault,
-				Catname:  "original",
-			},
+			ItemID:   10,
+			ParentID: 100,
+			Type:     schema.ItemParentTypeDefault,
+			Catname:  "original",
 		},
 		{
-			ItemParentRow: schema.ItemParentRow{
-				ItemID:   10,
-				ParentID: 100,
-				Type:     schema.ItemParentTypeTuning,
-				Catname:  "tuning",
-			},
+			ItemID:   10,
+			ParentID: 100,
+			Type:     schema.ItemParentTypeTuning,
+			Catname:  "tuning",
 		},
 		{
-			ItemParentRow: schema.ItemParentRow{
-				ItemID:   10,
-				ParentID: 100,
-				Type:     schema.ItemParentTypeSport,
-				Catname:  "sport",
-			},
+			ItemID:   10,
+			ParentID: 100,
+			Type:     schema.ItemParentTypeSport,
+			Catname:  "sport",
 		},
-		{ItemParentRow: schema.ItemParentRow{ItemID: 11, ParentID: 100, Type: schema.ItemParentTypeDefault}},
-		{ItemParentRow: schema.ItemParentRow{ItemID: 999, ParentID: 100}},
-		{ItemParentRow: schema.ItemParentRow{ItemID: 10, ParentID: 999}},
-		{ItemParentRow: schema.ItemParentRow{ItemID: 0, ParentID: 100}},
+		{ItemID: 11, ParentID: 100, Type: schema.ItemParentTypeDefault},
+		{ItemID: 999, ParentID: 100},
+		{ItemID: 10, ParentID: 999},
+		{ItemID: 0, ParentID: 100},
 	}
 
 	return append(rows[:], rows[0], rows[1])

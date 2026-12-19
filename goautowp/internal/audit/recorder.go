@@ -55,7 +55,7 @@ func (s *Recorder) Add(ctx context.Context, event Event) error {
 	if len(event.Users) > 0 {
 		event.Users = util.RemoveDuplicate(event.Users)
 
-		rows := make([]interface{}, len(event.Users))
+		rows := make([]any, len(event.Users))
 		for idx, id := range event.Users {
 			rows[idx] = goqu.Record{
 				schema.LogEventUserTableLogEventIDColName: rowID,
@@ -72,7 +72,7 @@ func (s *Recorder) Add(ctx context.Context, event Event) error {
 	if len(event.Pictures) > 0 {
 		event.Pictures = util.RemoveDuplicate(event.Pictures)
 
-		rows := make([]interface{}, len(event.Pictures))
+		rows := make([]any, len(event.Pictures))
 		for idx, id := range event.Pictures {
 			rows[idx] = goqu.Record{
 				schema.LogEventPictureTableLogEventIDColName: rowID,
@@ -92,7 +92,7 @@ func (s *Recorder) Add(ctx context.Context, event Event) error {
 	if len(event.Items) > 0 {
 		event.Items = util.RemoveDuplicate(event.Items)
 
-		rows := make([]interface{}, len(event.Items))
+		rows := make([]any, len(event.Items))
 		for idx, id := range event.Items {
 			rows[idx] = goqu.Record{
 				schema.LogEventItemTableLogEventIDColName: rowID,

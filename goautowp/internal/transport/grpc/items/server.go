@@ -1084,7 +1084,7 @@ func (s *Server) UpdateItemLanguage(
 
 			err = s.messagingRepository.CreateMessageFromTemplate(
 				ctx, 0, subscriber.ID, "pm/user-%s-edited-item-language-%s-%s",
-				map[string]interface{}{
+				map[string]any{
 					messageUserURL:      frontend.UserURL(uri, author.ID, author.Identity),
 					messageItemName:     itemNameText,
 					messageItemModerURL: frontend.ItemModerURL(uri, itemID),
@@ -3183,7 +3183,7 @@ func (s *Server) UpdateItem( //nolint: maintidx
 
 		err = s.notifyItemSubscribers(
 			ctx, []int64{item.ID}, user.ID, "pm/user-%s-edited-vehicle-meta-data-%s-%s-%s",
-			func(uri *url.URL, lang string) (map[string]interface{}, error) {
+			func(uri *url.URL, lang string) (map[string]any, error) {
 				changes, err := s.buildChangesMessage(ctx, oldData.ItemRow, newData.ItemRow, oldName, newName, lang)
 				if err != nil {
 					return nil, err
@@ -3199,7 +3199,7 @@ func (s *Server) UpdateItem( //nolint: maintidx
 					return nil, err
 				}
 
-				return map[string]interface{}{
+				return map[string]any{
 					messageUserURL:      frontend.UserURL(uri, user.ID, user.Identity),
 					messageItemName:     itemNameText,
 					messageItemModerURL: frontend.ItemModerURL(uri, item.ID),
@@ -3410,7 +3410,7 @@ func (s *Server) notifyItemParentSubscribers(
 			0,
 			subscriber.ID,
 			messageID,
-			map[string]interface{}{
+			map[string]any{
 				messageUserURL:       frontend.UserURL(uri, author.ID, author.Identity),
 				messageItemName:      itemNameText,
 				messageItemModerURL:  frontend.ItemModerURL(uri, item.ID),
@@ -3429,7 +3429,7 @@ func (s *Server) notifyItemParentSubscribers(
 
 func (s *Server) notifyItemSubscribers(
 	ctx context.Context, itemIDs []int64, excludeUserID int64, messageID string,
-	templateData func(*url.URL, string) (map[string]interface{}, error),
+	templateData func(*url.URL, string) (map[string]any, error),
 ) error {
 	falseRef := false
 
@@ -3780,7 +3780,7 @@ func (s *Server) boolChange(
 
 	return localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
-		TemplateData: map[string]interface{}{
+		TemplateData: map[string]any{
 			messageChangesFromField: from,
 			messageChangesToField:   to,
 		},
@@ -3808,7 +3808,7 @@ func (s *Server) nullBoolChange(
 
 		return localizer.Localize(&i18n.LocalizeConfig{
 			DefaultMessage: &i18n.Message{ID: msg},
-			TemplateData: map[string]interface{}{
+			TemplateData: map[string]any{
 				messageChangesFromField: from,
 				messageChangesToField:   to,
 			},
@@ -3834,7 +3834,7 @@ func (s *Server) nullInt16Change(
 
 	return localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
-		TemplateData: map[string]interface{}{
+		TemplateData: map[string]any{
 			messageChangesFromField: from,
 			messageChangesToField:   to,
 		},
@@ -3857,7 +3857,7 @@ func (s *Server) nullInt32Change(
 
 	return localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
-		TemplateData: map[string]interface{}{
+		TemplateData: map[string]any{
 			messageChangesFromField: from,
 			messageChangesToField:   to,
 		},
@@ -3888,7 +3888,7 @@ func (s *Server) stringChange(
 
 	return localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
-		TemplateData: map[string]interface{}{
+		TemplateData: map[string]any{
 			messageChangesFromField: oldValue,
 			messageChangesToField:   newValue,
 		},
@@ -4125,7 +4125,7 @@ func (s *Server) buildChangesMessage( //nolint: maintidx
 
 		change, err = localizer.Localize(&i18n.LocalizeConfig{
 			DefaultMessage: &i18n.Message{ID: "moder/vehicle/changes/spec-%s-%s"},
-			TemplateData: map[string]interface{}{
+			TemplateData: map[string]any{
 				messageChangesFromField: from,
 				messageChangesToField:   to,
 			},
@@ -4193,7 +4193,7 @@ func (s *Server) buildChangesMessage( //nolint: maintidx
 
 		change, err = localizer.Localize(&i18n.LocalizeConfig{
 			DefaultMessage: &i18n.Message{ID: "moder/vehicle/changes/engine-item-id-%s-%s"},
-			TemplateData: map[string]interface{}{
+			TemplateData: map[string]any{
 				messageChangesFromField: from,
 				messageChangesToField:   to,
 			},

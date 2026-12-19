@@ -21,7 +21,7 @@ type queryLogger struct {
 	started chan struct{}
 }
 
-func (s *queryLogger) Printf(_ string, _ ...interface{}) {
+func (s *queryLogger) Printf(_ string, _ ...any) {
 	s.started <- struct{}{}
 }
 

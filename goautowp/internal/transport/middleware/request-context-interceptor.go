@@ -23,8 +23,8 @@ var grpcRequestTerminations = promauto.NewCounterVec(prometheus.CounterOpts{
 // the logging interceptor so both the caller and the logger see the same code.
 func RequestContextUnaryServerInterceptor() grpc.UnaryServerInterceptor {
 	return func(
-		ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler,
-	) (interface{}, error) {
+		ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler,
+	) (any, error) {
 		response, err := handler(ctx, req)
 
 		return response, finishRequestContext(ctx, info.FullMethod, err)
@@ -32,7 +32,7 @@ func RequestContextUnaryServerInterceptor() grpc.UnaryServerInterceptor {
 }
 
 func RequestContextStreamServerInterceptor() grpc.StreamServerInterceptor {
-	return func(srv interface{}, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		return finishRequestContext(stream.Context(), info.FullMethod, handler(srv, stream))
 	}
 }
@@ -79,8 +79,7 @@ func isRequestContextError(err, requestErr error) bool {
 		return errors.Is(requestErr, context.DeadlineExceeded)
 	}
 
-	var pgErr *pq.Error
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pq.Error](err); ok {
 		return pgErr.Code == "57014" && pgErr.Message == "canceling statement due to user request"
 	}
 

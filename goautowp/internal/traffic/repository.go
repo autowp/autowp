@@ -35,7 +35,7 @@ type Repository struct {
 type AutobanProfile struct {
 	Limit  int
 	Reason string
-	Group  []interface{}
+	Group  []any
 	Time   time.Duration
 }
 
@@ -44,19 +44,19 @@ var AutobanProfiles = []AutobanProfile{
 	{
 		Limit:  dailyLimit,
 		Reason: "daily limit",
-		Group:  []interface{}{},
+		Group:  []any{},
 		Time:   dailyLimitDuration,
 	},
 	{
 		Limit:  hourlyLimit,
 		Reason: "hourly limit",
-		Group:  []interface{}{schema.IPMonitoringTableHourCol},
+		Group:  []any{schema.IPMonitoringTableHourCol},
 		Time:   hourlyLimitDuration,
 	},
 	{
 		Limit:  tenMinsLimit,
 		Reason: "ten min limit",
-		Group: []interface{}{
+		Group: []any{
 			schema.IPMonitoringTableHourCol,
 			schema.IPMonitoringTableTenminuteCol,
 		},
@@ -65,7 +65,7 @@ var AutobanProfiles = []AutobanProfile{
 	{
 		Limit:  oneMinLimit,
 		Reason: "min limit",
-		Group: []interface{}{
+		Group: []any{
 			schema.IPMonitoringTableHourCol,
 			schema.IPMonitoringTableTenminuteCol,
 			schema.IPMonitoringTableMinuteCol,

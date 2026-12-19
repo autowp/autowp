@@ -196,7 +196,7 @@ func (s *Repository) CreateMessageFromTemplate(
 	fromUserID int64,
 	toUserID int64,
 	messageID string,
-	templateData map[string]interface{},
+	templateData map[string]any,
 	lang string,
 ) error {
 	localizer := s.i18n.Localizer(lang)
@@ -225,7 +225,7 @@ func (s *Repository) CreateModerationMessageFromTemplate(
 	fromUserID int64,
 	toUserID int64,
 	messageID string,
-	templateData map[string]interface{},
+	templateData map[string]any,
 	lang string,
 ) error {
 	appeal, err := s.i18n.Localizer(lang).Localize(&i18n.LocalizeConfig{
@@ -236,7 +236,7 @@ func (s *Repository) CreateModerationMessageFromTemplate(
 	}
 
 	if templateData == nil {
-		templateData = map[string]interface{}{}
+		templateData = map[string]any{}
 	}
 
 	templateData["Appeal"] = appeal

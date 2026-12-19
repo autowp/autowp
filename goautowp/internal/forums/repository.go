@@ -355,7 +355,7 @@ func (s *Repository) LastMessage(
 	isModerator bool,
 	canViewIP bool,
 ) (*schema.CommentMessageRow, error) {
-	columns := []interface{}{
+	columns := []any{
 		schema.CommentMessageTableIDCol, schema.CommentMessageTableTypeIDCol,
 		schema.CommentMessageTableItemIDCol, schema.CommentMessageTableParentIDCol,
 		schema.CommentMessageTableDatetimeCol, schema.CommentMessageTableDeletedCol,

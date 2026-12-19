@@ -1075,13 +1075,13 @@ func (s *Server) AcceptReplacePicture(
 	for _, recipient := range recipients {
 		err = s.sendLocalizedMessage(
 			ctx, userCtx.UserID, recipient, "pm/user-%s-accept-replace-%s-%s",
-			func(lang string) (map[string]interface{}, error) {
+			func(lang string) (map[string]any, error) {
 				uri, err := s.hostManager.URIByLanguage(lang)
 				if err != nil {
 					return nil, err
 				}
 
-				return map[string]interface{}{
+				return map[string]any{
 					acceptReplaceMessageModeratorURL:          frontend.UserURL(uri, userCtx.UserID, user.Identity),
 					messagePictureURL:                         frontend.PictureURL(uri, replacePicture.Identity),
 					acceptReplaceMessageReplacementPictureURL: frontend.PictureURL(uri, pic.Identity),
@@ -2621,13 +2621,13 @@ func (s *Server) notifyVote(
 
 	return send(
 		ctx, userID, picture.OwnerID, tpl,
-		func(lang string) (map[string]interface{}, error) {
+		func(lang string) (map[string]any, error) {
 			uri, err := s.hostManager.URIByLanguage(lang)
 			if err != nil {
 				return nil, err
 			}
 
-			return map[string]interface{}{
+			return map[string]any{
 				"Picture": frontend.PictureURL(uri, picture.Identity),
 				"Reason":  reason,
 			}, nil
@@ -2726,7 +2726,7 @@ func (s *Server) notifyCopyrightsEdited(
 
 		err = s.messagingRepository.CreateMessageFromTemplate(
 			ctx, 0, userRow.ID, "pm/user-%s-edited-picture-copyrights-%s-%s",
-			map[string]interface{}{
+			map[string]any{
 				"User":            editorURL,
 				messagePictureURL: pictureURL,
 			},
@@ -2796,7 +2796,7 @@ func (s *Server) sendMessage(
 
 func (s *Server) sendLocalizedMessage(
 	ctx context.Context, userID int64, receiverID sql.NullInt64, messageID string,
-	templateDataFunc func(lang string) (map[string]interface{}, error),
+	templateDataFunc func(lang string) (map[string]any, error),
 ) error {
 	return s.sendLocalizedMessageVia(
 		ctx, userID, receiverID, messageID, templateDataFunc, s.messagingRepository.CreateMessageFromTemplate,
@@ -2807,7 +2807,7 @@ func (s *Server) sendLocalizedMessage(
 // message also gets the standard {{.Appeal}} line (DSA Art. 17 statement of reasons).
 func (s *Server) sendLocalizedModerationMessage(
 	ctx context.Context, userID int64, receiverID sql.NullInt64, messageID string,
-	templateDataFunc func(lang string) (map[string]interface{}, error),
+	templateDataFunc func(lang string) (map[string]any, error),
 ) error {
 	return s.sendLocalizedMessageVia(
 		ctx, userID, receiverID, messageID, templateDataFunc, s.messagingRepository.CreateModerationMessageFromTemplate,
@@ -2816,8 +2816,8 @@ func (s *Server) sendLocalizedModerationMessage(
 
 func (s *Server) sendLocalizedMessageVia(
 	ctx context.Context, userID int64, receiverID sql.NullInt64, messageID string,
-	templateDataFunc func(lang string) (map[string]interface{}, error),
-	send func(context.Context, int64, int64, string, map[string]interface{}, string) error,
+	templateDataFunc func(lang string) (map[string]any, error),
+	send func(context.Context, int64, int64, string, map[string]any, string) error,
 ) error {
 	if !receiverID.Valid || (receiverID.Int64 == userID) {
 		return nil
@@ -2855,13 +2855,13 @@ func (s *Server) notifyAccepted(
 	if isFirstTimeAccepted {
 		err := s.sendLocalizedMessage(
 			ctx, userID, pic.OwnerID, "pm/your-picture-accepted-%s",
-			func(lang string) (map[string]interface{}, error) {
+			func(lang string) (map[string]any, error) {
 				pictureURL, err := s.pictureURL(pic.Identity, lang)
 				if err != nil {
 					return nil, err
 				}
 
-				return map[string]interface{}{
+				return map[string]any{
 					messagePictureURL: pictureURL,
 				}, nil
 			})
@@ -2900,7 +2900,7 @@ func (s *Server) notifyRemoving(
 
 	return s.sendLocalizedModerationMessage(
 		ctx, userID, pic.OwnerID, "pm/your-picture-%s-enqueued-to-remove-%s",
-		func(lang string) (map[string]interface{}, error) {
+		func(lang string) (map[string]any, error) {
 			deleteRequests, err := s.repository.NegativeVotes(ctx, pic.ID)
 			if err != nil {
 				return nil, err
@@ -2932,7 +2932,7 @@ func (s *Server) notifyRemoving(
 				return nil, err
 			}
 
-			return map[string]interface{}{
+			return map[string]any{
 				messagePictureURL: pictureURL,
 				"Reasons":         strings.Join(reasons, "\n"),
 			}, nil

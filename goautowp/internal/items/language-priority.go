@@ -297,7 +297,7 @@ func langPriorityOrderExpr( //nolint: ireturn
 		return nil, fmt.Errorf("%w: `%s`", errLangNotFound, schema.DefaultLanguageCode)
 	}
 
-	iLangPriority := make([]interface{}, len(langPriority))
+	iLangPriority := make([]any, len(langPriority))
 
 	for i, v := range langPriority {
 		iLangPriority[i] = v

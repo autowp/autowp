@@ -332,7 +332,7 @@ func (s *Repository) TopUserBrands(
 	// goqu.COUNT below makes this an aggregate query, so item_language_cache's own primary key
 	// must be grouped too for nameExpr's plain column reference into it to be valid.
 	groupByCols := append(
-		[]interface{}{schema.ItemTableIDCol}, items.GroupByItemLanguageCacheCols(schema.ItemTableName)...,
+		[]any{schema.ItemTableIDCol}, items.GroupByItemLanguageCacheCols(schema.ItemTableName)...,
 	)
 
 	err = items.LeftJoinItemLanguageCache(
@@ -2947,7 +2947,7 @@ func (s *Repository) setScalarUserValue(
 	ctx context.Context,
 	attributeID, itemID, userID int64,
 	table exp.IdentifierExpression,
-	sqlValue interface{},
+	sqlValue any,
 ) (bool, error) {
 	res, err := util.ExecAndRetryOnDeadlock(ctx,
 		s.db.Insert(table).Rows(goqu.Record{
@@ -3067,7 +3067,7 @@ func (s *Repository) setListUserValue(
 
 	if isEmpty {
 		res, err = util.ExecAndRetryOnDeadlock(ctx,
-			insertExpr.Vals([]interface{}{attribute.ID, itemID, userID, 0, nil}).Executor(),
+			insertExpr.Vals([]any{attribute.ID, itemID, userID, 0, nil}).Executor(),
 		)
 		if err != nil {
 			return false, fmt.Errorf("error inserting attrs user list value: %w", err)

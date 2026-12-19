@@ -887,7 +887,7 @@ func (s *Repository) NotifyAboutReply(ctx context.Context, messageID int64) erro
 	}
 
 	return s.messageRepository.CreateMessageFromTemplate(
-		ctx, 0, st.ParentAuthorID, "pm/user-%s-replies-to-you-%s", map[string]interface{}{
+		ctx, 0, st.ParentAuthorID, "pm/user-%s-replies-to-you-%s", map[string]any{
 			"Name":    userURL,
 			"Message": messageURL,
 		},
@@ -1003,7 +1003,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 		}
 
 		err = s.messageRepository.CreateMessageFromTemplate(
-			ctx, 0, subscriberID, "pm/user-%s-post-new-message-%s", map[string]interface{}{
+			ctx, 0, subscriberID, "pm/user-%s-post-new-message-%s", map[string]any{
 				"Name":    userURL,
 				"Message": messageURL,
 			},
@@ -1942,7 +1942,7 @@ func (s *Repository) notifyCommentDeleted(
 
 	return s.messageRepository.CreateModerationMessageFromTemplate(
 		ctx, 0, author.ID, "pm/comment-deleted",
-		map[string]interface{}{"Reason": reason},
+		map[string]any{"Reason": reason},
 		author.Language,
 	)
 }
@@ -2263,8 +2263,8 @@ func (s *Repository) deleteMessage(ctx context.Context, id int64) (int64, error)
 	return affected, nil
 }
 
-func (s *Repository) columns(fetchMessage bool, fetchVote bool, fetchIP bool) []interface{} {
-	columns := []interface{}{
+func (s *Repository) columns(fetchMessage bool, fetchVote bool, fetchIP bool) []any {
+	columns := []any{
 		schema.CommentMessageTableIDCol, schema.CommentMessageTableTypeIDCol,
 		schema.CommentMessageTableItemIDCol, schema.CommentMessageTableParentIDCol,
 		schema.CommentMessageTableDatetimeCol, schema.CommentMessageTableUpdatedAtCol,

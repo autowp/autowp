@@ -41,14 +41,14 @@ func TestMonitoringUnaryUsesTrustedClientIP(t *testing.T) {
 				realip.WithHeaders([]string{realip.XForwardedFor}),
 			)
 			called := false
-			_, err := resolve(ctx, nil, info, func(ctx context.Context, req interface{}) (interface{}, error) {
+			_, err := resolve(ctx, nil, info, func(ctx context.Context, req any) (any, error) {
 				return MonitoringUnaryInterceptor(
 					recorder, &fakeMonitoringAuth{},
 				)(
 					ctx,
 					req,
 					info,
-					func(context.Context, interface{}) (interface{}, error) {
+					func(context.Context, any) (any, error) {
 						called = true
 
 						return nil, nil
@@ -131,7 +131,7 @@ func TestMonitoringModeratorExemption(t *testing.T) {
 			)
 			info := &grpc.UnaryServerInfo{FullMethod: "/goautowp.Pictures/GetPictures"}
 			resolve := realip.UnaryServerInterceptorOpts()
-			_, err := resolve(ctx, nil, info, func(ctx context.Context, req interface{}) (interface{}, error) {
+			_, err := resolve(ctx, nil, info, func(ctx context.Context, req any) (any, error) {
 				return MonitoringUnaryInterceptor(
 					recorder,
 					auth,
@@ -139,7 +139,7 @@ func TestMonitoringModeratorExemption(t *testing.T) {
 					ctx,
 					req,
 					info,
-					func(ctx context.Context, _ interface{}) (interface{}, error) {
+					func(ctx context.Context, _ any) (any, error) {
 						if tc.err == nil && tc.user.UserID > 0 {
 							cached, err := new(authn.Service).ValidateGRPC(ctx)
 							require.NoError(t, err)

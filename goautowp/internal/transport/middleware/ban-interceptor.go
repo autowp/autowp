@@ -91,7 +91,7 @@ func (s *BanChecker) IsBanned(ctx context.Context, ip net.IP) bool {
 		return false
 	}
 
-	result := s.lookups.DoChan(key, func() (interface{}, error) {
+	result := s.lookups.DoChan(key, func() (any, error) {
 		// Another lookup may have populated the cache after the caller's first check.
 		if banned, ok := s.cached(key); ok {
 			return banned, nil
@@ -169,10 +169,10 @@ func (s *BanChecker) store(key string, banned bool) {
 func BanUnaryServerInterceptor(banChecker *BanChecker) grpc.UnaryServerInterceptor {
 	return func(
 		ctx context.Context,
-		req interface{},
+		req any,
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
-	) (interface{}, error) {
+	) (any, error) {
 		if info.FullMethod != banExemptMethod {
 			if p, ok := realip.FromContext(ctx); ok && banChecker.IsBanned(ctx, net.ParseIP(p.String())) {
 				return nil, status.Error(codes.PermissionDenied, errBannedMessage)
@@ -187,7 +187,7 @@ func BanUnaryServerInterceptor(banChecker *BanChecker) grpc.UnaryServerIntercept
 // It must be chained after the realip interceptor so realip.FromContext is populated.
 func BanStreamServerInterceptor(banChecker *BanChecker) grpc.StreamServerInterceptor {
 	return func(
-		srv interface{},
+		srv any,
 		ss grpc.ServerStream,
 		_ *grpc.StreamServerInfo,
 		handler grpc.StreamHandler,

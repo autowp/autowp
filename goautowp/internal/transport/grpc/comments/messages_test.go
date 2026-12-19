@@ -178,7 +178,7 @@ type commentMessagesQueryLogger struct {
 	beforeQuery func()
 }
 
-func (s *commentMessagesQueryLogger) Printf(_ string, args ...interface{}) {
+func (s *commentMessagesQueryLogger) Printf(_ string, args ...any) {
 	if strings.Contains(fmt.Sprint(args...), `UPDATE "comment_topic_subscribe"`) {
 		s.updates.Add(1)
 	}

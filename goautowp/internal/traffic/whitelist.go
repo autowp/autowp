@@ -288,7 +288,7 @@ func (s *Whitelist) recordSource(ctx context.Context, ip net.IP, sourceID string
 	return rows > 0, err
 }
 
-func (s *Whitelist) add(ctx context.Context, ip net.IP, desc string, sourceID interface{}) error {
+func (s *Whitelist) add(ctx context.Context, ip net.IP, desc string, sourceID any) error {
 	_, err := s.db.Insert(schema.IPWhitelistTable).Rows(goqu.Record{
 		schema.IPWhitelistTableIPColName:          ip.String(),
 		schema.IPWhitelistTableDescriptionColName: desc,

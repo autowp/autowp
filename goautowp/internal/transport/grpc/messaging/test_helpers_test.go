@@ -12,7 +12,7 @@ type queryLogger struct {
 	beforeQuery func()
 }
 
-func (s *queryLogger) Printf(_ string, _ ...interface{}) {
+func (s *queryLogger) Printf(_ string, _ ...any) {
 	s.queries.Add(1)
 
 	if s.beforeQuery != nil {

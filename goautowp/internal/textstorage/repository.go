@@ -53,7 +53,7 @@ func (s *Repository) FirstText(ctx context.Context, ids []int32) (string, error)
 
 	result := ""
 
-	iIDs := make([]interface{}, len(ids))
+	iIDs := make([]any, len(ids))
 
 	// Loop and assign
 	for i, v := range ids {

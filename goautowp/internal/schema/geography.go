@@ -31,7 +31,7 @@ type NullPoint struct {
 }
 
 // Scan implements the [Scanner] interface.
-func (n *NullPoint) Scan(value interface{}) error {
+func (n *NullPoint) Scan(value any) error {
 	n.Point, n.Valid = geom.Point{}, false
 
 	if value == nil {

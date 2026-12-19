@@ -61,10 +61,11 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 			}, gocloak.NewClient(keycloakServer.URL), config.KeycloakConfig{
 				Realm: "test", ClientID: "test", ClientSecret: "test",
 			}, 0, nil)
-			claims := users.Claims{}
-			claims.Subject = uuid.NewString()
-			claims.Email = uuid.NewString() + "@test.io"
-			claims.GivenName = "Imported User"
+			claims := users.Claims{
+				Subject:   uuid.NewString(),
+				Email:     uuid.NewString() + "@test.io",
+				GivenName: "Imported User",
+			}
 			ip := net.ParseIP("192.0.2.1")
 			id, err := repository.EnsureUserImported(t.Context(), claims, ip)
 			require.NoError(t, err)

@@ -146,7 +146,7 @@ func (s *Repository) addViewCounts(ctx context.Context, counts []pictureViewCoun
 
 	rows := make([]string, 0, len(counts))
 
-	values := make([]interface{}, 0, len(counts)*fieldsPerCount)
+	values := make([]any, 0, len(counts)*fieldsPerCount)
 	for _, count := range counts {
 		rows = append(rows, "(?::integer, ?::integer)")
 		values = append(values, count.id, count.views)

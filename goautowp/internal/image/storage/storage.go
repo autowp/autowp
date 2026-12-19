@@ -1240,7 +1240,7 @@ PAGINATION:
 func (s *Storage) ImageEXIF(
 	ctx context.Context,
 	id int,
-) (map[string]map[string]interface{}, error) {
+) (map[string]map[string]any, error) {
 	var exifStr sql.NullString
 
 	success, err := s.db.Select(schema.ImageTableEXIFCol).
@@ -1259,7 +1259,7 @@ func (s *Storage) ImageEXIF(
 		return nil, nil //nolint: nilnil
 	}
 
-	var exif map[string]map[string]interface{}
+	var exif map[string]map[string]any
 
 	err = json.Unmarshal([]byte(exifStr.String), &exif)
 	if err != nil {
@@ -1395,11 +1395,9 @@ func getCropSuffix(i schema.ImageRow) string {
 }
 
 func fileNameWithoutExtension(fileName string) string {
-	if pos := strings.LastIndexByte(fileName, '.'); pos != -1 {
-		return fileName[:pos]
-	}
+	base, _, _ := strings.CutLast(fileName, ".")
 
-	return fileName
+	return base
 }
 
 func (s *Storage) doFormatImage( //nolint: maintidx

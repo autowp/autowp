@@ -33,15 +33,15 @@ var NetworkAutobanProfiles = []AutobanProfile{
 	{Limit: networkDailyLimit, Reason: "network daily limit", Time: hoursInDay * time.Hour},
 	{
 		Limit: networkHourlyLimit, Reason: "network hourly limit", Time: time.Hour,
-		Group: []interface{}{schema.IPMonitoringTableHourCol},
+		Group: []any{schema.IPMonitoringTableHourCol},
 	},
 	{
 		Limit: networkTenMinsLimit, Reason: "network ten min limit", Time: networkTenMinuteBan,
-		Group: []interface{}{schema.IPMonitoringTableHourCol, schema.IPMonitoringTableTenminuteCol},
+		Group: []any{schema.IPMonitoringTableHourCol, schema.IPMonitoringTableTenminuteCol},
 	},
 	{
 		Limit: networkOneMinLimit, Reason: "network min limit", Time: networkMinuteBan,
-		Group: []interface{}{
+		Group: []any{
 			schema.IPMonitoringTableHourCol, schema.IPMonitoringTableTenminuteCol,
 			schema.IPMonitoringTableMinuteCol,
 		},
@@ -148,7 +148,7 @@ func (s *Monitoring) ListNetworksByBanProfile(ctx context.Context, profile Autob
 	var addresses []string
 
 	err := dataset.Select(goqu.Cast(networkExpression(), "text").As("network")).Distinct().
-		GroupBy(append([]interface{}{networkExpression()}, profile.Group...)...).
+		GroupBy(append([]any{networkExpression()}, profile.Group...)...).
 		Having(goqu.SUM(schema.IPMonitoringTableCountCol).Gt(profile.Limit)).
 		Order(goqu.I("network").Asc()).
 		Limit(networkCandidateLimit).

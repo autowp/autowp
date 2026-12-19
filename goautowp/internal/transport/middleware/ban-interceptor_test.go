@@ -138,8 +138,9 @@ func TestBanCheckerCombinesConcurrentMisses(t *testing.T) {
 				const callers = 64
 
 				repository := &controlledBanRepository{
-					fakeBanRepository: fakeBanRepository{banned: banned},
-					started:           make(chan string, callers), release: make(chan struct{}),
+					banned:  banned,
+					started: make(chan string, callers),
+					release: make(chan struct{}),
 				}
 				defer repository.unblock()
 
@@ -171,8 +172,9 @@ func TestBanCheckerChecksDifferentAddressesIndependently(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		repository := &controlledBanRepository{
-			fakeBanRepository: fakeBanRepository{banned: true},
-			started:           make(chan string, 2), release: make(chan struct{}),
+			banned:  true,
+			started: make(chan string, 2),
+			release: make(chan struct{}),
 		}
 		checker := NewBanChecker(repository)
 		results := make(chan bool, 2)
@@ -202,8 +204,9 @@ func TestBanCheckerWaitersCanCancelIndependently(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				repository := &controlledBanRepository{
-					fakeBanRepository: fakeBanRepository{banned: true},
-					started:           make(chan string, 2), release: make(chan struct{}),
+					banned:  true,
+					started: make(chan string, 2),
+					release: make(chan struct{}),
 				}
 
 				checker := NewBanChecker(repository)
@@ -258,8 +261,9 @@ func TestBanCheckerBoundsSharedLookupAndDoesNotCacheTimeout(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		repository := &controlledBanRepository{
-			fakeBanRepository: fakeBanRepository{banned: true},
-			started:           make(chan string, 2), release: make(chan struct{}),
+			banned:  true,
+			started: make(chan string, 2),
+			release: make(chan struct{}),
 		}
 		checker := NewBanChecker(repository)
 		result := make(chan bool, 1)

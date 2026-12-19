@@ -26,10 +26,10 @@ func SlowCallUnaryServerInterceptor(threshold time.Duration) grpc.UnaryServerInt
 func slowCallUnaryServerInterceptor(threshold time.Duration, logger *slog.Logger) grpc.UnaryServerInterceptor {
 	return func(
 		ctx context.Context,
-		req interface{},
+		req any,
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
-	) (interface{}, error) {
+	) (any, error) {
 		if threshold <= 0 {
 			return handler(ctx, req)
 		}

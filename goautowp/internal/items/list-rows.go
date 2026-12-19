@@ -35,7 +35,7 @@ func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) { //nolint:maintidx
 			fullName      sql.NullString
 		)
 
-		pointers := make([]interface{}, len(columnNames))
+		pointers := make([]any, len(columnNames))
 
 		for i, colName := range columnNames {
 			switch colName {

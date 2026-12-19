@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/autowp/goautowp/internal/schema"
@@ -321,7 +322,7 @@ func (p Platform) extract(raw string) (string, error) {
 		host = strings.TrimPrefix(host, pfx)
 	}
 
-	if !contains(p.hosts, host) {
+	if !slices.Contains(p.hosts, host) {
 		return "", ErrWrongPlatform
 	}
 
@@ -361,14 +362,4 @@ var hostHead = regexp.MustCompile(`^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/|$|\?|#)`)
 
 func looksLikeHost(candidate string) bool {
 	return strings.HasPrefix(candidate, "www.") || hostHead.MatchString(candidate)
-}
-
-func contains(haystack []string, needle string) bool {
-	for _, item := range haystack {
-		if item == needle {
-			return true
-		}
-	}
-
-	return false
 }

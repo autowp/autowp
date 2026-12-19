@@ -460,9 +460,7 @@ func (s *Service) replyWithMessage(update *tgbotapi.Update, text string) error {
 	}
 
 	_, err = bot.Send(tgbotapi.MessageConfig{
-		BaseChat: tgbotapi.BaseChat{
-			ChatID: update.Message.Chat.ID,
-		},
+		ChatID:                update.Message.Chat.ID,
 		Text:                  text,
 		DisableWebPagePreview: false,
 	})

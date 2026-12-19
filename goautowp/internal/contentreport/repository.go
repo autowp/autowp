@@ -103,10 +103,7 @@ func (s *Repository) List(
 		sqSelect = sqSelect.Where(schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType))
 	}
 
-	page := opts.Page
-	if page < 1 {
-		page = 1
-	}
+	page := max(opts.Page, 1)
 
 	paginator := util.Paginator{
 		SQLSelect:         sqSelect,
