@@ -1,23 +1,44 @@
 package validation
 
-import "github.com/dpapathanasiou/go-recaptcha"
+import (
+	"errors"
 
-// Recaptcha validator.
+	"github.com/dpapathanasiou/go-recaptcha"
+)
+
+const recaptchaInvalid = "Invalid captcha"
+
+var errRecaptchaUnavailable = errors.New("captcha verification unavailable")
+
+// Recaptcha checks a response token for the submitting client.
 type Recaptcha struct {
 	ClientIP string
+	confirm  func(string, string) (bool, error)
 }
 
-// IsValidString IsValidString.
 func (s *Recaptcha) IsValidString(value string) ([]string, error) {
-	_, err := recaptcha.Confirm(s.ClientIP, value)
-	if err != nil {
-		return []string{err.Error()}, nil //nolint:nilerr // Return a validation message to the caller.
+	if value == "" {
+		return []string{NotEmptyIsEmpty}, nil
 	}
 
-	return []string{}, nil
+	confirm := s.confirm
+	if confirm == nil {
+		confirm = recaptcha.Confirm
+	}
+
+	verified, err := confirm(s.ClientIP, value)
+	if err != nil {
+		// Both gRPC handlers forward the error message to the client.
+		return nil, errRecaptchaUnavailable
+	}
+
+	if !verified {
+		return []string{recaptchaInvalid}, nil
+	}
+
+	return nil, nil
 }
 
-// IsValidInt32 IsValidInt32.
 func (s *Recaptcha) IsValidInt32(int32) ([]string, error) {
-	return nil, nil
+	return []string{recaptchaInvalid}, nil
 }
