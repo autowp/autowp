@@ -27,5 +27,5 @@ func TestURLIsValidInt32(t *testing.T) {
 
 	violations, err := validator.IsValidInt32(1)
 	require.NoError(t, err)
-	require.Empty(t, violations)
+	require.Equal(t, []string{URLInvalidFormat}, violations)
 }
