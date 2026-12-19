@@ -9,6 +9,7 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {map, of, tap} from 'rxjs';
 
 import {ToastsService} from '../../../../../toasts/toasts.service';
+// eslint-disable-next-line import-x/no-cycle -- Recursive tree and tree item use forwardRef on the child side.
 import {ModerItemsItemSelectParentTree} from '../tree/moder-items-item-select-parent-tree';
 @Component({
   selector: 'app-moder-items-item-select-parent-tree-item',

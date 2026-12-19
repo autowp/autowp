@@ -1,6 +1,9 @@
 import eslint from '@eslint/js';
 import angular from 'angular-eslint';
+import {createTypeScriptImportResolver} from 'eslint-import-resolver-typescript';
 import depend from 'eslint-plugin-depend';
+import importX from 'eslint-plugin-import-x';
+import json from 'eslint-plugin-json';
 import perfectionist from 'eslint-plugin-perfectionist';
 import {default as eslintPluginPrettierRecommended} from 'eslint-plugin-prettier/recommended';
 import rxjsX from 'eslint-plugin-rxjs-x';
@@ -12,6 +15,7 @@ import angularStyle from './tools/eslint/angular-style.mjs';
 
 export default defineConfig([
   globalIgnores([
+    'package-lock.json',
     'dist',
     'dist/**/*',
     '.scannerwork/**/*',
@@ -20,6 +24,7 @@ export default defineConfig([
     '.angular/**/*',
     'src/grpc/**/*',
   ]),
+  json.configs.recommended,
   {
     extends: [
       // Apply the recommended core rules
@@ -157,6 +162,21 @@ export default defineConfig([
     files: ['**/*.ts'],
     plugins: {
       depend,
+    },
+  },
+  {
+    files: ['**/*.ts'],
+    plugins: {'import-x': importX},
+    settings: {
+      // Cycle detection needs the TypeScript parser as well as a resolver for path aliases.
+      ...importX.flatConfigs.typescript.settings,
+      'import-x/resolver-next': [createTypeScriptImportResolver({project: `${import.meta.dirname}/tsconfig.json`})],
+    },
+    rules: {
+      'import-x/no-cycle': 'error',
+      'import-x/no-extraneous-dependencies': 'error',
+      'import-x/no-self-import': 'error',
+      'import-x/no-unresolved': 'error',
     },
   },
   {

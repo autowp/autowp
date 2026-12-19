@@ -7,6 +7,7 @@ import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 
+// eslint-disable-next-line import-x/no-cycle -- Recursive tree and tree item use forwardRef on the child side.
 import {ModerItemsItemSelectParentTreeItem} from '../tree-item/moder-items-item-select-parent-tree-item';
 @Component({
   selector: 'app-moder-items-item-select-parent-tree',

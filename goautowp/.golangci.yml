@@ -14,7 +14,7 @@ linters:
     - copyloopvar
     # - cyclop # complexity metric largely redundant with gocognit/maintidx/wsl_v5; noisy on this codebase (50+ findings capped)
     - decorder
-    # - depguard # needs a curated import allow/deny list to be meaningful; without one it denies every non-stdlib import repo-wide
+    - depguard
     - dogsled
     - dupl
     - dupword
@@ -116,6 +116,43 @@ linters:
     - wsl_v5
     - zerologlint
   settings:
+    depguard:
+      rules:
+        internal:
+          files: ["**/internal/**.go"]
+          deny:
+            - pkg: "github.com/autowp/goautowp$"
+              desc: Inject dependencies instead of importing the application root.
+        production:
+          files: ["$all", "!$test"]
+          deny:
+            - pkg: "github.com/autowp/goautowp/internal/testutil$"
+              desc: Test fixtures belong in tests.
+        domain:
+          files:
+            - "**/internal/**.go"
+            - "!**/internal/{transport,testutil,catalogue,auth,inboxbrands,itemofdaycache}/**.go"
+          deny:
+            - pkg: github.com/autowp/goautowp/api/pb
+              desc: Map protobuf messages in the transport layer.
+            - pkg: github.com/autowp/goautowp/internal/transport/
+              desc: Transport depends on domain packages.
+            - pkg: google.golang.org/grpc
+              desc: Return domain errors.
+            - pkg: google.golang.org/protobuf
+              desc: Keep protobuf out of the domain.
+        transport:
+          files: ["**/internal/transport/**.go", "!$test"]
+          deny:
+            - pkg: github.com/doug-martin/goqu
+              desc: Build SQL in repositories.
+            - pkg: github.com/jackc/pgx
+              desc: Run queries in repositories.
+        mappers:
+          files: ["**/internal/transport/grpc/{itemmapper,picturemapper,commentmapper}/**.go"]
+          deny:
+            - pkg: github.com/autowp/goautowp/internal/auth$
+              desc: Resolve identity before mapping.
     gomoddirectives:
       replace-allow-list:
         - github.com/doug-martin/goqu/v9

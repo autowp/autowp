@@ -208,7 +208,9 @@
           "options": {
             "lintFilePatterns": [
               "src/**/*.ts",
-              "src/**/*.html"
+              "src/**/*.html",
+              "*.json",
+              "src/**/*.json"
             ]
           }
         }
