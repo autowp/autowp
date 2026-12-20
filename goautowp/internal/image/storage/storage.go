@@ -49,6 +49,8 @@ const (
 
 const (
 	maxInsertAttempts         = 15
+	imageWriteTimeout         = 2 * time.Minute
+	formatFailureTimeout      = 5 * time.Second
 	maxSameSizeObjectsToFetch = 10
 	defaultExtension          = sampler.JPEGExtension
 	listBrokenImagesPerPage   = 1000
@@ -289,84 +291,14 @@ func (s *Storage) AddImageFromImagick(
 	dirName string,
 	options GenerateOptions,
 ) (int, error) {
-	var err error
-
-	width := int(mw.GetImageWidth())
-	height := int(mw.GetImageHeight())
-
-	if width <= 0 || height <= 0 {
-		return 0, fmt.Errorf("%w: (%v x %v)", errFailedToGetImageSize, width, height)
+	if err := ctx.Err(); err != nil {
+		return 0, fmt.Errorf("before image write: %w", err)
 	}
 
-	format := mw.GetImageFormat()
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
 
-	options.Extension, err = sampler.ImagickFormatExtension(format)
-	if err != nil {
-		return 0, fmt.Errorf("storage.AddImageFromImagick: ImagickFormatExtension: %w", err)
-	}
-
-	dir := s.dir(dirName)
-	if dir == nil {
-		return 0, fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
-	}
-
-	blob, err := mw.GetImagesBlob()
-	if err != nil {
-		return 0, fmt.Errorf("storage.AddImageFromImagick: GetImagesBlob: %w", err)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	id, err := s.generateLockWrite(
-		ctx,
-		dirName,
-		options,
-		width,
-		height,
-		func(fileName string) error {
-			s3Client, err := s.s3Client(ctx)
-			if err != nil {
-				return err
-			}
-
-			blobReader := bytes.NewReader(blob)
-			bucket := dir.Bucket()
-
-			contentType, err := sampler.ImagickFormatContentType(mw.GetImageFormat())
-			if err != nil {
-				return fmt.Errorf("storage.AddImageFromImagick: ImagickFormatContentType: %w", err)
-			}
-
-			_, err = s3Client.PutObject(ctx, &s3.PutObjectInput{
-				Key:         &fileName,
-				Body:        blobReader,
-				Bucket:      &bucket,
-				ACL:         types.ObjectCannedACLPublicRead,
-				ContentType: &contentType,
-			})
-
-			return errutil.Wrap(err, "storage.AddImageFromImagick: PutObject")
-		},
-	)
-	if err != nil {
-		return 0, err
-	}
-
-	filesize := len(blob)
-	/*exif := s.extractEXIF(id)
-	  if exif {
-	  	exif = json_encode(exif, JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR)
-	  }*/
-
-	_, err = s.db.Update(schema.ImageTable).
-		Set(goqu.Record{schema.ImageTableFilesizeColName: filesize}).
-		Where(schema.ImageTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("storage.AddImageFromImagick: execute statement: %w", err)
-	}
-
-	return id, nil
+	return s.addImageFromImagick(writeCtx, mw, dirName, options)
 }
 
 func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
@@ -1295,6 +1227,8 @@ func (s *Storage) doFormatImage(
 		return 0, fmt.Errorf("s3Client.GetObject(%s, %s): %w", bucket, iRow.Filepath, err)
 	}
 
+	defer util.Close(object.Body)
+
 	mw := imagick.NewMagickWand()
 	defer mw.Destroy()
 
@@ -1314,14 +1248,20 @@ func (s *Storage) doFormatImage(
 		return 0, fmt.Errorf(storageNameErrorFormat, errFormatNotFound, formatName)
 	}
 
-	ctx = context.WithoutCancel(ctx)
+	if err := ctx.Err(); err != nil {
+		return 0, fmt.Errorf("before format reservation: %w", err)
+	}
+
+	// Once reserved, the result is shared with other requests even if this caller disconnects.
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
 
 	_, err = s.db.Insert(schema.ImageFormattedTable).Rows(goqu.Record{
 		schema.ImageFormattedTableFormatColName:           formatName,
 		schema.ImageFormattedTableImageIDColName:          imageID,
 		schema.ImageFormattedTableStatusColName:           StatusProcessing,
 		schema.ImageFormattedTableImageFormattedIDColName: nil,
-	}).Executor().ExecContext(ctx)
+	}).Executor().ExecContext(writeCtx)
 	if err != nil {
 		if !util.IsPgDuplicateKeyError(err) {
 			return 0, fmt.Errorf("storage.doFormatImage: reserve format: %w", err)
@@ -1330,12 +1270,36 @@ func (s *Storage) doFormatImage(
 		return s.waitForFormattedImage(ctx, imageID, formatName)
 	}
 
-	var formattedImageID int
-	// try {
-	// $crop = $this->getRowCrop(iRow);
+	formattedImageID, err := s.generateFormattedImage(writeCtx, iRow, formatName, mw, format)
+	if err == nil {
+		return formattedImageID, nil
+	}
 
-	cropSuffix := getCropSuffix(iRow)
+	// A write timeout must not prevent releasing the reservation. Preserve the original error.
+	failureCtx, cancelFailure := context.WithTimeout(context.WithoutCancel(ctx), formatFailureTimeout)
+	defer cancelFailure()
 
+	_, markErr := s.db.Update(schema.ImageFormattedTable).
+		Set(goqu.Record{schema.ImageFormattedTableStatusColName: StatusFailed}).
+		Where(
+			schema.ImageFormattedTableFormatCol.Eq(formatName),
+			schema.ImageFormattedTableImageIDCol.Eq(imageID),
+			schema.ImageFormattedTableStatusCol.Eq(StatusProcessing),
+		).Executor().ExecContext(failureCtx)
+	if markErr != nil {
+		return 0, errors.Join(err, fmt.Errorf("mark format as failed: %w", markErr))
+	}
+
+	return 0, err
+}
+
+func (s *Storage) generateFormattedImage(
+	ctx context.Context,
+	iRow schema.ImageRow,
+	formatName string,
+	mw *imagick.MagickWand,
+	format *sampler.Format,
+) (int, error) {
 	crop := sampler.Crop{
 		Left:   int(iRow.CropLeft),
 		Top:    int(iRow.CropTop),
@@ -1343,52 +1307,42 @@ func (s *Storage) doFormatImage(
 		Height: int(iRow.CropHeight),
 	}
 
-	mw, err = s.sampler.ConvertImage(mw, crop, *format)
+	converted, err := s.sampler.ConvertImage(mw, crop, *format)
 	if err != nil {
 		return 0, fmt.Errorf("storage.doFormatImage: ConvertImage: %w", err)
 	}
 
-	/*foreach ($cFormat->getProcessors() as $processorName) {
-		$processor = $this->processors->get($processorName);
-		$processor->process($imagick);
-	}*/
+	if converted != mw {
+		defer converted.Destroy()
+	}
 
-	// store result
-	formattedImageID, err = s.saveFormattedImage(ctx, formatName, iRow, mw, format, cropSuffix)
+	formattedImageID, err := s.saveFormattedImage(ctx, formatName, iRow, converted, format, getCropSuffix(iRow))
 	if err != nil {
 		return 0, err
 	}
 
-	_, err = s.db.Update(schema.ImageFormattedTable).
+	result, err := s.db.Update(schema.ImageFormattedTable).
 		Set(goqu.Record{
 			schema.ImageFormattedTableImageFormattedIDColName: formattedImageID,
 			schema.ImageFormattedTableStatusColName:           StatusDefault,
 		}).
 		Where(
 			schema.ImageFormattedTableFormatCol.Eq(formatName),
-			schema.ImageFormattedTableImageIDCol.Eq(imageID),
-		).
-		Executor().ExecContext(ctx)
+			schema.ImageFormattedTableImageIDCol.Eq(iRow.ID),
+			schema.ImageFormattedTableStatusCol.Eq(StatusProcessing),
+		).Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("storage.doFormatImage: save formatted image: %w", err)
+		return 0, fmt.Errorf("save formatted image: %w", err)
 	}
 
-	// } catch (Exception $e) {
-	_, err = s.db.Update(schema.ImageFormattedTable).
-		Set(goqu.Record{
-			schema.ImageFormattedTableStatusColName: StatusFailed,
-		}).
-		Where(
-			schema.ImageFormattedTableFormatCol.Eq(formatName),
-			schema.ImageFormattedTableImageIDCol.Eq(imageID),
-		).
-		Executor().ExecContext(ctx)
+	affected, err := result.RowsAffected()
 	if err != nil {
-		return 0, fmt.Errorf("storage.doFormatImage: mark format as failed: %w", err)
+		return 0, fmt.Errorf("check formatted image update: %w", err)
 	}
 
-	// throw $e;
-	// }
+	if affected == 0 {
+		return 0, errFailedToFormatImage
+	}
 
 	return formattedImageID, nil
 }
@@ -1457,8 +1411,6 @@ func (s *Storage) generateLockWrite(
 }
 
 func (s *Storage) incDirCounter(ctx context.Context, dirName string) error {
-	ctx = context.WithoutCancel(ctx)
-
 	res, err := s.db.Update(schema.ImageDirTable).
 		Set(goqu.Record{
 			schema.ImageDirTableCountColName: goqu.L("? + 1", schema.ImageDirTableCountCol),
@@ -1864,6 +1816,86 @@ func (s *Storage) moveWithPrefix(
 	return errutil.Wrap(err, "storage.moveWithPrefix: Fprintf")
 }
 
+func (s *Storage) addImageFromImagick(
+	ctx context.Context,
+	mw *imagick.MagickWand,
+	dirName string,
+	options GenerateOptions,
+) (int, error) {
+	var err error
+
+	width := int(mw.GetImageWidth())
+	height := int(mw.GetImageHeight())
+
+	if width <= 0 || height <= 0 {
+		return 0, fmt.Errorf("%w: (%v x %v)", errFailedToGetImageSize, width, height)
+	}
+
+	format := mw.GetImageFormat()
+
+	options.Extension, err = sampler.ImagickFormatExtension(format)
+	if err != nil {
+		return 0, fmt.Errorf("storage.AddImageFromImagick: ImagickFormatExtension: %w", err)
+	}
+
+	dir := s.dir(dirName)
+	if dir == nil {
+		return 0, fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
+	}
+
+	blob, err := mw.GetImagesBlob()
+	if err != nil {
+		return 0, fmt.Errorf("storage.AddImageFromImagick: GetImagesBlob: %w", err)
+	}
+
+	id, err := s.generateLockWrite(
+		ctx,
+		dirName,
+		options,
+		width,
+		height,
+		func(fileName string) error {
+			s3Client, err := s.s3Client(ctx)
+			if err != nil {
+				return err
+			}
+
+			blobReader := bytes.NewReader(blob)
+			bucket := dir.Bucket()
+
+			contentType, err := sampler.ImagickFormatContentType(mw.GetImageFormat())
+			if err != nil {
+				return fmt.Errorf("storage.AddImageFromImagick: ImagickFormatContentType: %w", err)
+			}
+
+			_, err = s3Client.PutObject(ctx, &s3.PutObjectInput{
+				Key:         &fileName,
+				Body:        blobReader,
+				Bucket:      &bucket,
+				ACL:         types.ObjectCannedACLPublicRead,
+				ContentType: &contentType,
+			})
+
+			return errutil.Wrap(err, "storage.AddImageFromImagick: PutObject")
+		},
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	filesize := len(blob)
+
+	_, err = s.db.Update(schema.ImageTable).
+		Set(goqu.Record{schema.ImageTableFilesizeColName: filesize}).
+		Where(schema.ImageTableIDCol.Eq(id)).
+		Executor().ExecContext(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("storage.AddImageFromImagick: execute statement: %w", err)
+	}
+
+	return id, nil
+}
+
 func (s *Storage) saveFormattedImage(
 	ctx context.Context,
 	formatName string,
@@ -1888,7 +1920,7 @@ func (s *Storage) saveFormattedImage(
 		extension = strings.TrimLeft(filepath.Ext(newPath), ".")
 	}
 
-	formattedImageID, err := s.AddImageFromImagick(
+	formattedImageID, err := s.addImageFromImagick(
 		ctx,
 		mw,
 		s.formattedImageDirName,
@@ -1997,24 +2029,17 @@ func (s *Storage) compareSameSizeObjects(
 }
 
 func (s *Storage) waitForFormattedImage(ctx context.Context, imageID int, formatName string) (int, error) {
-	// wait until done
-	logging.Debug("Wait until image processing done")
+	// Only the request that reserved the format can set its final status.
+	for range maxInsertAttempts {
+		var row schema.ImageFormattedRow
 
-	var (
-		done  = false
-		fiRow schema.ImageFormattedRow
-	)
-
-	for i := 0; i < maxInsertAttempts && !done; i++ {
 		success, err := s.db.Select(
 			schema.ImageFormattedTableImageFormattedIDCol, schema.ImageFormattedTableStatusCol,
-		).
-			From(schema.ImageFormattedTable).
+		).From(schema.ImageFormattedTable).
 			Where(
 				schema.ImageFormattedTableImageIDCol.Eq(imageID),
 				schema.ImageFormattedTableFormatCol.Eq(formatName),
-			).
-			ScanStructContext(ctx, &fiRow)
+			).ScanStructContext(ctx, &row)
 		if err != nil {
 			return 0, fmt.Errorf("read format status: %w", err)
 		}
@@ -2023,37 +2048,23 @@ func (s *Storage) waitForFormattedImage(ctx context.Context, imageID int, format
 			return 0, ErrImageNotFound
 		}
 
-		done = fiRow.Status != StatusProcessing
-		if !done {
-			time.Sleep(time.Second)
+		if row.Status != StatusProcessing {
+			// Older versions marked successful rows as failed despite saving a valid image ID.
+			if row.ImageFormattedID.Valid {
+				return int(row.ImageFormattedID.Int32), nil
+			}
+
+			break
+		}
+
+		select {
+		case <-ctx.Done():
+			return 0, fmt.Errorf("wait for formatted image: %w", ctx.Err())
+		case <-time.After(time.Second):
 		}
 	}
 
-	if !done {
-		// mark as failed
-		_, err := s.db.Update(schema.ImageFormattedTable).
-			Set(goqu.Record{schema.ImageFormattedTableStatusColName: StatusFailed}).
-			Where(
-				schema.ImageFormattedTableFormatCol.Eq(formatName),
-				schema.ImageFormattedTableImageIDCol.Eq(imageID),
-				schema.ImageFormattedTableStatusCol.Eq(StatusProcessing),
-			).
-			Executor().ExecContext(ctx)
-		if err != nil {
-			return 0, fmt.Errorf("mark failed format: %w", err)
-		}
-	}
-
-	if !fiRow.ImageFormattedID.Valid {
-		return 0, fmt.Errorf(
-			"doFormatImage(%d, %s): %w",
-			imageID,
-			formatName,
-			errFailedToFormatImage,
-		)
-	}
-
-	return int(fiRow.ImageFormattedID.Int32), nil
+	return 0, fmt.Errorf("doFormatImage(%d, %s): %w", imageID, formatName, errFailedToFormatImage)
 }
 
 func (s *Storage) formattedImagesQuery(options FlushOptions) *goqu.SelectDataset {

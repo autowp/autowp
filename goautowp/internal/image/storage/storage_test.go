@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"database/sql"
 	"io"
 	"net/http"
@@ -322,33 +323,80 @@ func TestRequestFormattedImageAgain(t *testing.T) {
 	require.NotEmpty(t, formattedImage.Src())
 }
 
-/*func TestTimeout(t *testing.T) {
-	//$app = Application::init(require __DIR__ . "/_files/config/application.config.php");
+func TestFormattedImageStatus(t *testing.T) {
+	t.Parallel()
 
-	mw := NewStorage()
+	ctx := t.Context()
+	cfg := config.LoadConfig("../../..")
+	pool, err := sql.Open("postgres", cfg.PostgresDSN)
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 
-	imageId, err := mw.AddImageFromFilepath(TestImageFile2, "brand", GenerateOptions{})
+	db := goqu.New("postgres", pool)
+	store, err := NewStorage(db, cfg.ImageStorage)
+	require.NoError(t, err)
+	imageID, err := store.AddImageFromFilepath(ctx, ".", TestImageFile, "brand", GenerateOptions{})
+
+	require.NoError(t, err)
+	defer func() { require.NoError(t, store.RemoveImage(ctx, imageID)) }()
+
+	check := func(t *testing.T, format string, status int, result sql.NullInt32) {
+		t.Helper()
+
+		var (
+			gotStatus int
+			gotID     sql.NullInt32
+		)
+
+		const query = `SELECT status, image_formatted_id FROM image_formatted WHERE image_id=$1 AND format=$2`
+
+		err := pool.QueryRowContext(ctx, query, imageID, format).
+			Scan(&gotStatus, &gotID)
+		require.NoError(t, err)
+		require.Equal(t, status, gotStatus)
+		require.Equal(t, result, gotID)
+	}
+
+	logo, err := store.FormattedImage(ctx, imageID, "logo")
+	require.NoError(t, err)
+	check(t, "logo", StatusDefault, sql.NullInt32{Int32: logo.id, Valid: true})
+
+	store.formats["invalid"] = sampler.NewFormat(
+		config.ImageStorageSamplerFormatConfig{Width: 10, Height: 10, FitType: -1},
+	)
+	_, err = store.FormattedImage(ctx, imageID, "invalid")
+	require.ErrorContains(t, err, "ConvertImage")
+	check(t, "invalid", StatusFailed, sql.NullInt32{})
+
+	store.formattedImageDirName = "missing"
+	_, err = store.FormattedImage(ctx, imageID, "icon")
+	require.ErrorIs(t, err, errDirNotFound)
+	check(t, "icon", StatusFailed, sql.NullInt32{})
+	check(t, "logo", StatusDefault, sql.NullInt32{Int32: logo.id, Valid: true})
+
+	_, err = store.waitForFormattedImage(ctx, imageID, "invalid")
+	require.ErrorIs(t, err, errFailedToFormatImage)
+
+	// A legacy failed status with a valid image ID still represents a usable image.
+	_, err = pool.ExecContext(ctx, `UPDATE image_formatted SET status=$2 WHERE image_id=$1 AND format='logo'`,
+		imageID, StatusFailed)
+	require.NoError(t, err)
+	id, err := store.waitForFormattedImage(ctx, imageID, "logo")
+	require.NoError(t, err)
+	require.Equal(t, int(logo.id), id)
+
+	_, err = pool.ExecContext(ctx, `INSERT INTO image_formatted (image_id, format, status) VALUES ($1, 'test', $2)`,
+		imageID, StatusProcessing)
 	require.NoError(t, err)
 
-	require.NotEmpty(t, imageId)
+	waitCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
 
-	formatName := "picture-gallery"
-
-	tables := serviceManager.get("TableManager")
-	formattedImageTable := tables.get(schema.TableFormattedImage)
-
-	formattedImageTable.insert(Row{
-		"format":            formatName,
-		"image_id":          imageId,
-		"status":            StatusProcessing,
-		"formated_image_id": nil,
-	})
-
-	formattedImage, err := mw.FormattedImage(imageId, formatName)
-	require.NoError(t, err)
-
-	require.Empty(t, formattedImage)
-}*/
+	_, err = store.waitForFormattedImage(waitCtx, imageID, "test")
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	check(t, "test", StatusProcessing, sql.NullInt32{})
+}
 
 /*func TestNormalizeProcessor(t *testing.T) {
 	cfg := config.LoadConfig("../../..")
