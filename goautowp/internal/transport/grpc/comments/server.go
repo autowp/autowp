@@ -2,8 +2,10 @@ package comments
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -419,12 +421,12 @@ func (s *Server) Add(
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	err = s.repository.AssertItem(ctx, commentsType, in.GetItemId())
-	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
+	// Picture status is checked under a row lock in Add.
+	if commentsType != schema.CommentMessageTypeIDPictures {
+		if err := s.repository.AssertItem(ctx, commentsType, in.GetItemId()); err != nil {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
 	}
-
-	moderatorAttention := in.GetModeratorAttention()
 
 	messageID, err := s.repository.Add(ctx, comments.AddOptions{
 		TypeID:             commentsType,
@@ -433,8 +435,15 @@ func (s *Server) Add(
 		UserID:             userCtx.UserID,
 		Message:            in.GetMessage(),
 		RemoteAddr:         userCtx.IP.String(),
-		ModeratorAttention: moderatorAttention,
+		ModeratorAttention: in.GetModeratorAttention(),
+		ResolveParent:      in.GetResolve() && util.Contains(userCtx.Roles, users.RoleModer),
+		RecordActivity:     true,
 	})
+	if commentsType == schema.CommentMessageTypeIDPictures &&
+		(errors.Is(err, comments.ErrPictureRemoved) || errors.Is(err, sql.ErrNoRows)) {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -443,42 +452,24 @@ func (s *Server) Add(
 		return nil, status.Errorf(codes.Internal, "Message add failed")
 	}
 
-	// The post is committed. Finish moderation, counters and notifications after a disconnect.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentNotificationTimeout)
-	defer cancel()
-
-	if util.Contains(userCtx.Roles, users.RoleModer) && in.GetParentId() > 0 && in.GetResolve() {
-		err = s.repository.CompleteMessage(ctx, in.GetParentId())
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	if in.GetTypeId() == pb.CommentsType_FORUMS_TYPE_ID {
-		err = s.usersRepository.IncForumMessages(ctx, userCtx.UserID)
-	} else {
-		err = s.usersRepository.TouchLastMessage(ctx, userCtx.UserID)
-	}
-
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
 	if in.GetParentId() > 0 {
-		err = s.repository.NotifyAboutReply(ctx, messageID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+		notify(ctx, messageID, s.repository.NotifyAboutReply, "notify about reply")
 	}
 
-	err = s.repository.NotifySubscribers(ctx, messageID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+	notify(ctx, messageID, s.repository.NotifySubscribers, "notify comment subscribers")
 
 	return &pb.AddCommentResponse{
 		Id: messageID,
 	}, nil
+}
+
+func notify(ctx context.Context, id int64, send func(context.Context, int64) error, operation string) {
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentNotificationTimeout)
+	defer cancel()
+
+	if err := send(followup, id); err != nil {
+		slog.ErrorContext(followup, operation, "comment_id", id, "error", err)
+	}
 }
 
 func (s *Server) GetMessagePage(

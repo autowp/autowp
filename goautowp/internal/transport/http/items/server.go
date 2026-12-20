@@ -1,7 +1,6 @@
 package items
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -11,7 +10,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/autowp/goautowp/internal/audit"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/image/sampler"
 	"github.com/autowp/goautowp/internal/items"
@@ -30,14 +28,12 @@ const itemLogoFileField = "file"
 type Server struct {
 	auth       *authn.Service
 	repository *items.Repository
-	events     *audit.Recorder
 }
 
-func NewServer(auth *authn.Service, repository *items.Repository, events *audit.Recorder) *Server {
+func NewServer(auth *authn.Service, repository *items.Repository) *Server {
 	return &Server{
 		auth:       auth,
 		repository: repository,
-		events:     events,
 	}
 }
 
@@ -156,9 +152,7 @@ func (s *Server) postLogoAction(ctx *gin.Context) {
 		return
 	}
 
-	ctxWithoutCancel := context.WithoutCancel(ctx)
-
-	err = s.repository.SetItemLogo(ctxWithoutCancel, itemID, handle)
+	err = s.repository.SetItemLogo(ctx.Request.Context(), itemID, userCtx.UserID, handle)
 	if err != nil {
 		if errors.Is(err, items.ErrItemNotFound) {
 			ctx.Status(http.StatusNotFound)
@@ -166,17 +160,6 @@ func (s *Server) postLogoAction(ctx *gin.Context) {
 			return
 		}
 
-		ctx.String(http.StatusInternalServerError, err.Error())
-
-		return
-	}
-
-	err = s.events.Add(ctxWithoutCancel, audit.Event{
-		UserID:  userCtx.UserID,
-		Message: "Закачен логотип",
-		Items:   []int64{itemID},
-	})
-	if err != nil {
 		ctx.String(http.StatusInternalServerError, err.Error())
 
 		return

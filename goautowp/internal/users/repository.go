@@ -883,22 +883,19 @@ func (s *Repository) IncForumTopics(ctx context.Context, userID int64) error {
 	return errutil.Wrap(err, "users.IncForumTopics: execute statement")
 }
 
-func (s *Repository) IncForumMessages(ctx context.Context, userID int64) error {
-	_, err := s.db.Update(schema.UserTable).
-		Set(s.incForumMessagesRecord()).
+func RecordMessageTx(ctx context.Context, tx *goqu.TxDatabase, userID int64, forum bool) error {
+	record := touchLastMessageRecord()
+	if forum {
+		record = incForumMessagesRecord()
+	}
+
+	_, err := tx.Update(schema.UserTable).
+		Set(record).
 		Where(schema.UserTableIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
+		Executor().
+		ExecContext(ctx)
 
-	return errutil.Wrap(err, "users.IncForumMessages: execute statement")
-}
-
-func (s *Repository) TouchLastMessage(ctx context.Context, userID int64) error {
-	_, err := s.db.Update(schema.UserTable).
-		Set(s.touchLastMessageRecord()).
-		Where(schema.UserTableIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "users.TouchLastMessage: execute statement")
+	return errutil.Wrap(err, "record user message")
 }
 
 func (s *Repository) NextMessageTime(ctx context.Context, userID int64) (time.Time, error) {
@@ -1121,7 +1118,11 @@ func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.Rea
 		return fmt.Errorf("save avatar: %w", err)
 	}
 
-	return errutil.Wrap(replacement.Cleanup(ctx, s.imageStorage), "replace avatar")
+	if err := replacement.Cleanup(ctx, s.imageStorage); err != nil {
+		logging.Errorf("clean up replaced avatar for user %d: %s", userID, err)
+	}
+
+	return nil
 }
 
 func (s *Repository) DeleteUnused(ctx context.Context) error {
@@ -1220,8 +1221,8 @@ func execRowsAffected(ctx context.Context, upd *goqu.UpdateDataset) (int64, erro
 	return result, errutil.Wrap(err, "users.execRowsAffected: read affected row count")
 }
 
-func (s *Repository) IncrementUploads(ctx context.Context, id int64) error {
-	_, err := s.db.Update(schema.UserTable).
+func IncrementUploadsTx(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
+	_, err := tx.Update(schema.UserTable).
 		Set(goqu.Record{
 			schema.UserTablePicturesAddedColName: goqu.L("? + 1", schema.UserTablePicturesAddedCol),
 		}).
@@ -1376,14 +1377,14 @@ func (s *Repository) ensureUserExportedToKeycloak(
 }
 
 func (s *Repository) incForumTopicsRecord() goqu.Record {
-	r := s.incForumMessagesRecord()
+	r := incForumMessagesRecord()
 	r[schema.UserTableForumsTopicsColName] = goqu.L(schema.UserTableForumsTopicsColName + " + 1")
 
 	return r
 }
 
-func (s *Repository) incForumMessagesRecord() goqu.Record {
-	r := s.touchLastMessageRecord()
+func incForumMessagesRecord() goqu.Record {
+	r := touchLastMessageRecord()
 	r[schema.UserTableForumsMessagesColName] = goqu.L(
 		schema.UserTableForumsMessagesColName + " + 1",
 	)
@@ -1391,7 +1392,7 @@ func (s *Repository) incForumMessagesRecord() goqu.Record {
 	return r
 }
 
-func (s *Repository) touchLastMessageRecord() goqu.Record {
+func touchLastMessageRecord() goqu.Record {
 	return goqu.Record{schema.UserTableLastMessageTimeColName: schema.Now()}
 }
 

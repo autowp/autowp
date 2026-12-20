@@ -8,8 +8,10 @@ import (
 	"image"
 	"io"
 
+	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/textstorage"
+	"github.com/autowp/goautowp/internal/users"
 	"github.com/doug-martin/goqu/v9"
 )
 
@@ -61,6 +63,26 @@ func (u *pictureUpload) attach(ctx context.Context, tx *goqu.TxDatabase, imageID
 
 	if err := repo.processEXIF(ctx, id, u.kind, u.handle, u.size, u.opts.UserID, u.opts.AuthorID > 0); err != nil {
 		return "", err
+	}
+
+	if submission := u.opts.Submission; submission != nil {
+		if err := users.IncrementUploadsTx(ctx, tx, u.opts.UserID); err != nil {
+			return "", fmt.Errorf("count upload: %w", err)
+		}
+
+		err := comments.SubscribeUploaderTx(
+			ctx,
+			tx,
+			comments.AddOptions{
+				UserID:     u.opts.UserID,
+				ItemID:     id,
+				Message:    submission.Comment,
+				RemoteAddr: u.opts.RemoteAddr,
+			},
+		)
+		if err != nil {
+			return "", fmt.Errorf("save upload discussion: %w", err)
+		}
 	}
 
 	u.id = id

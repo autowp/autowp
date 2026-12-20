@@ -254,7 +254,7 @@ func TestAssertItemRejectsRemovedPicture(t *testing.T) {
 	require.NoError(t, err)
 
 	err = repo.AssertItem(ctx, schema.CommentMessageTypeIDPictures, pictureID)
-	require.ErrorIs(t, err, errPictureRemoved)
+	require.ErrorIs(t, err, ErrPictureRemoved)
 }
 
 func TestAssertItemRejectsClosedForumsTopic(t *testing.T) {
@@ -441,4 +441,66 @@ func TestItemMessageRoute(t *testing.T) {
 		require.ErrorIs(t, err, errFailedToBuildURL)
 		require.Nil(t, route)
 	}
+}
+
+func TestCommentSurvivesFailedAchievement(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo, db := createRepositoryWithCallback(t, func(ctx context.Context, _ int64) error {
+		_, bounded := ctx.Deadline()
+		require.True(t, bounded)
+
+		return context.DeadlineExceeded
+	})
+	id, err := repo.Add(ctx, AddOptions{
+		TypeID: schema.CommentMessageTypeIDPictures, ItemID: createTestPicture(t, db),
+		UserID: createRandomUser(ctx, t, db), Message: "Committed", RemoteAddr: "127.0.0.1", RecordActivity: true,
+	})
+	require.NoError(t, err)
+	require.Positive(t, id)
+	count, err := db.From(schema.CommentMessageTable).Where(schema.CommentMessageTableIDCol.Eq(id)).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+}
+
+func TestAddDuringPictureRemoval(t *testing.T) {
+	t.Parallel()
+	repo, db := createRepository(t)
+	ctx := t.Context()
+	opts := AddOptions{
+		TypeID: schema.CommentMessageTypeIDPictures, ItemID: createTestPicture(t, db),
+		UserID: createRandomUser(ctx, t, db), Message: "Too late", RemoteAddr: "127.0.0.1",
+	}
+	require.NoError(t, repo.AssertItem(ctx, opts.TypeID, opts.ItemID))
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.Update(schema.PictureTable).
+		Set(goqu.Record{schema.PictureTableStatusColName: schema.PictureStatusRemoved}).
+		Where(schema.PictureTableIDCol.Eq(opts.ItemID)).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+
+	go func() {
+		_, addErr := repo.Add(ctx, opts)
+		done <- addErr
+	}()
+
+	waitForCommentLock(t, tx)
+	require.NoError(t, tx.Commit())
+	require.ErrorIs(t, <-done, ErrPictureRemoved)
+
+	_, err = db.Delete(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(opts.ItemID)).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+	_, err = repo.Add(ctx, opts)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	count, err := db.From(schema.CommentMessageTable).Where(schema.CommentMessageTableTypeIDCol.Eq(opts.TypeID),
+		schema.CommentMessageTableItemIDCol.Eq(opts.ItemID)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
 }

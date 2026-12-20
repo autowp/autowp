@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/autowp/goautowp/internal/audit"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/filter"
 	"github.com/autowp/goautowp/internal/frontend"
@@ -2800,7 +2801,7 @@ func (s *Repository) Spec(ctx context.Context, id int32) (*schema.SpecRow, error
 	return &st, nil
 }
 
-func (s *Repository) SetItemLogo(ctx context.Context, itemID int64, file io.ReadSeeker) error {
+func (s *Repository) SetItemLogo(ctx context.Context, itemID, userID int64, file io.ReadSeeker) error {
 	if itemID <= 0 {
 		return ErrItemNotFound
 	}
@@ -2827,13 +2828,33 @@ func (s *Repository) SetItemLogo(ctx context.Context, itemID int64, file io.Read
 		ctx,
 		file,
 		"brand",
-		storage.GenerateOptions{Pattern: item.Catname.String, Attach: replacement.Attach},
+		storage.GenerateOptions{
+			Pattern: item.Catname.String,
+			Attach: func(ctx context.Context, tx *goqu.TxDatabase, id int) (string, error) {
+				pattern, err := replacement.Attach(ctx, tx, id)
+				if err != nil {
+					return "", fmt.Errorf("attach logo: %w", err)
+				}
+
+				err = audit.AddTx(
+					ctx,
+					tx,
+					audit.Event{UserID: userID, Message: "Закачен логотип", Items: []int64{itemID}},
+				)
+
+				return pattern, errutil.Wrap(err, "record logo change")
+			},
+		},
 	)
 	if err != nil {
 		return fmt.Errorf("save brand logo: %w", err)
 	}
 
-	return errutil.Wrap(replacement.Cleanup(ctx, s.imageStorage), "replace brand logo")
+	if err := replacement.Cleanup(ctx, s.imageStorage); err != nil {
+		logging.Errorf("clean up replaced logo for item %d: %s", itemID, err)
+	}
+
+	return nil
 }
 
 func (s *Repository) columnsByFields(fields *ItemFields, aggregateDescendantPictures bool) map[string]Column {

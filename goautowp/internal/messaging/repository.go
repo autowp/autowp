@@ -275,7 +275,10 @@ func (s *Repository) CreateMessage(
 
 	nullableFromUserID := sql.NullInt64{Int64: fromUserID, Valid: fromUserID != 0}
 
-	ctx = context.WithoutCancel(ctx)
+	const messageWriteTimeout = 30 * time.Second
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), messageWriteTimeout)
+	defer cancel()
 
 	_, err := s.db.Insert(schema.PersonalMessageTable).Rows(
 		goqu.Record{

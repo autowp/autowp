@@ -1,7 +1,6 @@
 package users
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -167,9 +166,7 @@ func (s *Server) postPhotoAction(ctx *gin.Context) {
 		return
 	}
 
-	ctxWithoutCancel := context.WithoutCancel(ctx)
-
-	err = s.repository.SetUserPhoto(ctxWithoutCancel, userCtx.UserID, handle)
+	err = s.repository.SetUserPhoto(ctx.Request.Context(), userCtx.UserID, handle)
 	if err != nil {
 		if errors.Is(err, items.ErrItemNotFound) {
 			ctx.Status(http.StatusNotFound)

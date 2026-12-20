@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -26,7 +28,6 @@ import (
 	"github.com/autowp/goautowp/internal/transport/grpc/picturemapper"
 	"github.com/autowp/goautowp/internal/transport/http/httperrors"
 	"github.com/autowp/goautowp/internal/transport/picturevalidation"
-	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
 	"github.com/gabriel-vasile/mimetype"
@@ -61,9 +62,8 @@ type Server struct {
 	imageStorage         *storage.Storage
 	itemOfDay            *itemofday.Repository
 	itemsRepository      *items.Repository
-	usersRepository      *users.Repository
 	commentsRepository   *comments.Repository
-	telegramService      *telegram.Service
+	notifyInbox          func(context.Context, int64) error
 	itemOfDayCached      ItemOfDayCache
 	inboxBrandsCached    InboxBrandsCache
 }
@@ -76,7 +76,6 @@ type ServerDependencies struct {
 	ImageStorage         *storage.Storage
 	ItemOfDay            *itemofday.Repository
 	ItemsRepository      *items.Repository
-	UsersRepository      *users.Repository
 	CommentsRepository   *comments.Repository
 	TelegramService      *telegram.Service
 	ItemOfDayCached      ItemOfDayCache
@@ -92,9 +91,8 @@ func NewServer(deps ServerDependencies) *Server {
 		imageStorage:         deps.ImageStorage,
 		itemOfDay:            deps.ItemOfDay,
 		itemsRepository:      deps.ItemsRepository,
-		usersRepository:      deps.UsersRepository,
 		commentsRepository:   deps.CommentsRepository,
-		telegramService:      deps.TelegramService,
+		notifyInbox:          deps.TelegramService.NotifyInbox,
 		itemOfDayCached:      deps.ItemOfDayCached,
 		inboxBrandsCached:    deps.InboxBrandsCached,
 	}
@@ -131,7 +129,7 @@ func (s *PicturePostForm) Validate() (map[string]map[string]string, error) {
 	}
 
 	for _, fv := range problems {
-		result["comment"]["commentInvalid"] = fv
+		result["comment"] = map[string]string{"commentInvalid": fv}
 	}
 
 	sourceURL, urlProblems, err := picturevalidation.ValidateSourceURL(s.SourceURL)
@@ -211,7 +209,7 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 	}
 
 	if values.File == nil {
-		ctx.String(http.StatusInternalServerError, "file not provided")
+		ctx.String(http.StatusBadRequest, "file not provided")
 
 		return
 	}
@@ -288,11 +286,12 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 		return
 	}
 
-	ctxWithoutCancel := context.WithoutCancel(ctx)
+	requestCtx := ctx.Request.Context()
 
 	license := picturemapper.LicenseFromProto(pb.PictureLicense(values.LicenseID))
 
-	pictureID, err := s.picturesRepository.AddPictureFromReader(ctxWithoutCancel, handle, pictures.UploadOptions{
+	pictureID, err := s.picturesRepository.AddPictureFromReader(requestCtx, handle, pictures.UploadOptions{
+		Submission:       &pictures.UserSubmission{Comment: values.Comment},
 		UserID:           userCtx.UserID,
 		RemoteAddr:       ctx.ClientIP(),
 		ItemID:           values.ItemID,
@@ -318,62 +317,34 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 		return
 	}
 
-	// increment uploads counter
-	err = s.usersRepository.IncrementUploads(ctxWithoutCancel, userCtx.UserID)
-	if err != nil {
-		ctx.String(http.StatusInternalServerError, err.Error())
-
-		return
+	if values.Comment != "" {
+		s.commentsRepository.AfterCommentAdded(requestCtx, userCtx.UserID)
 	}
 
-	// add comment
-	if len(values.Comment) > 0 {
-		_, err = s.commentsRepository.Add(ctx, comments.AddOptions{
-			TypeID:     schema.CommentMessageTypeIDPictures,
-			ItemID:     pictureID,
-			UserID:     userCtx.UserID,
-			Message:    values.Comment,
-			RemoteAddr: ctx.ClientIP(),
-		})
-		if err != nil {
-			ctx.String(http.StatusInternalServerError, err.Error())
-
-			return
-		}
-	}
-
-	err = s.commentsRepository.Subscribe(
-		ctx,
-		userCtx.UserID,
-		schema.CommentMessageTypeIDPictures,
-		pictureID,
-	)
-	if err != nil {
-		ctx.String(http.StatusInternalServerError, err.Error())
-
-		return
-	}
-
-	err = s.telegramService.NotifyInbox(ctx, pictureID)
-	if err != nil {
-		ctx.String(http.StatusInternalServerError, err.Error())
-
-		return
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, pictureID)
-	if err != nil {
-		ctx.String(http.StatusInternalServerError, err.Error())
-	}
-
-	err = s.inboxBrandsCached.Flush(ctx)
-	if err != nil {
-		ctx.String(http.StatusInternalServerError, err.Error())
-	}
+	s.afterUpload(requestCtx, pictureID)
 
 	ctx.JSON(http.StatusCreated, gin.H{
 		"id": strconv.FormatInt(pictureID, 10),
 	})
+}
+
+func (s *Server) afterUpload(ctx context.Context, id int64) {
+	const timeout = 30 * time.Second
+
+	run := func(operation string, fn func(context.Context) error) {
+		followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+		defer cancel()
+
+		if err := fn(followup); err != nil {
+			slog.ErrorContext(followup, operation, "picture_id", id, "error", err)
+		}
+	}
+	run("flush inbox brands", s.inboxBrandsCached.Flush)
+	run(
+		"flush item of day",
+		func(ctx context.Context) error { return s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, id) },
+	)
+	run("notify inbox", func(ctx context.Context) error { return s.notifyInbox(ctx, id) })
 }
 
 func (s *Server) detectLanguage(ctx *gin.Context) (string, error) {

@@ -541,3 +541,47 @@ func TestCommittedUploadSurvivesUnavailableDerivatives(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, expected, data)
 }
+
+func TestUploadRollsBackOnSubscriptionFailure(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	ctx := t.Context()
+	pool, ok := db.Db.(*sql.DB)
+	require.True(t, ok)
+	pool.SetMaxOpenConns(1)
+
+	userID := createRandomUser(t, db)
+	_, err := db.ExecContext(
+		ctx,
+		"CREATE TEMP TABLE comment_topic_subscribe (LIKE public.comment_topic_subscribe INCLUDING ALL, CHECK(false))",
+	)
+	require.NoError(t, err)
+	file, err := os.Open("../../tests/testdata/images/test.jpg")
+	require.NoError(t, err)
+
+	defer util.Close(file)
+
+	id, err := repo.AddPictureFromReader(
+		ctx,
+		file,
+		UploadOptions{UserID: userID, RemoteAddr: "127.0.0.1", Submission: &UserSubmission{Comment: "Rollback"}},
+	)
+	require.ErrorContains(t, err, "comments.Subscribe")
+	require.Zero(t, id)
+
+	count, err := db.From(schema.CommentMessageTable).
+		Where(schema.CommentMessageTableAuthorIDCol.Eq(userID)).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	var uploads int
+
+	found, err := db.From(schema.UserTable).
+		Select(schema.UserTablePicturesAddedCol).
+		Where(schema.UserTableIDCol.Eq(userID)).
+		ScanValContext(ctx, &uploads)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Zero(t, uploads)
+}

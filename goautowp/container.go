@@ -1254,12 +1254,7 @@ func (s *Container) itemsRESTLocked(ctx context.Context) (*itemshttp.Server, err
 		return nil, err
 	}
 
-	events, err := s.eventsLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return itemshttp.NewServer(auth, itemsRepo, events), nil
+	return itemshttp.NewServer(auth, itemsRepo), nil
 }
 
 func (s *Container) usersRESTLocked(ctx context.Context) (*usershttp.Server, error) {
@@ -1307,11 +1302,6 @@ func (s *Container) picturesRESTLocked(ctx context.Context) (*pictureshttp.Serve
 		return nil, err
 	}
 
-	usersRepo, err := s.usersRepositoryLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	commentsRepo, err := s.commentsRepositoryLocked(ctx)
 	if err != nil {
 		return nil, err
@@ -1345,7 +1335,6 @@ func (s *Container) picturesRESTLocked(ctx context.Context) (*pictureshttp.Serve
 		ImageStorage:         imageStorage,
 		ItemOfDay:            itemOfDayRepo,
 		ItemsRepository:      itemsRepo,
-		UsersRepository:      usersRepo,
 		CommentsRepository:   commentsRepo,
 		TelegramService:      ts,
 		ItemOfDayCached:      itemOfDayCached,
@@ -1424,14 +1413,14 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 		return nil, fmt.Errorf("ItemsREST(): %w", err)
 	}
 
-	itemsREST.SetupRouter(ginEngine) //nolint:contextcheck // Gin supplies the request context.
+	itemsREST.SetupRouter(ginEngine)
 
 	usersREST, err := s.usersRESTLocked(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("UsersREST(): %w", err)
 	}
 
-	usersREST.SetupRouter(ginEngine) //nolint:contextcheck // Gin supplies the request context.
+	usersREST.SetupRouter(ginEngine)
 
 	messagingWS, err := s.messagingWSLocked(ctx)
 	if err != nil {

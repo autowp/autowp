@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/url"
 	"strconv"
@@ -44,7 +45,7 @@ var (
 	)
 	errFailedToBuildURL  = errors.New("failed to build URL")
 	errNoRowsReturned    = errors.New("no rows returned")
-	errPictureRemoved    = errors.New("picture is removed")
+	ErrPictureRemoved    = errors.New("picture is removed")
 	errForumsTopicClosed = errors.New("forum topic is closed")
 	ErrNotMessageAuthor  = errors.New("not the message author")
 	ErrMessageLocked     = errors.New("message is locked by a moderator")
@@ -224,7 +225,17 @@ func (s *Repository) SubscribedTopics(
 func (s *Repository) Subscribe(
 	ctx context.Context, userID int64, commentsType schema.CommentMessageType, itemID int64,
 ) error {
-	_, err := s.db.Insert(schema.CommentTopicSubscribeTable).Rows(goqu.Record{
+	return subscribe(ctx, s.db.Insert(schema.CommentTopicSubscribeTable), userID, commentsType, itemID)
+}
+
+func subscribe(
+	ctx context.Context,
+	insert *goqu.InsertDataset,
+	userID int64,
+	commentsType schema.CommentMessageType,
+	itemID int64,
+) error {
+	_, err := insert.Rows(goqu.Record{
 		schema.CommentTopicSubscribeTableTypeIDColName: commentsType,
 		schema.CommentTopicSubscribeTableItemIDColName: itemID,
 		schema.CommentTopicSubscribeTableUserIDColName: userID,
@@ -540,8 +551,8 @@ func (s *Repository) VoteComment(
 	return newVote, nil
 }
 
-func (s *Repository) CompleteMessage(ctx context.Context, id int64) error {
-	_, err := s.db.Update(schema.CommentMessageTable).
+func completeMessage(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
+	_, err := tx.Update(schema.CommentMessageTable).
 		Set(goqu.Record{
 			schema.CommentMessageTableModeratorAttentionColName: schema.CommentMessageModeratorAttentionCompleted,
 		}).
@@ -562,6 +573,8 @@ type AddOptions struct {
 	Message            string
 	RemoteAddr         string
 	ModeratorAttention bool
+	ResolveParent      bool
+	RecordActivity     bool
 }
 
 func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
@@ -571,22 +584,50 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 		var err error
 
 		messageID, err = insertComment(ctx, tx, opts)
+		if err != nil {
+			return err
+		}
 
-		return err
+		if opts.ResolveParent && opts.ParentID > 0 {
+			if err := completeMessage(ctx, tx, opts.ParentID); err != nil {
+				return err
+			}
+		}
+
+		if opts.RecordActivity {
+			return users.RecordMessageTx(ctx, tx, opts.UserID, opts.TypeID == schema.CommentMessageTypeIDForums)
+		}
+
+		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
 
-	// The comment is committed. Finish the callback even if the client disconnected.
+	s.AfterCommentAdded(ctx, opts.UserID)
+
+	return messageID, nil
+}
+
+// AfterCommentAdded runs only once the transaction containing the comment has committed.
+func (s *Repository) AfterCommentAdded(ctx context.Context, userID int64) {
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentFollowupTimeout)
 	defer cancel()
 
-	if err := s.afterCommentAdded(followup, opts.UserID); err != nil {
-		return 0, err
+	if err := s.afterCommentAdded(followup, userID); err != nil {
+		slog.ErrorContext(followup, "comment achievement failed", "user_id", userID, "error", err)
+	}
+}
+
+func SubscribeUploaderTx(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) error {
+	opts.TypeID = schema.CommentMessageTypeIDPictures
+	if opts.Message != "" {
+		if _, err := insertComment(ctx, tx, opts); err != nil {
+			return err
+		}
 	}
 
-	return messageID, nil
+	return subscribe(ctx, tx.Insert(schema.CommentTopicSubscribeTable), opts.UserID, opts.TypeID, opts.ItemID)
 }
 
 func insertComment(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) (int64, error) {
@@ -694,23 +735,7 @@ func (s *Repository) AssertItem(
 
 	switch typeID {
 	case schema.CommentMessageTypeIDPictures:
-		var pictureStatus schema.PictureStatus
-
-		success, err = s.db.Select(schema.PictureTableStatusCol).From(schema.PictureTable).
-			Where(schema.PictureTableIDCol.Eq(itemID)).ScanValContext(ctx, &pictureStatus)
-		if err != nil {
-			return fmt.Errorf("comments.AssertItem: scan result: %w", err)
-		}
-
-		if !success {
-			return sql.ErrNoRows
-		}
-
-		if pictureStatus == schema.PictureStatusRemoved {
-			return errPictureRemoved
-		}
-
-		return nil
+		return checkPicture(ctx, s.db.From(schema.PictureTable), itemID)
 
 	case schema.CommentMessageTypeIDItems:
 		success, err = s.db.Select(goqu.L("1")).From(schema.ItemTable).
@@ -893,8 +918,6 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 	if len(filteredIDs) == 0 {
 		return nil
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	subscribers, err := s.db.Select(schema.UserTableIDCol, schema.UserTableLanguageCol).
 		From(schema.UserTable).
@@ -2225,7 +2248,34 @@ func (s *Repository) notificationRecipients(ctx context.Context, ids []int64, au
 	return filteredIDs, nil
 }
 
+func checkPicture(ctx context.Context, ds *goqu.SelectDataset, id int64) error {
+	var pictureStatus schema.PictureStatus
+
+	found, err := ds.Select(schema.PictureTableStatusCol).
+		Where(schema.PictureTableIDCol.Eq(id)).
+		ScanValContext(ctx, &pictureStatus)
+	if err != nil {
+		return fmt.Errorf("check comment picture: %w", err)
+	}
+
+	if !found {
+		return sql.ErrNoRows
+	}
+
+	if pictureStatus == schema.PictureStatusRemoved {
+		return ErrPictureRemoved
+	}
+
+	return nil
+}
+
 func lockCommentTarget(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) error {
+	if opts.TypeID == schema.CommentMessageTypeIDPictures {
+		if err := checkPicture(ctx, tx.From(schema.PictureTable).ForShare(goqu.Wait), opts.ItemID); err != nil {
+			return err
+		}
+	}
+
 	if opts.TypeID == schema.CommentMessageTypeIDForums {
 		// A topic can be closed or purged after the request was validated.
 		var status schema.ForumsTopicStatus

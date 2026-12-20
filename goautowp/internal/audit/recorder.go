@@ -23,7 +23,9 @@ type Event struct {
 }
 
 type Recorder struct {
-	db *goqu.Database
+	db interface {
+		Insert(table any) *goqu.InsertDataset
+	}
 }
 
 func New(db *goqu.Database) *Recorder {
@@ -33,8 +35,14 @@ func New(db *goqu.Database) *Recorder {
 }
 
 func (s *Recorder) Add(ctx context.Context, event Event) error {
-	ctx = context.WithoutCancel(ctx)
+	return s.add(context.WithoutCancel(ctx), event)
+}
 
+func AddTx(ctx context.Context, tx *goqu.TxDatabase, event Event) error {
+	return (&Recorder{db: tx}).add(ctx, event)
+}
+
+func (s *Recorder) add(ctx context.Context, event Event) error {
 	var rowID int64
 
 	success, err := s.db.Insert(schema.LogEventTable).

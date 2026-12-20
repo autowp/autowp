@@ -117,7 +117,7 @@ func TestUploadPicture(t *testing.T) {
 			req := testutil.CreatePictureRequest(
 				t,
 				"../testdata/images/test.jpg",
-				pictureshttp.PicturePostForm{ItemID: brandID},
+				pictureshttp.PicturePostForm{ItemID: brandID, Comment: "Upload comment"},
 				adminToken.AccessToken,
 			)
 
@@ -138,7 +138,20 @@ func TestUploadPicture(t *testing.T) {
 			err = json.Unmarshal(body, &st)
 			require.NoError(t, err, "failed to decode json. `%s` given", string(body))
 
-			require.NotEmpty(t, st.ID, "json not contains picture.id. `%s` given", string(body))
+			id, err := strconv.ParseInt(st.ID, 10, 64)
+			require.NoError(t, err)
+			db, err := cnt.GoquDB(t.Context())
+			require.NoError(t, err)
+			count, err := db.From(schema.CommentMessageTable).Join(schema.CommentTopicSubscribeTable, goqu.On(
+				schema.CommentTopicSubscribeTableUserIDCol.Eq(schema.CommentMessageTableAuthorIDCol),
+				schema.CommentTopicSubscribeTableItemIDCol.Eq(schema.CommentMessageTableItemIDCol),
+				schema.CommentTopicSubscribeTableTypeIDCol.Eq(schema.CommentMessageTableTypeIDCol),
+			)).Where(schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDPictures),
+				schema.CommentMessageTableItemIDCol.Eq(id),
+				schema.CommentMessageTableMessageCol.Eq("Upload comment")).
+				CountContext(t.Context())
+			require.NoError(t, err)
+			require.EqualValues(t, 1, count)
 		})
 	}
 }

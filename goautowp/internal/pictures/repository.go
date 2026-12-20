@@ -2373,7 +2373,12 @@ func newPictureRow(params pictureInsertParams) goqu.Record {
 	}
 }
 
+type UserSubmission struct {
+	Comment string
+}
+
 type UploadOptions struct {
+	Submission       *UserSubmission
 	UserID           int64
 	RemoteAddr       string
 	ItemID           int64
