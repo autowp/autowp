@@ -13,8 +13,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 )
 
 const wrapcheck = "wrapcheck"
@@ -28,7 +26,7 @@ type issue struct {
 }
 
 type key struct {
-	rule, file, function, detail string
+	file, function, detail string
 }
 
 type sources struct {
@@ -69,34 +67,14 @@ func (s sources) function(pos token.Position) (string, error) {
 	return "", nil
 }
 
-var complexity = regexp.MustCompile(`^(?:cognitive|cyclomatic) complexity ([0-9]+) of func (.+) is high`)
-
-func (s sources) identify(i issue) (key, int, error) {
-	k := key{rule: i.FromLinter, file: i.Pos.Filename}
-	switch i.FromLinter {
-	case wrapcheck:
-		name, err := s.function(i.Pos)
-		k.function = name
-		k.detail = i.Text
-
-		return k, 1, err
-	case "gocognit", "gocyclo":
-		match := complexity.FindStringSubmatch(i.Text)
-		if match == nil {
-			return k, 0, fmt.Errorf("%w: %s", errDiagnostic, i.Text)
-		}
-
-		score, err := strconv.Atoi(match[1])
-		if err != nil {
-			return k, 0, fmt.Errorf("parse complexity: %w", err)
-		}
-
-		k.function = match[2]
-
-		return k, score, nil
-	default:
-		return k, 0, fmt.Errorf("%w: %s: %s", errDiagnostic, i.FromLinter, i.Text)
+func (s sources) identify(i issue) (key, error) {
+	if i.FromLinter != wrapcheck {
+		return key{}, fmt.Errorf("%w: %s: %s", errDiagnostic, i.FromLinter, i.Text)
 	}
+
+	name, err := s.function(i.Pos)
+
+	return key{file: i.Pos.Filename, function: name, detail: i.Text}, err
 }
 
 func readReport(dir fs.FS, name string) ([]issue, error) {
@@ -125,30 +103,26 @@ func compare(base, current []issue, oldRoot, newRoot fs.FS) ([]issue, error) {
 
 	old := sources{oldRoot, make(map[string]*ast.File)}
 	for _, i := range base {
-		k, value, err := old.identify(i)
+		k, err := old.identify(i)
 		if err != nil {
 			return nil, fmt.Errorf("base %s: %w", i.Pos, err)
 		}
 
-		if k.rule == wrapcheck {
-			limits[k] += value
-		} else {
-			limits[k] = max(value, limits[k])
-		}
+		limits[k]++
 	}
 
 	var problems []issue
 
 	now := sources{newRoot, make(map[string]*ast.File)}
 	for _, i := range current {
-		k, value, err := now.identify(i)
+		k, err := now.identify(i)
 		if err != nil {
 			return nil, fmt.Errorf("current %s: %w", i.Pos, err)
 		}
 
-		if value > limits[k] {
+		if limits[k] == 0 {
 			problems = append(problems, i)
-		} else if k.rule == wrapcheck {
+		} else {
 			limits[k]--
 		}
 	}
@@ -184,7 +158,7 @@ func main() {
 		log.Printf("%s: %s (%s)", i.Pos, i.Text, i.FromLinter)
 	}
 
-	log.Printf("Go lint: %d base, %d current, %d new or worse", len(base), len(current), len(problems))
+	log.Printf("Go lint: %d base, %d current, %d new", len(base), len(current), len(problems))
 
 	if len(problems) > 0 {
 		os.Exit(1)

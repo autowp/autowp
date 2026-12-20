@@ -182,8 +182,8 @@ func mostsRatingCases() []ratingCase {
 					},
 				},
 			},
-			value1: `1.0 <span class="unit">сек до&#xa0;100&#xa0;км/ч</span>`,
-			value2: `10.0 <span class="unit">сек до&#xa0;60&#xa0;миль/ч</span>`,
+			value1: `1.0 <span class="unit">` + "s to\u00a0100\u00a0km/h" + `</span>`,
+			value2: `10.0 <span class="unit">` + "s to\u00a060\u00a0mph" + `</span>`,
 		},
 		{
 			ratingCatname: "static",
@@ -207,8 +207,8 @@ func mostsRatingCases() []ratingCase {
 					},
 				},
 			},
-			value1: `10.0 <span class="unit">сек до&#xa0;100&#xa0;км/ч</span>`,
-			value2: `1.0 <span class="unit">сек до&#xa0;60&#xa0;миль/ч</span>`,
+			value1: `10.0 <span class="unit">` + "s to\u00a0100\u00a0km/h" + `</span>`,
+			value2: `1.0 <span class="unit">` + "s to\u00a060\u00a0mph" + `</span>`,
 		},
 		{
 			ratingCatname: "fastest",
@@ -314,33 +314,33 @@ func mostsRatingCases() []ratingCase {
 			ratingCatname: "bigbrakes",
 			values1:       brakeValues(135),
 			values2:       brakeValues(100),
-			value1:        `135 × 30 <span class="unit">мм</span>`,
-			value2:        `100 × 30 <span class="unit">мм</span>`,
+			value1:        `135 × 30 <span class="unit">mm</span>`,
+			value2:        `100 × 30 <span class="unit">mm</span>`,
 		},
 		{
 			ratingCatname: "smallbrakes",
 			values1:       brakeValues(100),
 			values2:       brakeValues(135),
-			value1:        `100 × 30 <span class="unit">мм</span>`,
-			value2:        `135 × 30 <span class="unit">мм</span>`,
+			value1:        `100 × 30 <span class="unit">mm</span>`,
+			value2:        `135 × 30 <span class="unit">mm</span>`,
 		},
 		{
 			ratingCatname: "mighty",
 			values1:       engineValues(200),
 			values2:       engineValues(100),
-			value1: `200 <span class="unit">л.с.</span><p class="note">O6/4, ` +
-				`6.0 <span class="unit">л</span>, турбонаддув ×2</p>`,
-			value2: `100 <span class="unit">л.с.</span><p class="note">O6/4, ` +
-				`6.0 <span class="unit">л</span>, турбонаддув ×2</p>`,
+			value1: `200 <span class="unit">hp</span><p class="note">O6/4, ` +
+				`6.0 <span class="unit">l</span>, turbo ×2</p>`,
+			value2: `100 <span class="unit">hp</span><p class="note">O6/4, ` +
+				`6.0 <span class="unit">l</span>, turbo ×2</p>`,
 		},
 		{
 			ratingCatname: "weak",
 			values1:       engineValues(100),
 			values2:       engineValues(200),
-			value1: `100 <span class="unit">л.с.</span><p class="note">O6/4, ` +
-				`6.0 <span class="unit">л</span>, турбонаддув ×2</p>`,
-			value2: `200 <span class="unit">л.с.</span><p class="note">O6/4, ` +
-				`6.0 <span class="unit">л</span>, турбонаддув ×2</p>`,
+			value1: `100 <span class="unit">hp</span><p class="note">O6/4, ` +
+				`6.0 <span class="unit">l</span>, turbo ×2</p>`,
+			value2: `200 <span class="unit">hp</span><p class="note">O6/4, ` +
+				`6.0 <span class="unit">l</span>, turbo ×2</p>`,
 		},
 		{
 			ratingCatname: "bigwheel",

@@ -9,9 +9,16 @@ import (
 	"golang.org/x/text/language"
 )
 
-// scanItemRows retains the column handling of the existing List scanner.
-//
-//nolint:maintidx // Column decoding follows the shared query projection.
+type itemScanRow struct {
+	item              Item
+	groupID, position int64
+	specName          sql.NullString
+	specShortName     sql.NullString
+	description       sql.NullString
+	fullText          sql.NullString
+	fullName          sql.NullString
+}
+
 func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 	columnNames, err := rows.Columns()
 	if err != nil {
@@ -19,144 +26,24 @@ func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 	}
 
 	var (
+		row    itemScanRow
 		result []*Item
 		groups []int64
 	)
 
+	// The projection is fixed for this result set. Bind it once and copy each scanned item.
+	destinations := make([]any, len(columnNames))
+	for i, name := range columnNames {
+		destinations[i] = row.destination(name)
+	}
+
 	for rows.Next() {
-		var (
-			row               Item
-			groupID, position int64
-		)
-
-		var (
-			specName      sql.NullString
-			specShortName sql.NullString
-			description   sql.NullString
-			fullText      sql.NullString
-			fullName      sql.NullString
-		)
-
-		pointers := make([]any, len(columnNames))
-
-		for i, colName := range columnNames {
-			switch colName {
-			case batchGroupAlias:
-				pointers[i] = &groupID
-			case batchPositionAlias:
-				pointers[i] = &position
-			case schema.ItemTableIDColName:
-				pointers[i] = &row.ID
-			case colNameOnly:
-				pointers[i] = &row.NameOnly
-			case colNameDefault:
-				pointers[i] = &row.NameDefault
-			case schema.ItemTableCatnameColName:
-				pointers[i] = &row.Catname
-			case schema.ItemTableFullNameColName:
-				pointers[i] = &fullName
-			case schema.ItemTableEngineItemIDColName:
-				pointers[i] = &row.EngineItemID
-			case schema.ItemTableEngineInheritColName:
-				pointers[i] = &row.EngineInherit
-			case schema.ItemTableItemTypeIDColName:
-				pointers[i] = &row.ItemTypeID
-			case schema.ItemTableIsGroupColName:
-				pointers[i] = &row.IsGroup
-			case schema.ItemTableIsConceptColName:
-				pointers[i] = &row.IsConcept
-			case schema.ItemTableIsConceptInheritColName:
-				pointers[i] = &row.IsConceptInherit
-			case schema.ItemTableSpecIDColName:
-				pointers[i] = &row.SpecID
-			case schema.ItemTableSpecInheritColName:
-				pointers[i] = &row.SpecInherit
-			case colDescription:
-				pointers[i] = &description
-			case colFullText:
-				pointers[i] = &fullText
-			case colDescendantsParentsCount:
-				pointers[i] = &row.DescendantsParentsCount
-			case colNewDescendantsParentsCount:
-				pointers[i] = &row.NewDescendantsParentsCount
-			case colDescendantsCount:
-				pointers[i] = &row.DescendantsCount
-			case colNewDescendantsCount:
-				pointers[i] = &row.NewDescendantsCount
-			case colChildItemsCount:
-				pointers[i] = &row.ChildItemsCount
-			case colNewChildItemsCount:
-				pointers[i] = &row.NewChildItemsCount
-			case schema.ItemTableBeginYearColName:
-				pointers[i] = &row.BeginYear
-			case schema.ItemTableEndYearColName:
-				pointers[i] = &row.EndYear
-			case schema.ItemTableBeginMonthColName:
-				pointers[i] = &row.BeginMonth
-			case schema.ItemTableEndMonthColName:
-				pointers[i] = &row.EndMonth
-			case schema.ItemTableBeginModelYearColName:
-				pointers[i] = &row.BeginModelYear
-			case schema.ItemTableEndModelYearColName:
-				pointers[i] = &row.EndModelYear
-			case schema.ItemTableBeginModelYearFractionColName:
-				pointers[i] = &row.BeginModelYearFraction
-			case schema.ItemTableEndModelYearFractionColName:
-				pointers[i] = &row.EndModelYearFraction
-			case schema.ItemTableTodayColName:
-				pointers[i] = &row.Today
-			case schema.ItemTableBodyColName:
-				pointers[i] = &row.Body
-			case colSpecName:
-				pointers[i] = &specName
-			case colSpecShortName:
-				pointers[i] = &specShortName
-			case colDescendantPicturesCount:
-				pointers[i] = &row.DescendantPicturesCount
-			case colChildsCount:
-				pointers[i] = &row.ChildsCount
-			case colParentsCount:
-				pointers[i] = &row.ParentsCount
-			case colDescendantTwinsGroupsCount:
-				pointers[i] = &row.DescendantTwinsGroupsCount
-			case colInboxPicturesCount:
-				pointers[i] = &row.InboxPicturesCount
-			case schema.ItemTableLogoIDColName:
-				pointers[i] = &row.LogoID
-			case colMostsActive:
-				pointers[i] = &row.MostsActive
-			case colCommentsAttentionsCount:
-				pointers[i] = &row.CommentsAttentionsCount
-			case colAcceptedPicturesCount:
-				pointers[i] = &row.AcceptedPicturesCount
-			case colExactPicturesCount:
-				pointers[i] = &row.ExactPicturesCount
-			case colHasChildSpecs:
-				pointers[i] = &row.HasChildSpecs
-			case colHasSpecs:
-				pointers[i] = &row.HasSpecs
-			case schema.ItemTableProducedColName:
-				pointers[i] = &row.Produced
-			case schema.ItemTableProducedExactlyColName:
-				pointers[i] = &row.ProducedExactly
-			default:
-				pointers[i] = nil
-			}
-		}
-
-		err = rows.Scan(pointers...)
-		if err != nil {
+		if err = rows.Scan(destinations...); err != nil {
 			return nil, nil, err
 		}
 
-		row.SpecName = specName.String
-		row.SpecShortName = specShortName.String
-		row.Description = description.String
-		row.FullText = fullText.String
-		row.FullName = fullName.String
-
-		result = append(result, &row)
-		groups = append(groups, groupID)
+		result = append(result, row.snapshot())
+		groups = append(groups, row.groupID)
 	}
 
 	if err = rows.Err(); err != nil {
@@ -164,6 +51,129 @@ func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 	}
 
 	return result, groups, nil
+}
+
+func (r *itemScanRow) snapshot() *Item {
+	item := r.item
+	item.SpecName = r.specName.String
+	item.SpecShortName = r.specShortName.String
+	item.Description = r.description.String
+	item.FullText = r.fullText.String
+	item.FullName = r.fullName.String
+
+	return &item
+}
+
+func (r *itemScanRow) destination(name string) any {
+	switch name {
+	case schema.ItemTableIDColName:
+		return &r.item.ID
+	case schema.ItemTableCatnameColName:
+		return &r.item.Catname
+	case schema.ItemTableFullNameColName:
+		return &r.fullName
+	case schema.ItemTableEngineItemIDColName:
+		return &r.item.EngineItemID
+	case schema.ItemTableEngineInheritColName:
+		return &r.item.EngineInherit
+	case schema.ItemTableItemTypeIDColName:
+		return &r.item.ItemTypeID
+	case schema.ItemTableIsGroupColName:
+		return &r.item.IsGroup
+	case schema.ItemTableIsConceptColName:
+		return &r.item.IsConcept
+	case schema.ItemTableIsConceptInheritColName:
+		return &r.item.IsConceptInherit
+	case schema.ItemTableSpecIDColName:
+		return &r.item.SpecID
+	case schema.ItemTableSpecInheritColName:
+		return &r.item.SpecInherit
+	case schema.ItemTableBeginYearColName:
+		return &r.item.BeginYear
+	case schema.ItemTableEndYearColName:
+		return &r.item.EndYear
+	case schema.ItemTableBeginMonthColName:
+		return &r.item.BeginMonth
+	case schema.ItemTableEndMonthColName:
+		return &r.item.EndMonth
+	case schema.ItemTableBeginModelYearColName:
+		return &r.item.BeginModelYear
+	case schema.ItemTableEndModelYearColName:
+		return &r.item.EndModelYear
+	case schema.ItemTableBeginModelYearFractionColName:
+		return &r.item.BeginModelYearFraction
+	case schema.ItemTableEndModelYearFractionColName:
+		return &r.item.EndModelYearFraction
+	case schema.ItemTableTodayColName:
+		return &r.item.Today
+	case schema.ItemTableBodyColName:
+		return &r.item.Body
+	case schema.ItemTableLogoIDColName:
+		return &r.item.LogoID
+	case schema.ItemTableProducedColName:
+		return &r.item.Produced
+	case schema.ItemTableProducedExactlyColName:
+		return &r.item.ProducedExactly
+	default:
+		return r.projectionDestination(name)
+	}
+}
+
+func (r *itemScanRow) projectionDestination(name string) any {
+	switch name {
+	case batchGroupAlias:
+		return &r.groupID
+	case batchPositionAlias:
+		return &r.position
+	case colNameOnly:
+		return &r.item.NameOnly
+	case colNameDefault:
+		return &r.item.NameDefault
+	case colDescription:
+		return &r.description
+	case colFullText:
+		return &r.fullText
+	case colDescendantsParentsCount:
+		return &r.item.DescendantsParentsCount
+	case colNewDescendantsParentsCount:
+		return &r.item.NewDescendantsParentsCount
+	case colDescendantsCount:
+		return &r.item.DescendantsCount
+	case colNewDescendantsCount:
+		return &r.item.NewDescendantsCount
+	case colChildItemsCount:
+		return &r.item.ChildItemsCount
+	case colNewChildItemsCount:
+		return &r.item.NewChildItemsCount
+	case colSpecName:
+		return &r.specName
+	case colSpecShortName:
+		return &r.specShortName
+	case colDescendantPicturesCount:
+		return &r.item.DescendantPicturesCount
+	case colChildsCount:
+		return &r.item.ChildsCount
+	case colParentsCount:
+		return &r.item.ParentsCount
+	case colDescendantTwinsGroupsCount:
+		return &r.item.DescendantTwinsGroupsCount
+	case colInboxPicturesCount:
+		return &r.item.InboxPicturesCount
+	case colMostsActive:
+		return &r.item.MostsActive
+	case colCommentsAttentionsCount:
+		return &r.item.CommentsAttentionsCount
+	case colAcceptedPicturesCount:
+		return &r.item.AcceptedPicturesCount
+	case colExactPicturesCount:
+		return &r.item.ExactPicturesCount
+	case colHasChildSpecs:
+		return &r.item.HasChildSpecs
+	case colHasSpecs:
+		return &r.item.HasSpecs
+	default:
+		return nil
+	}
 }
 
 func sortItemsByName(result []*Item, lang string) {

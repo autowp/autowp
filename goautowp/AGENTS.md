@@ -16,8 +16,9 @@ go test ./internal/items/...           # single package
 go test -race ./tests/integration      # extracted integration suite
 ```
 
-CI uses the same base revision as Buf lint. It rejects new gocognit and gocyclo findings,
-increases in reported complexity, and extra wrapcheck findings per function and error signature.
+The main lint run enforces gocognit and gocyclo across the entire module with a limit of 30.
+CI compares wrapcheck with the same base revision as Buf lint and rejects extra findings
+per function and error signature.
 
 Keep suppressions local and name an enabled linter. Explain the exception on the directive,
 for example `//nolint:sqlclosecheck // Deferred util.Close handles rows.`

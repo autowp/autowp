@@ -623,42 +623,7 @@ func (b *pictureBatch) queueReads(
 	dfDistanceRequest := b.fields.GetDfDistance()
 	if dfDistanceRequest != nil {
 		group.Go(func() error {
-			ddOptions, err := querymapper.DfDistanceListOptionsFromProto(dfDistanceRequest.GetOptions())
-			if err != nil {
-				return err
-			}
-
-			if ddOptions == nil {
-				ddOptions = &query.DfDistanceListOptions{}
-			}
-
-			ddOptions.SrcPictureID = row.ID
-
-			ddRows, err := b.picturesRepository.DfDistances(
-				groupCtx,
-				ddOptions,
-				dfDistanceRequest.GetLimit(),
-			)
-			if err != nil {
-				return err
-			}
-
-			res, err := b.dfDistanceExtractor.ExtractRows(
-				groupCtx,
-				ddRows,
-				dfDistanceRequest.GetFields(),
-				b.lang,
-				b.userCtx,
-			)
-			if err != nil {
-				return err
-			}
-
-			resultRow.DfDistances = &pb.DfDistances{
-				Items: res,
-			}
-
-			return nil
+			return b.loadDfDistances(groupCtx, row, resultRow, dfDistanceRequest)
 		})
 	}
 
@@ -1381,6 +1346,47 @@ func (b *pictureBatch) setNames(row *schema.PictureRow, resultRow *pb.Picture) e
 				}
 			}
 		}
+	}
+
+	return nil
+}
+
+func (b *pictureBatch) loadDfDistances(
+	ctx context.Context, row *schema.PictureRow, resultRow *pb.Picture, dfDistanceRequest *pb.DfDistanceRequest,
+) error {
+	ddOptions, err := querymapper.DfDistanceListOptionsFromProto(dfDistanceRequest.GetOptions())
+	if err != nil {
+		return fmt.Errorf("convert distance options: %w", err)
+	}
+
+	if ddOptions == nil {
+		ddOptions = &query.DfDistanceListOptions{}
+	}
+
+	ddOptions.SrcPictureID = row.ID
+
+	ddRows, err := b.picturesRepository.DfDistances(
+		ctx,
+		ddOptions,
+		dfDistanceRequest.GetLimit(),
+	)
+	if err != nil {
+		return fmt.Errorf("load picture distances: %w", err)
+	}
+
+	res, err := b.dfDistanceExtractor.ExtractRows(
+		ctx,
+		ddRows,
+		dfDistanceRequest.GetFields(),
+		b.lang,
+		b.userCtx,
+	)
+	if err != nil {
+		return fmt.Errorf("extract picture distances: %w", err)
+	}
+
+	resultRow.DfDistances = &pb.DfDistances{
+		Items: res,
 	}
 
 	return nil

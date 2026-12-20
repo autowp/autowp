@@ -1042,72 +1042,9 @@ func (s *Server) UpdateItemLanguage(
 			return nil, status.Error(codes.Internal, err.Error())
 		}
 
-		author, err := s.usersRepository.User(
-			ctx,
-			&query.UserListOptions{ID: userCtx.UserID},
-			users.UserFields{},
-			users.OrderByNone,
-		)
+		err = s.notifyLanguageChange(ctx, item, userCtx.UserID, in.GetLanguage(), changes)
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		language := in.GetLanguage()
-
-		falseRef := false
-
-		subscribers, _, err := s.usersRepository.Users(ctx, &query.UserListOptions{
-			Deleted: &falseRef,
-			ItemSubscribe: &query.UserItemSubscribeListOptions{
-				ItemIDs: []int64{itemID},
-			},
-			ExcludeIDs: []int64{userCtx.UserID},
-		}, users.UserFields{}, users.OrderByNone)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		for _, subscriber := range subscribers {
-			uri, err := s.hostManager.URIByLanguage(subscriber.Language)
-			if err != nil {
-				return nil, status.Error(codes.Internal, err.Error())
-			}
-
-			itemNameText, err := s.formatItemNameText(item, subscriber.Language)
-			if err != nil {
-				return nil, status.Error(codes.Internal, err.Error())
-			}
-
-			localizer := s.i18n.Localizer(subscriber.Language)
-
-			changesStrs := make([]string, 0, len(changes))
-
-			for _, field := range changes {
-				changesStr, err := localizer.Localize(&i18n.LocalizeConfig{
-					DefaultMessage: &i18n.Message{
-						ID: field,
-					},
-				})
-				if err != nil {
-					return nil, status.Error(codes.Internal, err.Error())
-				}
-
-				changesStrs = append(changesStrs, changesStr+" ("+language+")")
-			}
-
-			err = s.messagingRepository.CreateMessageFromTemplate(
-				ctx, 0, subscriber.ID, "pm/user-%s-edited-item-language-%s-%s",
-				map[string]any{
-					messageUserURL:      frontend.UserURL(uri, author.ID, author.Identity),
-					messageItemName:     itemNameText,
-					messageItemModerURL: frontend.ItemModerURL(uri, itemID),
-					"Changes":           strings.Join(changesStrs, "\n"),
-				},
-				subscriber.Language,
-			)
-			if err != nil {
-				return nil, status.Error(codes.Internal, err.Error())
-			}
 		}
 
 		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
@@ -2912,7 +2849,7 @@ func dedupeNames(names []string) []string {
 	return result
 }
 
-func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields in one update.
+func (s *Server) UpdateItem(
 	ctx context.Context, in *pb.UpdateItemRequest,
 ) (*emptypb.Empty, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
@@ -2943,9 +2880,6 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-
-	values.ItemTypeId = itemmapper.TypeToProto(item.ItemTypeID)
-	oldData := item
 
 	oldName, err := s.repository.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
 	if err != nil {
@@ -3020,83 +2954,8 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 	}
 
 	if notifyMeta {
-		item, err = s.repository.Item(
-			ctx,
-			&query.ItemListOptions{ItemID: item.ID, Language: audit.DefaultLanguage},
-			&items.ItemFields{NameText: true, Meta: true},
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		newData := item
-
-		newName, err := s.repository.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		changes, err := s.buildChangesMessage(
-			ctx,
-			oldData.ItemRow,
-			newData.ItemRow,
-			oldName,
-			newName,
-			audit.DefaultLanguage,
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		message, err := s.itemChangeMessage(changes, item)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.events.Add(ctx, audit.Event{
-			UserID:  userCtx.UserID,
-			Message: message,
-			Items:   []int64{item.ID},
-		})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		user, err := s.usersRepository.User(
-			ctx,
-			&query.UserListOptions{ID: userCtx.UserID},
-			users.UserFields{},
-			users.OrderByNone,
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.notifyItemSubscribers(
-			ctx, []int64{item.ID}, user.ID, "pm/user-%s-edited-vehicle-meta-data-%s-%s-%s",
-			func(uri *url.URL, lang string) (map[string]any, error) {
-				changes, err := s.buildChangesMessage(ctx, oldData.ItemRow, newData.ItemRow, oldName, newName, lang)
-				if err != nil {
-					return nil, err
-				}
-
-				changesStr := strings.Join(changes, "\n")
-
-				itemNameText, err := s.formatItemNameText(item, lang)
-				if err != nil {
-					return nil, err
-				}
-
-				return map[string]any{
-					messageUserURL:      frontend.UserURL(uri, user.ID, user.Identity),
-					messageItemName:     itemNameText,
-					messageItemModerURL: frontend.ItemModerURL(uri, item.ID),
-					"Changes":           changesStr,
-				}, nil
-			},
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+		if err := s.notifyItemMetadataChange(ctx, item, oldName, userCtx.UserID); err != nil {
+			return nil, err
 		}
 	}
 
@@ -3927,7 +3786,7 @@ func (s *Server) stringChange(
 	})
 }
 
-func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descriptions in field order.
+func (s *Server) buildChangesMessage(
 	ctx context.Context, oldData, newData schema.ItemRow, oldName, newName, lang string,
 ) ([]string, error) {
 	changes := make([]string, 0)
@@ -4096,43 +3955,9 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 
 	changes = appendChange(changes, change)
 
-	if oldData.SpecID.Valid != newData.SpecID.Valid ||
-		(oldData.SpecID.Valid && newData.SpecID.Valid && oldData.SpecID.Int32 != newData.SpecID.Int32) {
-		from := ""
-		to := ""
-
-		if oldData.SpecID.Valid {
-			spec, err := s.repository.Spec(ctx, oldData.SpecID.Int32)
-			if err != nil {
-				return nil, err
-			}
-
-			from = spec.ShortName
-		}
-
-		if newData.SpecID.Valid {
-			spec, err := s.repository.Spec(ctx, newData.SpecID.Int32)
-			if err != nil {
-				return nil, err
-			}
-
-			to = spec.ShortName
-		}
-
-		localizer := s.i18n.Localizer(lang)
-
-		change, err = localizer.Localize(&i18n.LocalizeConfig{
-			DefaultMessage: &i18n.Message{ID: "moder/vehicle/changes/spec-%s-%s"},
-			TemplateData: map[string]any{
-				messageChangesFromField: from,
-				messageChangesToField:   to,
-			},
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		changes = append(changes, change)
+	changes, err = s.appendSpecChange(ctx, changes, oldData, newData, lang)
+	if err != nil {
+		return nil, err
 	}
 
 	change, err = s.boolChange(
@@ -4345,4 +4170,182 @@ func (s *Server) attachCarTreeChildren(
 	}
 
 	return next, nil
+}
+
+func (s *Server) appendSpecChange(
+	ctx context.Context, changes []string, oldData, newData schema.ItemRow, lang string,
+) ([]string, error) {
+	if oldData.SpecID.Valid != newData.SpecID.Valid ||
+		(oldData.SpecID.Valid && newData.SpecID.Valid && oldData.SpecID.Int32 != newData.SpecID.Int32) {
+		from := ""
+		to := ""
+
+		if oldData.SpecID.Valid {
+			spec, err := s.repository.Spec(ctx, oldData.SpecID.Int32)
+			if err != nil {
+				return nil, fmt.Errorf("load previous specification: %w", err)
+			}
+
+			from = spec.ShortName
+		}
+
+		if newData.SpecID.Valid {
+			spec, err := s.repository.Spec(ctx, newData.SpecID.Int32)
+			if err != nil {
+				return nil, fmt.Errorf("load updated specification: %w", err)
+			}
+
+			to = spec.ShortName
+		}
+
+		localizer := s.i18n.Localizer(lang)
+
+		change, err := localizer.Localize(&i18n.LocalizeConfig{
+			DefaultMessage: &i18n.Message{ID: "moder/vehicle/changes/spec-%s-%s"},
+			TemplateData: map[string]any{
+				messageChangesFromField: from,
+				messageChangesToField:   to,
+			},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("localize specification change: %w", err)
+		}
+
+		changes = append(changes, change)
+	}
+
+	return changes, nil
+}
+
+func (s *Server) notifyItemMetadataChange(
+	ctx context.Context, oldData *items.Item, oldName string, userID int64,
+) error {
+	item, err := s.repository.Item(
+		ctx,
+		&query.ItemListOptions{ItemID: oldData.ID, Language: audit.DefaultLanguage},
+		&items.ItemFields{NameText: true, Meta: true},
+	)
+	if err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
+
+	newName, err := s.repository.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
+	if err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
+
+	changes, err := s.buildChangesMessage(
+		ctx,
+		oldData.ItemRow,
+		item.ItemRow,
+		oldName,
+		newName,
+		audit.DefaultLanguage,
+	)
+	if err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
+
+	message, err := s.itemChangeMessage(changes, item)
+	if err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
+
+	err = s.events.Add(ctx, audit.Event{
+		UserID:  userID,
+		Message: message,
+		Items:   []int64{item.ID},
+	})
+	if err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
+
+	user, err := s.usersRepository.User(
+		ctx,
+		&query.UserListOptions{ID: userID},
+		users.UserFields{},
+		users.OrderByNone,
+	)
+	if err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
+
+	err = s.notifyItemSubscribers(
+		ctx, []int64{item.ID}, user.ID, "pm/user-%s-edited-vehicle-meta-data-%s-%s-%s",
+		func(uri *url.URL, lang string) (map[string]any, error) {
+			changes, err := s.buildChangesMessage(ctx, oldData.ItemRow, item.ItemRow, oldName, newName, lang)
+			if err != nil {
+				return nil, err
+			}
+
+			changesStr := strings.Join(changes, "\n")
+
+			itemNameText, err := s.formatItemNameText(item, lang)
+			if err != nil {
+				return nil, err
+			}
+
+			return map[string]any{
+				messageUserURL:      frontend.UserURL(uri, user.ID, user.Identity),
+				messageItemName:     itemNameText,
+				messageItemModerURL: frontend.ItemModerURL(uri, item.ID),
+				"Changes":           changesStr,
+			}, nil
+		},
+	)
+	if err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
+
+	return nil
+}
+
+func (s *Server) notifyLanguageChange(
+	ctx context.Context, item *items.Item, userID int64, language string, changes []string,
+) error {
+	author, err := s.usersRepository.User(
+		ctx,
+		&query.UserListOptions{ID: userID},
+		users.UserFields{},
+		users.OrderByNone,
+	)
+	if err != nil {
+		return fmt.Errorf("load author: %w", err)
+	}
+
+	itemID := item.ID
+
+	return s.notifyItemSubscribers(
+		ctx, []int64{itemID}, userID, "pm/user-%s-edited-item-language-%s-%s",
+		func(uri *url.URL, lang string) (map[string]any, error) {
+			itemNameText, err := s.formatItemNameText(item, lang)
+			if err != nil {
+				return nil, err
+			}
+
+			localizer := s.i18n.Localizer(lang)
+
+			changesStrs := make([]string, 0, len(changes))
+
+			for _, field := range changes {
+				changesStr, err := localizer.Localize(&i18n.LocalizeConfig{
+					DefaultMessage: &i18n.Message{
+						ID: field,
+					},
+				})
+				if err != nil {
+					return nil, fmt.Errorf("localize changed field %q: %w", field, err)
+				}
+
+				changesStrs = append(changesStrs, changesStr+" ("+language+")")
+			}
+
+			return map[string]any{
+				messageUserURL:      frontend.UserURL(uri, author.ID, author.Identity),
+				messageItemName:     itemNameText,
+				messageItemModerURL: frontend.ItemModerURL(uri, itemID),
+				"Changes":           strings.Join(changesStrs, "\n"),
+			}, nil
+		},
+	)
 }

@@ -1779,14 +1779,8 @@ func (s *Storage) reportUnlinked(
 	}
 
 	if len(lostSameSizeKeys) > 0 {
-		if _, writeErr := fmt.Fprintln(out, "Found same size keys lost objects:"); writeErr != nil {
-			return writeErr
-		}
-
-		for _, lostSameSizeKey := range lostSameSizeKeys {
-			if _, writeErr := fmt.Fprintln(out, lostSameSizeKey); writeErr != nil {
-				return writeErr
-			}
+		if err := writeImageKeys(out, "Found same size keys lost objects:", "", lostSameSizeKeys); err != nil {
+			return err
 		}
 	} else {
 		if _, writeErr := fmt.Fprintln(out, "No same size keys lost objects found"); writeErr != nil {
@@ -1795,14 +1789,8 @@ func (s *Storage) reportUnlinked(
 
 		switch {
 		case len(nonLostSameKeys) > 0:
-			if _, writeErr := fmt.Fprintln(out, "But found some equal VALID images:"); writeErr != nil {
-				return writeErr
-			}
-
-			for _, nonLostSameKey := range nonLostSameKeys {
-				if _, writeErr := fmt.Fprintln(out, "- "+nonLostSameKey); writeErr != nil {
-					return writeErr
-				}
+			if err := writeImageKeys(out, "But found some equal VALID images:", "- ", nonLostSameKeys); err != nil {
+				return err
 			}
 
 			prefix = "lost-and-has-valid-copy/"
@@ -1955,14 +1943,8 @@ func (s *Storage) reportLostCopies(
 	}
 
 	if len(lostEqual) > 0 {
-		if _, writeErr := fmt.Fprintln(out, "But found some equal LOST images:"); writeErr != nil {
-			return fmt.Errorf("write lost image heading: %w", writeErr)
-		}
-
-		for _, key := range lostEqual {
-			if _, writeErr := fmt.Fprintln(out, "- "+key); writeErr != nil {
-				return fmt.Errorf("write lost image key: %w", writeErr)
-			}
+		if err := writeImageKeys(out, "But found some equal LOST images:", "- ", lostEqual); err != nil {
+			return err
 		}
 	}
 
@@ -2100,4 +2082,18 @@ func (s *Storage) formattedImagesQuery(options FlushOptions) *goqu.SelectDataset
 	}
 
 	return sqSelect
+}
+
+func writeImageKeys(out io.Writer, header, prefix string, keys []string) error {
+	if _, err := fmt.Fprintln(out, header); err != nil {
+		return fmt.Errorf("write image list heading: %w", err)
+	}
+
+	for _, key := range keys {
+		if _, err := fmt.Fprintln(out, prefix+key); err != nil {
+			return fmt.Errorf("write image key: %w", err)
+		}
+	}
+
+	return nil
 }

@@ -1,4 +1,6 @@
 {
+  "mosts/acceleration/100-kmh": "s hasta\u00a0100\u00a0km/h",
+  "mosts/acceleration/60-mph": "s hasta\u00a060\u00a0mph",
   "list/last-separator": " y ",
   "list/separator": ", ",
   "list/last-separator-before-i": " e ",

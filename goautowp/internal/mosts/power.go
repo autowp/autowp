@@ -11,6 +11,7 @@ import (
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 )
 
 const cm3PerLiter = 1000
@@ -76,11 +77,14 @@ func (s Power) Items(
 		return nil, err
 	}
 
-	result := make([]MostDataCar, 0)
+	labels, err := localizePower(attrsRepository.Localizer(lang))
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]MostDataCar, 0, len(itemIDs))
 
 	for _, itemID := range itemIDs {
-		valueHTML := ""
-
 		_, value, err := attrsRepository.ActualValueText(ctx, s.PowerAttribute, itemID, lang)
 		if err != nil {
 			return nil, err
@@ -96,7 +100,7 @@ func (s Power) Items(
 			return nil, err
 		}
 
-		turbo = turboDescription(turbo, turboValue.ListValue)
+		turbo = labels.turboDescription(turbo, turboValue.ListValue)
 
 		volume, err := attrsRepository.ActualValue(ctx, s.VolumeAttribute, itemID)
 		if err != nil {
@@ -129,32 +133,7 @@ func (s Power) Items(
 
 		cyl := s.cylinders(cylindersLayout, cylindersCount.IntValue, valvePerCylinder.IntValue)
 
-		valueHTML += value
-		valueHTML += ` <span class="unit">л.с.</span>`
-
-		if len(cyl) > 0 || len(turbo) > 0 || volume.IntValue > 0 {
-			components := make([]string, 0)
-
-			if len(cyl) > 0 {
-				components = append(components, html.EscapeString(cyl))
-			}
-
-			if volume.IntValue > 0 {
-				components = append(
-					components,
-					fmt.Sprintf(
-						`%0.1f <span class="unit">л</span>`,
-						float64(volume.IntValue)/cm3PerLiter,
-					),
-				)
-			}
-
-			if len(turbo) > 0 {
-				components = append(components, turbo)
-			}
-
-			valueHTML += `<p class="note">` + strings.Join(components, ", ") + "</p>"
-		}
+		valueHTML := labels.formatPower(value, cyl, turbo, volume.IntValue)
 
 		result = append(result, MostDataCar{
 			ItemID:    itemID,
@@ -168,16 +147,16 @@ func (s Power) Items(
 	}, nil
 }
 
-func turboDescription(turbo string, ids []int64) string {
+func (l powerLabels) turboDescription(turbo string, ids []int64) string {
 	for _, turboValueItem := range ids {
 		switch turboValueItem {
 		case schema.EngineTurboNone:
 			turbo = ""
 		case schema.EngineTurboYes:
-			turbo = "турбонаддув"
+			turbo = l.turbo
 		default:
 			if len(turbo) > 0 {
-				turbo = "турбонаддув " + turbo
+				turbo = l.turbo + " " + turbo
 			}
 		}
 	}
@@ -207,4 +186,58 @@ func (s Power) cylinders(layout string, cylinders, valvePerCylinder int32) strin
 	}
 
 	return result
+}
+
+func (l powerLabels) formatPower(value, cyl, turbo string, volume int32) string {
+	valueHTML := value
+	valueHTML += ` <span class="unit">` + html.EscapeString(l.hp) + `</span>`
+
+	if len(cyl) > 0 || len(turbo) > 0 || volume > 0 {
+		components := make([]string, 0)
+
+		if len(cyl) > 0 {
+			components = append(components, html.EscapeString(cyl))
+		}
+
+		if volume > 0 {
+			components = append(
+				components,
+				fmt.Sprintf(
+					`%0.1f <span class="unit">%s</span>`,
+					float64(volume)/cm3PerLiter, html.EscapeString(l.liter),
+				),
+			)
+		}
+
+		if len(turbo) > 0 {
+			components = append(components, html.EscapeString(turbo))
+		}
+
+		valueHTML += `<p class="note">` + strings.Join(components, ", ") + "</p>"
+	}
+
+	return valueHTML
+}
+
+type powerLabels struct {
+	hp, liter, turbo string
+}
+
+func localizePower(localizer *i18n.Localizer) (powerLabels, error) {
+	hp, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "specs/unit/5/abbr"})
+	if err != nil {
+		return powerLabels{}, fmt.Errorf("localize horsepower: %w", err)
+	}
+
+	liter, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "specs/unit/12/abbr"})
+	if err != nil {
+		return powerLabels{}, fmt.Errorf("localize liter: %w", err)
+	}
+
+	turbo, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "specs/attrs/22/99"})
+	if err != nil {
+		return powerLabels{}, fmt.Errorf("localize turbo: %w", err)
+	}
+
+	return powerLabels{hp: hp, liter: liter, turbo: turbo}, nil
 }

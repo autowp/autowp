@@ -1175,21 +1175,8 @@ func (s *Server) UpdatePicture(
 		}
 	}
 
-	// source_url before license: a claimed CC/PD license requires a source URL (see
-	// picturevalidation.LicenseRequiresSourceURL), and setPictureLicense checks the picture's current
-	// (post-update) source URL - so a source_url set in the same request must land first.
-	if util.Contains(maskPaths, "source_url") {
-		err = s.setPictureSourceURL(ctx, pictureID, values.GetSourceUrl(), userCtx)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if util.Contains(maskPaths, "license") {
-		err = s.setPictureLicense(ctx, pictureID, values.GetLicense(), userCtx)
-		if err != nil {
-			return nil, err
-		}
+	if err := s.updatePictureLicense(ctx, pictureID, values, maskPaths, userCtx); err != nil {
+		return nil, err
 	}
 
 	err = s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, pictureID)
@@ -2988,16 +2975,20 @@ func (s *Server) resolveTimezone(
 }
 
 func (s *Server) isRestricted(in *pb.PicturesRequest, isModer bool, userID int64) error {
+	if isModer {
+		return nil
+	}
+
 	const acceptedInDaysMax = 3
 
 	inOptions := in.GetOptions()
 	fields := in.GetFields()
 
-	if inOptions.GetStatus() == pb.PictureStatus_PICTURE_STATUS_INBOX && !isModer && userID == 0 {
+	if inOptions.GetStatus() == pb.PictureStatus_PICTURE_STATUS_INBOX && userID == 0 {
 		return status.Error(codes.PermissionDenied, "inbox is only available to registered users")
 	}
 
-	restricted := !isModer && inOptions.GetPictureItem().GetItemId() == 0 &&
+	restricted := inOptions.GetPictureItem().GetItemId() == 0 &&
 		inOptions.GetPictureItem().GetItemParentCacheAncestor().GetItemId() == 0 &&
 		inOptions.GetPictureItem().GetItemParentCacheAncestor().GetParentId() == 0 &&
 		inOptions.GetPictureItem().GetPerspectiveId() == 0 &&
@@ -3010,20 +3001,12 @@ func (s *Server) isRestricted(in *pb.PicturesRequest, isModer bool, userID int64
 		)
 	}
 
-	restricted = !isModer && (inOptions.GetHasNoComments() || inOptions.GetCommentTopic() != nil ||
-		inOptions.GetPictureItem().GetItemVehicleType() != nil || inOptions.GetHasSpecialName() ||
-		inOptions.GetDfDistance() != nil || inOptions.GetPictureModerVote() != nil ||
-		inOptions.GetHasNoPictureModerVote() || inOptions.GetHasNoReplacePicture() ||
-		inOptions.GetReplacePicture() != nil || inOptions.GetHasNoPictureItem() || inOptions.GetHasNoPoint() ||
-		inOptions.GetAddedFrom() != nil || inOptions.GetPictureItem().GetExcludeAncestorOrSelfId() != 0 ||
-		len(inOptions.GetLicenses()) > 0)
-	if restricted {
+	if hasModeratorFilters(inOptions) {
 		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	restricted = !isModer && (fields.GetAcceptedCount() || fields.GetExif() || fields.GetIsLast() ||
-		fields.GetSpecialName() || fields.GetSiblings() != nil)
-	if restricted {
+	if fields.GetAcceptedCount() || fields.GetExif() || fields.GetIsLast() ||
+		fields.GetSpecialName() || fields.GetSiblings() != nil {
 		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
@@ -3399,6 +3382,39 @@ func (s *Server) updateReplacementStatuses(
 			if err != nil {
 				return status.Errorf(codes.Internal, "%s%v", refreshPicturesCountErrorPrefix, err)
 			}
+		}
+	}
+
+	return nil
+}
+
+func hasModeratorFilters(inOptions *pb.PictureListOptions) bool {
+	return inOptions.GetHasNoComments() || inOptions.GetCommentTopic() != nil ||
+		inOptions.GetPictureItem().GetItemVehicleType() != nil || inOptions.GetHasSpecialName() ||
+		inOptions.GetDfDistance() != nil || inOptions.GetPictureModerVote() != nil ||
+		inOptions.GetHasNoPictureModerVote() || inOptions.GetHasNoReplacePicture() ||
+		inOptions.GetReplacePicture() != nil || inOptions.GetHasNoPictureItem() || inOptions.GetHasNoPoint() ||
+		inOptions.GetAddedFrom() != nil || inOptions.GetPictureItem().GetExcludeAncestorOrSelfId() != 0 ||
+		len(inOptions.GetLicenses()) > 0
+}
+
+func (s *Server) updatePictureLicense(
+	ctx context.Context, pictureID int64, values *pb.Picture, maskPaths []string, userCtx authn.User,
+) error {
+	// source_url before license: a claimed CC/PD license requires a source URL (see
+	// picturevalidation.LicenseRequiresSourceURL), and setPictureLicense checks the picture's current
+	// (post-update) source URL - so a source_url set in the same request must land first.
+	if util.Contains(maskPaths, "source_url") {
+		err := s.setPictureSourceURL(ctx, pictureID, values.GetSourceUrl(), userCtx)
+		if err != nil {
+			return err
+		}
+	}
+
+	if util.Contains(maskPaths, "license") {
+		err := s.setPictureLicense(ctx, pictureID, values.GetLicense(), userCtx)
+		if err != nil {
+			return err
 		}
 	}
 

@@ -1,4 +1,6 @@
 {
+  "mosts/acceleration/100-kmh": "秒で時速100 kmに到達",
+  "mosts/acceleration/60-mph": "秒で時速60マイルに到達",
   "list/last-separator": "、",
   "list/separator": "、",
   "pm/user-%s-post-new-message-%s": "{{.Name}}さんから新しいメッセージが届きました\n{{.Message}}",

@@ -1,4 +1,6 @@
 {
+  "mosts/acceleration/100-kmh": "s pour atteindre\u00a0100\u00a0km/h",
+  "mosts/acceleration/60-mph": "s pour atteindre\u00a060\u00a0mph",
   "list/last-separator": " et ",
   "list/separator": ", ",
   "pm/user-%s-post-new-message-%s": "{{.Name}} a posté un nouveau message\n{{.Message}}",

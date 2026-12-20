@@ -3,6 +3,8 @@ package mosts
 import (
 	"context"
 	"errors"
+	"fmt"
+	"html"
 	"strings"
 
 	"github.com/autowp/goautowp/internal/attrs"
@@ -10,6 +12,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 )
 
 const mph60ToKmh100 = 0.98964381346271110050637609692728
@@ -126,10 +129,22 @@ func (s Acceleration) Items(
 		return nil, err
 	}
 
+	localizer := attrsRepository.Localizer(lang)
+
+	kmh, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "mosts/acceleration/100-kmh"})
+	if err != nil {
+		return nil, fmt.Errorf("localize acceleration to 100 km/h: %w", err)
+	}
+
+	mph, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "mosts/acceleration/60-mph"})
+	if err != nil {
+		return nil, fmt.Errorf("localize acceleration to 60 mph: %w", err)
+	}
+
 	result := make([]MostDataCar, 0, len(itemIDs))
 
 	for _, itemID := range itemIDs {
-		valueHTML, err := s.text(ctx, attrsRepository, itemID, lang)
+		valueHTML, err := s.text(ctx, attrsRepository, itemID, lang, kmh, mph)
 		if err != nil {
 			return nil, err
 		}
@@ -147,7 +162,7 @@ func (s Acceleration) Items(
 }
 
 func (s Acceleration) text(
-	ctx context.Context, attrsRepository *attrs.Repository, itemID int64, lang string,
+	ctx context.Context, attrsRepository *attrs.Repository, itemID int64, lang, kmh, mph string,
 ) (string, error) {
 	text := make([]string, 0)
 
@@ -157,11 +172,11 @@ func (s Acceleration) text(
 	}{
 		{
 			Attr: s.To100kmhAttribute,
-			Unit: "сек до&#xa0;100&#xa0;км/ч",
+			Unit: kmh,
 		},
 		{
 			Attr: s.To60mphAttribute,
-			Unit: "сек до&#xa0;60&#xa0;миль/ч",
+			Unit: mph,
 		},
 	}
 
@@ -172,7 +187,7 @@ func (s Acceleration) text(
 		}
 
 		if len(value) > 0 {
-			text = append(text, value+` <span class="unit">`+axis.Unit+"</span>")
+			text = append(text, value+` <span class="unit">`+html.EscapeString(axis.Unit)+"</span>")
 		}
 	}
 

@@ -20,12 +20,12 @@ cp goautowp/.golangci.yml "$work/goautowp/"
 
 report() (
   cd "$1"
-  golangci-lint run --timeout 20m --enable-only gocognit,gocyclo,wrapcheck \
+  golangci-lint run --timeout 20m --enable-only wrapcheck \
     --max-issues-per-linter=0 --max-same-issues=0 --uniq-by-line=false \
     --output.json.path="$2" --output.text.path=/dev/null --issues-exit-code=0 ./...
 )
 
-echo "Comparing gocognit, gocyclo and wrapcheck with $base"
+echo "Comparing wrapcheck with $base"
 report "$work/goautowp" "$work/base.json"
 report goautowp "$work/current.json"
 cd goautowp

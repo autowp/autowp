@@ -2130,113 +2130,115 @@ func (s *Container) inboxBrandsCachedLocked(ctx context.Context) (*inboxbrands.C
 }
 
 func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Server, error) {
-	if s.itemsGrpcServer == nil {
-		repo, err := s.itemsRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		auth, err := s.authLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		textStorageRepository, err := s.textStorageRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		extractor := s.ItemExtractor()
-
-		i18n, err := s.i18nLocked()
-		if err != nil {
-			return nil, err
-		}
-
-		attrsRepository, err := s.attrsRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		picturesRepository, err := s.picturesRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		idx, err := s.indexLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		events, err := s.eventsLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		usersRepository, err := s.usersRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		messagingRepository, err := s.messagingRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		redisClient, err := s.redisLocked()
-		if err != nil {
-			return nil, err
-		}
-
-		catalogue, err := s.catalogueLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		itemOfDayCached, err := s.itemOfDayCachedLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		itemParentLanguageRepository, err := s.itemParentLanguageRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		complianceRepository, err := s.complianceRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		commentsRepository, err := s.commentsRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		s.itemsGrpcServer = itemsgrpc.NewServer(itemsgrpc.ServerDependencies{
-			Repository:            repo,
-			ItemParentLanguage:    itemParentLanguageRepository,
-			Auth:                  auth,
-			ContentLanguages:      s.Config().ContentLanguages,
-			TextStorageRepository: textStorageRepository,
-			Extractor:             extractor,
-			I18n:                  i18n,
-			AttrsRepository:       attrsRepository,
-			PicturesRepository:    picturesRepository,
-			Index:                 idx,
-			Events:                events,
-			UsersRepository:       usersRepository,
-			MessagingRepository:   messagingRepository,
-			HostManager:           s.hostsManagerLocked(),
-			ItemParentExtractor:   s.ItemParentExtractor(),
-			Redis:                 redisClient,
-			Catalogue:             catalogue,
-			FileStorageConfig:     s.Config().FileStorage,
-			ItemOfDayCached:       itemOfDayCached,
-			ComplianceRepository:  complianceRepository,
-			CommentsRepository:    commentsRepository,
-		})
+	if s.itemsGrpcServer != nil {
+		return s.itemsGrpcServer, nil
 	}
+
+	repo, err := s.itemsRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	auth, err := s.authLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	textStorageRepository, err := s.textStorageRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	extractor := s.ItemExtractor()
+
+	i18n, err := s.i18nLocked()
+	if err != nil {
+		return nil, err
+	}
+
+	attrsRepository, err := s.attrsRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	picturesRepository, err := s.picturesRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	idx, err := s.indexLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	events, err := s.eventsLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	usersRepository, err := s.usersRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	messagingRepository, err := s.messagingRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	redisClient, err := s.redisLocked()
+	if err != nil {
+		return nil, err
+	}
+
+	catalogue, err := s.catalogueLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	itemOfDayCached, err := s.itemOfDayCachedLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	itemParentLanguageRepository, err := s.itemParentLanguageRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	complianceRepository, err := s.complianceRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	commentsRepository, err := s.commentsRepositoryLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	s.itemsGrpcServer = itemsgrpc.NewServer(itemsgrpc.ServerDependencies{
+		Repository:            repo,
+		ItemParentLanguage:    itemParentLanguageRepository,
+		Auth:                  auth,
+		ContentLanguages:      s.Config().ContentLanguages,
+		TextStorageRepository: textStorageRepository,
+		Extractor:             extractor,
+		I18n:                  i18n,
+		AttrsRepository:       attrsRepository,
+		PicturesRepository:    picturesRepository,
+		Index:                 idx,
+		Events:                events,
+		UsersRepository:       usersRepository,
+		MessagingRepository:   messagingRepository,
+		HostManager:           s.hostsManagerLocked(),
+		ItemParentExtractor:   s.ItemParentExtractor(),
+		Redis:                 redisClient,
+		Catalogue:             catalogue,
+		FileStorageConfig:     s.Config().FileStorage,
+		ItemOfDayCached:       itemOfDayCached,
+		ComplianceRepository:  complianceRepository,
+		CommentsRepository:    commentsRepository,
+	})
 
 	return s.itemsGrpcServer, nil
 }

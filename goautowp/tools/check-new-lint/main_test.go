@@ -9,23 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestComplexity(t *testing.T) {
-	t.Parallel()
-
-	cognitive := issue{FromLinter: "gocognit", Text: "cognitive complexity 35 of func `Run` is high (> 30)"}
-	cyclomatic := issue{FromLinter: "gocyclo", Text: "cyclomatic complexity 32 of func `Run` is high (> 30)"}
-	higher := cyclomatic
-	higher.Text = "cyclomatic complexity 33 of func `Run` is high (> 30)"
-	lower := cognitive
-	lower.Text = "cognitive complexity 31 of func `Run` is high (> 30)"
-	added := lower
-	added.Text = "cognitive complexity 31 of func `Start` is high (> 30)"
-
-	problems, err := compare([]issue{cognitive, cyclomatic}, []issue{lower, higher, added}, nil, nil)
-	require.NoError(t, err)
-	require.Equal(t, []issue{higher, added}, problems)
-}
-
 func TestWrapcheck(t *testing.T) {
 	t.Parallel()
 

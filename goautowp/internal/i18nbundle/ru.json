@@ -1,4 +1,6 @@
 {
+  "mosts/acceleration/100-kmh": "сек до\u00a0100\u00a0км/ч",
+  "mosts/acceleration/60-mph": "сек до\u00a060\u00a0миль/ч",
   "list/last-separator": " и ",
   "list/separator": ", ",
   "pm/user-%s-post-new-message-%s": "{{.Name}} написал сообщение\n{{.Message}}",

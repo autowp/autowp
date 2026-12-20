@@ -1258,95 +1258,9 @@ func (s *Repository) SetUserValue(
 		return false, fmt.Errorf("failed to insert attribute user value descriptor: %w", err)
 	}
 
-	valueChanged := false
-
-	switch attribute.TypeID.AttributeTypeID {
-	case schema.AttrsAttributeTypeIDString, schema.AttrsAttributeTypeIDText:
-		valueChanged, err = s.setStringUserValue(
-			ctx,
-			attribute.ID,
-			itemID,
-			userID,
-			value.StringValue,
-			value.IsEmpty,
-		)
-		if err != nil {
-			return false, fmt.Errorf(
-				"setStringUserValue(%d, %d, %d, %s, %t): %w",
-				attribute.ID, itemID, userID, value.StringValue, value.IsEmpty, err,
-			)
-		}
-
-	case schema.AttrsAttributeTypeIDInteger:
-		valueChanged, err = s.setIntUserValue(
-			ctx,
-			attribute.ID,
-			itemID,
-			userID,
-			value.IntValue,
-			value.IsEmpty,
-		)
-		if err != nil {
-			return false, fmt.Errorf(
-				"setIntUserValue(%d, %d, %d, %d, %t): %w",
-				attribute.ID, itemID, userID, value.IntValue, value.IsEmpty, err,
-			)
-		}
-
-	case schema.AttrsAttributeTypeIDBoolean:
-		var intValue int32
-		if value.BoolValue {
-			intValue = 1
-		}
-
-		valueChanged, err = s.setIntUserValue(
-			ctx,
-			attribute.ID,
-			itemID,
-			userID,
-			intValue,
-			value.IsEmpty,
-		)
-		if err != nil {
-			return false, fmt.Errorf(
-				"setIntUserValue(%d, %d, %d, %d, %t): %w",
-				attribute.ID, itemID, userID, value.IntValue, value.IsEmpty, err,
-			)
-		}
-
-	case schema.AttrsAttributeTypeIDFloat:
-		valueChanged, err = s.setFloatUserValue(
-			ctx,
-			attribute.ID,
-			itemID,
-			userID,
-			value.FloatValue,
-			value.IsEmpty,
-		)
-		if err != nil {
-			return false, fmt.Errorf(
-				"setFloatUserValue(%d, %d, %d, %x, %t): %w",
-				attribute.ID, itemID, userID, value.IntValue, value.IsEmpty, err,
-			)
-		}
-
-	case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
-		valueChanged, err = s.setListUserValue(
-			ctx,
-			attribute,
-			itemID,
-			userID,
-			value.ListValue,
-			value.IsEmpty,
-		)
-		if err != nil {
-			return false, fmt.Errorf(
-				"setListUserValue(%d, %d, %d, %v, %t): %w",
-				attribute.ID, itemID, userID, value.ListValue, value.IsEmpty, err,
-			)
-		}
-
-	case schema.AttrsAttributeTypeIDUnknown:
+	valueChanged, err := s.storeUserValue(ctx, attribute, itemID, userID, value)
+	if err != nil {
+		return false, err
 	}
 
 	if valueChanged {
@@ -1745,6 +1659,11 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 	}
 
 	return datasets, nil
+}
+
+// Localizer provides the same translations for attribute values and rating labels.
+func (s *Repository) Localizer(lang string) *i18n.Localizer {
+	return s.i18n.Localizer(lang)
 }
 
 func (s *Repository) loadZoneAttributesTree(ctx context.Context, zoneID int64) error {
@@ -3947,4 +3866,106 @@ func (s *Repository) validateUserValue(
 	}
 
 	return value, nil
+}
+
+func (s *Repository) storeUserValue(
+	ctx context.Context,
+	attribute *schema.AttrsAttributeRow,
+	itemID, userID int64,
+	value Value,
+) (bool, error) {
+	var err error
+
+	valueChanged := false
+
+	switch attribute.TypeID.AttributeTypeID {
+	case schema.AttrsAttributeTypeIDString, schema.AttrsAttributeTypeIDText:
+		valueChanged, err = s.setStringUserValue(
+			ctx,
+			attribute.ID,
+			itemID,
+			userID,
+			value.StringValue,
+			value.IsEmpty,
+		)
+		if err != nil {
+			return false, fmt.Errorf(
+				"setStringUserValue(%d, %d, %d, %s, %t): %w",
+				attribute.ID, itemID, userID, value.StringValue, value.IsEmpty, err,
+			)
+		}
+
+	case schema.AttrsAttributeTypeIDInteger:
+		valueChanged, err = s.setIntUserValue(
+			ctx,
+			attribute.ID,
+			itemID,
+			userID,
+			value.IntValue,
+			value.IsEmpty,
+		)
+		if err != nil {
+			return false, fmt.Errorf(
+				"setIntUserValue(%d, %d, %d, %d, %t): %w",
+				attribute.ID, itemID, userID, value.IntValue, value.IsEmpty, err,
+			)
+		}
+
+	case schema.AttrsAttributeTypeIDBoolean:
+		var intValue int32
+		if value.BoolValue {
+			intValue = 1
+		}
+
+		valueChanged, err = s.setIntUserValue(
+			ctx,
+			attribute.ID,
+			itemID,
+			userID,
+			intValue,
+			value.IsEmpty,
+		)
+		if err != nil {
+			return false, fmt.Errorf(
+				"setIntUserValue(%d, %d, %d, %d, %t): %w",
+				attribute.ID, itemID, userID, value.IntValue, value.IsEmpty, err,
+			)
+		}
+
+	case schema.AttrsAttributeTypeIDFloat:
+		valueChanged, err = s.setFloatUserValue(
+			ctx,
+			attribute.ID,
+			itemID,
+			userID,
+			value.FloatValue,
+			value.IsEmpty,
+		)
+		if err != nil {
+			return false, fmt.Errorf(
+				"setFloatUserValue(%d, %d, %d, %x, %t): %w",
+				attribute.ID, itemID, userID, value.IntValue, value.IsEmpty, err,
+			)
+		}
+
+	case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
+		valueChanged, err = s.setListUserValue(
+			ctx,
+			attribute,
+			itemID,
+			userID,
+			value.ListValue,
+			value.IsEmpty,
+		)
+		if err != nil {
+			return false, fmt.Errorf(
+				"setListUserValue(%d, %d, %d, %v, %t): %w",
+				attribute.ID, itemID, userID, value.ListValue, value.IsEmpty, err,
+			)
+		}
+
+	case schema.AttrsAttributeTypeIDUnknown:
+	}
+
+	return valueChanged, nil
 }

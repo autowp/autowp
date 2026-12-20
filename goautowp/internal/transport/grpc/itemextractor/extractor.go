@@ -992,15 +992,7 @@ func (s *Extractor) prepareRelatedGroupPictures(
 				return err
 			}
 
-			// A single-child group looks under the representative; merged groups look
-			// under all their children, preserving the old ancestor selection.
-			ancestors := make(map[int64][]int64, len(cars))
-			for _, car := range cars {
-				ancestors[car.ID] = []int64{car.ID}
-				if len(groups[car.ID]) > 1 {
-					ancestors[car.ID] = groups[car.ID]
-				}
-			}
+			ancestors := previewAncestors(cars, groups)
 
 			previews, err := pictureRepository.RelatedGroupPreviews(ctx, ancestors)
 			if err != nil {
@@ -2016,4 +2008,18 @@ func (s *Extractor) appendMetadataLookups(
 	}
 
 	return lookups
+}
+
+func previewAncestors(cars []*items.Item, groups map[int64][]int64) map[int64][]int64 {
+	// A single-child group looks under the representative; merged groups look
+	// under all their children, preserving the old ancestor selection.
+	ancestors := make(map[int64][]int64, len(cars))
+	for _, car := range cars {
+		ancestors[car.ID] = []int64{car.ID}
+		if len(groups[car.ID]) > 1 {
+			ancestors[car.ID] = groups[car.ID]
+		}
+	}
+
+	return ancestors
 }

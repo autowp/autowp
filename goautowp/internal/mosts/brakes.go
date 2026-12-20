@@ -2,6 +2,7 @@ package mosts
 
 import (
 	"context"
+	"fmt"
 	"html"
 	"maps"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 )
 
 type BrakesAxis struct {
@@ -134,10 +136,15 @@ func (s Brakes) Items(
 		return nil, err
 	}
 
+	unit, err := attrsRepository.Localizer(lang).Localize(&i18n.LocalizeConfig{MessageID: "specs/unit/1/abbr"})
+	if err != nil {
+		return nil, fmt.Errorf("localize millimeters: %w", err)
+	}
+
 	result := make([]MostDataCar, 0, len(itemIDs))
 
 	for _, itemID := range itemIDs {
-		valueHTML, err := s.brakesHTML(ctx, attrsRepository, itemID, lang)
+		valueHTML, err := s.brakesHTML(ctx, attrsRepository, itemID, lang, unit)
 		if err != nil {
 			return nil, err
 		}
@@ -155,7 +162,7 @@ func (s Brakes) Items(
 }
 
 func (s Brakes) brakesHTML(
-	ctx context.Context, attrsRepository *attrs.Repository, itemID int64, lang string,
+	ctx context.Context, attrsRepository *attrs.Repository, itemID int64, lang, unit string,
 ) (string, error) {
 	axises := []BrakesAxis{s.Front, s.Rear}
 
@@ -174,7 +181,7 @@ func (s Brakes) brakesHTML(
 
 		if len(diameterValue) > 0 || len(thicknessValue) > 0 {
 			value := html.EscapeString(diameterValue) + " × " + html.EscapeString(thicknessValue) +
-				` <span class="unit">мм</span>`
+				` <span class="unit">` + html.EscapeString(unit) + `</span>`
 
 			text[value] = true
 		}
