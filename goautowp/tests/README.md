@@ -23,6 +23,12 @@ Import the baseline once when preparing a fresh database. Individual test runs r
 The nginx service serves `testdata/images/` for tests that download images over HTTP.
 Container paths such as `/dump.sql` remain independent of the host fixture layout.
 
+The root and integration test suites read the Keycloak service client secret from
+`tests/testdata/keycloak/realm.json` when the local configuration omits it.
+When running the backend directly against the test stack, set `keycloak.client-secret`
+in your local `config.yaml` to the secret of the matching client in that realm.
+Keep local credentials out of commits. The root Compose stack and Helm supply their own values.
+
 Keycloak 26.8.2 requires the `kc-admin-api` client scope for Admin REST API tokens.
 Both realm imports assign it as a default scope to the `autowp` service client. When
 upgrading an existing realm, assign this scope to that client in the Admin Console;

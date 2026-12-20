@@ -56,7 +56,6 @@ keycloak:
   url: http://127.0.0.1:8081
   realm: autowp
   client-id: autowp
-  client-secret: c0fce0df-6105-4d1e-bc23-8e67239f7640
 email-salt: "salt"
 users-salt: "users-salt"
 languages:

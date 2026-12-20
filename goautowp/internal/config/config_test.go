@@ -20,8 +20,9 @@ func TestConfigFiles(t *testing.T) {
 	compose, err := os.ReadFile("../../../goautowp-config.yaml")
 	require.NoError(t, err)
 
-	_, err = ReadConfig("../..", bytes.NewReader(compose))
+	docker, err := ReadConfig("../..", bytes.NewReader(compose))
 	require.NoError(t, err)
+	require.NotEmpty(t, docker.Keycloak.ClientSecret)
 }
 
 func TestReadConfigOverrides(t *testing.T) {
@@ -38,6 +39,7 @@ postgres-pool:
   conn-max-lifetime: 42s
 `))
 	require.NoError(t, err)
+	require.Empty(t, config.Keycloak.ClientSecret)
 	require.Equal(t, "00123", config.Languages["en"].Hostname)
 	require.NotEmpty(t, config.Languages["en"].Timezone)
 	require.Equal(t, "00123", config.Recaptcha.PublicKey)

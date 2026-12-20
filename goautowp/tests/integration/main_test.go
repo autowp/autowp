@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/autowp/goautowp"
-	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/testutil"
 	"google.golang.org/grpc"
@@ -22,7 +21,7 @@ func TestMain(m *testing.M) {
 }
 
 func runTests(m *testing.M) int {
-	cnt = goautowp.NewContainer(config.LoadConfig("../.."))
+	cnt = goautowp.NewContainer(testutil.LoadConfig("../.."))
 
 	if err := logging.SetLevel("debug"); err != nil {
 		logging.Error(err.Error())

@@ -11,7 +11,6 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
-	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -23,7 +22,7 @@ import (
 func TestPostgresMigrations(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 
 	err := applyMigrations(cfg.PostgresMigrations)
 	if !errors.Is(err, migrate.ErrNoChange) {
@@ -34,7 +33,7 @@ func TestPostgresMigrations(t *testing.T) {
 func TestServe(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	cfg.PublicRest.Listen = ":9090"
 	app := NewApplication(cfg)
 
@@ -59,7 +58,7 @@ func TestServe(t *testing.T) {
 func TestImageStorageListBrokenImages(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.ImageStorageListBrokenImages(t.Context(), "picture", "", io.Discard)
@@ -69,7 +68,7 @@ func TestImageStorageListBrokenImages(t *testing.T) {
 func TestImageStorageListUnlinkedObjects(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.ImageStorageListUnlinkedObjects(t.Context(), "format", true, "", io.Discard)
@@ -79,7 +78,7 @@ func TestImageStorageListUnlinkedObjects(t *testing.T) {
 func TestGenerateIndexCache(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.GenerateIndexCache(t.Context())
@@ -89,7 +88,7 @@ func TestGenerateIndexCache(t *testing.T) {
 func TestSpecsRefreshConflictFlags(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.SpecsRefreshConflictFlags(t.Context())
@@ -99,7 +98,7 @@ func TestSpecsRefreshConflictFlags(t *testing.T) {
 func TestSpecsRefreshItemConflictFlags(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.SpecsRefreshItemConflictFlags(t.Context(), 1)
@@ -109,7 +108,7 @@ func TestSpecsRefreshItemConflictFlags(t *testing.T) {
 func TestSpecsRefreshUserConflicts(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 	ctx := t.Context()
 
@@ -146,7 +145,7 @@ func TestSpecsRefreshUserConflicts(t *testing.T) {
 func TestSpecsRefreshUsersConflicts(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.SpecsRefreshUsersConflicts(t.Context())
@@ -156,7 +155,7 @@ func TestSpecsRefreshUsersConflicts(t *testing.T) {
 func TestSpecsRefreshActualValues(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.SpecsRefreshActualValues(t.Context())
@@ -166,7 +165,7 @@ func TestSpecsRefreshActualValues(t *testing.T) {
 func TestRefreshItemParentLanguage(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.RefreshItemParentLanguage(t.Context(), schema.ItemTableItemTypeIDBrand, 10)
@@ -176,7 +175,7 @@ func TestRefreshItemParentLanguage(t *testing.T) {
 func TestRefreshItemParentAllAuto(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.RefreshItemParentAllAuto(t.Context())
@@ -186,7 +185,7 @@ func TestRefreshItemParentAllAuto(t *testing.T) {
 func TestRebuildItemOrderCache(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.RebuildItemOrderCache(t.Context())
@@ -196,7 +195,7 @@ func TestRebuildItemOrderCache(t *testing.T) {
 func TestPicturesDfIndex(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.PicturesDfIndex(t.Context())
@@ -206,7 +205,7 @@ func TestPicturesDfIndex(t *testing.T) {
 func TestPicturesFixFilenames(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.PicturesFixFilenames(t.Context())
@@ -216,7 +215,7 @@ func TestPicturesFixFilenames(t *testing.T) {
 func TestBuildBrandsSprite(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 	goquDB, err := cnt.GoquDB(t.Context())
 	require.NoError(t, err)
@@ -262,7 +261,7 @@ func TestBuildBrandsSprite(t *testing.T) {
 func TestDaily(t *testing.T) {
 	t.Parallel()
 
-	cfg := config.LoadConfig(".")
+	cfg := cnt.Config()
 	app := NewApplication(cfg)
 
 	err := app.SchedulerDaily(t.Context())
