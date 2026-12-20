@@ -24,6 +24,7 @@ import (
 	"cloud.google.com/go/civil"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/duplicatequeue"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/image/sampler"
 	"github.com/autowp/goautowp/internal/image/storage"
@@ -38,7 +39,6 @@ import (
 	"github.com/doug-martin/goqu/v9/exp"
 	_ "github.com/gen2brain/avif" // AVIF support
 	"github.com/paulmach/orb"
-	"github.com/rabbitmq/amqp091-go"
 	_ "golang.org/x/image/bmp"  // BMP support
 	_ "golang.org/x/image/webp" // WEBP support
 )
@@ -2049,21 +2049,16 @@ func (s *Repository) DfIndex(ctx context.Context) error {
 
 	defer util.Close(rabbitMQ)
 
-	ch, err := rabbitMQ.Channel()
+	publisher, err := duplicatequeue.NewPublisher(rabbitMQ, s.dfConfig.Queue)
 	if err != nil {
 		return fmt.Errorf("pictures.DfIndex: Channel: %w", err)
 	}
-	defer util.Close(ch)
+	defer util.Close(publisher)
 
 	for _, st := range sts {
 		logging.Infof("%d / %d", st.ID, st.ImageID)
 
-		img, err := s.imageStorage.Image(ctx, int(st.ImageID))
-		if err != nil {
-			return fmt.Errorf("pictures.DfIndex: Image: %w", err)
-		}
-
-		err = s.doQueueIndexImage(ctx, ch, st.ID, img.Src())
+		err = s.doQueueIndexImage(ctx, publisher, st.ID, int(st.ImageID))
 		if err != nil {
 			return err
 		}
@@ -2518,7 +2513,7 @@ func (s *Repository) AddPictureFromReader(
 		return 0, err
 	}
 
-	err = s.queueIndexImage(ctx, pictureID, img.Src())
+	err = s.queueIndexImage(ctx, pictureID, imageID)
 	if err != nil {
 		return 0, err
 	}
@@ -2949,7 +2944,7 @@ func (s *Repository) updateContentCount(ctx context.Context, pictureID int64) er
 	return errutil.Wrap(err, "pictures.updateContentCount: execute statement")
 }
 
-func (s *Repository) queueIndexImage(ctx context.Context, id int64, url string) error {
+func (s *Repository) queueIndexImage(ctx context.Context, id int64, imageID int) error {
 	rabbitMQ, err := util.ConnectRabbitMQ(s.rabbitMQ)
 	if err != nil {
 		return fmt.Errorf("pictures.queueIndexImage: ConnectRabbitMQ: %w", err)
@@ -2957,31 +2952,35 @@ func (s *Repository) queueIndexImage(ctx context.Context, id int64, url string) 
 
 	defer util.Close(rabbitMQ)
 
-	ch, err := rabbitMQ.Channel()
+	publisher, err := duplicatequeue.NewPublisher(rabbitMQ, s.dfConfig.Queue)
 	if err != nil {
 		return fmt.Errorf("pictures.queueIndexImage: Channel: %w", err)
 	}
-	defer util.Close(ch)
+	defer util.Close(publisher)
 
-	return s.doQueueIndexImage(ctx, ch, id, url)
+	return s.doQueueIndexImage(ctx, publisher, id, imageID)
 }
 
-func (s *Repository) doQueueIndexImage(ctx context.Context, ch *amqp091.Channel, id int64, url string) error {
-	msg := DuplicateFinderInputMessage{
-		PictureID: id,
-		URL:       url,
+func (s *Repository) doQueueIndexImage(
+	ctx context.Context,
+	publisher *duplicatequeue.Publisher,
+	id int64,
+	imageID int,
+) error {
+	// Resolve the current path after ChangeImageName has committed.
+	img, err := s.imageStorage.Image(ctx, imageID)
+	if err != nil {
+		return fmt.Errorf("resolve indexing URL: %w", err)
 	}
+
+	msg := DuplicateFinderInputMessage{PictureID: id, URL: img.Src()}
 
 	body, err := json.Marshal(msg)
 	if err != nil {
 		return fmt.Errorf("pictures.doQueueIndexImage: marshal: %w", err)
 	}
 
-	return errutil.Wrap(ch.PublishWithContext(ctx, "", s.dfConfig.Queue, false, false, amqp091.Publishing{
-		DeliveryMode: amqp091.Persistent,
-		ContentType:  "application/json",
-		Body:         body,
-	}), "pictures.doQueueIndexImage: PublishWithContext")
+	return errutil.Wrap(publisher.Publish(ctx, body), "queue duplicate detection")
 }
 
 func (s *Repository) perspectivePageGroupIDs(

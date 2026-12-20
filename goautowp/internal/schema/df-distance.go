@@ -12,6 +12,7 @@ const (
 
 var (
 	DfDistanceTable                = goqu.T(DfDistanceTableName)
+	DfDistanceTableHideCol         = DfDistanceTable.Col(DfDistanceTableHideColName)
 	DfDistanceTableDistanceCol     = DfDistanceTable.Col(DfDistanceTableDistanceColName)
 	DfDistanceTableSrcPictureIDCol = DfDistanceTable.Col(DfDistanceTableSrcPictureIDColName)
 	DfDistanceTableDstPictureIDCol = DfDistanceTable.Col(DfDistanceTableDstPictureIDColName)
