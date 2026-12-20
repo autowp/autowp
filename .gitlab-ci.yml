@@ -47,7 +47,9 @@ test-chart:
       when: always
   script:
     - cd chart || exit 1
-    - sonar-scanner -Dsonar.token="$SONAR_TOKEN"
+    # Keep one Sonar version between releases, including on branches cut from master.
+    - &sonar-version sonar_version=$(git describe --tags --first-parent --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD)
+    - &sonar-scan sonar-scanner -Dsonar.token="$SONAR_TOKEN" -Dsonar.projectVersion="$sonar_version"
     - &helm-login echo "$DOCKER_PASSWORD" | helm registry login -u="$DOCKER_USERNAME" --password-stdin docker.io
     - &helm-lock test -s Chart.lock
     - &helm-build helm dependency build --skip-refresh
@@ -126,7 +128,8 @@ test-frontend:
     - npm run lint:root
     - npm run knip
     - npm run lint:i18n
-    - sonar-scanner -Dsonar.token="$SONAR_TOKEN"
+    - *sonar-version
+    - *sonar-scan
     - hadolint Dockerfile
     - npx ng lint
     - npx stylelint "src/**/*.scss"
@@ -188,7 +191,8 @@ test-goautowp:
     # All packages share one Postgres: bound package and in-package test concurrency.
     - gotestsum --junitfile report.xml --format testname -- -race -p 4 -parallel 8 -coverpkg=./... -coverprofile=cov.out -covermode atomic ./... -timeout=40m
     - gocover-cobertura < cov.out > coverage.xml
-    - sonar-scanner -Dsonar.token="$SONAR_TOKEN"
+    - *sonar-version
+    - *sonar-scan
   artifacts:
     reports:
       coverage_report:
