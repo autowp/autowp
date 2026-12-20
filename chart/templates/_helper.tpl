@@ -1,17 +1,17 @@
-{{- define "imagePullSecret" }}
-{{- with .Values.imageCredentials }}
-{{- printf "{\"auths\":{\"%s\":{\"username\":\"%s\",\"password\":\"%s\",\"email\":\"%s\",\"auth\":\"%s\"}}}" .registry .username .password .email (printf "%s:%s" .username .password | b64enc) | b64enc }}
+{{/* Map each enabled registry secret to its credentials block. */}}
+{{- define "autowp.registrySecrets" -}}
+{{- if .Values.imageCredentials }}
+docker.io: imageCredentials
 {{- end }}
+{{- if .Values.localImageCredentials }}
+gitlab-registry: localImageCredentials
 {{- end }}
-
-{{- define "localImagePullSecret" }}
-{{- with .Values.localImageCredentials }}
-{{- printf "{\"auths\":{\"%s\":{\"username\":\"%s\",\"password\":\"%s\",\"email\":\"%s\",\"auth\":\"%s\"}}}" .registry .username .password .email (printf "%s:%s" .username .password | b64enc) | b64enc }}
-{{- end }}
-{{- end }}
+{{- end -}}
 
 {{- define "autowp.imagePullSecrets" -}}
-{{- include "cloudpirates.images.renderPullSecrets" (dict "images" (list .Values.frontend.image .Values.goautowp.image) "context" .) -}}
+{{- $names := keys (include "autowp.registrySecrets" .context | fromYaml) | sortAlpha -}}
+{{- $images := prepend .images (dict "pullSecrets" $names) -}}
+{{- include "cloudpirates.images.renderPullSecrets" (dict "images" $images "context" .context) -}}
 {{- end -}}
 
 {{- define "autowp.frontend.image" -}}

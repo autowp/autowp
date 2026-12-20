@@ -187,3 +187,18 @@ tests:
     asserts:
       - isKind:
           of: Deployment
+  - it: rejects incomplete image registry credentials
+    set:
+      imageCredentials.registry: registry.example.org
+      imageCredentials.username: reader
+    asserts:
+      - failedTemplate:
+          errorPattern: 'imageCredentials.*password'
+  - it: rejects an empty registry password
+    set:
+      localImageCredentials.registry: registry.example.org
+      localImageCredentials.username: reader
+      localImageCredentials.password: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: 'localImageCredentials/password'

@@ -1,12 +1,7 @@
 global:
   imageRegistry: ""
-  ## E.g.
-  ## imagePullSecrets:
-  ##   - myRegistryKeySecretName
-  ##
-  imagePullSecrets:
-    - docker.io
-    - gitlab-registry
+  # Existing pull secrets shared with all workloads, including subcharts.
+  imagePullSecrets: []
 hostnames:
   - www.autowp.ru
   - be.wheelsage.org
@@ -244,16 +239,10 @@ feedback:
   to: autowp@gmail.com
 keycloak:
   clientSecret: secret
-imageCredentials:
-  registry: quay.io
-  username: someone
-  password: sillyness
-  email: someone@host.com
-localImageCredentials:
-  registry: quay.io
-  username: someone
-  password: sillyness
-  email: someone@host.com
+# Optional application registry credentials. Each block needs registry, username
+# and password when enabled. Email is optional. See README.md for upgrade notes.
+imageCredentials: {}
+localImageCredentials: {}
 ## CloudPirates chart using the upstream valkey/valkey image.
 valkey:
   enabled: true

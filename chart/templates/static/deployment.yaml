@@ -53,7 +53,7 @@ spec:
       labels: {{- include "cloudpirates.labels" . | nindent 8 }}
         app.kubernetes.io/component: static
     spec:
-      {{- include "autowp.imagePullSecrets" . | nindent 6 }}
+      {{- include "autowp.imagePullSecrets" (dict "context" . "images" (list .Values.static.image)) | nindent 6 }}
       # Nothing in these containers talks to the Kubernetes API, so the token is only an
       # unnecessary credential sitting in the filesystem.
       automountServiceAccountToken: false

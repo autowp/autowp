@@ -33,6 +33,26 @@ image by digest, set `image.tag` to `tag@sha256:…` (for example,
 `goautowp.image.tag: v6.21.2@sha256:…`). Move any existing `image.digest`
 overrides into `image.tag` and remove the separate `image.digest` field.
 
+## Registry authentication
+
+The chart defaults to anonymous pulls. Before upgrading a release that uses private
+images, check which Secrets the workloads need. Helm removes previously managed
+Secrets when their credential blocks are omitted on upgrade.
+
+- To use existing Secrets, list their names in `global.imagePullSecrets` for all
+  workloads or in the relevant `image.pullSecrets` for specific images.
+- To have Helm create Secrets, set `imageCredentials` for `docker.io` or
+  `localImageCredentials` for `gitlab-registry`, or both. These are the Secret
+  names. Each enabled block requires `registry`, `username` and `password`.
+  The `email` field is optional. Supply credentials through protected release
+  values and leave unused blocks empty (`{}`).
+
+Application pods automatically reference the generated Secrets. To share them
+with RabbitMQ and Valkey, explicitly add the required names to
+`global.imagePullSecrets`. The chart no longer adds these names globally by default.
+
+## Upgrade jobs
+
 When Valkey is enabled, `helm upgrade` runs a Job that applies any pending PostgreSQL
 migrations before rebuilding the index caches. Helm waits for the Job to finish. Use
 `--timeout 20m` for manual upgrades, as in the deploy pipeline, to allow for both steps.

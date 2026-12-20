@@ -11,7 +11,7 @@ spec:
           annotations:
             checksum/config: {{ (tpl (.Files.Glob "configs/goautowp/*").AsConfig . ) | sha256sum }}
         spec:
-          {{- include "autowp.imagePullSecrets" . | nindent 10 }}
+          {{- include "autowp.imagePullSecrets" (dict "context" . "images" (list .Values.goautowp.image)) | nindent 10 }}
           # Nothing in these containers talks to the Kubernetes API, so the token is only an
           # unnecessary credential sitting in the filesystem.
           automountServiceAccountToken: false

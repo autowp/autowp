@@ -54,11 +54,14 @@
     "registryCredentials": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["registry", "username", "password", "email"],
+      "anyOf": [
+        {"maxProperties": 0},
+        {"required": ["registry", "username", "password"]}
+      ],
       "properties": {
         "registry": {"$ref": "#/definitions/nonempty"},
-        "username": {"type": "string"},
-        "password": {"type": "string"},
+        "username": {"$ref": "#/definitions/nonempty"},
+        "password": {"$ref": "#/definitions/nonempty"},
         "email": {"type": "string"}
       }
     },

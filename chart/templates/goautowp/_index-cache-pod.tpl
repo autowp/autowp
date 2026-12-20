@@ -1,5 +1,5 @@
 {{- define "autowp.goautowp.indexCachePodSpec" -}}
-{{- include "autowp.imagePullSecrets" . | trim }}
+{{- include "autowp.imagePullSecrets" (dict "context" . "images" (list .Values.goautowp.image)) | trim }}
 # Nothing in these containers talks to the Kubernetes API, so the token is only an
 # unnecessary credential sitting in the filesystem.
 automountServiceAccountToken: false
