@@ -2,6 +2,7 @@ version: "2"
 run:
   allow-parallel-runners: true
 linters:
+  # scripts/check-go-lint.sh runs gocognit, gocyclo and wrapcheck against both revisions.
   enable:
     - arangolint
     - asasalint
@@ -38,10 +39,8 @@ linters:
     # - gochecknoglobals # flags this codebase's normal package-level sentinel errors/regexes/config vars (50+ findings capped)
     - gochecknoinits
     - gochecksumtype
-    # - gocognit # complexity metric, noisy on this codebase (41 findings) and overlaps maintidx/wsl_v5
     - goconst
     - gocritic
-    # - gocyclo # complexity metric, noisy on this codebase (18 findings) and overlaps gocognit/maintidx
     - godoclint
     - godot
     - godox
@@ -111,7 +110,6 @@ linters:
     - varnamelen
     - wastedassign
     - whitespace
-    # - wrapcheck # 476 findings repo-wide - wrapping every internal error at the call site is a large, high-risk refactor, not attempted in this pass
     # - wsl # superseded by wsl_v5, already enabled below
     - wsl_v5
     - zerologlint
