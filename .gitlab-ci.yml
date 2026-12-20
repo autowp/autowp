@@ -47,7 +47,7 @@ test-chart:
       when: always
   script:
     - cd chart || exit 1
-    - sonar-scanner -Dsonar.login="$SONAR_TOKEN"
+    - sonar-scanner -Dsonar.token="$SONAR_TOKEN"
     - &helm-login echo "$DOCKER_PASSWORD" | helm registry login -u="$DOCKER_USERNAME" --password-stdin docker.io
     - &helm-lock test -s Chart.lock
     - &helm-build helm dependency build --skip-refresh
@@ -58,6 +58,8 @@ test-chart:
     - helm template lint . --kube-version "$KUBERNETES_VERSION" > "$manifests/default.yaml"
     - helm template lint . --kube-version "$KUBERNETES_VERSION" --set networkPolicy.enabled=true,networkPolicy.egress.enabled=true,goautowp.podMonitor.enabled=true > "$manifests/network.yaml"
     - set -o pipefail
+    - yq -o=json '.' "$manifests/default.yaml" | jq -se --arg namespace default -f ../scripts/check-resources.jq
+    - yq -o=json '.' "$manifests/network.yaml" | jq -se --arg namespace default -f ../scripts/check-resources.jq
     - yq -e -N 'select(.kind == "Secret" and .stringData."config.yaml" != null) | .stringData."config.yaml"' "$manifests/default.yaml" | go -C ../goautowp run ./cmd/check-config
     - yq -e -N 'select(.kind == "Secret" and .stringData."config.yaml" != null) | .stringData."config.yaml"' "$manifests/network.yaml" | go -C ../goautowp run ./cmd/check-config
     - kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -schema-location "$KUBERNETES_SCHEMA" -schema-location "$CRD_SCHEMA" "$manifests/default.yaml" "$manifests/network.yaml"
@@ -124,7 +126,7 @@ test-frontend:
     - npm run lint:root
     - npm run knip
     - npm run lint:i18n
-    - sonar-scanner -Dsonar.login="$SONAR_TOKEN"
+    - sonar-scanner -Dsonar.token="$SONAR_TOKEN"
     - hadolint Dockerfile
     - npx ng lint
     - npx stylelint "src/**/*.scss"
@@ -321,6 +323,7 @@ deploy:
     - trap 'rm -f -- "$manifest"' EXIT
     - helm -n autowp template autowp . --is-upgrade --kube-version "$KUBERNETES_VERSION" "${release_args[@]}" > "$manifest" 2>/dev/null || { echo "Production Helm rendering failed" >&2; exit 1; }
     - set -o pipefail
+    - yq -o=json '.' "$manifest" 2>/dev/null | jq -se --arg namespace autowp -f ../scripts/check-resources.jq 2>/dev/null || { echo "Production resource identity check failed" >&2; exit 1; }
     - yq -e -N 'select(.kind == "Secret" and .stringData."config.yaml" != null) | .stringData."config.yaml"' "$manifest" 2>/dev/null | go -C ../goautowp run ./cmd/check-config 2>/dev/null || { echo "Invalid production Go configuration" >&2; exit 1; }
     - kubeconform -strict -summary -output json -kubernetes-version "$KUBERNETES_VERSION" -schema-location "$KUBERNETES_SCHEMA" -schema-location "$CRD_SCHEMA" "$manifest" 2>/dev/null | jq -e '.summary | select(.valid > 0 and .skipped == 0)'
     - dockerize -wait tcp://docker:2375 -timeout 30s
