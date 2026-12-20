@@ -7,13 +7,14 @@
   </div>
   <div class="col-md-6">
     <p i18n>Our goal is to cover {{ goal | currency: 'EUR' }} that is the cost of 1 year of website existence.</p>
-    @if (state$ | async; as state) {
+    <app-resource-status [resource]="stateResource" />
+    @if (stateResource.hasValue() ? stateResource.value() : undefined; as state) {
       <div class="position-relative">
         <div class="progress monthly-goal">
           @for (operation of state.charges; track operation) {
             <div
               ngbTooltip="{{ operation.sum | currency: operation.currency }}, {{ operation.purpose }}, {{
-                operation.createdAt ? (operation.createdAt.toDate() | timeAgo) : ''
+                operation.createdAt ? (operation.createdAt | timeAgo) : ''
               }}"
               class="progress-bar bg-danger"
               placement="top"
@@ -33,7 +34,7 @@
             <div
               i18n-ngbTooltip
               ngbTooltip="{{ operation.sum | currency: operation.currency }} by {{ operation.contributor }}, {{
-                operation.createdAt ? (operation.createdAt.toDate() | timeAgo) : ''
+                operation.createdAt ? (operation.createdAt | timeAgo) : ''
               }}"
               class="progress-bar"
               placement="top"

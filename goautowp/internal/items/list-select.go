@@ -275,15 +275,15 @@ func (s *Repository) wrapperExpressions(
 func stableItemOrder(alias string, order OrderBy, expressions []exp.OrderedExpression) []exp.OrderedExpression {
 	switch order {
 	case OrderByDescendantsCount, OrderByDescendantsCountBrands, OrderByDescendantsParentsCount,
-		OrderByStarCount, OrderByItemParentParentTimestamp, OrderByChildsCount, OrderByDescendantPicturesCount:
+		OrderByStarCount, OrderByItemParentParentTimestamp, OrderByChildsCount, OrderByDescendantPicturesCount,
+		OrderByAttrsUserValuesUpdateDate:
 		return append(expressions, goqu.T(alias).Col(schema.ItemTableIDColName).Asc())
 	case OrderByNone,
 		OrderByName,
 		OrderByAge,
 		OrderByIDAsc,
 		OrderByIDDesc,
-		OrderByCreatedAt,
-		OrderByAttrsUserValuesUpdateDate:
+		OrderByCreatedAt:
 		return expressions
 	}
 

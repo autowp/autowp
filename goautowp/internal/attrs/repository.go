@@ -1267,7 +1267,7 @@ func (s *Repository) Contributors(ctx context.Context, itemID int64) ([]Contribu
 		From(schema.AttrsUserValuesTable).
 		Where(schema.AttrsUserValuesTableItemIDCol.Eq(itemID)).
 		GroupBy(schema.AttrsUserValuesTableUserIDCol).
-		Order(goqu.C(schema.CountAlias).Desc()).
+		Order(goqu.C(schema.CountAlias).Desc(), schema.AttrsUserValuesTableUserIDCol.Asc()).
 		ScanStructsContext(ctx, &sts)
 
 	return sts, errutil.Wrap(err, "attrs.Contributors: scan rows")

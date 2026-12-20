@@ -3,7 +3,10 @@
   <small><a routerLink="/brands" i18n>all</a></small>
 </h4>
 
-@if (result$ | async; as result) {
+@if (resultResource.error()) {
+  <app-resource-status [resource]="resultResource" />
+}
+@if (resultResource.hasValue() ? resultResource.value() : undefined; as result) {
   <p class="index-brands">
     @for (brand of result.brands; track brand.id) {
       <app-index-brands-brand [brand]="brand" />&ngsp;
@@ -16,7 +19,7 @@
       >
     }
   </p>
-} @else {
+} @else if (resultResource.isLoading()) {
   <p class="index-brands placeholder-glow">
     @for (item of placeholderItems; track item) {
       <span class="placeholder me-1" [style.width.rem]="item.width"></span>

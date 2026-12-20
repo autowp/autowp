@@ -1,12 +1,11 @@
 <h4>
   <ng-container i18n>Factories</ng-container>&ngsp;<small><a routerLink="/map" i18n>all</a></small>
 </h4>
-@if (factories$ | async; as factories) {
+<app-resource-status [resource]="factoriesResource" />
+@if (factoriesResource.hasValue() ? factoriesResource.value() : undefined; as factories) {
   <p>
     @for (factory of factories.items; track factory.id) {
       <app-index-factories-factory [factory]="factory" />&ngsp;
     }
   </p>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

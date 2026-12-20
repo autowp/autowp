@@ -369,3 +369,32 @@ func TestValueTiesKeepFirst(t *testing.T) {
 	require.Equal(t, values[0].Value, topValue(values, nil))
 	require.Equal(t, values[0].Value, topValue(values, []float64{2, 2}))
 }
+
+func TestContributorsOrder(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	pool, err := sql.Open("postgres", config.LoadConfig("../..").PostgresDSN)
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	_, err = pool.ExecContext(ctx, `
+  CREATE TEMP TABLE attrs_user_values (item_id bigint,user_id bigint,attribute_id bigint);
+  INSERT INTO attrs_user_values VALUES (1,9,1),(1,4,1),(1,7,1),(1,7,2),(2,9,1),(2,4,1);`)
+	require.NoError(t, err)
+
+	repo := &Repository{db: goqu.New("postgres", pool)}
+	batch, err := repo.ContributorsBatch(ctx, []int64{2, 1})
+	require.NoError(t, err)
+
+	expected := []Contributor{{UserID: 7, Count: 2}, {UserID: 4, Count: 1}, {UserID: 9, Count: 1}}
+	require.Equal(t, expected, batch[1])
+	require.Equal(t, expected[1:], batch[2])
+
+	for _, id := range []int64{1, 2} {
+		rows, err := repo.Contributors(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, batch[id], rows)
+	}
+}

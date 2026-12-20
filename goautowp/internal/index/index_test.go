@@ -9,6 +9,7 @@ import (
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/items"
+	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres"
@@ -47,6 +48,8 @@ func indexFixture(t *testing.T) *Cache {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	_, err = db.ExecContext(t.Context(), `
 		CREATE TEMP TABLE item (LIKE public.item INCLUDING DEFAULTS INCLUDING INDEXES);
+		CREATE TEMP TABLE attrs_user_values (item_id integer,update_date timestamptz);
+		INSERT INTO attrs_user_values VALUES (6,now()),(5,now()),(4,now()),(3,now()-interval '1 day');
 		CREATE TEMP TABLE item_parent (item_id integer,parent_id integer,timestamp timestamptz);
 		CREATE TEMP TABLE item_parent_cache (item_id integer,parent_id integer);
 		CREATE TEMP TABLE item_language_cache (item_id integer,language text,name text,PRIMARY KEY(item_id,language));
@@ -149,4 +152,31 @@ func TestHomepageCacheRefresh(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result, 1)
 	require.Equal(t, "Category", result[0].NameOnly)
+}
+
+func TestRecentSpecsOrder(t *testing.T) {
+	t.Parallel()
+
+	cache := indexFixture(t)
+
+	for _, limit := range []uint32{0, 2} {
+		options := &query.ItemListOptions{
+			AttrsUserValues: &query.AttrsUserValueListOptions{UpdatedInDays: 3},
+			Limit:           limit,
+		}
+		rows, _, err := cache.repository.List(t.Context(), options, nil, items.OrderByAttrsUserValuesUpdateDate, false)
+		require.NoError(t, err)
+
+		ids := make([]int64, len(rows))
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+
+		expected := []int64{4, 5, 6, 3}
+		if limit > 0 {
+			expected = expected[:limit]
+		}
+
+		require.Equal(t, expected, ids)
+	}
 }

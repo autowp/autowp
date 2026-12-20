@@ -2,14 +2,13 @@
   <ng-container i18n>Categories</ng-container>&ngsp;<small><a routerLink="/category" i18n>all</a></small>
 </h4>
 
-@if (result$ | async; as result) {
+<app-resource-status [resource]="resultResource" />
+@if (resultResource.hasValue() ? resultResource.value() : undefined; as result) {
   <p>
     @for (category of result.items; track category.id) {
       <app-index-categories-category [category]="category" />&ngsp;
     }
   </p>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 <remark
   i18n-markdown
