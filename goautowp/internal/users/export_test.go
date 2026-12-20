@@ -38,7 +38,7 @@ func TestExportCompensatesFailedBinding(t *testing.T) {
 		case request.Method == http.MethodPost && strings.HasSuffix(request.URL.Path, "/users"):
 			created.Add(1)
 			cancel()
-			writer.Header().Set("Location", "http://"+request.Host+request.URL.Path+"/"+guid)
+			writer.Header().Set("Location", "http://keycloak.test/admin/realms/test/users/"+guid)
 			writer.WriteHeader(http.StatusCreated)
 		case request.Method == http.MethodDelete && strings.HasSuffix(request.URL.Path, "/users/"+guid):
 			deleted.Add(1)
