@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/autowp/goautowp/internal/audit"
 	"github.com/autowp/goautowp/internal/compliance"
@@ -22,29 +23,33 @@ type Edit struct {
 }
 
 func (s *Repository) WithEdit(ctx context.Context, id int64, apply func(*Edit) error) error {
-	return s.WithItemEdit(ctx, id, 0, apply)
+	return s.WithItemEdit(ctx, id, nil, apply)
 }
 
 // WithItemEdit takes the item lock before the picture, matching SuppressAuthor.
-func (s *Repository) WithItemEdit(ctx context.Context, id, itemID int64, apply func(*Edit) error) error {
+func (s *Repository) WithItemEdit(ctx context.Context, id int64, itemIDs []int64, apply func(*Edit) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin picture edit: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var locked int64
-	if itemID != 0 {
-		found, err := tx.Select(schema.ItemTableIDCol).From(schema.ItemTable).Where(schema.ItemTableIDCol.Eq(itemID)).
-			ForKeyShare(goqu.Wait).ScanValContext(ctx, &locked)
+	if len(itemIDs) > 0 {
+		// The destination is required. The source may have disappeared after a successful move.
+		var items []int64
+
+		err := tx.Select(schema.ItemTableIDCol).From(schema.ItemTable).Where(schema.ItemTableIDCol.In(itemIDs)).
+			Order(schema.ItemTableIDCol.Asc()).ForKeyShare(goqu.Wait).ScanValsContext(ctx, &items)
 		if err != nil {
-			return fmt.Errorf("lock linked item: %w", err)
+			return fmt.Errorf("lock linked items: %w", err)
 		}
 
-		if !found {
+		if !slices.Contains(items, itemIDs[0]) {
 			return sql.ErrNoRows
 		}
 	}
+
+	var locked int64
 
 	found, err := tx.Select(schema.PictureTableIDCol).From(schema.PictureTable).
 		Where(schema.PictureTableIDCol.Eq(id)).ForUpdate(goqu.Wait).ScanValContext(ctx, &locked)
@@ -164,10 +169,15 @@ func (e *Edit) ClearReplacePicture(ctx context.Context, id, moderator int64) err
 }
 
 func (e *Edit) RecordAuthorHit(ctx context.Context, id int64) error {
-	name, err := e.authorName(ctx, id)
+	var names []string
+
+	err := e.tx.Select(schema.ItemLanguageTableNameCol).From(schema.ItemLanguageTable).Where(
+		schema.ItemLanguageTableItemIDCol.Eq(id),
+		schema.ItemLanguageTableNameCol.IsNotNull()).
+		ScanValsContext(ctx, &names)
 	if err != nil {
-		return err
+		return fmt.Errorf("read author spellings: %w", err)
 	}
 
-	return errutil.Wrap(e.complianceRepository.RecordNameHitIfMatched(ctx, name), "record author match")
+	return errutil.Wrap(e.complianceRepository.RecordAuthorMatches(ctx, names), "record author matches")
 }

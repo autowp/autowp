@@ -466,16 +466,38 @@ func TestPictureItemSetPictureItemItemID(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
-	_, err = client.SetPictureItemItemID(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.SetPictureItemItemIDRequest{
-			PictureId: pictureID,
-			ItemId:    itemID1,
-			Type:      pb.PictureItemType_PICTURE_ITEM_CONTENT,
-			NewItemId: itemID2,
-		},
-	)
+	moderCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+
+	move := &pb.SetPictureItemItemIDRequest{
+		PictureId: pictureID,
+		ItemId:    itemID1,
+		NewItemId: itemID2,
+		Type:      pb.PictureItemType_PICTURE_ITEM_CONTENT,
+	}
+	results := make(chan error, 2)
+
+	for range 2 {
+		go func() {
+			_, moveErr := client.SetPictureItemItemID(moderCtx, move)
+			results <- moveErr
+		}()
+	}
+
+	for range 2 {
+		require.NoError(t, <-results)
+	}
+
+	_, err = client.SetPictureItemItemID(moderCtx, move)
 	require.NoError(t, err)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	message := fmt.Sprintf("Картинка %d перемещена из %d в %d", pictureID, itemID1, itemID2)
+	count, err := db.From(schema.LogEventTable).
+		Where(schema.LogEventTableDescriptionCol.Eq(message)).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 
 	_, err = client.DeletePictureItem(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
@@ -496,6 +518,8 @@ func TestPictureItemSetPictureItemItemID(t *testing.T) {
 		},
 	)
 	require.NoError(t, err)
+	_, err = client.SetPictureItemItemID(moderCtx, move)
+	require.Equal(t, codes.NotFound, status.Code(err))
 }
 
 func TestCreatePictureItemAuthorByOwner(t *testing.T) {
@@ -1558,6 +1582,15 @@ func TestGetPicturesLicensesFilter(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	_, err = client.UpdatePicture(moderCtx, &pb.UpdatePictureRequest{
+		Picture: &pb.Picture{
+			Id:        pdID,
+			SourceUrl: "  ",
+			License:   pb.PictureLicense_PICTURE_LICENSE_ALL_RIGHTS_RESERVED,
+		},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"source_url"}},
+	})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	t.Run("moder: matches the picture with the filtered licence", func(t *testing.T) {
 		t.Parallel()
 

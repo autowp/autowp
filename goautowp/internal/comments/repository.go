@@ -1403,18 +1403,13 @@ func (s *Repository) MessagePage(
 // Used by the GDPR SuppressAuthor flow to surface visitor comments that named a suppressed
 // author, for moderator review via the existing report/moderation tooling - comments are
 // third-party speech, so this only ever surfaces candidates, never edits or deletes anything.
-func (s *Repository) FindCommentsContaining(ctx context.Context, names []string) ([]int64, error) {
-	conditions := make([]goqu.Expression, 0, len(names))
-
-	for _, name := range names {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
-		}
-
-		conditions = append(conditions, goqu.L("? ILIKE ?", schema.CommentMessageTableMessageCol, "%"+name+"%"))
-	}
-
+func (s *Repository) FindCommentsContaining(
+	ctx context.Context,
+	names []string,
+	after int64,
+	limit uint,
+) ([]int64, error) {
+	conditions := query.MentionConditions(schema.CommentMessageTableMessageCol, names)
 	if len(conditions) == 0 {
 		return nil, nil
 	}
@@ -1424,7 +1419,7 @@ func (s *Repository) FindCommentsContaining(ctx context.Context, names []string)
 	err := s.db.Select(schema.CommentMessageTableIDCol).
 		From(schema.CommentMessageTable).
 		Where(schema.CommentMessageTableDeletedCol.IsFalse(), goqu.Or(conditions...)).
-		Order(schema.CommentMessageTableIDCol.Asc()).
+		Where(schema.CommentMessageTableIDCol.Gt(after)).Limit(limit).Order(schema.CommentMessageTableIDCol.Asc()).
 		ScanValsContext(ctx, &ids)
 
 	return ids, errutil.Wrap(err, "comments.FindCommentsContaining: scan rows")

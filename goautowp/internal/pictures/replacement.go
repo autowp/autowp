@@ -13,6 +13,8 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
+var ErrConflictingSuppression = errors.New("pictures are linked to different author objections")
+
 var ErrInvalidReplacement = errors.New("invalid picture replacement")
 
 // PictureReplacement captures both rows before the change, including the owners to notify.
@@ -116,9 +118,9 @@ func (p *PictureReplacement) apply(ctx context.Context, tx *goqu.TxDatabase, mod
 			rec[schema.PictureTableAcceptDatetimeColName] = schema.Now()
 		}
 	}
-	// Keep the withheld-author notice when the original leaves the catalogue.
-	if p.Outgoing.AuthorSuppressionID.Valid {
-		rec[schema.PictureTableAuthorSuppressionIDColName] = p.Outgoing.AuthorSuppressionID.Int32
+
+	if err := p.applySuppression(ctx, tx, rec); err != nil {
+		return err
 	}
 
 	_, err := tx.Update(schema.PictureTable).
@@ -200,4 +202,41 @@ func removalRecord(userID int64) goqu.Record {
 		schema.PictureTableRemovingDateColName:       schema.Now(),
 		schema.PictureTableChangeStatusUserIDColName: userID,
 	}
+}
+
+func (p *PictureReplacement) applySuppression(ctx context.Context, tx *goqu.TxDatabase, rec goqu.Record) error {
+	old, current := p.Outgoing.AuthorSuppressionID, p.Incoming.AuthorSuppressionID
+	if !old.Valid {
+		return nil
+	}
+
+	if current.Valid && current.Int32 != old.Int32 {
+		return ErrConflictingSuppression
+	}
+
+	rec[schema.PictureTableAuthorSuppressionIDColName] = old.Int32
+	id := p.Incoming.ID
+
+	_, err := tx.Delete(schema.PictureItemTable).
+		Where(schema.PictureItemTablePictureIDCol.Eq(id), schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeAuthor)).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("remove replacement credits: %w", err)
+	}
+
+	_, err = tx.Delete(schema.PictureAuthorSuggestionTable).
+		Where(schema.PictureAuthorSuggestionTablePictureIDCol.Eq(id)).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("remove replacement suggestions: %w", err)
+	}
+
+	_, err = tx.Insert(schema.AuthorCleanupTable).
+		Rows(exifCleanupRecord(int64(old.Int32), id)).
+		Executor().
+		ExecContext(ctx)
+
+	return errutil.Wrap(err, "schedule replacement EXIF cleanup")
 }

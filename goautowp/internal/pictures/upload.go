@@ -2,7 +2,6 @@ package pictures
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"image"
@@ -10,27 +9,16 @@ import (
 
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
+	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/textstorage"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/doug-martin/goqu/v9"
 )
 
-var (
-	errNestedPictureTx = errors.New("cannot start another transaction inside a picture transaction")
-	errMissingFilename = errors.New("picture filename has no usable name")
-)
-
-// Adapt goqu's transaction to existing query builders that take *goqu.Database.
-// Never fall back to another connection for a nested transaction.
-type pictureTxDB struct{ goqu.SQLTx }
-
-func (pictureTxDB) Begin() (*sql.Tx, error) { return nil, errNestedPictureTx }
-func (pictureTxDB) BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error) {
-	return nil, errNestedPictureTx
-}
+var errMissingFilename = errors.New("picture filename has no usable name")
 
 func transactionRepository(tx *goqu.TxDatabase) *Repository {
-	db := goqu.New(tx.Dialect(), pictureTxDB{SQLTx: tx.Tx})
+	db := dbtx.Database(tx)
 	texts := textstorage.New(db)
 
 	return &Repository{db: db, textStorageRepository: texts, complianceRepository: compliance.NewRepository(db, texts)}

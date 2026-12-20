@@ -47,16 +47,20 @@ func enqueueCleanup(ctx context.Context, tx *goqu.TxDatabase, objection int64, i
 	}
 
 	for _, id := range ids {
-		rows = append(rows, goqu.Record{
-			schema.AuthorCleanupTableObjectionIDColName: objection,
-			schema.AuthorCleanupTableKindColName:        cleanupEXIF,
-			schema.AuthorCleanupTablePictureIDColName:   id,
-		})
+		rows = append(rows, exifCleanupRecord(objection, id))
 	}
 
 	_, err := tx.Insert(schema.AuthorCleanupTable).Rows(rows...).Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "save pending author cleanup messages")
+}
+
+func exifCleanupRecord(objection, id int64) goqu.Record {
+	return goqu.Record{
+		schema.AuthorCleanupTableObjectionIDColName: objection,
+		schema.AuthorCleanupTableKindColName:        cleanupEXIF,
+		schema.AuthorCleanupTablePictureIDColName:   id,
+	}
 }
 
 type CleanupWorker struct {
@@ -216,11 +220,6 @@ func (w CleanupWorker) process(ctx context.Context, task cleanupTask) error {
 
 	search = dedupeNames(search)
 
-	var (
-		ids  []int64
-		kind schema.GdprObjectionCleanupCandidateEntityType
-	)
-
 	switch task.Kind {
 	case cleanupEXIF:
 		if task.PictureID <= 0 {
@@ -229,23 +228,52 @@ func (w CleanupWorker) process(ctx context.Context, task cleanupTask) error {
 
 		return repo.cleanAuthorEXIF(ctx, task, search)
 	case cleanupCopyrights:
-		kind = schema.GdprObjectionCleanupCandidateEntityTypeCopyrightsTextPicture
-		ids, err = repo.FindPicturesWithCopyrightsTextContaining(ctx, search)
+		return w.recordMentions(
+			ctx,
+			task.ObjectionID,
+			search,
+			schema.GdprObjectionCleanupCandidateEntityTypeCopyrightsTextPicture,
+			repo.FindPicturesWithCopyrightsTextContaining,
+		)
 	case cleanupComments:
-		kind = schema.GdprObjectionCleanupCandidateEntityTypeComment
-		ids, err = w.Comments.FindCommentsContaining(ctx, search)
+		return w.recordMentions(
+			ctx,
+			task.ObjectionID,
+			search,
+			schema.GdprObjectionCleanupCandidateEntityTypeComment,
+			w.Comments.FindCommentsContaining,
+		)
 	default:
 		return errInvalidCleanup
 	}
+}
 
-	if err != nil {
-		return fmt.Errorf("find author mentions: %w", err)
+const mentionBatchSize = 500
+
+func (w CleanupWorker) recordMentions(
+	ctx context.Context,
+	objection int64,
+	names []string,
+	kind schema.GdprObjectionCleanupCandidateEntityType,
+	find func(context.Context, []string, int64, uint) ([]int64, error),
+) error {
+	var after int64
+	for {
+		ids, err := find(ctx, names, after, mentionBatchSize)
+		if err != nil {
+			return fmt.Errorf("find author mentions: %w", err)
+		}
+
+		if err := w.Pictures.complianceRepository.AddCleanupCandidates(ctx, objection, kind, ids); err != nil {
+			return fmt.Errorf("record author mentions: %w", err)
+		}
+
+		if len(ids) < mentionBatchSize {
+			return nil
+		}
+
+		after = ids[len(ids)-1]
 	}
-
-	return errutil.Wrap(
-		repo.complianceRepository.AddCleanupCandidates(ctx, task.ObjectionID, kind, ids),
-		"record author mentions",
-	)
 }
 
 func (s *Repository) cleanAuthorEXIF(ctx context.Context, task cleanupTask, names []string) error {

@@ -1018,22 +1018,23 @@ func checkLinkUpdate(result sql.Result, err error) error {
 	return nil
 }
 
-func (s *Repository) SetPictureItemItemID(
+var (
+	ErrSuppressedCredit = errors.New(
+		"author info for this picture was withheld under a GDPR request and cannot be re-added",
+	)
+	ErrLinkExists = errors.New("destination link already exists")
+)
+
+func (s *Edit) SetPictureItemItemID(
 	ctx context.Context,
 	pictureID, itemID int64,
 	pictureItemType schema.PictureItemType,
 	dstItemID, userID int64,
 ) error {
-	isAllowed, err := s.isAllowedTypeByItemID(ctx, dstItemID, pictureItemType)
-	if err != nil {
+	needed, err := s.checkLinkMove(ctx, pictureID, itemID, dstItemID, pictureItemType)
+	if err != nil || !needed {
 		return err
 	}
-
-	if !isAllowed {
-		return errCombinationNotAllowed
-	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	// Moving a picture to a different item re-attributes the association to whoever performed
 	// the move, same as if they'd created it fresh against the new item.
@@ -1060,14 +1061,78 @@ func (s *Repository) SetPictureItemItemID(
 		return fmt.Errorf("pictures.SetPictureItemItemID: read affected row count: %w", err)
 	}
 
-	if affected > 0 {
-		err = s.updateContentCount(ctx, pictureID)
-		if err != nil {
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+
+	if err := s.updateContentCount(ctx, pictureID); err != nil {
+		return err
+	}
+
+	if pictureItemType == schema.PictureItemTypeAuthor {
+		if err := s.RecordAuthorHit(ctx, dstItemID); err != nil {
 			return err
 		}
 	}
 
-	return nil
+	return s.Record(
+		ctx,
+		audit.Event{
+			UserID:   userID,
+			Message:  fmt.Sprintf("Картинка %d перемещена из %d в %d", pictureID, itemID, dstItemID),
+			Pictures: []int64{pictureID},
+			Items:    []int64{itemID, dstItemID},
+		},
+	)
+}
+
+func (s *Edit) checkLinkMove(
+	ctx context.Context,
+	pictureID, itemID, dstItemID int64,
+	pictureItemType schema.PictureItemType,
+) (bool, error) {
+	isAllowed, err := s.isAllowedTypeByItemID(ctx, dstItemID, pictureItemType)
+	if err != nil {
+		return false, err
+	}
+
+	if !isAllowed {
+		return false, errCombinationNotAllowed
+	}
+
+	var linked []int64
+
+	err = s.db.Select(schema.PictureItemTableItemIDCol).From(schema.PictureItemTable).Where(
+		schema.PictureItemTablePictureIDCol.Eq(pictureID), schema.PictureItemTableTypeCol.Eq(pictureItemType),
+		schema.PictureItemTableItemIDCol.In(itemID, dstItemID)).ScanValsContext(ctx, &linked)
+	if err != nil {
+		return false, fmt.Errorf("check picture links: %w", err)
+	}
+
+	if slices.Contains(linked, dstItemID) {
+		if len(linked) > 1 {
+			return false, ErrLinkExists
+		}
+
+		return false, nil
+	}
+
+	if len(linked) == 0 {
+		return false, sql.ErrNoRows
+	}
+
+	if pictureItemType == schema.PictureItemTypeAuthor {
+		suppressed, err := s.PictureAuthorSuppressed(ctx, pictureID)
+		if err != nil {
+			return false, err
+		}
+
+		if suppressed {
+			return false, ErrSuppressedCredit
+		}
+	}
+
+	return true, nil
 }
 
 func (s *Repository) DeletePictureItemsByPicture(
@@ -1199,18 +1264,13 @@ func (s *Repository) PictureAuthorSuppressed(ctx context.Context, pictureID int6
 // SuppressAuthor flow to surface existing copyrights text that a moderator should review/edit by
 // hand - that field is freeform and may legitimately mention several names, so it is never
 // auto-edited, only reported.
-func (s *Repository) FindPicturesWithCopyrightsTextContaining(ctx context.Context, names []string) ([]int64, error) {
-	conditions := make([]goqu.Expression, 0, len(names))
-
-	for _, name := range names {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
-		}
-
-		conditions = append(conditions, goqu.L("? ILIKE ?", schema.TextstorageTextTableTextCol, "%"+name+"%"))
-	}
-
+func (s *Repository) FindPicturesWithCopyrightsTextContaining(
+	ctx context.Context,
+	names []string,
+	after int64,
+	limit uint,
+) ([]int64, error) {
+	conditions := query.MentionConditions(schema.TextstorageTextTableTextCol, names)
 	if len(conditions) == 0 {
 		return nil, nil
 	}
@@ -1225,7 +1285,7 @@ func (s *Repository) FindPicturesWithCopyrightsTextContaining(ctx context.Contex
 			goqu.On(schema.PictureTableCopyrightsTextIDCol.Eq(schema.TextstorageTextTableIDCol)),
 		).
 		Where(goqu.Or(conditions...)).
-		Order(schema.PictureTableIDCol.Asc()).
+		Where(schema.PictureTableIDCol.Gt(after)).Limit(limit).Order(schema.PictureTableIDCol.Asc()).
 		ScanValsContext(ctx, &ids)
 
 	return ids, errutil.Wrap(err, "pictures.FindPicturesWithCopyrightsTextContaining: scan rows")

@@ -667,7 +667,7 @@ func (s *Server) UpdatePictureItem(
 		}
 	}
 
-	return s.editItem(ctx, values.GetPictureId(), values.GetItemId(), func(change *pictureEdit) error {
+	return s.editItem(ctx, values.GetPictureId(), []int64{values.GetItemId()}, func(change *pictureEdit) error {
 		if updateCrop {
 			if err := change.setPictureItemArea(ctx, values, userCtx, area); err != nil {
 				return err
@@ -699,39 +699,30 @@ func (s *Server) SetPictureItemItemID(
 	}
 
 	pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
-	ctx = context.WithoutCancel(ctx)
 
-	err = s.repository.SetPictureItemItemID(
-		ctx, in.GetPictureId(), in.GetItemId(), pictureItemType, in.GetNewItemId(), userCtx.UserID,
+	return s.editItem(
+		ctx,
+		in.GetPictureId(),
+		[]int64{in.GetNewItemId(), in.GetItemId()},
+		func(change *pictureEdit) error {
+			err := change.edit.SetPictureItemItemID(
+				ctx,
+				in.GetPictureId(),
+				in.GetItemId(),
+				pictureItemType,
+				in.GetNewItemId(),
+				userCtx.UserID,
+			)
+			switch {
+			case errors.Is(err, pictures.ErrSuppressedCredit):
+				return status.Error(codes.FailedPrecondition, err.Error())
+			case errors.Is(err, pictures.ErrLinkExists):
+				return status.Error(codes.AlreadyExists, err.Error())
+			default:
+				return errutil.Wrap(err, "move picture link")
+			}
+		},
 	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"Картинка %d перемещена из %d в %d",
-			in.GetPictureId(), in.GetItemId(), in.GetNewItemId(),
-		),
-		Pictures: []int64{in.GetPictureId()},
-		Items:    []int64{in.GetItemId(), in.GetNewItemId()},
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, in.GetItemId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, in.GetNewItemId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
 }
 
 func (s *Server) DeletePictureItem(
@@ -746,7 +737,7 @@ func (s *Server) DeletePictureItem(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	return s.editItem(ctx, in.GetPictureId(), in.GetItemId(), func(change *pictureEdit) error {
+	return s.editItem(ctx, in.GetPictureId(), []int64{in.GetItemId()}, func(change *pictureEdit) error {
 		allowed, err := change.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
 		if err != nil {
 			return status.Error(codes.Internal, err.Error())
@@ -798,7 +789,7 @@ func (s *Server) CreatePictureItem(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	return s.editItem(ctx, in.GetPictureId(), in.GetItemId(), func(change *pictureEdit) error {
+	return s.editItem(ctx, in.GetPictureId(), []int64{in.GetItemId()}, func(change *pictureEdit) error {
 		allowed, err := change.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
 		if err != nil {
 			return status.Error(codes.Internal, err.Error())
@@ -819,7 +810,7 @@ func (s *Server) CreatePictureItem(
 			if suppressed {
 				return status.Error(
 					codes.FailedPrecondition,
-					"author info for this picture was withheld under a GDPR request and cannot be re-added",
+					pictures.ErrSuppressedCredit.Error(),
 				)
 			}
 		}
@@ -903,6 +894,8 @@ func (s *Server) AcceptReplacePicture(
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	case errors.Is(err, pictures.ErrConflictingSuppression):
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, pictures.ErrInvalidReplacement):
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	case err != nil:
@@ -2088,7 +2081,7 @@ func (s *pictureEdit) setPictureLicense(
 }
 
 func (s *pictureEdit) setPictureSourceURL(
-	ctx context.Context, pictureID int64, sourceURL string, userCtx authn.User,
+	ctx context.Context, pictureID int64, sourceURL string, changingLicense bool, userCtx authn.User,
 ) error {
 	pic, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, true)
 	if err != nil {
@@ -2107,6 +2100,11 @@ func (s *pictureEdit) setPictureSourceURL(
 
 	if len(problems) > 0 {
 		return status.Errorf(codes.InvalidArgument, "%s", strings.Join(problems, ", "))
+	}
+
+	if !changingLicense && sourceURL == "" &&
+		picturevalidation.LicenseRequiresSourceURL(picturemapper.LicenseToProto(pic.LicenseID)) {
+		return status.Error(codes.InvalidArgument, "source_url is required for the current licence")
 	}
 
 	err = s.edit.SetPictureSourceURL(ctx, pictureID, sourceURL, userCtx.UserID)
@@ -3094,17 +3092,24 @@ func hasModeratorFilters(inOptions *pb.PictureListOptions) bool {
 func (s *pictureEdit) updatePictureLicense(
 	ctx context.Context, pictureID int64, values *pb.Picture, maskPaths []string, userCtx authn.User,
 ) error {
+	changingLicense := util.Contains(maskPaths, "license")
 	// source_url before license: a claimed CC/PD license requires a source URL (see
 	// picturevalidation.LicenseRequiresSourceURL), and setPictureLicense checks the picture's current
 	// (post-update) source URL - so a source_url set in the same request must land first.
 	if util.Contains(maskPaths, "source_url") {
-		err := s.setPictureSourceURL(ctx, pictureID, values.GetSourceUrl(), userCtx)
+		err := s.setPictureSourceURL(
+			ctx,
+			pictureID,
+			values.GetSourceUrl(),
+			changingLicense,
+			userCtx,
+		)
 		if err != nil {
 			return err
 		}
 	}
 
-	if util.Contains(maskPaths, "license") {
+	if changingLicense {
 		err := s.setPictureLicense(ctx, pictureID, values.GetLicense(), userCtx)
 		if err != nil {
 			return err
@@ -3120,15 +3125,15 @@ type pictureEdit struct {
 }
 
 func (s *Server) editPicture(ctx context.Context, id int64, apply func(*pictureEdit) error) (*emptypb.Empty, error) {
-	return s.editItem(ctx, id, 0, apply)
+	return s.editItem(ctx, id, nil, apply)
 }
 
 func (s *Server) editItem(
 	ctx context.Context,
-	id, itemID int64,
+	id int64, itemIDs []int64,
 	apply func(*pictureEdit) error,
 ) (*emptypb.Empty, error) {
-	err := s.repository.WithItemEdit(ctx, id, itemID, func(edit *pictures.Edit) error {
+	err := s.repository.WithItemEdit(ctx, id, itemIDs, func(edit *pictures.Edit) error {
 		return apply(&pictureEdit{server: s, edit: edit})
 	})
 	if err != nil {
@@ -3146,12 +3151,16 @@ func (s *Server) editItem(
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
 	defer cancel()
 
-	if itemID != 0 {
+	for _, itemID := range itemIDs {
 		if err := s.itemOfDayCached.FlushItemOfDayCache(followup, itemID); err != nil {
 			logging.Errorf("flush updated item %d: %s", itemID, err)
 		}
-	} else if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, id); err != nil {
-		logging.Errorf("flush updated picture %d: %s", id, err)
+	}
+
+	if len(itemIDs) == 0 {
+		if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, id); err != nil {
+			logging.Errorf("flush updated picture %d: %s", id, err)
+		}
 	}
 
 	return &emptypb.Empty{}, nil

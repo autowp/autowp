@@ -21,6 +21,11 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
  CREATE TEMP TABLE picture (id integer primary key,owner_id integer,identity text,status text,
  replace_picture_id integer,author_suppression_id integer,accept_datetime timestamptz,
  removing_date timestamptz,change_status_user_id integer);
+ CREATE TEMP TABLE picture_item(picture_id integer,type integer);
+ INSERT INTO picture_item VALUES (12,2),(12,1);
+ CREATE TEMP TABLE picture_author_suggestion(picture_id integer);
+ INSERT INTO picture_author_suggestion VALUES(12);
+ CREATE TEMP TABLE author_cleanup_outbox (LIKE public.author_cleanup_outbox INCLUDING ALL);
  CREATE TEMP TABLE users(id integer primary key,pictures_total integer);
  CREATE TEMP TABLE comment_message(id integer primary key,parent_id integer,
  type_id integer,item_id integer,datetime timestamptz DEFAULT now());
@@ -81,6 +86,12 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 	require.Zero(t, callbacks)
 	checkReplacement(t, db, false)
 
+	_, err = pool.ExecContext(ctx, "UPDATE pg_temp.picture SET author_suppression_id=43 WHERE id=12")
+	require.NoError(t, err)
+	_, err = repo.AcceptReplacement(ctx, 12, 9)
+	require.ErrorIs(t, err, pictures.ErrConflictingSuppression)
+	_, err = pool.ExecContext(ctx, "UPDATE pg_temp.picture SET author_suppression_id=NULL WHERE id=12")
+	require.NoError(t, err)
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
 	require.ErrorContains(t, err, "stop_audit")
 	require.Zero(t, callbacks)
@@ -130,6 +141,24 @@ func checkReplacement(t *testing.T, db *goqu.Database, committed bool) {
 	require.NoError(t, err)
 	require.Equal(t, committed, rows[1].AcceptDatetime.Valid)
 	require.NotEqual(t, committed, rows[1].ReplacePictureID.Valid)
+
+	credits, err := db.From(schema.PictureItemTable).
+		Where(schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeAuthor)).
+		CountContext(ctx)
+	require.NoError(t, err)
+	suggestions, err := db.From(schema.PictureAuthorSuggestionTable).CountContext(ctx)
+	require.NoError(t, err)
+	tasks, err := db.From(schema.AuthorCleanupTable).
+		Where(
+			schema.AuthorCleanupTablePictureIDCol.Eq(12),
+			schema.AuthorCleanupTableKindCol.Eq("exif"),
+			schema.AuthorCleanupTableObjectionIDCol.Eq(42),
+		).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.Equal(t, committed, credits == 0)
+	require.Equal(t, committed, suggestions == 0)
+	require.Equal(t, committed, tasks == 1)
 
 	if committed {
 		require.Equal(t, schema.PictureStatusRemoving, rows[0].Status)

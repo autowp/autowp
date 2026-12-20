@@ -121,25 +121,27 @@ func (s *Server) CreateGdprObjection(
 		return nil, grpcerrors.FieldViolations(fv)
 	}
 
-	_, err = s.complianceRepository.Create(ctx, compliance.CreateOptions{
-		Names:        names,
-		Reference:    reference,
-		ContactEmail: in.GetContactEmail(),
-		Note:         note,
-		SourceText:   in.GetSourceText(),
-		AuthorUserID: userCtx.UserID,
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+	err = s.complianceRepository.WithAudit(ctx, func(repo *compliance.Repository) (audit.Event, error) {
+		_, err := repo.Create(ctx, compliance.CreateOptions{
+			Names:        names,
+			Reference:    reference,
+			ContactEmail: in.GetContactEmail(),
+			Note:         note,
+			SourceText:   in.GetSourceText(),
+			AuthorUserID: userCtx.UserID,
+		})
+		if err != nil {
+			return audit.Event{}, fmt.Errorf("create objection: %w", err)
+		}
 
-	err = s.events.Add(ctx, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"GDPR: %q добавлено в suppression list (реф. %q)",
-			strings.Join(names, objectionNameSeparator),
-			reference,
-		),
+		return audit.Event{
+			UserID: userCtx.UserID,
+			Message: fmt.Sprintf(
+				"GDPR: %q добавлено в suppression list (реф. %q)",
+				strings.Join(names, objectionNameSeparator),
+				reference,
+			),
+		}, nil
 	})
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -205,37 +207,43 @@ func (s *Server) DeleteGdprObjection(
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
-	row, found, err := s.complianceRepository.Get(ctx, in.GetId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+	err = s.complianceRepository.WithAudit(ctx, func(repo *compliance.Repository) (audit.Event, error) {
+		row, found, err := repo.Get(ctx, in.GetId())
+		if err != nil {
+			return audit.Event{}, fmt.Errorf("load objection before deletion: %w", err)
+		}
 
-	if !found {
-		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
-	}
+		if !found {
+			return audit.Event{}, sql.ErrNoRows
+		}
 
-	names, err := s.complianceRepository.Names(ctx, in.GetId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+		names, err := repo.Names(ctx, in.GetId())
+		if err != nil {
+			return audit.Event{}, fmt.Errorf("load names before deletion: %w", err)
+		}
 
-	ok, err := s.complianceRepository.Delete(ctx, in.GetId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+		ok, err := repo.Delete(ctx, in.GetId())
+		if err != nil {
+			return audit.Event{}, fmt.Errorf("delete objection: %w", err)
+		}
 
-	if !ok {
-		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
-	}
+		if !ok {
+			return audit.Event{}, sql.ErrNoRows
+		}
 
-	err = s.events.Add(ctx, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"GDPR: %q удалено из suppression list (реф. %q)",
-			strings.Join(names, objectionNameSeparator),
-			row.Reference,
-		),
+		return audit.Event{
+			UserID: userCtx.UserID,
+			Message: fmt.Sprintf(
+				"GDPR: %q удалено из suppression list (реф. %q)",
+				strings.Join(names, objectionNameSeparator),
+				row.Reference,
+			),
+		}, nil
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

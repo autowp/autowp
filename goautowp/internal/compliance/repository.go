@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/autowp/goautowp/internal/audit"
+	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/textstorage"
@@ -371,15 +373,28 @@ func (s *Repository) FindInText(ctx context.Context, text string) (schema.GdprOb
 // RecordHit bumps the hit counter and last-hit timestamp - a name that was blocked was actually
 // encountered again, worth surfacing to whoever reviews the suppression list.
 func (s *Repository) RecordHit(ctx context.Context, id int64) error {
-	_, err := s.db.Update(schema.GdprObjectionTable).
-		Set(goqu.Record{
-			schema.GdprObjectionTableHitCountColName:  goqu.L("? + 1", schema.GdprObjectionTableHitCountCol),
-			schema.GdprObjectionTableLastHitAtColName: goqu.Func("NOW"),
-		}).
-		Where(schema.GdprObjectionTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
+	return s.recordHits(ctx, schema.GdprObjectionTableIDCol.Eq(id))
+}
 
-	return errutil.Wrap(err, "compliance.RecordHit: execute statement")
+// RecordAuthorMatches counts each objection once even if multiple spellings match.
+func (s *Repository) RecordAuthorMatches(ctx context.Context, names []string) error {
+	canonical := make([]string, 0, len(names))
+	for _, name := range names {
+		key := CanonicalizeName(name)
+		if utf8.RuneCountInString(key) >= minNameLen {
+			canonical = append(canonical, key)
+		}
+	}
+
+	if len(canonical) == 0 {
+		return nil
+	}
+
+	matches := s.db.Select(schema.GdprObjectionNameTableObjectionIDCol).
+		From(schema.GdprObjectionNameTable).
+		Where(schema.GdprObjectionNameTableCanonicalNameCol.In(canonical))
+
+	return s.recordHits(ctx, schema.GdprObjectionTableIDCol.In(matches))
 }
 
 // Acknowledge clears the hit counter after a moderator has reviewed a match - it stops
@@ -460,4 +475,38 @@ func (s *Repository) ResolveCleanupCandidate(ctx context.Context, id, moderatorI
 	}
 
 	return affected > 0, nil
+}
+
+// WithAudit commits the objection, its source text and names together with the event.
+func (s *Repository) WithAudit(ctx context.Context, apply func(*Repository) (audit.Event, error)) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin objection change: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	db := dbtx.Database(tx)
+
+	event, err := apply(NewRepository(db, textstorage.New(db)))
+	if err != nil {
+		return err
+	}
+
+	if err := audit.AddTx(ctx, tx, event); err != nil {
+		return fmt.Errorf("audit objection change: %w", err)
+	}
+
+	return errutil.Wrap(tx.Commit(), "commit objection change")
+}
+
+func (s *Repository) recordHits(ctx context.Context, match goqu.Expression) error {
+	_, err := s.db.Update(schema.GdprObjectionTable).
+		Set(goqu.Record{
+			schema.GdprObjectionTableHitCountColName:  goqu.L("? + 1", schema.GdprObjectionTableHitCountCol),
+			schema.GdprObjectionTableLastHitAtColName: goqu.Func("NOW"),
+		}).
+		Where(match).
+		Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "compliance.RecordHit: execute statement")
 }
