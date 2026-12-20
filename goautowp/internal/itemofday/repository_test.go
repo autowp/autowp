@@ -14,6 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func seededPicker() *rand.Rand {
+	return rand.New(rand.NewSource(1)) //nolint:gosec // Fixed seed for repeatable sampling.
+}
+
 func TestCompletenessWeight(t *testing.T) {
 	t.Parallel()
 
@@ -34,19 +38,17 @@ func TestPickWeightedFavorsHigherWeight(t *testing.T) {
 		{ItemID: 3, CompleteCount: 10}, // weight 7
 	}
 
-	rng := rand.New(rand.NewSource(1)) //nolint:gosec // Fixed seed for repeatable sampling.
+	rng := seededPicker()
 
 	const trials = 20000
 
 	counts := map[int64]int{}
 
 	for range trials {
-		chosen, found := pickWeighted(candidates, func(c weightedCandidate) float64 {
-			return completenessWeight(c.CompleteCount)
-		}, rng)
+		index, found := pickWeightedIndex(candidates, rng)
 		require.True(t, found)
 
-		counts[chosen.ItemID]++
+		counts[candidates[index].ItemID]++
 	}
 
 	// Weights 1:4:7 sum to 12 - expected shares are 1/12, 4/12, 7/12 of the trials. Generous
@@ -63,9 +65,7 @@ func TestPickWeightedFavorsHigherWeight(t *testing.T) {
 func TestPickWeightedEmpty(t *testing.T) {
 	t.Parallel()
 
-	_, found := pickWeighted([]weightedCandidate{}, func(c weightedCandidate) float64 {
-		return completenessWeight(c.CompleteCount)
-	}, rand.New(rand.NewSource(1))) //nolint:gosec // Fixed seed for repeatable sampling.
+	_, found := pickWeightedIndex(nil, seededPicker())
 	require.False(t, found)
 }
 
@@ -94,8 +94,9 @@ func TestPickItemOfDay(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestCalendarUTC(t *testing.T) {
-	t.Parallel()
+func calendarRepository(t *testing.T) *Repository {
+	t.Helper()
+
 	ctx := t.Context()
 	db, err := sql.Open("postgres", config.LoadConfig("../..").PostgresDSN)
 	require.NoError(t, err)
@@ -117,7 +118,73 @@ func TestCalendarUTC(t *testing.T) {
 
 	repo := NewRepository(goqu.New("postgres", db))
 	repo.now = func() time.Time { return time.Date(2027, 1, 1, 1, 0, 0, 0, time.FixedZone("MSK", 3*3600)) }
-	today := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+
+	return repo
+}
+
+func TestPickOccupiedDay(t *testing.T) {
+	t.Parallel()
+
+	repo := calendarRepository(t)
+	// The temporary item table lacks year columns, so running the candidate query would fail.
+	repo.now = func() time.Time { return time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC) }
+	assigned, err := repo.Pick(t.Context())
+	require.NoError(t, err)
+	require.False(t, assigned)
+}
+
+func TestPickRetriesStaleCandidate(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	repo := calendarRepository(t)
+	repo.SetMinPictures(1)
+	day := repo.now().UTC().Truncate(utcDay)
+
+	// Seed 1 selects the second of two equally weighted items first.
+	rng := seededPicker()
+	candidates := []weightedCandidate{{ItemID: 3}, {ItemID: 4}}
+	assigned, err := repo.SetItemOfDay(ctx, day.AddDate(0, 0, 2), 4, 0)
+	require.NoError(t, err)
+	require.True(t, assigned)
+
+	assigned, err = repo.pickFrom(ctx, day, candidates, rng)
+	require.NoError(t, err)
+	require.True(t, assigned)
+
+	current, err := repo.Current(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, current.ItemID)
+
+	assigned, err = repo.pickFrom(ctx, day.AddDate(0, 0, 3), []weightedCandidate{{ItemID: 3}, {ItemID: 4}}, rng)
+	require.NoError(t, err)
+	require.False(t, assigned)
+}
+
+func TestPickStopsOnClaimedDay(t *testing.T) {
+	t.Parallel()
+
+	repo := calendarRepository(t)
+	repo.SetMinPictures(1)
+	day := repo.now().UTC().Truncate(utcDay).AddDate(0, 0, 1)
+	rng := seededPicker()
+
+	assigned, err := repo.pickFrom(t.Context(), day, []weightedCandidate{{ItemID: 3}, {ItemID: 4}}, rng)
+	require.NoError(t, err)
+	require.False(t, assigned)
+
+	repo.now = func() time.Time { return day }
+	current, err := repo.Current(t.Context())
+	require.NoError(t, err)
+	require.EqualValues(t, 2, current.ItemID)
+}
+
+func TestCalendarUTC(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	repo := calendarRepository(t)
+	today := repo.now().UTC().Truncate(utcDay)
 	days, err := repo.NextDates(ctx)
 	require.NoError(t, err)
 	require.Len(t, days, 10)

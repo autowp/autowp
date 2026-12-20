@@ -9,6 +9,7 @@ import (
 
 const (
 	TransactionTableName               = "transaction"
+	TransactionTableIDColName          = "id"
 	TransactionTableSumColName         = "sum"
 	TransactionTableCurrencyColName    = "currency"
 	TransactionTableDateColName        = "date"
@@ -19,6 +20,7 @@ const (
 
 var (
 	TransactionTable               = goqu.T(TransactionTableName)
+	TransactionTableIDCol          = TransactionTable.Col(TransactionTableIDColName)
 	TransactionTableSumCol         = TransactionTable.Col(TransactionTableSumColName)
 	TransactionTableCurrencyCol    = TransactionTable.Col(TransactionTableCurrencyColName)
 	TransactionTableDateCol        = TransactionTable.Col(TransactionTableDateColName)

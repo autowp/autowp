@@ -13,9 +13,8 @@
   <h1 i18n>Donate log</h1>
 </div>
 
-@if (itemsResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (itemsResource.value(); as data) {
+<app-resource-status [resource]="itemsResource" />
+@if (itemsResource.hasValue() ? itemsResource.value() : undefined; as data) {
   <table class="table" aria-describedby="header">
     <thead>
       <tr>
@@ -44,6 +43,4 @@
       }
     </tbody>
   </table>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

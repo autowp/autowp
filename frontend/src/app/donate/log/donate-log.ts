@@ -12,9 +12,9 @@ import {Empty} from '@ngx-grpc/well-known-types';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
-import {errorMessage} from 'app/grpc';
 import {catchError, map, of, switchMap} from 'rxjs';
 
 import {UserLink} from '../../user/user/user-link';
@@ -34,7 +34,7 @@ interface DonateLogData {
 
 @Component({
   selector: 'app-donate-log',
-  imports: [RouterLink, NgbTooltip, UserLink, CurrencyPipe, DatePipe, TimeAgoPipe],
+  imports: [ResourceStatus, RouterLink, NgbTooltip, UserLink, CurrencyPipe, DatePipe, TimeAgoPipe],
   templateUrl: './donate-log.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -77,8 +77,6 @@ export class DonateLog implements OnInit {
         }),
       ),
   });
-
-  protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.DONATE});

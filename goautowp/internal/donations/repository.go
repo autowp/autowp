@@ -22,7 +22,7 @@ func (s *Repository) Transactions(ctx context.Context) ([]schema.TransactionRow,
 	err := s.db.Select(schema.TransactionTableSumCol, schema.TransactionTableCurrencyCol, schema.TransactionTableDateCol,
 		schema.TransactionTableContributorCol, schema.TransactionTablePurposeCol, schema.TransactionTableUserIDCol).
 		From(schema.TransactionTable).
-		Order(schema.TransactionTableDateCol.Asc()).
+		Order(schema.TransactionTableDateCol.Asc(), schema.TransactionTableIDCol.Asc()).
 		Where(schema.TransactionTableDateCol.Gt(goqu.L("CURRENT_DATE - INTERVAL '6 months'"))).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {

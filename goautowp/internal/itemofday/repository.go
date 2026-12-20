@@ -34,7 +34,7 @@ const (
 	picturesCountAlias = "p_count"
 	completeCountAlias = "p_complete_count"
 
-	// The weighted-random pick in candidate() favors items whose accepted pictures have both an
+	// The weighted-random pick in Pick() favors items whose accepted pictures have both an
 	// author and a non-unknown licence ("fully documented"): weight ramps linearly from 1 (no
 	// fully-documented pictures) to completeCountMaxWeight at completeCountCap such pictures, then
 	// stops growing - a section with e.g. 40 fully-documented pictures gets no extra pull beyond
@@ -81,34 +81,30 @@ func completenessWeight(completeCount int64) float64 {
 	return 1 + (completeCountMaxWeight-1)*float64(completeCount)/float64(completeCountCap)
 }
 
-// pickWeighted draws one candidate with probability proportional to weight(candidate) - the
-// standard cumulative-weight method: a single uniform draw over the total weight, then walk the
-// running sum until it's exceeded. A plain uniform pick is the same thing with every weight equal.
-func pickWeighted[T any](candidates []T, weight func(T) float64, rng *rand.Rand) (T, bool) {
-	var zero T
-
+// pickWeightedIndex samples proportionally to the number of documented pictures, with a baseline and cap.
+func pickWeightedIndex(candidates []weightedCandidate, rng *rand.Rand) (int, bool) {
 	total := 0.0
 	for _, c := range candidates {
-		total += weight(c)
+		total += completenessWeight(c.CompleteCount)
 	}
 
 	if total <= 0 {
-		return zero, false
+		return 0, false
 	}
 
 	threshold := rng.Float64() * total
 
 	sum := 0.0
-	for _, c := range candidates {
-		sum += weight(c)
+	for i, c := range candidates {
+		sum += completenessWeight(c.CompleteCount)
 		if threshold < sum {
-			return c, true
+			return i, true
 		}
 	}
 
 	// Floating-point rounding can leave threshold a hair below total after the loop above -
 	// the last candidate is the correct pick either way.
-	return candidates[len(candidates)-1], true
+	return len(candidates) - 1, true
 }
 
 func NewRepository(db *goqu.Database) *Repository {
@@ -169,20 +165,30 @@ func (s *Repository) IsAvailableDate(ctx context.Context, date time.Time) (bool,
 }
 
 func (s *Repository) Pick(ctx context.Context) (bool, error) {
-	itemID, err := s.candidate(ctx)
+	day := s.now().UTC().Truncate(utcDay)
+
+	var currentID int64
+
+	occupied, err := s.db.From(schema.OfDayTable).Select(schema.OfDayTableItemIDCol).Where(
+		schema.OfDayTableDayDateCol.Eq(day.Format(time.DateOnly)),
+		schema.OfDayTableItemIDCol.IsNotNull(),
+	).Executor().ScanValContext(ctx, &currentID)
+	if err != nil {
+		return false, fmt.Errorf("check current calendar day: %w", err)
+	}
+
+	if occupied {
+		return false, nil
+	}
+
+	candidates, err := s.candidates(ctx)
 	if err != nil {
 		return false, err
 	}
 
-	if itemID <= 0 {
-		logging.Warning("ItemOfDay: candidate not found")
+	rng := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Random item selection only.
 
-		return false, nil
-	}
-
-	logging.Infof("ItemOfDay: candidate is `%d`", itemID)
-
-	return s.SetItemOfDay(ctx, s.now().UTC(), itemID, 0)
+	return s.pickFrom(ctx, day, candidates, rng)
 }
 
 func (s *Repository) CandidateQuery() *goqu.SelectDataset {
@@ -235,17 +241,12 @@ func (s *Repository) SetItemOfDay(
 	dateTime time.Time,
 	itemID, userID int64,
 ) (bool, error) {
-	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
-		writer := *s
-		writer.db = dbtx.Database(tx)
-
-		return writer.assignCandidate(ctx, tx, dateTime, itemID, userID)
-	})
+	err := s.tryAssign(ctx, dateTime, itemID, userID)
 	if errors.Is(err, ErrDateNotAvailable) || errors.Is(err, errNotEligible) {
 		return false, nil
 	}
 
-	return err == nil, errutil.Wrap(err, "assign vehicle of the day")
+	return err == nil, err
 }
 
 // AssignPaid acknowledges a verified payment only after an appointment or a review reason is durable.
@@ -338,7 +339,55 @@ func (s *Repository) Current(ctx context.Context) (*schema.OfDayRow, error) {
 	return &st, nil
 }
 
-func (s *Repository) candidate(ctx context.Context) (int64, error) {
+func (s *Repository) pickFrom(
+	ctx context.Context,
+	day time.Time,
+	candidates []weightedCandidate,
+	rng *rand.Rand,
+) (bool, error) {
+	for len(candidates) > 0 {
+		index, found := pickWeightedIndex(candidates, rng)
+		if !found {
+			break
+		}
+
+		id := candidates[index].ItemID
+
+		err := s.tryAssign(ctx, day, id, 0)
+		switch {
+		case errors.Is(err, errNotEligible):
+			// A concurrent change invalidated this candidate. Retry without replacement.
+			last := len(candidates) - 1
+			candidates[index] = candidates[last]
+			candidates = candidates[:last]
+		case errors.Is(err, ErrDateNotAvailable):
+			return false, nil
+		case err != nil:
+			return false, err
+		default:
+			logging.Infof("ItemOfDay: selected item %d", id)
+
+			return true, nil
+		}
+	}
+
+	logging.Warning("ItemOfDay: candidate not found")
+
+	return false, nil
+}
+
+func (s *Repository) tryAssign(ctx context.Context, dateTime time.Time, itemID, userID int64) error {
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		writer := *s
+		writer.db = dbtx.Database(tx)
+
+		return writer.assignCandidate(ctx, tx, dateTime, itemID, userID)
+	})
+
+	return errutil.Wrap(err, "assign vehicle of the day")
+}
+
+func (s *Repository) candidates(ctx context.Context) ([]weightedCandidate, error) {
 	// A picture counts as "fully documented" once it has both a credited author (a picture_item
 	// row of type Author - independent of the plain item/picture join in CandidateQuery, which
 	// only ever matches the picture's content link) and a non-unknown licence.
@@ -380,17 +429,10 @@ func (s *Repository) candidate(ctx context.Context) (int64, error) {
 
 	err := sqSelect.Executor().ScanStructsContext(ctx, &candidates)
 	if err != nil {
-		return 0, fmt.Errorf("itemofday.candidate: scan rows: %w", err)
+		return nil, fmt.Errorf("itemofday.candidates: scan rows: %w", err)
 	}
 
-	chosen, found := pickWeighted(candidates, func(c weightedCandidate) float64 {
-		return completenessWeight(c.CompleteCount)
-	}, rand.New(rand.NewSource(time.Now().UnixNano()))) //nolint:gosec // Random item selection only.
-	if !found {
-		return 0, nil
-	}
-
-	return chosen.ItemID, nil
+	return candidates, nil
 }
 
 func requiresReview(err error) bool {
