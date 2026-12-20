@@ -2597,7 +2597,7 @@ func (s *Repository) CreateItem(
 	return itemID, nil
 }
 
-// DeletePersonItem permanently removes a person item, as the last step of the GDPR SuppressAuthor
+// DeletePersonItemTx permanently removes a person item, as the last step of the GDPR SuppressAuthor
 // flow (items-grpc.go): by that point every AUTHOR picture_item link and author-suggestion for it
 // is already gone, and keeping the item row itself around - still fully catalogued, still
 // findable by name in person-search - is exactly what lets a moderator who doesn't know about the
@@ -2613,10 +2613,10 @@ func (s *Repository) CreateItem(
 //
 // Refuses anything but a Person: the object graph a vehicle/brand/museum/etc. sits in (deep
 // item_parent hierarchies, specs, logos, ...) is not something this cleanup is scoped for.
-func (s *Repository) DeletePersonItem(ctx context.Context, itemID int64) error {
+func DeletePersonItemTx(ctx context.Context, tx *goqu.TxDatabase, itemID int64) error {
 	var itemTypeID schema.ItemTableItemTypeID
 
-	found, err := s.db.Select(schema.ItemTableItemTypeIDCol).
+	found, err := tx.Select(schema.ItemTableItemTypeIDCol).
 		From(schema.ItemTable).
 		Where(schema.ItemTableIDCol.Eq(itemID)).
 		ScanValContext(ctx, &itemTypeID)
@@ -2632,62 +2632,58 @@ func (s *Repository) DeletePersonItem(ctx context.Context, itemID int64) error {
 		return fmt.Errorf("%w: %d", errNotAPerson, itemID)
 	}
 
-	ctx = context.WithoutCancel(ctx)
+	noActionDeletes := []struct {
+		cond  goqu.Expression
+		table exp.IdentifierExpression
+	}{
+		{table: schema.AttrsUserValuesTable, cond: schema.AttrsUserValuesTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsUserValuesFloatTable, cond: schema.AttrsUserValuesFloatTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsUserValuesIntTable, cond: schema.AttrsUserValuesIntTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsUserValuesListTable, cond: schema.AttrsUserValuesListTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsUserValuesStringTable, cond: schema.AttrsUserValuesStringTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsValuesTable, cond: schema.AttrsValuesTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsValuesFloatTable, cond: schema.AttrsValuesFloatTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsValuesIntTable, cond: schema.AttrsValuesIntTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsValuesListTable, cond: schema.AttrsValuesListTableItemIDCol.Eq(itemID)},
+		{table: schema.AttrsValuesStringTable, cond: schema.AttrsValuesStringTableItemIDCol.Eq(itemID)},
+		{table: schema.BrandAliasTable, cond: schema.BrandAliasTableItemIDCol.Eq(itemID)},
+		{table: schema.ItemLinkTable, cond: schema.ItemLinkTableItemIDCol.Eq(itemID)},
+		{table: schema.PictureItemTable, cond: schema.PictureItemTableItemIDCol.Eq(itemID)},
+		{
+			table: schema.ItemParentTable,
+			cond: goqu.Or(
+				schema.ItemParentTableItemIDCol.Eq(itemID),
+				schema.ItemParentTableParentIDCol.Eq(itemID),
+			),
+		},
+		{
+			table: schema.ItemParentLanguageTable,
+			cond: goqu.Or(
+				schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
+				schema.ItemParentLanguageTableParentIDCol.Eq(itemID),
+			),
+		},
+	}
 
-	return errutil.Wrap(s.db.WithTx(func(tx *goqu.TxDatabase) error {
-		noActionDeletes := []struct {
-			cond  goqu.Expression
-			table exp.IdentifierExpression
-		}{
-			{table: schema.AttrsUserValuesTable, cond: schema.AttrsUserValuesTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsUserValuesFloatTable, cond: schema.AttrsUserValuesFloatTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsUserValuesIntTable, cond: schema.AttrsUserValuesIntTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsUserValuesListTable, cond: schema.AttrsUserValuesListTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsUserValuesStringTable, cond: schema.AttrsUserValuesStringTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsValuesTable, cond: schema.AttrsValuesTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsValuesFloatTable, cond: schema.AttrsValuesFloatTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsValuesIntTable, cond: schema.AttrsValuesIntTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsValuesListTable, cond: schema.AttrsValuesListTableItemIDCol.Eq(itemID)},
-			{table: schema.AttrsValuesStringTable, cond: schema.AttrsValuesStringTableItemIDCol.Eq(itemID)},
-			{table: schema.BrandAliasTable, cond: schema.BrandAliasTableItemIDCol.Eq(itemID)},
-			{table: schema.ItemLinkTable, cond: schema.ItemLinkTableItemIDCol.Eq(itemID)},
-			{table: schema.PictureItemTable, cond: schema.PictureItemTableItemIDCol.Eq(itemID)},
-			{
-				table: schema.ItemParentTable,
-				cond: goqu.Or(
-					schema.ItemParentTableItemIDCol.Eq(itemID),
-					schema.ItemParentTableParentIDCol.Eq(itemID),
-				),
-			},
-			{
-				table: schema.ItemParentLanguageTable,
-				cond: goqu.Or(
-					schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
-					schema.ItemParentLanguageTableParentIDCol.Eq(itemID),
-				),
-			},
-		}
-
-		for _, d := range noActionDeletes {
-			if _, err := tx.Delete(d.table).Where(d.cond).Executor().ExecContext(ctx); err != nil {
-				return fmt.Errorf("items.DeletePersonItem: execute statement: %w", err)
-			}
-		}
-
-		// Self-referencing FK: a person should never legitimately be another item's engine, but
-		// clear it defensively rather than let an unexpected row block the delete below.
-		_, err := tx.Update(schema.ItemTable).
-			Set(goqu.Record{schema.ItemTableEngineItemIDColName: nil}).
-			Where(schema.ItemTableEngineItemIDCol.Eq(itemID)).
-			Executor().ExecContext(ctx)
-		if err != nil {
+	for _, d := range noActionDeletes {
+		if _, err := tx.Delete(d.table).Where(d.cond).Executor().ExecContext(ctx); err != nil {
 			return fmt.Errorf("items.DeletePersonItem: execute statement: %w", err)
 		}
+	}
 
-		_, err = tx.Delete(schema.ItemTable).Where(schema.ItemTableIDCol.Eq(itemID)).Executor().ExecContext(ctx)
+	// Self-referencing FK: a person should never legitimately be another item's engine, but
+	// clear it defensively rather than let an unexpected row block the delete below.
+	_, err = tx.Update(schema.ItemTable).
+		Set(goqu.Record{schema.ItemTableEngineItemIDColName: nil}).
+		Where(schema.ItemTableEngineItemIDCol.Eq(itemID)).
+		Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("items.DeletePersonItem: execute statement: %w", err)
+	}
 
-		return errutil.Wrap(err, "items.DeletePersonItem: execute statement")
-	}), "items.DeletePersonItem: WithTx")
+	_, err = tx.Delete(schema.ItemTable).Where(schema.ItemTableIDCol.Eq(itemID)).Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "items.DeletePersonItem: execute statement")
 }
 
 func (s *Repository) SpecExists(ctx context.Context, specID int32) (bool, error) {

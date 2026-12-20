@@ -26,11 +26,11 @@ import (
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
-	"github.com/autowp/goautowp/internal/duplicatequeue"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/image/sampler"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/items"
+	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
@@ -855,68 +855,6 @@ func (s *Repository) Flop(ctx context.Context, id, userID int64) error {
 	return s.editPicture(ctx, id, userID, "flop", s.imageStorage.Flop)
 }
 
-// StripAuthorEXIF removes EXIF metadata (Artist/Copyright, and everything else) from the stored
-// original image of each picture in pictureIDs. Part of the GDPR SuppressAuthor flow: served
-// formatted variants already strip metadata (defaults.yaml `strip: true`), but the archived
-// original itself is directly reachable (the gallery download control links straight to it) and
-// still carries whatever the uploader's camera/software wrote into Artist/Copyright.
-// authorNames should be every localized spelling of the person's name (see
-// items.Repository.ItemLanguageList), not just one resolved name - the stored EXIF/IPTC/XMP may
-// carry whichever language variant the uploader/camera happened to write. Only pictures whose
-// stored original actually mentions one of them anywhere in its metadata are rewritten - unrelated
-// metadata (camera model, other legitimate credits) on pictures that merely lost this author's
-// catalogue link is left alone.
-// Each image is a separate S3 round trip plus an ImageMagick decode/re-encode, so an author
-// credited on thousands of pictures can take much longer than any request timeout - callers run
-// this in the background (see ItemsGRPCServer.SuppressAuthor) rather than awaiting it inline. A
-// single image's failure (missing object, corrupt file, ...) is logged and does not abort the
-// rest of the batch; a summary is logged when done since there is no other progress channel for
-// a background admin action like this one.
-func (s *Repository) StripAuthorEXIF(ctx context.Context, pictureIDs []int64, authorNames []string) error {
-	if len(pictureIDs) == 0 {
-		return nil
-	}
-
-	var rows []schema.PictureRow
-
-	err := s.db.Select(schema.PictureTableIDCol, schema.PictureTableImageIDCol).
-		From(schema.PictureTable).
-		Where(schema.PictureTableIDCol.In(pictureIDs), schema.PictureTableImageIDCol.IsNotNull()).
-		ScanStructsContext(ctx, &rows)
-	if err != nil {
-		return fmt.Errorf("pictures.StripAuthorEXIF: scan rows: %w", err)
-	}
-
-	stripped, failed := 0, 0
-
-	for _, row := range rows {
-		imageID := row.ImageID.Int64
-
-		matched, stripErr := s.imageStorage.StripEXIFIfContains(ctx, int(imageID), authorNames)
-		if stripErr != nil {
-			failed++
-
-			logging.Warnf("StripAuthorEXIF: image %d: %s", imageID, stripErr.Error())
-
-			continue
-		}
-
-		if matched {
-			stripped++
-
-			if err := s.queueCommittedImage(ctx, row.ID, int(imageID)); err != nil {
-				logging.Warnf("queue edited picture %d: %s", row.ID, err)
-			}
-		}
-	}
-
-	logging.Infof(
-		"StripAuthorEXIF: done, %d/%d images stripped, %d failed", stripped, len(rows), failed,
-	)
-
-	return nil
-}
-
 func (s *Repository) Repair(ctx context.Context, id int64) error {
 	var imageID int
 
@@ -1014,7 +952,7 @@ func (s *Repository) SetPictureItemArea(
 		Int32: int32(area.Height),
 	}
 
-	_, err = s.db.Update(schema.PictureItemTable).
+	result, err := s.db.Update(schema.PictureItemTable).
 		Set(goqu.Record{
 			schema.PictureItemTableCropLeftColName:   picItem.CropLeft,
 			schema.PictureItemTableCropTopColName:    picItem.CropTop,
@@ -1028,7 +966,7 @@ func (s *Repository) SetPictureItemArea(
 		).
 		Executor().ExecContext(ctx)
 
-	return errutil.Wrap(err, "pictures.SetPictureItemArea: execute statement")
+	return checkLinkUpdate(result, err)
 }
 
 func (s *Repository) SetPictureItemPerspective(
@@ -1042,7 +980,7 @@ func (s *Repository) SetPictureItemPerspective(
 		return errIsAllowedForPictureItemContentOnly
 	}
 
-	_, err := s.db.Update(schema.PictureItemTable).
+	result, err := s.db.Update(schema.PictureItemTable).
 		Set(goqu.Record{
 			schema.PictureItemTablePerspectiveIDColName: sql.NullInt32{
 				Valid: perspective > 0,
@@ -1060,7 +998,24 @@ func (s *Repository) SetPictureItemPerspective(
 		).
 		Executor().ExecContext(ctx)
 
-	return errutil.Wrap(err, "pictures.SetPictureItemPerspective: execute statement")
+	return checkLinkUpdate(result, err)
+}
+
+func checkLinkUpdate(result sql.Result, err error) error {
+	if err != nil {
+		return fmt.Errorf("update picture link: %w", err)
+	}
+
+	count, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated picture links: %w", err)
+	}
+
+	if count == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
 }
 
 func (s *Repository) SetPictureItemItemID(
@@ -1146,8 +1101,6 @@ func (s *Repository) DeletePictureItemsByPicture(
 func (s *Repository) DeletePictureItem(
 	ctx context.Context, pictureID, itemID int64, pictureItemType schema.PictureItemType,
 ) (bool, error) {
-	ctx = context.WithoutCancel(ctx)
-
 	res, err := s.db.Delete(schema.PictureItemTable).Where(
 		schema.PictureItemTablePictureIDCol.Eq(pictureID),
 		schema.PictureItemTableItemIDCol.Eq(itemID),
@@ -1172,48 +1125,6 @@ func (s *Repository) DeletePictureItem(
 	return affected > 0, nil
 }
 
-// DeletePictureItemsByItemAndType removes every picture_item link of the given type pointing at
-// itemID (e.g. clearing all AUTHOR credits for a person, see the GDPR SuppressAuthor flow). Returns
-// the affected picture ids.
-func (s *Repository) DeletePictureItemsByItemAndType(
-	ctx context.Context, itemID int64, pictureItemType schema.PictureItemType,
-) ([]int64, error) {
-	ctx = context.WithoutCancel(ctx)
-
-	var pictureIDs []int64
-
-	err := s.db.Select(schema.PictureItemTablePictureIDCol).
-		From(schema.PictureItemTable).
-		Where(
-			schema.PictureItemTableItemIDCol.Eq(itemID),
-			schema.PictureItemTableTypeCol.Eq(pictureItemType),
-		).
-		ScanValsContext(ctx, &pictureIDs)
-	if err != nil {
-		return nil, fmt.Errorf("pictures.DeletePictureItemsByItemAndType: scan rows: %w", err)
-	}
-
-	if len(pictureIDs) == 0 {
-		return nil, nil
-	}
-
-	_, err = s.db.Delete(schema.PictureItemTable).Where(
-		schema.PictureItemTableItemIDCol.Eq(itemID),
-		schema.PictureItemTableTypeCol.Eq(pictureItemType),
-	).Executor().ExecContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("pictures.DeletePictureItemsByItemAndType: execute statement: %w", err)
-	}
-
-	for _, pictureID := range pictureIDs {
-		if err = s.updateContentCount(ctx, pictureID); err != nil {
-			return nil, err
-		}
-	}
-
-	return pictureIDs, nil
-}
-
 // SetAuthorSuppression flags pictureIDs as having had their author credit removed under the GDPR
 // SuppressAuthor flow, linking to objectionID. Exposed publicly only as a plain "author withheld"
 // boolean (see Picture.author_withheld / picture-extractor.go) - never the objection id itself -
@@ -1223,8 +1134,6 @@ func (s *Repository) SetAuthorSuppression(ctx context.Context, pictureIDs []int6
 	if len(pictureIDs) == 0 {
 		return nil
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	_, err := s.db.Update(schema.PictureTable).
 		Set(goqu.Record{schema.PictureTableAuthorSuppressionIDColName: objectionID}).
@@ -1337,8 +1246,6 @@ func (s *Repository) CreatePictureItem(
 	if !isAllowed {
 		return false, errCombinationNotAllowed
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	res, err := s.db.Insert(schema.PictureItemTable).Rows(goqu.Record{
 		schema.PictureItemTablePictureIDColName: pictureID,
@@ -1895,7 +1802,7 @@ func (s *Repository) DfIndex(ctx context.Context) error {
 
 	defer util.Close(rabbitMQ)
 
-	publisher, err := duplicatequeue.NewPublisher(rabbitMQ, s.dfConfig.Queue)
+	publisher, err := jobqueue.NewPublisher(rabbitMQ, s.dfConfig.Queue)
 	if err != nil {
 		return fmt.Errorf("pictures.DfIndex: Channel: %w", err)
 	}
@@ -2738,7 +2645,7 @@ func (s *Repository) queueIndexImage(ctx context.Context, id int64, imageID int)
 
 	defer util.Close(rabbitMQ)
 
-	publisher, err := duplicatequeue.NewPublisher(rabbitMQ, s.dfConfig.Queue)
+	publisher, err := jobqueue.NewPublisher(rabbitMQ, s.dfConfig.Queue)
 	if err != nil {
 		return fmt.Errorf("pictures.queueIndexImage: Channel: %w", err)
 	}
@@ -2749,7 +2656,7 @@ func (s *Repository) queueIndexImage(ctx context.Context, id int64, imageID int)
 
 func (s *Repository) doQueueIndexImage(
 	ctx context.Context,
-	publisher *duplicatequeue.Publisher,
+	publisher *jobqueue.Publisher,
 	id int64,
 	imageID int,
 ) error {

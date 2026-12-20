@@ -2202,11 +2202,6 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		return nil, err
 	}
 
-	commentsRepository, err := s.commentsRepositoryLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	s.itemsGrpcServer = itemsgrpc.NewServer(itemsgrpc.ServerDependencies{
 		Repository:            repo,
 		ItemParentLanguage:    itemParentLanguageRepository,
@@ -2228,7 +2223,6 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		FileStorageConfig:     s.Config().FileStorage,
 		ItemOfDayCached:       itemOfDayCached,
 		ComplianceRepository:  complianceRepository,
-		CommentsRepository:    commentsRepository,
 	})
 
 	return s.itemsGrpcServer, nil
@@ -2452,11 +2446,6 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 			return nil, err
 		}
 
-		complianceRepository, err := s.complianceRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		s.picturesGrpcServer = picturesgrpc.NewServer(picturesgrpc.ServerDependencies{
 			Repository:            repository,
 			Auth:                  auth,
@@ -2474,7 +2463,6 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 			Catalogue:             catalogue,
 			ItemOfDayCached:       itemOfDayCached,
 			InboxBrandsCached:     inboxBrandsCached,
-			ComplianceRepository:  complianceRepository,
 		})
 	}
 

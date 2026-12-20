@@ -1,4 +1,4 @@
-package duplicatequeue
+package jobqueue
 
 import (
 	"testing"

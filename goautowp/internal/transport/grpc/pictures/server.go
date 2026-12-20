@@ -91,7 +91,6 @@ type Server struct {
 	catalogue             *catalogue.Service
 	itemOfDayCached       *itemofdaycache.Cache
 	inboxBrandsCached     *inboxbrands.Cache
-	complianceRepository  *compliance.Repository
 }
 
 type ServerDependencies struct {
@@ -111,7 +110,6 @@ type ServerDependencies struct {
 	Catalogue             *catalogue.Service
 	ItemOfDayCached       *itemofdaycache.Cache
 	InboxBrandsCached     *inboxbrands.Cache
-	ComplianceRepository  *compliance.Repository
 }
 
 func NewServer(deps ServerDependencies) *Server {
@@ -134,7 +132,6 @@ func NewServer(deps ServerDependencies) *Server {
 		catalogue:             deps.Catalogue,
 		itemOfDayCached:       deps.ItemOfDayCached,
 		inboxBrandsCached:     deps.InboxBrandsCached,
-		complianceRepository:  deps.ComplianceRepository,
 	}
 }
 
@@ -656,23 +653,33 @@ func (s *Server) UpdatePictureItem(
 	values := in.GetPictureItem()
 	maskPaths := in.GetUpdateMask().GetPaths()
 
-	ctx = context.WithoutCancel(ctx)
+	var area pictures.PictureItemArea
 
-	if util.Contains(maskPaths, "crop") {
-		err = s.setPictureItemArea(ctx, values, userCtx)
+	updateCrop := util.Contains(maskPaths, "crop")
+	if updateCrop {
+		if !util.Contains(userCtx.Roles, users.RoleModer) {
+			return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		}
+
+		area, err = pictureItemArea(values)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	if util.Contains(maskPaths, "perspective_id") {
-		err = s.setPictureItemPerspective(ctx, values, userCtx)
-		if err != nil {
-			return nil, err
+	return s.editItem(ctx, values.GetPictureId(), values.GetItemId(), func(change *pictureEdit) error {
+		if updateCrop {
+			if err := change.setPictureItemArea(ctx, values, userCtx, area); err != nil {
+				return err
+			}
 		}
-	}
 
-	return &emptypb.Empty{}, nil
+		if util.Contains(maskPaths, "perspective_id") {
+			return change.setPictureItemPerspective(ctx, values, userCtx)
+		}
+
+		return nil
+	})
 }
 
 func (s *Server) SetPictureItemItemID(
@@ -739,48 +746,44 @@ func (s *Server) DeletePictureItem(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	allowed, err := s.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+	return s.editItem(ctx, in.GetPictureId(), in.GetItemId(), func(change *pictureEdit) error {
+		allowed, err := change.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
 
-	if !allowed {
-		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
+		if !allowed {
+			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		}
 
-	pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
-	ctx = context.WithoutCancel(ctx)
+		pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
 
-	success, err := s.repository.DeletePictureItem(
-		ctx,
-		in.GetPictureId(),
-		in.GetItemId(),
-		pictureItemType,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+		success, err := change.edit.DeletePictureItem(
+			ctx,
+			in.GetPictureId(),
+			in.GetItemId(),
+			pictureItemType,
+		)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
 
-	if !success {
-		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
-	}
+		if !success {
+			return status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
+		}
 
-	err = s.events.Add(ctx, audit.Event{
-		UserID:   userCtx.UserID,
-		Message:  fmt.Sprintf("Картинка %d отвязана от %d", in.GetPictureId(), in.GetItemId()),
-		Pictures: []int64{in.GetPictureId()},
-		Items:    []int64{in.GetItemId()},
+		err = change.edit.Record(ctx, audit.Event{
+			UserID:   userCtx.UserID,
+			Message:  fmt.Sprintf("Картинка %d отвязана от %d", in.GetPictureId(), in.GetItemId()),
+			Pictures: []int64{in.GetPictureId()},
+			Items:    []int64{in.GetItemId()},
+		})
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+
+		return nil
 	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, in.GetItemId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
 }
 
 func (s *Server) CreatePictureItem(
@@ -795,75 +798,62 @@ func (s *Server) CreatePictureItem(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	allowed, err := s.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if !allowed {
-		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
-	pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
-	ctx = context.WithoutCancel(ctx)
-
-	if pictureItemType == schema.PictureItemTypeAuthor {
-		suppressed, suppErr := s.repository.PictureAuthorSuppressed(ctx, in.GetPictureId())
-		if suppErr != nil {
-			return nil, status.Error(codes.Internal, suppErr.Error())
-		}
-
-		if suppressed {
-			return nil, status.Error(
-				codes.FailedPrecondition,
-				"author info for this picture was withheld under a GDPR request and cannot be re-added",
-			)
-		}
-	}
-
-	success, err := s.repository.CreatePictureItem(
-		ctx, in.GetPictureId(), in.GetItemId(), pictureItemType, in.GetPerspectiveId(), userCtx.UserID,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if success {
-		err = s.events.Add(ctx, audit.Event{
-			UserID: userCtx.UserID,
-			Message: fmt.Sprintf(
-				"Картинка %d связана с %d",
-				in.GetPictureId(), in.GetItemId(),
-			),
-			Pictures: []int64{in.GetPictureId()},
-			Items:    []int64{in.GetItemId()},
-		})
+	return s.editItem(ctx, in.GetPictureId(), in.GetItemId(), func(change *pictureEdit) error {
+		allowed, err := change.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
 		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+			return status.Error(codes.Internal, err.Error())
 		}
+
+		if !allowed {
+			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		}
+
+		pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
 
 		if pictureItemType == schema.PictureItemTypeAuthor {
-			item, itemErr := s.itemRepository.Item(
-				ctx,
-				&query.ItemListOptions{ItemID: in.GetItemId(), Language: audit.DefaultLanguage},
-				&items.ItemFields{NameOnly: true},
-			)
-			if itemErr != nil {
-				return nil, status.Error(codes.Internal, itemErr.Error())
+			suppressed, suppErr := change.edit.PictureAuthorSuppressed(ctx, in.GetPictureId())
+			if suppErr != nil {
+				return status.Error(codes.Internal, suppErr.Error())
 			}
 
-			if err = s.complianceRepository.RecordNameHitIfMatched(ctx, item.NameOnly); err != nil {
-				return nil, status.Error(codes.Internal, err.Error())
+			if suppressed {
+				return status.Error(
+					codes.FailedPrecondition,
+					"author info for this picture was withheld under a GDPR request and cannot be re-added",
+				)
 			}
 		}
-	}
 
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, in.GetItemId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+		success, err := change.edit.CreatePictureItem(
+			ctx, in.GetPictureId(), in.GetItemId(), pictureItemType, in.GetPerspectiveId(), userCtx.UserID,
+		)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
 
-	return &emptypb.Empty{}, nil
+		if success {
+			err = change.edit.Record(ctx, audit.Event{
+				UserID: userCtx.UserID,
+				Message: fmt.Sprintf(
+					"Картинка %d связана с %d",
+					in.GetPictureId(), in.GetItemId(),
+				),
+				Pictures: []int64{in.GetPictureId()},
+				Items:    []int64{in.GetItemId()},
+			})
+			if err != nil {
+				return status.Error(codes.Internal, err.Error())
+			}
+
+			if pictureItemType == schema.PictureItemTypeAuthor {
+				if err := change.edit.RecordAuthorHit(ctx, in.GetItemId()); err != nil {
+					return moderationError(err)
+				}
+			}
+		}
+
+		return nil
+	})
 }
 
 func (s *Server) ClearReplacePicture(
@@ -1813,7 +1803,7 @@ func (s *Server) GetPerspectivePages(
 // Picture moderators may manage any of them; a regular signed-in user may manage only the AUTHOR
 // link of their own picture while it is still in the inbox (so they can credit a photographer on
 // upload and fix our EXIF auto-detection).
-func (s *Server) canManagePictureItem(
+func (s *pictureEdit) canManagePictureItem(
 	ctx context.Context, userCtx authn.User, pictureItemType pb.PictureItemType, pictureID int64,
 ) (bool, error) {
 	if util.Contains(userCtx.Roles, users.RolePicturesModer) {
@@ -1824,7 +1814,7 @@ func (s *Server) canManagePictureItem(
 		return false, nil
 	}
 
-	ownerID, pictureStatus, found, err := s.repository.PictureOwnerAndStatus(ctx, pictureID)
+	ownerID, pictureStatus, found, err := s.edit.PictureOwnerAndStatus(ctx, pictureID)
 	if err != nil || !found {
 		return false, errutil.Wrap(err, "pictures.canManagePictureItem: PictureOwnerAndStatus")
 	}
@@ -2139,44 +2129,30 @@ func (s *pictureEdit) setPictureSourceURL(
 	return nil
 }
 
-func (s *Server) setPictureItemArea(
-	ctx context.Context, values *pb.PictureItem, userCtx authn.User,
+func (s *pictureEdit) setPictureItemArea(
+	ctx context.Context, values *pb.PictureItem, userCtx authn.User, area pictures.PictureItemArea,
 ) error {
-	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
 	pictureItemType := picturemapper.ItemTypeFromProto(values.GetType())
 
-	area, err := pictureItemArea(values)
+	err := s.edit.SetPictureItemArea(ctx, values.GetPictureId(), values.GetItemId(), pictureItemType, area)
 	if err != nil {
-		return err
+		return moderationError(err)
 	}
 
-	err = s.repository.SetPictureItemArea(ctx, values.GetPictureId(), values.GetItemId(), pictureItemType, area)
-	if err != nil {
-		return status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.events.Add(ctx, audit.Event{
+	err = s.edit.Record(ctx, audit.Event{
 		UserID:   userCtx.UserID,
 		Message:  "Выделение области на картинке",
 		Pictures: []int64{values.GetPictureId()},
 		Items:    []int64{values.GetItemId()},
 	})
 	if err != nil {
-		return status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, values.GetItemId())
-	if err != nil {
-		return status.Error(codes.Internal, err.Error())
+		return moderationError(err)
 	}
 
 	return nil
 }
 
-func (s *Server) setPictureItemPerspective(
+func (s *pictureEdit) setPictureItemPerspective(
 	ctx context.Context, values *pb.PictureItem, userCtx authn.User,
 ) error {
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
@@ -2185,11 +2161,11 @@ func (s *Server) setPictureItemPerspective(
 			return status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 		}
 
-		pic, err := s.repository.Picture(
+		pic, err := s.edit.Picture(
 			ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
 		)
 		if err != nil {
-			return status.Error(codes.Internal, err.Error())
+			return moderationError(err)
 		}
 
 		if !pic.OwnerID.Valid || pic.OwnerID.Int64 != userCtx.UserID ||
@@ -2200,26 +2176,21 @@ func (s *Server) setPictureItemPerspective(
 
 	pictureItemType := picturemapper.ItemTypeFromProto(values.GetType())
 
-	err := s.repository.SetPictureItemPerspective(
+	err := s.edit.SetPictureItemPerspective(
 		ctx, values.GetPictureId(), values.GetItemId(), pictureItemType, values.GetPerspectiveId(), userCtx.UserID,
 	)
 	if err != nil {
-		return status.Error(codes.Internal, err.Error())
+		return moderationError(err)
 	}
 
-	err = s.events.Add(ctx, audit.Event{
+	err = s.edit.Record(ctx, audit.Event{
 		UserID:   userCtx.UserID,
 		Message:  "Установка ракурса картинки",
 		Pictures: []int64{values.GetPictureId()},
 		Items:    []int64{values.GetItemId()},
 	})
 	if err != nil {
-		return status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, values.GetItemId())
-	if err != nil {
-		return status.Error(codes.Internal, err.Error())
+		return moderationError(err)
 	}
 
 	return nil
@@ -3099,6 +3070,10 @@ func (s *pictureEdit) acceptPicture(ctx context.Context, pic *schema.PictureRow,
 }
 
 func moderationError(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if errors.Is(err, pictures.ErrStatusChanged) {
 		return status.Error(codes.Aborted, err.Error())
 	}
@@ -3145,7 +3120,15 @@ type pictureEdit struct {
 }
 
 func (s *Server) editPicture(ctx context.Context, id int64, apply func(*pictureEdit) error) (*emptypb.Empty, error) {
-	err := s.repository.WithEdit(ctx, id, func(edit *pictures.Edit) error {
+	return s.editItem(ctx, id, 0, apply)
+}
+
+func (s *Server) editItem(
+	ctx context.Context,
+	id, itemID int64,
+	apply func(*pictureEdit) error,
+) (*emptypb.Empty, error) {
+	err := s.repository.WithItemEdit(ctx, id, itemID, func(edit *pictures.Edit) error {
 		return apply(&pictureEdit{server: s, edit: edit})
 	})
 	if err != nil {
@@ -3163,7 +3146,11 @@ func (s *Server) editPicture(ctx context.Context, id int64, apply func(*pictureE
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
 	defer cancel()
 
-	if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, id); err != nil {
+	if itemID != 0 {
+		if err := s.itemOfDayCached.FlushItemOfDayCache(followup, itemID); err != nil {
+			logging.Errorf("flush updated item %d: %s", itemID, err)
+		}
+	} else if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, id); err != nil {
 		logging.Errorf("flush updated picture %d: %s", id, err)
 	}
 

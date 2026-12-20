@@ -1,5 +1,5 @@
-// Package duplicatequeue shares RabbitMQ routing and publisher confirmations between indexing and uploads.
-package duplicatequeue
+// Package jobqueue shares RabbitMQ routing and publisher confirmations for background jobs.
+package jobqueue
 
 import (
 	"context"
@@ -14,15 +14,15 @@ import (
 const confirmTimeout = 10 * time.Second
 
 var (
-	errUnconfirmed = errors.New("broker did not confirm indexing job")
-	errUnrouted    = errors.New("indexing job was not routed")
+	errUnconfirmed = errors.New("broker did not confirm job")
+	errUnrouted    = errors.New("job was not routed")
 )
 
 // Open preserves existing queues and their backlogs. New queues survive broker restarts.
 func Open(conn *amqp.Connection, name string) (*amqp.Channel, error) {
 	ch, err := conn.Channel()
 	if err != nil {
-		return nil, fmt.Errorf("open indexing channel: %w", err)
+		return nil, fmt.Errorf("open channel: %w", err)
 	}
 
 	if _, err := ch.QueueDeclarePassive(name, true, false, false, false, nil); err == nil {
@@ -30,7 +30,7 @@ func Open(conn *amqp.Connection, name string) (*amqp.Channel, error) {
 	} else if broker, ok := errors.AsType[*amqp.Error](err); !ok || broker.Code != amqp.NotFound {
 		util.Close(ch)
 
-		return nil, fmt.Errorf("inspect indexing queue: %w", err)
+		return nil, fmt.Errorf("inspect queue: %w", err)
 	}
 
 	// A passive declaration of a missing queue closes its channel.
@@ -42,7 +42,7 @@ func Open(conn *amqp.Connection, name string) (*amqp.Channel, error) {
 	if _, err := ch.QueueDeclare(name, true, false, false, false, nil); err != nil {
 		util.Close(ch)
 
-		return nil, fmt.Errorf("declare indexing queue: %w", err)
+		return nil, fmt.Errorf("declare queue: %w", err)
 	}
 
 	return ch, nil
@@ -64,7 +64,7 @@ func NewPublisher(conn *amqp.Connection, name string) (*Publisher, error) {
 	if err := ch.Confirm(false); err != nil {
 		util.Close(ch)
 
-		return nil, fmt.Errorf("enable indexing confirmations: %w", err)
+		return nil, fmt.Errorf("enable confirmations: %w", err)
 	}
 
 	return &Publisher{ch: ch, name: name, returns: ch.NotifyReturn(make(chan amqp.Return, 1))}, nil
@@ -72,7 +72,7 @@ func NewPublisher(conn *amqp.Connection, name string) (*Publisher, error) {
 
 func (p *Publisher) Close() error {
 	if err := p.ch.Close(); err != nil {
-		return fmt.Errorf("close indexing publisher: %w", err)
+		return fmt.Errorf("close publisher: %w", err)
 	}
 
 	return nil
@@ -88,12 +88,12 @@ func (p *Publisher) Publish(ctx context.Context, body []byte) error {
 		Body:         body,
 	})
 	if err != nil {
-		return fmt.Errorf("publish indexing job: %w", err)
+		return fmt.Errorf("publish job: %w", err)
 	}
 
 	ack, err := confirm.WaitContext(ctx)
 	if err != nil {
-		return fmt.Errorf("wait for indexing confirmation: %w", err)
+		return fmt.Errorf("wait for confirmation: %w", err)
 	}
 
 	if !ack {

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/config"
-	"github.com/autowp/goautowp/internal/duplicatequeue"
+	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
@@ -83,7 +83,7 @@ func TestIndexRetriedAndRolledBack(t *testing.T) {
 	require.EqualValues(t, 2, count)
 }
 
-func testQueue(t *testing.T, finder *Finder) (*amqp.Channel, *duplicatequeue.Publisher) {
+func testQueue(t *testing.T, finder *Finder) (*amqp.Channel, *jobqueue.Publisher) {
 	t.Helper()
 
 	conn, err := amqp.Dial(finder.rabbitMQ)
@@ -105,7 +105,7 @@ func testQueue(t *testing.T, finder *Finder) (*amqp.Channel, *duplicatequeue.Pub
 		require.NoError(t, err)
 	})
 
-	publisher, err := duplicatequeue.NewPublisher(conn, queue)
+	publisher, err := jobqueue.NewPublisher(conn, queue)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { util.Close(publisher) })

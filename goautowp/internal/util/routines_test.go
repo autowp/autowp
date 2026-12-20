@@ -176,6 +176,12 @@ func TestIntersectBounds(t *testing.T) {
 	result := IntersectBounds(rect1, rect2)
 	require.Equal(t, 5, result.Left)
 	require.Equal(t, 5, result.Top)
+	require.Equal(t, 5, result.Width)
+	require.Equal(t, 5, result.Height)
+	clipped := IntersectBounds(Rect[uint16]{Top: 900, Height: 300}, Rect[uint16]{Height: 1000})
+	require.EqualValues(t, 100, clipped.Height)
+	outside := IntersectBounds(Rect[int]{Top: 1100, Height: 300}, Rect[int]{Height: 1000})
+	require.Zero(t, outside.Height)
 }
 
 func TestNullInt64ToScalar(t *testing.T) {

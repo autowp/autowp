@@ -121,12 +121,12 @@ func runWorker(wg *sync.WaitGroup, name string, fn func() error) {
 
 func (s *Application) Serve(ctx context.Context, options ServeOptions, quit chan bool) error {
 	wg := sync.WaitGroup{}
-	viewWG := sync.WaitGroup{}
+	background := sync.WaitGroup{}
 
-	viewCtx, stopViews := context.WithCancel(context.WithoutCancel(ctx))
+	workerCtx, stopWorkers := context.WithCancel(context.WithoutCancel(ctx))
 	defer func() {
-		stopViews()
-		viewWG.Wait()
+		stopWorkers()
+		background.Wait()
 	}()
 
 	if options.GRPC || options.Public {
@@ -135,9 +135,29 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, quit chan
 			return err
 		}
 
+		if options.GRPC {
+			commentsRepo, err := s.container.CommentsRepository(ctx)
+			if err != nil {
+				return err
+			}
+
+			worker := pictures.CleanupWorker{Pictures: repository, Comments: commentsRepo, Queue: "author-cleanup"}
+
+			runWorker(&background, "author-cleanup-publisher", func() error {
+				worker.Run(workerCtx, true)
+
+				return nil
+			})
+			runWorker(&background, "author-cleanup-consumer", func() error {
+				worker.Run(workerCtx, false)
+
+				return nil
+			})
+		}
+
 		// Flush the last views only after the HTTP/gRPC workers have drained their requests.
-		runWorker(&viewWG, "picture-views", func() error {
-			repository.RunViewRecorder(viewCtx)
+		runWorker(&background, "picture-views", func() error {
+			repository.RunViewRecorder(workerCtx)
 
 			return nil
 		})

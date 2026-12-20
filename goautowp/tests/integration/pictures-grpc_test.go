@@ -371,6 +371,8 @@ func TestPictureItemAreaAndPerspective(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
+	checkPictureItemRollback(t, client, token.AccessToken, pictureID, itemID)
+
 	_, err = client.UpdatePictureItem(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.UpdatePictureItemRequest{
@@ -2862,4 +2864,119 @@ func TestGetCanonicalRouteHidesRemovingFromAnonymous(t *testing.T) {
 		&pb.CanonicalRouteRequest{Identity: identity},
 	)
 	require.NoError(t, err)
+}
+
+func checkPictureItemRollback(t *testing.T, client pb.PicturesClient, token string, pictureID, itemID int64) {
+	t.Helper()
+	ctx := metadata.AppendToOutgoingContext(t.Context(), authn.AuthorizationHeader, bearerPrefix+token)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	links := db.From(schema.PictureItemTable).Where(schema.PictureItemTablePictureIDCol.Eq(pictureID),
+		schema.PictureItemTableItemIDCol.Eq(itemID), schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeContent))
+	read := func() schema.PictureItemRow {
+		t.Helper()
+
+		var row schema.PictureItemRow
+
+		found, err := links.Select(schema.PictureItemTableCropWidthCol, schema.PictureItemTablePerspectiveIDCol).
+			ScanStructContext(ctx, &row)
+		require.NoError(t, err)
+		require.True(t, found)
+
+		return row
+	}
+	events := db.From(schema.LogEventPictureTable).Where(schema.LogEventPictureTablePictureIDCol.Eq(pictureID))
+	before := read()
+	initial, err := events.CountContext(ctx)
+	require.NoError(t, err)
+	_, err = client.UpdatePictureItem(ctx, &pb.UpdatePictureItemRequest{
+		PictureItem: &pb.PictureItem{
+			PictureId: pictureID, ItemId: itemID, Type: pb.PictureItemType_PICTURE_ITEM_CONTENT,
+			CropWidth: 15, CropHeight: 15, PerspectiveId: 2147483647,
+		},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"crop", "perspective_id"}},
+	})
+	require.Error(t, err)
+	require.Equal(t, before, read())
+
+	current, err := events.CountContext(ctx)
+	require.NoError(t, err)
+	require.Equal(t, initial, current)
+}
+
+func TestConcurrentPictureLinks(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	random := newFixtureRand()
+	vehicle := func() int64 {
+		return createItem(
+			t,
+			&pb.Item{Name: fmt.Sprintf("link-%d", random.Int()), ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE},
+		)
+	}
+	pictureID := addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{ItemID: vehicle()},
+		pb.PictureStatus_PICTURE_STATUS_INBOX, token.AccessToken)
+	ids := []int64{vehicle(), vehicle()}
+	apiCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	client := pb.NewPicturesClient(conn)
+
+	for _, add := range []bool{true, false} {
+		done := make(chan error, len(ids))
+		for _, itemID := range ids {
+			go func() {
+				if add {
+					_, createErr := client.CreatePictureItem(
+						apiCtx,
+						&pb.CreatePictureItemRequest{
+							PictureId: pictureID,
+							ItemId:    itemID,
+							Type:      pb.PictureItemType_PICTURE_ITEM_CONTENT,
+						},
+					)
+					done <- createErr
+
+					return
+				}
+
+				_, deleteErr := client.DeletePictureItem(
+					apiCtx,
+					&pb.DeletePictureItemRequest{
+						PictureId: pictureID,
+						ItemId:    itemID,
+						Type:      pb.PictureItemType_PICTURE_ITEM_CONTENT,
+					},
+				)
+				done <- deleteErr
+			}()
+		}
+
+		for range ids {
+			require.NoError(t, <-done)
+		}
+
+		var stored int64
+
+		found, err := db.Select(schema.PictureTableContentCountCol).From(schema.PictureTable).
+			Where(schema.PictureTableIDCol.Eq(pictureID)).ScanValContext(ctx, &stored)
+		require.NoError(t, err)
+		require.True(t, found)
+
+		actual, err := db.From(schema.PictureItemTable).Where(schema.PictureItemTablePictureIDCol.Eq(pictureID),
+			schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeContent)).CountContext(ctx)
+		require.NoError(t, err)
+		require.Equal(t, actual, stored)
+
+		if add {
+			require.EqualValues(t, 3, actual)
+		} else {
+			require.EqualValues(t, 1, actual)
+		}
+	}
 }

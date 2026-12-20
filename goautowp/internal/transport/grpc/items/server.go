@@ -19,7 +19,6 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/brandssprite"
 	"github.com/autowp/goautowp/internal/catalogue"
-	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
@@ -140,7 +139,6 @@ type Server struct {
 	fileStorageConfig     config.FileStorageConfig
 	itemOfDayCached       *itemofdaycache.Cache
 	complianceRepository  *compliance.Repository
-	commentsRepository    *comments.Repository
 }
 
 type ServerDependencies struct {
@@ -164,7 +162,6 @@ type ServerDependencies struct {
 	FileStorageConfig     config.FileStorageConfig
 	ItemOfDayCached       *itemofdaycache.Cache
 	ComplianceRepository  *compliance.Repository
-	CommentsRepository    *comments.Repository
 }
 
 func NewServer(deps ServerDependencies) *Server {
@@ -189,7 +186,6 @@ func NewServer(deps ServerDependencies) *Server {
 		fileStorageConfig:     deps.FileStorageConfig,
 		itemOfDayCached:       deps.ItemOfDayCached,
 		complianceRepository:  deps.ComplianceRepository,
-		commentsRepository:    deps.CommentsRepository,
 	}
 }
 
@@ -2634,153 +2630,35 @@ func (s *Server) SuppressAuthor(
 		return nil, grpcerrors.FieldViolations(violations)
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	item, err := s.repository.Item(
-		ctx,
-		&query.ItemListOptions{ItemID: in.GetItemId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{NameOnly: true},
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if item.ItemTypeID != schema.ItemTableItemTypeIDPerson {
-		return nil, status.Error(codes.InvalidArgument, "item is not a person")
-	}
-
-	// Every localized spelling of the name, not just the one language.NameOnly resolves to - a
-	// EXIF/IPTC/XMP blob or a freeform copyrights text may quote whichever language variant the
-	// uploader/camera happened to write, and a future rename check (compliance.Repository.RecordNameHitIfMatched)
-	// must catch a match in any of them too.
-	itemLanguages, err := s.repository.ItemLanguageList(ctx, in.GetItemId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	names := dedupeNames(append([]string{item.NameOnly}, itemLanguageNames(itemLanguages)...))
-
-	// Free-text/metadata searches also need every given-name/family-name word order, not just the
-	// order each name happens to be catalogued in - swapping them is common between EXIF
-	// conventions, cultures, and hand-typed entries. Suppression-list rows themselves stay
-	// unpermuted (compliance.FindExact already matches regardless of order via CanonicalizeName),
-	// so the list doesn't fill up with redundant reordered display rows.
-	searchNames := make([]string, 0, len(names)*2)
-	for _, name := range names {
-		searchNames = append(searchNames, compliance.NamePermutations(name)...)
-	}
-
-	searchNames = dedupeNames(searchNames)
-
-	pictureIDs, err := s.picturesRepository.DeletePictureItemsByItemAndType(
-		ctx, in.GetItemId(), schema.PictureItemTypeAuthor,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if err = s.picturesRepository.DeleteAuthorSuggestionsByItem(ctx, in.GetItemId()); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	objectionID, err := s.complianceRepository.Create(ctx, compliance.CreateOptions{
-		Names:        names,
+	result, err := s.picturesRepository.SuppressAuthor(ctx, in.GetItemId(), compliance.CreateOptions{
 		Reference:    reference,
 		ContactEmail: in.GetContactEmail(),
 		Note:         note,
 		SourceText:   in.GetSourceText(),
 		AuthorUserID: userCtx.UserID,
 	})
+	if errors.Is(err, pictures.ErrInvalidAuthor) {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	if errors.Is(err, items.ErrItemNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	if err = s.picturesRepository.SetAuthorSuppression(ctx, pictureIDs, objectionID); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	const cacheTimeout = 30 * time.Second
+
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), cacheTimeout)
+	defer cancel()
+
+	if err := s.itemOfDayCached.FlushItemOfDayCache(followup, in.GetItemId()); err != nil {
+		logging.Warnf("flush suppressed author %d: %s", in.GetItemId(), err)
 	}
 
-	// Everything below is too slow to await inline: stripping EXIF is one S3 round trip plus an
-	// ImageMagick decode per picture, and the copyrights-text/comment searches are ILIKE '%...%'
-	// scans (leading wildcard, so no index helps) over tables that can hold millions of rows on a
-	// busy site - either alone can already exceed any request timeout for an author credited on
-	// thousands of pictures. ctx is already context.WithoutCancel'd above, so it survives this RPC
-	// returning; each step logs its own progress/failures since there is no request left to report
-	// them to. The trade-off: SuppressAuthorResponse can no longer report copyrights-text/comment
-	// hits synchronously - a moderator finds them later on the suppression-list page.
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				logging.Errorf("SuppressAuthor: panic in background cleanup for objection %d: %v", objectionID, r)
-			}
-		}()
-
-		if stripErr := s.picturesRepository.StripAuthorEXIF(ctx, pictureIDs, searchNames); stripErr != nil {
-			logging.Warnf("SuppressAuthor: StripAuthorEXIF: %s", stripErr.Error())
-		}
-
-		copyrightsTextPictureIDs, findErr := s.picturesRepository.FindPicturesWithCopyrightsTextContaining(
-			ctx,
-			searchNames,
-		)
-		if findErr != nil {
-			logging.Warnf("SuppressAuthor: FindPicturesWithCopyrightsTextContaining: %s", findErr.Error())
-		} else if addErr := s.complianceRepository.AddCleanupCandidates(
-			ctx,
-			objectionID,
-			schema.GdprObjectionCleanupCandidateEntityTypeCopyrightsTextPicture,
-			copyrightsTextPictureIDs,
-		); addErr != nil {
-			logging.Warnf("SuppressAuthor: AddCleanupCandidates(copyrights text): %s", addErr.Error())
-		}
-
-		// Comments are third-party speech (a well-meaning visitor may have credited the author in
-		// a comment), not site-generated metadata - never edited/deleted automatically, only
-		// surfaced as a candidate for a moderator to review via the existing report/moderation
-		// tooling.
-		commentIDs, findErr := s.commentsRepository.FindCommentsContaining(ctx, searchNames)
-		if findErr != nil {
-			logging.Warnf("SuppressAuthor: FindCommentsContaining: %s", findErr.Error())
-		} else if addErr := s.complianceRepository.AddCleanupCandidates(
-			ctx, objectionID, schema.GdprObjectionCleanupCandidateEntityTypeComment, commentIDs,
-		); addErr != nil {
-			logging.Warnf("SuppressAuthor: AddCleanupCandidates(comments): %s", addErr.Error())
-		}
-
-		logging.Infof(
-			"SuppressAuthor: background cleanup for objection %d done, %d copyrights-text picture(s), %d comment(s)",
-			objectionID, len(copyrightsTextPictureIDs), len(commentIDs),
-		)
-	}()
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"GDPR: автор %q (%d вариант(а) написания) отвязан от %d фото и внесён в suppression list (реф. %q)",
-			item.NameOnly, len(names), len(pictureIDs), reference,
-		),
-		Items:    []int64{in.GetItemId()},
-		Pictures: pictureIDs,
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if err = s.itemOfDayCached.FlushItemOfDayCache(ctx, in.GetItemId()); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	// The item itself must go too: keeping it around, still fully catalogued and still findable
-	// by name in person-search, is exactly what would let a moderator who doesn't know about this
-	// case relink it as an author again. Last step, after the event log entry above, so that
-	// entry's log_event_item row can still be created against a not-yet-deleted item.
-	if err = s.repository.DeletePersonItem(ctx, in.GetItemId()); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &pb.SuppressAuthorResponse{
-		UnlinkedPicturesCount: int64(len(pictureIDs)),
-		GdprObjectionId:       objectionID,
-	}, nil
+	return &pb.SuppressAuthorResponse{UnlinkedPicturesCount: result.Count, GdprObjectionId: result.ID}, nil
 }
 
 func validateSuppressionDetails(
@@ -2821,40 +2699,6 @@ func validateSuppressionDetails(
 	}
 
 	return reference, note, fv, nil
-}
-
-func itemLanguageNames(rows []items.ItemLanguage) []string {
-	names := make([]string, 0, len(rows))
-	for _, row := range rows {
-		names = append(names, row.Name)
-	}
-
-	return names
-}
-
-// dedupeNames drops empty strings and case-insensitively duplicate names, keeping the first
-// spelling seen.
-func dedupeNames(names []string) []string {
-	seen := make(map[string]struct{}, len(names))
-	result := make([]string, 0, len(names))
-
-	for _, name := range names {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
-		}
-
-		key := strings.ToLower(name)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-
-		seen[key] = struct{}{}
-
-		result = append(result, name)
-	}
-
-	return result
 }
 
 func (s *Server) UpdateItem(

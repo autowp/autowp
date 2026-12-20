@@ -202,7 +202,7 @@ func IntersectBounds[T constraints.Integer](rect1, rect2 Rect[T]) Rect[T] {
 	rect1.Top = Min(rect2.Height, rect1.Top)
 
 	rect1.Height = Max(T(0), rect1.Height)
-	rect1.Height = Min(rect2.Height-rect2.Top, rect1.Height)
+	rect1.Height = Min(rect2.Height-rect1.Top, rect1.Height)
 
 	return rect1
 }
