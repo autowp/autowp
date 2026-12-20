@@ -30,7 +30,9 @@ func testFinder(t *testing.T) *Finder {
 		CREATE TEMP TABLE picture (id integer primary key, image_id integer);
 		INSERT INTO image VALUES (1), (2);
 		INSERT INTO picture VALUES (1,1),(2,2);
-		CREATE TEMP TABLE df_hash (LIKE public.df_hash INCLUDING ALL);
+		CREATE TEMP TABLE log_event (LIKE public.log_event INCLUDING ALL);
+ CREATE TEMP TABLE log_event_picture (LIKE public.log_event_picture INCLUDING ALL);
+ CREATE TEMP TABLE df_hash (LIKE public.df_hash INCLUDING ALL);
 		CREATE TEMP TABLE df_distance (LIKE public.df_distance INCLUDING ALL);`)
 	require.NoError(t, err)
 
@@ -76,7 +78,20 @@ func TestIndexRetriedAndRolledBack(t *testing.T) {
 	_, err = finder.db.ExecContext(ctx, "ALTER TABLE df_distance DROP CONSTRAINT force_failure")
 	require.NoError(t, err)
 	require.NoError(t, finder.storeHash(ctx, 2, hash, snapshot(t, finder, 2)))
-	require.NoError(t, finder.HideSimilar(ctx, 1, 2))
+	_, err = finder.db.ExecContext(ctx, "ALTER TABLE log_event_picture ADD CONSTRAINT stop_hide CHECK(false)")
+	require.NoError(t, err)
+	require.ErrorContains(t, finder.HideSimilar(ctx, 1, 2, 9), "stop_hide")
+	count, err = finder.db.From(schema.DfDistanceTable).Where(schema.DfDistanceTableHideCol.IsFalse()).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, count)
+
+	_, err = finder.db.ExecContext(ctx, "ALTER TABLE log_event_picture DROP CONSTRAINT stop_hide")
+	require.NoError(t, err)
+	require.NoError(t, finder.HideSimilar(ctx, 1, 2, 9))
+	require.NoError(t, finder.HideSimilar(ctx, 2, 1, 9))
+	count, err = finder.db.From(schema.LogEventTable).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 	require.NoError(t, finder.storeHash(ctx, 2, hash, snapshot(t, finder, 2)))
 	count, err = finder.db.From(schema.DfDistanceTable).Where(schema.DfDistanceTableHideCol.IsTrue()).CountContext(ctx)
 	require.NoError(t, err)

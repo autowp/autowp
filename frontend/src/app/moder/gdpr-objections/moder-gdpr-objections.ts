@@ -200,14 +200,20 @@ export class ModerGdprObjections implements OnInit {
   }
 
   protected acknowledge(row: ObjectionInList): void {
-    if (row.acknowledging()) {
+    if (row.acknowledging() || !row.objection.lastHitTime) {
       return;
     }
 
     row.acknowledging.set(true);
 
     this.#autowpClient
-      .acknowledgeGdprObjectionHit(new AcknowledgeGdprObjectionHitRequest({id: row.objection.id}))
+      .acknowledgeGdprObjectionHit(
+        new AcknowledgeGdprObjectionHitRequest({
+          id: row.objection.id,
+          hitCount: row.objection.hitCount,
+          lastHitTime: row.objection.lastHitTime,
+        }),
+      )
       .pipe(
         switchMap(() => {
           this.dataResource.reload();
@@ -217,6 +223,7 @@ export class ModerGdprObjections implements OnInit {
       .subscribe({
         error: (error: unknown) => {
           row.acknowledging.set(false);
+          this.dataResource.reload();
           this.#toasts.handleError(error);
         },
       });
@@ -331,7 +338,7 @@ export class ModerGdprObjections implements OnInit {
   }
 
   protected resolveCleanupCandidate(row: ObjectionInList, candidate: CleanupCandidateInList): void {
-    if (candidate.resolving() || candidate.candidate.resolveTime) {
+    if (candidate.resolving() || candidate.candidate.resolveTime || !candidate.candidate.foundTime) {
       return;
     }
 
@@ -339,11 +346,16 @@ export class ModerGdprObjections implements OnInit {
 
     this.#autowpClient
       .resolveGdprObjectionCleanupCandidate(
-        new ResolveGdprObjectionCleanupCandidateRequest({id: candidate.candidate.id}),
+        new ResolveGdprObjectionCleanupCandidateRequest({
+          id: candidate.candidate.id,
+          foundTime: candidate.candidate.foundTime,
+        }),
       )
       .subscribe({
         error: (error: unknown) => {
           candidate.resolving.set(false);
+          row.cleanupCandidates.set(null);
+          this.loadCleanupCandidates(row);
           this.#toasts.handleError(error);
         },
         next: () => {

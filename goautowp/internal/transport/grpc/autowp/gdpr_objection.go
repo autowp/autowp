@@ -10,8 +10,6 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/audit"
 	"github.com/autowp/goautowp/internal/compliance"
-	"github.com/autowp/goautowp/internal/pictures"
-	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/users"
@@ -267,37 +265,19 @@ func (s *Server) AcknowledgeGdprObjectionHit(
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
-	row, found, err := s.complianceRepository.Get(ctx, in.GetId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	if in.GetLastHitTime().CheckValid() != nil || in.GetHitCount() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "review snapshot required")
 	}
 
-	if !found {
-		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
-	}
-
-	names, err := s.complianceRepository.Names(ctx, in.GetId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if err = s.complianceRepository.Acknowledge(ctx, in.GetId()); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"GDPR: повторное срабатывание по %q (suppression list, реф. %q) отмечено как рассмотренное",
-			strings.Join(names, objectionNameSeparator),
-			row.Reference,
+	return reviewResult(
+		s.complianceRepository.Acknowledge(
+			ctx,
+			in.GetId(),
+			userCtx.UserID,
+			in.GetHitCount(),
+			in.GetLastHitTime().AsTime(),
 		),
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+	)
 }
 
 func (s *Server) GetGdprObjectionSourceText(
@@ -405,16 +385,13 @@ func (s *Server) ResolveGdprObjectionCleanupCandidate(
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
-	ok, err := s.complianceRepository.ResolveCleanupCandidate(ctx, in.GetId(), userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	if in.GetFoundTime().CheckValid() != nil {
+		return nil, status.Error(codes.InvalidArgument, "found_time required")
 	}
 
-	if !ok {
-		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
-	}
-
-	return &emptypb.Empty{}, nil
+	return reviewResult(
+		s.complianceRepository.ResolveCleanupCandidate(ctx, in.GetId(), userCtx.UserID, in.GetFoundTime().AsTime()),
+	)
 }
 
 // AddGdprObjectionCleanupCandidate manually attaches a picture to a case's cleanup-candidate
@@ -442,54 +419,22 @@ func (s *Server) AddGdprObjectionCleanupCandidate(
 		return nil, status.Error(codes.InvalidArgument, "invalid picture_id")
 	}
 
-	row, found, err := s.complianceRepository.Get(ctx, in.GetObjectionId())
-	if err != nil {
+	return reviewResult(
+		s.complianceRepository.AddPictureCandidate(ctx, in.GetObjectionId(), in.GetPictureId(), userCtx.UserID),
+	)
+}
+
+func reviewResult(err error) (*emptypb.Empty, error) {
+	switch {
+	case err == nil:
+		return &emptypb.Empty{}, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	case errors.Is(err, compliance.ErrReviewChanged):
+		return nil, status.Error(codes.Aborted, err.Error())
+	default:
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-
-	if !found {
-		return nil, status.Error(codes.NotFound, "objection not found")
-	}
-
-	if _, err = s.picturesRepository.Picture(
-		ctx, &query.PictureListOptions{ID: in.GetPictureId()}, nil, pictures.OrderByNone,
-	); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, status.Error(codes.NotFound, "picture not found")
-		}
-
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if err = s.complianceRepository.AddCleanupCandidates(
-		ctx,
-		in.GetObjectionId(),
-		schema.GdprObjectionCleanupCandidateEntityTypeCopyrightsTextPicture,
-		[]int64{in.GetPictureId()},
-	); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	names, err := s.complianceRepository.Names(ctx, in.GetObjectionId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"GDPR: фото #%d вручную добавлено в cleanup candidates по %q (suppression list, реф. %q)",
-			in.GetPictureId(),
-			strings.Join(names, objectionNameSeparator),
-			row.Reference,
-		),
-		Pictures: []int64{in.GetPictureId()},
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
 }
 
 func cleanupCandidateEntityTypeToGRPC(

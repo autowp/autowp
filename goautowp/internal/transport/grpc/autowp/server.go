@@ -6,7 +6,6 @@ import (
 	"net"
 
 	"github.com/autowp/goautowp/api/pb"
-	"github.com/autowp/goautowp/internal/audit"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
@@ -40,7 +39,6 @@ type Server struct {
 	contentReports       *contentreport.Repository
 	complianceRepository *compliance.Repository
 	picturesRepository   *pictures.Repository
-	events               *audit.Recorder
 	captchaEnabled       bool
 }
 
@@ -53,7 +51,6 @@ type ServerDependencies struct {
 	ContentReports       *contentreport.Repository
 	ComplianceRepository *compliance.Repository
 	PicturesRepository   *pictures.Repository
-	Events               *audit.Recorder
 	CaptchaEnabled       bool
 }
 
@@ -67,7 +64,6 @@ func NewServer(deps ServerDependencies) *Server {
 		contentReports:       deps.ContentReports,
 		complianceRepository: deps.ComplianceRepository,
 		picturesRepository:   deps.PicturesRepository,
-		events:               deps.Events,
 		captchaEnabled:       deps.CaptchaEnabled,
 	}
 }

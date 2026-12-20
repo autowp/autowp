@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -1449,6 +1450,50 @@ func TestUpdatePictureCopyrightsRecordsGdprObjectionHit(t *testing.T) {
 		ScanValContext(ctx, new(bool))
 	require.NoError(t, err)
 	require.True(t, candidateExists)
+
+	candidates, err := autowpClient.GetGdprObjectionCleanupCandidates(
+		apiCtx,
+		&pb.GetGdprObjectionCleanupCandidatesRequest{ObjectionId: objectionID},
+	)
+	require.NoError(t, err)
+	require.Len(t, candidates.GetItems(), 1)
+	first := candidates.GetItems()[0]
+	review := &pb.ResolveGdprObjectionCleanupCandidateRequest{Id: first.GetId(), FoundTime: first.GetFoundTime()}
+	_, err = autowpClient.ResolveGdprObjectionCleanupCandidate(apiCtx, review)
+	require.NoError(t, err)
+
+	for _, text := range []string{"Photo by " + suppressedName, "New credit " + suppressedName} {
+		_, err = picturesClient.UpdatePicture(
+			apiCtx,
+			&pb.UpdatePictureRequest{
+				Picture:    &pb.Picture{Id: pictureID, Copyrights: text},
+				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"copyrights"}},
+			},
+		)
+		require.NoError(t, err)
+	}
+
+	_, err = autowpClient.ResolveGdprObjectionCleanupCandidate(apiCtx, review)
+	require.Equal(t, codes.Aborted, status.Code(err))
+
+	var row schema.GdprObjectionRow
+
+	_, err = db.From(schema.GdprObjectionTable).
+		Where(schema.GdprObjectionTableIDCol.Eq(objectionID)).
+		ScanStructContext(ctx, &row)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, row.HitCount)
+	ack := &pb.AcknowledgeGdprObjectionHitRequest{
+		Id:          objectionID,
+		HitCount:    1,
+		LastHitTime: timestamppb.New(row.LastHitAt.Time),
+	}
+	_, err = autowpClient.AcknowledgeGdprObjectionHit(apiCtx, ack)
+	require.Equal(t, codes.Aborted, status.Code(err))
+
+	ack.HitCount = 2
+	_, err = autowpClient.AcknowledgeGdprObjectionHit(apiCtx, ack)
+	require.NoError(t, err)
 }
 
 func TestGetPicturesHasCopyrightsFilter(t *testing.T) {

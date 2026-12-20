@@ -11,9 +11,13 @@
     class="form-control"
     placeholder="Message"
     i18n-placeholder
+    aria-describedby="message-length"
     [formField]="form.text"
     (keypress)="keypress()"
   ></textarea>
+  <div class="text-end small" id="message-length" [class.text-danger]="length() > limit">
+    {{ length() }} / {{ limit }}
+  </div>
 </div>
 <div class="modal-footer">
   <button

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"math/rand"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/autowp/goautowp/internal/config"
@@ -236,4 +237,43 @@ func TestIsBlacklisted(t *testing.T) { //nolint:paralleltest // Shares database 
 	blacklisted, err = repo.IsBlacklisted(ctx, user1, 0)
 	require.NoError(t, err)
 	require.False(t, blacklisted)
+}
+
+func TestCreatedMessageSurvivesNotificationFailure(t *testing.T) {
+	t.Parallel()
+	repo := createRepository(t)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	from, to := createRandomUser(t, repo), createRandomUser(t, repo)
+
+	var telegram, redis int
+
+	repo.listChangedCallback = func(notify context.Context, ids []int64) error {
+		redis++
+
+		cancel()
+		require.NoError(t, notify.Err())
+		require.ElementsMatch(t, []int64{from, to}, ids)
+
+		return context.DeadlineExceeded
+	}
+	repo.createMessageCallback = func(notify context.Context, _, _ int64, _ string) error {
+		telegram++
+		_, bounded := notify.Deadline()
+		require.True(t, bounded)
+		require.NoError(t, notify.Err())
+
+		return context.DeadlineExceeded
+	}
+	text := strings.Repeat("Я🚗", MaxText/2)
+	require.ErrorIs(t, repo.CreateMessage(ctx, from, to, text+"Ж"), errTooLongMessage)
+	require.NoError(t, repo.CreateMessage(ctx, from, to, "  "+text+"  "))
+	require.ErrorIs(t, repo.CreateMessage(ctx, from, to, text), context.Canceled)
+	require.Equal(t, 1, redis)
+	require.Equal(t, 1, telegram)
+	count, err := repo.GetDialogCount(t.Context(), from, to)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 }

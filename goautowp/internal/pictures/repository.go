@@ -1483,6 +1483,15 @@ func (s *Edit) SetPictureCopyrights(
 	if picture.CopyrightsTextID.Valid {
 		textID := picture.CopyrightsTextID.Int32
 
+		previous, err := s.textStorageRepository.Text(ctx, textID)
+		if err != nil {
+			return false, 0, fmt.Errorf("load previous copyrights: %w", err)
+		}
+
+		if previous == text {
+			return false, textID, nil
+		}
+
 		err = s.textStorageRepository.SetText(ctx, textID, text, userID)
 		if err != nil {
 			return false, 0, fmt.Errorf("pictures.SetPictureCopyrights: SetText: %w", err)
@@ -2785,20 +2794,13 @@ func (s *Repository) processEXIF(
 	set := goqu.Record{}
 
 	if len(extractedEXIF.copyrights) > 0 && !skipCopyrightsText {
-		objection, blocked, err := s.complianceRepository.FindInText(ctx, extractedEXIF.copyrights)
+		blocked, err := s.complianceRepository.RecordTextMatches(ctx, extractedEXIF.copyrights, 0)
 		if err != nil {
-			return fmt.Errorf("pictures.processEXIF: FindInText: %w", err)
+			return fmt.Errorf("check EXIF copyrights: %w", err)
 		}
 
 		if blocked {
-			logging.Warnf(
-				"processEXIF: picture %d EXIF copyrights text withheld (matches gdpr_objection %d)",
-				pictureID, objection.ID,
-			)
-
-			if err = s.complianceRepository.RecordHit(ctx, objection.ID); err != nil {
-				return fmt.Errorf("pictures.processEXIF: RecordHit: %w", err)
-			}
+			logging.Warnf("processEXIF: picture %d EXIF copyrights text withheld", pictureID)
 		} else {
 			textID, err := s.textStorageRepository.CreateText(ctx, extractedEXIF.copyrights, userID)
 			if err != nil {

@@ -3,6 +3,7 @@ package messaging
 import (
 	"context"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -192,6 +193,10 @@ func (s *Server) CreateMessage(
 	messageText, problems, err = messageInputFilter.IsValidString(messageText)
 	if err != nil {
 		return nil, fmt.Errorf("messaging.CreateMessage: IsValidString: %w", err)
+	}
+
+	if utf8.RuneCountInString(messageText) > messaging.MaxText {
+		problems = append(problems, fmt.Sprintf(validation.StringLengthTooLong, messaging.MaxText))
 	}
 
 	for _, fv := range problems {

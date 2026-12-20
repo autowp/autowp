@@ -7,6 +7,7 @@ package compliance
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -318,56 +319,52 @@ func (s *Repository) FindExact(ctx context.Context, name string) (schema.GdprObj
 	return row, found, errutil.Wrap(err, "compliance.FindExact: scan result")
 }
 
-// FindInText looks up whether any case's recorded spelling - in any word order (see
-// NamePermutations) - occurs inside the normalized form of text (a substring/phrase check). Used
-// for freeform fields such as the EXIF copyrights block, where the objectionable name may be
-// wrapped in unrelated text. The tables are expected to stay small (GDPR objections are rare), so
-// a full scan per upload is not a concern.
-func (s *Repository) FindInText(ctx context.Context, text string) (schema.GdprObjectionRow, bool, error) {
-	normalizedText := NormalizeName(text)
-	if normalizedText == "" {
-		return schema.GdprObjectionRow{}, false, nil
+// RecordTextMatches counts each matching case once. EXIF matches are withheld,
+// while published edits need a fresh review even for a previously resolved case.
+func (s *Repository) RecordTextMatches(ctx context.Context, text string, publishedPictureID int64) (bool, error) {
+	normalized := NormalizeName(text)
+	if normalized == "" {
+		return false, nil
 	}
 
-	var nameRows []schema.GdprObjectionNameRow
+	var names []schema.GdprObjectionNameRow
 
 	err := s.db.From(schema.GdprObjectionNameTable).
 		Order(schema.GdprObjectionNameTableObjectionIDCol.Asc()).
-		ScanStructsContext(ctx, &nameRows)
+		ScanStructsContext(ctx, &names)
 	if err != nil {
-		return schema.GdprObjectionRow{}, false, fmt.Errorf("compliance.FindInText: scan rows: %w", err)
+		return false, fmt.Errorf("read suppression spellings: %w", err)
 	}
 
-	for _, nameRow := range nameRows {
-		if nameRow.NormalizedName == "" {
+	var matched int64
+	for _, name := range names {
+		if name.ObjectionID == matched || !mentionsName(normalized, name.NormalizedName) {
 			continue
 		}
 
-		matched := false
+		matched = name.ObjectionID
+		if err := s.RecordHit(ctx, matched); err != nil {
+			return false, err
+		}
 
-		for _, permutation := range NamePermutations(nameRow.NormalizedName) {
-			if strings.Contains(normalizedText, permutation) {
-				matched = true
-
-				break
+		if publishedPictureID != 0 {
+			if err := s.reopenCandidate(ctx, matched, publishedPictureID); err != nil {
+				return false, err
 			}
 		}
+	}
 
-		if !matched {
-			continue
-		}
+	return matched != 0, nil
+}
 
-		row, found, getErr := s.Get(ctx, nameRow.ObjectionID)
-		if getErr != nil {
-			return schema.GdprObjectionRow{}, false, getErr
-		}
-
-		if found {
-			return row, true, nil
+func mentionsName(text, name string) bool {
+	for _, permutation := range NamePermutations(name) {
+		if strings.Contains(text, permutation) {
+			return true
 		}
 	}
 
-	return schema.GdprObjectionRow{}, false, nil
+	return false
 }
 
 // RecordHit bumps the hit counter and last-hit timestamp - a name that was blocked was actually
@@ -395,18 +392,6 @@ func (s *Repository) RecordAuthorMatches(ctx context.Context, names []string) er
 		Where(schema.GdprObjectionNameTableCanonicalNameCol.In(canonical))
 
 	return s.recordHits(ctx, schema.GdprObjectionTableIDCol.In(matches))
-}
-
-// Acknowledge clears the hit counter after a moderator has reviewed a match - it stops
-// contributing to the moderator-menu badge count until the name is encountered again.
-// last_hit_at is left as-is (historical record of when it last happened).
-func (s *Repository) Acknowledge(ctx context.Context, id int64) error {
-	_, err := s.db.Update(schema.GdprObjectionTable).
-		Set(goqu.Record{schema.GdprObjectionTableHitCountColName: 0}).
-		Where(schema.GdprObjectionTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "compliance.Acknowledge: execute statement")
 }
 
 // AddCleanupCandidates records content found (by a site-wide text search) to mention a case's
@@ -454,29 +439,6 @@ func (s *Repository) CleanupCandidates(
 	return rows, errutil.Wrap(err, "compliance.CleanupCandidates: scan rows")
 }
 
-// ResolveCleanupCandidate marks a candidate as reviewed (the moderator decided what, if anything,
-// to do with the underlying picture/comment - this only stops it showing as pending). ok is false
-// if it did not exist.
-func (s *Repository) ResolveCleanupCandidate(ctx context.Context, id, moderatorID int64) (bool, error) {
-	res, err := s.db.Update(schema.GdprObjectionCleanupCandidateTable).
-		Set(goqu.Record{
-			schema.GdprObjectionCleanupCandidateTableResolvedAtColName: goqu.Func("NOW"),
-			schema.GdprObjectionCleanupCandidateTableResolvedByColName: moderatorID,
-		}).
-		Where(schema.GdprObjectionCleanupCandidateTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("compliance.ResolveCleanupCandidate: execute statement: %w", err)
-	}
-
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("compliance.ResolveCleanupCandidate: read affected row count: %w", err)
-	}
-
-	return affected > 0, nil
-}
-
 // WithAudit commits the objection, its source text and names together with the event.
 func (s *Repository) WithAudit(ctx context.Context, apply func(*Repository) (audit.Event, error)) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -488,6 +450,10 @@ func (s *Repository) WithAudit(ctx context.Context, apply func(*Repository) (aud
 	db := dbtx.Database(tx)
 
 	event, err := apply(NewRepository(db, textstorage.New(db)))
+	if errors.Is(err, errUnchanged) {
+		return nil
+	}
+
 	if err != nil {
 		return err
 	}
@@ -497,6 +463,28 @@ func (s *Repository) WithAudit(ctx context.Context, apply func(*Repository) (aud
 	}
 
 	return errutil.Wrap(tx.Commit(), "commit objection change")
+}
+
+func (s *Repository) reopenCandidate(ctx context.Context, id, pictureID int64) error {
+	key := strings.Join(
+		[]string{
+			schema.GdprObjectionCleanupCandidateTableObjectionIDColName,
+			schema.GdprObjectionCleanupCandidateTableEntityTypeColName,
+			schema.GdprObjectionCleanupCandidateTableEntityIDColName,
+		},
+		",",
+	)
+	_, err := s.db.Insert(schema.GdprObjectionCleanupCandidateTable).
+		Rows(pictureCandidate(id, pictureID)).
+		OnConflict(goqu.DoUpdate(key, goqu.Record{
+			schema.GdprObjectionCleanupCandidateTableFoundAtColName:    goqu.Func("clock_timestamp"),
+			schema.GdprObjectionCleanupCandidateTableResolvedAtColName: nil,
+			schema.GdprObjectionCleanupCandidateTableResolvedByColName: nil,
+		})).
+		Executor().
+		ExecContext(ctx)
+
+	return errutil.Wrap(err, "reopen copyright candidate")
 }
 
 func (s *Repository) recordHits(ctx context.Context, match goqu.Expression) error {
@@ -509,4 +497,14 @@ func (s *Repository) recordHits(ctx context.Context, match goqu.Expression) erro
 		Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "compliance.RecordHit: execute statement")
+}
+
+func pictureCandidate(id, pictureID int64) goqu.Record {
+	const kind = schema.GdprObjectionCleanupCandidateEntityTypeCopyrightsTextPicture
+
+	return goqu.Record{
+		schema.GdprObjectionCleanupCandidateTableObjectionIDColName: id,
+		schema.GdprObjectionCleanupCandidateTableEntityTypeColName:  kind,
+		schema.GdprObjectionCleanupCandidateTableEntityIDColName:    pictureID,
+	}
 }

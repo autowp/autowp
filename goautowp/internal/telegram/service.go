@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
@@ -43,7 +45,8 @@ const (
 	commandMessagesDescription = "Enable/disable personal messages"
 	commandInboxDescription    = "Subscribe to inbox pictures"
 
-	tokenLength = 20
+	tokenLength     = 20
+	telegramTimeout = 10 * time.Second
 )
 
 var (
@@ -59,6 +62,8 @@ type Service struct {
 	db                  *goqu.Database
 	hostsManager        *hosts.Manager
 	botAPI              *tgbotapi.BotAPI
+	botMu               sync.Mutex
+	botClient           tgbotapi.HTTPClient
 	userRepository      *users.Repository
 	itemRepository      *items.Repository
 	picturesRepository  *pictures.Repository
@@ -77,6 +82,7 @@ func NewService(
 ) *Service {
 	return &Service{
 		config:              config,
+		botClient:           &http.Client{Timeout: telegramTimeout},
 		db:                  db,
 		hostsManager:        hostsManager,
 		userRepository:      userRepository,
@@ -120,8 +126,6 @@ func (s *Service) NotifyMessage(
 	if err != nil {
 		return fmt.Errorf("telegram.NotifyMessage: scan rows: %w", err)
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	for _, chatID := range chatIDs {
 		uri, err := s.getURIByChatID(ctx, chatID)
@@ -374,8 +378,11 @@ func (s *Service) enableMockMode() {
 }
 
 func (s *Service) getBotAPI() (*tgbotapi.BotAPI, error) {
+	s.botMu.Lock()
+	defer s.botMu.Unlock()
+
 	if s.botAPI == nil {
-		bot, err := tgbotapi.NewBotAPI(s.config.AccessToken)
+		bot, err := tgbotapi.NewBotAPIWithClient(s.config.AccessToken, tgbotapi.APIEndpoint, s.botClient)
 		if err != nil {
 			return nil, fmt.Errorf("NewBotAPI(): %w", err)
 		}
@@ -411,6 +418,10 @@ func (s *Service) getURIByChatID(ctx context.Context, chatID int64) (*url.URL, e
 	return result, errutil.Wrap(err, "telegram.getURIByChatID: Parse")
 }
 
+type telegramRequest func(*http.Request) (*http.Response, error)
+
+func (f telegramRequest) Do(req *http.Request) (*http.Response, error) { return f(req) }
+
 func (s *Service) sendMessage(ctx context.Context, text string, chat int64) error {
 	bot, err := s.getBotAPI()
 	if err != nil {
@@ -423,7 +434,15 @@ func (s *Service) sendMessage(ctx context.Context, text string, chat int64) erro
 
 	mc := tgbotapi.NewMessage(chat, text)
 
-	_, err = bot.Send(mc)
+	// Bind only this send to the caller's deadline. Other goroutines share bot.
+	sender := *bot
+	sender.Client = telegramRequest(func(req *http.Request) (*http.Response, error) {
+		response, err := bot.Client.Do(req.WithContext(ctx))
+
+		return response, errutil.Wrap(err, "send Telegram request")
+	})
+
+	_, err = sender.Send(mc)
 	if err != nil {
 		if strings.Contains(err.Error(), "deactivated") {
 			return s.unsubscribeChat(ctx, chat)

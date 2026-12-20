@@ -1159,6 +1159,9 @@ message DeleteGdprObjectionRequest {
 
 message AcknowledgeGdprObjectionHitRequest {
   int64 id = 1;
+  // Snapshot reviewed by the moderator. A newer hit requires another review.
+  int64 hit_count = 2;
+  google.protobuf.Timestamp last_hit_time = 3;
 }
 
 message GetGdprObjectionAffectedPicturesRequest {
@@ -1201,6 +1204,8 @@ message GetGdprObjectionCleanupCandidatesResponse {
 
 message ResolveGdprObjectionCleanupCandidateRequest {
   int64 id = 1;
+  // Identifies the version of the candidate the moderator reviewed.
+  google.protobuf.Timestamp found_time = 2;
 }
 
 message AddGdprObjectionCleanupCandidateRequest {

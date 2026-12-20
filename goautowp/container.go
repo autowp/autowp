@@ -1873,11 +1873,6 @@ func (s *Container) grpcServerLocked(ctx context.Context) (*autowpgrpc.Server, e
 			return nil, err
 		}
 
-		events, err := s.eventsLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		s.grpcServer = autowpgrpc.NewServer(autowpgrpc.ServerDependencies{
 			Auth:                 auth,
 			RecaptchaConfig:      cfg.Recaptcha,
@@ -1887,8 +1882,8 @@ func (s *Container) grpcServerLocked(ctx context.Context) (*autowpgrpc.Server, e
 			ContentReports:       contentReports,
 			ComplianceRepository: complianceRepository,
 			PicturesRepository:   picturesRepository,
-			Events:               events,
-			CaptchaEnabled:       cfg.Captcha,
+
+			CaptchaEnabled: cfg.Captcha,
 		})
 	}
 
@@ -2633,7 +2628,7 @@ func (s *Container) messagingRepositoryLocked(ctx context.Context) (*messaging.R
 		s.messagingRepository = messaging.NewRepository(
 			db,
 			func(ctx context.Context, fromUserID, toUserID int64, text string) error {
-				tg, err := s.telegramServiceLocked(ctx)
+				tg, err := s.TelegramService(ctx)
 				if err != nil {
 					return err
 				}

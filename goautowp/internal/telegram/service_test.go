@@ -4,8 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"math/rand"
+	"net/http"
 	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,4 +162,48 @@ func createRandomUser(ctx context.Context, t *testing.T, db *goqu.Database) int6
 	require.True(t, success)
 
 	return id
+}
+
+func TestConcurrentBotInitialization(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	service := &Service{botClient: telegramRequest(func(*http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			return nil, context.DeadlineExceeded
+		}
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body: io.NopCloser(
+				strings.NewReader(`{"ok":true,"result":{"id":42,"is_bot":true,"first_name":"test"}}`),
+			),
+		}, nil
+	})}
+	_, err := service.getBotAPI()
+	require.Error(t, err)
+
+	const workers = 12
+
+	result := make(chan *tgbotapi.BotAPI, workers)
+	for range workers {
+		go func() {
+			bot, err := service.getBotAPI()
+			if err != nil {
+				t.Errorf("get bot: %v", err)
+			}
+
+			result <- bot
+		}()
+	}
+
+	first := <-result
+	require.NotNil(t, first)
+
+	for range workers - 1 {
+		require.Same(t, first, <-result)
+	}
+
+	require.EqualValues(t, 2, calls.Load())
 }

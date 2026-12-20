@@ -16,7 +16,6 @@ import (
 	"github.com/autowp/goautowp/internal/audit"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/catalogue"
-	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/daypictures"
 	"github.com/autowp/goautowp/internal/duplicatefinder"
 	"github.com/autowp/goautowp/internal/errutil"
@@ -590,18 +589,7 @@ func (s *Server) DeleteSimilar(
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	if err = s.duplicateFinder.HideSimilar(ctx, in.GetId(), in.GetSimilarPictureId()); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID:   userCtx.UserID,
-		Message:  "Отменёно предупреждение о повторе",
-		Pictures: []int64{in.GetId(), in.GetSimilarPictureId()},
-	})
-	if err != nil {
+	if err = s.duplicateFinder.HideSimilar(ctx, in.GetId(), in.GetSimilarPictureId(), userCtx.UserID); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
@@ -1909,36 +1897,12 @@ func (s *pictureEdit) setPictureCopyrights(
 			}
 		})
 
-		if err = recordGdprObjectionTextHitIfMatched(ctx, s.edit.Compliance(), pictureID, copyrights); err != nil {
+		if _, err = s.edit.Compliance().RecordTextMatches(ctx, copyrights, pictureID); err != nil {
 			return status.Error(codes.Internal, err.Error())
 		}
 	}
 
 	return nil
-}
-
-// recordGdprObjectionTextHitIfMatched is compliance.Repository.RecordNameHitIfMatched's counterpart for
-// freeform text rather than a bare name field: a moderator (or anyone with edit rights) hand-typing
-// a suppressed name into a picture's copyrights text is exactly the kind of silent reappearance the
-// suppression list exists to catch, so every edit - not just the one-time sweep SuppressAuthor
-// kicks off - is checked. Never blocks the save, for the same namesake reason
-// RecordNameHitIfMatched doesn't: it bumps the hit counter and files the picture as a
-// cleanup candidate for a human to look at, exactly like the async post-suppression text scan does.
-func recordGdprObjectionTextHitIfMatched(
-	ctx context.Context, complianceRepository *compliance.Repository, pictureID int64, text string,
-) error {
-	objection, matched, err := complianceRepository.FindInText(ctx, text)
-	if err != nil || !matched {
-		return errutil.Wrap(err, "pictures.recordGdprObjectionTextHitIfMatched: FindInText")
-	}
-
-	if err = complianceRepository.RecordHit(ctx, objection.ID); err != nil {
-		return fmt.Errorf("pictures.recordGdprObjectionTextHitIfMatched: RecordHit: %w", err)
-	}
-
-	return errutil.Wrap(complianceRepository.AddCleanupCandidates(
-		ctx, objection.ID, schema.GdprObjectionCleanupCandidateEntityTypeCopyrightsTextPicture, []int64{pictureID},
-	), "pictures.recordGdprObjectionTextHitIfMatched: AddCleanupCandidates")
 }
 
 func (s *pictureEdit) setPicturePoint(

@@ -288,3 +288,103 @@ func TestMoveCredit(t *testing.T) {
 	require.True(t, found)
 	require.EqualValues(t, 1, row.HitCount)
 }
+
+func TestReviewGDPRMentions(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	fixture := cleanupFixture(t)
+	repo := fixture.complianceRepository
+	user := createRandomUser(t, fixture.db)
+	picture := createTestPicture(t, fixture.db, sql.NullInt64{})
+	names := []string{uuid.NewString(), uuid.NewString()}
+
+	ids := make([]int64, 0, len(names))
+	for _, name := range names {
+		id, err := repo.Create(ctx, compliance.CreateOptions{Names: []string{name, "© " + name}, Reference: name})
+		require.NoError(t, err)
+
+		ids = append(ids, id)
+	}
+
+	text := names[0] + " and " + names[1]
+	matched, err := repo.RecordTextMatches(ctx, text, picture)
+	require.NoError(t, err)
+	require.True(t, matched)
+
+	for _, id := range ids {
+		row, found, err := repo.Get(ctx, id)
+		require.NoError(t, err)
+		require.True(t, found)
+		require.EqualValues(t, 1, row.HitCount)
+	}
+
+	id := ids[0]
+	candidates, err := repo.CleanupCandidates(ctx, id)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	first := candidates[0]
+	require.NoError(t, repo.ResolveCleanupCandidate(ctx, first.ID, user, first.FoundAt))
+	require.NoError(t, repo.ResolveCleanupCandidate(ctx, first.ID, user+1, first.FoundAt))
+	require.NoError(t, repo.AddCleanupCandidates(ctx, id, first.EntityType, []int64{picture}))
+	candidates, err = repo.CleanupCandidates(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, user, candidates[0].ResolvedBy.Int64)
+	require.True(t, candidates[0].ResolvedAt.Valid)
+
+	_, err = repo.RecordTextMatches(ctx, "new "+text, picture)
+	require.NoError(t, err)
+	require.ErrorIs(t, repo.ResolveCleanupCandidate(ctx, first.ID, user, first.FoundAt), compliance.ErrReviewChanged)
+	candidates, err = repo.CleanupCandidates(ctx, id)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	require.False(t, candidates[0].ResolvedAt.Valid)
+	require.False(t, candidates[0].ResolvedBy.Valid)
+}
+
+func TestReviewGDPRAudit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	fixture := cleanupFixture(t)
+	repo := fixture.complianceRepository
+	user := createRandomUser(t, fixture.db)
+	picture := createTestPicture(t, fixture.db, sql.NullInt64{})
+	name := uuid.NewString()
+	id, err := repo.Create(ctx, compliance.CreateOptions{Names: []string{name}, Reference: name})
+	require.NoError(t, err)
+	require.NoError(t, repo.RecordHit(ctx, id))
+	before, _, err := repo.Get(ctx, id)
+	require.NoError(t, err)
+	_, err = fixture.db.ExecContext(ctx, `
+ CREATE TEMP TABLE log_event (LIKE public.log_event INCLUDING ALL,CONSTRAINT stop_review CHECK(false));
+ CREATE TEMP TABLE log_event_picture (LIKE public.log_event_picture INCLUDING ALL)`)
+	require.NoError(t, err)
+
+	ack := func() error { return errutil.Wrap(repo.Acknowledge(ctx, id, user, 1, before.LastHitAt.Time), "review") }
+	require.ErrorContains(t, ack(), "stop_review")
+	require.ErrorContains(t, repo.AddPictureCandidate(ctx, id, picture, user), "stop_review")
+	after, _, err := repo.Get(ctx, id)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, after.HitCount)
+
+	candidates, err := repo.CleanupCandidates(ctx, id)
+	require.NoError(t, err)
+	require.Empty(t, candidates)
+
+	_, err = fixture.db.ExecContext(ctx, "ALTER TABLE pg_temp.log_event DROP CONSTRAINT stop_review")
+	require.NoError(t, err)
+
+	for range 2 {
+		require.NoError(t, ack())
+		require.NoError(t, repo.AddPictureCandidate(ctx, id, picture, user))
+	}
+
+	count, err := fixture.db.From(schema.LogEventTable).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, count)
+	require.NoError(t, repo.RecordHit(ctx, id))
+	require.ErrorIs(t, ack(), compliance.ErrReviewChanged)
+
+	after, _, err = repo.Get(ctx, id)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, after.HitCount)
+}

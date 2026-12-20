@@ -9,9 +9,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/i18nbundle"
+	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
@@ -263,7 +265,7 @@ func (s *Repository) CreateMessage(
 	text string,
 ) error {
 	text = strings.TrimSpace(text)
-	msgLength := len(text)
+	msgLength := utf8.RuneCountInString(text)
 
 	if msgLength <= 0 {
 		return errMessageIsEmpty
@@ -275,10 +277,9 @@ func (s *Repository) CreateMessage(
 
 	nullableFromUserID := sql.NullInt64{Int64: fromUserID, Valid: fromUserID != 0}
 
-	const messageWriteTimeout = 30 * time.Second
-
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), messageWriteTimeout)
-	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("before sending message: %w", err)
+	}
 
 	_, err := s.db.Insert(schema.PersonalMessageTable).Rows(
 		goqu.Record{
@@ -293,19 +294,10 @@ func (s *Repository) CreateMessage(
 		return fmt.Errorf("messaging.CreateMessage: execute statement: %w", err)
 	}
 
-	err = s.createMessageCallback(ctx, fromUserID, toUserID, text)
-	if err != nil {
-		return err
-	}
+	// Persistence is final. A failed notification must not invite a second send.
+	s.notifyCreated(ctx, fromUserID, toUserID, text)
 
-	// Both participants' views changed: the recipient's inbox and the sender's sent
-	// folder. System messages (fromUserID == 0) have no connected sender to notify.
-	userIDs := []int64{toUserID}
-	if fromUserID != 0 {
-		userIDs = append(userIDs, fromUserID)
-	}
-
-	return s.listChangedCallback(ctx, userIDs)
+	return nil
 }
 
 // IsBlacklisted reports whether byUserID has blacklisted targetUserID (in which case
@@ -420,6 +412,31 @@ func (s *Repository) RecycleSystem(ctx context.Context) (int64, error) {
 	result, err := res.RowsAffected()
 
 	return result, errutil.Wrap(err, "messaging.RecycleSystem: read affected row count")
+}
+
+func (s *Repository) notifyCreated(ctx context.Context, fromID, toID int64, text string) {
+	const timeout = 30 * time.Second
+
+	notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+
+	ids := []int64{toID}
+	if fromID != 0 && fromID != toID {
+		ids = append(ids, fromID)
+	}
+
+	if s.listChangedCallback != nil {
+		if err := s.listChangedCallback(notify, ids); err != nil {
+			logging.Errorf("publish message list change: %s", err)
+		}
+	}
+
+	if s.createMessageCallback != nil {
+		if err := s.createMessageCallback(notify, fromID, toID, text); err != nil {
+			// Telegram transport errors may contain the bot token in the request URL.
+			logging.Errorf("message notification failed for user %d (%T)", toID, err)
+		}
+	}
 }
 
 func (s *Repository) markReaden(ctx context.Context, ids []int64) error {

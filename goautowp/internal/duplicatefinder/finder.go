@@ -14,6 +14,7 @@ import (
 
 	"github.com/ajdnik/imghash/v2"
 	"github.com/ajdnik/imghash/v2/hashtype"
+	"github.com/autowp/goautowp/internal/audit"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
@@ -108,12 +109,22 @@ func (s *Finder) Index(ctx context.Context, id int64) error {
 	return s.storeHash(ctx, id, hash, src)
 }
 
-func (s *Finder) HideSimilar(ctx context.Context, srcPictureID, dstPictureID int64) error {
-	_, err := s.db.Update(schema.DfDistanceTable).
+func (s *Finder) HideSimilar(ctx context.Context, srcPictureID, dstPictureID, moderator int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin duplicate moderation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := lockIndex(ctx, tx); err != nil {
+		return err
+	}
+
+	res, err := tx.Update(schema.DfDistanceTable).
 		Set(goqu.Record{
 			schema.DfDistanceTableHideColName: true,
 		}).
-		Where(
+		Where(schema.DfDistanceTableHideCol.IsFalse(),
 			goqu.Or(
 				goqu.And(
 					schema.DfDistanceTableSrcPictureIDCol.Eq(srcPictureID),
@@ -126,8 +137,32 @@ func (s *Finder) HideSimilar(ctx context.Context, srcPictureID, dstPictureID int
 			),
 		).
 		Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("hide duplicates: %w", err)
+	}
 
-	return errutil.Wrap(err, "duplicatefinder.HideSimilar: execute statement")
+	count, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count hidden matches: %w", err)
+	}
+
+	if count == 0 {
+		return nil
+	}
+
+	if err := audit.AddTx(
+		ctx,
+		tx,
+		audit.Event{
+			UserID:   moderator,
+			Message:  "Отменено предупреждение о повторе",
+			Pictures: []int64{srcPictureID, dstPictureID},
+		},
+	); err != nil {
+		return fmt.Errorf("audit duplicate moderation: %w", err)
+	}
+
+	return errutil.Wrap(tx.Commit(), "commit duplicate moderation")
 }
 
 // getFileHash computes a 256-bit PDQ perceptual hash of the image.
@@ -213,11 +248,8 @@ func (s *Finder) storeHash(ctx context.Context, id int64, hash string, src sourc
 		return errSourceChanged
 	}
 
-	// Serialize index writers so two new pictures cannot both miss the other uncommitted hash.
-	_, err = tx.Select(goqu.Func("pg_advisory_xact_lock", goqu.Func("hashtext", schema.DfHashTableName))).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("lock duplicate index: %w", err)
+	if err := lockIndex(ctx, tx); err != nil {
+		return err
 	}
 
 	_, err = tx.Insert(schema.DfHashTable).Rows(goqu.Record{
@@ -235,6 +267,15 @@ func (s *Finder) storeHash(ctx context.Context, id int64, hash string, src sourc
 	}
 
 	return errutil.Wrap(tx.Commit(), "commit duplicate index")
+}
+
+// Serialize hash writers and moderator decisions across the delete/insert rebuild.
+func lockIndex(ctx context.Context, tx *goqu.TxDatabase) error {
+	_, err := tx.Select(goqu.Func("pg_advisory_xact_lock", goqu.Func("hashtext", schema.DfHashTableName))).
+		Executor().
+		ExecContext(ctx)
+
+	return errutil.Wrap(err, "lock duplicate index")
 }
 
 func updateDistance(ctx context.Context, tx *goqu.TxDatabase, id int64) error {

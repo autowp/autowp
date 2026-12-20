@@ -1,5 +1,5 @@
-import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
-import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
+import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
+import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
 import {MessageService} from '@services/message';
 import {firstValueFrom} from 'rxjs';
@@ -20,8 +20,16 @@ export class ModalMessage {
   readonly userId = input.required<string>();
 
   readonly #model = signal({text: ''});
+  protected readonly limit = 2000;
+  protected readonly length = computed(() => Array.from(this.#model().text.trim()).length);
   protected readonly form = form(this.#model, (path) => {
-    required(path.text);
+    validate(path.text, () => {
+      const length = this.length();
+      if (!length) {
+        return {kind: 'required'};
+      }
+      return length > this.limit ? {kind: 'tooLong'} : undefined;
+    });
     disabled(path.text, {when: ({state}) => state.submitting()});
   });
   protected readonly sent = signal(false);
