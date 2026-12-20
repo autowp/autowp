@@ -77,10 +77,6 @@ legend {
   font-weight: inherit;
 }
 
-/* a.label:visited {
-    color: $color-white;
-} */
-
 a {
   @include transition(color 0.2s);
 

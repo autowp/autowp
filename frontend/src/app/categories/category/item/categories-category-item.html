@@ -48,21 +48,6 @@
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
-<!--div *ngIf="otherItemsCount > 0">
-<h3 i18n>Other</h3>
-<div class="row">
-  <div class="col-md-3" *ngFor="let picture of otherPictures">
-    <a [href]="picture.url" class="d-block rounded mb-4">
-      <img [src]="picture.src" [title]="picure.name_text" class="rounded w-100 border border-light" />
-    </a>
-  </div>
-</div>
-<span class="canAddCar">
-  <i class="bi bi-text-left" aria-hidden="true"></i>
-  <a [routerLink]="['/category', category.catname, 'other']">details ({{otherItemsCount}})</a>
-</span>
-</div>-->
-
 @if (itemParentsData(); as itemParents) {
   @if (itemParents.paginator) {
     <app-paginator [data]="itemParents.paginator" />
@@ -70,9 +55,3 @@
 } @else {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
-<!--
-<p *ngIf="contributors.length > 0">
-  <ng-container i18n>Contributors:</ng-container>
-  <app-user [user]="user" *ngFor="let user of contributors" />
-</p>
--->
