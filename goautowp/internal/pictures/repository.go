@@ -899,7 +899,7 @@ func (s *Repository) Normalize(ctx context.Context, id int64) error {
 		return fmt.Errorf("edit picture: %w", err)
 	}
 
-	return s.reindexEdited(ctx, id, imageID)
+	return s.queueCommittedImage(ctx, id, imageID)
 }
 
 // StripAuthorEXIF removes EXIF metadata (Artist/Copyright, and everything else) from the stored
@@ -951,7 +951,7 @@ func (s *Repository) StripAuthorEXIF(ctx context.Context, pictureIDs []int64, au
 		if matched {
 			stripped++
 
-			if err := s.reindexEdited(ctx, row.ID, int(imageID)); err != nil {
+			if err := s.queueCommittedImage(ctx, row.ID, int(imageID)); err != nil {
 				logging.Warnf("queue edited picture %d: %s", row.ID, err)
 			}
 		}
@@ -983,7 +983,7 @@ func (s *Repository) Flop(ctx context.Context, id int64) error {
 		return fmt.Errorf("edit picture: %w", err)
 	}
 
-	return s.reindexEdited(ctx, id, imageID)
+	return s.queueCommittedImage(ctx, id, imageID)
 }
 
 func (s *Repository) Repair(ctx context.Context, id int64) error {
@@ -2288,17 +2288,10 @@ func (s *Repository) FileNamePattern(ctx context.Context, pictureID int64) (stri
 			return "", err
 		}
 	case len(pictureItemInfos) > 0:
-		parts := make([]string, 0)
-
-		for _, pictureItemInfo := range pictureItemInfos {
-			if pictureItemInfo.Name.Valid {
-				parts = append(parts, filenameFilter.FilterString(pictureItemInfo.Name.String))
-			}
+		result, err = prefixedFilename(strings.Join(itemFilenameParts(pictureItemInfos, filenameFilter), "/"))
+		if err != nil {
+			return "", err
 		}
-
-		folder := strings.Join(parts, "/")
-		firstChar := folder[:1]
-		result = firstChar + "/" + folder
 	}
 
 	return strings.ReplaceAll(result, "//", "/"), nil
@@ -2338,7 +2331,7 @@ func (s *Repository) ClearQueue(ctx context.Context) error {
 // pulled out solely to keep that already-long function's insert statement from adding to its own
 // line count and Halstead volume (golangci-lint's maintidx check).
 type pictureInsertParams struct {
-	fileSize         int
+	fileSize         int64
 	height           int
 	identity         string
 	imageID          int
@@ -2408,62 +2401,28 @@ func (s *Repository) AddPictureFromReader(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
 	defer cancel()
 
-	imageID, err := s.imageStorage.AddImageFromReader(
-		ctx,
-		handle,
-		"picture",
-		storage.GenerateOptions{
-			Extension: imageType,
-			Pattern:   fmt.Sprintf("autowp_%d", rand.Int()), //nolint:gosec // Vary the storage filename.
-		},
-	)
-	if err != nil {
-		return 0, fmt.Errorf("pictures.AddPictureFromReader: AddImageFromReader: %w", err)
-	}
+	upload := pictureUpload{dims: imageConfig, kind: imageType, handle: handle, size: fileSize, opts: opts}
 
-	pictureID, err := s.insertUpload(ctx, imageID, imageConfig, opts)
-	if err != nil {
-		return 0, errors.Join(err, s.removeUpload(ctx, imageID))
-	}
-
-	if err := s.attachPictureItems(ctx, pictureID, opts); err != nil {
-		return 0, err
-	}
-
-	// rename file to new
-	pattern, err := s.FileNamePattern(ctx, pictureID)
-	if err != nil {
-		return 0, err
-	}
-
-	err = s.imageStorage.ChangeImageName(ctx, imageID, storage.GenerateOptions{
-		Pattern: pattern,
+	imageID, err := s.imageStorage.AddImageFromReader(ctx, handle, "picture", storage.GenerateOptions{
+		Extension: imageType,
+		Pattern:   fmt.Sprintf("autowp_%d", rand.Int()), //nolint:gosec // Temporary database key, never published.
+		Attach:    upload.attach,
 	})
 	if err != nil {
-		return 0, fmt.Errorf("pictures.AddPictureFromReader: ChangeImageName: %w", err)
+		return 0, fmt.Errorf("save picture: %w", err)
 	}
 
-	_, err = handle.Seek(0, 0)
-	if err != nil {
-		return 0, fmt.Errorf("pictures.AddPictureFromReader: Seek: %w", err)
+	// The picture is committed. A failed enqueue is recoverable via df-index,
+	// and thumbnails are generated on demand. Do not invite a second upload.
+	if err := s.queueCommittedImage(ctx, upload.id, imageID); err != nil {
+		logging.Errorf("queue uploaded picture %d: %s", upload.id, err)
 	}
 
-	err = s.processEXIF(ctx, pictureID, imageType, handle, fileSize, opts.UserID, opts.AuthorID > 0)
-	if err != nil {
-		return 0, err
+	if err := s.generateDefaultThumbnails(ctx, imageID); err != nil {
+		logging.Warnf("generate thumbnail for picture %d: %s", upload.id, err)
 	}
 
-	err = s.queueIndexImage(ctx, pictureID, imageID)
-	if err != nil {
-		return 0, err
-	}
-
-	err = s.generateDefaultThumbnails(ctx, imageID)
-	if err != nil {
-		return 0, err
-	}
-
-	return pictureID, nil
+	return upload.id, nil
 }
 
 func readPictureInfo(handle io.ReadSeeker) (image.Config, string, int64, error) {
@@ -2907,7 +2866,7 @@ func (s *Repository) doQueueIndexImage(
 	id int64,
 	imageID int,
 ) error {
-	// Resolve the current path after ChangeImageName has committed.
+	// Keep publishing the current URL for older consumers during rolling deployments.
 	img, err := s.imageStorage.Image(ctx, imageID)
 	if err != nil {
 		return fmt.Errorf("resolve indexing URL: %w", err)
@@ -3119,87 +3078,94 @@ func (s *Repository) generateIdentity(ctx context.Context) (string, error) {
 	return identity, nil
 }
 
+// Read through the upload transaction so copied picture links are visible.
+func (s *Repository) filenameBrands(ctx context.Context, opts *query.ItemListOptions) ([]schema.ItemRow, error) {
+	selection, err := opts.Select(s.db, query.ItemAlias)
+	if err != nil {
+		return nil, fmt.Errorf("select filename brands: %w", err)
+	}
+
+	alias := goqu.T(query.ItemAlias)
+
+	var brands []schema.ItemRow
+
+	err = selection.Select(alias.Col(schema.ItemTableIDColName), alias.Col(schema.ItemTableCatnameColName)).
+		Distinct().ScanStructsContext(ctx, &brands)
+
+	return brands, errutil.Wrap(err, "read filename brands")
+}
+
 func (s *Repository) singleItemFilename(
 	ctx context.Context,
 	primaryItems []filenameItem,
 	filenameFilter validation.StringSanitizeFilename,
 ) (string, error) {
-	var result string
-
 	primaryItem := primaryItems[0]
-	carCatname := ""
-
-	if primaryItem.Name.Valid {
-		carCatname = filenameFilter.FilterString(primaryItem.Name.String)
+	if !primaryItem.Name.Valid {
+		return "", errMissingFilename
 	}
 
-	brands, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
+	carCatname := filenameFilter.FilterString(primaryItem.Name.String)
+
+	brands, err := s.filenameBrands(ctx, &query.ItemListOptions{
 		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
 		ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
 			ItemID: primaryItem.ID,
 		},
-	}, nil, 0, false)
+	})
 	if err != nil {
 		return "", fmt.Errorf("list picture brands: %w", err)
 	}
 
-	switch {
-	case len(brands) > 1:
-		parts := make([]string, 0)
-
-		for _, brand := range brands {
-			if brand.Catname.Valid {
-				parts = append(parts, filenameFilter.FilterString(brand.Catname.String))
-			}
-		}
-
-		slices.Sort(parts)
-
-		carFolder := carCatname
-
-		for _, part := range parts {
-			part = strings.ReplaceAll(part, "-", "_")
-			carFolder = strings.ReplaceAll(carFolder, part, "")
-		}
-
-		carFolder = strings.ReplaceAll(carFolder, "__", "_")
-		carFolder = strings.Trim(carFolder, "_-")
-
-		brandsFolder := strings.Join(parts, "/")
-		firstChar := brandsFolder[:1]
-
-		result = firstChar + "/" + brandsFolder + "/" + carFolder + "/" + carCatname
-	case len(brands) == 1:
-		brand := brands[0]
-		brandFolder := ""
-		stripBrandFolder := ""
-
-		if brand.Catname.Valid {
-			brandFolder = filenameFilter.FilterString(brand.Catname.String)
-			stripBrandFolder = strings.ReplaceAll(brandFolder, "-", "_")
-		}
-
-		firstChar := brandFolder[:1]
-		carFolder := carCatname
-		carFolder = strings.Trim(strings.ReplaceAll(carFolder, stripBrandFolder, ""), "_-")
-
-		result = strings.Join([]string{
-			firstChar,
-			brandFolder,
-			carFolder,
-			carCatname,
-		}, "/")
-	default:
-		carFolder := ""
-		if primaryItem.Name.Valid {
-			carFolder = filenameFilter.FilterString(primaryItem.Name.String)
-		}
-
-		firstChar := carFolder[:1]
-		result = firstChar + "/" + carFolder + "/" + carCatname
+	parts := brandFilenameParts(brands, filenameFilter)
+	if len(parts) == 0 {
+		return prefixedFilename(carCatname + "/" + carCatname)
 	}
 
-	return result, nil
+	carFolder := carCatname
+	for _, part := range parts {
+		carFolder = strings.ReplaceAll(carFolder, strings.ReplaceAll(part, "-", "_"), "")
+	}
+
+	if len(parts) > 1 {
+		carFolder = strings.ReplaceAll(carFolder, "__", "_")
+	}
+
+	carFolder = strings.Trim(carFolder, "_-")
+
+	return prefixedFilename(strings.Join(parts, "/") + "/" + carFolder + "/" + carCatname)
+}
+
+func prefixedFilename(path string) (string, error) {
+	if path == "" {
+		return "", errMissingFilename
+	}
+
+	return path[:1] + "/" + path, nil
+}
+
+func brandFilenameParts(brands []schema.ItemRow, filter validation.StringSanitizeFilename) []string {
+	parts := make([]string, 0, len(brands))
+	for _, brand := range brands {
+		if brand.Catname.Valid {
+			parts = append(parts, filter.FilterString(brand.Catname.String))
+		}
+	}
+
+	slices.Sort(parts)
+
+	return parts
+}
+
+func itemFilenameParts(rows []filenameItem, filter validation.StringSanitizeFilename) []string {
+	parts := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.Name.Valid {
+			parts = append(parts, filter.FilterString(row.Name.String))
+		}
+	}
+
+	return parts
 }
 
 func (s *Repository) multipleItemFilename(
@@ -3210,49 +3176,31 @@ func (s *Repository) multipleItemFilename(
 ) (string, error) {
 	var result string
 
-	brands, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
+	brands, err := s.filenameBrands(ctx, &query.ItemListOptions{
 		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
 		ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
 			PictureItemsByItemID: &query.PictureItemListOptions{
 				PictureID: pictureID,
 			},
 		},
-	}, nil, 0, false)
+	})
 	if err != nil {
 		return "", fmt.Errorf("list picture brands: %w", err)
 	}
 
-	parts := make([]string, 0)
+	brandsFolder := strings.Join(brandFilenameParts(brands, filenameFilter), "/")
 
-	for _, brand := range brands {
-		if brand.Catname.Valid {
-			parts = append(parts, filenameFilter.FilterString(brand.Catname.String))
-		}
+	parts := itemFilenameParts(primaryItems, filenameFilter)
+	if len(parts) == 0 {
+		return "", errMissingFilename
 	}
 
-	slices.Sort(parts)
-
-	brandsFolder := strings.Join(parts, "/")
-	parts = make([]string, 0)
-
-	for _, item := range primaryItems {
-		if item.Name.Valid {
-			parts = append(parts, filenameFilter.FilterString(item.Name.String))
-		}
-	}
-
-	itemCatname := strings.Join(parts, "/")
-	itemFilename := strings.Join(parts, "_")
-
-	result = itemCatname + "/" + itemFilename
-	if len(brandsFolder) > 0 {
+	result = strings.Join(parts, "/") + "/" + strings.Join(parts, "_")
+	if brandsFolder != "" {
 		result = brandsFolder + "/" + result
 	}
 
-	firstChar := result[:1]
-	result = firstChar + "/" + result
-
-	return result, nil
+	return prefixedFilename(result)
 }
 
 func (s *Repository) collectNameIDs(
@@ -3402,16 +3350,8 @@ func orderByPictureColumns(sqSelect *goqu.SelectDataset, order OrderBy) *goqu.Se
 	return sqSelect
 }
 
-func (s *Repository) insertUpload(
-	ctx context.Context,
-	imageID int,
-	dims image.Config,
-	opts UploadOptions,
-) (int64, error) {
-	img, err := s.imageStorage.Image(ctx, imageID)
-	if err != nil {
-		return 0, fmt.Errorf("pictures.AddPictureFromReader: Image: %w", err)
-	}
+func (s *Repository) insertUpload(ctx context.Context, imageID int, upload *pictureUpload) (int64, error) {
+	opts := upload.opts
 
 	identity, err := s.generateIdentity(ctx)
 	if err != nil {
@@ -3423,8 +3363,8 @@ func (s *Repository) insertUpload(
 	// add record to db
 	success, err := s.db.Insert(schema.PictureTable).
 		Rows(newPictureRow(pictureInsertParams{
-			fileSize:         int(img.FileSize()),
-			height:           dims.Height,
+			fileSize:         upload.size,
+			height:           upload.dims.Height,
 			identity:         identity,
 			imageID:          imageID,
 			license:          opts.License,
@@ -3432,7 +3372,7 @@ func (s *Repository) insertUpload(
 			replacePictureID: opts.ReplacePictureID,
 			sourceURL:        opts.SourceURL,
 			userID:           opts.UserID,
-			width:            dims.Width,
+			width:            upload.dims.Width,
 		})).
 		Returning(schema.PictureTableIDCol).Executor().ScanValContext(ctx, &pictureID)
 	if err != nil {
@@ -3446,7 +3386,7 @@ func (s *Repository) insertUpload(
 	return pictureID, nil
 }
 
-func (s *Repository) reindexEdited(ctx context.Context, id int64, imageID int) error {
+func (s *Repository) queueCommittedImage(ctx context.Context, id int64, imageID int) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
 	defer cancel()
 
@@ -3497,12 +3437,5 @@ func (s *Repository) clearExpiredPicture(ctx context.Context, id int64) error {
 		return nil
 	}
 
-	return s.removeUpload(ctx, int(pic.ImageID.Int64))
-}
-
-func (s *Repository) removeUpload(ctx context.Context, id int) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
-	defer cancel()
-
-	return errutil.Wrap(s.imageStorage.RemoveImage(ctx, id), "remove picture image")
+	return errutil.Wrap(s.imageStorage.RemoveDetached(ctx, int(pic.ImageID.Int64)), "remove picture image")
 }

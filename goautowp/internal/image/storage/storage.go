@@ -1054,12 +1054,9 @@ func (s *Storage) doFormatImage(
 		return s.waitForFormattedImage(ctx, imageID, formatName)
 	}
 
-	formattedImageID, err := s.generateFormattedImage(writeCtx, iRow, formatName, format)
+	formattedImageID, err := s.generateFormattedImage(writeCtx, iRow, reservation, format)
 	if err == nil {
-		err = reservation.complete(writeCtx, s.db, formattedImageID)
-		if err == nil {
-			return formattedImageID, nil
-		}
+		return formattedImageID, nil
 	}
 
 	// A write timeout must not prevent releasing the reservation. Preserve the original error.
@@ -1077,7 +1074,7 @@ func (s *Storage) doFormatImage(
 func (s *Storage) generateFormattedImage(
 	ctx context.Context,
 	iRow schema.ImageRow,
-	formatName string,
+	reservation formatReservation,
 	format *sampler.Format,
 ) (int, error) {
 	dir := s.dir(iRow.Dir)
@@ -1131,7 +1128,7 @@ func (s *Storage) generateFormattedImage(
 		defer converted.Destroy()
 	}
 
-	return s.saveFormattedImage(ctx, formatName, iRow, converted, format, getCropSuffix(iRow))
+	return s.saveFormattedImage(ctx, reservation, iRow, converted, format, getCropSuffix(iRow))
 }
 
 func indexByAttempt(attempt int) int {
@@ -1580,7 +1577,7 @@ func (s *Storage) addImageFromImagick(
 
 func (s *Storage) saveFormattedImage(
 	ctx context.Context,
-	formatName string,
+	reservation formatReservation,
 	iRow schema.ImageRow,
 	mw *imagick.MagickWand,
 	format *sampler.Format,
@@ -1588,7 +1585,7 @@ func (s *Storage) saveFormattedImage(
 ) (int, error) {
 	newPath := strings.Join([]string{
 		iRow.Dir,
-		formatName,
+		reservation.format,
 		iRow.Filepath,
 	}, "/")
 
@@ -1608,6 +1605,7 @@ func (s *Storage) saveFormattedImage(
 		s.formattedImageDirName,
 		GenerateOptions{
 			Extension: extension,
+			Attach:    reservation.attach,
 			Pattern: filepath.Dir(
 				newPath,
 			) + "/" + fileNameWithoutExtension(

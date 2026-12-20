@@ -14,6 +14,8 @@ import (
 	"github.com/lib/pq"
 )
 
+type AttachImage func(context.Context, *goqu.TxDatabase, int) (string, error)
+
 type imageUpload struct {
 	dirName       string
 	options       GenerateOptions
@@ -99,34 +101,21 @@ func (s *Storage) tryWriteImage(ctx context.Context, dir *Dir, upload imageUploa
 		return 0, errNoRowsReturned
 	}
 
-	client, err := s.s3Client(ctx)
+	path, err = upload.attach(ctx, tx, dir, id, path)
 	if err != nil {
 		return 0, err
 	}
 
-	bucket := dir.Bucket()
-
-	_, err = client.PutObject(ctx, &s3.PutObjectInput{
-		Key:           &path,
-		Body:          upload.body,
-		Bucket:        &bucket,
-		ACL:           types.ObjectCannedACLPublicRead,
-		ContentType:   &upload.contentType,
-		ContentLength: &size,
-	})
-	if err != nil {
-		return 0, fmt.Errorf("upload image: PutObject: %w", err)
+	if err := s.putUpload(ctx, dir, upload, path, size); err != nil {
+		return 0, err
 	}
 
-	_, err = tx.Update(schema.ImageDirTable).Set(goqu.Record{
-		schema.ImageDirTableCountColName: goqu.L("? + 1", schema.ImageDirTableCountCol),
-	}).Where(schema.ImageDirTableDirCol.Eq(upload.dirName)).Executor().ExecContext(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("increment image directory count: %w", err)
-	}
+	if err := commitUpload(ctx, tx, upload.dirName); err != nil {
+		// Commit may have succeeded despite a connection error. Release our
+		// lock, then check ownership again before removing anything from S3.
+		_ = tx.Rollback()
 
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit image write: %w", err)
+		return 0, errors.Join(err, s.discardUpload(ctx, dir, upload.dirName, path))
 	}
 
 	return id, nil
@@ -171,4 +160,93 @@ func lockImagePath(ctx context.Context, tx *goqu.TxDatabase, dir, path string) e
 	}
 
 	return nil
+}
+
+func reserveFinalPath(ctx context.Context, tx *goqu.TxDatabase, id int, dir, path string) error {
+	if err := lockImagePath(ctx, tx, dir, path); err != nil {
+		return err
+	}
+
+	_, err := tx.Update(schema.ImageTable).Set(goqu.Record{schema.ImageTableFilepathColName: path}).
+		Where(schema.ImageTableIDCol.Eq(id)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("reserve final image path: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Storage) putUpload(ctx context.Context, dir *Dir, upload imageUpload, path string, size int64) error {
+	// Owner callbacks may inspect the original (EXIF). Always rewind before writing it.
+	if _, err := upload.body.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("rewind image before upload: %w", err)
+	}
+
+	client, err := s.s3Client(ctx)
+	if err != nil {
+		return err
+	}
+
+	bucket := dir.Bucket()
+
+	_, err = client.PutObject(ctx, &s3.PutObjectInput{
+		Key:           &path,
+		Body:          upload.body,
+		Bucket:        &bucket,
+		ACL:           types.ObjectCannedACLPublicRead,
+		ContentType:   &upload.contentType,
+		ContentLength: &size,
+	})
+	if err != nil {
+		return fmt.Errorf("upload image: PutObject: %w", err)
+	}
+
+	return nil
+}
+
+func commitUpload(ctx context.Context, tx *goqu.TxDatabase, dirName string) error {
+	_, err := tx.Update(schema.ImageDirTable).Set(goqu.Record{
+		schema.ImageDirTableCountColName: goqu.L("? + 1", schema.ImageDirTableCountCol),
+	}).Where(schema.ImageDirTableDirCol.Eq(dirName)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("increment image directory count: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit image write: %w", err)
+	}
+
+	return nil
+}
+
+func (u imageUpload) attach(ctx context.Context, tx *goqu.TxDatabase, dir *Dir, id int, path string) (string, error) {
+	if u.options.Attach == nil {
+		return path, nil
+	}
+
+	pattern, err := u.options.Attach(ctx, tx, id)
+	if err != nil {
+		return "", fmt.Errorf("attach image: %w", err)
+	}
+
+	if pattern == "" {
+		return path, nil
+	}
+
+	u.options.Pattern = pattern
+	final := dir.NamingStrategy().Generate(u.options)
+
+	return final, reserveFinalPath(ctx, tx, id, u.dirName, final)
+}
+
+func (s *Storage) discardUpload(ctx context.Context, dir *Dir, name, path string) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
+
+	client, err := s.s3Client(cleanup)
+	if err != nil {
+		return err
+	}
+
+	return s.removeOldPath(cleanup, client, dir.Bucket(), schema.ImageRow{Dir: name, Filepath: path})
 }

@@ -590,43 +590,8 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 }
 
 func insertComment(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) (int64, error) {
-	if opts.TypeID == schema.CommentMessageTypeIDForums {
-		// A topic can be closed or purged after the request was validated.
-		var status schema.ForumsTopicStatus
-
-		found, err := tx.Select(schema.ForumsTopicsTableStatusCol).From(schema.ForumsTopicsTable).
-			Where(schema.ForumsTopicsTableIDCol.Eq(opts.ItemID)).ForShare(goqu.Wait).ScanValContext(ctx, &status)
-		if err != nil {
-			return 0, fmt.Errorf("lock forum topic: %w", err)
-		}
-
-		if !found || status != schema.ForumsTopicStatusNormal {
-			return 0, errForumsTopicClosed
-		}
-	}
-
-	if opts.ParentID > 0 {
-		deleted := false
-
-		success, err := tx.Select(schema.CommentMessageTableDeletedCol).
-			From(schema.CommentMessageTable).
-			Where(
-				schema.CommentMessageTableTypeIDCol.Eq(opts.TypeID),
-				schema.CommentMessageTableItemIDCol.Eq(opts.ItemID),
-				schema.CommentMessageTableIDCol.Eq(opts.ParentID),
-			).ForUpdate(goqu.Wait).
-			ScanValContext(ctx, &deleted)
-		if err != nil {
-			return 0, fmt.Errorf("comments.Add: scan result: %w", err)
-		}
-
-		if !success {
-			return 0, ErrMessageNotFound
-		}
-
-		if deleted {
-			return 0, ErrMessageIsDeleted
-		}
+	if err := lockCommentTarget(ctx, tx, opts); err != nil {
+		return 0, err
 	}
 
 	ma := schema.CommentMessageModeratorAttentionNone
@@ -2258,4 +2223,49 @@ func (s *Repository) notificationRecipients(ctx context.Context, ids []int64, au
 	}
 
 	return filteredIDs, nil
+}
+
+func lockCommentTarget(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) error {
+	if opts.TypeID == schema.CommentMessageTypeIDForums {
+		// A topic can be closed or purged after the request was validated.
+		var status schema.ForumsTopicStatus
+
+		found, err := tx.Select(schema.ForumsTopicsTableStatusCol).From(schema.ForumsTopicsTable).
+			Where(schema.ForumsTopicsTableIDCol.Eq(opts.ItemID)).ForShare(goqu.Wait).ScanValContext(ctx, &status)
+		if err != nil {
+			return fmt.Errorf("lock forum topic: %w", err)
+		}
+
+		if !found || status != schema.ForumsTopicStatusNormal {
+			return errForumsTopicClosed
+		}
+	}
+
+	if opts.ParentID <= 0 {
+		return nil
+	}
+
+	deleted := false
+
+	success, err := tx.Select(schema.CommentMessageTableDeletedCol).
+		From(schema.CommentMessageTable).
+		Where(
+			schema.CommentMessageTableTypeIDCol.Eq(opts.TypeID),
+			schema.CommentMessageTableItemIDCol.Eq(opts.ItemID),
+			schema.CommentMessageTableIDCol.Eq(opts.ParentID),
+		).ForUpdate(goqu.Wait).
+		ScanValContext(ctx, &deleted)
+	if err != nil {
+		return fmt.Errorf("comments.Add: scan result: %w", err)
+	}
+
+	if !success {
+		return ErrMessageNotFound
+	}
+
+	if deleted {
+		return ErrMessageIsDeleted
+	}
+
+	return nil
 }

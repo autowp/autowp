@@ -20,6 +20,10 @@ type GenerateOptions struct {
 	Index         int
 	Count         int
 	PreferredName string
+	// Attach runs in the image transaction before PutObject. It can supply
+	// a final filename pattern after the owner has been inserted. A name
+	// collision rolls back the transaction and may run Attach again.
+	Attach AttachImage
 }
 
 type NamingStrategy interface {

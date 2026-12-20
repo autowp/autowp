@@ -566,35 +566,20 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		}
 	}
 
-	oldImageID := user.Img
-
-	// Anonymise the row, don't just flag it deleted: the account's public contributions
-	// (comments, pictures, catalogue edits) stay, but nothing left on this row identifies who
-	// made them. Keycloak holds the authoritative credentials and is deleted above; name and
-	// timezone are NOT NULL so they are reset rather than nulled.
-	_, err = s.db.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableDeletedColName:         true,
-		schema.UserTableUUIDColName:            nil,
-		schema.UserTableImgColName:             nil,
-		schema.UserTableEmailColName:           nil,
-		schema.UserTableEmailToCheckColName:    nil,
-		schema.UserTableEmailCheckCodeColName:  nil,
-		schema.UserTablePasswordColName:        nil,
-		schema.UserTableLoginColName:           nil,
-		schema.UserTableIdentityColName:        nil,
-		schema.UserTableLastIPColName:          nil,
-		schema.UserTableNameColName:            "",
-		schema.UserTableTimezoneColName:        "UTC",
-		schema.UserTableURLColName:             "",
-		schema.UserTableTermsAcceptedAtColName: nil,
-		schema.UserTableContactsPublicColName:  false,
-	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
+	oldImageID, err := s.anonymizeUser(ctx, userID)
 	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: anonymize user: %w", err)
+		return false, err
 	}
 
 	// Invalidate immediately after anonymization, before any fallible cleanup.
 	s.imports.invalidate(userID, importedUUID)
+
+	if oldImageID != nil {
+		err = s.imageStorage.RemoveDetached(ctx, *oldImageID)
+		if err != nil {
+			return false, fmt.Errorf("users.DeleteUser: RemoveImage: %w", err)
+		}
+	}
 
 	// external-profile links the user added
 	_, err = s.db.Delete(schema.UserContactTable).
@@ -602,13 +587,6 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		Executor().ExecContext(ctx)
 	if err != nil {
 		return false, fmt.Errorf("users.DeleteUser: remove contacts: %w", err)
-	}
-
-	if oldImageID != nil {
-		err = s.imageStorage.RemoveImage(ctx, *oldImageID)
-		if err != nil {
-			return false, fmt.Errorf("users.DeleteUser: RemoveImage: %w", err)
-		}
 	}
 
 	_, err = s.db.Delete(schema.TelegramChatTable).
@@ -1048,26 +1026,11 @@ func (s *Repository) DeletePhoto(ctx context.Context, userID int64) (bool, error
 		return false, err
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	if row.Img != nil {
-		_, err = s.db.Update(schema.UserTable).
-			Set(goqu.Record{schema.UserTableImgColName: nil}).
-			Where(schema.UserTableIDCol.Eq(userID)).
-			Executor().ExecContext(ctx)
-		if err != nil {
-			return false, fmt.Errorf("users.DeletePhoto: execute statement: %w", err)
-		}
-
-		err = s.imageStorage.RemoveImage(ctx, *row.Img)
-		if err != nil {
-			return false, fmt.Errorf("users.DeletePhoto: RemoveImage: %w", err)
-		}
-
-		return true, nil
+	if row.Img == nil {
+		return false, nil
 	}
 
-	return false, nil
+	return s.deletePhotoIfCurrent(ctx, userID, *row.Img)
 }
 
 func (s *Repository) UpdateUser(ctx context.Context, row schema.UsersRow, mask []string) error {
@@ -1111,8 +1074,6 @@ func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.Rea
 		return err
 	}
 
-	oldImageID := user.Img
-
 	format := s.imageStorage.Format("photo")
 	if format == nil {
 		return ErrFormatNotFound
@@ -1140,36 +1101,27 @@ func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.Rea
 
 	defer mwConverted.Destroy()
 
-	ctx = context.WithoutCancel(ctx)
+	replacement := storage.Replacement{
+		Table:  schema.UserTable,
+		Column: schema.UserTableImgColName,
+		Owner: goqu.And(
+			schema.UserTableIDCol.Eq(user.ID),
+			schema.UserTableDeletedCol.IsFalse(),
+		),
+		NotFound: ErrUserNotFound,
+	}
 
-	imageID, err := s.imageStorage.AddImageFromImagick(
+	_, err = s.imageStorage.AddImageFromImagick(
 		ctx,
 		mwConverted,
 		"user",
-		storage.GenerateOptions{},
+		storage.GenerateOptions{Attach: replacement.Attach},
 	)
 	if err != nil {
-		return fmt.Errorf("users.SetUserPhoto: AddImageFromImagick: %w", err)
+		return fmt.Errorf("save avatar: %w", err)
 	}
 
-	_, err = s.db.Update(schema.UserTable).
-		Set(goqu.Record{
-			schema.UserTableImgColName: imageID,
-		}).
-		Where(schema.UserTableIDCol.Eq(user.ID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("users.SetUserPhoto: execute statement: %w", err)
-	}
-
-	if oldImageID != nil {
-		err = s.imageStorage.RemoveImage(ctx, *oldImageID)
-		if err != nil {
-			return fmt.Errorf("users.SetUserPhoto: RemoveImage: %w", err)
-		}
-	}
-
-	return nil
+	return errutil.Wrap(replacement.Cleanup(ctx, s.imageStorage), "replace avatar")
 }
 
 func (s *Repository) DeleteUnused(ctx context.Context) error {
@@ -1553,4 +1505,72 @@ func (s *Repository) registerVisit(ctx context.Context, userID int64, ip net.IP)
 	}
 
 	return until, nil
+}
+
+func (s *Repository) anonymizeUser(ctx context.Context, userID int64) (*int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin user anonymization: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var row schema.UsersRow
+
+	found, err := tx.Select(schema.UserTableImgCol).
+		From(schema.UserTable).
+		Where(schema.UserTableIDCol.Eq(userID)).
+		ForUpdate(goqu.Wait).
+		ScanStructContext(ctx, &row)
+	if err != nil {
+		return nil, fmt.Errorf("lock user for anonymization: %w", err)
+	}
+
+	if !found {
+		return nil, ErrUserNotFound
+	}
+	// Anonymise the row, don't just flag it deleted: the account's public contributions
+	// (comments, pictures, catalogue edits) stay, but nothing left on this row identifies who
+	// made them. Keycloak holds the authoritative credentials and is deleted above; name and
+	// timezone are NOT NULL so they are reset rather than nulled.
+	_, err = tx.Update(schema.UserTable).Set(goqu.Record{
+		schema.UserTableDeletedColName:         true,
+		schema.UserTableUUIDColName:            nil,
+		schema.UserTableImgColName:             nil,
+		schema.UserTableEmailColName:           nil,
+		schema.UserTableEmailToCheckColName:    nil,
+		schema.UserTableEmailCheckCodeColName:  nil,
+		schema.UserTablePasswordColName:        nil,
+		schema.UserTableLoginColName:           nil,
+		schema.UserTableIdentityColName:        nil,
+		schema.UserTableLastIPColName:          nil,
+		schema.UserTableNameColName:            "",
+		schema.UserTableTimezoneColName:        "UTC",
+		schema.UserTableURLColName:             "",
+		schema.UserTableTermsAcceptedAtColName: nil,
+		schema.UserTableContactsPublicColName:  false,
+	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("users.DeleteUser: anonymize user: %w", err)
+	}
+
+	return row.Img, errutil.Wrap(tx.Commit(), "commit user anonymization")
+}
+
+func (s *Repository) deletePhotoIfCurrent(ctx context.Context, userID int64, imageID int) (bool, error) {
+	res, err := s.db.Update(schema.UserTable).Set(goqu.Record{schema.UserTableImgColName: nil}).
+		Where(schema.UserTableIDCol.Eq(userID), schema.UserTableImgCol.Eq(imageID)).Executor().ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("detach avatar: %w", err)
+	}
+
+	count, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("check avatar deletion: %w", err)
+	}
+
+	if count == 0 {
+		return false, nil
+	}
+
+	return true, errutil.Wrap(s.imageStorage.RemoveDetached(ctx, imageID), "delete avatar")
 }

@@ -458,3 +458,86 @@ func TestFailedPictureInsertRemovesUpload(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, n)
 }
+
+func TestUploadRollsBackLinksAndEXIF(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	ctx := t.Context()
+	pool, ok := db.Db.(*sql.DB)
+	require.True(t, ok)
+	pool.SetMaxOpenConns(1)
+
+	_, err := db.ExecContext(ctx, `
+ CREATE TEMP TABLE image (LIKE public.image INCLUDING ALL);
+ CREATE TEMP TABLE picture (LIKE public.picture INCLUDING ALL);
+ CREATE TEMP TABLE picture_item (LIKE public.picture_item INCLUDING ALL);
+ CREATE TEMP TABLE textstorage_text (LIKE public.textstorage_text INCLUDING ALL, CHECK(false));`)
+	require.NoError(t, err)
+	file, err := os.Open("../../tests/testdata/images/test_exif.jpeg")
+	require.NoError(t, err)
+
+	defer util.Close(file)
+
+	opts := UploadOptions{RemoteAddr: "127.0.0.1", AuthorID: 2147483647}
+	_, err = repo.AddPictureFromReader(ctx, file, opts)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	_, err = file.Seek(0, io.SeekStart)
+	require.NoError(t, err)
+
+	opts.AuthorID = 0
+	_, err = repo.AddPictureFromReader(ctx, file, opts)
+	require.ErrorContains(t, err, "check constraint")
+	n, err := db.From(schema.PictureTable).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, n)
+	n, err = db.From(schema.ImageTable).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, n)
+}
+
+func TestCommittedUploadSurvivesUnavailableDerivatives(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	ctx := t.Context()
+	cfg := config.LoadConfig("../..")
+	delete(cfg.ImageStorage.Formats, "picture-thumb-medium")
+	images, err := storage.NewStorage(db, cfg.ImageStorage)
+	require.NoError(t, err)
+
+	repo.imageStorage = images
+	// RabbitMQ rejects declarations under its reserved prefix.
+	repo.dfConfig.Queue = "amq." + uuid.NewString()
+	file, err := os.Open("../../tests/testdata/images/test.jpg")
+	require.NoError(t, err)
+
+	defer util.Close(file)
+
+	userID := createRandomUser(t, db)
+	id, err := repo.AddPictureFromReader(ctx, file, UploadOptions{UserID: userID, RemoteAddr: "127.0.0.1"})
+	require.NoError(t, err)
+	require.Positive(t, id)
+
+	var imageID int
+
+	ok, err := db.Select(schema.PictureTableImageIDCol).
+		From(schema.PictureTable).
+		Where(schema.PictureTableIDCol.Eq(id)).
+		ScanValContext(ctx, &imageID)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	img, err := images.Image(ctx, imageID)
+	require.NoError(t, err)
+	require.NotContains(t, img.Filepath(), "autowp_")
+
+	original, err := images.ImageBlob(ctx, imageID)
+	require.NoError(t, err)
+
+	defer util.Close(original)
+
+	data, err := io.ReadAll(original)
+	require.NoError(t, err)
+	expected, err := os.ReadFile("../../tests/testdata/images/test.jpg")
+	require.NoError(t, err)
+	require.Equal(t, expected, data)
+}

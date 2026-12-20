@@ -60,7 +60,15 @@ func retryAfter(delay time.Duration) exp.LiteralExpression {
 }
 
 // An expired worker must not overwrite a newer attempt, even after a flush.
-func (r formatReservation) complete(ctx context.Context, db *goqu.Database, id int) error {
+func (r formatReservation) attach(ctx context.Context, tx *goqu.TxDatabase, id int) (string, error) {
+	return "", r.complete(ctx, tx, id)
+}
+
+type formatWriter interface {
+	Update(table any) *goqu.UpdateDataset
+}
+
+func (r formatReservation) complete(ctx context.Context, db formatWriter, id int) error {
 	result, err := r.update(db).Set(goqu.Record{
 		schema.ImageFormattedTableImageFormattedIDColName: id,
 		schema.ImageFormattedTableStatusColName:           StatusDefault,
@@ -93,7 +101,7 @@ func (r formatReservation) fail(ctx context.Context, db *goqu.Database) error {
 	return errutil.Wrap(err, "release image reservation")
 }
 
-func (r formatReservation) update(db *goqu.Database) *goqu.UpdateDataset {
+func (r formatReservation) update(db formatWriter) *goqu.UpdateDataset {
 	return db.Update(schema.ImageFormattedTable).Where(
 		schema.ImageFormattedTableImageIDCol.Eq(r.imageID),
 		schema.ImageFormattedTableFormatCol.Eq(r.format),

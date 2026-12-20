@@ -284,3 +284,94 @@ func TestAuditInventory(t *testing.T) {
 		report,
 	)
 }
+
+func TestLostReservationDoesNotUpload(t *testing.T) {
+	t.Parallel()
+	store, dir, puts := uploadTestStorage(t, http.StatusOK, nil)
+	ctx := t.Context()
+	_, err := store.db.ExecContext(ctx, "CREATE TEMP TABLE image_formatted (LIKE public.image_formatted INCLUDING ALL)")
+	require.NoError(t, err)
+	reservation, acquired, err := store.reserveFormat(ctx, 1, "icon")
+	require.NoError(t, err)
+	require.True(t, acquired)
+	require.NoError(t, store.Flush(ctx, FlushOptions{Image: 1}))
+	_, err = store.AddImageFromFilepath(ctx, ".", TestImageFile, dir, GenerateOptions{Attach: reservation.attach})
+	require.ErrorIs(t, err, errFailedToFormatImage)
+	require.Zero(t, puts.Load())
+	checkUploadCount(t, store, dir, 0)
+}
+
+func TestLogoReplacementRollsBack(t *testing.T) {
+	t.Parallel()
+	store, dir, puts := uploadTestStorage(t, http.StatusForbidden, nil)
+	ctx := t.Context()
+	_, err := store.db.ExecContext(ctx, `
+ CREATE TEMP TABLE item (id integer primary key, logo_id integer);
+ INSERT INTO item VALUES (1, 42);`)
+	require.NoError(t, err)
+
+	replacement := Replacement{
+		Table:    schema.ItemTable,
+		Column:   schema.ItemTableLogoIDColName,
+		Owner:    schema.ItemTableIDCol.Eq(1),
+		NotFound: sql.ErrNoRows,
+	}
+	upload := func() error {
+		_, err := store.AddImageFromFilepath(ctx, ".", TestImageFile, dir, GenerateOptions{Attach: replacement.Attach})
+
+		return err
+	}
+	require.ErrorContains(t, upload(), "PutObject")
+
+	var current int
+
+	ok, err := store.db.Select(schema.ItemTable.Col(schema.ItemTableLogoIDColName)).
+		From(schema.ItemTable).
+		ScanValContext(ctx, &current)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, 42, current)
+
+	replacement.Owner = schema.ItemTableIDCol.Eq(2)
+
+	require.ErrorIs(t, upload(), sql.ErrNoRows)
+	require.EqualValues(t, 1, puts.Load())
+	checkUploadCount(t, store, dir, 0)
+}
+
+func TestDatabaseFailureAfterPutRemovesObject(t *testing.T) {
+	t.Parallel()
+	store, dir, _ := uploadTestStorage(t, http.StatusOK, nil)
+	ctx := t.Context()
+
+	var puts, deletes atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		switch req.Method {
+		case http.MethodPut:
+			puts.Add(1)
+		case http.MethodDelete:
+			deletes.Add(1)
+		default:
+			http.Error(writer, "unexpected method", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	store.config.S3.Endpoint = server.URL
+	_, err := store.db.ExecContext(
+		ctx,
+		"CREATE TEMP TABLE image_dir (LIKE public.image_dir INCLUDING ALL, CHECK(count=0))",
+	)
+
+	require.NoError(t, err)
+	defer func() {
+		_, err := store.db.ExecContext(ctx, "DROP TABLE pg_temp.image_dir")
+		require.NoError(t, err)
+	}()
+
+	_, err = store.AddImageFromFilepath(ctx, ".", TestImageFile, dir, GenerateOptions{})
+	require.ErrorContains(t, err, "increment image directory count")
+	require.EqualValues(t, 1, puts.Load())
+	require.EqualValues(t, 1, deletes.Load())
+}

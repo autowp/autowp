@@ -2813,35 +2813,27 @@ func (s *Repository) SetItemLogo(ctx context.Context, itemID int64, file io.Read
 		return err
 	}
 
-	oldImageID := item.LogoID
+	replacement := storage.Replacement{
+		Table:  schema.ItemTable,
+		Column: schema.ItemTableLogoIDColName,
+		Owner: goqu.And(
+			schema.ItemTableIDCol.Eq(item.ID),
+			schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDBrand),
+		),
+		NotFound: ErrItemNotFound,
+	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	imageID, err := s.imageStorage.AddImageFromReader(ctx, file, "brand", storage.GenerateOptions{
-		Pattern: item.Catname.String,
-	})
+	_, err = s.imageStorage.AddImageFromReader(
+		ctx,
+		file,
+		"brand",
+		storage.GenerateOptions{Pattern: item.Catname.String, Attach: replacement.Attach},
+	)
 	if err != nil {
-		return fmt.Errorf("items.SetItemLogo: AddImageFromReader: %w", err)
+		return fmt.Errorf("save brand logo: %w", err)
 	}
 
-	_, err = s.db.Update(schema.ItemTable).
-		Set(goqu.Record{
-			schema.ItemTableLogoIDColName: imageID,
-		}).
-		Where(schema.ItemTableIDCol.Eq(item.ID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("items.SetItemLogo: execute statement: %w", err)
-	}
-
-	if oldImageID.Valid {
-		err = s.imageStorage.RemoveImage(ctx, int(oldImageID.Int64))
-		if err != nil {
-			return fmt.Errorf("items.SetItemLogo: RemoveImage: %w", err)
-		}
-	}
-
-	return nil
+	return errutil.Wrap(replacement.Cleanup(ctx, s.imageStorage), "replace brand logo")
 }
 
 func (s *Repository) columnsByFields(fields *ItemFields, aggregateDescendantPictures bool) map[string]Column {
