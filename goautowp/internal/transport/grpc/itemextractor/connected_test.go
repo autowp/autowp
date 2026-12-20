@@ -127,18 +127,7 @@ func TestConnectedItemBatchMatchesIndividual(t *testing.T) {
 				db.Logger(nil)
 				require.True(t, proto.Equal(selected, fields))
 
-				queries := 0
-				if fields.GetTwins() != nil {
-					queries += 3
-				}
-
-				if fields.GetCategories() != nil {
-					queries += 3
-				}
-
-				if fields.GetEngineVehicles() != nil {
-					queries += 5
-				}
+				queries := connectedQueryCount(fields)
 
 				require.EqualValues(t, queries, logger.queries.Load())
 				require.Len(t, actual, len(rows))
@@ -150,24 +139,47 @@ func TestConnectedItemBatchMatchesIndividual(t *testing.T) {
 					requireConnectedItemsEqual(t, expected[index].GetEngineVehicles(), row.GetEngineVehicles())
 				}
 
-				if fields.GetTwins() != nil {
-					require.Len(t, actual[0].GetTwins(), 2, "Options/Limit remain ignored")
-				}
-
-				if fields.GetCategories() != nil {
-					require.Len(t, actual[0].GetCategories(), 2)
-				}
-
-				if fields.GetEngineVehicles() != nil {
-					require.Nil(t, actual[0].GetEngineVehicles(), "non-engines have no engine vehicles")
-					require.Nil(t, actual[5].GetEngineVehicles(), "no candidates retains nil")
-					require.Len(t, actual[2].GetEngineVehicles(), 3)
-					require.Len(t, actual[4].GetEngineVehicles(), 1, "large groups are merged")
-					require.EqualValues(t, 20, actual[4].GetEngineVehicles()[0].GetId())
-				}
+				requireConnectedGroups(t, fields, actual)
 			}
 		}
 	}
+}
+
+func requireConnectedGroups(t *testing.T, fields *pb.ItemFields, actual []*pb.Item) {
+	t.Helper()
+
+	if fields.GetTwins() != nil {
+		require.Len(t, actual[0].GetTwins(), 2, "Options/Limit remain ignored")
+	}
+
+	if fields.GetCategories() != nil {
+		require.Len(t, actual[0].GetCategories(), 2)
+	}
+
+	if fields.GetEngineVehicles() != nil {
+		require.Nil(t, actual[0].GetEngineVehicles(), "non-engines have no engine vehicles")
+		require.Nil(t, actual[5].GetEngineVehicles(), "no candidates retains nil")
+		require.Len(t, actual[2].GetEngineVehicles(), 3)
+		require.Len(t, actual[4].GetEngineVehicles(), 1, "large groups are merged")
+		require.EqualValues(t, 20, actual[4].GetEngineVehicles()[0].GetId())
+	}
+}
+
+func connectedQueryCount(fields *pb.ItemFields) int {
+	queries := 0
+	if fields.GetTwins() != nil {
+		queries += 3
+	}
+
+	if fields.GetCategories() != nil {
+		queries += 3
+	}
+
+	if fields.GetEngineVehicles() != nil {
+		queries += 5
+	}
+
+	return queries
 }
 
 func TestConnectedItemBatchEngineOptionsAndNestedFields(t *testing.T) {

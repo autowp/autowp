@@ -149,25 +149,11 @@ func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 			return nil, nil, err
 		}
 
-		if specName.Valid {
-			row.SpecName = specName.String
-		}
-
-		if specShortName.Valid {
-			row.SpecShortName = specShortName.String
-		}
-
-		if description.Valid {
-			row.Description = description.String
-		}
-
-		if fullText.Valid {
-			row.FullText = fullText.String
-		}
-
-		if fullName.Valid {
-			row.FullName = fullName.String
-		}
+		row.SpecName = specName.String
+		row.SpecShortName = specShortName.String
+		row.Description = description.String
+		row.FullText = fullText.String
+		row.FullName = fullName.String
 
 		result = append(result, &row)
 		groups = append(groups, groupID)
@@ -213,23 +199,15 @@ func sortItemsByName(result []*Item, lang string) {
 			aIsCyrillic := CyrillicRegexp.MatchString(iName)
 			bIsCyrillic := CyrillicRegexp.MatchString(jName)
 
-			if aIsCyrillic && !bIsCyrillic {
-				return true
-			}
-
-			if bIsCyrillic && !aIsCyrillic {
-				return false
+			if aIsCyrillic != bIsCyrillic {
+				return aIsCyrillic
 			}
 		case schema.SimplifiedChineseLanguageCode:
 			aIsHan := HanRegexp.MatchString(iName)
 			bIsHan := HanRegexp.MatchString(jName)
 
-			if aIsHan && !bIsHan {
-				return true
-			}
-
-			if bIsHan && !aIsHan {
-				return false
+			if aIsHan != bIsHan {
+				return aIsHan
 			}
 		}
 

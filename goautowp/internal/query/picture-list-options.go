@@ -152,29 +152,7 @@ func (s *PictureListOptions) apply(
 		idCol      = aliasTable.Col(schema.PictureTableIDColName)
 	)
 
-	if s.ID != 0 {
-		sqSelect = sqSelect.Where(idCol.Eq(s.ID))
-	}
-
-	if len(s.IDs) > 0 {
-		sqSelect = sqSelect.Where(idCol.In(s.IDs))
-	}
-
-	if s.IDGt != 0 {
-		sqSelect = sqSelect.Where(idCol.Gt(s.IDGt))
-	}
-
-	if s.IDLt != 0 {
-		sqSelect = sqSelect.Where(idCol.Lt(s.IDLt))
-	}
-
-	if s.ExcludeID != 0 {
-		sqSelect = sqSelect.Where(idCol.Neq(s.ExcludeID))
-	}
-
-	if len(s.ExcludeIDs) > 0 {
-		sqSelect = sqSelect.Where(idCol.NotIn(s.ExcludeIDs))
-	}
+	sqSelect = s.applyIDFilters(sqSelect, idCol)
 
 	if s.Identity != "" {
 		sqSelect = sqSelect.Where(aliasTable.Col(schema.PictureTableIdentityColName).Eq(s.Identity))
@@ -493,4 +471,35 @@ func (s *PictureListOptions) setDateFilter(
 		column.Gte(date.In(timezone).In(time.UTC).Format(time.RFC3339)),
 		column.Lt(date.In(timezone).AddDate(0, 0, 1).In(time.UTC).Format(time.RFC3339)),
 	), nil
+}
+
+func (s *PictureListOptions) applyIDFilters(
+	sqSelect *goqu.SelectDataset,
+	idCol exp.IdentifierExpression,
+) *goqu.SelectDataset {
+	if s.ID != 0 {
+		sqSelect = sqSelect.Where(idCol.Eq(s.ID))
+	}
+
+	if len(s.IDs) > 0 {
+		sqSelect = sqSelect.Where(idCol.In(s.IDs))
+	}
+
+	if s.IDGt != 0 {
+		sqSelect = sqSelect.Where(idCol.Gt(s.IDGt))
+	}
+
+	if s.IDLt != 0 {
+		sqSelect = sqSelect.Where(idCol.Lt(s.IDLt))
+	}
+
+	if s.ExcludeID != 0 {
+		sqSelect = sqSelect.Where(idCol.Neq(s.ExcludeID))
+	}
+
+	if len(s.ExcludeIDs) > 0 {
+		sqSelect = sqSelect.Where(idCol.NotIn(s.ExcludeIDs))
+	}
+
+	return sqSelect
 }

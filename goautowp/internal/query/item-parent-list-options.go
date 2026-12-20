@@ -129,29 +129,7 @@ func (s *ItemParentListOptions) apply(
 		parentIDCol = aliasTable.Col(schema.ItemParentTableParentIDColName)
 	)
 
-	if s.ItemID != 0 {
-		sqSelect = sqSelect.Where(itemIDCol.Eq(s.ItemID))
-	}
-
-	if len(s.ItemIDs) > 0 {
-		sqSelect = sqSelect.Where(itemIDCol.In(s.ItemIDs))
-	}
-
-	if s.ParentID != 0 {
-		sqSelect = sqSelect.Where(parentIDCol.Eq(s.ParentID))
-	}
-
-	if len(s.ParentIDs) > 0 {
-		sqSelect = sqSelect.Where(parentIDCol.In(s.ParentIDs))
-	}
-
-	if s.ParentIDExpr != nil {
-		sqSelect = sqSelect.Where(parentIDCol.Eq(s.ParentIDExpr))
-	}
-
-	if s.ItemIDExpr != nil {
-		sqSelect = sqSelect.Where(itemIDCol.Eq(s.ItemIDExpr))
-	}
+	sqSelect = s.applyIDFilters(sqSelect, itemIDCol, parentIDCol)
 
 	if s.Type != 0 || s.StrictType {
 		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemParentTableTypeColName).Eq(s.Type))
@@ -254,4 +232,35 @@ func (s *ItemParentListOptions) apply(
 	}
 
 	return sqSelect, groupBy, nil
+}
+
+func (s *ItemParentListOptions) applyIDFilters(
+	sqSelect *goqu.SelectDataset,
+	itemIDCol, parentIDCol exp.IdentifierExpression,
+) *goqu.SelectDataset {
+	if s.ItemID != 0 {
+		sqSelect = sqSelect.Where(itemIDCol.Eq(s.ItemID))
+	}
+
+	if len(s.ItemIDs) > 0 {
+		sqSelect = sqSelect.Where(itemIDCol.In(s.ItemIDs))
+	}
+
+	if s.ParentID != 0 {
+		sqSelect = sqSelect.Where(parentIDCol.Eq(s.ParentID))
+	}
+
+	if len(s.ParentIDs) > 0 {
+		sqSelect = sqSelect.Where(parentIDCol.In(s.ParentIDs))
+	}
+
+	if s.ParentIDExpr != nil {
+		sqSelect = sqSelect.Where(parentIDCol.Eq(s.ParentIDExpr))
+	}
+
+	if s.ItemIDExpr != nil {
+		sqSelect = sqSelect.Where(itemIDCol.Eq(s.ItemIDExpr))
+	}
+
+	return sqSelect
 }

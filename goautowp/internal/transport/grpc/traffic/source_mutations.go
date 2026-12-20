@@ -117,52 +117,16 @@ func validateSource(input *pb.TrafficSourceItem, paths []string) (traffic.Source
 				return traffic.Source{}, status.Error(codes.InvalidArgument, "invalid source name")
 			}
 		case "networks":
-			if len(source.Networks) > sourceRuleLimit {
-				return traffic.Source{}, status.Error(codes.InvalidArgument, "too many networks")
+			if err := normalizeSourceNetworks(&source); err != nil {
+				return traffic.Source{}, err
 			}
-
-			for i, network := range source.Networks {
-				prefix, err := netip.ParsePrefix(strings.TrimSpace(network))
-				if err != nil || prefix.Addr().Is4In6() {
-					return traffic.Source{}, status.Errorf(codes.InvalidArgument, "invalid network: %s", network)
-				}
-
-				source.Networks[i] = prefix.Masked().String()
-			}
-
-			source.Networks = slices.Compact(source.Networks)
 		case "dns_suffixes":
-			if len(source.DNSSuffixes) > sourceRuleLimit {
-				return traffic.Source{}, status.Error(codes.InvalidArgument, "too many DNS suffixes")
-			}
-
-			for i, domain := range source.DNSSuffixes {
-				domain = strings.ToLower(strings.TrimSpace(domain))
-				if len(domain) > sourceTextLimit || !sourceDomainPattern.MatchString(domain) {
-					return traffic.Source{}, status.Errorf(codes.InvalidArgument, "invalid DNS suffix: %s", domain)
-				}
-
-				source.DNSSuffixes[i] = domain
+			if err := normalizeSourceDomains(&source); err != nil {
+				return traffic.Source{}, err
 			}
 		case "references":
-			if len(source.References) > sourceRuleLimit {
-				return traffic.Source{}, status.Error(codes.InvalidArgument, "too many references")
-			}
-
-			for i, reference := range source.References {
-				reference = strings.TrimSpace(reference)
-
-				parsed, err := url.Parse(reference)
-				if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") ||
-					len(reference) > sourceURLLimit {
-					return traffic.Source{}, status.Errorf(
-						codes.InvalidArgument,
-						"invalid reference URL: %s",
-						reference,
-					)
-				}
-
-				source.References[i] = reference
+			if err := normalizeSourceReferences(&source); err != nil {
+				return traffic.Source{}, err
 			}
 		default:
 			return traffic.Source{}, status.Errorf(codes.InvalidArgument, "unknown update path: %s", path)
@@ -170,6 +134,66 @@ func validateSource(input *pb.TrafficSourceItem, paths []string) (traffic.Source
 	}
 
 	return source, nil
+}
+
+func normalizeSourceReferences(source *traffic.Source) error {
+	if len(source.References) > sourceRuleLimit {
+		return status.Errorf(codes.InvalidArgument, "too many references")
+	}
+
+	for i, reference := range source.References {
+		reference = strings.TrimSpace(reference)
+
+		parsed, err := url.Parse(reference)
+		if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") ||
+			len(reference) > sourceURLLimit {
+			return status.Errorf(
+				codes.InvalidArgument,
+				"invalid reference URL: %s",
+				reference,
+			)
+		}
+
+		source.References[i] = reference
+	}
+
+	return nil
+}
+
+func normalizeSourceDomains(source *traffic.Source) error {
+	if len(source.DNSSuffixes) > sourceRuleLimit {
+		return status.Errorf(codes.InvalidArgument, "too many DNS suffixes")
+	}
+
+	for i, domain := range source.DNSSuffixes {
+		domain = strings.ToLower(strings.TrimSpace(domain))
+		if len(domain) > sourceTextLimit || !sourceDomainPattern.MatchString(domain) {
+			return status.Errorf(codes.InvalidArgument, "invalid DNS suffix: %s", domain)
+		}
+
+		source.DNSSuffixes[i] = domain
+	}
+
+	return nil
+}
+
+func normalizeSourceNetworks(source *traffic.Source) error {
+	if len(source.Networks) > sourceRuleLimit {
+		return status.Errorf(codes.InvalidArgument, "too many networks")
+	}
+
+	for i, network := range source.Networks {
+		prefix, err := netip.ParsePrefix(strings.TrimSpace(network))
+		if err != nil || prefix.Addr().Is4In6() {
+			return status.Errorf(codes.InvalidArgument, "invalid network: %s", network)
+		}
+
+		source.Networks[i] = prefix.Masked().String()
+	}
+
+	source.Networks = slices.Compact(source.Networks)
+
+	return nil
 }
 
 func sourceMutationResult(err error) (*emptypb.Empty, error) {

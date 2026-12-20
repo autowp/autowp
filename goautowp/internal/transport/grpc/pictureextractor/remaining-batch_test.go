@@ -123,97 +123,129 @@ func legacyRemainingPictureFields(t *testing.T, extractor *pictureFieldFixture, 
 			result[index].IsLast = !exists
 		}
 
-		if fields.GetAuthorSuggestions() && (slices.Contains(user.Roles, users.RoleModer) ||
-			(user.UserID != 0 && row.OwnerID.Valid && row.OwnerID.Int64 == user.UserID)) {
-			suggestions, err := repository.PictureAuthorSuggestions(ctx, row.ID)
-			require.NoError(t, err)
+		legacyAuthorSuggestions(t, extractor, fields, lang, user, result[index], repository, row)
 
-			if len(suggestions) > 0 {
-				itemRepository, err := extractor.dependencies.ItemsRepository(ctx)
-				require.NoError(t, err)
-
-				ids := make([]int64, 0, len(suggestions))
-				for _, suggestion := range suggestions {
-					ids = append(ids, suggestion.ItemID)
-				}
-
-				itemFields := &pb.ItemFields{NameHtml: true, NameText: true}
-				itemRows, _, err := itemRepository.List(
-					ctx,
-					&query.ItemListOptions{ItemIDs: ids},
-					itemmapper.FieldsFromProto(itemFields),
-					items.OrderByNone,
-					false,
-				)
-				require.NoError(t, err)
-				values, err := extractor.dependencies.ItemExtractor().ExtractRows(ctx, itemRows, itemFields, lang, user)
-				require.NoError(t, err)
-
-				byID := make(map[int64]*pb.Item)
-				for _, item := range values {
-					byID[item.GetId()] = item
-				}
-
-				for _, suggestion := range suggestions {
-					result[index].AuthorSuggestions = append(
-						result[index].AuthorSuggestions,
-						&pb.PictureAuthorSuggestion{
-							ItemId:   suggestion.ItemID,
-							Item:     byID[suggestion.ItemID],
-							Source:   suggestion.Source,
-							RawValue: suggestion.RawValue,
-						},
-					)
-				}
-			}
-		}
-
-		if request := fields.GetSiblings(); request != nil {
-			values := make([]*pb.Picture, 4)
-
-			for slot, option := range []*query.PictureListOptions{
-				{IDLt: row.ID},
-				{IDGt: row.ID},
-				{IDLt: row.ID, Status: schema.PictureStatusInbox},
-				{IDGt: row.ID, Status: schema.PictureStatusInbox},
-			} {
-				order := pictures.OrderByIDDesc
-				if slot%2 != 0 {
-					order = pictures.OrderByIDAsc
-				}
-
-				neighbor, err := repository.Picture(
-					ctx,
-					option,
-					picturemapper.FieldsFromProto(request.GetFields()),
-					order,
-				)
-				if errors.Is(err, sql.ErrNoRows) {
-					continue
-				}
-
-				require.NoError(t, err)
-				nested := legacyRemainingPictureFields(
-					t,
-					extractor,
-					[]*schema.PictureRow{neighbor},
-					request.GetFields(),
-					lang,
-					user,
-				)
-				values[slot] = nested[0]
-			}
-
-			result[index].Siblings = &pb.PictureSiblings{
-				Prev:    values[0],
-				Next:    values[1],
-				PrevNew: values[2],
-				NextNew: values[3],
-			}
-		}
+		legacyPictureSiblings(t, extractor, fields, lang, user, result[index], repository, row)
 	}
 
 	return result
+}
+
+func legacyPictureSiblings(
+	t *testing.T,
+	extractor *pictureFieldFixture,
+	fields *pb.PictureFields,
+	lang string,
+	user authn.User,
+	result *pb.Picture,
+	repository *pictures.Repository,
+	row *schema.PictureRow,
+) {
+	t.Helper()
+	ctx := t.Context()
+
+	if request := fields.GetSiblings(); request != nil {
+		values := make([]*pb.Picture, 4)
+
+		for slot, option := range []*query.PictureListOptions{
+			{IDLt: row.ID},
+			{IDGt: row.ID},
+			{IDLt: row.ID, Status: schema.PictureStatusInbox},
+			{IDGt: row.ID, Status: schema.PictureStatusInbox},
+		} {
+			order := pictures.OrderByIDDesc
+			if slot%2 != 0 {
+				order = pictures.OrderByIDAsc
+			}
+
+			neighbor, err := repository.Picture(
+				ctx,
+				option,
+				picturemapper.FieldsFromProto(request.GetFields()),
+				order,
+			)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+
+			require.NoError(t, err)
+			nested := legacyRemainingPictureFields(
+				t,
+				extractor,
+				[]*schema.PictureRow{neighbor},
+				request.GetFields(),
+				lang,
+				user,
+			)
+			values[slot] = nested[0]
+		}
+
+		result.Siblings = &pb.PictureSiblings{
+			Prev:    values[0],
+			Next:    values[1],
+			PrevNew: values[2],
+			NextNew: values[3],
+		}
+	}
+}
+
+func legacyAuthorSuggestions(
+	t *testing.T,
+	extractor *pictureFieldFixture,
+	fields *pb.PictureFields,
+	lang string,
+	user authn.User,
+	result *pb.Picture,
+	repository *pictures.Repository,
+	row *schema.PictureRow,
+) {
+	t.Helper()
+
+	ctx := t.Context()
+	if fields.GetAuthorSuggestions() && (slices.Contains(user.Roles, users.RoleModer) ||
+		(user.UserID != 0 && row.OwnerID.Valid && row.OwnerID.Int64 == user.UserID)) {
+		suggestions, err := repository.PictureAuthorSuggestions(ctx, row.ID)
+		require.NoError(t, err)
+
+		if len(suggestions) > 0 {
+			itemRepository, err := extractor.dependencies.ItemsRepository(ctx)
+			require.NoError(t, err)
+
+			ids := make([]int64, 0, len(suggestions))
+			for _, suggestion := range suggestions {
+				ids = append(ids, suggestion.ItemID)
+			}
+
+			itemFields := &pb.ItemFields{NameHtml: true, NameText: true}
+			itemRows, _, err := itemRepository.List(
+				ctx,
+				&query.ItemListOptions{ItemIDs: ids},
+				itemmapper.FieldsFromProto(itemFields),
+				items.OrderByNone,
+				false,
+			)
+			require.NoError(t, err)
+			values, err := extractor.dependencies.ItemExtractor().ExtractRows(ctx, itemRows, itemFields, lang, user)
+			require.NoError(t, err)
+
+			byID := make(map[int64]*pb.Item)
+			for _, item := range values {
+				byID[item.GetId()] = item
+			}
+
+			for _, suggestion := range suggestions {
+				result.AuthorSuggestions = append(
+					result.AuthorSuggestions,
+					&pb.PictureAuthorSuggestion{
+						ItemId:   suggestion.ItemID,
+						Item:     byID[suggestion.ItemID],
+						Source:   suggestion.Source,
+						RawValue: suggestion.RawValue,
+					},
+				)
+			}
+		}
+	}
 }
 
 func TestPictureRemainingBatchesMatchIndividualReads(t *testing.T) {

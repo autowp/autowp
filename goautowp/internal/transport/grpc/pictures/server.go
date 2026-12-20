@@ -1004,33 +1004,8 @@ func (s *Server) AcceptReplacePicture(
 	}
 
 	// statuses
-	if pic.Status != schema.PictureStatusAccepted {
-		_, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, "Accept error: "+err.Error())
-		}
-
-		if success && pic.OwnerID.Valid {
-			err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
-			if err != nil {
-				return nil, status.Error(codes.Internal, refreshPicturesCountErrorPrefix+err.Error())
-			}
-		}
-	}
-
-	if replacePicture.Status != schema.PictureStatusRemoving &&
-		replacePicture.Status != schema.PictureStatusRemoved {
-		success, err := s.repository.QueueRemove(ctx, replacePicture.ID, userCtx.UserID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, "QueueRemove error: "+err.Error())
-		}
-
-		if success && replacePicture.OwnerID.Valid {
-			err = s.userRepository.RefreshPicturesCount(ctx, replacePicture.OwnerID.Int64)
-			if err != nil {
-				return nil, status.Error(codes.Internal, refreshPicturesCountErrorPrefix+err.Error())
-			}
-		}
+	if err := s.updateReplacementStatuses(ctx, userCtx, pic, replacePicture); err != nil {
+		return nil, err
 	}
 
 	// comments
@@ -1132,12 +1107,8 @@ func (s *Server) UpdatePicture(
 	maskPaths := in.GetUpdateMask().GetPaths()
 
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
-	if !isModer {
-		for _, field := range moderOnlyUpdatePictureFields {
-			if util.Contains(maskPaths, field) {
-				return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-			}
-		}
+	if !isModer && hasModeratorField(maskPaths) {
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	var inDate takenDate
@@ -1225,6 +1196,16 @@ func (s *Server) UpdatePicture(
 	}
 
 	return &emptypb.Empty{}, nil
+}
+
+func hasModeratorField(paths []string) bool {
+	for _, field := range moderOnlyUpdatePictureFields {
+		if util.Contains(paths, field) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (s *Server) NotifyInboxed(
@@ -1859,16 +1840,7 @@ func (s *Server) GetCanonicalRoute(
 						picture.Identity,
 					)
 				} else {
-					action := frontend.BrandOther
-
-					if pictureItem.PerspectiveID.Valid {
-						switch pictureItem.PerspectiveID.Int32 {
-						case schema.PerspectiveLogo:
-							action = frontend.BrandLogotypes
-						case schema.PerspectiveMixed:
-							action = frontend.BrandMixed
-						}
-					}
+					action := brandPictureAction(pictureItem)
 
 					route = frontend.BrandGroupPictureRoute(path.BrandCatname, action, picture.Identity)
 				}
@@ -1890,6 +1862,21 @@ func (s *Server) GetCanonicalRoute(
 	return &pb.CanonicalRoute{
 		Route: route,
 	}, nil
+}
+
+func brandPictureAction(pictureItem *schema.PictureItemRow) string {
+	action := frontend.BrandOther
+
+	if pictureItem.PerspectiveID.Valid {
+		switch pictureItem.PerspectiveID.Int32 {
+		case schema.PerspectiveLogo:
+			action = frontend.BrandLogotypes
+		case schema.PerspectiveMixed:
+			action = frontend.BrandMixed
+		}
+	}
+
+	return action
 }
 
 func (s *Server) CorrectFileNames(
@@ -2082,45 +2069,7 @@ func (s *Server) setPictureStatus(
 
 	switch targetStatus {
 	case pb.PictureStatus_PICTURE_STATUS_ACCEPTED:
-		canAccept, err := s.canAccept(ctx, pic, userCtx.Roles)
-		if err != nil {
-			return status.Error(codes.Internal, err.Error())
-		}
-
-		if !canAccept {
-			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-		}
-
-		isFirstTimeAccepted, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID)
-		if err != nil {
-			return status.Error(codes.Internal, "Accept error: "+err.Error())
-		}
-
-		if success {
-			err = s.events.Add(ctx, audit.Event{
-				UserID:   userCtx.UserID,
-				Message:  fmt.Sprintf("Картинка `%d` принята", pic.ID),
-				Pictures: []int64{pic.ID},
-			})
-			if err != nil {
-				return status.Error(codes.Internal, err.Error())
-			}
-
-			if pic.OwnerID.Valid {
-				err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
-				if err != nil {
-					return status.Error(
-						codes.Internal,
-						refreshPicturesCountErrorPrefix+err.Error(),
-					)
-				}
-			}
-
-			err = s.notifyAccepted(ctx, pic, userCtx.UserID, isFirstTimeAccepted)
-			if err != nil {
-				return status.Error(codes.Internal, "notifyAccepted error: "+err.Error())
-			}
-		}
+		return s.acceptPicture(ctx, pic, userCtx)
 	case pb.PictureStatus_PICTURE_STATUS_INBOX:
 		switch pic.Status {
 		case schema.PictureStatusRemoving:
@@ -3371,4 +3320,85 @@ func (s *Server) getPicturePage(
 	}
 
 	return 1, nil
+}
+
+func (s *Server) acceptPicture(ctx context.Context, pic *schema.PictureRow, userCtx authn.User) error {
+	canAccept, err := s.canAccept(ctx, pic, userCtx.Roles)
+	if err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
+
+	if !canAccept {
+		return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	isFirstTimeAccepted, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID)
+	if err != nil {
+		return status.Errorf(codes.Internal, "Accept error: %v", err)
+	}
+
+	if success {
+		err = s.events.Add(ctx, audit.Event{
+			UserID:   userCtx.UserID,
+			Message:  fmt.Sprintf("Картинка `%d` принята", pic.ID),
+			Pictures: []int64{pic.ID},
+		})
+		if err != nil {
+			return status.Errorf(codes.Internal, "%v", err)
+		}
+
+		if pic.OwnerID.Valid {
+			err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
+			if err != nil {
+				return status.Errorf(
+					codes.Internal,
+					"%s%s", refreshPicturesCountErrorPrefix, err,
+				)
+			}
+		}
+
+		err = s.notifyAccepted(ctx, pic, userCtx.UserID, isFirstTimeAccepted)
+		if err != nil {
+			return status.Errorf(codes.Internal, "notifyAccepted error: %v", err)
+		}
+	}
+
+	return nil
+}
+
+func (s *Server) updateReplacementStatuses(
+	ctx context.Context,
+	userCtx authn.User,
+	pic, replacePicture *schema.PictureRow,
+) error {
+	if pic.Status != schema.PictureStatusAccepted {
+		_, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID)
+		if err != nil {
+			return status.Errorf(codes.Internal, "Accept error: %v", err)
+		}
+
+		if success && pic.OwnerID.Valid {
+			err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
+			if err != nil {
+				return status.Errorf(codes.Internal, "%s%v", refreshPicturesCountErrorPrefix, err)
+			}
+		}
+	}
+
+	if replacePicture.Status != schema.PictureStatusRemoving &&
+		replacePicture.Status != schema.PictureStatusRemoved {
+		success, err := s.repository.QueueRemove(ctx, replacePicture.ID, userCtx.UserID)
+		if err != nil {
+			return status.Errorf(codes.Internal, "QueueRemove error: %v", err)
+		}
+
+		if success && replacePicture.OwnerID.Valid {
+			err = s.userRepository.RefreshPicturesCount(ctx, replacePicture.OwnerID.Int64)
+			if err != nil {
+				return status.Errorf(codes.Internal, "%s%v", refreshPicturesCountErrorPrefix, err)
+			}
+		}
+	}
+
+	return nil
 }

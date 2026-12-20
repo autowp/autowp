@@ -3,6 +3,7 @@ package ipextractor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -58,40 +59,12 @@ func (s *Extractor) Extract(
 		canView := len(roles) > 0 && util.Contains(roles, users.RoleModer)
 
 		if canView {
-			result.Blacklist = nil
-
-			banItem, err := s.banRepository.Get(ctx, ip)
-			if err != nil && !errors.Is(err, ban.ErrBanItemNotFound) {
+			blacklist, err := s.lookupBlacklist(ctx, ip, userID, roles)
+			if err != nil {
 				return nil, err
 			}
 
-			if banItem != nil {
-				result.Blacklist = &pb.BanItem{
-					Until:    timestamppb.New(banItem.Until),
-					ByUserId: banItem.ByUserID,
-					ByUser:   nil,
-					Reason:   banItem.Reason,
-				}
-
-				user, err := s.userRepository.User(
-					ctx,
-					&query.UserListOptions{ID: banItem.ByUserID},
-					users.UserFields{},
-					users.OrderByNone,
-				)
-				if err != nil && !errors.Is(err, users.ErrUserNotFound) {
-					return nil, err
-				}
-
-				if user != nil {
-					apiUser, err := s.userExtractor.Extract(ctx, user, nil, userID, roles)
-					if err != nil {
-						return nil, err
-					}
-
-					result.Blacklist.ByUser = apiUser
-				}
-			}
+			result.Blacklist = blacklist
 		}
 	}
 
@@ -106,4 +79,43 @@ func (s *Extractor) Extract(
 	}
 
 	return &result, nil
+}
+
+func (s *Extractor) lookupBlacklist(ctx context.Context, ip net.IP, userID int64, roles []string) (*pb.BanItem, error) {
+	var blacklist *pb.BanItem
+
+	banItem, err := s.banRepository.Get(ctx, ip)
+	if err != nil && !errors.Is(err, ban.ErrBanItemNotFound) {
+		return nil, fmt.Errorf("lookup blacklist: %w", err)
+	}
+
+	if banItem != nil {
+		blacklist = &pb.BanItem{
+			Until:    timestamppb.New(banItem.Until),
+			ByUserId: banItem.ByUserID,
+			ByUser:   nil,
+			Reason:   banItem.Reason,
+		}
+
+		user, err := s.userRepository.User(
+			ctx,
+			&query.UserListOptions{ID: banItem.ByUserID},
+			users.UserFields{},
+			users.OrderByNone,
+		)
+		if err != nil && !errors.Is(err, users.ErrUserNotFound) {
+			return nil, fmt.Errorf("load blocking user: %w", err)
+		}
+
+		if user != nil {
+			apiUser, err := s.userExtractor.Extract(ctx, user, nil, userID, roles)
+			if err != nil {
+				return nil, fmt.Errorf("extract blocking user: %w", err)
+			}
+
+			blacklist.ByUser = apiUser
+		}
+	}
+
+	return blacklist, nil
 }

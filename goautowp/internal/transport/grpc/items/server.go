@@ -51,6 +51,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 var errNoEndpointProvided = errors.New("no endpoints provided")
@@ -2661,7 +2662,7 @@ const (
 // suggestions for it, and add it to the suppression list so the name is not silently reintroduced
 // (see compliance.Repository and warnIfGdprObjection). RoleModer, same as the rest of this
 // tooling: moderators are the ones who run into a suppressed name day to day.
-func (s *Server) SuppressAuthor( //nolint:maintidx // Coordinate author suppression and cleanup.
+func (s *Server) SuppressAuthor(
 	ctx context.Context, in *pb.SuppressAuthorRequest,
 ) (*pb.SuppressAuthorResponse, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
@@ -2677,42 +2678,13 @@ func (s *Server) SuppressAuthor( //nolint:maintidx // Coordinate author suppress
 		return nil, status.Error(codes.InvalidArgument, "invalid item_id")
 	}
 
-	referenceFilter := validation.InputFilter{
-		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{
-			&validation.NotEmpty{},
-			&validation.StringLength{Min: 0, Max: suppressAuthorReferenceMaxLength},
-		},
-	}
-
-	reference, problems, err := referenceFilter.IsValidString(in.GetReference())
+	reference, note, violations, err := validateSuppressionDetails(in)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, err
 	}
 
-	fv := make([]*errdetails.BadRequest_FieldViolation, 0)
-	for _, p := range problems {
-		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "reference", Description: p})
-	}
-
-	noteFilter := validation.InputFilter{
-		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{
-			&validation.StringLength{Min: 0, Max: suppressAuthorNoteMaxLength},
-		},
-	}
-
-	note, problems, err := noteFilter.IsValidString(in.GetNote())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	for _, p := range problems {
-		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "note", Description: p})
-	}
-
-	if len(fv) > 0 {
-		return nil, grpcerrors.FieldViolations(fv)
+	if len(violations) > 0 {
+		return nil, grpcerrors.FieldViolations(violations)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -2864,6 +2836,46 @@ func (s *Server) SuppressAuthor( //nolint:maintidx // Coordinate author suppress
 	}, nil
 }
 
+func validateSuppressionDetails(
+	in *pb.SuppressAuthorRequest,
+) (string, string, []*errdetails.BadRequest_FieldViolation, error) {
+	referenceFilter := validation.InputFilter{
+		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
+		Validators: []validation.ValidatorInterface{
+			&validation.NotEmpty{},
+			&validation.StringLength{Min: 0, Max: suppressAuthorReferenceMaxLength},
+		},
+	}
+
+	reference, problems, err := referenceFilter.IsValidString(in.GetReference())
+	if err != nil {
+		return "", "", nil, status.Errorf(codes.Internal, "%v", err)
+	}
+
+	fv := make([]*errdetails.BadRequest_FieldViolation, 0)
+	for _, p := range problems {
+		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "reference", Description: p})
+	}
+
+	noteFilter := validation.InputFilter{
+		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
+		Validators: []validation.ValidatorInterface{
+			&validation.StringLength{Min: 0, Max: suppressAuthorNoteMaxLength},
+		},
+	}
+
+	note, problems, err := noteFilter.IsValidString(in.GetNote())
+	if err != nil {
+		return "", "", nil, status.Errorf(codes.Internal, "%v", err)
+	}
+
+	for _, p := range problems {
+		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "note", Description: p})
+	}
+
+	return reference, note, fv, nil
+}
+
 func itemLanguageNames(rows []items.ItemLanguage) []string {
 	names := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -2966,6 +2978,203 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		set.Body = values.GetBody()
 	}
 
+	if setItemDates(values, mask, &set) {
+		notifyMeta = true
+	}
+
+	if setItemAttributes(values, mask, &set) {
+		notifyMeta = true
+	}
+
+	ctx = context.WithoutCancel(ctx)
+
+	err = s.repository.UpdateItem(ctx, set, name, mask.GetPaths(), userCtx.UserID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	if item.ItemTypeID == schema.ItemTableItemTypeIDPerson &&
+		util.Contains(mask.GetPaths(), itemNameField) && name != "" {
+		if err = s.complianceRepository.RecordNameHitIfMatched(ctx, name); err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	if util.Contains(mask.GetPaths(), locationField) {
+		var point *geom.Point
+		if location := values.GetLocation(); location != nil {
+			point, err = geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})
+			if err != nil {
+				return nil, status.Error(codes.InvalidArgument, err.Error())
+			}
+
+			point.SetSRID(schema.SRID)
+		}
+
+		err = s.repository.SetItemLocation(ctx, item.ID, point)
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	if notifyMeta {
+		item, err = s.repository.Item(
+			ctx,
+			&query.ItemListOptions{ItemID: item.ID, Language: audit.DefaultLanguage},
+			&items.ItemFields{NameText: true, Meta: true},
+		)
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+
+		newData := item
+
+		newName, err := s.repository.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+
+		changes, err := s.buildChangesMessage(
+			ctx,
+			oldData.ItemRow,
+			newData.ItemRow,
+			oldName,
+			newName,
+			audit.DefaultLanguage,
+		)
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+
+		message, err := s.itemChangeMessage(changes, item)
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+
+		err = s.events.Add(ctx, audit.Event{
+			UserID:  userCtx.UserID,
+			Message: message,
+			Items:   []int64{item.ID},
+		})
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+
+		user, err := s.usersRepository.User(
+			ctx,
+			&query.UserListOptions{ID: userCtx.UserID},
+			users.UserFields{},
+			users.OrderByNone,
+		)
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+
+		err = s.notifyItemSubscribers(
+			ctx, []int64{item.ID}, user.ID, "pm/user-%s-edited-vehicle-meta-data-%s-%s-%s",
+			func(uri *url.URL, lang string) (map[string]any, error) {
+				changes, err := s.buildChangesMessage(ctx, oldData.ItemRow, newData.ItemRow, oldName, newName, lang)
+				if err != nil {
+					return nil, err
+				}
+
+				changesStr := strings.Join(changes, "\n")
+
+				itemNameText, err := s.formatItemNameText(item, lang)
+				if err != nil {
+					return nil, err
+				}
+
+				return map[string]any{
+					messageUserURL:      frontend.UserURL(uri, user.ID, user.Identity),
+					messageItemName:     itemNameText,
+					messageItemModerURL: frontend.ItemModerURL(uri, item.ID),
+					"Changes":           changesStr,
+				}, nil
+			},
+		)
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, item.ID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &emptypb.Empty{}, nil
+}
+
+func setItemAttributes(values *pb.Item, mask *fieldmaskpb.FieldMask, set *schema.ItemRow) bool {
+	notifyMeta := false
+	if util.Contains(mask.GetPaths(), isConceptField) {
+		notifyMeta = true
+		set.IsConcept = values.GetIsConcept()
+	}
+
+	if util.Contains(mask.GetPaths(), isConceptInheritField) {
+		notifyMeta = true
+		set.IsConceptInherit = values.GetIsConceptInherit()
+	}
+
+	if util.Contains(mask.GetPaths(), "catname") {
+		notifyMeta = true
+		set.Catname = sql.NullString{
+			String: values.GetCatname(),
+			Valid:  len(values.GetCatname()) > 0,
+		}
+	}
+
+	if util.Contains(mask.GetPaths(), producedField) {
+		notifyMeta = true
+		set.Produced = sql.NullInt32{
+			Int32: values.GetProduced().GetValue(),
+			Valid: values.GetProduced() != nil,
+		}
+	}
+
+	if util.Contains(mask.GetPaths(), producedExactlyField) {
+		notifyMeta = true
+		set.ProducedExactly = values.GetProducedExactly()
+	}
+
+	if util.Contains(mask.GetPaths(), "is_group") {
+		notifyMeta = true
+		set.IsGroup = values.GetIsGroup()
+	}
+
+	if util.Contains(mask.GetPaths(), "spec_inherit") {
+		notifyMeta = true
+		set.SpecInherit = values.GetSpecInherit()
+	}
+
+	if util.Contains(mask.GetPaths(), specIDField) {
+		notifyMeta = true
+		set.SpecID = sql.NullInt32{
+			Int32: values.GetSpecId(),
+			Valid: values.GetSpecId() > 0,
+		}
+	}
+
+	if util.Contains(mask.GetPaths(), "engine_inherit") {
+		notifyMeta = true
+		set.EngineInherit = values.GetEngineInherit()
+	}
+
+	if util.Contains(mask.GetPaths(), "engine_item_id") {
+		notifyMeta = true
+		set.EngineItemID = sql.NullInt64{
+			Int64: values.GetEngineItemId(),
+			Valid: values.GetEngineItemId() > 0,
+		}
+	}
+
+	return notifyMeta
+}
+
+func setItemDates(values *pb.Item, mask *fieldmaskpb.FieldMask, set *schema.ItemRow) bool {
+	notifyMeta := false
 	if util.Contains(mask.GetPaths(), beginYearField) {
 		notifyMeta = true
 		set.BeginYear = sql.NullInt32{
@@ -3040,199 +3249,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), isConceptField) {
-		notifyMeta = true
-		set.IsConcept = values.GetIsConcept()
-	}
-
-	if util.Contains(mask.GetPaths(), isConceptInheritField) {
-		notifyMeta = true
-		set.IsConceptInherit = values.GetIsConceptInherit()
-	}
-
-	if util.Contains(mask.GetPaths(), "catname") {
-		notifyMeta = true
-		set.Catname = sql.NullString{
-			String: values.GetCatname(),
-			Valid:  len(values.GetCatname()) > 0,
-		}
-	}
-
-	if util.Contains(mask.GetPaths(), producedField) {
-		notifyMeta = true
-		set.Produced = sql.NullInt32{
-			Int32: values.GetProduced().GetValue(),
-			Valid: values.GetProduced() != nil,
-		}
-	}
-
-	if util.Contains(mask.GetPaths(), producedExactlyField) {
-		notifyMeta = true
-		set.ProducedExactly = values.GetProducedExactly()
-	}
-
-	if util.Contains(mask.GetPaths(), "is_group") {
-		notifyMeta = true
-		set.IsGroup = values.GetIsGroup()
-	}
-
-	if util.Contains(mask.GetPaths(), "spec_inherit") {
-		notifyMeta = true
-		set.SpecInherit = values.GetSpecInherit()
-	}
-
-	if util.Contains(mask.GetPaths(), specIDField) {
-		notifyMeta = true
-		set.SpecID = sql.NullInt32{
-			Int32: values.GetSpecId(),
-			Valid: values.GetSpecId() > 0,
-		}
-	}
-
-	if util.Contains(mask.GetPaths(), "engine_inherit") {
-		notifyMeta = true
-		set.EngineInherit = values.GetEngineInherit()
-	}
-
-	if util.Contains(mask.GetPaths(), "engine_item_id") {
-		notifyMeta = true
-		set.EngineItemID = sql.NullInt64{
-			Int64: values.GetEngineItemId(),
-			Valid: values.GetEngineItemId() > 0,
-		}
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.repository.UpdateItem(ctx, set, name, mask.GetPaths(), userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if item.ItemTypeID == schema.ItemTableItemTypeIDPerson &&
-		util.Contains(mask.GetPaths(), itemNameField) && name != "" {
-		if err = s.complianceRepository.RecordNameHitIfMatched(ctx, name); err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	if util.Contains(mask.GetPaths(), locationField) {
-		var point *geom.Point
-		if location := values.GetLocation(); location != nil {
-			point, err = geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})
-			if err != nil {
-				return nil, status.Error(codes.InvalidArgument, err.Error())
-			}
-
-			point.SetSRID(schema.SRID)
-		}
-
-		err = s.repository.SetItemLocation(ctx, item.ID, point)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	if notifyMeta {
-		item, err = s.repository.Item(
-			ctx,
-			&query.ItemListOptions{ItemID: item.ID, Language: audit.DefaultLanguage},
-			&items.ItemFields{NameText: true, Meta: true},
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		newData := item
-		htmlChanges := make([]string, 0)
-
-		newName, err := s.repository.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		changes, err := s.buildChangesMessage(
-			ctx,
-			oldData.ItemRow,
-			newData.ItemRow,
-			oldName,
-			newName,
-			audit.DefaultLanguage,
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		for _, line := range changes {
-			htmlChanges = append(htmlChanges, html.EscapeString(line))
-		}
-
-		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		message := "Редактирование мета-информации автомобиля " + itemNameText
-		if len(htmlChanges) > 0 {
-			message += "<p>" + strings.Join(htmlChanges, "<br />") + "</p>"
-		}
-
-		err = s.events.Add(ctx, audit.Event{
-			UserID:  userCtx.UserID,
-			Message: message,
-			Items:   []int64{item.ID},
-		})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		user, err := s.usersRepository.User(
-			ctx,
-			&query.UserListOptions{ID: userCtx.UserID},
-			users.UserFields{},
-			users.OrderByNone,
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.notifyItemSubscribers(
-			ctx, []int64{item.ID}, user.ID, "pm/user-%s-edited-vehicle-meta-data-%s-%s-%s",
-			func(uri *url.URL, lang string) (map[string]any, error) {
-				changes, err := s.buildChangesMessage(ctx, oldData.ItemRow, newData.ItemRow, oldName, newName, lang)
-				if err != nil {
-					return nil, err
-				}
-
-				changesStr := ""
-				if len(changes) > 0 {
-					changesStr = strings.Join(changes, "\n")
-				}
-
-				itemNameText, err := s.formatItemNameText(item, lang)
-				if err != nil {
-					return nil, err
-				}
-
-				return map[string]any{
-					messageUserURL:      frontend.UserURL(uri, user.ID, user.Identity),
-					messageItemName:     itemNameText,
-					messageItemModerURL: frontend.ItemModerURL(uri, item.ID),
-					"Changes":           changesStr,
-				}, nil
-			},
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, item.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+	return notifyMeta
 }
 
 func (s *Server) GetTree(ctx context.Context, in *pb.GetTreeRequest) (*pb.TreeItem, error) {
@@ -3923,9 +3940,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullStringChange(
 		oldData.Catname,
@@ -3937,9 +3952,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.stringChange(
 		oldData.Body,
@@ -3951,9 +3964,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullInt32Change(oldData.BeginYear, newData.BeginYear,
 		"moder/vehicle/changes/from/year-%s-%s", lang)
@@ -3961,9 +3972,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullInt16Change(oldData.BeginMonth, newData.BeginMonth,
 		"moder/vehicle/changes/from/month-%s-%s", lang)
@@ -3971,9 +3980,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullInt32Change(
 		oldData.EndYear,
@@ -3985,9 +3992,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullInt16Change(
 		oldData.EndMonth,
@@ -3999,9 +4004,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullBoolChange(
 		oldData.Today,
@@ -4013,9 +4016,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullInt32Change(oldData.Produced, newData.Produced,
 		"moder/vehicle/changes/produced/count-%s-%s", lang)
@@ -4023,9 +4024,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.boolChange(oldData.ProducedExactly, newData.ProducedExactly,
 		"moder/vehicle/changes/produced/exactly-%s-%s", lang)
@@ -4033,9 +4032,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.boolChange(
 		oldData.IsConcept,
@@ -4047,9 +4044,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.boolChange(oldData.IsConceptInherit, newData.IsConceptInherit,
 		"moder/vehicle/changes/is-concept-inherit-%s-%s", lang)
@@ -4057,9 +4052,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.boolChange(oldData.IsGroup, newData.IsGroup,
 		"moder/vehicle/changes/is-group-%s-%s", lang)
@@ -4067,9 +4060,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullInt32Change(oldData.BeginModelYear, newData.BeginModelYear,
 		"moder/vehicle/changes/model-years/from-%s-%s", lang)
@@ -4077,9 +4068,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullInt32Change(oldData.EndModelYear, newData.EndModelYear,
 		"moder/vehicle/changes/model-years/to-%s-%s", lang)
@@ -4087,9 +4076,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullStringChange(oldData.BeginModelYearFraction, newData.BeginModelYearFraction,
 		"moder/vehicle/changes/model-years-fraction/from-%s-%s", lang)
@@ -4097,9 +4084,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.nullStringChange(oldData.EndModelYearFraction, newData.EndModelYearFraction,
 		"moder/vehicle/changes/model-years-fraction/to-%s-%s", lang)
@@ -4107,9 +4092,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	if oldData.SpecID.Valid != newData.SpecID.Valid ||
 		(oldData.SpecID.Valid && newData.SpecID.Valid && oldData.SpecID.Int32 != newData.SpecID.Int32) {
@@ -4160,9 +4143,7 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
 	change, err = s.boolChange(oldData.EngineInherit, newData.EngineInherit,
 		"moder/vehicle/changes/engine-inherit-%s-%s", lang)
@@ -4170,57 +4151,24 @@ func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descr
 		return nil, err
 	}
 
-	if len(change) > 0 {
-		changes = append(changes, change)
-	}
+	changes = appendChange(changes, change)
 
-	if oldData.EngineItemID.Valid != newData.EngineItemID.Valid ||
-		(oldData.EngineItemID.Valid &&
-			newData.EngineItemID.Valid && oldData.EngineItemID.Int64 != newData.EngineItemID.Int64) {
-		from := ""
-		to := ""
-
-		if oldData.EngineItemID.Valid && oldData.EngineItemID.Int64 > 0 {
-			engine, err := s.repository.Item(ctx, &query.ItemListOptions{
-				ItemID: oldData.EngineItemID.Int64,
-			}, &items.ItemFields{NameOnly: true})
-			if err != nil {
-				return nil, err
-			}
-
-			from = engine.NameOnly
-		}
-
-		if newData.EngineItemID.Valid && newData.EngineItemID.Int64 > 0 {
-			engine, err := s.repository.Item(ctx, &query.ItemListOptions{
-				ItemID: newData.EngineItemID.Int64,
-			}, &items.ItemFields{NameOnly: true})
-			if err != nil {
-				return nil, err
-			}
-
-			to = engine.NameOnly
-		}
-
-		localizer := s.i18n.Localizer(lang)
-
-		change, err = localizer.Localize(&i18n.LocalizeConfig{
-			DefaultMessage: &i18n.Message{ID: "moder/vehicle/changes/engine-item-id-%s-%s"},
-			TemplateData: map[string]any{
-				messageChangesFromField: from,
-				messageChangesToField:   to,
-			},
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		changes = append(changes, change)
+	changes, err = s.appendEngineChange(ctx, changes, oldData, newData, lang)
+	if err != nil {
+		return nil, err
 	}
 
 	// "vehicle_type_id": []string{"vehicle_type_id", "moder/vehicle/changes/car-type-%s-%s"},
 
 	return changes, nil
+}
+
+func appendChange(changes []string, change string) []string {
+	if change != "" {
+		return append(changes, change)
+	}
+
+	return changes
 }
 
 func (s *Server) carTreeWalk(
@@ -4268,28 +4216,9 @@ func (s *Server) carTreeWalk(
 			return nil, err
 		}
 
-		byID := make(map[int64]*items.Item, len(rows))
-		for _, row := range rows {
-			byID[row.ID] = row
-		}
-
-		next := make([]*pb.TreeItem, 0, len(relations))
-
-		for _, node := range level {
-			for _, relation := range children[node.GetId()] {
-				row, found := byID[relation.ItemID]
-				if !found {
-					return nil, items.ErrItemNotFound
-				}
-
-				child, err := s.carTreeNode(row, lang, relation.Type)
-				if err != nil {
-					return nil, err
-				}
-				// Each occurrence has its own subtree, even when a child has several parents.
-				node.Childs = append(node.Childs, child)
-				next = append(next, child)
-			}
+		next, err := s.attachCarTreeChildren(rows, level, children, lang)
+		if err != nil {
+			return nil, err
 		}
 
 		level = next
@@ -4309,4 +4238,109 @@ func (s *Server) carTreeNode(
 	return &pb.TreeItem{
 		Id: car.ID, NameHtml: nameHTML, Childs: []*pb.TreeItem{}, Type: itemmapper.ParentTypeToProto(parentType),
 	}, nil
+}
+
+func (s *Server) itemChangeMessage(changes []string, item *items.Item) (string, error) {
+	htmlChanges := make([]string, 0, len(changes))
+	for _, line := range changes {
+		htmlChanges = append(htmlChanges, html.EscapeString(line))
+	}
+
+	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
+	if err != nil {
+		return "", err
+	}
+
+	message := "Редактирование мета-информации автомобиля " + itemNameText
+	if len(htmlChanges) > 0 {
+		message += "<p>" + strings.Join(htmlChanges, "<br />") + "</p>"
+	}
+
+	return message, nil
+}
+
+func (s *Server) appendEngineChange(
+	ctx context.Context,
+	changes []string,
+	oldData, newData schema.ItemRow,
+	lang string,
+) ([]string, error) {
+	if oldData.EngineItemID.Valid != newData.EngineItemID.Valid ||
+		(oldData.EngineItemID.Valid &&
+			newData.EngineItemID.Valid && oldData.EngineItemID.Int64 != newData.EngineItemID.Int64) {
+		from := ""
+		to := ""
+
+		if oldData.EngineItemID.Valid && oldData.EngineItemID.Int64 > 0 {
+			engine, err := s.repository.Item(ctx, &query.ItemListOptions{
+				ItemID: oldData.EngineItemID.Int64,
+			}, &items.ItemFields{NameOnly: true})
+			if err != nil {
+				return nil, fmt.Errorf("load previous engine: %w", err)
+			}
+
+			from = engine.NameOnly
+		}
+
+		if newData.EngineItemID.Valid && newData.EngineItemID.Int64 > 0 {
+			engine, err := s.repository.Item(ctx, &query.ItemListOptions{
+				ItemID: newData.EngineItemID.Int64,
+			}, &items.ItemFields{NameOnly: true})
+			if err != nil {
+				return nil, fmt.Errorf("load new engine: %w", err)
+			}
+
+			to = engine.NameOnly
+		}
+
+		localizer := s.i18n.Localizer(lang)
+
+		change, err := localizer.Localize(&i18n.LocalizeConfig{
+			DefaultMessage: &i18n.Message{ID: "moder/vehicle/changes/engine-item-id-%s-%s"},
+			TemplateData: map[string]any{
+				messageChangesFromField: from,
+				messageChangesToField:   to,
+			},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("localize engine change: %w", err)
+		}
+
+		changes = append(changes, change)
+	}
+
+	return changes, nil
+}
+
+func (s *Server) attachCarTreeChildren(
+	rows []*items.Item,
+	level []*pb.TreeItem,
+	children map[int64][]*items.ItemParent,
+	lang string,
+) ([]*pb.TreeItem, error) {
+	byID := make(map[int64]*items.Item, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+
+	next := make([]*pb.TreeItem, 0, len(rows))
+
+	for _, node := range level {
+		for _, relation := range children[node.GetId()] {
+			row, found := byID[relation.ItemID]
+			if !found {
+				return nil, items.ErrItemNotFound
+			}
+
+			child, err := s.carTreeNode(row, lang, relation.Type)
+			if err != nil {
+				return nil, err
+			}
+			// Each occurrence has its own subtree, even when a child has several parents.
+			node.Childs = append(node.Childs, child)
+			next = append(next, child)
+		}
+	}
+
+	return next, nil
 }

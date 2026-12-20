@@ -12,6 +12,7 @@ import (
 	"github.com/autowp/goautowp/internal/attrs"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/i18nbundle"
+	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -120,11 +121,7 @@ func TestAttrsValuesConcurrentReads(t *testing.T) {
 				current := active.Add(1)
 				defer active.Add(-1)
 
-				for old := maximum.Load(); current > old; old = maximum.Load() {
-					if maximum.CompareAndSwap(old, current) {
-						break
-					}
-				}
+				testutil.RecordMaximum(&maximum, current)
 
 				gate.Printf("")
 			}})

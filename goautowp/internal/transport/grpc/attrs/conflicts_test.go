@@ -78,17 +78,7 @@ func TestAttrsConflictsBatchMatchesIndividualReads(t *testing.T) {
 						&pb.AttrConflictValue{Value: text, ValueIsEmpty: value.IsEmpty, UserId: user.UserID},
 					)
 
-					kind := int(value.Type)
-					switch value.Type { //nolint:exhaustive // Other types already identify their table.
-					case schema.AttrsAttributeTypeIDText:
-						kind = int(schema.AttrsAttributeTypeIDString)
-					case schema.AttrsAttributeTypeIDBoolean:
-						kind = int(schema.AttrsAttributeTypeIDInteger)
-					case schema.AttrsAttributeTypeIDTree:
-						kind = int(schema.AttrsAttributeTypeIDList)
-					}
-
-					types[kind] = true
+					types[conflictTableType(value.Type)] = true
 				}
 
 				expected.Items = append(
@@ -136,4 +126,18 @@ func TestAttrsConflictsBatchMatchesIndividualReads(t *testing.T) {
 	actual, err := server.GetConflicts(ctx, &pb.AttrConflictsRequest{Filter: pb.AttrConflictsRequest_ALL})
 	require.Equal(t, codes.Internal, status.Code(err))
 	require.Nil(t, actual)
+}
+
+func conflictTableType(id schema.AttrsAttributeTypeID) int {
+	kind := int(id)
+	switch id { //nolint:exhaustive // Other types already identify their table.
+	case schema.AttrsAttributeTypeIDText:
+		kind = int(schema.AttrsAttributeTypeIDString)
+	case schema.AttrsAttributeTypeIDBoolean:
+		kind = int(schema.AttrsAttributeTypeIDInteger)
+	case schema.AttrsAttributeTypeIDTree:
+		kind = int(schema.AttrsAttributeTypeIDList)
+	}
+
+	return kind
 }

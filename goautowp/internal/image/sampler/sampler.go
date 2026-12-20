@@ -64,25 +64,8 @@ func (s Sampler) ConvertImage(
 	fWidth := format.Width()
 	fHeight := format.Height()
 
-	if format.IsProportionalCrop() && fWidth > 0 && fHeight > 0 {
-		fRatio := float64(fWidth) / float64(fHeight)
-		cRatio := float64(decomposed.GetImageWidth()) / float64(decomposed.GetImageHeight())
-
-		ratioDiff := math.Abs(fRatio - cRatio)
-
-		if ratioDiff > rationComparePrecision {
-			if cRatio > fRatio {
-				err := s.extendVertical(decomposed, format)
-				if err != nil {
-					return nil, err
-				}
-			} else {
-				err := s.extendHorizontal(decomposed, format)
-				if err != nil {
-					return nil, err
-				}
-			}
-		}
+	if err := s.extendProportionalCrop(format, decomposed, fWidth, fHeight); err != nil {
+		return nil, err
 	}
 
 	background := format.Background()
@@ -103,38 +86,8 @@ func (s Sampler) ConvertImage(
 		}
 	}
 
-	if fWidth > 0 && fHeight > 0 {
-		switch format.FitType() {
-		case config.FitTypeInner:
-			err := s.convertByInnerFit(decomposed, format)
-			if err != nil {
-				return nil, err
-			}
-		case config.FitTypeOuter:
-			err := s.convertByOuterFit(decomposed, format)
-			if err != nil {
-				return nil, err
-			}
-		case config.FitTypeMaximum:
-			err := s.convertByMaximumFit(decomposed, format)
-			if err != nil {
-				return nil, err
-			}
-		default:
-			return nil, fmt.Errorf("%w: `%v`", errUnexpectedFitType, format.FitType())
-		}
-	} else {
-		if fWidth > 0 {
-			err := s.convertByWidth(decomposed, format)
-			if err != nil {
-				return nil, err
-			}
-		} else if fHeight > 0 {
-			err := s.convertByHeight(decomposed, format)
-			if err != nil {
-				return nil, err
-			}
-		}
+	if err := s.fitImage(format, decomposed, fWidth, fHeight); err != nil {
+		return nil, err
 	}
 
 	mw = decomposed
@@ -145,33 +98,41 @@ func (s Sampler) ConvertImage(
 		decomposed.Destroy()
 	}
 
+	if err := applyOutputFormat(mw, format); err != nil {
+		return nil, err
+	}
+
+	return mw, nil
+}
+
+func applyOutputFormat(mw *imagick.MagickWand, format Format) error {
 	if format.IsStrip() {
 		err := mw.StripImage()
 		if err != nil {
-			return nil, err
+			return fmt.Errorf("strip image metadata: %w", err)
 		}
 	}
 
 	if quality := format.Quality(); quality > 0 {
 		err := mw.SetImageCompressionQuality(quality)
 		if err != nil {
-			return nil, err
+			return fmt.Errorf("set image compression quality: %w", err)
 		}
 
 		err = mw.SetCompressionQuality(quality)
 		if err != nil {
-			return nil, err
+			return fmt.Errorf("set compression quality: %w", err)
 		}
 	}
 
 	if imageFormat := format.Format(); imageFormat != "" {
 		err := mw.SetImageFormat(imageFormat)
 		if err != nil {
-			return nil, err
+			return fmt.Errorf("set image format: %w", err)
 		}
 	}
 
-	return mw, nil
+	return nil
 }
 
 func (s Sampler) cropImage(mw *imagick.MagickWand, crop Crop, format Format) error {
@@ -211,7 +172,7 @@ func (s Sampler) cropImage(mw *imagick.MagickWand, crop Crop, format Format) err
 	bottom := cropTop + cropHeight
 	overflow := bottom - height
 
-	if overflow > 0 && overflow <= 1 {
+	if overflow == 1 {
 		cropHeight -= overflow
 	}
 
@@ -241,10 +202,7 @@ func (s Sampler) cropImage(mw *imagick.MagickWand, crop Crop, format Format) err
 
 			addedHeight := targetHeight - cropHeight
 
-			cropTop -= addedHeight / 2
-			if cropTop < 0 {
-				cropTop = 0
-			}
+			cropTop = max(0, cropTop-addedHeight/2)
 
 			cropHeight = targetHeight
 		} else {
@@ -253,10 +211,7 @@ func (s Sampler) cropImage(mw *imagick.MagickWand, crop Crop, format Format) err
 
 			addedWidth := targetWidth - cropWidth
 
-			cropLeft -= addedWidth / 2
-			if cropLeft < 0 {
-				cropLeft = 0
-			}
+			cropLeft = max(0, cropLeft-addedWidth/2)
 
 			cropWidth = targetWidth
 		}
@@ -324,70 +279,72 @@ func (s Sampler) extendVertical(mw *imagick.MagickWand, format Format) error {
 		defer bottomColor.Destroy()
 	}
 
-	if topColor != nil || bottomColor != nil {
-		targetWidth := srcWidth
-		targetHeight := math.Round(float64(targetWidth) / fRatio)
+	if topColor == nil && bottomColor == nil {
+		return nil
+	}
 
-		needHeight := int(math.Round(targetHeight - float64(srcHeight)))
-		topHeight := 0
-		bottomHeight := 0
+	targetWidth := srcWidth
+	targetHeight := math.Round(float64(targetWidth) / fRatio)
 
-		switch {
-		case topColor != nil && bottomColor != nil:
-			topHeight = needHeight / 2
-			bottomHeight = needHeight - topHeight
-		case topColor != nil:
-			topHeight = needHeight
-		case bottomColor != nil:
-			bottomHeight = needHeight
-		}
+	needHeight := int(math.Round(targetHeight - float64(srcHeight)))
+	topHeight := 0
+	bottomHeight := 0
 
-		err := mw.ExtentImage(
-			uint(targetWidth),
-			uint(targetHeight),
+	switch {
+	case topColor != nil && bottomColor != nil:
+		topHeight = needHeight / 2
+		bottomHeight = needHeight - topHeight
+	case topColor != nil:
+		topHeight = needHeight
+	case bottomColor != nil:
+		bottomHeight = needHeight
+	}
+
+	err := mw.ExtentImage(
+		uint(targetWidth),
+		uint(targetHeight),
+		0,
+		-topHeight,
+	)
+	if err != nil {
+		return err
+	}
+
+	if topColor != nil {
+		draw := imagick.NewDrawingWand()
+		defer draw.Destroy()
+
+		draw.SetFillColor(topColor)
+		draw.SetStrokeColor(topColor)
+		draw.Rectangle(
 			0,
-			-topHeight,
+			0,
+			float64(mw.GetImageWidth()),
+			float64(topHeight),
 		)
+
+		err = mw.DrawImage(draw)
 		if err != nil {
 			return err
 		}
+	}
 
-		if topColor != nil {
-			draw := imagick.NewDrawingWand()
-			defer draw.Destroy()
+	if bottomColor != nil {
+		draw := imagick.NewDrawingWand()
+		defer draw.Destroy()
 
-			draw.SetFillColor(topColor)
-			draw.SetStrokeColor(topColor)
-			draw.Rectangle(
-				0,
-				0,
-				float64(mw.GetImageWidth()),
-				float64(topHeight),
-			)
+		draw.SetFillColor(bottomColor)
+		draw.SetStrokeColor(bottomColor)
+		draw.Rectangle(
+			0,
+			float64(mw.GetImageHeight())-float64(bottomHeight),
+			float64(mw.GetImageWidth()),
+			float64(mw.GetImageHeight()),
+		)
 
-			err = mw.DrawImage(draw)
-			if err != nil {
-				return err
-			}
-		}
-
-		if bottomColor != nil {
-			draw := imagick.NewDrawingWand()
-			defer draw.Destroy()
-
-			draw.SetFillColor(bottomColor)
-			draw.SetStrokeColor(bottomColor)
-			draw.Rectangle(
-				0,
-				float64(mw.GetImageHeight())-float64(bottomHeight),
-				float64(mw.GetImageWidth()),
-				float64(mw.GetImageHeight()),
-			)
-
-			err = mw.DrawImage(draw)
-			if err != nil {
-				return err
-			}
+		err = mw.DrawImage(draw)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -797,4 +754,48 @@ func (s Sampler) scaleImage(mw *imagick.MagickWand, width, height int) error {
 		}
 	} else {*/
 	return mw.ScaleImage(uint(width), uint(height))
+}
+
+func (s Sampler) fitImage(format Format, decomposed *imagick.MagickWand, fWidth, fHeight int) error {
+	if fWidth > 0 && fHeight > 0 {
+		switch format.FitType() {
+		case config.FitTypeInner:
+			return s.convertByInnerFit(decomposed, format)
+		case config.FitTypeOuter:
+			return s.convertByOuterFit(decomposed, format)
+		case config.FitTypeMaximum:
+			return s.convertByMaximumFit(decomposed, format)
+		default:
+			return fmt.Errorf("%w: `%v`", errUnexpectedFitType, format.FitType())
+		}
+	} else {
+		if fWidth > 0 {
+			return s.convertByWidth(decomposed, format)
+		} else if fHeight > 0 {
+			return s.convertByHeight(decomposed, format)
+		}
+	}
+
+	return nil
+}
+
+func (s Sampler) extendProportionalCrop(format Format, decomposed *imagick.MagickWand, fWidth, fHeight int) error {
+	if !format.IsProportionalCrop() || fWidth <= 0 || fHeight <= 0 {
+		return nil
+	}
+
+	fRatio := float64(fWidth) / float64(fHeight)
+	cRatio := float64(decomposed.GetImageWidth()) / float64(decomposed.GetImageHeight())
+
+	ratioDiff := math.Abs(fRatio - cRatio)
+
+	if ratioDiff > rationComparePrecision {
+		if cRatio > fRatio {
+			return s.extendVertical(decomposed, format)
+		}
+
+		return s.extendHorizontal(decomposed, format)
+	}
+
+	return nil
 }

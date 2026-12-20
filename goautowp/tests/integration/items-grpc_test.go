@@ -5326,14 +5326,7 @@ func TestItemParentLanguageAutoUpdates(t *testing.T) {
 				Language: testCase.Language, ItemId: brandID,
 			})
 			require.NoError(t, err)
-			require.NotEmpty(t, sections.GetSections())
-
-			for _, section := range sections.GetSections() {
-				for _, group := range section.GetGroups() {
-					require.Equal(t, testCase.Name, group.GetName())
-					require.Equal(t, []string{"/", brandCatname, "kalina"}, group.GetRouterLink())
-				}
-			}
+			requireBrandGroups(t, sections, testCase.Name, []string{"/", brandCatname, "kalina"})
 
 			_, err = client.UpdateItemLanguage(
 				apiCtx,
@@ -5349,17 +5342,28 @@ func TestItemParentLanguageAutoUpdates(t *testing.T) {
 				Language: testCase.Language, ItemId: brandID,
 			})
 			require.NoError(t, err)
-			require.NotEmpty(t, sections.GetSections())
 
-			for _, section := range sections.GetSections() {
-				for _, group := range section.GetGroups() {
-					require.Equal(t, testCase.NewName, group.GetName())
-
-					if testCase.CheckNewRouterLink {
-						require.Equal(t, []string{"/", brandCatname, "granta"}, group.GetRouterLink())
-					}
-				}
+			var expectedRoute []string
+			if testCase.CheckNewRouterLink {
+				expectedRoute = []string{"/", brandCatname, "granta"}
 			}
+
+			requireBrandGroups(t, sections, testCase.NewName, expectedRoute)
 		})
+	}
+}
+
+func requireBrandGroups(t *testing.T, sections *pb.BrandSections, name string, route []string) {
+	t.Helper()
+	require.NotEmpty(t, sections.GetSections())
+
+	for _, section := range sections.GetSections() {
+		for _, group := range section.GetGroups() {
+			require.Equal(t, name, group.GetName())
+
+			if route != nil {
+				require.Equal(t, route, group.GetRouterLink())
+			}
+		}
 	}
 }

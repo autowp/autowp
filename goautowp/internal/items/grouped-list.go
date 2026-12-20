@@ -52,16 +52,7 @@ func (s *Repository) groupedList(
 			return nil, err
 		}
 
-		var orderColumns []any
-
-		if selection.GetClauses().HasOrder() {
-			for _, column := range selection.GetClauses().Order().Columns() {
-				orderColumns = append(orderColumns, column)
-			}
-		}
-
-		selection = selection.SelectAppend(goqu.V(id).As(batchGroupAlias),
-			goqu.ROW_NUMBER().Over(goqu.W().OrderBy(orderColumns...)).As(batchPositionAlias))
+		selection = withBatchPosition(id, selection)
 
 		part := s.db.From(selection.As("selection")).Select(goqu.Star())
 		if combined == nil {
@@ -100,4 +91,19 @@ func (s *Repository) groupedList(
 	}
 
 	return result, nil
+}
+
+func withBatchPosition(id int64, selection *goqu.SelectDataset) *goqu.SelectDataset {
+	var orderColumns []any
+
+	if selection.GetClauses().HasOrder() {
+		for _, column := range selection.GetClauses().Order().Columns() {
+			orderColumns = append(orderColumns, column)
+		}
+	}
+
+	selection = selection.SelectAppend(goqu.V(id).As(batchGroupAlias),
+		goqu.ROW_NUMBER().Over(goqu.W().OrderBy(orderColumns...)).As(batchPositionAlias))
+
+	return selection
 }

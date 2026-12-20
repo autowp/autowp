@@ -1,12 +1,14 @@
 package attrs
 
 import (
+	"context"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/attrs"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/query"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -46,33 +48,7 @@ func TestAttrsUserValuesBatchMatchesIndividualReads(t *testing.T) {
 
 				expected := &pb.AttrUserValuesResponse{Items: make([]*pb.AttrUserValue, 0, len(rows))}
 				for _, row := range rows {
-					value, err := server.repository.UserValue(ctx, row.AttributeID, row.ItemID, row.UserID)
-					require.NoError(t, err)
-
-					text := ""
-					if withText {
-						value, text, err = server.repository.UserValueText(
-							ctx,
-							row.AttributeID,
-							row.ItemID,
-							row.UserID,
-							lang,
-						)
-						require.NoError(t, err)
-					}
-
-					extracted := extractAttrValue(value)
-
-					item := &pb.AttrUserValue{
-						AttributeId: row.AttributeID,
-						ItemId:      row.ItemID,
-						UserId:      row.UserID,
-						Value:       &extracted,
-						ValueText:   text,
-					}
-					if row.UpdateDate.Valid {
-						item.UpdateTime = timestamppb.New(row.UpdateDate.Time)
-					}
+					item := readExpectedUserValue(ctx, t, server, row, withText, lang)
 
 					expected.Items = append(expected.Items, item)
 				}
@@ -108,4 +84,45 @@ func TestAttrsUserValuesBatchMatchesIndividualReads(t *testing.T) {
 	actual, err := server.GetUserValues(ctx, &pb.AttrUserValuesRequest{ItemId: 10})
 	require.Equal(t, codes.Internal, status.Code(err))
 	require.Nil(t, actual)
+}
+
+func readExpectedUserValue(
+	ctx context.Context,
+	t *testing.T,
+	server *Server,
+	row schema.AttrsUserValueRow,
+	withText bool,
+	lang string,
+) *pb.AttrUserValue {
+	t.Helper()
+
+	value, err := server.repository.UserValue(ctx, row.AttributeID, row.ItemID, row.UserID)
+	require.NoError(t, err)
+
+	text := ""
+	if withText {
+		value, text, err = server.repository.UserValueText(
+			ctx,
+			row.AttributeID,
+			row.ItemID,
+			row.UserID,
+			lang,
+		)
+		require.NoError(t, err)
+	}
+
+	extracted := extractAttrValue(value)
+
+	item := &pb.AttrUserValue{
+		AttributeId: row.AttributeID,
+		ItemId:      row.ItemID,
+		UserId:      row.UserID,
+		Value:       &extracted,
+		ValueText:   text,
+	}
+	if row.UpdateDate.Valid {
+		item.UpdateTime = timestamppb.New(row.UpdateDate.Time)
+	}
+
+	return item
 }

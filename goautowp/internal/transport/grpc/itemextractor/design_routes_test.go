@@ -112,18 +112,7 @@ func TestItemDesignRoutesBatchMatchesIndividual(t *testing.T) {
 			require.NoError(t, err)
 			db.Logger(nil)
 
-			queries := 0
-			if fields.GetDesign() {
-				queries += 2
-			}
-
-			if fields.GetPublicRoutes() {
-				queries += 3
-			}
-
-			if fields.GetIsCompilesItemOfDay() {
-				queries++
-			}
+			queries := designRouteQueryCount(fields)
 
 			require.EqualValues(t, queries, logger.queries.Load())
 			require.True(t, proto.Equal(selected, fields))
@@ -147,33 +136,56 @@ func TestItemDesignRoutesBatchMatchesIndividual(t *testing.T) {
 				require.Equal(t, expected[index].GetIsCompilesItemOfDay(), row.GetIsCompilesItemOfDay())
 			}
 
-			if fields.GetDesign() {
-				require.Equal(t, []string{"/", "first", "direct"}, result[0].GetDesign().GetRoute())
-				require.Equal(t, []string{"/", "second", "inherited"}, result[1].GetDesign().GetRoute())
-				require.Equal(t, []string{"/", "second", "near"}, result[2].GetDesign().GetRoute())
-				require.Nil(t, result[4].GetDesign())
-			}
-
-			if fields.GetPublicRoutes() {
-				require.Len(
-					t,
-					result[0].GetPublicRoutes(),
-					4,
-					"both paths and routes through ancestors above a brand survive",
-				)
-				require.NotNil(t, result[4].GetPublicRoutes())
-				require.Empty(t, result[4].GetPublicRoutes())
-				require.Empty(t, result[5].GetPublicRoutes())
-			}
-
-			if fields.GetIsCompilesItemOfDay() {
-				require.True(t, result[3].GetIsCompilesItemOfDay())
-				require.False(t, result[0].GetIsCompilesItemOfDay(), "too few pictures")
-				require.False(t, result[1].GetIsCompilesItemOfDay(), "already selected")
-				require.False(t, result[2].GetIsCompilesItemOfDay(), "count distinct pictures")
-			}
+			requireDesignAndRouteFields(t, fields, result)
 		}
 	}
+}
+
+func requireDesignAndRouteFields(t *testing.T, fields *pb.ItemFields, result []*pb.Item) {
+	t.Helper()
+
+	if fields.GetDesign() {
+		require.Equal(t, []string{"/", "first", "direct"}, result[0].GetDesign().GetRoute())
+		require.Equal(t, []string{"/", "second", "inherited"}, result[1].GetDesign().GetRoute())
+		require.Equal(t, []string{"/", "second", "near"}, result[2].GetDesign().GetRoute())
+		require.Nil(t, result[4].GetDesign())
+	}
+
+	if fields.GetPublicRoutes() {
+		require.Len(
+			t,
+			result[0].GetPublicRoutes(),
+			4,
+			"both paths and routes through ancestors above a brand survive",
+		)
+		require.NotNil(t, result[4].GetPublicRoutes())
+		require.Empty(t, result[4].GetPublicRoutes())
+		require.Empty(t, result[5].GetPublicRoutes())
+	}
+
+	if fields.GetIsCompilesItemOfDay() {
+		require.True(t, result[3].GetIsCompilesItemOfDay())
+		require.False(t, result[0].GetIsCompilesItemOfDay(), "too few pictures")
+		require.False(t, result[1].GetIsCompilesItemOfDay(), "already selected")
+		require.False(t, result[2].GetIsCompilesItemOfDay(), "count distinct pictures")
+	}
+}
+
+func designRouteQueryCount(fields *pb.ItemFields) int {
+	queries := 0
+	if fields.GetDesign() {
+		queries += 2
+	}
+
+	if fields.GetPublicRoutes() {
+		queries += 3
+	}
+
+	if fields.GetIsCompilesItemOfDay() {
+		queries++
+	}
+
+	return queries
 }
 
 func TestItemDesignRoutesBatchEmptyAndSpecialIDs(t *testing.T) {

@@ -2,6 +2,7 @@ package itemextractor
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -78,25 +79,9 @@ func (s *Extractor) prepareConnectedLookups(
 				return err
 			}
 
-			groups := make(map[int64]*query.ItemListOptions, len(vehicles))
-			for id, vehicleIDs := range vehicles {
-				if len(vehicleIDs) == 0 {
-					continue
-				}
-
-				options := request.GetOptions()
-				if options == nil {
-					options = &pb.ItemListOptions{}
-				}
-
-				converted, err := querymapper.ItemListOptionsFromProto(options)
-				if err != nil {
-					return err
-				}
-
-				converted.ItemIDs = vehicleIDs
-				// Keep the engine request's legacy default SQL language and ignored Order.
-				groups[id] = converted
+			groups, err := engineVehicleGroups(request, vehicles)
+			if err != nil {
+				return err
 			}
 
 			result.engineVehicles, err = s.extractConnectedGroups(
@@ -114,6 +99,34 @@ func (s *Extractor) prepareConnectedLookups(
 	}
 
 	return lookups
+}
+
+func engineVehicleGroups(
+	request *pb.ItemsRequest,
+	vehicles map[int64][]int64,
+) (map[int64]*query.ItemListOptions, error) {
+	groups := make(map[int64]*query.ItemListOptions, len(vehicles))
+	for id, vehicleIDs := range vehicles {
+		if len(vehicleIDs) == 0 {
+			continue
+		}
+
+		options := request.GetOptions()
+		if options == nil {
+			options = &pb.ItemListOptions{}
+		}
+
+		converted, err := querymapper.ItemListOptionsFromProto(options)
+		if err != nil {
+			return nil, fmt.Errorf("convert engine options: %w", err)
+		}
+
+		converted.ItemIDs = vehicleIDs
+		// Keep the engine request's legacy default SQL language and ignored Order.
+		groups[id] = converted
+	}
+
+	return groups, nil
 }
 
 func connectedItemOptions(id int64, categories bool) *query.ItemListOptions {

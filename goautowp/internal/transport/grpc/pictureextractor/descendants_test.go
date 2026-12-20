@@ -128,15 +128,7 @@ func TestItemParentDescendantPicturesBatchMatchesIndividualReads(t *testing.T) {
 			require.NoError(t, err)
 			db.Logger(nil)
 
-			wantQueries := 2
-
-			for _, group := range expected {
-				for _, picture := range group.GetItems() {
-					if picture.GetStatus() == pb.PictureStatus_PICTURE_STATUS_INBOX {
-						wantQueries = 3
-					}
-				}
-			}
+			wantQueries := descendantPictureQueryCount(expected)
 
 			require.EqualValues(t, wantQueries, logger.Queries.Load())
 
@@ -156,6 +148,20 @@ func TestItemParentDescendantPicturesBatchMatchesIndividualReads(t *testing.T) {
 			require.True(t, proto.Equal(original, fields))
 		}
 	}
+}
+
+func descendantPictureQueryCount(expected []*pb.PicturesList) int {
+	wantQueries := 2
+
+	for _, group := range expected {
+		for _, picture := range group.GetItems() {
+			if picture.GetStatus() == pb.PictureStatus_PICTURE_STATUS_INBOX {
+				wantQueries = 3
+			}
+		}
+	}
+
+	return wantQueries
 }
 
 func TestGroupedPicturesLimitsAndErrors(t *testing.T) {

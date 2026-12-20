@@ -100,15 +100,21 @@ func TestPreviewPictureBatchesPreserveSlotsAndFields(t *testing.T) {
 				require.Equal(t, picture.Row.ID, actual.GetId())
 				require.Equal(t, "original", actual.GetImage().GetSrc())
 
-				if testCase.large && index == 0 {
-					require.Equal(t, "large", actual.GetThumbLarge().GetSrc())
-					require.Nil(t, actual.GetThumbMedium())
-				} else {
-					require.Equal(t, "medium", actual.GetThumbMedium().GetSrc())
-					require.Nil(t, actual.GetThumbLarge())
-				}
+				requirePreviewSize(t, actual, testCase.large && index == 0)
 			}
 		})
+	}
+}
+
+func requirePreviewSize(t *testing.T, actual *pb.Picture, large bool) {
+	t.Helper()
+
+	if large {
+		require.Equal(t, "large", actual.GetThumbLarge().GetSrc())
+		require.Nil(t, actual.GetThumbMedium())
+	} else {
+		require.Equal(t, "medium", actual.GetThumbMedium().GetSrc())
+		require.Nil(t, actual.GetThumbLarge())
 	}
 }
 

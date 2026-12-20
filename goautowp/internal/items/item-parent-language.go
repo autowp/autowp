@@ -348,10 +348,39 @@ func (s *ItemParentLanguageRepository) ExtractName(
 		name = vehicleRow.Body
 	}
 
+	if len(name) == 0 {
+		name = distinguishingYears(vehicleRow, parentRow)
+	}
+
+	if name == "" && vehicleRow.SpecID.Valid && vehicleRow.SpecID.Int32 != parentRow.SpecID.Int32 {
+		specShortName := ""
+
+		success, err := s.db.Select(schema.SpecTableShortNameCol).From(schema.SpecTable).
+			Where(schema.SpecTableIDCol.Eq(vehicleRow.SpecID.Int32)).
+			ScanValContext(ctx, &specShortName)
+		if err != nil {
+			return "", err
+		}
+
+		if success {
+			name = specShortName
+		}
+	}
+
+	if len(name) == 0 {
+		name = vehicleName
+	}
+
+	return name, nil
+}
+
+func distinguishingYears(vehicleRow, parentRow schema.ItemRow) string {
+	var name string
+
 	vbmy := vehicleRow.BeginModelYear.Int32
 	vemy := vehicleRow.EndModelYear.Int32
 
-	if len(name) == 0 && vehicleRow.BeginModelYear.Valid && vbmy > 0 {
+	if vehicleRow.BeginModelYear.Valid && vbmy > 0 {
 		modelYearsDifferent := vbmy != parentRow.BeginModelYear.Int32 ||
 			vemy != parentRow.EndModelYear.Int32
 		if modelYearsDifferent {
@@ -369,29 +398,7 @@ func (s *ItemParentLanguageRepository) ExtractName(
 		}
 	}
 
-	if len(name) == 0 && vehicleRow.SpecID.Valid {
-		specsDifferent := vehicleRow.SpecID.Int32 != parentRow.SpecID.Int32
-		if specsDifferent {
-			specShortName := ""
-
-			success, err := s.db.Select(schema.SpecTableShortNameCol).From(schema.SpecTable).
-				Where(schema.SpecTableIDCol.Eq(vehicleRow.SpecID.Int32)).
-				ScanValContext(ctx, &specShortName)
-			if err != nil {
-				return "", err
-			}
-
-			if success {
-				name = specShortName
-			}
-		}
-	}
-
-	if len(name) == 0 {
-		name = vehicleName
-	}
-
-	return name, nil
+	return name
 }
 
 func (s *ItemParentLanguageRepository) updateAutoNames(

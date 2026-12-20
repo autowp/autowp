@@ -2,6 +2,7 @@ package commentextractor
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/comments"
@@ -143,89 +144,17 @@ func (s *Extractor) extractWithState(
 		authorID = 0
 	}
 
-	var (
-		preview       string
-		text          string
-		vote          int32
-		userVote      int32
-		route         []string
-		replies       []*pb.CommentMessage
-		pictureStatus pb.PictureStatus
-	)
+	content := &pb.CommentMessage{}
 
 	if canRemove || !row.Deleted {
-		if fields.GetPreview() {
-			preview = util.GetTextPreview(row.Message, util.TextPreviewOptions{
-				Maxlines:  1,
-				Maxlength: comments.CommentMessagePreviewLength,
-			})
-		}
-
-		if fields.GetRoute() {
-			lookups = append(lookups, func(ctx context.Context) error {
-				var err error
-
-				route, err = s.repository.MessageRowRoute(ctx, row.TypeID, row.ItemID, row.ID)
-
-				return err
-			})
-		}
-
-		if fields.GetText() {
-			text = row.Message
-		}
-
-		if fields.GetVote() {
-			vote = row.Vote
-		}
-
-		if state != nil && state.userVote != nil {
-			userVote = state.userVote[row.ID]
-		} else if fields.GetUserVote() && userID != 0 {
-			lookups = append(lookups, func(ctx context.Context) error {
-				var err error
-
-				userVote, err = s.repository.UserVote(ctx, userID, row.ID)
-
-				return err
-			})
-		}
-
+		lookups = s.appendContentLookups(lookups, content, row, fields, userID, state)
 		if fields.GetReplies() {
 			lookups = append(lookups, func(ctx context.Context) error {
-				rows, _, err := s.repository.Messages(ctx, comments.Request{
-					ItemID:       row.ItemID,
-					TypeID:       row.TypeID,
-					ParentID:     row.ID,
-					PerPage:      maxReplies,
-					OrderBy:      comments.OrderByDateDesc,
-					FetchMessage: fields.GetPreview() || fields.GetText(),
-					FetchVote:    fields.GetVote(),
-					FetchIP:      canViewIP,
-				})
-				if err != nil {
-					return err
-				}
+				var err error
 
-				replies = make([]*pb.CommentMessage, 0)
+				content.Replies, err = s.messageReplies(ctx, row, fields, canViewIP, userID, roles)
 
-				for _, row := range rows {
-					msg, err := s.Extract(
-						ctx,
-						row,
-						userID,
-						roles,
-						canViewIP,
-						fields,
-					)
-					if err != nil {
-						return err
-					}
-
-					replies = append(replies, msg)
-				}
-
-				return nil
+				return err
 			})
 		}
 
@@ -236,7 +165,7 @@ func (s *Extractor) extractWithState(
 					return err
 				}
 
-				pictureStatus = picturemapper.StatusToProto(ps)
+				content.PictureStatus = picturemapper.StatusToProto(ps)
 
 				return nil
 			})
@@ -249,34 +178,130 @@ func (s *Extractor) extractWithState(
 		return nil, err
 	}
 
-	ip := ""
-	if canViewIP && row.IP.IsValid() {
-		ip = row.IP.Addr().Unmap().String()
-	}
+	ip := visibleCommentIP(row, canViewIP)
 
 	var updateTime *timestamppb.Timestamp
 	if row.UpdatedAt.Valid {
 		updateTime = timestamppb.New(row.UpdatedAt.Time)
 	}
 
-	return &pb.CommentMessage{
-		Id:                 row.ID,
-		TypeId:             typeID,
-		ItemId:             row.ItemID,
-		ParentId:           parentID,
-		CreateTime:         timestamppb.New(row.CreatedAt),
-		UpdateTime:         updateTime,
-		Deleted:            row.Deleted,
-		ModeratorAttention: ma,
-		IsNew:              isNew,
-		AuthorId:           authorID,
-		IpAddress:          ip,
-		Preview:            preview,
-		Text:               text,
-		Vote:               vote,
-		Route:              route,
-		UserVote:           userVote,
-		Replies:            replies,
-		PictureStatus:      pictureStatus,
-	}, nil
+	content.Id = row.ID
+	content.TypeId = typeID
+	content.ItemId = row.ItemID
+	content.ParentId = parentID
+	content.CreateTime = timestamppb.New(row.CreatedAt)
+	content.UpdateTime = updateTime
+	content.Deleted = row.Deleted
+	content.ModeratorAttention = ma
+	content.IsNew = isNew
+	content.AuthorId = authorID
+	content.IpAddress = ip
+
+	return content, nil
+}
+
+func visibleCommentIP(row *schema.CommentMessageRow, canViewIP bool) string {
+	ip := ""
+	if canViewIP && row.IP.IsValid() {
+		ip = row.IP.Addr().Unmap().String()
+	}
+
+	return ip
+}
+
+func (s *Extractor) appendContentLookups(
+	lookups []func(context.Context) error,
+	content *pb.CommentMessage,
+	row *schema.CommentMessageRow,
+	fields *pb.CommentMessageFields,
+	userID int64,
+	state *commentMessageState,
+) []func(context.Context) error {
+	if fields.GetPreview() {
+		content.Preview = util.GetTextPreview(row.Message, util.TextPreviewOptions{
+			Maxlines:  1,
+			Maxlength: comments.CommentMessagePreviewLength,
+		})
+	}
+
+	if fields.GetRoute() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			content.Route, err = s.repository.MessageRowRoute(ctx, row.TypeID, row.ItemID, row.ID)
+			if err != nil {
+				return fmt.Errorf("resolve comment route: %w", err)
+			}
+
+			return nil
+		})
+	}
+
+	if fields.GetText() {
+		content.Text = row.Message
+	}
+
+	if fields.GetVote() {
+		content.Vote = row.Vote
+	}
+
+	if state != nil && state.userVote != nil {
+		content.UserVote = state.userVote[row.ID]
+	} else if fields.GetUserVote() && userID != 0 {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			content.UserVote, err = s.repository.UserVote(ctx, userID, row.ID)
+			if err != nil {
+				return fmt.Errorf("load comment vote: %w", err)
+			}
+
+			return nil
+		})
+	}
+
+	return lookups
+}
+
+func (s *Extractor) messageReplies(
+	ctx context.Context,
+	row *schema.CommentMessageRow,
+	fields *pb.CommentMessageFields,
+	canViewIP bool,
+	userID int64,
+	roles []string,
+) ([]*pb.CommentMessage, error) {
+	rows, _, err := s.repository.Messages(ctx, comments.Request{
+		ItemID:       row.ItemID,
+		TypeID:       row.TypeID,
+		ParentID:     row.ID,
+		PerPage:      maxReplies,
+		OrderBy:      comments.OrderByDateDesc,
+		FetchMessage: fields.GetPreview() || fields.GetText(),
+		FetchVote:    fields.GetVote(),
+		FetchIP:      canViewIP,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("load replies: %w", err)
+	}
+
+	replies := make([]*pb.CommentMessage, 0)
+
+	for _, row := range rows {
+		msg, err := s.Extract(
+			ctx,
+			row,
+			userID,
+			roles,
+			canViewIP,
+			fields,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		replies = append(replies, msg)
+	}
+
+	return replies, nil
 }

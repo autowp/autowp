@@ -40,14 +40,25 @@ func checkFile(name string, src []byte, enabled map[string]bool) []string {
 			problems = append(problems, fmt.Sprintf("%s:%d: use //nolint:gosec with a reason", name, file.Line(pos)))
 		}
 
-		if match := nolint.FindStringSubmatch(text); match != nil {
-			for rule := range strings.SplitSeq(match[1], ",") {
-				if rule == "nolintlint" || !enabled[rule] {
-					problems = append(problems, fmt.Sprintf("%s:%d: cannot suppress %s", name, file.Line(pos), rule))
-				}
-			}
+		problems = append(problems, checkSuppressedRules(name, file.Line(pos), text, enabled)...)
+	}
+}
+
+func checkSuppressedRules(name string, line int, text string, enabled map[string]bool) []string {
+	match := nolint.FindStringSubmatch(text)
+	if match == nil {
+		return nil
+	}
+
+	var problems []string
+
+	for rule := range strings.SplitSeq(match[1], ",") {
+		if rule == "nolintlint" || !enabled[rule] {
+			problems = append(problems, fmt.Sprintf("%s:%d: cannot suppress %s", name, line, rule))
 		}
 	}
+
+	return problems
 }
 
 func main() {
@@ -74,7 +85,7 @@ func main() {
 		for _, problem := range checkFile(name, src, enabled) {
 			failed = true
 
-			log.Print(problem)
+			log.Print(strings.ReplaceAll(strings.ReplaceAll(problem, "\r", "\\r"), "\n", "\\n"))
 		}
 	}
 

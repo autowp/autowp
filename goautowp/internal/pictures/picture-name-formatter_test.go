@@ -47,24 +47,7 @@ func pictureNameHTMLText(t *testing.T, value string) string {
 	)
 
 	visit = func(node *nethtml.Node) {
-		badge := false
-
-		if node.Type == nethtml.ElementNode {
-			require.Contains(t, []string{"html", "head", "body", "span", "small"}, node.Data)
-
-			for _, attr := range node.Attr {
-				require.Contains(
-					t,
-					[]string{"class", "title", "data-toggle", "data-placement"},
-					attr.Key,
-				)
-
-				if node.Data == "span" && attr.Key == "class" &&
-					slices.Contains(strings.Fields(attr.Val), "badge") {
-					badge = true
-				}
-			}
-		}
+		badge := isMarketBadge(t, node)
 		// Market badges replace the square brackets of the text representation.
 		if badge {
 			text.WriteString("[")
@@ -85,6 +68,31 @@ func pictureNameHTMLText(t *testing.T, value string) string {
 	visit(node)
 
 	return text.String()
+}
+
+func isMarketBadge(t *testing.T, node *nethtml.Node) bool {
+	t.Helper()
+
+	badge := false
+
+	if node.Type == nethtml.ElementNode {
+		require.Contains(t, []string{"html", "head", "body", "span", "small"}, node.Data)
+
+		for _, attr := range node.Attr {
+			require.Contains(
+				t,
+				[]string{"class", "title", "data-toggle", "data-placement"},
+				attr.Key,
+			)
+
+			if node.Data == "span" && attr.Key == "class" &&
+				slices.Contains(strings.Fields(attr.Val), "badge") {
+				badge = true
+			}
+		}
+	}
+
+	return badge
 }
 
 func TestPictureNameSharedDetails(t *testing.T) {

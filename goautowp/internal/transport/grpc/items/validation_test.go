@@ -35,3 +35,21 @@ func TestValidateItemEmptyMask(t *testing.T) {
 	require.Empty(t, violations)
 	require.Equal(t, "  untouched ", item.GetName())
 }
+
+func TestValidateItemModelYearRange(t *testing.T) {
+	t.Parallel()
+
+	item := &pb.Item{
+		ItemTypeId:     pb.ItemType_ITEM_TYPE_VEHICLE,
+		BeginModelYear: 2005, EndModelYear: 2004,
+		BeginModelYearFraction: " ½ ", EndModelYearFraction: " ¼ ",
+	}
+	mask := []string{beginModelYearField, beginModelYearFractionField, endModelYearField}
+	violations, err := validateItem(t.Context(), item, nil, mask, nil)
+	require.NoError(t, err)
+	require.Len(t, violations, 2)
+	require.Equal(t, beginModelYearField, violations[0].GetField())
+	require.Equal(t, endModelYearField, violations[1].GetField())
+	require.Equal(t, "½", item.GetBeginModelYearFraction())
+	require.Equal(t, " ¼ ", item.GetEndModelYearFraction())
+}

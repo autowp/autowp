@@ -60,17 +60,7 @@ func (s *Extractor) preloadChildDescendantPictures(
 		return nil, err
 	}
 
-	pictures := make([]*schema.PictureRow, 0)
-	seen := make(map[int64]bool)
-
-	for _, id := range slices.Sorted(maps.Keys(groups)) {
-		for _, row := range selected[id] {
-			if !seen[row.ID] {
-				pictures = append(pictures, row)
-				seen[row.ID] = true
-			}
-		}
-	}
+	pictures := uniqueDescendantPictures(groups, selected)
 
 	extracted, err := s.pictureExtractor.ExtractRows(ctx, pictures, request.GetFields(), lang, userCtx)
 	if err != nil {
@@ -91,4 +81,23 @@ func (s *Extractor) preloadChildDescendantPictures(
 	}
 
 	return result, nil
+}
+
+func uniqueDescendantPictures(
+	groups map[int64]*query.PictureListOptions,
+	selected map[int64][]*schema.PictureRow,
+) []*schema.PictureRow {
+	pictures := make([]*schema.PictureRow, 0)
+	seen := make(map[int64]bool)
+
+	for _, id := range slices.Sorted(maps.Keys(groups)) {
+		for _, row := range selected[id] {
+			if !seen[row.ID] {
+				pictures = append(pictures, row)
+				seen[row.ID] = true
+			}
+		}
+	}
+
+	return pictures
 }

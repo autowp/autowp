@@ -309,3 +309,48 @@ func TestUserExtractorCancelsFailedBatchSiblings(t *testing.T) {
 		})
 	}
 }
+
+func TestUserExtractorFieldVisibility(t *testing.T) {
+	t.Parallel()
+
+	email, login := "user@example.com", "member"
+	row := schema.UsersRow{
+		ID: 1, EMail: &email, Login: &login,
+		Contacts: []schema.UserContactRow{{Username: "member"}},
+	}
+	fields := &pb.UserFields{Email: true, Login: true, Contacts: true}
+
+	for _, test := range []struct {
+		name                 string
+		viewer               int64
+		roles                []string
+		public               bool
+		wantEmail, wantLogin string
+		wantContacts         int
+	}{
+		{name: "guest"},
+		{name: "guest with public contacts", public: true, wantContacts: 1},
+		{name: "member", viewer: 2, wantContacts: 1},
+		{name: "owner", viewer: 1, wantEmail: email, wantContacts: 1},
+		{name: "moderator", viewer: 2, roles: []string{users.RoleModer}, wantEmail: email, wantLogin: login, wantContacts: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			profile := row
+			profile.ContactsPublic = test.public
+			result, err := (&Extractor{}).ExtractRows(
+				t.Context(),
+				[]schema.UsersRow{profile},
+				fields,
+				test.viewer,
+				test.roles,
+			)
+			require.NoError(t, err)
+			require.Len(t, result, 1)
+			require.Equal(t, test.wantEmail, result[0].GetEmail())
+			require.Equal(t, test.wantLogin, result[0].GetLogin())
+			require.Len(t, result[0].GetContacts(), test.wantContacts)
+		})
+	}
+}

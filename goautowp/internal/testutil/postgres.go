@@ -86,3 +86,12 @@ func BlockQueries(t *testing.T, logger *QueryLogger, count int) func() {
 		}
 	}
 }
+
+// RecordMaximum records the peak number of concurrent operations in a test.
+func RecordMaximum(maximum *atomic.Int64, current int64) {
+	for old := maximum.Load(); current > old; old = maximum.Load() {
+		if maximum.CompareAndSwap(old, current) {
+			return
+		}
+	}
+}

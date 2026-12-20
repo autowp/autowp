@@ -163,29 +163,9 @@ func (s *ItemNameFormatter) FormatHTML(item ItemNameFormatterOptions, lang strin
 		) +
 			"</span> " + result
 
-		if by > 0 || ey > 0 {
-			yearsMsg, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "carlist/years"})
-			if err != nil {
-				return "", err
-			}
-
-			renderedYears, err := RenderYearsHTML(
-				item.Today,
-				by,
-				bm,
-				ey,
-				em,
-				localizer,
-			)
-			if err != nil {
-				return "", err
-			}
-
-			result += `<small> '<span class="realyears" title="` + html.EscapeString(
-				yearsMsg,
-			) + `">` +
-				renderedYears +
-				"</span></small>"
+		result, err = appendProductionYears(result, item, localizer)
+		if err != nil {
+			return "", err
 		}
 	} else if by > 0 || ey > 0 {
 		renderedYears, err := RenderYearsHTML(
@@ -201,6 +181,35 @@ func (s *ItemNameFormatter) FormatHTML(item ItemNameFormatterOptions, lang strin
 		}
 
 		result += " '" + renderedYears
+	}
+
+	return result, nil
+}
+
+func appendProductionYears(result string, item ItemNameFormatterOptions, localizer *i18n.Localizer) (string, error) {
+	if item.BeginYear > 0 || item.EndYear > 0 {
+		yearsMsg, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "carlist/years"})
+		if err != nil {
+			return "", fmt.Errorf("localize production years: %w", err)
+		}
+
+		renderedYears, err := RenderYearsHTML(
+			item.Today,
+			item.BeginYear,
+			item.BeginMonth,
+			item.EndYear,
+			item.EndMonth,
+			localizer,
+		)
+		if err != nil {
+			return "", err
+		}
+
+		result += `<small> '<span class="realyears" title="` + html.EscapeString(
+			yearsMsg,
+		) + `">` +
+			renderedYears +
+			"</span></small>"
 	}
 
 	return result, nil
@@ -275,26 +284,7 @@ func (s *ItemNameFormatter) renderYears(
 	}
 
 	if equalS {
-		result1 := ""
-		if bm > 0 {
-			result1 = fmt.Sprintf(textMonthFormat, bm)
-		}
-
-		result1 += strconv.Itoa(int(by)) + rangeDelimiter
-
-		result2 := ""
-		if em > 0 {
-			result2 = fmt.Sprintf(textMonthFormat, em)
-		}
-
-		var result3 string
-		if em > 0 {
-			result3 = strconv.Itoa(int(ey))
-		} else {
-			result3 = fmt.Sprintf(twoDigitFormat, ey%hundred)
-		}
-
-		return result1 + result2 + result3, nil
+		return sameCenturyYears(by, bm, ey, em, textMonthFormat), nil
 	}
 
 	result1 := ""
@@ -324,6 +314,19 @@ func (s *ItemNameFormatter) renderYears(
 	}
 
 	return result1 + result2 + result3, nil
+}
+
+func sameCenturyYears(by int32, bm int16, ey int32, em int16, monthFormat string) string {
+	begin := strconv.Itoa(int(by))
+	if bm > 0 {
+		begin = fmt.Sprintf(monthFormat, bm) + begin
+	}
+
+	if em > 0 {
+		return begin + rangeDelimiter + fmt.Sprintf(monthFormat, em) + strconv.Itoa(int(ey))
+	}
+
+	return begin + rangeDelimiter + fmt.Sprintf(twoDigitFormat, ey%hundred)
 }
 
 func RenderYearsHTML(
@@ -360,26 +363,7 @@ func RenderYearsHTML(
 	}
 
 	if equalS {
-		result1 := ""
-		if bm > 0 {
-			result1 = fmt.Sprintf(htmlMonthFormat, bm)
-		}
-
-		result1 += strconv.Itoa(int(by)) + rangeDelimiter
-
-		result2 := ""
-		if em > 0 {
-			result2 = fmt.Sprintf(htmlMonthFormat, em)
-		}
-
-		var result3 string
-		if em > 0 {
-			result3 = strconv.Itoa(int(ey))
-		} else {
-			result3 = fmt.Sprintf(twoDigitFormat, ey%hundred)
-		}
-
-		return result1 + result2 + result3, nil
+		return sameCenturyYears(by, bm, ey, em, htmlMonthFormat), nil
 	}
 
 	result1 := ""

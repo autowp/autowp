@@ -1,6 +1,8 @@
 package attrs
 
 import (
+	"slices"
+
 	"github.com/autowp/goautowp/internal/schema"
 )
 
@@ -24,9 +26,11 @@ func (s Value) Equals(val Value) bool {
 		return false
 	}
 
-	if s.IsEmpty && !val.IsEmpty || !s.IsEmpty && val.IsEmpty {
+	if s.IsEmpty != val.IsEmpty {
 		return false
-	} else if s.IsEmpty {
+	}
+
+	if s.IsEmpty {
 		return true
 	}
 
@@ -44,15 +48,7 @@ func (s Value) Equals(val Value) bool {
 		return s.FloatValue == val.FloatValue
 
 	case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
-		if len(s.ListValue) != len(val.ListValue) {
-			return false
-		}
-
-		for i, listValue := range s.ListValue {
-			if listValue != val.ListValue[i] {
-				return false
-			}
-		}
+		return slices.Equal(s.ListValue, val.ListValue)
 
 	case schema.AttrsAttributeTypeIDUnknown:
 	}

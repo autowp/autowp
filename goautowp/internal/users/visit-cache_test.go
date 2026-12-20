@@ -264,20 +264,7 @@ func TestVisitCacheBoundsMemoryAndRetainsPendingEntries(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 
-			cache := &visitCache{entries: make(map[int64]*visitCacheEntry)}
-
-			for id := int64(1); id <= visitCacheMaxEntries; id++ {
-				entry := &visitCacheEntry{ip: "A", until: time.Now().Add(time.Minute)}
-				if mode == "expired" {
-					entry.until = time.Now().Add(-time.Second)
-				}
-
-				if id == 1 || mode == "pending" {
-					entry.pending = make(chan struct{})
-				}
-
-				cache.entries[id] = entry
-			}
+			cache := fullVisitCache(mode)
 
 			calls := 0
 			visit := func(context.Context) (time.Time, error) {
@@ -297,6 +284,25 @@ func TestVisitCacheBoundsMemoryAndRetainsPendingEntries(t *testing.T) {
 			}
 		})
 	}
+}
+
+func fullVisitCache(mode string) *visitCache {
+	cache := &visitCache{entries: make(map[int64]*visitCacheEntry)}
+
+	for id := int64(1); id <= visitCacheMaxEntries; id++ {
+		entry := &visitCacheEntry{ip: "A", until: time.Now().Add(time.Minute)}
+		if mode == "expired" {
+			entry.until = time.Now().Add(-time.Second)
+		}
+
+		if id == 1 || mode == "pending" {
+			entry.pending = make(chan struct{})
+		}
+
+		cache.entries[id] = entry
+	}
+
+	return cache
 }
 
 func TestVisitCacheUsesExistingDeadlineAndReleasesAfterPanic(t *testing.T) {

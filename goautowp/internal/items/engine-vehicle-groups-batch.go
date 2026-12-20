@@ -87,30 +87,41 @@ func groupEngineVehicles(vehicleIDs []int64, parents map[int64][]int64, groupJoi
 		return vehicleIDs
 	}
 
-	for {
-		matched := false
-		// look for same root
-		for i := 0; i < (len(vectors)-1) && !matched; i++ {
-			for j := i + 1; j < len(vectors) && !matched; j++ {
-				if vectors[i][0] == vectors[j][0] {
-					matched = true
-					// matched root
-					newVector := make([]int64, 0)
-					length := min(len(vectors[i]), len(vectors[j]))
+	return engineGroupIDs(vectors)
+}
 
-					for k := 0; k < length && vectors[i][k] == vectors[j][k]; k++ {
-						newVector = append(newVector, vectors[i][k])
-					}
-
-					vectors[i] = newVector
-					vectors = append(vectors[:j], vectors[j+1:]...)
-				}
+func matchingEngineRoots(vectors [][]int64) (int, int) {
+	for i := range vectors {
+		for j := i + 1; j < len(vectors); j++ {
+			if vectors[i][0] == vectors[j][0] {
+				return i, j
 			}
 		}
+	}
 
-		if !matched {
+	return -1, -1
+}
+
+func commonParents(left, right []int64) []int64 {
+	length := min(len(left), len(right))
+
+	parents := make([]int64, 0, length)
+	for k := 0; k < length && left[k] == right[k]; k++ {
+		parents = append(parents, left[k])
+	}
+
+	return parents
+}
+
+func engineGroupIDs(vectors [][]int64) []int64 {
+	for {
+		i, j := matchingEngineRoots(vectors)
+		if i < 0 {
 			break
 		}
+
+		vectors[i] = commonParents(vectors[i], vectors[j])
+		vectors = append(vectors[:j], vectors[j+1:]...)
 	}
 
 	resultIDs := make([]int64, 0, len(vectors))

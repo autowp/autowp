@@ -70,30 +70,43 @@ func TestItemNamesBatchMatchesIndividualReads(t *testing.T) {
 
 			require.EqualValues(t, want, logger.queries.Load())
 
-			for index, row := range result {
-				require.Equal(t, rows[index].ID, row.GetId())
-				require.ElementsMatch(t, expectedOther[index], row.GetOtherNames())
-				require.Len(t, row.GetAltNames(), len(expectedAlt[index]))
-
-				byName := make(map[string][]string)
-				for _, name := range row.GetAltNames() {
-					byName[name.GetName()] = name.GetLanguages()
-				}
-
-				for _, name := range expectedAlt[index] {
-					require.ElementsMatch(t, name.GetLanguages(), byName[name.GetName()])
-				}
-
-				if fields.GetAltNames() {
-					require.NotNil(t, row.GetAltNames())
-				}
-
-				if fields.GetOtherNames() {
-					require.NotNil(t, row.GetOtherNames())
-				}
-			}
+			requireBatchNames(t, fields, rows, result, expectedOther, expectedAlt)
 
 			require.True(t, proto.Equal(original, fields))
+		}
+	}
+}
+
+func requireBatchNames(
+	t *testing.T,
+	fields *pb.ItemFields,
+	rows []*items.Item,
+	result []*pb.Item,
+	expectedOther [][]string,
+	expectedAlt [][]*pb.AltName,
+) {
+	t.Helper()
+
+	for index, row := range result {
+		require.Equal(t, rows[index].ID, row.GetId())
+		require.ElementsMatch(t, expectedOther[index], row.GetOtherNames())
+		require.Len(t, row.GetAltNames(), len(expectedAlt[index]))
+
+		byName := make(map[string][]string)
+		for _, name := range row.GetAltNames() {
+			byName[name.GetName()] = name.GetLanguages()
+		}
+
+		for _, name := range expectedAlt[index] {
+			require.ElementsMatch(t, name.GetLanguages(), byName[name.GetName()])
+		}
+
+		if fields.GetAltNames() {
+			require.NotNil(t, row.GetAltNames())
+		}
+
+		if fields.GetOtherNames() {
+			require.NotNil(t, row.GetOtherNames())
 		}
 	}
 }

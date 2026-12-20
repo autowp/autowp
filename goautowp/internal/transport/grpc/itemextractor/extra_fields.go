@@ -21,12 +21,7 @@ func (s *Extractor) prepareLocationContributorLookups(
 				return err
 			}
 
-			result.locations = make(map[int64]*latlng.LatLng, len(locations))
-			for id, location := range locations {
-				if location.Valid {
-					result.locations[id] = &latlng.LatLng{Latitude: location.Point.Y(), Longitude: location.Point.X()}
-				}
-			}
+			result.locations = itemLocations(locations)
 
 			return nil
 		})
@@ -59,6 +54,17 @@ func (s *Extractor) prepareLocationContributorLookups(
 	}
 
 	return lookups
+}
+
+func itemLocations(locations map[int64]schema.NullPoint) map[int64]*latlng.LatLng {
+	points := make(map[int64]*latlng.LatLng, len(locations))
+	for id, location := range locations {
+		if location.Valid {
+			points[id] = &latlng.LatLng{Latitude: location.Point.Y(), Longitude: location.Point.X()}
+		}
+	}
+
+	return points
 }
 
 func itemPlainFields(fields *pb.ItemFields) *pb.ItemFields {

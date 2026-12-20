@@ -525,15 +525,7 @@ func (s *Repository) prepareList(
 		authorIsMe := msg.FromUserID.Valid && msg.FromUserID.Int64 == userID
 		canReply := msg.FromUserID.Valid && !authorIsMe //  && ! $author['deleted']
 
-		var dialogWithUserID int64
-
-		if msg.ToUserID == userID {
-			if msg.FromUserID.Valid {
-				dialogWithUserID = msg.FromUserID.Int64
-			}
-		} else {
-			dialogWithUserID = msg.ToUserID
-		}
+		dialogWithUserID := dialogPartnerID(userID, msg)
 
 		messages[idx] = Message{
 			ID:               msg.ID,
@@ -570,4 +562,18 @@ func (s *Repository) prepareList(
 	}
 
 	return messages, nil
+}
+
+func dialogPartnerID(userID int64, msg schema.PersonalMessageRow) int64 {
+	var dialogWithUserID int64
+
+	if msg.ToUserID == userID {
+		if msg.FromUserID.Valid {
+			dialogWithUserID = msg.FromUserID.Int64
+		}
+	} else {
+		dialogWithUserID = msg.ToUserID
+	}
+
+	return dialogWithUserID
 }

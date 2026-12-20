@@ -271,11 +271,7 @@ func serveSMTP(connection net.Conn, options smtpServerOptions) smtpResult {
 
 		switch {
 		case strings.HasPrefix(line, "EHLO "):
-			if options.tlsConfig != nil && !result.tls {
-				response = "250-localhost\r\n250 STARTTLS"
-			} else if options.authenticate {
-				response = "250-localhost\r\n250 AUTH CRAM-MD5"
-			}
+			response = smtpGreeting(options, result, response)
 
 			if options.tlsConfig == nil {
 				result.err = protocol.PrintfLine("%s", response)
@@ -289,31 +285,14 @@ func serveSMTP(connection net.Conn, options smtpServerOptions) smtpResult {
 
 			continue
 		case line == "AUTH CRAM-MD5":
-			challenge := base64.StdEncoding.EncodeToString([]byte("<1896.697170952@postoffice.reston.mci.net>"))
-
-			result.err = protocol.PrintfLine("334 %s", challenge)
-			if result.err != nil {
-				return result
-			}
-
-			line, result.err = protocol.ReadLine()
-			if result.err != nil {
-				return result
-			}
-
-			var decoded []byte
-
-			decoded, result.err = base64.StdEncoding.DecodeString(line)
-			result.auth = string(decoded)
+			result.auth, result.err = readSMTPAuth(protocol)
 			response = "235 authenticated"
 		case strings.HasPrefix(line, "MAIL FROM:"):
 			result.from = strings.TrimPrefix(line, "MAIL FROM:")
 		case strings.HasPrefix(line, "RCPT TO:"):
 			result.to = append(result.to, strings.TrimPrefix(line, "RCPT TO:"))
 
-			if options.rejectRecipient {
-				response = "550 recipient rejected"
-			}
+			response = recipientResponse(options, response)
 		case line == "DATA":
 			result.err = protocol.PrintfLine("354 send message")
 			if result.err != nil {
@@ -338,4 +317,42 @@ func serveSMTP(connection net.Conn, options smtpServerOptions) smtpResult {
 	}
 
 	return result
+}
+
+func recipientResponse(options smtpServerOptions, response string) string {
+	if options.rejectRecipient {
+		response = "550 recipient rejected"
+	}
+
+	return response
+}
+
+func readSMTPAuth(protocol *textproto.Conn) (string, error) {
+	challenge := base64.StdEncoding.EncodeToString([]byte("<1896.697170952@postoffice.reston.mci.net>"))
+
+	err := protocol.PrintfLine("334 %s", challenge)
+	if err != nil {
+		return "", fmt.Errorf("send SMTP challenge: %w", err)
+	}
+
+	line, err := protocol.ReadLine()
+	if err != nil {
+		return "", fmt.Errorf("read SMTP response: %w", err)
+	}
+
+	var decoded []byte
+
+	decoded, err = base64.StdEncoding.DecodeString(line)
+
+	return string(decoded), err
+}
+
+func smtpGreeting(options smtpServerOptions, result smtpResult, response string) string {
+	if options.tlsConfig != nil && !result.tls {
+		response = "250-localhost\r\n250 STARTTLS"
+	} else if options.authenticate {
+		response = "250-localhost\r\n250 AUTH CRAM-MD5"
+	}
+
+	return response
 }

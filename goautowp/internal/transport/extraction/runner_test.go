@@ -88,11 +88,7 @@ func TestRunBoundsConcurrency(t *testing.T) {
 					active := inFlight.Add(1)
 					defer inFlight.Add(-1)
 
-					for previous := peak.Load(); active > previous; previous = peak.Load() {
-						if peak.CompareAndSwap(previous, active) {
-							break
-						}
-					}
+					recordPeak(&peak, active)
 
 					started <- struct{}{}
 
@@ -133,5 +129,13 @@ func TestRunBoundsConcurrency(t *testing.T) {
 			require.Zero(t, inFlight.Load())
 			require.Len(t, started, count-DefaultParallelism)
 		})
+	}
+}
+
+func recordPeak(peak *atomic.Int32, active int32) {
+	for previous := peak.Load(); active > previous; previous = peak.Load() {
+		if peak.CompareAndSwap(previous, active) {
+			break
+		}
 	}
 }

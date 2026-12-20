@@ -73,6 +73,10 @@ func (s *Extractor) ExtractRows(
 	lang string,
 	userCtx authn.User,
 ) ([]*pb.ItemParent, error) {
+	if len(rows) == 0 {
+		return []*pb.ItemParent{}, nil
+	}
+
 	itemFields := fields.GetItem()
 	parentFields := fields.GetParent()
 
@@ -87,12 +91,9 @@ func (s *Extractor) ExtractRows(
 
 	// Child and parent selections are independent. Share the existing lookup
 	// runner so nested extraction keeps its concurrency limit and cancellation.
-	if itemFields != nil && len(rows) > 0 {
+	if itemFields != nil {
 		lookups = append(lookups, func(ctx context.Context) error {
-			ids := make([]int64, 0, len(rows))
-			for _, row := range rows {
-				ids = append(ids, row.ItemID)
-			}
+			ids := childItemIDs(rows)
 
 			var err error
 
@@ -102,7 +103,7 @@ func (s *Extractor) ExtractRows(
 		})
 	}
 
-	if parentFields != nil && len(rows) > 0 {
+	if parentFields != nil {
 		lookups = append(lookups, func(ctx context.Context) error {
 			ids := make([]int64, 0, len(rows))
 			for _, row := range rows {
@@ -117,7 +118,7 @@ func (s *Extractor) ExtractRows(
 		})
 	}
 
-	if request := fields.GetChildDescendantPictures(); request != nil && len(rows) > 0 {
+	if request := fields.GetChildDescendantPictures(); request != nil {
 		lookups = append(lookups, func(ctx context.Context) error {
 			var err error
 
@@ -136,7 +137,7 @@ func (s *Extractor) ExtractRows(
 		{fields.GetDuplicateParent(), true, &duplicateParents},
 		{fields.GetDuplicateChild(), false, &duplicateChildren},
 	} {
-		if selection.fields == nil || len(rows) == 0 {
+		if selection.fields == nil {
 			continue
 		}
 
@@ -178,6 +179,15 @@ func (s *Extractor) ExtractRows(
 	}
 
 	return res, nil
+}
+
+func childItemIDs(rows []*items.ItemParent) []int64 {
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ItemID)
+	}
+
+	return ids
 }
 
 func (s *Extractor) prefetchItems(

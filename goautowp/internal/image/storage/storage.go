@@ -436,30 +436,7 @@ func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
 }
 
 func (s *Storage) Flush(ctx context.Context, options FlushOptions) error {
-	sqSelect := s.db.Select(schema.ImageFormattedTableImageIDCol, schema.ImageFormattedTableFormatCol,
-		schema.ImageFormattedTableImageFormattedIDCol).
-		From(schema.ImageFormattedTable)
-
-	if len(options.Format) > 0 {
-		sqSelect = sqSelect.Where(schema.ImageFormattedTableFormatCol.Eq(options.Format))
-	}
-
-	if options.Image > 0 {
-		sqSelect = sqSelect.Where(schema.ImageFormattedTableImageIDCol.Eq(options.Image))
-	}
-
-	if len(options.Ext) > 0 {
-		sqSelect = sqSelect.
-			Join(
-				schema.ImageTable,
-				goqu.On(schema.ImageFormattedTableImageFormattedIDCol.Eq(schema.ImageTableIDCol)),
-			).
-			Where(schema.ImageTableFilepathCol.ILike("%." + options.Ext))
-	}
-
-	if options.Limit > 0 {
-		sqSelect = sqSelect.Limit(options.Limit)
-	}
+	sqSelect := s.formattedImagesQuery(options)
 
 	var rows []schema.ImageFormattedRow
 
@@ -782,21 +759,7 @@ func (s *Storage) StripEXIFIfContains(ctx context.Context, imageID int, needles 
 	matched := false
 
 	err := s.doImagickOperation(ctx, imageID, func(mw *imagick.MagickWand) (bool, error) {
-		for _, name := range mw.GetImageProperties("*") {
-			value := strings.ToLower(mw.GetImageProperty(name))
-
-			for _, needle := range lowered {
-				if strings.Contains(value, needle) {
-					matched = true
-
-					break
-				}
-			}
-
-			if matched {
-				break
-			}
-		}
+		matched = hasMatchingProperty(mw, lowered)
 
 		if !matched {
 			return false, nil
@@ -806,6 +769,19 @@ func (s *Storage) StripEXIFIfContains(ctx context.Context, imageID int, needles 
 	})
 
 	return matched, err
+}
+
+func hasMatchingProperty(mw *imagick.MagickWand, needles []string) bool {
+	for _, name := range mw.GetImageProperties("*") {
+		value := strings.ToLower(mw.GetImageProperty(name))
+		for _, needle := range needles {
+			if strings.Contains(value, needle) {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 func (s *Storage) SetImageCrop(ctx context.Context, imageID int, crop sampler.Crop) error {
@@ -1268,7 +1244,7 @@ func fileNameWithoutExtension(fileName string) string {
 	return base
 }
 
-func (s *Storage) doFormatImage( //nolint:maintidx // Keep the ordered image transforms in one pipeline.
+func (s *Storage) doFormatImage(
 	ctx context.Context,
 	imageID int,
 	formatName string,
@@ -1350,63 +1326,7 @@ func (s *Storage) doFormatImage( //nolint:maintidx // Keep the ordered image tra
 			return 0, err
 		}
 
-		// wait until done
-		logging.Debug("Wait until image processing done")
-
-		var (
-			done  = false
-			fiRow schema.ImageFormattedRow
-		)
-
-		for i := 0; i < maxInsertAttempts && !done; i++ {
-			success, err = s.db.Select(
-				schema.ImageFormattedTableImageFormattedIDCol, schema.ImageFormattedTableStatusCol,
-			).
-				From(schema.ImageFormattedTable).
-				Where(
-					schema.ImageFormattedTableImageIDCol.Eq(imageID),
-					schema.ImageFormattedTableFormatCol.Eq(formatName),
-				).
-				ScanStructContext(ctx, &fiRow)
-			if err != nil {
-				return 0, err
-			}
-
-			if !success {
-				return 0, ErrImageNotFound
-			}
-
-			done = fiRow.Status != StatusProcessing
-			if !done {
-				time.Sleep(time.Second)
-			}
-		}
-
-		if !done {
-			// mark as failed
-			_, err = s.db.Update(schema.ImageFormattedTable).
-				Set(goqu.Record{schema.ImageFormattedTableStatusColName: StatusFailed}).
-				Where(
-					schema.ImageFormattedTableFormatCol.Eq(formatName),
-					schema.ImageFormattedTableImageIDCol.Eq(imageID),
-					schema.ImageFormattedTableStatusCol.Eq(StatusProcessing),
-				).
-				Executor().ExecContext(ctx)
-			if err != nil {
-				return 0, err
-			}
-		}
-
-		if !fiRow.ImageFormattedID.Valid {
-			return 0, fmt.Errorf(
-				"doFormatImage(%d, %s): %w",
-				imageID,
-				formatName,
-				errFailedToFormatImage,
-			)
-		}
-
-		return int(fiRow.ImageFormattedID.Int32), nil
+		return s.waitForFormattedImage(ctx, imageID, formatName)
 	}
 
 	var formattedImageID int
@@ -1433,35 +1353,7 @@ func (s *Storage) doFormatImage( //nolint:maintidx // Keep the ordered image tra
 	}*/
 
 	// store result
-	newPath := strings.Join([]string{
-		iRow.Dir,
-		formatName,
-		iRow.Filepath,
-	}, "/")
-
-	formatExt, err := format.FormatExtension()
-	if err != nil {
-		return 0, err
-	}
-
-	extension := formatExt
-	if formatExt == "" {
-		extension = strings.TrimLeft(filepath.Ext(newPath), ".")
-	}
-
-	formattedImageID, err = s.AddImageFromImagick(
-		ctx,
-		mw,
-		s.formattedImageDirName,
-		GenerateOptions{
-			Extension: extension,
-			Pattern: filepath.Dir(
-				newPath,
-			) + "/" + fileNameWithoutExtension(
-				filepath.Base(newPath),
-			) + cropSuffix,
-		},
-	)
+	formattedImageID, err = s.saveFormattedImage(ctx, formatName, iRow, mw, format, cropSuffix)
 	if err != nil {
 		return 0, err
 	}
@@ -1858,8 +1750,6 @@ func (s *Storage) reportUnlinked(
 ) error {
 	bucket := dir.Bucket()
 
-	var itemBytes []byte
-
 	if _, writeErr := fmt.Fprintf(out, "\n%s (%v bytes)\n", *item.Key, *item.Size); writeErr != nil {
 		return writeErr
 	}
@@ -1867,10 +1757,8 @@ func (s *Storage) reportUnlinked(
 	previous := foundLostImages[*item.Size]
 
 	var (
-		prefix           string
-		sameSizeKeys     []string
-		lostSameSizeKeys []string
-		nonLostSameKeys  []string
+		prefix       string
+		sameSizeKeys []string
 	)
 
 	err := s.db.Select(schema.ImageTableFilepathCol).
@@ -1885,33 +1773,9 @@ func (s *Storage) reportUnlinked(
 		return err
 	}
 
-	for _, sameSizeKey := range sameSizeKeys {
-		exists, err := s.keyExists(ctx, dir, sameSizeKey)
-		if err != nil {
-			return err
-		}
-
-		if !exists {
-			lostSameSizeKeys = append(lostSameSizeKeys, sameSizeKey)
-
-			continue
-		}
-
-		if itemBytes == nil {
-			itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
-			if err != nil {
-				return fmt.Errorf("getObjectBytes(%s, %s): %w", bucket, *item.Key, err)
-			}
-		}
-
-		equal, err := s.isObjectBytesEqual(ctx, bucket, sameSizeKey, itemBytes)
-		if err != nil {
-			return fmt.Errorf("isObjectBytesEqual(%s, %s): %w", bucket, sameSizeKey, err)
-		}
-
-		if equal {
-			nonLostSameKeys = append(nonLostSameKeys, sameSizeKey)
-		}
+	lostSameSizeKeys, nonLostSameKeys, itemBytes, err := s.compareSameSizeObjects(ctx, dir, bucket, sameSizeKeys, item)
+	if err != nil {
+		return err
 	}
 
 	if len(lostSameSizeKeys) > 0 {
@@ -1944,38 +1808,8 @@ func (s *Storage) reportUnlinked(
 			prefix = "lost-and-has-valid-copy/"
 
 		case len(previous) > 0:
-			var lostEqual []string
-
-			if itemBytes == nil {
-				itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
-				if err != nil {
-					return fmt.Errorf("getObjectBytes(%s, %s): %w", bucket, *item.Key, err)
-				}
-			}
-
-			for _, key := range previous {
-				if key != *item.Key {
-					equal, err := s.isObjectBytesEqual(ctx, bucket, key, itemBytes)
-					if err != nil {
-						return fmt.Errorf("isObjectBytesEqual(%s, %s): %w", bucket, key, err)
-					}
-
-					if equal {
-						lostEqual = append(lostEqual, key)
-					}
-				}
-			}
-
-			if len(lostEqual) > 0 {
-				if _, writeErr := fmt.Fprintln(out, "But found some equal LOST images:"); writeErr != nil {
-					return writeErr
-				}
-
-				for _, key := range lostEqual {
-					if _, writeErr := fmt.Fprintln(out, "- "+key); writeErr != nil {
-						return writeErr
-					}
-				}
+			if err := s.reportLostCopies(ctx, item, itemBytes, previous, bucket, out); err != nil {
+				return err
 			}
 		default:
 			prefix = "lost-and-found/"
@@ -2039,4 +1873,231 @@ func (s *Storage) moveWithPrefix(
 	_, err = fmt.Fprintf(out, "was MOVED from `%s` to `%s`\n", copySource, dest)
 
 	return err
+}
+
+func (s *Storage) saveFormattedImage(
+	ctx context.Context,
+	formatName string,
+	iRow schema.ImageRow,
+	mw *imagick.MagickWand,
+	format *sampler.Format,
+	cropSuffix string,
+) (int, error) {
+	newPath := strings.Join([]string{
+		iRow.Dir,
+		formatName,
+		iRow.Filepath,
+	}, "/")
+
+	formatExt, err := format.FormatExtension()
+	if err != nil {
+		return 0, fmt.Errorf("resolve output extension: %w", err)
+	}
+
+	extension := formatExt
+	if formatExt == "" {
+		extension = strings.TrimLeft(filepath.Ext(newPath), ".")
+	}
+
+	formattedImageID, err := s.AddImageFromImagick(
+		ctx,
+		mw,
+		s.formattedImageDirName,
+		GenerateOptions{
+			Extension: extension,
+			Pattern: filepath.Dir(
+				newPath,
+			) + "/" + fileNameWithoutExtension(
+				filepath.Base(newPath),
+			) + cropSuffix,
+		},
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	return formattedImageID, nil
+}
+
+func (s *Storage) reportLostCopies(
+	ctx context.Context,
+	item types.Object,
+	itemBytes []byte,
+	previous []string,
+	bucket string,
+	out io.Writer,
+) error {
+	var (
+		err       error
+		lostEqual []string
+	)
+
+	if itemBytes == nil {
+		itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
+		if err != nil {
+			return fmt.Errorf("getObjectBytes(%s, %s): %w", bucket, *item.Key, err)
+		}
+	}
+
+	for _, key := range previous {
+		if key == *item.Key {
+			continue
+		}
+
+		equal, err := s.isObjectBytesEqual(ctx, bucket, key, itemBytes)
+		if err != nil {
+			return fmt.Errorf("isObjectBytesEqual(%s, %s): %w", bucket, key, err)
+		}
+
+		if equal {
+			lostEqual = append(lostEqual, key)
+		}
+	}
+
+	if len(lostEqual) > 0 {
+		if _, writeErr := fmt.Fprintln(out, "But found some equal LOST images:"); writeErr != nil {
+			return fmt.Errorf("write lost image heading: %w", writeErr)
+		}
+
+		for _, key := range lostEqual {
+			if _, writeErr := fmt.Fprintln(out, "- "+key); writeErr != nil {
+				return fmt.Errorf("write lost image key: %w", writeErr)
+			}
+		}
+	}
+
+	return nil
+}
+
+func (s *Storage) compareSameSizeObjects(
+	ctx context.Context,
+	dir *Dir,
+	bucket string,
+	sameSizeKeys []string,
+	item types.Object,
+) ([]string, []string, []byte, error) {
+	var (
+		lostSameSizeKeys, nonLostSameKeys []string
+		itemBytes                         []byte
+	)
+
+	for _, sameSizeKey := range sameSizeKeys {
+		exists, err := s.keyExists(ctx, dir, sameSizeKey)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+
+		if !exists {
+			lostSameSizeKeys = append(lostSameSizeKeys, sameSizeKey)
+
+			continue
+		}
+
+		if itemBytes == nil {
+			itemBytes, err = s.getObjectBytes(ctx, bucket, *item.Key)
+			if err != nil {
+				return nil, nil, nil, fmt.Errorf("getObjectBytes(%s, %s): %w", bucket, *item.Key, err)
+			}
+		}
+
+		equal, err := s.isObjectBytesEqual(ctx, bucket, sameSizeKey, itemBytes)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("isObjectBytesEqual(%s, %s): %w", bucket, sameSizeKey, err)
+		}
+
+		if equal {
+			nonLostSameKeys = append(nonLostSameKeys, sameSizeKey)
+		}
+	}
+
+	return lostSameSizeKeys, nonLostSameKeys, itemBytes, nil
+}
+
+func (s *Storage) waitForFormattedImage(ctx context.Context, imageID int, formatName string) (int, error) {
+	// wait until done
+	logging.Debug("Wait until image processing done")
+
+	var (
+		done  = false
+		fiRow schema.ImageFormattedRow
+	)
+
+	for i := 0; i < maxInsertAttempts && !done; i++ {
+		success, err := s.db.Select(
+			schema.ImageFormattedTableImageFormattedIDCol, schema.ImageFormattedTableStatusCol,
+		).
+			From(schema.ImageFormattedTable).
+			Where(
+				schema.ImageFormattedTableImageIDCol.Eq(imageID),
+				schema.ImageFormattedTableFormatCol.Eq(formatName),
+			).
+			ScanStructContext(ctx, &fiRow)
+		if err != nil {
+			return 0, fmt.Errorf("read format status: %w", err)
+		}
+
+		if !success {
+			return 0, ErrImageNotFound
+		}
+
+		done = fiRow.Status != StatusProcessing
+		if !done {
+			time.Sleep(time.Second)
+		}
+	}
+
+	if !done {
+		// mark as failed
+		_, err := s.db.Update(schema.ImageFormattedTable).
+			Set(goqu.Record{schema.ImageFormattedTableStatusColName: StatusFailed}).
+			Where(
+				schema.ImageFormattedTableFormatCol.Eq(formatName),
+				schema.ImageFormattedTableImageIDCol.Eq(imageID),
+				schema.ImageFormattedTableStatusCol.Eq(StatusProcessing),
+			).
+			Executor().ExecContext(ctx)
+		if err != nil {
+			return 0, fmt.Errorf("mark failed format: %w", err)
+		}
+	}
+
+	if !fiRow.ImageFormattedID.Valid {
+		return 0, fmt.Errorf(
+			"doFormatImage(%d, %s): %w",
+			imageID,
+			formatName,
+			errFailedToFormatImage,
+		)
+	}
+
+	return int(fiRow.ImageFormattedID.Int32), nil
+}
+
+func (s *Storage) formattedImagesQuery(options FlushOptions) *goqu.SelectDataset {
+	sqSelect := s.db.Select(schema.ImageFormattedTableImageIDCol, schema.ImageFormattedTableFormatCol,
+		schema.ImageFormattedTableImageFormattedIDCol).
+		From(schema.ImageFormattedTable)
+
+	if len(options.Format) > 0 {
+		sqSelect = sqSelect.Where(schema.ImageFormattedTableFormatCol.Eq(options.Format))
+	}
+
+	if options.Image > 0 {
+		sqSelect = sqSelect.Where(schema.ImageFormattedTableImageIDCol.Eq(options.Image))
+	}
+
+	if len(options.Ext) > 0 {
+		sqSelect = sqSelect.
+			Join(
+				schema.ImageTable,
+				goqu.On(schema.ImageFormattedTableImageFormattedIDCol.Eq(schema.ImageTableIDCol)),
+			).
+			Where(schema.ImageTableFilepathCol.ILike("%." + options.Ext))
+	}
+
+	if options.Limit > 0 {
+		sqSelect = sqSelect.Limit(options.Limit)
+	}
+
+	return sqSelect
 }

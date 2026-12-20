@@ -3,6 +3,7 @@ package userextractor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -190,7 +191,7 @@ func (s *Extractor) extract(
 		identity = *row.Identity
 	}
 
-	user := pb.User{
+	user := &pb.User{
 		Id:       row.ID,
 		Deleted:  row.Deleted,
 		Route:    frontend.UserRoute(row.ID, row.Identity),
@@ -205,117 +206,154 @@ func (s *Extractor) extract(
 	}
 
 	if !row.Deleted || util.Contains(currentUserRoles, users.RoleAdmin) {
-		longAway := true
-
-		if row.LastOnline != nil {
-			date := time.Now().AddDate(0, -6, 0)
-			longAway = date.After(*row.LastOnline)
-		}
-
-		user.Name = row.Name
-		user.LongAway = longAway
-		user.Green = row.Green
-		user.SpecsWeight = row.SpecsWeight
-
-		count, err := util.Count32(row.PicturesAdded)
-		if err != nil {
+		if err := setUserProfile(row, fields, user); err != nil {
 			return nil, err
 		}
 
-		user.PicturesAdded = count
+		setUserImages(row, fields, data, user)
 
-		if fields.GetRegDate() && row.RegDate != nil {
-			user.CreateTime = timestamppb.New(*row.RegDate)
-		}
-
-		if row.LastOnline != nil {
-			user.LastOnline = timestamppb.New(*row.LastOnline)
-		}
-
-		if row.EMail != nil {
-			gr := gravatar.New(*row.EMail)
-			user.Gravatar = gr.Size(avatarSize).Rating(gravatar.G).AvatarURL()
-
-			if fields.GetGravatarLarge() {
-				user.GravatarLarge = gr.Size(avatarLargeSize).Rating(gravatar.G).AvatarURL()
-			}
-		}
-
-		if row.Img != nil {
-			if avatar, ok := data.avatars[*row.Img]; ok {
-				user.Avatar = imagemapper.FromStorage(&avatar)
-			} else {
-				logging.Warnf("user %d references missing image %d, skipping avatar", row.ID, *row.Img)
-			}
-
-			if user.GetAvatar() != nil && fields.GetPhoto() {
-				if photo, ok := data.photos[*row.Img]; ok {
-					user.Photo = imagemapper.FromStorage(&photo)
-				} else {
-					logging.Warnf("user %d references missing image %d, skipping photo", row.ID, *row.Img)
-				}
-			}
-		}
-
-		if fields.GetEmail() && row.EMail != nil &&
-			(isMe || util.Contains(currentUserRoles, users.RoleModer)) {
-			user.Email = *row.EMail
-		}
-
-		if fields.GetPicturesAcceptedCount() {
-			user.PicturesAcceptedCount = data.counts[row.ID]
-		}
-
-		if fields.GetLastIp() && util.Contains(currentUserRoles, users.RoleModer) &&
-			row.LastIP.IsValid() {
-			user.LastIp = row.LastIP.Addr().Unmap().String()
-		}
-
-		if fields.GetLogin() && row.Login != nil && util.Contains(currentUserRoles, users.RoleModer) {
-			user.Login = *row.Login
-		}
-
-		// Contacts go to anonymous visitors only when the owner opted in; any signed-in user
-		// (moderators included) always sees them.
-		if fields.GetContacts() && (row.ContactsPublic || currentUserID != 0) {
-			user.Contacts = make([]*pb.UserContact, 0, len(row.Contacts))
-			for _, contact := range row.Contacts {
-				user.Contacts = append(user.Contacts, &pb.UserContact{
-					Platform: pb.UserContactPlatform(contact.Platform),
-					Username: contact.Username,
-				})
-			}
-		}
+		setVisibleUserFields(row, fields, currentUserID, currentUserRoles, data, user, isMe)
 	}
 
 	if isMe {
-		if fields.GetVotesLeft() {
-			user.VotesLeft = row.VotesLeft
-		}
-
-		if fields.GetVotesPerDay() {
-			user.VotesPerDay = row.VotesPerDay
-		}
-
-		if fields.GetLanguage() {
-			user.Language = row.Language
-		}
-
-		if fields.GetTimezone() {
-			user.Timezone = row.Timezone
-		}
-
-		if fields.GetImg() && row.Img != nil {
-			img, err := s.imageStorage.Image(ctx, *row.Img)
-			if errors.Is(err, storage.ErrImageNotFound) {
-				logging.Warnf("user %d references missing image %d, skipping img: %v", row.ID, *row.Img, err)
-			} else if err != nil {
-				return nil, err
-			}
-
-			user.Img = imagemapper.FromStorage(img)
+		if err := s.setOwnUserFields(ctx, row, fields, user); err != nil {
+			return nil, err
 		}
 	}
 
-	return &user, nil
+	return user, nil
+}
+
+func (s *Extractor) setOwnUserFields(
+	ctx context.Context,
+	row *schema.UsersRow,
+	fields *pb.UserFields,
+	user *pb.User,
+) error {
+	if fields.GetVotesLeft() {
+		user.VotesLeft = row.VotesLeft
+	}
+
+	if fields.GetVotesPerDay() {
+		user.VotesPerDay = row.VotesPerDay
+	}
+
+	if fields.GetLanguage() {
+		user.Language = row.Language
+	}
+
+	if fields.GetTimezone() {
+		user.Timezone = row.Timezone
+	}
+
+	if fields.GetImg() && row.Img != nil {
+		img, err := s.imageStorage.Image(ctx, *row.Img)
+		if errors.Is(err, storage.ErrImageNotFound) {
+			logging.Warnf("user %d references missing image %d, skipping img: %v", row.ID, *row.Img, err)
+		} else if err != nil {
+			return fmt.Errorf("load user image: %w", err)
+		}
+
+		user.Img = imagemapper.FromStorage(img)
+	}
+
+	return nil
+}
+
+func setVisibleUserFields(
+	row *schema.UsersRow,
+	fields *pb.UserFields,
+	currentUserID int64,
+	currentUserRoles []string,
+	data userExtractionData,
+	user *pb.User,
+	isMe bool,
+) {
+	if fields.GetEmail() && row.EMail != nil &&
+		(isMe || util.Contains(currentUserRoles, users.RoleModer)) {
+		user.Email = *row.EMail
+	}
+
+	if fields.GetPicturesAcceptedCount() {
+		user.PicturesAcceptedCount = data.counts[row.ID]
+	}
+
+	if fields.GetLastIp() && util.Contains(currentUserRoles, users.RoleModer) &&
+		row.LastIP.IsValid() {
+		user.LastIp = row.LastIP.Addr().Unmap().String()
+	}
+
+	if fields.GetLogin() && row.Login != nil && util.Contains(currentUserRoles, users.RoleModer) {
+		user.Login = *row.Login
+	}
+
+	// Contacts go to anonymous visitors only when the owner opted in; any signed-in user
+	// (moderators included) always sees them.
+	if fields.GetContacts() && (row.ContactsPublic || currentUserID != 0) {
+		user.Contacts = make([]*pb.UserContact, 0, len(row.Contacts))
+		for _, contact := range row.Contacts {
+			user.Contacts = append(user.Contacts, &pb.UserContact{
+				Platform: pb.UserContactPlatform(contact.Platform),
+				Username: contact.Username,
+			})
+		}
+	}
+}
+
+func setUserImages(row *schema.UsersRow, fields *pb.UserFields, data userExtractionData, user *pb.User) {
+	if row.Img != nil {
+		if avatar, ok := data.avatars[*row.Img]; ok {
+			user.Avatar = imagemapper.FromStorage(&avatar)
+		} else {
+			logging.Warnf("user %d references missing image %d, skipping avatar", row.ID, *row.Img)
+		}
+
+		if user.GetAvatar() != nil && fields.GetPhoto() {
+			if photo, ok := data.photos[*row.Img]; ok {
+				user.Photo = imagemapper.FromStorage(&photo)
+			} else {
+				logging.Warnf("user %d references missing image %d, skipping photo", row.ID, *row.Img)
+			}
+		}
+	}
+}
+
+func setUserProfile(row *schema.UsersRow, fields *pb.UserFields, user *pb.User) error {
+	longAway := true
+
+	if row.LastOnline != nil {
+		date := time.Now().AddDate(0, -6, 0)
+		longAway = date.After(*row.LastOnline)
+	}
+
+	user.Name = row.Name
+	user.LongAway = longAway
+	user.Green = row.Green
+	user.SpecsWeight = row.SpecsWeight
+
+	count, err := util.Count32(row.PicturesAdded)
+	if err != nil {
+		return fmt.Errorf("convert picture count: %w", err)
+	}
+
+	user.PicturesAdded = count
+
+	if fields.GetRegDate() && row.RegDate != nil {
+		user.CreateTime = timestamppb.New(*row.RegDate)
+	}
+
+	if row.LastOnline != nil {
+		user.LastOnline = timestamppb.New(*row.LastOnline)
+	}
+
+	if row.EMail != nil {
+		gr := gravatar.New(*row.EMail)
+		user.Gravatar = gr.Size(avatarSize).Rating(gravatar.G).AvatarURL()
+
+		if fields.GetGravatarLarge() {
+			user.GravatarLarge = gr.Size(avatarLargeSize).Rating(gravatar.G).AvatarURL()
+		}
+	}
+
+	return nil
 }

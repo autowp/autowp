@@ -58,12 +58,8 @@ func (s *Server) extractNewboxPictures(
 			if err != nil {
 				return err
 			}
-			// Preserve nonnil empty lists for groups whose selection matched nothing.
-			for key := range selections {
-				if selected[key] == nil {
-					selected[key] = []*schema.PictureRow{}
-				}
-			}
+
+			includeEmptyPictureGroups(selections, selected)
 
 			itemPictures, err = s.extractNewboxPictureRows(ctx, selected, itemFields, lang, user)
 
@@ -100,6 +96,18 @@ func (s *Server) extractNewboxPictures(
 	maps.Copy(result, loosePictures)
 
 	return result, nil
+}
+
+func includeEmptyPictureGroups(
+	selections map[int64]*query.PictureListOptions,
+	selected map[int64][]*schema.PictureRow,
+) {
+	// Preserve nonnil empty lists for groups whose selection matched nothing.
+	for key := range selections {
+		if selected[key] == nil {
+			selected[key] = []*schema.PictureRow{}
+		}
+	}
 }
 
 func (s *Server) extractNewboxPictureRows(

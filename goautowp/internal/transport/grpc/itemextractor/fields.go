@@ -2,6 +2,7 @@ package itemextractor
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -63,15 +64,7 @@ func (s *Extractor) prepareFieldLookups(
 		return result, nil, nil
 	}
 
-	ids := make([]int64, 0, len(rows))
-
-	engineIDs := make([]int64, 0, len(rows))
-	for _, row := range rows {
-		ids = append(ids, row.ID)
-		if row.ItemTypeID == schema.ItemTableItemTypeIDEngine {
-			engineIDs = append(engineIDs, row.ID)
-		}
-	}
+	ids, engineIDs := fieldLookupIDs(rows)
 
 	repository, err := s.dependencies.ItemsRepository(ctx)
 	if err != nil {
@@ -97,26 +90,7 @@ func (s *Extractor) prepareFieldLookups(
 		})
 	}
 
-	if fields.GetAttrZoneId() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			vehicleTypes, err := repository.VehicleTypeIDsBatch(ctx, ids, false)
-			if err != nil {
-				return err
-			}
-
-			attrsRepository, err := s.dependencies.AttrsRepository(ctx)
-			if err != nil {
-				return err
-			}
-
-			result.attrZones = make(map[int64]int64, len(rows))
-			for _, row := range rows {
-				result.attrZones[row.ID] = attrsRepository.ZoneIDByVehicleTypeIDs(row.ItemTypeID, vehicleTypes[row.ID])
-			}
-
-			return nil
-		})
-	}
+	lookups = s.appendZoneLookup(rows, fields, result, ids, repository, lookups)
 
 	if fields.GetChildsCounts() {
 		lookups = append(lookups, func(ctx context.Context) error {
@@ -135,60 +109,7 @@ func (s *Extractor) prepareFieldLookups(
 	}
 
 	if util.Contains(userCtx.Roles, users.RoleModer) {
-		if fields.GetEngineVehiclesCount() && len(engineIDs) > 0 {
-			lookups = append(lookups, func(ctx context.Context) error {
-				var err error
-
-				result.engineVehiclesCounts, err = repository.EngineVehiclesCounts(ctx, engineIDs)
-
-				return err
-			})
-		}
-
-		if fields.GetMeta() {
-			lookups = append(lookups, func(ctx context.Context) error {
-				var err error
-
-				result.names, err = repository.LanguageNames(ctx, ids, schema.DefaultLanguageCode)
-
-				return err
-			})
-		}
-
-		if fields.GetLinksCount() {
-			lookups = append(lookups, func(ctx context.Context) error {
-				var err error
-
-				result.links, err = repository.LinksCounts(ctx, ids)
-
-				return err
-			})
-		}
-
-		if fields.GetItemLanguageCount() {
-			lookups = append(lookups, func(ctx context.Context) error {
-				var err error
-
-				result.languages, err = repository.ItemLanguageCounts(ctx, ids)
-
-				return err
-			})
-		}
-
-		if fields.GetSpecificationsCount() {
-			lookups = append(lookups, func(ctx context.Context) error {
-				var err error
-
-				attrsRepository, err := s.dependencies.AttrsRepository(ctx)
-				if err != nil {
-					return err
-				}
-
-				result.specifications, err = attrsRepository.ValuesCountsByItemIDs(ctx, ids)
-
-				return err
-			})
-		}
+		lookups = s.appendModeratorLookups(fields, result, ids, engineIDs, repository, lookups)
 	}
 
 	if fields.GetHasText() {
@@ -227,4 +148,130 @@ func (s *Extractor) prepareFieldLookups(
 	}
 
 	return result, lookups, nil
+}
+
+func (s *Extractor) appendZoneLookup(
+	rows []*items.Item,
+	fields *pb.ItemFields,
+	result *itemBatchFields,
+	ids []int64,
+	repository *items.Repository,
+	lookups []func(context.Context) error,
+) []func(context.Context) error {
+	if fields.GetAttrZoneId() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			vehicleTypes, err := repository.VehicleTypeIDsBatch(ctx, ids, false)
+			if err != nil {
+				return fmt.Errorf("load vehicle types: %w", err)
+			}
+
+			attrsRepository, err := s.dependencies.AttrsRepository(ctx)
+			if err != nil {
+				return err
+			}
+
+			result.attrZones = make(map[int64]int64, len(rows))
+			for _, row := range rows {
+				result.attrZones[row.ID] = attrsRepository.ZoneIDByVehicleTypeIDs(row.ItemTypeID, vehicleTypes[row.ID])
+			}
+
+			return nil
+		})
+	}
+
+	return lookups
+}
+
+func fieldLookupIDs(rows []*items.Item) ([]int64, []int64) {
+	ids := make([]int64, 0, len(rows))
+
+	engineIDs := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+		if row.ItemTypeID == schema.ItemTableItemTypeIDEngine {
+			engineIDs = append(engineIDs, row.ID)
+		}
+	}
+
+	return ids, engineIDs
+}
+
+func (s *Extractor) appendModeratorLookups(
+	fields *pb.ItemFields,
+	result *itemBatchFields,
+	ids, engineIDs []int64,
+	repository *items.Repository,
+	lookups []func(context.Context) error,
+) []func(context.Context) error {
+	if fields.GetEngineVehiclesCount() && len(engineIDs) > 0 {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			result.engineVehiclesCounts, err = repository.EngineVehiclesCounts(ctx, engineIDs)
+			if err != nil {
+				return fmt.Errorf("count engine vehicles: %w", err)
+			}
+
+			return nil
+		})
+	}
+
+	if fields.GetMeta() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			result.names, err = repository.LanguageNames(ctx, ids, schema.DefaultLanguageCode)
+			if err != nil {
+				return fmt.Errorf("load localized names: %w", err)
+			}
+
+			return nil
+		})
+	}
+
+	if fields.GetLinksCount() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			result.links, err = repository.LinksCounts(ctx, ids)
+			if err != nil {
+				return fmt.Errorf("count links: %w", err)
+			}
+
+			return nil
+		})
+	}
+
+	if fields.GetItemLanguageCount() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			result.languages, err = repository.ItemLanguageCounts(ctx, ids)
+			if err != nil {
+				return fmt.Errorf("count item languages: %w", err)
+			}
+
+			return nil
+		})
+	}
+
+	if fields.GetSpecificationsCount() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			attrsRepository, err := s.dependencies.AttrsRepository(ctx)
+			if err != nil {
+				return err
+			}
+
+			result.specifications, err = attrsRepository.ValuesCountsByItemIDs(ctx, ids)
+			if err != nil {
+				return fmt.Errorf("count specifications: %w", err)
+			}
+
+			return nil
+		})
+	}
+
+	return lookups
 }

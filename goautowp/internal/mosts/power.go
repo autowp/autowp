@@ -96,18 +96,7 @@ func (s Power) Items(
 			return nil, err
 		}
 
-		for _, turboValueItem := range turboValue.ListValue {
-			switch turboValueItem {
-			case schema.EngineTurboNone:
-				turbo = ""
-			case schema.EngineTurboYes:
-				turbo = "турбонаддув"
-			default:
-				if len(turbo) > 0 {
-					turbo = "турбонаддув " + turbo
-				}
-			}
-		}
+		turbo = turboDescription(turbo, turboValue.ListValue)
 
 		volume, err := attrsRepository.ActualValue(ctx, s.VolumeAttribute, itemID)
 		if err != nil {
@@ -177,6 +166,23 @@ func (s Power) Items(
 		UnitID: 0,
 		Cars:   result,
 	}, nil
+}
+
+func turboDescription(turbo string, ids []int64) string {
+	for _, turboValueItem := range ids {
+		switch turboValueItem {
+		case schema.EngineTurboNone:
+			turbo = ""
+		case schema.EngineTurboYes:
+			turbo = "турбонаддув"
+		default:
+			if len(turbo) > 0 {
+				turbo = "турбонаддув " + turbo
+			}
+		}
+	}
+
+	return turbo
 }
 
 func (s Power) cylinders(layout string, cylinders, valvePerCylinder int32) string {

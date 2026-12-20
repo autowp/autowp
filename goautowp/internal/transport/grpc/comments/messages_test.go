@@ -37,16 +37,18 @@ func TestGetMessagesBatchMatchesIndividualReads(t *testing.T) {
 			{}, {IsNew: true, UserVote: true, Text: true, Vote: true}, allCommentMessageFields(),
 		} {
 			ids := []int64{1, 2, 3, 4}
-			if len(roles) > 0 && !fields.GetRoute() {
+			total := int32(4)
+
+			includeHidden := len(roles) > 0 && !fields.GetRoute()
+			if includeHidden {
+				total++
+
 				ids = append(ids, 5)
 			}
 
 			expected := &pb.CommentMessages{
 				Items:     make([]*pb.CommentMessage, 0, len(ids)),
-				Paginator: &pb.Pages{PageCount: 1, Current: 1, TotalItemCount: 4},
-			}
-			if len(ids) == 5 {
-				expected.Paginator.TotalItemCount = 5
+				Paginator: &pb.Pages{PageCount: 1, Current: 1, TotalItemCount: total},
 			}
 
 			for _, id := range ids {
@@ -75,7 +77,7 @@ func TestGetMessagesBatchMatchesIndividualReads(t *testing.T) {
 				Limit:  100,
 				Fields: fields,
 			}
-			if len(roles) > 0 && !fields.GetRoute() {
+			if includeHidden {
 				request.ItemId = 0
 				request.TypeId = pb.CommentsType_UNKNOWN
 			}
@@ -88,14 +90,7 @@ func TestGetMessagesBatchMatchesIndividualReads(t *testing.T) {
 			db.Logger(nil)
 			require.True(t, proto.Equal(expected, actual), "fields=%v roles=%v", fields, roles)
 
-			if fields.GetIsNew() && !fields.GetReplies() {
-				want := 4 // count + page + two batches
-				if request.GetItemId() > 0 {
-					want++
-				} // subscription update
-
-				require.EqualValues(t, want, logger.queries.Load())
-			}
+			requireMessageQueryCount(t, fields, request, logger)
 		}
 	}
 
@@ -107,6 +102,24 @@ func TestGetMessagesBatchMatchesIndividualReads(t *testing.T) {
 		ScanValContext(t.Context(), &sent)
 	require.NoError(t, err)
 	require.False(t, sent)
+}
+
+func requireMessageQueryCount(
+	t *testing.T,
+	fields *pb.CommentMessageFields,
+	request *pb.GetMessagesRequest,
+	logger *queryLogger,
+) {
+	t.Helper()
+
+	if fields.GetIsNew() && !fields.GetReplies() {
+		want := 4 // count + page + two batches
+		if request.GetItemId() > 0 {
+			want++
+		} // subscription update
+
+		require.EqualValues(t, want, logger.queries.Load())
+	}
 }
 
 func TestGetMessagesParallelAndSubscriptionFailureBoundary(t *testing.T) {

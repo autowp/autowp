@@ -200,66 +200,9 @@ func (s *Repository) loadActualValueGroup(
 			}
 		}
 	case schema.AttrsValuesIntTableName, schema.AttrsUserValuesIntTableName:
-		rows, err := scanActualValueRows[typedValueRow[sql.NullInt32]](ctx, s.db, table, requests, false)
-		if err != nil {
-			return err
-		}
-
-		values := make(map[[3]int64]sql.NullInt32, len(rows))
-
-		for _, row := range rows {
-			values[[3]int64{row.ItemID, row.AttributeID, row.UserID}] = row.Value
-		}
-
-		for _, request := range requests {
-			value, found := values[[3]int64{request.itemID, request.attributeID, request.userID}]
-
-			extracted := Value{Valid: found, Type: request.typeID, IsEmpty: !value.Valid}
-			if request.typeID == schema.AttrsAttributeTypeIDBoolean {
-				var boolean sql.NullBool
-				if value.Valid {
-					if err := boolean.Scan(int64(value.Int32)); err != nil {
-						return err
-					}
-				}
-
-				extracted.BoolValue = boolean.Bool
-			} else {
-				extracted.IntValue = value.Int32
-			}
-
-			result[request.index].Value = extracted
-		}
+		return s.loadIntegerValues(ctx, table, requests, result)
 	case schema.AttrsValuesListTableName, schema.AttrsUserValuesListTableName:
-		rows, err := scanActualValueRows[typedValueRow[sql.NullInt64]](ctx, s.db, table, requests, true)
-		if err != nil {
-			return err
-		}
-
-		values := make(map[[3]int64][]sql.NullInt64)
-
-		for _, row := range rows {
-			key := [3]int64{row.ItemID, row.AttributeID, row.UserID}
-			values[key] = append(values[key], row.Value)
-		}
-
-		for _, request := range requests {
-			list := values[[3]int64{request.itemID, request.attributeID, request.userID}]
-
-			value := Value{Type: request.typeID, ListValue: make([]int64, 0, len(list))}
-			for _, entry := range list {
-				if !entry.Valid {
-					value.IsEmpty = true
-
-					break
-				}
-
-				value.ListValue = append(value.ListValue, entry.Int64)
-			}
-
-			value.Valid = len(value.ListValue) > 0 || value.IsEmpty
-			result[request.index].Value = value
-		}
+		return s.loadListValues(ctx, table, requests, result)
 	}
 
 	return nil
@@ -280,27 +223,7 @@ func scanActualValueRows[T any](
 		userValues = true
 	}
 
-	itemIDs := make([]int64, 0, len(requests))
-	attributeIDs := make([]int64, 0, len(requests))
-	userIDs := make([]int64, 0, len(requests))
-
-	seen := make(map[[3]int64]bool, len(requests))
-	for _, request := range requests {
-		key := [3]int64{request.itemID, request.attributeID, 0}
-		if userValues {
-			key[2] = request.userID
-		}
-
-		if seen[key] {
-			continue
-		}
-
-		seen[key] = true
-		itemIDs = append(itemIDs, key[0])
-		attributeIDs = append(attributeIDs, key[1])
-		userIDs = append(userIDs, key[2])
-	}
-
+	itemIDs, attributeIDs, userIDs := actualValueKeys(requests, userValues)
 	// Parallel arrays describe exact keys, not every combination of their parts.
 	// Deduplication prevents repeated requests from duplicating list values.
 	source := goqu.T(table)
@@ -357,4 +280,108 @@ func scanActualValueRows[T any](
 	}
 
 	return nil, err
+}
+
+func (s *Repository) loadListValues(
+	ctx context.Context,
+	table string,
+	requests []actualValueRequest,
+	result []ValueText,
+) error {
+	rows, err := scanActualValueRows[typedValueRow[sql.NullInt64]](ctx, s.db, table, requests, true)
+	if err != nil {
+		return err
+	}
+
+	values := make(map[[3]int64][]sql.NullInt64)
+
+	for _, row := range rows {
+		key := [3]int64{row.ItemID, row.AttributeID, row.UserID}
+		values[key] = append(values[key], row.Value)
+	}
+
+	for _, request := range requests {
+		list := values[[3]int64{request.itemID, request.attributeID, request.userID}]
+
+		value := Value{Type: request.typeID, ListValue: make([]int64, 0, len(list))}
+		for _, entry := range list {
+			if !entry.Valid {
+				value.IsEmpty = true
+
+				break
+			}
+
+			value.ListValue = append(value.ListValue, entry.Int64)
+		}
+
+		value.Valid = len(value.ListValue) > 0 || value.IsEmpty
+		result[request.index].Value = value
+	}
+
+	return nil
+}
+
+func (s *Repository) loadIntegerValues(
+	ctx context.Context,
+	table string,
+	requests []actualValueRequest,
+	result []ValueText,
+) error {
+	rows, err := scanActualValueRows[typedValueRow[sql.NullInt32]](ctx, s.db, table, requests, false)
+	if err != nil {
+		return err
+	}
+
+	values := make(map[[3]int64]sql.NullInt32, len(rows))
+
+	for _, row := range rows {
+		values[[3]int64{row.ItemID, row.AttributeID, row.UserID}] = row.Value
+	}
+
+	for _, request := range requests {
+		value, found := values[[3]int64{request.itemID, request.attributeID, request.userID}]
+
+		extracted := Value{Valid: found, Type: request.typeID, IsEmpty: !value.Valid}
+		if request.typeID == schema.AttrsAttributeTypeIDBoolean {
+			var boolean sql.NullBool
+			if value.Valid {
+				if err := boolean.Scan(int64(value.Int32)); err != nil {
+					return fmt.Errorf("scan boolean attribute: %w", err)
+				}
+			}
+
+			extracted.BoolValue = boolean.Bool
+		} else {
+			extracted.IntValue = value.Int32
+		}
+
+		result[request.index].Value = extracted
+	}
+
+	return nil
+}
+
+func actualValueKeys(requests []actualValueRequest, userValues bool) ([]int64, []int64, []int64) {
+	itemIDs := make([]int64, 0, len(requests))
+	attributeIDs := make([]int64, 0, len(requests))
+	userIDs := make([]int64, 0, len(requests))
+
+	seen := make(map[[3]int64]bool, len(requests))
+	for _, request := range requests {
+		key := [3]int64{request.itemID, request.attributeID, 0}
+		if userValues {
+			key[2] = request.userID
+		}
+
+		if seen[key] {
+			continue
+		}
+
+		seen[key] = true
+		itemIDs = append(itemIDs, key[0])
+		attributeIDs = append(attributeIDs, key[1])
+		userIDs = append(userIDs, key[2])
+	}
+
+	return itemIDs, attributeIDs, userIDs
 }

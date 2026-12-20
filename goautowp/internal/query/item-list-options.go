@@ -204,102 +204,12 @@ func (s *ItemListOptions) apply(
 		aliasIDCol = aliasTable.Col(schema.ItemTableIDColName)
 	)
 
-	if s.ItemID > 0 {
-		sqSelect = sqSelect.Where(aliasIDCol.Eq(s.ItemID))
-	}
-
-	if s.ExcludeID != 0 {
-		sqSelect = sqSelect.Where(aliasIDCol.Neq(s.ExcludeID))
-	}
-
-	if len(s.ItemIDs) > 0 {
-		sqSelect = sqSelect.Where(aliasIDCol.In(s.ItemIDs))
-	}
-
-	if s.ItemIDExpr != nil {
-		sqSelect = sqSelect.Where(aliasIDCol.Eq(s.ItemIDExpr))
-	}
-
-	if len(s.TypeID) > 0 {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableItemTypeIDColName).In(s.TypeID))
-	}
-
-	sqSelect = s.applyParentTypesOf(alias, sqSelect)
-
-	if s.CreatedInDays > 0 {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableCreatedAtColName).Gt(
-			goqu.L(nowMinusIntervalSQL, fmt.Sprintf(dayIntervalFormat, s.CreatedInDays)),
-		))
-	}
-
-	if len(s.Catname) > 0 {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableCatnameColName).Eq(s.Catname))
-	}
-
-	if s.IsConcept {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableIsConceptColName).IsTrue())
-	}
-
-	if s.IsNotConcept {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableIsConceptColName).IsFalse())
-	}
-
-	if s.IsNotConceptInherited {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableIsConceptInheritColName).IsFalse())
-	}
-
-	if s.EngineItemID > 0 {
-		sqSelect = sqSelect.Where(
-			aliasTable.Col(schema.ItemTableEngineItemIDColName).Eq(s.EngineItemID),
-		)
-	}
+	sqSelect = s.applyItemFilters(alias, sqSelect, aliasTable, aliasIDCol)
 
 	sqSelect = s.applyName(alias, sqSelect)
 	sqSelect = s.applyNameFirstChar(alias, sqSelect)
 
-	if s.Dateless {
-		sqSelect = sqSelect.Where(
-			aliasTable.Col(schema.ItemTableBeginYearColName).IsNull(),
-			aliasTable.Col(schema.ItemTableBeginModelYearColName).IsNull(),
-		)
-	}
-
-	if s.Dateful {
-		sqSelect = sqSelect.Where(
-			goqu.Or(
-				aliasTable.Col(schema.ItemTableBeginYearColName).IsNotNull(),
-				aliasTable.Col(schema.ItemTableBeginModelYearColName).IsNotNull(),
-			),
-		)
-	}
-
-	if s.SpecID > 0 {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableSpecIDColName).Eq(s.SpecID))
-	}
-
-	if s.BeginYear > 0 {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableBeginYearColName).Eq(s.BeginYear))
-	}
-
-	if s.EndYear > 0 {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableEndYearColName).Eq(s.EndYear))
-	}
-
-	if s.HasBeginYear {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableBeginYearColName).Gt(0))
-	}
-
-	if s.HasEndYear {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableEndYearColName).Gt(0))
-	}
-
-	if s.HasBeginMonth {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableBeginMonthColName).Gt(0))
-	}
-
-	if s.HasEndMonth {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableEndMonthColName).Gt(0))
-	}
+	sqSelect = s.applyDateAndSpecFilters(sqSelect, aliasTable)
 
 	if s.HasLogo {
 		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableLogoIDColName).IsNotNull())
@@ -348,34 +258,7 @@ func (s *ItemListOptions) apply(
 		)
 	}
 
-	if s.YearsRange.Min > 0 || s.YearsRange.Max > 0 {
-		var (
-			boc     = aliasTable.Col(schema.ItemTableBeginOrderCacheColName)
-			eoc     = aliasTable.Col(schema.ItemTableEndOrderCacheColName)
-			minDate = fmt.Sprintf("%04d-01-01", s.YearsRange.Min)
-			maxDate = fmt.Sprintf("%04d-12-31", s.YearsRange.Max)
-		)
-
-		if s.YearsRange.Min > 0 {
-			if s.YearsRange.Max > 0 {
-				sqSelect = sqSelect.Where(goqu.Or(
-					goqu.And(boc.Gte(minDate), boc.Lte(maxDate)),
-					goqu.And(eoc.Gte(minDate), eoc.Lte(maxDate)),
-					goqu.And(boc.Lt(minDate), eoc.Gt(maxDate)),
-				))
-			} else {
-				sqSelect = sqSelect.Where(goqu.Or(
-					eoc.Gte(minDate),
-					goqu.And(eoc.IsNull(), aliasTable.Col(schema.ItemTableTodayColName).IsTrue()),
-				))
-			}
-		} else if s.YearsRange.Max > 0 {
-			sqSelect = sqSelect.Where(goqu.Or(
-				boc.Lte(maxDate),
-				eoc.Lte(maxDate),
-			))
-		}
-	}
+	sqSelect = s.applyYearRange(sqSelect, aliasTable)
 
 	return sqSelect, groupBy, nil
 }
@@ -439,19 +322,7 @@ func (s *ItemListOptions) applyJoins(
 	if s.ItemParentCacheDescendant != nil {
 		groupBy = true
 
-		if s.AggregateDescendantPictures {
-			sqSelect, err = s.ItemParentCacheDescendant.JoinPictureCountsToParentID(
-				idCol,
-				AppendItemParentCacheAlias(alias, "d"),
-				sqSelect,
-				s,
-			)
-		} else {
-			sqSelect, err = s.ItemParentCacheDescendant.JoinToParentIDAndApply(
-				idCol, AppendItemParentCacheAlias(alias, "d"), sqSelect,
-			)
-		}
-
+		sqSelect, err = s.joinDescendantCache(sqSelect, alias, idCol)
 		if err != nil {
 			return nil, false, err
 		}
@@ -809,65 +680,18 @@ func (s *ItemListOptions) applyAutocompleteFilter(
 		endModelYear   int
 	)
 
-	var err error
-
 	match := autocompleteRegexp.FindStringSubmatch(query)
 
 	if match != nil {
 		query = strings.TrimSpace(match[5])
 		body = strings.TrimSpace(match[7])
 
-		beginYearStr := match[9]
-		if beginYearStr != "" {
-			beginYear, err = strconv.Atoi(beginYearStr)
-			if err != nil {
-				beginYear = 0
-			}
-		}
+		beginYear, endYear, today = parseAutocompleteYears(match[9], match[11])
 
-		endYearStr := match[11]
+		var currentModel bool
 
-		beginModelYearStr := match[2]
-		if beginModelYearStr != "" {
-			beginModelYear, err = strconv.Atoi(beginModelYearStr)
-			if err != nil {
-				beginModelYear = 0
-			}
-		}
-
-		endModelYearStr := match[4]
-
-		if endYearStr == "н.в." {
-			today = true
-		} else {
-			eyLength := len(endYearStr)
-			if eyLength > 0 {
-				endYear, err = strconv.Atoi(endYearStr)
-				if err != nil {
-					endYear = 0
-				}
-
-				if eyLength == 2 {
-					endYear = beginYear - beginYear%100 + endYear
-				}
-			}
-		}
-
-		if endModelYearStr == "н.в." {
-			today = true
-		} else {
-			eyLength := len(endModelYearStr)
-			if eyLength > 0 {
-				endModelYear, err = strconv.Atoi(endModelYearStr)
-				if err != nil {
-					endModelYear = 0
-				}
-
-				if eyLength == 2 {
-					endModelYear = beginModelYear - beginModelYear%100 + endModelYear
-				}
-			}
-		}
+		beginModelYear, endModelYear, currentModel = parseAutocompleteYears(match[2], match[4])
+		today = today || currentModel
 	}
 
 	aliasTable := goqu.T(alias)
@@ -914,6 +738,30 @@ func (s *ItemListOptions) applyAutocompleteFilter(
 	return sqSelect, groupBy
 }
 
+func parseAutocompleteYears(start, end string) (int, int, bool) {
+	beginYear, err := strconv.Atoi(start)
+	if err != nil {
+		beginYear = 0
+	}
+
+	if end == "н.в." {
+		return beginYear, 0, true
+	}
+
+	endYear, err := strconv.Atoi(end)
+	if err != nil {
+		endYear = 0
+	}
+
+	if len(end) == 2 {
+		const century = 100
+
+		endYear += beginYear - beginYear%century
+	}
+
+	return beginYear, endYear, false
+}
+
 func (s *ItemListOptions) applyParentTypesOf(
 	alias string, sqSelect *goqu.SelectDataset,
 ) *goqu.SelectDataset {
@@ -938,4 +786,168 @@ func (s *ItemListOptions) applyParentTypesOf(
 	}
 
 	return sqSelect
+}
+
+func (s *ItemListOptions) applyYearRange(
+	sqSelect *goqu.SelectDataset,
+	aliasTable exp.IdentifierExpression,
+) *goqu.SelectDataset {
+	if s.YearsRange.Min > 0 || s.YearsRange.Max > 0 {
+		var (
+			boc     = aliasTable.Col(schema.ItemTableBeginOrderCacheColName)
+			eoc     = aliasTable.Col(schema.ItemTableEndOrderCacheColName)
+			minDate = fmt.Sprintf("%04d-01-01", s.YearsRange.Min)
+			maxDate = fmt.Sprintf("%04d-12-31", s.YearsRange.Max)
+		)
+
+		if s.YearsRange.Min > 0 {
+			if s.YearsRange.Max > 0 {
+				sqSelect = sqSelect.Where(goqu.Or(
+					goqu.And(boc.Gte(minDate), boc.Lte(maxDate)),
+					goqu.And(eoc.Gte(minDate), eoc.Lte(maxDate)),
+					goqu.And(boc.Lt(minDate), eoc.Gt(maxDate)),
+				))
+			} else {
+				sqSelect = sqSelect.Where(goqu.Or(
+					eoc.Gte(minDate),
+					goqu.And(eoc.IsNull(), aliasTable.Col(schema.ItemTableTodayColName).IsTrue()),
+				))
+			}
+		} else if s.YearsRange.Max > 0 {
+			sqSelect = sqSelect.Where(goqu.Or(
+				boc.Lte(maxDate),
+				eoc.Lte(maxDate),
+			))
+		}
+	}
+
+	return sqSelect
+}
+
+func (s *ItemListOptions) applyDateAndSpecFilters(
+	sqSelect *goqu.SelectDataset,
+	aliasTable exp.IdentifierExpression,
+) *goqu.SelectDataset {
+	if s.Dateless {
+		sqSelect = sqSelect.Where(
+			aliasTable.Col(schema.ItemTableBeginYearColName).IsNull(),
+			aliasTable.Col(schema.ItemTableBeginModelYearColName).IsNull(),
+		)
+	}
+
+	if s.Dateful {
+		sqSelect = sqSelect.Where(
+			goqu.Or(
+				aliasTable.Col(schema.ItemTableBeginYearColName).IsNotNull(),
+				aliasTable.Col(schema.ItemTableBeginModelYearColName).IsNotNull(),
+			),
+		)
+	}
+
+	if s.SpecID > 0 {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableSpecIDColName).Eq(s.SpecID))
+	}
+
+	if s.BeginYear > 0 {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableBeginYearColName).Eq(s.BeginYear))
+	}
+
+	if s.EndYear > 0 {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableEndYearColName).Eq(s.EndYear))
+	}
+
+	if s.HasBeginYear {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableBeginYearColName).Gt(0))
+	}
+
+	if s.HasEndYear {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableEndYearColName).Gt(0))
+	}
+
+	if s.HasBeginMonth {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableBeginMonthColName).Gt(0))
+	}
+
+	if s.HasEndMonth {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableEndMonthColName).Gt(0))
+	}
+
+	return sqSelect
+}
+
+func (s *ItemListOptions) applyItemFilters(
+	alias string,
+	sqSelect *goqu.SelectDataset,
+	aliasTable, aliasIDCol exp.IdentifierExpression,
+) *goqu.SelectDataset {
+	if s.ItemID > 0 {
+		sqSelect = sqSelect.Where(aliasIDCol.Eq(s.ItemID))
+	}
+
+	if s.ExcludeID != 0 {
+		sqSelect = sqSelect.Where(aliasIDCol.Neq(s.ExcludeID))
+	}
+
+	if len(s.ItemIDs) > 0 {
+		sqSelect = sqSelect.Where(aliasIDCol.In(s.ItemIDs))
+	}
+
+	if s.ItemIDExpr != nil {
+		sqSelect = sqSelect.Where(aliasIDCol.Eq(s.ItemIDExpr))
+	}
+
+	if len(s.TypeID) > 0 {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableItemTypeIDColName).In(s.TypeID))
+	}
+
+	sqSelect = s.applyParentTypesOf(alias, sqSelect)
+
+	if s.CreatedInDays > 0 {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableCreatedAtColName).Gt(
+			goqu.L(nowMinusIntervalSQL, fmt.Sprintf(dayIntervalFormat, s.CreatedInDays)),
+		))
+	}
+
+	if len(s.Catname) > 0 {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableCatnameColName).Eq(s.Catname))
+	}
+
+	if s.IsConcept {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableIsConceptColName).IsTrue())
+	}
+
+	if s.IsNotConcept {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableIsConceptColName).IsFalse())
+	}
+
+	if s.IsNotConceptInherited {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableIsConceptInheritColName).IsFalse())
+	}
+
+	if s.EngineItemID > 0 {
+		sqSelect = sqSelect.Where(
+			aliasTable.Col(schema.ItemTableEngineItemIDColName).Eq(s.EngineItemID),
+		)
+	}
+
+	return sqSelect
+}
+
+func (s *ItemListOptions) joinDescendantCache(
+	sqSelect *goqu.SelectDataset,
+	alias string,
+	idCol exp.IdentifierExpression,
+) (*goqu.SelectDataset, error) {
+	if s.AggregateDescendantPictures {
+		return s.ItemParentCacheDescendant.JoinPictureCountsToParentID(
+			idCol,
+			AppendItemParentCacheAlias(alias, "d"),
+			sqSelect,
+			s,
+		)
+	}
+
+	return s.ItemParentCacheDescendant.JoinToParentIDAndApply(
+		idCol, AppendItemParentCacheAlias(alias, "d"), sqSelect,
+	)
 }

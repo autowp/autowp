@@ -1,6 +1,7 @@
 package pictures
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -1895,31 +1896,8 @@ func (s *Repository) NameData(
 		perspectiveIDs = make(map[int32]bool)
 	)
 
-	for _, row := range rows {
-		var pictureItemRows []schema.PictureItemRow
-
-		err := s.db.Select(
-			schema.PictureItemTableItemIDCol, schema.PictureItemTableCropLeftCol,
-			schema.PictureItemTablePerspectiveIDCol,
-		).
-			From(schema.PictureItemTable).
-			Where(
-				schema.PictureItemTablePictureIDCol.Eq(row.ID),
-				schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeContent),
-			).
-			ScanStructsContext(ctx, &pictureItemRows)
-		if err != nil {
-			return nil, err
-		}
-
-		for _, pictureItemRow := range pictureItemRows {
-			itemIDs[pictureItemRow.ItemID] = util.NullInt32ToScalar(pictureItemRow.CropLeft)
-
-			if pictureItemRow.PerspectiveID.Valid &&
-				util.Contains(prefixedPerspectives, pictureItemRow.PerspectiveID.Int32) {
-				perspectiveIDs[pictureItemRow.PerspectiveID.Int32] = true
-			}
-		}
+	if err := s.collectNameIDs(ctx, rows, itemIDs, perspectiveIDs); err != nil {
+		return nil, err
 	}
 
 	itemsCache := make(map[int64]items.ItemNameFormatterOptions)
@@ -1981,25 +1959,7 @@ func (s *Repository) NameData(
 		}
 
 		slices.SortFunc(pictureItemRows, func(rowA, rowB *schema.PictureItemRow) int {
-			cropLeftA, ok := itemIDs[rowA.ItemID]
-			if !ok {
-				cropLeftA = 0
-			}
-
-			cropLeftB, ok := itemIDs[rowB.ItemID]
-			if !ok {
-				cropLeftB = 0
-			}
-
-			if cropLeftA == cropLeftB {
-				return 0
-			}
-
-			if cropLeftA < cropLeftB {
-				return -1
-			}
-
-			return 1
+			return cmp.Compare(itemIDs[rowA.ItemID], itemIDs[rowB.ItemID])
 		})
 
 		resultItems := make([]PictureNameFormatterItem, 0)
@@ -2008,17 +1968,12 @@ func (s *Repository) NameData(
 			itemID := pictureItemRow.ItemID
 			perspectiveID := pictureItemRow.PerspectiveID
 
-			item, ok := itemsCache[itemID]
-			if !ok {
-				item = items.ItemNameFormatterOptions{}
-			}
+			item := itemsCache[itemID]
 
 			perspective := ""
 
 			if perspectiveID.Valid {
-				if val, ok := perspectives[perspectiveID.Int32]; ok {
-					perspective = val
-				}
+				perspective = perspectives[perspectiveID.Int32]
 			}
 
 			resultItems = append(resultItems, PictureNameFormatterItem{
@@ -2274,14 +2229,8 @@ func (s *Repository) FileNamePattern(ctx context.Context, pictureID int64) (stri
 
 	filenameFilter := validation.StringSanitizeFilename{}
 
-	type PictureItemInfo struct {
-		ID                int64                  `db:"id"`
-		Name              sql.NullString         `db:"name"`
-		PictureItemTypeID schema.PictureItemType `db:"type"`
-	}
-
 	var (
-		pictureItemInfos []PictureItemInfo
+		pictureItemInfos []filenameItem
 		nameCol          = items.NameOnlyColumn{DB: s.db}
 	)
 
@@ -2305,7 +2254,7 @@ func (s *Repository) FileNamePattern(ctx context.Context, pictureID int64) (stri
 		return "", err
 	}
 
-	primaryItems := make([]PictureItemInfo, 0, len(pictureItemInfos))
+	primaryItems := make([]filenameItem, 0, len(pictureItemInfos))
 
 	for _, item := range pictureItemInfos {
 		if item.PictureItemTypeID == schema.PictureItemTypeContent {
@@ -2315,119 +2264,14 @@ func (s *Repository) FileNamePattern(ctx context.Context, pictureID int64) (stri
 
 	switch {
 	case len(primaryItems) > 1:
-		brands, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
-			TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-			ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
-				PictureItemsByItemID: &query.PictureItemListOptions{
-					PictureID: pictureID,
-				},
-			},
-		}, nil, 0, false)
+		result, err = s.multipleItemFilename(ctx, pictureID, primaryItems, filenameFilter)
 		if err != nil {
 			return "", err
 		}
-
-		parts := make([]string, 0)
-
-		for _, brand := range brands {
-			if brand.Catname.Valid {
-				parts = append(parts, filenameFilter.FilterString(brand.Catname.String))
-			}
-		}
-
-		slices.Sort(parts)
-
-		brandsFolder := strings.Join(parts, "/")
-		parts = make([]string, 0)
-
-		for _, item := range primaryItems {
-			if item.Name.Valid {
-				parts = append(parts, filenameFilter.FilterString(item.Name.String))
-			}
-		}
-
-		itemCatname := strings.Join(parts, "/")
-		itemFilename := strings.Join(parts, "_")
-
-		result = itemCatname + "/" + itemFilename
-		if len(brandsFolder) > 0 {
-			result = brandsFolder + "/" + result
-		}
-
-		firstChar := result[:1]
-		result = firstChar + "/" + result
 	case len(primaryItems) == 1:
-		primaryItem := primaryItems[0]
-		carCatname := ""
-
-		if primaryItem.Name.Valid {
-			carCatname = filenameFilter.FilterString(primaryItem.Name.String)
-		}
-
-		brands, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
-			TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-			ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
-				ItemID: primaryItem.ID,
-			},
-		}, nil, 0, false)
+		result, err = s.singleItemFilename(ctx, primaryItems, filenameFilter)
 		if err != nil {
 			return "", err
-		}
-
-		switch {
-		case len(brands) > 1:
-			parts := make([]string, 0)
-
-			for _, brand := range brands {
-				if brand.Catname.Valid {
-					parts = append(parts, filenameFilter.FilterString(brand.Catname.String))
-				}
-			}
-
-			slices.Sort(parts)
-
-			carFolder := carCatname
-
-			for _, part := range parts {
-				part = strings.ReplaceAll(part, "-", "_")
-				carFolder = strings.ReplaceAll(carFolder, part, "")
-			}
-
-			carFolder = strings.ReplaceAll(carFolder, "__", "_")
-			carFolder = strings.Trim(carFolder, "_-")
-
-			brandsFolder := strings.Join(parts, "/")
-			firstChar := brandsFolder[:1]
-
-			result = firstChar + "/" + brandsFolder + "/" + carFolder + "/" + carCatname
-		case len(brands) == 1:
-			brand := brands[0]
-			brandFolder := ""
-			stripBrandFolder := ""
-
-			if brand.Catname.Valid {
-				brandFolder = filenameFilter.FilterString(brand.Catname.String)
-				stripBrandFolder = strings.ReplaceAll(brandFolder, "-", "_")
-			}
-
-			firstChar := brandFolder[:1]
-			carFolder := carCatname
-			carFolder = strings.Trim(strings.ReplaceAll(carFolder, stripBrandFolder, ""), "_-")
-
-			result = strings.Join([]string{
-				firstChar,
-				brandFolder,
-				carFolder,
-				carCatname,
-			}, "/")
-		default:
-			carFolder := ""
-			if primaryItem.Name.Valid {
-				carFolder = filenameFilter.FilterString(primaryItem.Name.String)
-			}
-
-			firstChar := carFolder[:1]
-			result = firstChar + "/" + carFolder + "/" + carCatname
 		}
 	case len(pictureItemInfos) > 0:
 		parts := make([]string, 0)
@@ -2444,6 +2288,12 @@ func (s *Repository) FileNamePattern(ctx context.Context, pictureID int64) (stri
 	}
 
 	return strings.ReplaceAll(result, "//", "/"), nil
+}
+
+type filenameItem struct {
+	ID                int64                  `db:"id"`
+	Name              sql.NullString         `db:"name"`
+	PictureItemTypeID schema.PictureItemType `db:"type"`
 }
 
 func (s *Repository) ClearQueue(ctx context.Context) error {
@@ -2490,25 +2340,27 @@ func (s *Repository) ClearQueue(ctx context.Context) error {
 		}
 
 		imageID := picture.ImageID
-		if imageID.Valid {
-			_, err = s.db.Delete(schema.PictureTable).
-				Where(schema.PictureTableIDCol.Eq(picture.ID)).
-				Executor().ExecContext(iCtx)
-			if err != nil {
-				return err
-			}
-
-			logging.Warnf("Picture %d removed", picture.ID)
-
-			err = s.imageStorage.RemoveImage(iCtx, int(imageID.Int64))
-			if err != nil {
-				return err
-			}
-
-			logging.Warnf("Image %d removed", imageID.Int64)
-		} else {
+		if !imageID.Valid {
 			logging.Warnf("Broken picture `%d`. Skip", picture.ID)
+
+			continue
 		}
+
+		_, err = s.db.Delete(schema.PictureTable).
+			Where(schema.PictureTableIDCol.Eq(picture.ID)).
+			Executor().ExecContext(iCtx)
+		if err != nil {
+			return err
+		}
+
+		logging.Warnf("Picture %d removed", picture.ID)
+
+		err = s.imageStorage.RemoveImage(iCtx, int(imageID.Int64))
+		if err != nil {
+			return err
+		}
+
+		logging.Warnf("Image %d removed", imageID.Int64)
 	}
 
 	return nil
@@ -2571,55 +2423,7 @@ func (s *Repository) AddPictureFromReader(
 	license schema.PictureLicense,
 	sourceURL string,
 ) (int64, error) {
-	imageConfig, imageType, err := image.DecodeConfig(handle)
-	if err != nil {
-		if errors.Is(err, image.ErrFormat) {
-			return 0, fmt.Errorf("%w: %w", ErrInvalidImage, err)
-		}
-
-		return 0, err
-	}
-
-	if imageConfig.Width < ImageMinWidth || imageConfig.Height < ImageMinHeight {
-		return 0, fmt.Errorf(
-			"%w: minimum expected size for image should be '%dx%d' but '%dx%d' detected",
-			ErrInvalidImage,
-			ImageMinWidth,
-			ImageMinHeight,
-			imageConfig.Width,
-			imageConfig.Height,
-		)
-	}
-
-	if imageConfig.Width > ImageMaxWidth || imageConfig.Height > ImageMaxHeight {
-		return 0, fmt.Errorf(
-			"%w: maximum expected size for image should be '%dx%d' but '%dx%d' detected",
-			ErrInvalidImage, ImageMaxWidth, ImageMaxHeight, imageConfig.Width, imageConfig.Height,
-		)
-	}
-
-	_, err = handle.Seek(0, 0)
-	if err != nil {
-		return 0, err
-	}
-
-	// generate filename
-	var ext string
-
-	switch imageType {
-	case sampler.GoFormatJPEG, sampler.GoFormatPNG, sampler.GoFormatAVIF, sampler.GoFormatWebP:
-		ext = imageType
-	default:
-		return 0, errUnsupportedImageType
-	}
-
-	// detect size
-	fileSize, err := handle.Seek(0, io.SeekEnd)
-	if err != nil {
-		return 0, err
-	}
-
-	_, err = handle.Seek(0, 0)
+	imageConfig, imageType, fileSize, err := readPictureInfo(handle)
 	if err != nil {
 		return 0, err
 	}
@@ -2631,7 +2435,7 @@ func (s *Repository) AddPictureFromReader(
 		handle,
 		"picture",
 		storage.GenerateOptions{
-			Extension: ext,
+			Extension: imageType,
 			Pattern:   fmt.Sprintf("autowp_%d", rand.Int()), //nolint:gosec // Vary the storage filename.
 		},
 	)
@@ -2674,44 +2478,16 @@ func (s *Repository) AddPictureFromReader(
 		return 0, errNoRowsReturned
 	}
 
-	if itemID > 0 {
-		_, err = s.CreatePictureItem(
-			ctx,
-			pictureID,
-			itemID,
-			schema.PictureItemTypeContent,
-			perspectiveID,
-			userID,
-		)
-		if err != nil {
-			return 0, err
-		}
-	} else if replacePictureID > 0 {
-		itemsData, err := s.PictureItems(ctx, &query.PictureItemListOptions{
-			PictureID: replacePictureID,
-		}, PictureItemOrderByNone, 0)
-		if err != nil {
-			return 0, err
-		}
-
-		for _, item := range itemsData {
-			perspectiveID = 0
-			if item.PerspectiveID.Valid {
-				perspectiveID = item.PerspectiveID.Int32
-			}
-
-			_, err = s.CreatePictureItem(ctx, pictureID, item.ItemID, item.Type, perspectiveID, userID)
-			if err != nil {
-				return 0, err
-			}
-		}
-	}
-
-	if authorID > 0 {
-		_, err = s.CreatePictureItem(ctx, pictureID, authorID, schema.PictureItemTypeAuthor, 0, userID)
-		if err != nil {
-			return 0, err
-		}
+	if err := s.attachPictureItems(
+		ctx,
+		pictureID,
+		itemID,
+		perspectiveID,
+		replacePictureID,
+		authorID,
+		userID,
+	); err != nil {
+		return 0, err
 	}
 
 	// rename file to new
@@ -2748,6 +2524,59 @@ func (s *Repository) AddPictureFromReader(
 	}
 
 	return pictureID, nil
+}
+
+func readPictureInfo(handle io.ReadSeeker) (image.Config, string, int64, error) {
+	imageConfig, imageType, err := image.DecodeConfig(handle)
+	if err != nil {
+		if errors.Is(err, image.ErrFormat) {
+			return image.Config{}, "", 0, fmt.Errorf("%w: %w", ErrInvalidImage, err)
+		}
+
+		return image.Config{}, "", 0, fmt.Errorf("decode picture configuration: %w", err)
+	}
+
+	if imageConfig.Width < ImageMinWidth || imageConfig.Height < ImageMinHeight {
+		return image.Config{}, "", 0, fmt.Errorf(
+			"%w: minimum expected size for image should be '%dx%d' but '%dx%d' detected",
+			ErrInvalidImage,
+			ImageMinWidth,
+			ImageMinHeight,
+			imageConfig.Width,
+			imageConfig.Height,
+		)
+	}
+
+	if imageConfig.Width > ImageMaxWidth || imageConfig.Height > ImageMaxHeight {
+		return image.Config{}, "", 0, fmt.Errorf(
+			"%w: maximum expected size for image should be '%dx%d' but '%dx%d' detected",
+			ErrInvalidImage, ImageMaxWidth, ImageMaxHeight, imageConfig.Width, imageConfig.Height,
+		)
+	}
+
+	_, err = handle.Seek(0, 0)
+	if err != nil {
+		return image.Config{}, "", 0, fmt.Errorf("rewind picture: %w", err)
+	}
+
+	switch imageType {
+	case sampler.GoFormatJPEG, sampler.GoFormatPNG, sampler.GoFormatAVIF, sampler.GoFormatWebP:
+
+	default:
+		return image.Config{}, "", 0, errUnsupportedImageType
+	}
+	// detect size
+	fileSize, err := handle.Seek(0, io.SeekEnd)
+	if err != nil {
+		return image.Config{}, "", 0, fmt.Errorf("measure picture: %w", err)
+	}
+
+	_, err = handle.Seek(0, 0)
+	if err != nil {
+		return image.Config{}, "", 0, fmt.Errorf("rewind picture: %w", err)
+	}
+
+	return imageConfig, imageType, fileSize, nil
 }
 
 func (s *Repository) updatePictureSummary(ctx context.Context, id int64) error {
@@ -2940,57 +2769,7 @@ func (s *Repository) orderBy( //nolint:maintidx // Keep picture sort modes toget
 		groupBy = true
 
 	case OrderByPerspectivesGroupPerspectives:
-		if options.PictureItem == nil {
-			return nil, false, errJoinNeededToSortByPerspective
-		}
-
-		var exps []exp.OrderedExpression
-
-		piAlias := options.PictureItemAlias(alias, 0)
-
-		if options.PictureItem.ItemID == 0 && options.PictureItem.ItemParentCacheAncestor != nil {
-			if options.PictureItem.ItemParentCacheAncestor.ItemsByItemID == nil {
-				return nil, false, errJoinNeededToSortByPerspective
-			}
-
-			ipcaAlias := options.PictureItem.ItemParentCacheAncestorAlias(piAlias)
-			iAlias := options.PictureItem.ItemParentCacheAncestor.ItemsByItemIDAlias(ipcaAlias)
-			exps = append(
-				exps,
-				goqu.Func(boolOrFunction, goqu.T(iAlias).Col(schema.ItemTableIsConceptColName)).Asc(),
-			)
-			exps = append(
-				exps,
-				goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
-			)
-			exps = append(
-				exps,
-				goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
-			)
-		}
-
-		if options.PictureItem.PerspectiveGroupPerspective != nil {
-			var (
-				pgpAlias               = query.AppendPerspectiveGroupPerspectiveAlias(piAlias)
-				col      exp.Orderable = goqu.T(pgpAlias).Col(schema.PerspectiveGroupPerspectiveTablePositionColName)
-			)
-
-			if !options.IsIDUnique() {
-				col = goqu.MAX(col)
-			}
-
-			exps = append(exps, col.Asc())
-		}
-
-		exps = append(
-			[]exp.OrderedExpression{aliasTable.Col(schema.PictureTableContentCountColName).Asc()},
-			exps...)
-		exps = append(exps,
-			aliasTable.Col(schema.PictureTableWidthColName).Desc(),
-			aliasTable.Col(schema.PictureTableHeightColName).Desc(),
-		)
-
-		sqSelect = sqSelect.Order(exps...)
+		return orderByGroupPerspectives(sqSelect, options, groupBy)
 	case OrderByPerspectives:
 		if options.PictureItem == nil {
 			return nil, false, errJoinNeededToSortByPerspective
@@ -3013,35 +2792,7 @@ func (s *Repository) orderBy( //nolint:maintidx // Keep picture sort modes toget
 				aliasTable.Col(schema.PictureTableIDColName).Desc(),
 			)
 	case OrderByTopPerspectives, OrderByBottomPerspectives, OrderByFrontPerspectives:
-		if options.PictureItem == nil {
-			return nil, false, errJoinNeededToSortByPerspective
-		}
-
-		var perspectives []int64
-
-		switch order {
-		case OrderByBottomPerspectives:
-			perspectives = specsBottomPerspectives
-		case OrderByFrontPerspectives:
-			perspectives = frontPerspectives
-		default:
-			perspectives = specsTopPerspectives
-		}
-
-		orderExprs := make([]exp.OrderedExpression, 0, len(perspectives))
-		piAlias := options.PictureItemAlias(alias, 0)
-
-		for _, pid := range perspectives {
-			var expr exp.Comparable = goqu.T(piAlias).Col(schema.PictureItemTablePerspectiveIDColName)
-
-			if groupBy {
-				expr = goqu.MAX(expr)
-			}
-
-			orderExprs = append(orderExprs, goqu.L("?", expr.Eq(pid)).Desc())
-		}
-
-		sqSelect = sqSelect.Order(orderExprs...)
+		return orderBySelectedPerspectives(sqSelect, options, order, groupBy)
 
 	case OrderByIDDesc:
 		sqSelect = sqSelect.Order(aliasTable.Col(schema.PictureTableIDColName).Desc())
@@ -3075,6 +2826,112 @@ func (s *Repository) orderBy( //nolint:maintidx // Keep picture sort modes toget
 		sqSelect = sqSelect.Order(goqu.Func("RANDOM").Asc())
 	case OrderByNone:
 	}
+
+	return sqSelect, groupBy, nil
+}
+
+func orderBySelectedPerspectives(
+	sqSelect *goqu.SelectDataset,
+	options *query.PictureListOptions,
+	order OrderBy,
+	groupBy bool,
+) (*goqu.SelectDataset, bool, error) {
+	alias := query.PictureAlias
+
+	if options.PictureItem == nil {
+		return nil, false, errJoinNeededToSortByPerspective
+	}
+
+	var perspectives []int64
+
+	switch order {
+	case OrderByBottomPerspectives:
+		perspectives = specsBottomPerspectives
+	case OrderByFrontPerspectives:
+		perspectives = frontPerspectives
+	default:
+		perspectives = specsTopPerspectives
+	}
+
+	orderExprs := make([]exp.OrderedExpression, 0, len(perspectives))
+	piAlias := options.PictureItemAlias(alias, 0)
+
+	for _, pid := range perspectives {
+		var expr exp.Comparable = goqu.T(piAlias).Col(schema.PictureItemTablePerspectiveIDColName)
+
+		if groupBy {
+			expr = goqu.MAX(expr)
+		}
+
+		orderExprs = append(orderExprs, goqu.L("?", expr.Eq(pid)).Desc())
+	}
+
+	sqSelect = sqSelect.Order(orderExprs...)
+
+	return sqSelect, groupBy, nil
+}
+
+func orderByGroupPerspectives(
+	sqSelect *goqu.SelectDataset,
+	options *query.PictureListOptions,
+	groupBy bool,
+) (*goqu.SelectDataset, bool, error) {
+	var (
+		alias      = query.PictureAlias
+		aliasTable = goqu.T(alias)
+	)
+
+	if options.PictureItem == nil {
+		return nil, false, errJoinNeededToSortByPerspective
+	}
+
+	var exps []exp.OrderedExpression
+
+	piAlias := options.PictureItemAlias(alias, 0)
+
+	if options.PictureItem.ItemID == 0 && options.PictureItem.ItemParentCacheAncestor != nil {
+		if options.PictureItem.ItemParentCacheAncestor.ItemsByItemID == nil {
+			return nil, false, errJoinNeededToSortByPerspective
+		}
+
+		ipcaAlias := options.PictureItem.ItemParentCacheAncestorAlias(piAlias)
+		iAlias := options.PictureItem.ItemParentCacheAncestor.ItemsByItemIDAlias(ipcaAlias)
+		exps = append(
+			exps,
+			goqu.Func(boolOrFunction, goqu.T(iAlias).Col(schema.ItemTableIsConceptColName)).Asc(),
+		)
+		exps = append(
+			exps,
+			goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
+		)
+		exps = append(
+			exps,
+			goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
+		)
+	}
+
+	if options.PictureItem.PerspectiveGroupPerspective != nil {
+		var (
+			pgpAlias               = query.AppendPerspectiveGroupPerspectiveAlias(piAlias)
+			col      exp.Orderable = goqu.T(pgpAlias).Col(schema.PerspectiveGroupPerspectiveTablePositionColName)
+		)
+
+		if !options.IsIDUnique() {
+			col = goqu.MAX(col)
+		}
+
+		exps = append(exps, col.Asc())
+	}
+
+	exps = append(
+		[]exp.OrderedExpression{aliasTable.Col(schema.PictureTableContentCountColName).Asc()},
+		exps...)
+	exps = append(exps,
+		aliasTable.Col(schema.PictureTableWidthColName).Desc(),
+		aliasTable.Col(schema.PictureTableHeightColName).Desc(),
+	)
+
+	sqSelect = sqSelect.Order(exps...)
 
 	return sqSelect, groupBy, nil
 }
@@ -3372,4 +3229,225 @@ func (s *Repository) generateIdentity(ctx context.Context) (string, error) {
 	}
 
 	return identity, nil
+}
+
+func (s *Repository) singleItemFilename(
+	ctx context.Context,
+	primaryItems []filenameItem,
+	filenameFilter validation.StringSanitizeFilename,
+) (string, error) {
+	var result string
+
+	primaryItem := primaryItems[0]
+	carCatname := ""
+
+	if primaryItem.Name.Valid {
+		carCatname = filenameFilter.FilterString(primaryItem.Name.String)
+	}
+
+	brands, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
+		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
+		ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
+			ItemID: primaryItem.ID,
+		},
+	}, nil, 0, false)
+	if err != nil {
+		return "", fmt.Errorf("list picture brands: %w", err)
+	}
+
+	switch {
+	case len(brands) > 1:
+		parts := make([]string, 0)
+
+		for _, brand := range brands {
+			if brand.Catname.Valid {
+				parts = append(parts, filenameFilter.FilterString(brand.Catname.String))
+			}
+		}
+
+		slices.Sort(parts)
+
+		carFolder := carCatname
+
+		for _, part := range parts {
+			part = strings.ReplaceAll(part, "-", "_")
+			carFolder = strings.ReplaceAll(carFolder, part, "")
+		}
+
+		carFolder = strings.ReplaceAll(carFolder, "__", "_")
+		carFolder = strings.Trim(carFolder, "_-")
+
+		brandsFolder := strings.Join(parts, "/")
+		firstChar := brandsFolder[:1]
+
+		result = firstChar + "/" + brandsFolder + "/" + carFolder + "/" + carCatname
+	case len(brands) == 1:
+		brand := brands[0]
+		brandFolder := ""
+		stripBrandFolder := ""
+
+		if brand.Catname.Valid {
+			brandFolder = filenameFilter.FilterString(brand.Catname.String)
+			stripBrandFolder = strings.ReplaceAll(brandFolder, "-", "_")
+		}
+
+		firstChar := brandFolder[:1]
+		carFolder := carCatname
+		carFolder = strings.Trim(strings.ReplaceAll(carFolder, stripBrandFolder, ""), "_-")
+
+		result = strings.Join([]string{
+			firstChar,
+			brandFolder,
+			carFolder,
+			carCatname,
+		}, "/")
+	default:
+		carFolder := ""
+		if primaryItem.Name.Valid {
+			carFolder = filenameFilter.FilterString(primaryItem.Name.String)
+		}
+
+		firstChar := carFolder[:1]
+		result = firstChar + "/" + carFolder + "/" + carCatname
+	}
+
+	return result, nil
+}
+
+func (s *Repository) multipleItemFilename(
+	ctx context.Context,
+	pictureID int64,
+	primaryItems []filenameItem,
+	filenameFilter validation.StringSanitizeFilename,
+) (string, error) {
+	var result string
+
+	brands, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
+		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
+		ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
+			PictureItemsByItemID: &query.PictureItemListOptions{
+				PictureID: pictureID,
+			},
+		},
+	}, nil, 0, false)
+	if err != nil {
+		return "", fmt.Errorf("list picture brands: %w", err)
+	}
+
+	parts := make([]string, 0)
+
+	for _, brand := range brands {
+		if brand.Catname.Valid {
+			parts = append(parts, filenameFilter.FilterString(brand.Catname.String))
+		}
+	}
+
+	slices.Sort(parts)
+
+	brandsFolder := strings.Join(parts, "/")
+	parts = make([]string, 0)
+
+	for _, item := range primaryItems {
+		if item.Name.Valid {
+			parts = append(parts, filenameFilter.FilterString(item.Name.String))
+		}
+	}
+
+	itemCatname := strings.Join(parts, "/")
+	itemFilename := strings.Join(parts, "_")
+
+	result = itemCatname + "/" + itemFilename
+	if len(brandsFolder) > 0 {
+		result = brandsFolder + "/" + result
+	}
+
+	firstChar := result[:1]
+	result = firstChar + "/" + result
+
+	return result, nil
+}
+
+func (s *Repository) collectNameIDs(
+	ctx context.Context,
+	rows []*schema.PictureRow,
+	itemIDs map[int64]int32,
+	perspectiveIDs map[int32]bool,
+) error {
+	for _, row := range rows {
+		var pictureItemRows []schema.PictureItemRow
+
+		err := s.db.Select(
+			schema.PictureItemTableItemIDCol, schema.PictureItemTableCropLeftCol,
+			schema.PictureItemTablePerspectiveIDCol,
+		).
+			From(schema.PictureItemTable).
+			Where(
+				schema.PictureItemTablePictureIDCol.Eq(row.ID),
+				schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeContent),
+			).
+			ScanStructsContext(ctx, &pictureItemRows)
+		if err != nil {
+			return fmt.Errorf("read picture items: %w", err)
+		}
+
+		for _, pictureItemRow := range pictureItemRows {
+			itemIDs[pictureItemRow.ItemID] = util.NullInt32ToScalar(pictureItemRow.CropLeft)
+
+			if pictureItemRow.PerspectiveID.Valid &&
+				util.Contains(prefixedPerspectives, pictureItemRow.PerspectiveID.Int32) {
+				perspectiveIDs[pictureItemRow.PerspectiveID.Int32] = true
+			}
+		}
+	}
+
+	return nil
+}
+
+func (s *Repository) attachPictureItems(
+	ctx context.Context,
+	pictureID, itemID int64,
+	perspectiveID int32,
+	replacePictureID, authorID, userID int64,
+) error {
+	if itemID > 0 {
+		_, err := s.CreatePictureItem(
+			ctx,
+			pictureID,
+			itemID,
+			schema.PictureItemTypeContent,
+			perspectiveID,
+			userID,
+		)
+		if err != nil {
+			return err
+		}
+	} else if replacePictureID > 0 {
+		itemsData, err := s.PictureItems(ctx, &query.PictureItemListOptions{
+			PictureID: replacePictureID,
+		}, PictureItemOrderByNone, 0)
+		if err != nil {
+			return err
+		}
+
+		for _, item := range itemsData {
+			perspectiveID = 0
+			if item.PerspectiveID.Valid {
+				perspectiveID = item.PerspectiveID.Int32
+			}
+
+			_, err := s.CreatePictureItem(ctx, pictureID, item.ItemID, item.Type, perspectiveID, userID)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	if authorID > 0 {
+		_, err := s.CreatePictureItem(ctx, pictureID, authorID, schema.PictureItemTypeAuthor, 0, userID)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

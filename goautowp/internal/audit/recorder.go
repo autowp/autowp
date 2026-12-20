@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -52,21 +53,8 @@ func (s *Recorder) Add(ctx context.Context, event Event) error {
 		return errNoRowsReturned
 	}
 
-	if len(event.Users) > 0 {
-		event.Users = util.RemoveDuplicate(event.Users)
-
-		rows := make([]any, len(event.Users))
-		for idx, id := range event.Users {
-			rows[idx] = goqu.Record{
-				schema.LogEventUserTableLogEventIDColName: rowID,
-				schema.LogEventUserTableUserIDColName:     id,
-			}
-		}
-
-		_, err = s.db.Insert(schema.LogEventUserTable).Rows(rows...).Executor().ExecContext(ctx)
-		if err != nil {
-			return err
-		}
+	if err := s.addEventUsers(ctx, event, rowID); err != nil {
+		return err
 	}
 
 	if len(event.Pictures) > 0 {
@@ -103,6 +91,27 @@ func (s *Recorder) Add(ctx context.Context, event Event) error {
 		_, err = s.db.Insert(schema.LogEventItemTable).Rows(rows...).Executor().ExecContext(ctx)
 		if err != nil {
 			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *Recorder) addEventUsers(ctx context.Context, event Event, rowID int64) error {
+	if len(event.Users) > 0 {
+		event.Users = util.RemoveDuplicate(event.Users)
+
+		rows := make([]any, len(event.Users))
+		for idx, id := range event.Users {
+			rows[idx] = goqu.Record{
+				schema.LogEventUserTableLogEventIDColName: rowID,
+				schema.LogEventUserTableUserIDColName:     id,
+			}
+		}
+
+		_, err := s.db.Insert(schema.LogEventUserTable).Rows(rows...).Executor().ExecContext(ctx)
+		if err != nil {
+			return fmt.Errorf("record event user: %w", err)
 		}
 	}
 

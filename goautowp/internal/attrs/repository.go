@@ -1193,7 +1193,7 @@ func (s *Repository) ChildSpecifications(
 	return s.Specifications(ctx, ids, itemID, lang)
 }
 
-func (s *Repository) SetUserValue( //nolint:maintidx // Keep type-specific checks with value updates.
+func (s *Repository) SetUserValue(
 	ctx context.Context,
 	userID, attributeID, itemID int64,
 	value Value,
@@ -1216,37 +1216,9 @@ func (s *Repository) SetUserValue( //nolint:maintidx // Keep type-specific check
 	ctx = context.WithoutCancel(ctx)
 
 	// convert empty values to valid = false
-	if value.Valid && !value.IsEmpty {
-		switch attribute.TypeID.AttributeTypeID {
-		case schema.AttrsAttributeTypeIDString, schema.AttrsAttributeTypeIDText:
-			value.Valid = len(value.StringValue) > 0
-
-		case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
-			if len(value.ListValue) > 0 {
-				sqSelect := s.db.Select(schema.AttrsListOptionsTableIDCol).
-					From(schema.AttrsListOptionsTable).
-					Where(
-						schema.AttrsListOptionsTableAttributeIDCol.Eq(attribute.ID),
-						schema.AttrsListOptionsTableIDCol.In(value.ListValue),
-					)
-
-				if !attribute.Multiple {
-					sqSelect = sqSelect.Limit(1)
-				}
-
-				err = sqSelect.ScanValsContext(ctx, &value.ListValue)
-				if err != nil {
-					return false, fmt.Errorf("ScanValsContext(): %w", err)
-				}
-			}
-
-			value.Valid = len(value.ListValue) > 0
-
-		case schema.AttrsAttributeTypeIDInteger,
-			schema.AttrsAttributeTypeIDBoolean,
-			schema.AttrsAttributeTypeIDFloat,
-			schema.AttrsAttributeTypeIDUnknown:
-		}
+	value, err = s.validateUserValue(ctx, attribute, value)
+	if err != nil {
+		return false, err
 	}
 
 	if !value.Valid {
@@ -1419,7 +1391,7 @@ func (s *Repository) SetUserValue( //nolint:maintidx // Keep type-specific check
 	return somethingChanged || valueChanged, nil
 }
 
-func (s *Repository) Specifications( //nolint:maintidx // Build the specification table in display order.
+func (s *Repository) Specifications(
 	ctx context.Context, itemIDs []int64, contextItemID int64, lang string,
 ) (*CarSpecTable, error) {
 	cars, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
@@ -1464,83 +1436,13 @@ func (s *Repository) Specifications( //nolint:maintidx // Build the specificatio
 			values = make(map[int64]string)
 		}
 
-		_, ok := values[schema.EngineNameAttr]
-
-		// append engine name
-		if !ok && car.EngineItemID.Valid {
-			engineRow, err := s.itemsRepository.Item(ctx,
-				&query.ItemListOptions{ItemID: car.EngineItemID.Int64, Language: lang},
-				&items.ItemFields{NameText: true},
-			)
-			if err != nil && !errors.Is(err, items.ErrItemNotFound) {
-				return nil, fmt.Errorf("Item(): %w", err)
-			}
-
-			if err == nil {
-				formatterOptions := items.ItemNameFormatterOptions{
-					BeginModelYear: util.NullInt32ToScalar(engineRow.BeginModelYear),
-					EndModelYear:   util.NullInt32ToScalar(engineRow.EndModelYear),
-					BeginModelYearFraction: util.NullStringToString(
-						engineRow.BeginModelYearFraction,
-					),
-					EndModelYearFraction: util.NullStringToString(engineRow.EndModelYearFraction),
-					Spec:                 engineRow.SpecShortName,
-					SpecFull:             engineRow.SpecName,
-					Body:                 engineRow.Body,
-					Name:                 engineRow.NameOnly,
-					BeginYear:            util.NullInt32ToScalar(engineRow.BeginYear),
-					EndYear:              util.NullInt32ToScalar(engineRow.EndYear),
-					Today:                util.NullBoolToBoolPtr(engineRow.Today),
-					BeginMonth:           util.NullInt16ToScalar(engineRow.BeginMonth),
-					EndMonth:             util.NullInt16ToScalar(engineRow.EndMonth),
-				}
-
-				nameText, err := s.nameFormatter.FormatText(formatterOptions, lang)
-				if err != nil {
-					return nil, err
-				}
-
-				values[schema.EngineNameAttr] = nameText
-			}
+		if err := s.addEngineName(ctx, car, values, lang); err != nil {
+			return nil, err
 		}
 
-		name := ""
-
-		if contextItemID > 0 {
-			itemParentRow, err := s.itemsRepository.ItemParent(ctx, &query.ItemParentListOptions{
-				ItemID:   car.ID,
-				ParentID: contextItemID,
-			}, items.ItemParentFields{Name: true})
-			if err != nil && !errors.Is(err, items.ErrItemNotFound) {
-				return nil, fmt.Errorf("ItemParent(): %w", err)
-			}
-
-			if err == nil {
-				name = itemParentRow.Name
-			}
-		} else {
-			formatterOptions := items.ItemNameFormatterOptions{
-				BeginModelYear:         util.NullInt32ToScalar(car.BeginModelYear),
-				EndModelYear:           util.NullInt32ToScalar(car.EndModelYear),
-				BeginModelYearFraction: util.NullStringToString(car.BeginModelYearFraction),
-				EndModelYearFraction:   util.NullStringToString(car.EndModelYearFraction),
-				Spec:                   car.SpecShortName,
-				SpecFull:               car.SpecName,
-				Body:                   car.Body,
-				Name:                   car.NameOnly,
-				BeginYear:              util.NullInt32ToScalar(car.BeginYear),
-				EndYear:                util.NullInt32ToScalar(car.EndYear),
-				Today:                  util.NullBoolToBoolPtr(car.Today),
-				BeginMonth:             util.NullInt16ToScalar(car.BeginMonth),
-				EndMonth:               util.NullInt16ToScalar(car.EndMonth),
-			}
-
-			nameText, err := s.nameFormatter.FormatText(formatterOptions, lang)
-			if err != nil {
-				return nil, err
-			}
-
-			name = nameText
+		name, err := s.specificationName(ctx, car, contextItemID, lang)
+		if err != nil {
+			return nil, err
 		}
 
 		topPicture, topPictureURL, err := s.specPicture(
@@ -2279,7 +2181,6 @@ func (s *Repository) topValue(ctx context.Context, data []valueItem) (Value, err
 
 	idx := 0
 	registry := make(map[int]Value, 0)
-	freshness := make(map[int]time.Time)
 	ratios := make(map[int]float32)
 
 	for _, valueRow := range data {
@@ -2300,22 +2201,12 @@ func (s *Repository) topValue(ctx context.Context, data []valueItem) (Value, err
 			idx++
 		}
 
-		if _, ok := ratios[matchRegIdx]; !ok {
-			ratios[matchRegIdx] = 0
-		}
-
 		weight, err := s.getUserValueWeight(ctx, valueRow.Row.UserID)
 		if err != nil {
 			return Value{}, err
 		}
 
 		ratios[matchRegIdx] += weight
-
-		_, freshnessExists := freshness[matchRegIdx]
-		if !freshnessExists ||
-			valueRow.Row.UpdateDate.Valid && freshness[matchRegIdx].Before(valueRow.Row.UpdateDate.Time) {
-			freshness[matchRegIdx] = valueRow.Row.UpdateDate.Time
-		}
 	}
 
 	// select max
@@ -3264,39 +3155,9 @@ func (s *Repository) refreshConflictFlag(ctx context.Context, attributeID, itemI
 		return err
 	}
 
-	type userValueItem struct {
-		Value Value
-		Row   schema.AttrsUserValueRow
-	}
-
-	userValues := make(map[int64]userValueItem)
-	hasConflict := false
-
-	for _, userValueRow := range userValueRows {
-		val, err := s.UserValue(
-			ctx,
-			attribute.ID,
-			itemID,
-			userValueRow.UserID,
-		)
-		if err != nil {
-			return err
-		}
-
-		userValues[userValueRow.UserID] = userValueItem{
-			Value: val,
-			Row:   userValueRow,
-		}
-
-		if !hasConflict {
-			for _, uv := range userValues {
-				if !uv.Value.Equals(val) {
-					hasConflict = true
-
-					break
-				}
-			}
-		}
+	userValues, hasConflict, err := s.conflictingUserValues(ctx, itemID, attribute, userValueRows)
+	if err != nil {
+		return err
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -3321,62 +3182,19 @@ func (s *Repository) refreshConflictFlag(ctx context.Context, attributeID, itemI
 			return err
 		}
 
-		minDate := time.Now() // min date of actual value
-		actualValueVoters := 0
+		minDate, actualValueVoters := actualValueSupport(userValues, actualValue)
 
-		for _, userValue := range userValues {
-			if userValue.Value.Equals(actualValue) {
-				actualValueVoters++
-
-				if userValue.Row.UpdateDate.Valid && minDate.After(userValue.Row.UpdateDate.Time) {
-					minDate = userValue.Row.UpdateDate.Time
-				}
-			}
-		}
-
-		for userID, userValue := range userValues {
-			matchActual := userValue.Value.Equals(actualValue)
-
-			conflict := -1
-			if matchActual {
-				conflict = 1
-			}
-
-			weight := weightNone
-			if actualValueVoters > 1 {
-				weight = weightWrong
-
-				if matchActual {
-					weight = weightFirstActual
-
-					if userValue.Row.UpdateDate.Valid && userValue.Row.UpdateDate.Time.Equal(minDate) {
-						weight = weightSecondActual
-					}
-				}
-			}
-
-			res, err := util.ExecAndRetryOnDeadlock(ctx,
-				s.db.Update(schema.AttrsUserValuesTable).Set(goqu.Record{
-					schema.AttrsUserValuesTableConflictColName: conflict,
-					schema.AttrsUserValuesTableWeightColName:   weight,
-				}).Where(
-					schema.AttrsUserValuesTableUserIDCol.Eq(userID),
-					schema.AttrsUserValuesTableAttributeIDCol.Eq(attributeID),
-					schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
-				).Executor(),
-			)
-			if err != nil {
-				return err
-			}
-
-			affected, err := res.RowsAffected()
-			if err != nil {
-				return err
-			}
-
-			if affected > 0 {
-				affectedUserIDs = append(affectedUserIDs, userID)
-			}
+		affectedUserIDs, err = s.updateConflictingVotes(
+			ctx,
+			attributeID,
+			itemID,
+			userValues,
+			actualValue,
+			minDate,
+			actualValueVoters,
+		)
+		if err != nil {
+			return err
 		}
 	} else {
 		res, err := util.ExecAndRetryOnDeadlock(ctx,
@@ -3405,6 +3223,45 @@ func (s *Repository) refreshConflictFlag(ctx context.Context, attributeID, itemI
 	}
 
 	return s.RefreshUserConflictsStat(ctx, affectedUserIDs, false)
+}
+
+func actualValueSupport(userValues map[int64]userValueItem, actualValue Value) (time.Time, int) {
+	minDate := time.Now() // min date of actual value
+	actualValueVoters := 0
+
+	for _, userValue := range userValues {
+		if userValue.Value.Equals(actualValue) {
+			actualValueVoters++
+
+			if userValue.Row.UpdateDate.Valid && minDate.After(userValue.Row.UpdateDate.Time) {
+				minDate = userValue.Row.UpdateDate.Time
+			}
+		}
+	}
+
+	return minDate, actualValueVoters
+}
+
+func conflictWeight(userValue userValueItem, matchActual bool, actualValueVoters int, minDate time.Time) float64 {
+	weight := weightNone
+	if actualValueVoters > 1 {
+		weight = weightWrong
+
+		if matchActual {
+			weight = weightFirstActual
+
+			if userValue.Row.UpdateDate.Valid && userValue.Row.UpdateDate.Time.Equal(minDate) {
+				weight = weightSecondActual
+			}
+		}
+	}
+
+	return weight
+}
+
+type userValueItem struct {
+	Value Value
+	Row   schema.AttrsUserValueRow
 }
 
 func (s *Repository) zoneByItemsList(ctx context.Context, list []*items.Item) (int64, error) {
@@ -3871,4 +3728,223 @@ func (s *Repository) specIDs(ctx context.Context, id int32) ([]int32, error) {
 	}
 
 	return append(ids, result...), nil
+}
+
+func (s *Repository) updateConflictingVotes(
+	ctx context.Context,
+	attributeID, itemID int64,
+	userValues map[int64]userValueItem,
+	actualValue Value,
+	minDate time.Time,
+	actualValueVoters int,
+) ([]int64, error) {
+	affectedUserIDs := make([]int64, 0)
+
+	for userID, userValue := range userValues {
+		matchActual := userValue.Value.Equals(actualValue)
+
+		conflict := -1
+		if matchActual {
+			conflict = 1
+		}
+
+		weight := conflictWeight(userValue, matchActual, actualValueVoters, minDate)
+
+		res, err := util.ExecAndRetryOnDeadlock(ctx,
+			s.db.Update(schema.AttrsUserValuesTable).Set(goqu.Record{
+				schema.AttrsUserValuesTableConflictColName: conflict,
+				schema.AttrsUserValuesTableWeightColName:   weight,
+			}).Where(
+				schema.AttrsUserValuesTableUserIDCol.Eq(userID),
+				schema.AttrsUserValuesTableAttributeIDCol.Eq(attributeID),
+				schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
+			).Executor(),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("save conflicting vote: %w", err)
+		}
+
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return nil, fmt.Errorf("count updated votes: %w", err)
+		}
+
+		if affected > 0 {
+			affectedUserIDs = append(affectedUserIDs, userID)
+		}
+	}
+
+	return affectedUserIDs, nil
+}
+
+func (s *Repository) conflictingUserValues(
+	ctx context.Context,
+	itemID int64,
+	attribute *schema.AttrsAttributeRow,
+	userValueRows []schema.AttrsUserValueRow,
+) (map[int64]userValueItem, bool, error) {
+	userValues := make(map[int64]userValueItem)
+	hasConflict := false
+
+	for _, userValueRow := range userValueRows {
+		val, err := s.UserValue(
+			ctx,
+			attribute.ID,
+			itemID,
+			userValueRow.UserID,
+		)
+		if err != nil {
+			return nil, false, err
+		}
+
+		userValues[userValueRow.UserID] = userValueItem{
+			Value: val,
+			Row:   userValueRow,
+		}
+
+		if !hasConflict {
+			for _, uv := range userValues {
+				if !uv.Value.Equals(val) {
+					hasConflict = true
+
+					break
+				}
+			}
+		}
+	}
+
+	return userValues, hasConflict, nil
+}
+
+func (s *Repository) specificationName(
+	ctx context.Context,
+	car *items.Item,
+	contextItemID int64,
+	lang string,
+) (string, error) {
+	name := ""
+
+	if contextItemID > 0 {
+		itemParentRow, err := s.itemsRepository.ItemParent(ctx, &query.ItemParentListOptions{
+			ItemID:   car.ID,
+			ParentID: contextItemID,
+		}, items.ItemParentFields{Name: true})
+		if err != nil && !errors.Is(err, items.ErrItemNotFound) {
+			return "", fmt.Errorf("ItemParent(): %w", err)
+		}
+
+		if err == nil {
+			name = itemParentRow.Name
+		}
+	} else {
+		formatterOptions := items.ItemNameFormatterOptions{
+			BeginModelYear:         util.NullInt32ToScalar(car.BeginModelYear),
+			EndModelYear:           util.NullInt32ToScalar(car.EndModelYear),
+			BeginModelYearFraction: util.NullStringToString(car.BeginModelYearFraction),
+			EndModelYearFraction:   util.NullStringToString(car.EndModelYearFraction),
+			Spec:                   car.SpecShortName,
+			SpecFull:               car.SpecName,
+			Body:                   car.Body,
+			Name:                   car.NameOnly,
+			BeginYear:              util.NullInt32ToScalar(car.BeginYear),
+			EndYear:                util.NullInt32ToScalar(car.EndYear),
+			Today:                  util.NullBoolToBoolPtr(car.Today),
+			BeginMonth:             util.NullInt16ToScalar(car.BeginMonth),
+			EndMonth:               util.NullInt16ToScalar(car.EndMonth),
+		}
+
+		nameText, err := s.nameFormatter.FormatText(formatterOptions, lang)
+		if err != nil {
+			return "", fmt.Errorf("format specification name: %w", err)
+		}
+
+		name = nameText
+	}
+
+	return name, nil
+}
+
+func (s *Repository) addEngineName(ctx context.Context, car *items.Item, values map[int64]string, lang string) error {
+	_, ok := values[schema.EngineNameAttr]
+
+	// append engine name
+	if !ok && car.EngineItemID.Valid {
+		engineRow, err := s.itemsRepository.Item(ctx,
+			&query.ItemListOptions{ItemID: car.EngineItemID.Int64, Language: lang},
+			&items.ItemFields{NameText: true},
+		)
+		if err != nil && !errors.Is(err, items.ErrItemNotFound) {
+			return fmt.Errorf("Item(): %w", err)
+		}
+
+		if err == nil {
+			formatterOptions := items.ItemNameFormatterOptions{
+				BeginModelYear: util.NullInt32ToScalar(engineRow.BeginModelYear),
+				EndModelYear:   util.NullInt32ToScalar(engineRow.EndModelYear),
+				BeginModelYearFraction: util.NullStringToString(
+					engineRow.BeginModelYearFraction,
+				),
+				EndModelYearFraction: util.NullStringToString(engineRow.EndModelYearFraction),
+				Spec:                 engineRow.SpecShortName,
+				SpecFull:             engineRow.SpecName,
+				Body:                 engineRow.Body,
+				Name:                 engineRow.NameOnly,
+				BeginYear:            util.NullInt32ToScalar(engineRow.BeginYear),
+				EndYear:              util.NullInt32ToScalar(engineRow.EndYear),
+				Today:                util.NullBoolToBoolPtr(engineRow.Today),
+				BeginMonth:           util.NullInt16ToScalar(engineRow.BeginMonth),
+				EndMonth:             util.NullInt16ToScalar(engineRow.EndMonth),
+			}
+
+			nameText, err := s.nameFormatter.FormatText(formatterOptions, lang)
+			if err != nil {
+				return fmt.Errorf("format engine name: %w", err)
+			}
+
+			values[schema.EngineNameAttr] = nameText
+		}
+	}
+
+	return nil
+}
+
+func (s *Repository) validateUserValue(
+	ctx context.Context,
+	attribute *schema.AttrsAttributeRow,
+	value Value,
+) (Value, error) {
+	if value.Valid && !value.IsEmpty {
+		switch attribute.TypeID.AttributeTypeID {
+		case schema.AttrsAttributeTypeIDString, schema.AttrsAttributeTypeIDText:
+			value.Valid = len(value.StringValue) > 0
+
+		case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
+			if len(value.ListValue) > 0 {
+				sqSelect := s.db.Select(schema.AttrsListOptionsTableIDCol).
+					From(schema.AttrsListOptionsTable).
+					Where(
+						schema.AttrsListOptionsTableAttributeIDCol.Eq(attribute.ID),
+						schema.AttrsListOptionsTableIDCol.In(value.ListValue),
+					)
+
+				if !attribute.Multiple {
+					sqSelect = sqSelect.Limit(1)
+				}
+
+				err := sqSelect.ScanValsContext(ctx, &value.ListValue)
+				if err != nil {
+					return Value{}, fmt.Errorf("ScanValsContext(): %w", err)
+				}
+			}
+
+			value.Valid = len(value.ListValue) > 0
+
+		case schema.AttrsAttributeTypeIDInteger,
+			schema.AttrsAttributeTypeIDBoolean,
+			schema.AttrsAttributeTypeIDFloat,
+			schema.AttrsAttributeTypeIDUnknown:
+		}
+	}
+
+	return value, nil
 }

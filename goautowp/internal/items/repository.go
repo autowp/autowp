@@ -812,36 +812,13 @@ func (s *Repository) UpdateItemLanguage(
 	}
 
 	if len(set) > 0 {
-		onConflict := goqu.Record{}
-		for col := range set {
-			onConflict[col] = schema.Excluded(col)
-		}
-
-		set[schema.ItemLanguageTableItemIDColName] = itemID
-		set[schema.ItemLanguageTableLanguageColName] = lang
-
-		_, err = s.db.Insert(schema.ItemLanguageTable).Rows(set).OnConflict(goqu.DoUpdate(
-			schema.ItemLanguageTableItemIDColName+","+schema.ItemLanguageTableLanguageColName,
-			onConflict,
-		)).Executor().ExecContext(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		_, err = s.RefreshAutoByVehicle(ctx, itemID)
-		if err != nil {
+		if err := s.saveItemLanguage(ctx, set, itemID, lang); err != nil {
 			return nil, err
 		}
 	}
 
 	if nameChanged {
-		err = s.itemParentLanguage.UpdateAutoNamesForParentsAndChilds(ctx, itemID)
-		if err != nil {
-			return nil, err
-		}
-
-		err = s.recomputeItemLanguageCache(ctx, itemID)
-		if err != nil {
+		if err := s.refreshLanguageNames(ctx, itemID); err != nil {
 			return nil, err
 		}
 	}
@@ -1709,51 +1686,7 @@ func (s *Repository) Brands(ctx context.Context, lang string) ([]*BrandsListLine
 	result := make(map[BrandsListCategory]map[string][]*BrandsListItem)
 
 	for _, row := range rows {
-		name := row.NameOnly
-
-		char := ""
-		if len(name) > 0 {
-			char = string([]rune(name)[0:1])
-		}
-
-		isNumber := NumberRegexp.MatchString(char)
-		isCyrillic := false
-		isLatin := false
-
-		if !isNumber {
-			isHan := HanRegexp.MatchString(char)
-			if isHan {
-				char = unidecode.Unidecode(char)
-				if len(char) > 1 {
-					char = char[0:1]
-				}
-
-				isLatin = true
-			} else {
-				isCyrillic = CyrillicRegexp.MatchString(char)
-				if !isCyrillic {
-					char = unidecode.Unidecode(char)
-					if len(char) > 1 {
-						char = char[0:1]
-					}
-
-					isLatin = LatinRegexp.MatchString(char)
-				}
-			}
-
-			char = strings.ToUpper(char)
-		}
-
-		line := BrandsListCategoryDefault
-
-		switch {
-		case isNumber:
-			line = BrandsListCategoryNumber
-		case isCyrillic:
-			line = BrandsListCategoryCyrillic
-		case isLatin:
-			line = BrandsListCategoryLatin
-		}
+		char, line := brandInitial(row)
 
 		if _, ok := result[line]; !ok {
 			result[line] = make(map[string][]*BrandsListItem)
@@ -1811,6 +1744,39 @@ func (s *Repository) Brands(ctx context.Context, lang string) ([]*BrandsListLine
 	})
 
 	return resultArray, nil
+}
+
+func brandInitial(row *Item) (string, BrandsListCategory) {
+	name := row.NameOnly
+
+	char := ""
+	if len(name) > 0 {
+		char = string([]rune(name)[0:1])
+	}
+
+	if NumberRegexp.MatchString(char) {
+		return char, BrandsListCategoryNumber
+	}
+
+	if CyrillicRegexp.MatchString(char) {
+		return strings.ToUpper(char), BrandsListCategoryCyrillic
+	}
+
+	isHan := HanRegexp.MatchString(char)
+
+	char = unidecode.Unidecode(char)
+	if len(char) > 1 {
+		char = char[:1]
+	}
+
+	line := BrandsListCategoryDefault
+	if isHan || LatinRegexp.MatchString(char) {
+		line = BrandsListCategoryLatin
+	}
+
+	char = strings.ToUpper(char)
+
+	return char, line
 }
 
 // ItemsFirstChars returns the sorted, deduplicated set of first characters (uppercased) of
@@ -2000,86 +1966,10 @@ func (s *Repository) CataloguePaths(
 
 	breakOnFirst := options.BreakOnFirst
 	stockFirst := options.StockFirst
-	toBrand := options.ToBrand
 
-	result := make([]CataloguePathResult, 0)
-
-	if options.ToBrandID == 0 || id == options.ToBrandID {
-		var brandCatname sql.NullString
-
-		success, err := s.db.Select(schema.ItemTableCatnameCol).From(schema.ItemTable).Where(
-			schema.ItemTableIDCol.Eq(id),
-			schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDBrand),
-		).ScanValContext(ctx, &brandCatname)
-		if err != nil {
-			return nil, err
-		}
-
-		if success {
-			result = append(result, CataloguePathResult{
-				Type:         CataloguePathResultTypeBrand,
-				BrandCatname: util.NullStringToString(brandCatname),
-				CarCatname:   "",
-				Path:         []string{},
-				Stock:        true,
-			})
-
-			if breakOnFirst {
-				return result, nil
-			}
-		}
-	}
-
-	if !toBrand {
-		var category schema.ItemRow
-
-		success, err := s.db.Select(schema.ItemTableIDCol, schema.ItemTableCatnameCol, schema.ItemTableItemTypeIDCol).
-			From(schema.ItemTable).
-			Where(
-				schema.ItemTableIDCol.Eq(id),
-				schema.ItemTableItemTypeIDCol.In(
-					[]schema.ItemTableItemTypeID{
-						schema.ItemTableItemTypeIDCategory,
-						schema.ItemTableItemTypeIDPerson,
-					},
-				),
-			).
-			ScanStructContext(ctx, &category)
-		if err != nil {
-			return nil, err
-		}
-
-		if success {
-			switch category.ItemTypeID {
-			case schema.ItemTableItemTypeIDCategory:
-				result = append(result, CataloguePathResult{
-					Type:            CataloguePathResultTypeCategory,
-					CategoryCatname: util.NullStringToString(category.Catname),
-				})
-
-				if breakOnFirst {
-					return result, nil
-				}
-
-			case schema.ItemTableItemTypeIDPerson:
-				result = append(result, CataloguePathResult{
-					Type: CataloguePathResultTypePerson,
-					ID:   category.ID,
-				})
-
-				if breakOnFirst {
-					return result, nil
-				}
-
-			case schema.ItemTableItemTypeIDVehicle,
-				schema.ItemTableItemTypeIDEngine,
-				schema.ItemTableItemTypeIDTwins,
-				schema.ItemTableItemTypeIDBrand,
-				schema.ItemTableItemTypeIDFactory,
-				schema.ItemTableItemTypeIDMuseum,
-				schema.ItemTableItemTypeIDCopyright:
-			}
-		}
+	result, err := s.directCataloguePaths(ctx, id, options)
+	if err != nil || (breakOnFirst && len(result) > 0) {
+		return result, err
 	}
 
 	parentRows, _, err := s.ItemParents(ctx, &query.ItemParentListOptions{
@@ -2095,65 +1985,65 @@ func (s *Repository) CataloguePaths(
 			return nil, err
 		}
 
-		for _, path := range paths {
-			switch path.Type {
-			case CataloguePathResultTypeBrand:
-				result = append(result, CataloguePathResult{
-					Type:         CataloguePathResultTypeBrandItem,
-					BrandCatname: path.BrandCatname,
-					CarCatname:   parentRow.Catname,
-					Path:         []string{},
-					Stock:        parentRow.Type == schema.ItemParentTypeDefault,
-				})
-
-			case CataloguePathResultTypeBrandItem:
-				isStock := path.Stock && (parentRow.Type == schema.ItemParentTypeDefault)
-				result = append(result, CataloguePathResult{
-					Type:         path.Type,
-					BrandCatname: path.BrandCatname,
-					CarCatname:   path.CarCatname,
-					Path:         append(path.Path, parentRow.Catname),
-					Stock:        isStock,
-				})
-			default:
-			}
-		}
+		result = appendParentPaths(result, parentRow, paths)
 
 		if stockFirst {
-			slices.SortFunc(result, func(aItem, bItem CataloguePathResult) int {
-				if aItem.Stock {
-					if bItem.Stock {
-						return 0
-					}
-
-					return -1
-				}
-
-				if bItem.Stock {
-					return 1
-				}
-
-				return 0
-			})
+			slices.SortFunc(result, compareStock)
 		}
 
 		if breakOnFirst && len(result) > 0 {
 			result = []CataloguePathResult{result[0]} // truncate to first
-			if stockFirst {
-				if result[0].Stock {
-					return result, nil
-				}
-			} else {
-				return []CataloguePathResult{result[0]}, nil
+			if !stockFirst || result[0].Stock {
+				return result, nil
 			}
 		}
 	}
 
-	if breakOnFirst && len(result) > 1 {
-		result = []CataloguePathResult{result[0]} // truncate to first
+	return result, nil
+}
+
+func compareStock(left, right CataloguePathResult) int {
+	if left.Stock == right.Stock {
+		return 0
 	}
 
-	return result, nil
+	if left.Stock {
+		return -1
+	}
+
+	return 1
+}
+
+func appendParentPaths(
+	result []CataloguePathResult,
+	parentRow *ItemParent,
+	paths []CataloguePathResult,
+) []CataloguePathResult {
+	for _, path := range paths {
+		switch path.Type {
+		case CataloguePathResultTypeBrand:
+			result = append(result, CataloguePathResult{
+				Type:         CataloguePathResultTypeBrandItem,
+				BrandCatname: path.BrandCatname,
+				CarCatname:   parentRow.Catname,
+				Path:         []string{},
+				Stock:        parentRow.Type == schema.ItemParentTypeDefault,
+			})
+
+		case CataloguePathResultTypeBrandItem:
+			isStock := path.Stock && (parentRow.Type == schema.ItemParentTypeDefault)
+			result = append(result, CataloguePathResult{
+				Type:         path.Type,
+				BrandCatname: path.BrandCatname,
+				CarCatname:   path.CarCatname,
+				Path:         append(path.Path, parentRow.Catname),
+				Stock:        isStock,
+			})
+		default:
+		}
+	}
+
+	return result
 }
 
 type ChildCount struct {
@@ -2346,11 +2236,6 @@ func (s *Repository) RelatedCarGroups(
 	ctx context.Context,
 	itemID int64,
 ) (map[int64][]int64, error) {
-	type Vector struct {
-		Parents []int64
-		Childs  []int64
-	}
-
 	carIDs, err := s.ChildItemsID(ctx, itemID)
 	if err != nil {
 		return nil, err
@@ -2361,7 +2246,7 @@ func (s *Repository) RelatedCarGroups(
 		return nil, err
 	}
 
-	vectors := make([]Vector, 0, len(carIDs))
+	vectors := make([]carGroup, 0, len(carIDs))
 
 	for _, carID := range carIDs {
 		parentIDs := ancestors[carID]
@@ -2379,42 +2264,27 @@ func (s *Repository) RelatedCarGroups(
 		vector := parentIDs
 		vector = append(vector, carID)
 
-		vectors = append(vectors, Vector{
+		vectors = append(vectors, carGroup{
 			Parents: vector,
 			Childs:  []int64{carID},
 		})
 	}
 
 	for {
-		// look for same root
-		matched := false
-		for i := 0; (i < len(vectors)-1) && !matched; i++ {
-			for j := i + 1; j < len(vectors) && !matched; j++ {
-				if vectors[i].Parents[0] == vectors[j].Parents[0] {
-					matched = true
-					// matched root
-					length := min(len(vectors[i].Parents), len(vectors[j].Parents))
-					newVector := make([]int64, 0, length)
-
-					for k := 0; k < length && vectors[i].Parents[k] == vectors[j].Parents[k]; k++ {
-						newVector = append(newVector, vectors[i].Parents[k])
-					}
-
-					vectors[i] = Vector{
-						Parents: newVector,
-						Childs:  append(vectors[i].Childs, vectors[j].Childs...),
-					}
-
-					// remove element j by replacing it with last element
-					vectors[j] = vectors[len(vectors)-1]
-					vectors = vectors[:len(vectors)-1]
-				}
-			}
-		}
-
-		if !matched {
+		i, j := matchingCarRoots(vectors)
+		if i < 0 {
 			break
 		}
+
+		newVector := commonParents(vectors[i].Parents, vectors[j].Parents)
+		vectors[i] = carGroup{
+			Parents: newVector,
+			Childs:  append(vectors[i].Childs, vectors[j].Childs...),
+		}
+
+		// remove element j by replacing it with last element
+		vectors[j] = vectors[len(vectors)-1]
+		vectors = vectors[:len(vectors)-1]
 	}
 
 	result := make(map[int64][]int64, len(vectors))
@@ -2425,6 +2295,23 @@ func (s *Repository) RelatedCarGroups(
 	}
 
 	return result, nil
+}
+
+type carGroup struct {
+	Parents []int64
+	Childs  []int64
+}
+
+func matchingCarRoots(vectors []carGroup) (int, int) {
+	for i := range vectors {
+		for j := i + 1; j < len(vectors); j++ {
+			if vectors[i].Parents[0] == vectors[j].Parents[0] {
+				return i, j
+			}
+		}
+	}
+
+	return -1, -1
 }
 
 func (s *Repository) EngineVehiclesGroups(
@@ -2480,38 +2367,7 @@ func (s *Repository) EngineVehiclesGroups(
 		return vehicleIDs, nil
 	}
 
-	for {
-		matched := false
-		// look for same root
-		for i := 0; i < (len(vectors)-1) && !matched; i++ {
-			for j := i + 1; j < len(vectors) && !matched; j++ {
-				if vectors[i][0] == vectors[j][0] {
-					matched = true
-					// matched root
-					newVector := make([]int64, 0)
-					length := min(len(vectors[i]), len(vectors[j]))
-
-					for k := 0; k < length && vectors[i][k] == vectors[j][k]; k++ {
-						newVector = append(newVector, vectors[i][k])
-					}
-
-					vectors[i] = newVector
-					vectors = append(vectors[:j], vectors[j+1:]...)
-				}
-			}
-		}
-
-		if !matched {
-			break
-		}
-	}
-
-	resultIDs := make([]int64, 0, len(vectors))
-	for _, vector := range vectors {
-		resultIDs = append(resultIDs, vector[len(vector)-1])
-	}
-
-	return resultIDs, nil
+	return engineGroupIDs(vectors), nil
 }
 
 func fractionToMonth(fraction sql.NullString) time.Month {
@@ -2582,26 +2438,23 @@ func (s *Repository) UpdateOrderCache(ctx context.Context, itemID int64) (bool, 
 		return false, nil
 	}
 
-	begin := civil.Date{
-		Day: 1,
-	}
+	begin := orderBeginDate(row)
 
-	switch {
-	case row.BeginYear.Valid && row.BeginYear.Int32 > 0:
-		begin.Year = int(row.BeginYear.Int32)
-		begin.Month = time.January
+	end := orderEndDate(row, begin)
 
-		if row.BeginMonth.Valid && row.BeginMonth.Int16 > 0 {
-			begin.Month = time.Month(row.BeginMonth.Int16)
-		}
-	case row.BeginModelYear.Valid && row.BeginModelYear.Int32 > 0:
-		begin.Year = int(row.BeginModelYear.Int32) - 1
-		begin.Month = fractionToMonth(row.BeginModelYearFraction)
-	default:
-		begin.Year = 2100
-		begin.Month = time.January
-	}
+	// normalize
+	begin = begin.AddDays(0)
+	end = end.AddDays(0)
 
+	_, err = s.db.Update(schema.ItemTable).Set(goqu.Record{
+		schema.ItemTableBeginOrderCacheColName: begin.String(),
+		schema.ItemTableEndOrderCacheColName:   end.String(),
+	}).Where(schema.ItemTableIDCol.Eq(itemID)).Executor().ExecContext(ctx)
+
+	return true, err
+}
+
+func orderEndDate(row schema.ItemRow, begin civil.Date) civil.Date {
 	end := civil.Date{
 		Day: 1,
 	}
@@ -2629,16 +2482,31 @@ func (s *Repository) UpdateOrderCache(ctx context.Context, itemID int64) (bool, 
 		end = begin
 	}
 
-	// normalize
-	begin = begin.AddDays(0)
-	end = end.AddDays(0)
+	return end
+}
 
-	_, err = s.db.Update(schema.ItemTable).Set(goqu.Record{
-		schema.ItemTableBeginOrderCacheColName: begin.String(),
-		schema.ItemTableEndOrderCacheColName:   end.String(),
-	}).Where(schema.ItemTableIDCol.Eq(itemID)).Executor().ExecContext(ctx)
+func orderBeginDate(row schema.ItemRow) civil.Date {
+	begin := civil.Date{
+		Day: 1,
+	}
 
-	return true, err
+	switch {
+	case row.BeginYear.Valid && row.BeginYear.Int32 > 0:
+		begin.Year = int(row.BeginYear.Int32)
+		begin.Month = time.January
+
+		if row.BeginMonth.Valid && row.BeginMonth.Int16 > 0 {
+			begin.Month = time.Month(row.BeginMonth.Int16)
+		}
+	case row.BeginModelYear.Valid && row.BeginModelYear.Int32 > 0:
+		begin.Year = int(row.BeginModelYear.Int32) - 1
+		begin.Month = fractionToMonth(row.BeginModelYearFraction)
+	default:
+		begin.Year = 2100
+		begin.Month = time.January
+	}
+
+	return begin
 }
 
 func (s *Repository) FirstCharacters(ctx context.Context) ([]string, error) {
@@ -2833,113 +2701,35 @@ func (s *Repository) UpdateItem(
 	userID int64,
 ) error {
 	set := goqu.Record{}
-	subscribe := util.Contains(mask, itemNameField)
-
-	if util.Contains(mask, "full_name") {
-		subscribe = true
-		set[schema.ItemTableFullNameColName] = row.FullName
+	setField := func(field, column string, value any) {
+		if util.Contains(mask, field) {
+			set[column] = value
+		}
 	}
 
-	if util.Contains(mask, "body") {
-		subscribe = true
-		set[schema.ItemTableBodyColName] = row.Body
-	}
+	setField("full_name", schema.ItemTableFullNameColName, row.FullName)
+	setField("body", schema.ItemTableBodyColName, row.Body)
+	setField("begin_year", schema.ItemTableBeginYearColName, row.BeginYear)
+	setField("begin_month", schema.ItemTableBeginMonthColName, row.BeginMonth)
+	setField("end_year", schema.ItemTableEndYearColName, row.EndYear)
+	setField("end_month", schema.ItemTableEndMonthColName, row.EndMonth)
+	setField("today", schema.ItemTableTodayColName, row.Today)
+	setField("begin_model_year", schema.ItemTableBeginModelYearColName, row.BeginModelYear)
+	setField("end_model_year", schema.ItemTableEndModelYearColName, row.EndModelYear)
+	setField("begin_model_year_fraction", schema.ItemTableBeginModelYearFractionColName, row.BeginModelYearFraction)
+	setField("end_model_year_fraction", schema.ItemTableEndModelYearFractionColName, row.EndModelYearFraction)
+	setField("is_concept", schema.ItemTableIsConceptColName, row.IsConcept)
+	setField("is_concept_inherit", schema.ItemTableIsConceptInheritColName, row.IsConceptInherit)
+	setField("catname", schema.ItemTableCatnameColName, row.Catname)
+	setField("produced", schema.ItemTableProducedColName, row.Produced)
+	setField("produced_exactly", schema.ItemTableProducedExactlyColName, row.ProducedExactly)
+	setField("is_group", schema.ItemTableIsGroupColName, row.IsGroup)
+	setField("spec_inherit", schema.ItemTableSpecInheritColName, row.SpecInherit)
+	setField("spec_id", schema.ItemTableSpecIDColName, row.SpecID)
+	setField("engine_inherit", schema.ItemTableEngineInheritColName, row.EngineInherit)
+	setField("engine_item_id", schema.ItemTableEngineItemIDColName, row.EngineItemID)
 
-	if util.Contains(mask, "begin_year") {
-		subscribe = true
-		set[schema.ItemTableBeginYearColName] = row.BeginYear
-	}
-
-	if util.Contains(mask, "begin_month") {
-		subscribe = true
-		set[schema.ItemTableBeginMonthColName] = row.BeginMonth
-	}
-
-	if util.Contains(mask, "end_year") {
-		subscribe = true
-		set[schema.ItemTableEndYearColName] = row.EndYear
-	}
-
-	if util.Contains(mask, "end_month") {
-		subscribe = true
-		set[schema.ItemTableEndMonthColName] = row.EndMonth
-	}
-
-	if util.Contains(mask, "today") {
-		subscribe = true
-
-		set[schema.ItemTableTodayColName] = row.Today
-	}
-
-	if util.Contains(mask, "begin_model_year") {
-		subscribe = true
-		set[schema.ItemTableBeginModelYearColName] = row.BeginModelYear
-	}
-
-	if util.Contains(mask, "end_model_year") {
-		subscribe = true
-		set[schema.ItemTableEndModelYearColName] = row.EndModelYear
-	}
-
-	if util.Contains(mask, "begin_model_year_fraction") {
-		subscribe = true
-		set[schema.ItemTableBeginModelYearFractionColName] = row.BeginModelYearFraction
-	}
-
-	if util.Contains(mask, "end_model_year_fraction") {
-		subscribe = true
-		set[schema.ItemTableEndModelYearFractionColName] = row.EndModelYearFraction
-	}
-
-	if util.Contains(mask, "is_concept") {
-		subscribe = true
-		set[schema.ItemTableIsConceptColName] = row.IsConcept
-	}
-
-	if util.Contains(mask, "is_concept_inherit") {
-		subscribe = true
-		set[schema.ItemTableIsConceptInheritColName] = row.IsConceptInherit
-	}
-
-	if util.Contains(mask, "catname") {
-		subscribe = true
-		set[schema.ItemTableCatnameColName] = row.Catname
-	}
-
-	if util.Contains(mask, "produced") {
-		subscribe = true
-		set[schema.ItemTableProducedColName] = row.Produced
-	}
-
-	if util.Contains(mask, "produced_exactly") {
-		subscribe = true
-		set[schema.ItemTableProducedExactlyColName] = row.ProducedExactly
-	}
-
-	if util.Contains(mask, "is_group") {
-		subscribe = true
-		set[schema.ItemTableIsGroupColName] = row.IsGroup
-	}
-
-	if util.Contains(mask, "spec_inherit") {
-		subscribe = true
-		set[schema.ItemTableSpecInheritColName] = row.SpecInherit
-	}
-
-	if util.Contains(mask, "spec_id") {
-		subscribe = true
-		set[schema.ItemTableSpecIDColName] = row.SpecID
-	}
-
-	if util.Contains(mask, "engine_inherit") {
-		subscribe = true
-		set[schema.ItemTableEngineInheritColName] = row.EngineInherit
-	}
-
-	if util.Contains(mask, "engine_item_id") {
-		subscribe = true
-		set[schema.ItemTableEngineItemIDColName] = row.EngineItemID
-	}
+	subscribe := len(set) > 0 || util.Contains(mask, itemNameField)
 
 	ctx = context.WithoutCancel(ctx)
 
@@ -3076,26 +2866,7 @@ func (s *Repository) columnsByFields(fields *ItemFields, aggregateDescendantPict
 		columns[schema.ItemTableLogoIDColName] = s.logoColumn
 	}
 
-	if fields.NameText || fields.NameHTML || fields.Meta {
-		columns[schema.ItemTableBeginYearColName] = s.beginYearColumn
-		columns[schema.ItemTableEndYearColName] = s.endYearColumn
-		columns[schema.ItemTableBeginMonthColName] = s.beginMonthColumn
-		columns[schema.ItemTableEndMonthColName] = s.endMonthColumn
-		columns[schema.ItemTableBeginModelYearColName] = s.beginModelYearColumn
-		columns[schema.ItemTableEndModelYearColName] = s.endModelYearColumn
-		columns[schema.ItemTableBeginModelYearFractionColName] = s.beginModelYearFractionColumn
-		columns[schema.ItemTableEndModelYearFractionColName] = s.endModelYearFractionColumn
-		columns[schema.ItemTableTodayColName] = s.todayColumn
-		columns[schema.ItemTableBodyColName] = s.bodyColumn
-
-		if fields.NameText || fields.NameHTML {
-			columns[colSpecShortName] = s.specShortNameColumn
-		}
-	}
-
-	if fields.NameHTML {
-		columns[colSpecName] = s.specNameColumn
-	}
+	s.addNameColumns(fields, columns)
 
 	if fields.Description {
 		columns[colDescription] = s.descriptionColumn
@@ -3113,65 +2884,13 @@ func (s *Repository) columnsByFields(fields *ItemFields, aggregateDescendantPict
 		columns[colNameDefault] = s.nameDefaultColumn
 	}
 
-	if fields.ChildItemsCount {
-		columns[colChildItemsCount] = s.childItemsCountColumn
-	}
-
-	if fields.NewChildItemsCount {
-		columns[colNewChildItemsCount] = s.newChildItemsCountColumn
-	}
-
-	if fields.DescendantsParentsCount {
-		columns[colDescendantsParentsCount] = s.descendantsParentsCountColumn
-	}
-
-	if fields.NewDescendantsParentsCount {
-		columns[colNewDescendantsParentsCount] = s.newDescendantsParentsCountColumn
-	}
-
-	if fields.ChildsCount {
-		columns[colChildsCount] = s.childsCountColumn
-	}
-
-	if fields.ParentsCount {
-		columns[colParentsCount] = s.parentsCountColumn
-	}
-
-	if fields.DescendantsCount {
-		columns[colDescendantsCount] = s.descendantsCountColumn
-	}
-
-	if fields.NewDescendantsCount {
-		columns[colNewDescendantsCount] = s.newDescendantsCountColumn
-	}
-
-	if fields.DescendantTwinsGroupsCount {
-		columns[colDescendantTwinsGroupsCount] = s.descendantTwinsGroupsCountColumn
-	}
+	s.addHierarchyColumns(fields, columns)
 
 	if fields.MostsActive {
 		columns[colMostsActive] = s.mostsActiveColumn
 	}
 
-	if fields.DescendantPicturesCount {
-		columns[colDescendantPicturesCount] = &DescendantPicturesCountColumn{Preaggregated: aggregateDescendantPictures}
-	}
-
-	if fields.InboxPicturesCount {
-		columns[colInboxPicturesCount] = s.inboxPicturesCountColumn
-	}
-
-	if fields.AcceptedPicturesCount {
-		columns[colAcceptedPicturesCount] = s.acceptedPicturesCountColumn
-	}
-
-	if fields.ExactPicturesCount {
-		columns[colExactPicturesCount] = s.exactPicturesCountColumn
-	}
-
-	if fields.CommentsAttentionsCount {
-		columns[colCommentsAttentionsCount] = s.commentsAttentionsCountColumn
-	}
+	s.addPictureColumns(fields, aggregateDescendantPictures, columns)
 
 	if fields.HasChildSpecs {
 		columns[colHasChildSpecs] = s.hasChildSpecsColumn
@@ -3692,82 +3411,15 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 		return err
 	}
 
-	somethingChanged := false
-
 	set := goqu.Record{}
 
-	if car.IsConceptInherit {
-		isConcept := false
+	inheritConcept(car, parents, set)
 
-		for _, parent := range parents {
-			if parent.IsConcept {
-				isConcept = true
+	inheritEngine(car, parents, set)
 
-				break
-			}
-		}
+	inheritSpec(car, parents, set)
 
-		if car.IsConcept != isConcept {
-			set[schema.ItemTableIsConceptColName] = isConcept
-			somethingChanged = true
-		}
-	}
-
-	if car.EngineInherit {
-		enginesMap := make(map[int64]int)
-
-		for _, parent := range parents {
-			engineID := parent.EngineItemID
-			if engineID.Valid {
-				enginesMap[engineID.Int64]++
-			}
-		}
-
-		// select top
-		selectedID := util.KeyOfMapMaxValue(enginesMap)
-
-		var oldEngineID int64
-		if car.EngineItemID.Valid {
-			oldEngineID = car.EngineItemID.Int64
-		}
-
-		if oldEngineID != selectedID {
-			set[schema.ItemTableEngineItemIDColName] = sql.NullInt64{
-				Int64: selectedID,
-				Valid: selectedID > 0,
-			}
-			somethingChanged = true
-		}
-	}
-
-	if car.SpecInherit {
-		specsMap := make(map[int32]int)
-
-		for _, parent := range parents {
-			specID := parent.SpecID
-			if specID.Valid {
-				specsMap[specID.Int32]++
-			}
-		}
-
-		// select top
-		selectedID := util.KeyOfMapMaxValue(specsMap)
-
-		var oldSpecID int32
-		if car.SpecID.Valid {
-			oldSpecID = car.SpecID.Int32
-		}
-
-		if oldSpecID != selectedID {
-			set[schema.ItemTableSpecIDColName] = sql.NullInt32{
-				Int32: selectedID,
-				Valid: selectedID > 0,
-			}
-			somethingChanged = true
-		}
-	}
-
-	if somethingChanged || !car.VehicleTypeInherit {
+	if len(set) > 0 || !car.VehicleTypeInherit {
 		ctx = context.WithoutCancel(ctx)
 
 		if len(set) > 0 {
@@ -3803,6 +3455,80 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 	}
 
 	return nil
+}
+
+func inheritSpec(car schema.ItemRow, parents []schema.ItemRow, set goqu.Record) {
+	if car.SpecInherit {
+		specsMap := make(map[int32]int)
+
+		for _, parent := range parents {
+			specID := parent.SpecID
+			if specID.Valid {
+				specsMap[specID.Int32]++
+			}
+		}
+
+		// select top
+		selectedID := util.KeyOfMapMaxValue(specsMap)
+
+		var oldSpecID int32
+		if car.SpecID.Valid {
+			oldSpecID = car.SpecID.Int32
+		}
+
+		if oldSpecID != selectedID {
+			set[schema.ItemTableSpecIDColName] = sql.NullInt32{
+				Int32: selectedID,
+				Valid: selectedID > 0,
+			}
+		}
+	}
+}
+
+func inheritEngine(car schema.ItemRow, parents []schema.ItemRow, set goqu.Record) {
+	if car.EngineInherit {
+		enginesMap := make(map[int64]int)
+
+		for _, parent := range parents {
+			engineID := parent.EngineItemID
+			if engineID.Valid {
+				enginesMap[engineID.Int64]++
+			}
+		}
+
+		// select top
+		selectedID := util.KeyOfMapMaxValue(enginesMap)
+
+		var oldEngineID int64
+		if car.EngineItemID.Valid {
+			oldEngineID = car.EngineItemID.Int64
+		}
+
+		if oldEngineID != selectedID {
+			set[schema.ItemTableEngineItemIDColName] = sql.NullInt64{
+				Int64: selectedID,
+				Valid: selectedID > 0,
+			}
+		}
+	}
+}
+
+func inheritConcept(car schema.ItemRow, parents []schema.ItemRow, set goqu.Record) {
+	if car.IsConceptInherit {
+		isConcept := false
+
+		for _, parent := range parents {
+			if parent.IsConcept {
+				isConcept = true
+
+				break
+			}
+		}
+
+		if car.IsConcept != isConcept {
+			set[schema.ItemTableIsConceptColName] = isConcept
+		}
+	}
 }
 
 func (s *Repository) getParentRows(
@@ -3991,4 +3717,214 @@ func (s *Repository) recomputeItemLanguageCache(ctx context.Context, itemID int6
 	_, err = deleteQuery.Executor().ExecContext(ctx)
 
 	return err
+}
+
+func (s *Repository) refreshLanguageNames(ctx context.Context, itemID int64) error {
+	err := s.itemParentLanguage.UpdateAutoNamesForParentsAndChilds(ctx, itemID)
+	if err != nil {
+		return err
+	}
+
+	err = s.recomputeItemLanguageCache(ctx, itemID)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (s *Repository) addNameColumns(fields *ItemFields, columns map[string]Column) {
+	if fields.NameText || fields.NameHTML || fields.Meta {
+		columns[schema.ItemTableBeginYearColName] = s.beginYearColumn
+		columns[schema.ItemTableEndYearColName] = s.endYearColumn
+		columns[schema.ItemTableBeginMonthColName] = s.beginMonthColumn
+		columns[schema.ItemTableEndMonthColName] = s.endMonthColumn
+		columns[schema.ItemTableBeginModelYearColName] = s.beginModelYearColumn
+		columns[schema.ItemTableEndModelYearColName] = s.endModelYearColumn
+		columns[schema.ItemTableBeginModelYearFractionColName] = s.beginModelYearFractionColumn
+		columns[schema.ItemTableEndModelYearFractionColName] = s.endModelYearFractionColumn
+		columns[schema.ItemTableTodayColName] = s.todayColumn
+		columns[schema.ItemTableBodyColName] = s.bodyColumn
+
+		if fields.NameText || fields.NameHTML {
+			columns[colSpecShortName] = s.specShortNameColumn
+		}
+	}
+
+	if fields.NameHTML {
+		columns[colSpecName] = s.specNameColumn
+	}
+}
+
+func (s *Repository) addPictureColumns(
+	fields *ItemFields,
+	aggregateDescendantPictures bool,
+	columns map[string]Column,
+) {
+	if fields.DescendantPicturesCount {
+		columns[colDescendantPicturesCount] = &DescendantPicturesCountColumn{Preaggregated: aggregateDescendantPictures}
+	}
+
+	if fields.InboxPicturesCount {
+		columns[colInboxPicturesCount] = s.inboxPicturesCountColumn
+	}
+
+	if fields.AcceptedPicturesCount {
+		columns[colAcceptedPicturesCount] = s.acceptedPicturesCountColumn
+	}
+
+	if fields.ExactPicturesCount {
+		columns[colExactPicturesCount] = s.exactPicturesCountColumn
+	}
+
+	if fields.CommentsAttentionsCount {
+		columns[colCommentsAttentionsCount] = s.commentsAttentionsCountColumn
+	}
+}
+
+func (s *Repository) addHierarchyColumns(fields *ItemFields, columns map[string]Column) {
+	if fields.ChildItemsCount {
+		columns[colChildItemsCount] = s.childItemsCountColumn
+	}
+
+	if fields.NewChildItemsCount {
+		columns[colNewChildItemsCount] = s.newChildItemsCountColumn
+	}
+
+	if fields.DescendantsParentsCount {
+		columns[colDescendantsParentsCount] = s.descendantsParentsCountColumn
+	}
+
+	if fields.NewDescendantsParentsCount {
+		columns[colNewDescendantsParentsCount] = s.newDescendantsParentsCountColumn
+	}
+
+	if fields.ChildsCount {
+		columns[colChildsCount] = s.childsCountColumn
+	}
+
+	if fields.ParentsCount {
+		columns[colParentsCount] = s.parentsCountColumn
+	}
+
+	if fields.DescendantsCount {
+		columns[colDescendantsCount] = s.descendantsCountColumn
+	}
+
+	if fields.NewDescendantsCount {
+		columns[colNewDescendantsCount] = s.newDescendantsCountColumn
+	}
+
+	if fields.DescendantTwinsGroupsCount {
+		columns[colDescendantTwinsGroupsCount] = s.descendantTwinsGroupsCountColumn
+	}
+}
+
+func (s *Repository) saveItemLanguage(ctx context.Context, set goqu.Record, itemID int64, lang string) error {
+	onConflict := goqu.Record{}
+	for col := range set {
+		onConflict[col] = schema.Excluded(col)
+	}
+
+	set[schema.ItemLanguageTableItemIDColName] = itemID
+	set[schema.ItemLanguageTableLanguageColName] = lang
+
+	_, err := s.db.Insert(schema.ItemLanguageTable).Rows(set).OnConflict(goqu.DoUpdate(
+		schema.ItemLanguageTableItemIDColName+","+schema.ItemLanguageTableLanguageColName,
+		onConflict,
+	)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("save item language: %w", err)
+	}
+
+	_, err = s.RefreshAutoByVehicle(ctx, itemID)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (s *Repository) directCataloguePaths(
+	ctx context.Context,
+	id int64,
+	options CataloguePathOptions,
+) ([]CataloguePathResult, error) {
+	result := make([]CataloguePathResult, 0)
+
+	if options.ToBrandID == 0 || id == options.ToBrandID {
+		var brandCatname sql.NullString
+
+		success, err := s.db.Select(schema.ItemTableCatnameCol).From(schema.ItemTable).Where(
+			schema.ItemTableIDCol.Eq(id),
+			schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDBrand),
+		).ScanValContext(ctx, &brandCatname)
+		if err != nil {
+			return nil, fmt.Errorf("read catalogue brand: %w", err)
+		}
+
+		if success {
+			result = append(result, CataloguePathResult{
+				Type:         CataloguePathResultTypeBrand,
+				BrandCatname: util.NullStringToString(brandCatname),
+				CarCatname:   "",
+				Path:         []string{},
+				Stock:        true,
+			})
+
+			if options.BreakOnFirst {
+				return result, nil
+			}
+		}
+	}
+
+	if options.ToBrand {
+		return result, nil
+	}
+
+	var category schema.ItemRow
+
+	success, err := s.db.Select(schema.ItemTableIDCol, schema.ItemTableCatnameCol, schema.ItemTableItemTypeIDCol).
+		From(schema.ItemTable).
+		Where(
+			schema.ItemTableIDCol.Eq(id),
+			schema.ItemTableItemTypeIDCol.In(
+				[]schema.ItemTableItemTypeID{
+					schema.ItemTableItemTypeIDCategory,
+					schema.ItemTableItemTypeIDPerson,
+				},
+			),
+		).
+		ScanStructContext(ctx, &category)
+	if err != nil {
+		return nil, fmt.Errorf("read catalogue category: %w", err)
+	}
+
+	if !success {
+		return result, nil
+	}
+
+	switch category.ItemTypeID {
+	case schema.ItemTableItemTypeIDCategory:
+		result = append(result, CataloguePathResult{
+			Type:            CataloguePathResultTypeCategory,
+			CategoryCatname: util.NullStringToString(category.Catname),
+		})
+
+	case schema.ItemTableItemTypeIDPerson:
+		result = append(result, CataloguePathResult{
+			Type: CataloguePathResultTypePerson,
+			ID:   category.ID,
+		})
+
+	case schema.ItemTableItemTypeIDVehicle,
+		schema.ItemTableItemTypeIDEngine,
+		schema.ItemTableItemTypeIDTwins,
+		schema.ItemTableItemTypeIDBrand,
+		schema.ItemTableItemTypeIDFactory,
+		schema.ItemTableItemTypeIDMuseum,
+		schema.ItemTableItemTypeIDCopyright:
+	}
+
+	return result, nil
 }

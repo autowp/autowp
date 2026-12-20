@@ -7,6 +7,7 @@ import (
 	"github.com/autowp/goautowp/internal/attrs"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/query"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
@@ -363,26 +364,7 @@ func (s *Server) GetConflicts(
 
 	res := make([]*pb.AttrConflict, 0, len(data))
 	for _, row := range data {
-		selected := grouped[[2]int64{row.AttributeID, row.ItemID}]
-
-		conflictValues := make([]*pb.AttrConflictValue, 0, len(selected))
-		if row.AttributeID != 0 && row.ItemID != 0 {
-			conflictValues = append(conflictValues, selected...)
-		} else {
-			for index, userRow := range userRows {
-				if (row.AttributeID == 0 || row.AttributeID == userRow.AttributeID) &&
-					(row.ItemID == 0 || row.ItemID == userRow.ItemID) {
-					conflictValues = append(
-						conflictValues,
-						&pb.AttrConflictValue{
-							Value:        values[index].Text,
-							ValueIsEmpty: values[index].Value.IsEmpty,
-							UserId:       userRow.UserID,
-						},
-					)
-				}
-			}
-		}
+		conflictValues := selectConflictValues(row, grouped, userRows, values)
 
 		res = append(res, &pb.AttrConflict{ItemId: row.ItemID, AttributeId: row.AttributeID, Values: conflictValues})
 	}
@@ -395,6 +377,36 @@ func (s *Server) GetConflicts(
 			TotalItemCount: pages.TotalItemCount,
 		},
 	}, nil
+}
+
+func selectConflictValues(
+	row schema.AttrsValueRow,
+	grouped map[[2]int64][]*pb.AttrConflictValue,
+	userRows []schema.AttrsUserValueRow,
+	values []attrs.ValueText,
+) []*pb.AttrConflictValue {
+	selected := grouped[[2]int64{row.AttributeID, row.ItemID}]
+
+	conflictValues := make([]*pb.AttrConflictValue, 0, len(selected))
+	if row.AttributeID != 0 && row.ItemID != 0 {
+		conflictValues = append(conflictValues, selected...)
+	} else {
+		for index, userRow := range userRows {
+			if (row.AttributeID == 0 || row.AttributeID == userRow.AttributeID) &&
+				(row.ItemID == 0 || row.ItemID == userRow.ItemID) {
+				conflictValues = append(
+					conflictValues,
+					&pb.AttrConflictValue{
+						Value:        values[index].Text,
+						ValueIsEmpty: values[index].Value.IsEmpty,
+						UserId:       userRow.UserID,
+					},
+				)
+			}
+		}
+	}
+
+	return conflictValues
 }
 
 func (s *Server) DeleteUserValues(

@@ -147,38 +147,9 @@ func (s *Repository) Items(
 		return nil, 0, err
 	}
 
-	itemIDs := make([]int64, 0, len(data.Cars))
-	for _, car := range data.Cars {
-		itemIDs = append(itemIDs, car.ItemID)
-	}
-
-	itemsMap := make(map[int64]*items.Item, len(itemIDs))
-
-	if len(itemIDs) > 0 {
-		rows, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
-			Language: lang,
-			ItemIDs:  itemIDs,
-			Limit:    listOptions.Limit,
-		}, fields, items.OrderByNone, false)
-		if err != nil {
-			return nil, 0, err
-		}
-
-		for _, row := range rows {
-			itemsMap[row.ID] = row
-		}
-	}
-
-	res := make([]ResultItem, 0, len(data.Cars))
-
-	for _, car := range data.Cars {
-		item, ok := itemsMap[car.ItemID]
-		if ok {
-			res = append(res, ResultItem{
-				Item:      item,
-				ValueHTML: car.ValueHTML,
-			})
-		}
+	res, err := s.ratingItems(ctx, fields, lang, data, listOptions.Limit)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	return res, data.UnitID, nil
@@ -270,4 +241,48 @@ func (s *Repository) VehicleTypes(ctx context.Context, brandID int64) ([]CarType
 	}
 
 	return carTypes, nil
+}
+
+func (s *Repository) ratingItems(
+	ctx context.Context,
+	fields *items.ItemFields,
+	lang string,
+	data *MostData,
+	limit uint32,
+) ([]ResultItem, error) {
+	itemIDs := make([]int64, 0, len(data.Cars))
+	for _, car := range data.Cars {
+		itemIDs = append(itemIDs, car.ItemID)
+	}
+
+	itemsMap := make(map[int64]*items.Item, len(itemIDs))
+
+	if len(itemIDs) > 0 {
+		rows, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
+			Language: lang,
+			ItemIDs:  itemIDs,
+			Limit:    limit,
+		}, fields, items.OrderByNone, false)
+		if err != nil {
+			return nil, fmt.Errorf("list rating items: %w", err)
+		}
+
+		for _, row := range rows {
+			itemsMap[row.ID] = row
+		}
+	}
+
+	res := make([]ResultItem, 0, len(data.Cars))
+
+	for _, car := range data.Cars {
+		item, ok := itemsMap[car.ItemID]
+		if ok {
+			res = append(res, ResultItem{
+				Item:      item,
+				ValueHTML: car.ValueHTML,
+			})
+		}
+	}
+
+	return res, nil
 }

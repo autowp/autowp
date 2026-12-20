@@ -8,6 +8,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/autowp/goautowp/internal/textstorage"
@@ -53,28 +54,43 @@ func legacyPictureExtraFields(t *testing.T, extractor *pictureFieldFixture, rows
 			result[index].Copyrights = value
 		}
 
-		if fields.GetRights() {
-			accept, err := pictures.CanAccept(ctx, row)
-			require.NoError(t, err)
-			remove, err := pictures.CanDelete(ctx, row)
-			require.NoError(t, err)
-
-			moder := util.Contains(userCtx.Roles, users.RolePicturesModer)
-			result[index].Rights = &pb.PictureRights{
-				Move:     moder,
-				Unaccept: row.Status == schema.PictureStatusAccepted && moder,
-				Accept:   accept && moder,
-				Restore:  row.Status == schema.PictureStatusRemoving && util.Contains(userCtx.Roles, users.RoleAdmin),
-				Normalize: row.Status == schema.PictureStatusInbox &&
-					moder,
-				Flop:   row.Status == schema.PictureStatusInbox && moder,
-				Crop:   moder,
-				Delete: remove,
-			}
-		}
+		setLegacyRights(ctx, t, pictures, userCtx, fields, row, result, index)
 	}
 
 	return result
+}
+
+func setLegacyRights(
+	ctx context.Context,
+	t *testing.T,
+	pictures *pictures.Repository,
+	userCtx authn.User,
+	fields *pb.PictureFields,
+	row *schema.PictureRow,
+	result []*pb.Picture,
+	index int,
+) {
+	t.Helper()
+
+	if fields.GetRights() {
+		accept, err := pictures.CanAccept(ctx, row)
+		require.NoError(t, err)
+		remove, err := pictures.CanDelete(ctx, row)
+		require.NoError(t, err)
+
+		moder := util.Contains(userCtx.Roles, users.RolePicturesModer)
+		result[index].Rights = &pb.PictureRights{
+			Move:     moder,
+			Unaccept: row.Status == schema.PictureStatusAccepted && moder,
+			Accept:   accept && moder,
+			Restore:  row.Status == schema.PictureStatusRemoving && util.Contains(userCtx.Roles, users.RoleAdmin),
+			Normalize: row.Status == schema.PictureStatusInbox &&
+				moder,
+			Flop:   row.Status == schema.PictureStatusInbox && moder,
+			Crop:   moder,
+			Delete: remove,
+		}
+	}
 }
 
 func TestPictureExtraFieldsBatchesMatchIndividualReads(t *testing.T) {

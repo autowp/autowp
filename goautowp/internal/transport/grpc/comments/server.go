@@ -584,24 +584,8 @@ func (s *Server) GetMessages(
 	}
 
 	if isModer {
-		if len(in.GetUserIdentity()) > 0 {
-			options.UserID, err = s.usersRepository.UserIDByIdentity(ctx, in.GetUserIdentity())
-			if err != nil {
-				return nil, status.Error(codes.Internal, err.Error())
-			}
-		}
-
-		if in.GetModeratorAttention() != pb.ModeratorAttention_NONE {
-			ma, err := commentmapper.ModeratorAttentionFromProto(in.GetModeratorAttention())
-			if err != nil {
-				return nil, status.Error(codes.InvalidArgument, err.Error())
-			}
-
-			options.ModeratorAttention = ma
-		}
-
-		if in.GetPicturesOfItemId() > 0 {
-			options.PicturesOfItemID = in.GetPicturesOfItemId()
+		if err := s.applyModeratorFilters(ctx, in, &options); err != nil {
+			return nil, err
 		}
 	} else if in.GetItemId() == 0 && in.GetUserId() == 0 {
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
@@ -647,4 +631,34 @@ func (s *Server) GetMessages(
 			TotalItemCount: pages.TotalItemCount,
 		},
 	}, nil
+}
+
+func (s *Server) applyModeratorFilters(
+	ctx context.Context,
+	in *pb.GetMessagesRequest,
+	options *comments.Request,
+) error {
+	var err error
+
+	if len(in.GetUserIdentity()) > 0 {
+		options.UserID, err = s.usersRepository.UserIDByIdentity(ctx, in.GetUserIdentity())
+		if err != nil {
+			return status.Errorf(codes.Internal, "%v", err)
+		}
+	}
+
+	if in.GetModeratorAttention() != pb.ModeratorAttention_NONE {
+		ma, err := commentmapper.ModeratorAttentionFromProto(in.GetModeratorAttention())
+		if err != nil {
+			return status.Errorf(codes.InvalidArgument, "%v", err)
+		}
+
+		options.ModeratorAttention = ma
+	}
+
+	if in.GetPicturesOfItemId() > 0 {
+		options.PicturesOfItemID = in.GetPicturesOfItemId()
+	}
+
+	return nil
 }

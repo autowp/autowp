@@ -3,6 +3,7 @@ package query
 import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 )
 
 const UserTableAlias = "u"
@@ -79,6 +80,21 @@ func (s *UserListOptions) apply(alias string, sqSelect *goqu.SelectDataset) *goq
 		}
 	}
 
+	sqSelect = s.applyContentFilters(sqSelect, aliasTable)
+
+	if s.IsOnline {
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.UserTableLastOnlineColName).Gte(
+			goqu.L("NOW() - INTERVAL '5 MINUTE'"),
+		))
+	}
+
+	return s.ItemSubscribe.JoinToItemIDAndApply(idCol, alias+"_"+userItemSubscribeAlias, sqSelect)
+}
+
+func (s *UserListOptions) applyContentFilters(
+	sqSelect *goqu.SelectDataset,
+	aliasTable exp.IdentifierExpression,
+) *goqu.SelectDataset {
 	if s.HasSpecs != nil {
 		if *s.HasSpecs {
 			sqSelect = sqSelect.Where(aliasTable.Col(schema.UserTableSpecsVolumeColName).Gt(0))
@@ -95,11 +111,5 @@ func (s *UserListOptions) apply(alias string, sqSelect *goqu.SelectDataset) *goq
 		}
 	}
 
-	if s.IsOnline {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.UserTableLastOnlineColName).Gte(
-			goqu.L("NOW() - INTERVAL '5 MINUTE'"),
-		))
-	}
-
-	return s.ItemSubscribe.JoinToItemIDAndApply(idCol, alias+"_"+userItemSubscribeAlias, sqSelect)
+	return sqSelect
 }

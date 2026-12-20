@@ -22,18 +22,10 @@ func (s *Repository) FirstCataloguePaths(
 ) (map[int64]*CataloguePathResult, error) {
 	nodes := make(map[int64]cataloguePathNode)
 	parents := make(map[int64][]*ItemParent)
-	seen := make(map[int64]bool)
 
-	frontier := make([]int64, 0, len(ids))
-	for _, id := range ids {
-		if id <= 0 {
-			return nil, errUnexpectedID
-		}
-
-		if !seen[id] {
-			seen[id] = true
-			frontier = append(frontier, id)
-		}
+	frontier, seen, err := initialCatalogueFrontier(ids)
+	if err != nil {
+		return nil, err
 	}
 
 	for len(frontier) > 0 {
@@ -46,15 +38,7 @@ func (s *Repository) FirstCataloguePaths(
 			return nil, err
 		}
 
-		expandable := make([]int64, 0, len(rows))
-		for _, row := range rows {
-			nodes[row.ID] = row
-			if row.ItemTypeID != schema.ItemTableItemTypeIDBrand &&
-				row.ItemTypeID != schema.ItemTableItemTypeIDCategory &&
-				row.ItemTypeID != schema.ItemTableItemTypeIDPerson {
-				expandable = append(expandable, row.ID)
-			}
-		}
+		expandable := expandableCatalogueItems(nodes, rows)
 
 		frontier = frontier[:0]
 
@@ -87,6 +71,38 @@ func (s *Repository) FirstCataloguePaths(
 	}
 
 	return result, nil
+}
+
+func expandableCatalogueItems(nodes map[int64]cataloguePathNode, rows []cataloguePathNode) []int64 {
+	expandable := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		nodes[row.ID] = row
+		if row.ItemTypeID != schema.ItemTableItemTypeIDBrand &&
+			row.ItemTypeID != schema.ItemTableItemTypeIDCategory &&
+			row.ItemTypeID != schema.ItemTableItemTypeIDPerson {
+			expandable = append(expandable, row.ID)
+		}
+	}
+
+	return expandable
+}
+
+func initialCatalogueFrontier(ids []int64) ([]int64, map[int64]bool, error) {
+	seen := make(map[int64]bool)
+
+	frontier := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, nil, errUnexpectedID
+		}
+
+		if !seen[id] {
+			seen[id] = true
+			frontier = append(frontier, id)
+		}
+	}
+
+	return frontier, seen, nil
 }
 
 type firstCataloguePathBuilder struct {

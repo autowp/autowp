@@ -3,6 +3,7 @@ package traffic
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/url"
 	"time"
@@ -248,52 +249,7 @@ func (s *Server) extractTop(
 		// Flatten both independent reads for every IP into the same bounded queue.
 		// The user lookup/extraction stays in the ban branch and inherits its slot.
 		lookups = append(lookups, func(ctx context.Context) error {
-			banItem, banErr := s.traffic.Ban.Get(ctx, item.IP)
-			if banErr != nil && !errors.Is(banErr, ban.ErrBanItemNotFound) {
-				return banErr
-			}
-
-			var (
-				user *schema.UsersRow
-				err  error
-			)
-
-			if banItem != nil {
-				resultRow.NetworkBan = banItem.Network
-
-				var extractedUser *pb.User
-
-				if banItem.ByUserID > 0 {
-					user, err = s.usersRepository.User(ctx, &query.UserListOptions{
-						ID: banItem.ByUserID,
-					}, users.UserFields{}, users.OrderByNone)
-					if err != nil && !errors.Is(err, users.ErrUserNotFound) {
-						return err
-					}
-
-					if user != nil {
-						extractedUser, err = s.userExtractor.Extract(
-							ctx,
-							user,
-							nil,
-							userCtx.UserID,
-							userCtx.Roles,
-						)
-						if err != nil {
-							return err
-						}
-					}
-				}
-
-				resultRow.Ban = &pb.BanItem{
-					Until:    timestamppb.New(banItem.Until),
-					ByUserId: banItem.ByUserID,
-					ByUser:   extractedUser,
-					Reason:   banItem.Reason,
-				}
-			}
-
-			return nil
+			return s.setTopBan(ctx, item, resultRow, userCtx)
 		}, func(ctx context.Context) error {
 			inWhitelist, err := s.traffic.Whitelist.Exists(ctx, item.IP)
 			if err != nil {
@@ -313,4 +269,58 @@ func (s *Server) extractTop(
 	return &pb.TrafficTopResponse{
 		Items: result,
 	}, nil
+}
+
+func (s *Server) setTopBan(
+	ctx context.Context,
+	item traffic.ListOfTopItem,
+	resultRow *pb.TrafficTopItem,
+	userCtx authn.User,
+) error {
+	banItem, banErr := s.traffic.Ban.Get(ctx, item.IP)
+	if banErr != nil && !errors.Is(banErr, ban.ErrBanItemNotFound) {
+		return fmt.Errorf("load ban: %w", banErr)
+	}
+
+	var (
+		user *schema.UsersRow
+		err  error
+	)
+
+	if banItem != nil {
+		resultRow.NetworkBan = banItem.Network
+
+		var extractedUser *pb.User
+
+		if banItem.ByUserID > 0 {
+			user, err = s.usersRepository.User(ctx, &query.UserListOptions{
+				ID: banItem.ByUserID,
+			}, users.UserFields{}, users.OrderByNone)
+			if err != nil && !errors.Is(err, users.ErrUserNotFound) {
+				return fmt.Errorf("load banning user: %w", err)
+			}
+
+			if user != nil {
+				extractedUser, err = s.userExtractor.Extract(
+					ctx,
+					user,
+					nil,
+					userCtx.UserID,
+					userCtx.Roles,
+				)
+				if err != nil {
+					return fmt.Errorf("extract banning user: %w", err)
+				}
+			}
+		}
+
+		resultRow.Ban = &pb.BanItem{
+			Until:    timestamppb.New(banItem.Until),
+			ByUserId: banItem.ByUserID,
+			ByUser:   extractedUser,
+			Reason:   banItem.Reason,
+		}
+	}
+
+	return nil
 }

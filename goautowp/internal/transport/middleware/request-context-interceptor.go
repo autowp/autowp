@@ -90,22 +90,28 @@ func isRequestContextError(err, requestErr error) bool {
 	case codes.DeadlineExceeded:
 		return errors.Is(requestErr, context.DeadlineExceeded)
 	case codes.Internal, codes.Unknown:
-		// Legacy handlers discard the error chain with status.Error(..., err.Error()).
-		// Recognize only the known terminal cause, not arbitrary occurrences of these
-		// words in an error or every SQLSTATE 57014 (e.g. statement_timeout).
-		causes := []string{
-			context.Canceled.Error(),
-			"pq: canceling statement due to user request",
-			"pq: canceling statement due to user request (57014)",
-		}
-		if errors.Is(requestErr, context.DeadlineExceeded) {
-			causes = append(causes, context.DeadlineExceeded.Error())
-		}
+		return matchesLegacyCancellation(requestErr, grpcStatus.Message())
+	}
 
-		for _, cause := range causes {
-			if grpcStatus.Message() == cause || strings.HasSuffix(grpcStatus.Message(), ": "+cause) {
-				return true
-			}
+	return false
+}
+
+func matchesLegacyCancellation(requestErr error, message string) bool {
+	// Legacy handlers discard the error chain with status.Error(..., err.Error()).
+	// Recognize only the known terminal cause, not arbitrary occurrences of these
+	// words in an error or every SQLSTATE 57014 (e.g. statement_timeout).
+	causes := []string{
+		context.Canceled.Error(),
+		"pq: canceling statement due to user request",
+		"pq: canceling statement due to user request (57014)",
+	}
+	if errors.Is(requestErr, context.DeadlineExceeded) {
+		causes = append(causes, context.DeadlineExceeded.Error())
+	}
+
+	for _, cause := range causes {
+		if message == cause || strings.HasSuffix(message, ": "+cause) {
+			return true
 		}
 	}
 

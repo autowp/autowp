@@ -515,11 +515,11 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
 		Name:   args,
 	}, &items.ItemFields{NameOnly: true})
-	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return s.replyWithMessage(update, fmt.Sprintf(`Brand "%s" not found`, args))
-		}
+	if errors.Is(err, items.ErrItemNotFound) {
+		return s.replyWithMessage(update, fmt.Sprintf(`Brand "%s" not found`, args))
+	}
 
+	if err != nil {
 		return err
 	}
 
@@ -777,29 +777,7 @@ func (s *Service) handleMeCommand(ctx context.Context, update *tgbotapi.Update) 
 	}
 
 	if len(args) == 0 {
-		if !telegramChatRowFound || !telegramChatRow.UserID.Valid {
-			return s.replyWithMessage(update, fmt.Sprintf(
-				`Use this command to identify you as autowp.ru user.\n`+
-					`For example type "/%s 12345" to identify you as user number 12345`,
-				cmd,
-			))
-		}
-
-		if telegramChatRow.UserID.Int64 > 0 {
-			userRow, err := s.userRepository.User(
-				ctx,
-				&query.UserListOptions{ID: telegramChatRow.UserID.Int64},
-				users.UserFields{},
-				users.OrderByNone,
-			)
-			if err != nil {
-				return err
-			}
-
-			return s.replyWithMessage(update, "You identified as "+userRow.Name)
-		}
-
-		return nil
+		return s.replyWithIdentity(ctx, update, cmd, telegramChatRow, telegramChatRowFound)
 	}
 
 	userID, err := strconv.ParseInt(args[0], 10, 64)
@@ -822,41 +800,7 @@ func (s *Service) handleMeCommand(ctx context.Context, update *tgbotapi.Update) 
 	}
 
 	if len(args) == 1 {
-		token := GenerateSecureToken(tokenLength)
-		ctx = context.WithoutCancel(ctx)
-
-		_, err = s.db.Insert(schema.TelegramChatTable).
-			Rows(goqu.Record{
-				schema.TelegramChatTableTokenColName:  token,
-				schema.TelegramChatTableChatIDColName: chatID,
-			}).
-			OnConflict(goqu.DoUpdate(
-				schema.TelegramChatTableChatIDColName,
-				goqu.Record{
-					schema.TelegramChatTableTokenColName: schema.Excluded(schema.TelegramChatTableTokenColName),
-				},
-			)).
-			Executor().ExecContext(ctx)
-		if err != nil {
-			return err
-		}
-
-		err = s.messagingRepository.CreateMessage(
-			ctx,
-			0,
-			userRow.ID,
-			fmt.Sprintf(
-				"To complete identifications type `/%s %d %s` to @autowp_bot",
-				cmd,
-				userRow.ID,
-				token,
-			),
-		)
-		if err != nil {
-			return err
-		}
-
-		return s.replyWithMessage(update, "Check your personal messages / system notifications")
+		return s.requestIdentification(ctx, update, cmd, chatID, userRow)
 	}
 
 	token := args[1]
@@ -897,6 +841,82 @@ func (s *Service) handleUpdate(ctx context.Context, update *tgbotapi.Update) err
 		return s.handleNewCommand(ctx, update)
 	case commandInbox:
 		return s.handleInboxCommand(ctx, update)
+	}
+
+	return nil
+}
+
+func (s *Service) requestIdentification(
+	ctx context.Context,
+	update *tgbotapi.Update,
+	cmd string,
+	chatID int64,
+	userRow *schema.UsersRow,
+) error {
+	token := GenerateSecureToken(tokenLength)
+	ctx = context.WithoutCancel(ctx)
+
+	_, err := s.db.Insert(schema.TelegramChatTable).
+		Rows(goqu.Record{
+			schema.TelegramChatTableTokenColName:  token,
+			schema.TelegramChatTableChatIDColName: chatID,
+		}).
+		OnConflict(goqu.DoUpdate(
+			schema.TelegramChatTableChatIDColName,
+			goqu.Record{
+				schema.TelegramChatTableTokenColName: schema.Excluded(schema.TelegramChatTableTokenColName),
+			},
+		)).
+		Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("save identification token: %w", err)
+	}
+
+	err = s.messagingRepository.CreateMessage(
+		ctx,
+		0,
+		userRow.ID,
+		fmt.Sprintf(
+			"To complete identifications type `/%s %d %s` to @autowp_bot",
+			cmd,
+			userRow.ID,
+			token,
+		),
+	)
+	if err != nil {
+		return fmt.Errorf("send identification message: %w", err)
+	}
+
+	return s.replyWithMessage(update, "Check your personal messages / system notifications")
+}
+
+func (s *Service) replyWithIdentity(
+	ctx context.Context,
+	update *tgbotapi.Update,
+	cmd string,
+	telegramChatRow schema.TelegramChatRow,
+	telegramChatRowFound bool,
+) error {
+	if !telegramChatRowFound || !telegramChatRow.UserID.Valid {
+		return s.replyWithMessage(update, fmt.Sprintf(
+			`Use this command to identify you as autowp.ru user.\n`+
+				`For example type "/%s 12345" to identify you as user number 12345`,
+			cmd,
+		))
+	}
+
+	if telegramChatRow.UserID.Int64 > 0 {
+		userRow, err := s.userRepository.User(
+			ctx,
+			&query.UserListOptions{ID: telegramChatRow.UserID.Int64},
+			users.UserFields{},
+			users.OrderByNone,
+		)
+		if err != nil {
+			return fmt.Errorf("load Telegram user: %w", err)
+		}
+
+		return s.replyWithMessage(update, "You identified as "+userRow.Name)
 	}
 
 	return nil

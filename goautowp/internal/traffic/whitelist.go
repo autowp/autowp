@@ -106,17 +106,7 @@ func matchSource(ctx context.Context, resolver crawlerResolver, ip net.IP, sourc
 
 	for _, host := range hosts {
 		host = strings.ToLower(strings.TrimSuffix(host, "."))
-		crawler := ""
-		longestSuffix := 0
-
-		for _, source := range sources {
-			for _, domain := range source.DNSSuffixes {
-				if len(domain) > longestSuffix && strings.HasSuffix(host, "."+domain) {
-					crawler = source.ID
-					longestSuffix = len(domain)
-				}
-			}
-		}
+		crawler := crawlerForHost(sources, host)
 
 		if crawler == "" {
 			continue
@@ -135,6 +125,22 @@ func matchSource(ctx context.Context, resolver crawlerResolver, ip net.IP, sourc
 	}
 
 	return false, "", nil
+}
+
+func crawlerForHost(sources []Source, host string) string {
+	crawler := ""
+	longestSuffix := 0
+
+	for _, source := range sources {
+		for _, domain := range source.DNSSuffixes {
+			if len(domain) > longestSuffix && strings.HasSuffix(host, "."+domain) {
+				crawler = source.ID
+				longestSuffix = len(domain)
+			}
+		}
+	}
+
+	return crawler
 }
 
 // A failed DNS check must not grant an exemption or stop checks for other IPs.

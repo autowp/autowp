@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math"
 
 	"github.com/autowp/goautowp/internal/pictures"
@@ -103,49 +104,14 @@ func (s *Fetcher) Fetch(
 			return nil, err
 		}
 
+		rows = append(rows, picture)
 		if picture != nil {
-			rows = append(rows, picture)
 			usedIDs = append(usedIDs, picture.ID)
-		} else {
-			rows = append(rows, nil)
 		}
 	}
 
-	needMore := len(perspectiveGroupIDs) - len(usedIDs)
-
-	if needMore > math.MaxInt32 {
-		return nil, util.ErrInvalidPagination
-	}
-
-	if needMore > 0 {
-		sqSelect := s.pictureSelect(
-			item.ID,
-			options.ListOptions,
-			options.OnlyExactlyPictures,
-			selectOptions{
-				exclude: usedIDs,
-			},
-		)
-
-		sqSelect.Limit = uint32(needMore)
-
-		morePictures, _, err := s.picturesRepository.Pictures(
-			ctx, sqSelect, nil, pictures.OrderByPerspectivesGroupPerspectives, false,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		for key, picture := range rows {
-			if len(morePictures) == 0 {
-				break
-			}
-
-			if picture == nil {
-				rows[key] = morePictures[0]
-				morePictures = morePictures[1:]
-			}
-		}
+	if err := s.fillMissingPerspectives(ctx, item, options, rows, usedIDs, perspectiveGroupIDs); err != nil {
+		return nil, err
 	}
 
 	result := make([]*Picture, 0)
@@ -163,43 +129,8 @@ func (s *Fetcher) Fetch(
 		}
 	}
 
-	if emptyPictures > 0 && (item.ItemTypeID == schema.ItemTableItemTypeIDEngine) {
-		pictureRows, _, err := s.picturesRepository.Pictures(ctx, &query.PictureListOptions{
-			Status: schema.PictureStatusAccepted,
-			PictureItem: &query.PictureItemListOptions{
-				PerspectiveID: schema.PerspectiveIDUnderTheHood,
-				Item: &query.ItemListOptions{
-					EngineItem: &query.ItemListOptions{
-						ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
-							ParentID: item.ID,
-						},
-					},
-				},
-			},
-			Limit: emptyPictures,
-		}, nil, pictures.OrderByNone, false)
-		if err != nil {
-			return nil, err
-		}
-
-		extraPicIdx := 0
-
-		for idx, picture := range result {
-			if picture != nil {
-				continue
-			}
-
-			if len(pictureRows) <= extraPicIdx {
-				break
-			}
-
-			pictureRow := pictureRows[extraPicIdx]
-			extraPicIdx++
-			result[idx] = &Picture{
-				Row:           pictureRow,
-				IsVehicleHood: true,
-			}
-		}
+	if err := s.fillEnginePictures(ctx, item, result, emptyPictures); err != nil {
+		return nil, err
 	}
 
 	return &Result{
@@ -278,4 +209,100 @@ func (s *Fetcher) totalPictures(
 		ctx,
 		s.pictureSelect(itemID, options.ListOptions, options.OnlyExactlyPictures, selectOptions{}),
 	)
+}
+
+func (s *Fetcher) fillEnginePictures(
+	ctx context.Context,
+	item schema.ItemRow,
+	result []*Picture,
+	emptyPictures uint32,
+) error {
+	if emptyPictures > 0 && (item.ItemTypeID == schema.ItemTableItemTypeIDEngine) {
+		pictureRows, _, err := s.picturesRepository.Pictures(ctx, &query.PictureListOptions{
+			Status: schema.PictureStatusAccepted,
+			PictureItem: &query.PictureItemListOptions{
+				PerspectiveID: schema.PerspectiveIDUnderTheHood,
+				Item: &query.ItemListOptions{
+					EngineItem: &query.ItemListOptions{
+						ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
+							ParentID: item.ID,
+						},
+					},
+				},
+			},
+			Limit: emptyPictures,
+		}, nil, pictures.OrderByNone, false)
+		if err != nil {
+			return fmt.Errorf("load engine pictures: %w", err)
+		}
+
+		extraPicIdx := 0
+
+		for idx, picture := range result {
+			if picture != nil {
+				continue
+			}
+
+			if len(pictureRows) <= extraPicIdx {
+				break
+			}
+
+			pictureRow := pictureRows[extraPicIdx]
+			extraPicIdx++
+			result[idx] = &Picture{
+				Row:           pictureRow,
+				IsVehicleHood: true,
+			}
+		}
+	}
+
+	return nil
+}
+
+func (s *Fetcher) fillMissingPerspectives(
+	ctx context.Context,
+	item schema.ItemRow,
+	options Options,
+	rows []*schema.PictureRow,
+	usedIDs []int64,
+	perspectiveGroupIDs []int32,
+) error {
+	needMore := len(perspectiveGroupIDs) - len(usedIDs)
+
+	if needMore > math.MaxInt32 {
+		return util.ErrInvalidPagination
+	}
+
+	if needMore > 0 {
+		sqSelect := s.pictureSelect(
+			item.ID,
+			options.ListOptions,
+			options.OnlyExactlyPictures,
+			selectOptions{
+				exclude: usedIDs,
+			},
+		)
+
+		sqSelect.Limit = uint32(needMore)
+
+		morePictures, _, err := s.picturesRepository.Pictures(
+			ctx, sqSelect, nil, pictures.OrderByPerspectivesGroupPerspectives, false,
+		)
+		if err != nil {
+			return fmt.Errorf("fill missing perspectives: %w", err)
+		}
+
+		for key, picture := range rows {
+			if len(morePictures) == 0 {
+				break
+			}
+
+			if picture == nil {
+				rows[key] = morePictures[0]
+				morePictures = morePictures[1:]
+			}
+		}
+	}
+
+	return nil
 }

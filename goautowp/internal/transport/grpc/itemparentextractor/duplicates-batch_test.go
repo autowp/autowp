@@ -164,22 +164,7 @@ func TestItemParentDuplicatesBatchMatchesIndividual(t *testing.T) {
 			require.NoError(t, err)
 			db.Logger(nil)
 
-			queries := 0
-
-			for _, itemFields := range []*pb.ItemFields{fields.GetDuplicateParent(), fields.GetDuplicateChild()} {
-				if itemFields == nil {
-					continue
-				}
-
-				queries++
-				if itemFields.GetLocation() {
-					queries++
-				}
-
-				if itemFields.GetSubscription() {
-					queries++
-				}
-			}
+			queries := duplicateQueryCount(fields)
 
 			require.EqualValues(t, queries, logger.Queries.Load(), "one selection per field, with no per-row COUNTs")
 			require.True(t, proto.Equal(selected, fields))
@@ -222,6 +207,27 @@ func TestItemParentDuplicatesBatchMatchesIndividual(t *testing.T) {
 			}
 		}
 	}
+}
+
+func duplicateQueryCount(fields *pb.ItemParentFields) int {
+	queries := 0
+
+	for _, itemFields := range []*pb.ItemFields{fields.GetDuplicateParent(), fields.GetDuplicateChild()} {
+		if itemFields == nil {
+			continue
+		}
+
+		queries++
+		if itemFields.GetLocation() {
+			queries++
+		}
+
+		if itemFields.GetSubscription() {
+			queries++
+		}
+	}
+
+	return queries
 }
 
 func TestItemParentDuplicatesBatchParallelAndEmpty(t *testing.T) {

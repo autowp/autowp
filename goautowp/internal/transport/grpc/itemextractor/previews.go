@@ -2,6 +2,7 @@ package itemextractor
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -95,12 +96,7 @@ func extractPreviewPictureGroups(
 				return err
 			}
 
-			for index, picture := range pictures {
-				slot := batch.slots[index]
-				result[slot.item].Pictures[slot.picture] = &pb.NullPicture{
-					Kind: &pb.NullPicture_Picture{Picture: picture},
-				}
-			}
+			assignPreviewPictures(pictures, result, batch.slots)
 
 			return nil
 		})
@@ -108,18 +104,35 @@ func extractPreviewPictureGroups(
 	// Selection has already joined. Spend at most the caller's picture budget on
 	// these two batches, including their internal reads.
 	parallelism := extraction.PictureParallelism(ctx)
+	if err := runPreviewLookups(ctx, lookups, parallelism); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+func assignPreviewPictures(pictures []*pb.Picture, result []*pb.PreviewPictures, slots []previewPictureSlot) {
+	for index, picture := range pictures {
+		slot := slots[index]
+		result[slot.item].Pictures[slot.picture] = &pb.NullPicture{
+			Kind: &pb.NullPicture_Picture{Picture: picture},
+		}
+	}
+}
+
+func runPreviewLookups(ctx context.Context, lookups []func(context.Context) error, parallelism int) error {
 	if parallelism < 2 || len(lookups) < 2 {
 		for _, lookup := range lookups {
 			if err := lookup(ctx); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	} else {
 		ctx = extraction.WithPictureParallelism(ctx, parallelism/len(lookups))
 		if err := extraction.Run(ctx, lookups); err != nil {
-			return nil, err
+			return fmt.Errorf("load preview pictures: %w", err)
 		}
 	}
 
-	return result, nil
+	return nil
 }

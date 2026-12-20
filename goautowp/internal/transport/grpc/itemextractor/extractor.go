@@ -218,41 +218,16 @@ func (s *Extractor) extractRows(
 			NameDefault:                row.NameDefault,
 		}
 
-		if row.Produced.Valid {
-			resultRow.Produced = &wrapperspb.Int32Value{Value: row.Produced.Int32}
-		}
+		setItemMetadata(fields, row, resultRow, isModer, batch)
 
-		if fields.GetMeta() && isModer {
-			resultRow.Name = batch.names[row.ID]
-
-			resultRow.Body = row.Body
-			resultRow.BeginYear = util.NullInt32ToScalar(row.BeginYear)
-			resultRow.EndYear = util.NullInt32ToScalar(row.EndYear)
-			resultRow.BeginMonth = int32(util.NullInt16ToScalar(row.BeginMonth))
-			resultRow.EndMonth = int32(util.NullInt16ToScalar(row.EndMonth))
-			resultRow.BeginModelYear = util.NullInt32ToScalar(row.BeginModelYear)
-			resultRow.EndModelYear = util.NullInt32ToScalar(row.EndModelYear)
-			resultRow.BeginModelYearFraction = util.NullStringToString(row.BeginModelYearFraction)
-			resultRow.EndModelYearFraction = util.NullStringToString(row.EndModelYearFraction)
-
-			if row.Today.Valid {
-				resultRow.Today = &wrapperspb.BoolValue{
-					Value: row.Today.Bool,
-				}
-			}
-		}
-
-		if pictureItemRequest != nil {
-			resultRow.PictureItems = &pb.PictureItems{
-				Items: pictureItemRows[row.ID],
-			}
-		}
-
-		if itemParentChildsRequest != nil {
-			resultRow.ItemParentChilds = &pb.ItemParents{
-				Items: itemParentChildRows[row.ID],
-			}
-		}
+		setItemRelations(
+			pictureItemRequest,
+			itemParentChildsRequest,
+			pictureItemRows,
+			itemParentChildRows,
+			row,
+			resultRow,
+		)
 
 		batch.applyExtraFields(row, resultRow, fields, lang)
 
@@ -283,6 +258,53 @@ func (s *Extractor) extractRows(
 	}
 
 	return result, nil
+}
+
+func setItemRelations(
+	pictureItemRequest *pb.PictureItemsRequest,
+	itemParentChildsRequest *pb.ItemParentsRequest,
+	pictureItemRows map[int64][]*pb.PictureItem,
+	itemParentChildRows map[int64][]*pb.ItemParent,
+	row *items.Item,
+	resultRow *pb.Item,
+) {
+	if pictureItemRequest != nil {
+		resultRow.PictureItems = &pb.PictureItems{
+			Items: pictureItemRows[row.ID],
+		}
+	}
+
+	if itemParentChildsRequest != nil {
+		resultRow.ItemParentChilds = &pb.ItemParents{
+			Items: itemParentChildRows[row.ID],
+		}
+	}
+}
+
+func setItemMetadata(fields *pb.ItemFields, row *items.Item, resultRow *pb.Item, isModer bool, batch *itemBatchFields) {
+	if row.Produced.Valid {
+		resultRow.Produced = &wrapperspb.Int32Value{Value: row.Produced.Int32}
+	}
+
+	if fields.GetMeta() && isModer {
+		resultRow.Name = batch.names[row.ID]
+
+		resultRow.Body = row.Body
+		resultRow.BeginYear = util.NullInt32ToScalar(row.BeginYear)
+		resultRow.EndYear = util.NullInt32ToScalar(row.EndYear)
+		resultRow.BeginMonth = int32(util.NullInt16ToScalar(row.BeginMonth))
+		resultRow.EndMonth = int32(util.NullInt16ToScalar(row.EndMonth))
+		resultRow.BeginModelYear = util.NullInt32ToScalar(row.BeginModelYear)
+		resultRow.EndModelYear = util.NullInt32ToScalar(row.EndModelYear)
+		resultRow.BeginModelYearFraction = util.NullStringToString(row.BeginModelYearFraction)
+		resultRow.EndModelYearFraction = util.NullStringToString(row.EndModelYearFraction)
+
+		if row.Today.Valid {
+			resultRow.Today = &wrapperspb.BoolValue{
+				Value: row.Today.Bool,
+			}
+		}
+	}
 }
 
 func (s *Extractor) preloadItemParentChilds(
@@ -464,65 +486,7 @@ func (s *Extractor) extractPlain(
 		return err
 	}
 
-	if fields.GetIsCompilesItemOfDay() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			resultRow.IsCompilesItemOfDay, err = s.extractIsCompilesItemOfDay(ctx, fields, row)
-
-			return err
-		})
-	}
-
-	if fields.GetLocation() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			resultRow.Location, err = s.extractLocation(ctx, fields, row)
-
-			return err
-		})
-	}
-
-	if fields.GetOtherNames() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			resultRow.OtherNames, err = s.extractOtherNames(ctx, fields, row)
-
-			return err
-		})
-	}
-
-	if fields.GetAltNames() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			resultRow.AltNames, err = s.extractAltNames(ctx, fields, row, lang)
-
-			return err
-		})
-	}
-
-	if fields.GetDesign() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			resultRow.Design, err = s.extractDesignInfo(ctx, fields, row, lang)
-
-			return err
-		})
-	}
-
-	if fields.GetPublicRoutes() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			resultRow.PublicRoutes, err = s.itemPublicRoutes(ctx, row)
-
-			return err
-		})
-	}
+	lookups = s.appendMetadataLookups(fields, row, resultRow, lang, lookups)
 
 	if fields.GetRoute() || fields.GetSpecsRoute() {
 		lookups = append(lookups, func(ctx context.Context) error {
@@ -750,23 +714,7 @@ func (s *Extractor) prepareItemOfDayPictures(
 				return err
 			}
 
-			data.formatRequests = make(map[string]map[int]int)
-			for index, picture := range data.pictures {
-				if picture == nil || !picture.ImageID.Valid {
-					continue
-				}
-
-				format := imagemapper.ThumbMediumFormat
-				if index == 0 {
-					format = imagemapper.ThumbLargeFormat
-				}
-
-				if data.formatRequests[format] == nil {
-					data.formatRequests[format] = make(map[int]int)
-				}
-
-				data.formatRequests[format][index] = int(picture.ImageID.Int64)
-			}
+			data.prepareFormats()
 
 			close(data.picturesReady)
 
@@ -825,70 +773,42 @@ func (data *itemOfDayPictures) extract(carOfDay *items.Item, lang string) ([]*pb
 	result := make([]*pb.ItemOfDayPicture, 0)
 
 	for idx, row := range data.pictures {
-		if row != nil {
-			var route []string
-
-			switch carOfDay.ItemTypeID {
-			case schema.ItemTableItemTypeIDTwins:
-				route = frontend.TwinsGroupPictureRoute(carOfDay.ID, row.Identity)
-			case schema.ItemTableItemTypeIDVehicle,
-				schema.ItemTableItemTypeIDEngine,
-				schema.ItemTableItemTypeIDCategory,
-				schema.ItemTableItemTypeIDBrand,
-				schema.ItemTableItemTypeIDFactory,
-				schema.ItemTableItemTypeIDMuseum,
-				schema.ItemTableItemTypeIDPerson,
-				schema.ItemTableItemTypeIDCopyright:
-				for _, path := range data.paths {
-					switch path.Type {
-					case items.CataloguePathResultTypeBrand:
-						route = frontend.PictureRoute(row.Identity)
-					case items.CataloguePathResultTypeBrandItem:
-						route = frontend.BrandItemPathPicturesPictureRoute(
-							path.BrandCatname,
-							path.CarCatname,
-							path.Path,
-							row.Identity,
-						)
-					case items.CataloguePathResultTypeCategory:
-						route = frontend.CategoryPictureRoute(path.CategoryCatname, row.Identity)
-					case items.CataloguePathResultTypePerson:
-						route = frontend.PersonPictureRoute(path.ID, row.Identity)
-					}
-				}
-			}
-
-			format := "picture-thumb-medium"
-			if idx == 0 {
-				format = "picture-thumb-large"
-			}
-
-			var imageID int
-			if idx < len(data.pictures) && data.pictures[idx].ImageID.Valid {
-				imageID = int(data.pictures[idx].ImageID.Int64)
-			}
-
-			imageInfo, ok := data.imagesInfo[format][imageID]
-
-			var thumb *pb.Image
-			if ok {
-				thumb = imagemapper.FromStorage(&imageInfo)
-			}
-
-			name := ""
-			if n, ok := data.names[row.ID]; ok {
-				name, err = data.formatter.FormatText(n, lang)
-				if err != nil {
-					return nil, err
-				}
-			}
-
-			result = append(result, &pb.ItemOfDayPicture{
-				Thumb: thumb,
-				Name:  name,
-				Route: route,
-			})
+		if row == nil {
+			continue
 		}
+
+		route := data.pictureRoute(carOfDay, row)
+
+		format := "picture-thumb-medium"
+		if idx == 0 {
+			format = "picture-thumb-large"
+		}
+
+		var imageID int
+		if row.ImageID.Valid {
+			imageID = int(row.ImageID.Int64)
+		}
+
+		imageInfo, ok := data.imagesInfo[format][imageID]
+
+		var thumb *pb.Image
+		if ok {
+			thumb = imagemapper.FromStorage(&imageInfo)
+		}
+
+		name := ""
+		if n, ok := data.names[row.ID]; ok {
+			name, err = data.formatter.FormatText(n, lang)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		result = append(result, &pb.ItemOfDayPicture{
+			Thumb: thumb,
+			Name:  name,
+			Route: route,
+		})
 	}
 
 	return result, nil
@@ -947,30 +867,17 @@ func (s *Extractor) orientedPictureList(
 		}
 	}
 
-	resorted := make([]*schema.PictureRow, 0)
+	ordered := make([]*schema.PictureRow, len(result))
+	filled := 0
 
 	for _, picture := range result {
 		if picture != nil {
-			resorted = append(resorted, picture)
+			ordered[filled] = picture
+			filled++
 		}
 	}
 
-	for _, picture := range result {
-		if picture == nil {
-			resorted = append(resorted, nil)
-		}
-	}
-
-	result = resorted
-	left := make([]int, 0)
-
-	for key, picture := range result {
-		if picture == nil {
-			left = append(left, key)
-		}
-	}
-
-	remaining := len(left)
+	remaining := len(ordered) - filled
 	if remaining > math.MaxInt32 {
 		return nil, util.ErrInvalidPagination
 	}
@@ -990,14 +897,10 @@ func (s *Extractor) orientedPictureList(
 			return nil, err
 		}
 
-		for _, pic := range rows {
-			key := left[0]
-			left = left[1:]
-			result[key] = pic
-		}
+		copy(ordered[filled:], rows)
 	}
 
-	return result, nil
+	return ordered, nil
 }
 
 type relatedGroupPictures struct {
@@ -1104,18 +1007,7 @@ func (s *Extractor) prepareRelatedGroupPictures(
 				return err
 			}
 
-			imageIDs := make([]int, 0, len(previews))
-			seen := make(map[int]bool)
-
-			for _, preview := range previews {
-				if preview.ImageID.Valid {
-					id := int(preview.ImageID.Int64)
-					if !seen[id] {
-						seen[id] = true
-						imageIDs = append(imageIDs, id)
-					}
-				}
-			}
+			imageIDs := previewImageIDs(previews)
 
 			imageStorage, err := s.dependencies.ImageStorage(ctx)
 			if err != nil {
@@ -1159,6 +1051,23 @@ func (s *Extractor) prepareRelatedGroupPictures(
 	}
 
 	return data, lookups, nil
+}
+
+func previewImageIDs(previews map[int64]*schema.PictureRow) []int {
+	imageIDs := make([]int, 0, len(previews))
+	seen := make(map[int]bool)
+
+	for _, preview := range previews {
+		if preview.ImageID.Valid {
+			id := int(preview.ImageID.Int64)
+			if !seen[id] {
+				seen[id] = true
+				imageIDs = append(imageIDs, id)
+			}
+		}
+	}
+
+	return imageIDs
 }
 
 func (data *relatedGroupPictures) extract(lang string) ([]*pb.RelatedGroupPicture, error) {
@@ -1379,24 +1288,7 @@ func extractPreviewPictureBatches(
 		extractedPics[idx] = &pb.NullPicture{Kind: &pb.NullPicture_Null{}}
 	}
 
-	largeIdx := -1
-	mediumRows := make([]*schema.PictureRow, 0, len(result.Pictures))
-	mediumIdxs := make([]int, 0, len(result.Pictures))
-
-	for idx, pic := range result.Pictures {
-		if pic == nil || pic.Row == nil {
-			continue
-		}
-
-		if result.LargeFormat && idx == 0 {
-			largeIdx = idx
-
-			continue
-		}
-
-		mediumRows = append(mediumRows, pic.Row)
-		mediumIdxs = append(mediumIdxs, idx)
-	}
+	largeIdx, mediumRows, mediumIdxs := previewPictureSizes(result)
 
 	var lookups []func(context.Context) error
 
@@ -1453,6 +1345,29 @@ func extractPreviewPictureBatches(
 	}
 
 	return extractedPics, nil
+}
+
+func previewPictureSizes(result *picturefetcher.Result) (int, []*schema.PictureRow, []int) {
+	largeIdx := -1
+	mediumRows := make([]*schema.PictureRow, 0, len(result.Pictures))
+	mediumIdxs := make([]int, 0, len(result.Pictures))
+
+	for idx, pic := range result.Pictures {
+		if pic == nil || pic.Row == nil {
+			continue
+		}
+
+		if result.LargeFormat && idx == 0 {
+			largeIdx = idx
+
+			continue
+		}
+
+		mediumRows = append(mediumRows, pic.Row)
+		mediumIdxs = append(mediumIdxs, idx)
+	}
+
+	return largeIdx, mediumRows, mediumIdxs
 }
 
 func (s *Extractor) extractIsCompilesItemOfDay(
@@ -1629,61 +1544,63 @@ func (s *Extractor) extractRoutes(
 		specsRoute []string
 	)
 
-	if extractSpecsRoute || extractRoute {
-		itemRepository, err := s.dependencies.ItemsRepository(ctx)
-		if err != nil {
-			return nil, nil, err
-		}
+	if !extractSpecsRoute && !extractRoute {
+		return nil, nil, nil
+	}
 
-		cataloguePaths, err := itemRepository.CataloguePath(ctx, row.ID, items.CataloguePathOptions{
-			BreakOnFirst: true,
-			ToBrand:      true,
-			StockFirst:   true,
-			ToBrandID:    fields.GetRouteBrandId(),
-		})
-		if err != nil {
-			return nil, nil, err
-		}
+	itemRepository, err := s.dependencies.ItemsRepository(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 
-		if extractRoute {
-			switch row.ItemTypeID {
-			case schema.ItemTableItemTypeIDCategory:
-				route = frontend.CategoryRoute(util.NullStringToString(row.Catname))
-			case schema.ItemTableItemTypeIDTwins:
-				route = frontend.TwinsGroupRoute(row.ID)
+	cataloguePaths, err := itemRepository.CataloguePath(ctx, row.ID, items.CataloguePathOptions{
+		BreakOnFirst: true,
+		ToBrand:      true,
+		StockFirst:   true,
+		ToBrandID:    fields.GetRouteBrandId(),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
 
-			case schema.ItemTableItemTypeIDBrand:
-				route = frontend.BrandRoute(util.NullStringToString(row.Catname))
+	if extractRoute {
+		switch row.ItemTypeID {
+		case schema.ItemTableItemTypeIDCategory:
+			route = frontend.CategoryRoute(util.NullStringToString(row.Catname))
+		case schema.ItemTableItemTypeIDTwins:
+			route = frontend.TwinsGroupRoute(row.ID)
 
-			case schema.ItemTableItemTypeIDEngine,
-				schema.ItemTableItemTypeIDVehicle:
-				for _, cPath := range cataloguePaths {
-					route = frontend.BrandItemPathRoute(
-						cPath.BrandCatname,
-						cPath.CarCatname,
-						cPath.Path,
-					)
+		case schema.ItemTableItemTypeIDBrand:
+			route = frontend.BrandRoute(util.NullStringToString(row.Catname))
 
-					break
-				}
-			case schema.ItemTableItemTypeIDPerson:
-				route = frontend.PersonRoute(row.ID)
-			case schema.ItemTableItemTypeIDFactory,
-				schema.ItemTableItemTypeIDMuseum,
-				schema.ItemTableItemTypeIDCopyright:
-			}
-		}
-
-		if extractSpecsRoute {
-			for _, path := range cataloguePaths {
-				specsRoute = frontend.BrandItemPathSpecificationsRoute(
-					path.BrandCatname,
-					path.CarCatname,
-					path.Path,
+		case schema.ItemTableItemTypeIDEngine,
+			schema.ItemTableItemTypeIDVehicle:
+			for _, cPath := range cataloguePaths {
+				route = frontend.BrandItemPathRoute(
+					cPath.BrandCatname,
+					cPath.CarCatname,
+					cPath.Path,
 				)
 
 				break
 			}
+		case schema.ItemTableItemTypeIDPerson:
+			route = frontend.PersonRoute(row.ID)
+		case schema.ItemTableItemTypeIDFactory,
+			schema.ItemTableItemTypeIDMuseum,
+			schema.ItemTableItemTypeIDCopyright:
+		}
+	}
+
+	if extractSpecsRoute {
+		for _, path := range cataloguePaths {
+			specsRoute = frontend.BrandItemPathSpecificationsRoute(
+				path.BrandCatname,
+				path.CarCatname,
+				path.Path,
+			)
+
+			break
 		}
 	}
 
@@ -1973,4 +1890,130 @@ func (s *Extractor) walkUpUntilBrand(
 	}
 
 	return routes, nil
+}
+
+func (data *itemOfDayPictures) pictureRoute(carOfDay *items.Item, row *schema.PictureRow) []string {
+	var route []string
+
+	switch carOfDay.ItemTypeID {
+	case schema.ItemTableItemTypeIDTwins:
+		route = frontend.TwinsGroupPictureRoute(carOfDay.ID, row.Identity)
+	case schema.ItemTableItemTypeIDVehicle,
+		schema.ItemTableItemTypeIDEngine,
+		schema.ItemTableItemTypeIDCategory,
+		schema.ItemTableItemTypeIDBrand,
+		schema.ItemTableItemTypeIDFactory,
+		schema.ItemTableItemTypeIDMuseum,
+		schema.ItemTableItemTypeIDPerson,
+		schema.ItemTableItemTypeIDCopyright:
+		for _, path := range data.paths {
+			switch path.Type {
+			case items.CataloguePathResultTypeBrand:
+				route = frontend.PictureRoute(row.Identity)
+			case items.CataloguePathResultTypeBrandItem:
+				route = frontend.BrandItemPathPicturesPictureRoute(
+					path.BrandCatname,
+					path.CarCatname,
+					path.Path,
+					row.Identity,
+				)
+			case items.CataloguePathResultTypeCategory:
+				route = frontend.CategoryPictureRoute(path.CategoryCatname, row.Identity)
+			case items.CataloguePathResultTypePerson:
+				route = frontend.PersonPictureRoute(path.ID, row.Identity)
+			}
+		}
+	}
+
+	return route
+}
+
+func (data *itemOfDayPictures) prepareFormats() {
+	data.formatRequests = make(map[string]map[int]int)
+	for index, picture := range data.pictures {
+		if picture == nil || !picture.ImageID.Valid {
+			continue
+		}
+
+		format := imagemapper.ThumbMediumFormat
+		if index == 0 {
+			format = imagemapper.ThumbLargeFormat
+		}
+
+		if data.formatRequests[format] == nil {
+			data.formatRequests[format] = make(map[int]int)
+		}
+
+		data.formatRequests[format][index] = int(picture.ImageID.Int64)
+	}
+}
+
+func (s *Extractor) appendMetadataLookups(
+	fields *pb.ItemFields,
+	row *items.Item,
+	resultRow *pb.Item,
+	lang string,
+	lookups []func(context.Context) error,
+) []func(context.Context) error {
+	if fields.GetIsCompilesItemOfDay() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			resultRow.IsCompilesItemOfDay, err = s.extractIsCompilesItemOfDay(ctx, fields, row)
+
+			return err
+		})
+	}
+
+	if fields.GetLocation() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			resultRow.Location, err = s.extractLocation(ctx, fields, row)
+
+			return err
+		})
+	}
+
+	if fields.GetOtherNames() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			resultRow.OtherNames, err = s.extractOtherNames(ctx, fields, row)
+
+			return err
+		})
+	}
+
+	if fields.GetAltNames() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			resultRow.AltNames, err = s.extractAltNames(ctx, fields, row, lang)
+
+			return err
+		})
+	}
+
+	if fields.GetDesign() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			resultRow.Design, err = s.extractDesignInfo(ctx, fields, row, lang)
+
+			return err
+		})
+	}
+
+	if fields.GetPublicRoutes() {
+		lookups = append(lookups, func(ctx context.Context) error {
+			var err error
+
+			resultRow.PublicRoutes, err = s.itemPublicRoutes(ctx, row)
+
+			return err
+		})
+	}
+
+	return lookups
 }

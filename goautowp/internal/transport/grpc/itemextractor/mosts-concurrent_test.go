@@ -75,11 +75,7 @@ func TestMostsItemsConcurrentExtraction(t *testing.T) {
 		current := active.Add(1)
 		defer active.Add(-1)
 
-		for old := maximum.Load(); current > old; old = maximum.Load() {
-			if maximum.CompareAndSwap(old, current) {
-				break
-			}
-		}
+		testutil.RecordMaximum(&maximum, current)
 
 		gate.Printf("")
 	}})

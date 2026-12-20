@@ -940,18 +940,9 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 		return err
 	}
 
-	filteredIDs := make([]int64, 0)
-
-	for _, id := range ids {
-		prefs, err := s.userRepository.UserPreferences(ctx, id, st.AuthorID.Int64)
-		if err != nil {
-			return err
-		}
-
-		// Blacklisting a user implies not wanting reply-comment notifications from them either.
-		if !prefs.DisableCommentsNotifications && !prefs.Blacklist {
-			filteredIDs = append(filteredIDs, id)
-		}
+	filteredIDs, err := s.notificationRecipients(ctx, ids, st.AuthorID.Int64)
+	if err != nil {
+		return err
 	}
 
 	if len(filteredIDs) == 0 {
@@ -1429,32 +1420,9 @@ func (s *Repository) TopicsStatForUser(
 		}
 	}
 
-	unread := make(map[int64]int32, len(viewedRows))
-	if len(viewedRows) > 0 {
-		var rows []struct {
-			ItemID int64 `db:"item_id"`
-			Count  int32 `db:"new_messages"`
-		}
-
-		// Use the captured timestamps, as the per-topic implementation did. Reading
-		// the view table again could observe a concurrent mark-as-read operation.
-		viewed := goqu.L(
-			"(VALUES "+strings.Join(viewedRows, ", ")+") AS viewed(item_id, timestamp)", viewedArgs...,
-		)
-
-		err := s.db.From(schema.CommentMessageTable).
-			Join(viewed, goqu.On(schema.CommentMessageTableItemIDCol.Eq(goqu.I("viewed.item_id")))).
-			Select(schema.CommentMessageTableItemIDCol, goqu.COUNT(goqu.Star()).As("new_messages")).
-			Where(schema.CommentMessageTableTypeIDCol.Eq(typeID),
-				schema.CommentMessageTableDatetimeCol.Gt(goqu.I("viewed.timestamp"))).
-			GroupBy(schema.CommentMessageTableItemIDCol).ScanStructsContext(ctx, &rows)
-		if err != nil {
-			return nil, err
-		}
-
-		for _, row := range rows {
-			unread[row.ItemID] = row.Count
-		}
+	unread, err := s.unreadTopicCounts(ctx, typeID, viewedRows, viewedArgs)
+	if err != nil {
+		return nil, err
 	}
 
 	res := make(map[int64]TopicStat, len(messages))
@@ -2250,4 +2218,59 @@ func (s *Repository) columns(fetchMessage, fetchVote, fetchIP bool) []any {
 	}
 
 	return columns
+}
+
+func (s *Repository) unreadTopicCounts(
+	ctx context.Context,
+	typeID schema.CommentMessageType,
+	viewedRows []string,
+	viewedArgs []any,
+) (map[int64]int32, error) {
+	unread := make(map[int64]int32, len(viewedRows))
+	if len(viewedRows) > 0 {
+		var rows []struct {
+			ItemID int64 `db:"item_id"`
+			Count  int32 `db:"new_messages"`
+		}
+
+		// Use the captured timestamps, as the per-topic implementation did. Reading
+		// the view table again could observe a concurrent mark-as-read operation.
+		viewed := goqu.L(
+			"(VALUES "+strings.Join(viewedRows, ", ")+") AS viewed(item_id, timestamp)", viewedArgs...,
+		)
+
+		err := s.db.From(schema.CommentMessageTable).
+			Join(viewed, goqu.On(schema.CommentMessageTableItemIDCol.Eq(goqu.I("viewed.item_id")))).
+			Select(schema.CommentMessageTableItemIDCol, goqu.COUNT(goqu.Star()).As("new_messages")).
+			Where(schema.CommentMessageTableTypeIDCol.Eq(typeID),
+				schema.CommentMessageTableDatetimeCol.Gt(goqu.I("viewed.timestamp"))).
+			GroupBy(schema.CommentMessageTableItemIDCol).ScanStructsContext(ctx, &rows)
+		if err != nil {
+			return nil, fmt.Errorf("read unread topics: %w", err)
+		}
+
+		for _, row := range rows {
+			unread[row.ItemID] = row.Count
+		}
+	}
+
+	return unread, nil
+}
+
+func (s *Repository) notificationRecipients(ctx context.Context, ids []int64, authorID int64) ([]int64, error) {
+	filteredIDs := make([]int64, 0)
+
+	for _, id := range ids {
+		prefs, err := s.userRepository.UserPreferences(ctx, id, authorID)
+		if err != nil {
+			return nil, fmt.Errorf("read notification preferences: %w", err)
+		}
+
+		// Blacklisting a user implies not wanting reply-comment notifications from them either.
+		if !prefs.DisableCommentsNotifications && !prefs.Blacklist {
+			filteredIDs = append(filteredIDs, id)
+		}
+	}
+
+	return filteredIDs, nil
 }

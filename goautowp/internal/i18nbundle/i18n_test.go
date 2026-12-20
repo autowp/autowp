@@ -88,21 +88,31 @@ func TestMessagesComplete(t *testing.T) {
 			}
 
 			translated := readMessages(t, file.Name())
-			for key := range translated {
-				_, ok := expected[key]
-				require.Truef(t, ok, "unexpected message %q", key)
-			}
-
-			for key, original := range expected {
-				value, ok := translated[key]
-				require.Truef(t, ok, "missing message %q", key)
-
-				if original != "" {
-					require.NotEmptyf(t, strings.TrimSpace(value), "empty translation for %q", key)
-				}
-
-				require.ElementsMatch(t, placeholders(original), placeholders(value), "message %q", key)
-			}
+			requireTranslations(t, expected, translated, placeholders)
 		})
+	}
+}
+
+func requireTranslations(
+	t *testing.T,
+	expected, translated map[string]string,
+	placeholders func(message string) []string,
+) {
+	t.Helper()
+
+	for key := range translated {
+		_, ok := expected[key]
+		require.Truef(t, ok, "unexpected message %q", key)
+	}
+
+	for key, original := range expected {
+		value, ok := translated[key]
+		require.Truef(t, ok, "missing message %q", key)
+
+		if original != "" {
+			require.NotEmptyf(t, strings.TrimSpace(value), "empty translation for %q", key)
+		}
+
+		require.ElementsMatch(t, placeholders(original), placeholders(value), "message %q", key)
 	}
 }
