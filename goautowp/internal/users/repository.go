@@ -582,7 +582,26 @@ func (s *Repository) SetUserBlacklist(
 	userID, toUserID int64,
 	blacklisted bool,
 ) error {
-	_, err := s.db.Insert(schema.UserUserPreferencesTable).
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin blacklist change: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Sends take FOR SHARE on the recipient, including before the first blacklist entry exists.
+	var id int64
+
+	found, err := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
+		Where(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse()).
+		ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &id)
+	if err != nil {
+		return fmt.Errorf("lock blacklist owner: %w", err)
+	}
+
+	if !found {
+		return ErrUserNotFound
+	}
+
+	_, err = tx.Insert(schema.UserUserPreferencesTable).
 		Rows(goqu.Record{
 			schema.UserUserPreferencesTableUserIDColName:    userID,
 			schema.UserUserPreferencesTableToUserIDColName:  toUserID,
@@ -598,8 +617,11 @@ func (s *Repository) SetUserBlacklist(
 				},
 			),
 		).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("set blacklist: %w", err)
+	}
 
-	return errutil.Wrap(err, "users.SetUserBlacklist: execute statement")
+	return errutil.Wrap(tx.Commit(), "commit blacklist change")
 }
 
 func (s *Repository) UserPreferences(

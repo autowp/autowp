@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"unicode/utf8"
 
@@ -12,7 +13,6 @@ import (
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
-	"golang.org/x/sync/errgroup"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -20,10 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const (
-	messageMessageField         = "message"
-	messagingSummaryParallelism = 4
-)
+const messageMessageField = "message"
 
 type Server struct {
 	pb.UnimplementedMessagingServer
@@ -75,40 +72,18 @@ func (s *Server) GetMessagesSummary(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	var response pb.MessageSummary
-
-	group, queryCtx := errgroup.WithContext(ctx)
-	group.SetLimit(messagingSummaryParallelism)
-
-	// Each independent count owns one response field. Authorization has already
-	// completed, and the response is read only after all tasks have joined.
-	for _, lookup := range []struct {
-		count  func(context.Context, int64) (int32, error)
-		target *int32
-	}{
-		{count: s.repository.GetInboxCount, target: &response.InboxCount},
-		{count: s.repository.GetInboxNewCount, target: &response.InboxNewCount},
-		{count: s.repository.GetSentCount, target: &response.SentCount},
-		{count: s.repository.GetSystemCount, target: &response.SystemCount},
-		{count: s.repository.GetSystemNewCount, target: &response.SystemNewCount},
-	} {
-		group.Go(func() error {
-			count, err := lookup.count(queryCtx, userCtx.UserID)
-			if err != nil {
-				return err
-			}
-
-			*lookup.target = count
-
-			return nil
-		})
-	}
-
-	if err := group.Wait(); err != nil {
+	summary, err := s.repository.GetSummary(ctx, userCtx.UserID)
+	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	return &response, nil
+	return &pb.MessageSummary{
+		InboxCount:     summary.InboxCount,
+		InboxNewCount:  summary.InboxNewCount,
+		SystemCount:    summary.SystemCount,
+		SystemNewCount: summary.SystemNewCount,
+		SentCount:      summary.SentCount,
+	}, nil
 }
 
 func (s *Server) DeleteMessage(
@@ -210,22 +185,20 @@ func (s *Server) CreateMessage(
 		return nil, grpcerrors.FieldViolations(fvs)
 	}
 
-	// A blacklisted sender cannot message the recipient. Only an administrator bypasses this.
-	if !util.Contains(userCtx.Roles, users.RoleAdmin) {
-		blocked, err := s.repository.IsBlacklisted(ctx, message.GetToUserId(), userCtx.UserID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		if blocked {
-			return nil, status.Error(
-				codes.PermissionDenied,
-				"the recipient does not accept messages from you",
-			)
-		}
+	send := s.repository.CreateMessage
+	if util.Contains(userCtx.Roles, users.RoleAdmin) {
+		send = s.repository.CreateAdminMessage
 	}
 
-	err = s.repository.CreateMessage(ctx, userCtx.UserID, message.GetToUserId(), messageText)
+	err = send(ctx, userCtx.UserID, message.GetToUserId(), messageText)
+	if errors.Is(err, messaging.ErrParticipantNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	if errors.Is(err, messaging.ErrSenderBlocked) {
+		return nil, status.Error(codes.PermissionDenied, messaging.ErrSenderBlocked.Error())
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -244,6 +217,16 @@ func (s *Server) GetMessages(
 
 	if userCtx.UserID == 0 {
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
+	}
+
+	var sendingBlocked bool
+
+	if in.GetFolder() == "dialog" && in.GetUserId() != 0 &&
+		!util.Contains(userCtx.Roles, users.RoleAdmin) {
+		sendingBlocked, err = s.repository.IsBlacklisted(ctx, in.GetUserId(), userCtx.UserID)
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
 	}
 
 	var (
@@ -271,16 +254,6 @@ func (s *Server) GetMessages(
 
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	var sendingBlocked bool
-
-	if in.GetFolder() == "dialog" && in.GetUserId() != 0 &&
-		!util.Contains(userCtx.Roles, users.RoleAdmin) {
-		sendingBlocked, err = s.repository.IsBlacklisted(ctx, in.GetUserId(), userCtx.UserID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
 	}
 
 	items := make([]*pb.Message, len(messages))

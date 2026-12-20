@@ -21,8 +21,10 @@ import (
 )
 
 var (
-	errMessageIsEmpty = errors.New("message is empty")
-	errTooLongMessage = errors.New("too long message")
+	ErrParticipantNotFound = errors.New("message participant not found")
+	ErrSenderBlocked       = errors.New("the recipient does not accept messages from you")
+	errMessageIsEmpty      = errors.New("message is empty")
+	errTooLongMessage      = errors.New("too long message")
 )
 
 type Options struct {
@@ -57,7 +59,7 @@ type Message struct {
 
 type CreateMessageCallback func(ctx context.Context, fromUserID, toUserID int64, text string) error
 
-// ListChangedCallback is invoked after a message create/delete/clear commits, naming the
+// ListChangedCallback is invoked after a message create/read/delete/clear commits, naming the
 // users whose message list just changed (for a live-reload notification, not for
 // delivering message content).
 type ListChangedCallback func(ctx context.Context, userIDs []int64) error
@@ -87,56 +89,38 @@ func (s *Repository) GetUserNewMessagesCount(ctx context.Context, userID int64) 
 	return result, errutil.Wrap(err, "messaging.GetUserNewMessagesCount: GetTotalItemCount")
 }
 
-func (s *Repository) GetInboxCount(ctx context.Context, userID int64) (int32, error) {
-	paginator := util.Paginator{
-		SQLSelect: s.getInboxSelect(userID),
-	}
-
-	result, err := paginator.GetTotalItemCount(ctx)
-
-	return result, errutil.Wrap(err, "messaging.GetInboxCount: GetTotalItemCount")
+type Summary struct {
+	InboxCount     int32 `db:"inbox"`
+	InboxNewCount  int32 `db:"inbox_new"`
+	SentCount      int32 `db:"sent"`
+	SystemCount    int32 `db:"system"`
+	SystemNewCount int32 `db:"system_new"`
 }
 
-func (s *Repository) GetInboxNewCount(ctx context.Context, userID int64) (int32, error) {
-	paginator := util.Paginator{
-		SQLSelect: s.getInboxSelect(userID).
-			Where(schema.PersonalMessageTableReadenCol.IsNotTrue()),
-	}
+func (s *Repository) GetSummary(ctx context.Context, userID int64) (Summary, error) {
+	const countIf = "COUNT(*) FILTER (WHERE ?)"
 
-	result, err := paginator.GetTotalItemCount(ctx)
+	from := schema.PersonalMessageTableFromUserIDCol
+	received := goqu.And(
+		schema.PersonalMessageTableToUserIDCol.Eq(userID),
+		schema.PersonalMessageTableDeletedByToCol.IsFalse(),
+	)
+	sent := goqu.And(from.Eq(userID), schema.PersonalMessageTableDeletedByFromCol.IsNotTrue())
+	inbox := goqu.And(received, from.IsNotNull())
+	system := goqu.And(received, from.IsNull())
+	unread := schema.PersonalMessageTableReadenCol.IsNotTrue()
 
-	return result, errutil.Wrap(err, "messaging.GetInboxNewCount: GetTotalItemCount")
-}
+	var summary Summary
 
-func (s *Repository) GetSentCount(ctx context.Context, userID int64) (int32, error) {
-	paginator := util.Paginator{
-		SQLSelect: s.getSentSelect(userID),
-	}
+	_, err := s.db.From(schema.PersonalMessageTable).Select(
+		goqu.L(countIf, inbox).As("inbox"),
+		goqu.L(countIf, goqu.And(inbox, unread)).As("inbox_new"),
+		goqu.L(countIf, sent).As("sent"),
+		goqu.L(countIf, system).As("system"),
+		goqu.L(countIf, goqu.And(system, unread)).As("system_new"),
+	).Where(goqu.Or(received, sent)).ScanStructContext(ctx, &summary)
 
-	result, err := paginator.GetTotalItemCount(ctx)
-
-	return result, errutil.Wrap(err, "messaging.GetSentCount: GetTotalItemCount")
-}
-
-func (s *Repository) GetSystemCount(ctx context.Context, userID int64) (int32, error) {
-	paginator := util.Paginator{
-		SQLSelect: s.getSystemSelect(userID),
-	}
-
-	result, err := paginator.GetTotalItemCount(ctx)
-
-	return result, errutil.Wrap(err, "messaging.GetSystemCount: GetTotalItemCount")
-}
-
-func (s *Repository) GetSystemNewCount(ctx context.Context, userID int64) (int32, error) {
-	paginator := util.Paginator{
-		SQLSelect: s.getSystemSelect(userID).
-			Where(schema.PersonalMessageTableReadenCol.IsNotTrue()),
-	}
-
-	result, err := paginator.GetTotalItemCount(ctx)
-
-	return result, errutil.Wrap(err, "messaging.GetSystemNewCount: GetTotalItemCount")
+	return summary, errutil.Wrap(err, "get message summary")
 }
 
 func (s *Repository) GetDialogCount(
@@ -153,49 +137,41 @@ func (s *Repository) GetDialogCount(
 }
 
 func (s *Repository) DeleteMessage(ctx context.Context, userID, messageID int64) error {
-	ctx = context.WithoutCancel(ctx)
+	from := schema.PersonalMessageTableFromUserIDCol.Eq(userID)
+	to := schema.PersonalMessageTableToUserIDCol.Eq(userID)
 
-	_, err := s.db.Update(schema.PersonalMessageTable).
-		Set(goqu.Record{schema.PersonalMessageTableDeletedByFromColName: true}).
-		Where(
-			schema.PersonalMessageTableFromUserIDCol.Eq(userID),
-			schema.PersonalMessageTableIDCol.Eq(messageID),
-		).
-		Executor().ExecContext(ctx)
+	result, err := s.db.Update(schema.PersonalMessageTable).Set(goqu.Record{
+		schema.PersonalMessageTableDeletedByFromColName: goqu.Case().
+			When(from, true).
+			Else(schema.PersonalMessageTableDeletedByFromCol),
+		schema.PersonalMessageTableDeletedByToColName: goqu.Case().
+			When(to, true).
+			Else(schema.PersonalMessageTableDeletedByToCol),
+	}).Where(schema.PersonalMessageTableIDCol.Eq(messageID), goqu.Or(
+		goqu.And(from, schema.PersonalMessageTableDeletedByFromCol.IsNotTrue()),
+		goqu.And(to, schema.PersonalMessageTableDeletedByToCol.IsNotTrue()),
+	)).Executor().ExecContext(ctx)
 	if err != nil {
-		return fmt.Errorf("messaging.DeleteMessage: execute statement: %w", err)
+		return fmt.Errorf("delete message: %w", err)
 	}
 
-	_, err = s.db.Update(schema.PersonalMessageTable).
-		Set(goqu.Record{schema.PersonalMessageTableDeletedByToColName: true}).
-		Where(
-			schema.PersonalMessageTableToUserIDCol.Eq(userID),
-			schema.PersonalMessageTableIDCol.Eq(messageID),
-		).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("messaging.DeleteMessage: execute statement: %w", err)
-	}
-
-	// Deleting only ever flips the acting user's own visibility flags, so only their
-	// other sessions/tabs/devices need to know to refetch.
-	return s.listChangedCallback(ctx, []int64{userID})
+	return s.notifyChangedRows(ctx, userID, result)
 }
 
 func (s *Repository) ClearSent(ctx context.Context, userID int64) error {
-	_, err := s.db.Update(schema.PersonalMessageTable).
+	result, err := s.db.Update(schema.PersonalMessageTable).
 		Set(goqu.Record{schema.PersonalMessageTableDeletedByFromColName: true}).
-		Where(schema.PersonalMessageTableFromUserIDCol.Eq(userID)).
+		Where(schema.PersonalMessageTableFromUserIDCol.Eq(userID), schema.PersonalMessageTableDeletedByFromCol.IsNotTrue()).
 		Executor().ExecContext(ctx)
 	if err != nil {
 		return fmt.Errorf("messaging.ClearSent: execute statement: %w", err)
 	}
 
-	return s.listChangedCallback(ctx, []int64{userID})
+	return s.notifyChangedRows(ctx, userID, result)
 }
 
 func (s *Repository) ClearSystem(ctx context.Context, userID int64) error {
-	_, err := s.db.Delete(schema.PersonalMessageTable).
+	result, err := s.db.Delete(schema.PersonalMessageTable).
 		Where(
 			schema.PersonalMessageTableToUserIDCol.Eq(userID),
 			schema.PersonalMessageTableFromUserIDCol.IsNull(),
@@ -205,7 +181,7 @@ func (s *Repository) ClearSystem(ctx context.Context, userID int64) error {
 		return fmt.Errorf("messaging.ClearSystem: execute statement: %w", err)
 	}
 
-	return s.listChangedCallback(ctx, []int64{userID})
+	return s.notifyChangedRows(ctx, userID, result)
 }
 
 func (s *Repository) CreateMessageFromTemplate(
@@ -225,7 +201,13 @@ func (s *Repository) CreateMessageFromTemplate(
 		return fmt.Errorf("messaging.CreateMessageFromTemplate: localize message: %w", err)
 	}
 
-	return s.CreateMessage(ctx, fromUserID, toUserID, text)
+	err = s.CreateMessage(ctx, fromUserID, toUserID, text)
+	// A deleted subscriber must not interrupt delivery to the remaining subscribers.
+	if fromUserID == 0 && errors.Is(err, ErrParticipantNotFound) {
+		return nil
+	}
+
+	return err
 }
 
 // ModerationAppealMessageID is the standard "a moderator did this, here is how to contest it"
@@ -264,40 +246,12 @@ func (s *Repository) CreateMessage(
 	fromUserID, toUserID int64,
 	text string,
 ) error {
-	text = strings.TrimSpace(text)
-	msgLength := utf8.RuneCountInString(text)
+	return s.send(ctx, fromUserID, toUserID, text, false)
+}
 
-	if msgLength <= 0 {
-		return errMessageIsEmpty
-	}
-
-	if msgLength > MaxText {
-		return errTooLongMessage
-	}
-
-	nullableFromUserID := sql.NullInt64{Int64: fromUserID, Valid: fromUserID != 0}
-
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("before sending message: %w", err)
-	}
-
-	_, err := s.db.Insert(schema.PersonalMessageTable).Rows(
-		goqu.Record{
-			schema.PersonalMessageTableFromUserIDColName: nullableFromUserID,
-			schema.PersonalMessageTableToUserIDColName:   toUserID,
-			schema.PersonalMessageTableContentsColName:   text,
-			schema.PersonalMessageTableCreatedAtColName:  goqu.Func("NOW"),
-			schema.PersonalMessageTableReadenColName:     false,
-		},
-	).Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("messaging.CreateMessage: execute statement: %w", err)
-	}
-
-	// Persistence is final. A failed notification must not invite a second send.
-	s.notifyCreated(ctx, fromUserID, toUserID, text)
-
-	return nil
+// CreateAdminMessage bypasses only the blacklist after the RPC checks the admin role.
+func (s *Repository) CreateAdminMessage(ctx context.Context, fromUserID, toUserID int64, text string) error {
+	return s.send(ctx, fromUserID, toUserID, text, true)
 }
 
 // IsBlacklisted reports whether byUserID has blacklisted targetUserID (in which case
@@ -306,23 +260,7 @@ func (s *Repository) IsBlacklisted(
 	ctx context.Context,
 	byUserID, targetUserID int64,
 ) (bool, error) {
-	if byUserID == 0 || targetUserID == 0 {
-		return false, nil
-	}
-
-	var blacklisted bool
-
-	success, err := s.db.Select(schema.UserUserPreferencesTableBlacklistCol).
-		From(schema.UserUserPreferencesTable).
-		Where(
-			schema.UserUserPreferencesTableUserIDCol.Eq(byUserID),
-			schema.UserUserPreferencesTableToUserIDCol.Eq(targetUserID),
-		).ScanValContext(ctx, &blacklisted)
-	if err != nil {
-		return false, fmt.Errorf("messaging.IsBlacklisted: scan result: %w", err)
-	}
-
-	return success && blacklisted, nil
+	return isBlacklisted(ctx, s.db.From(schema.UserUserPreferencesTable), byUserID, targetUserID)
 }
 
 func (s *Repository) GetInbox(
@@ -414,6 +352,111 @@ func (s *Repository) RecycleSystem(ctx context.Context) (int64, error) {
 	return result, errutil.Wrap(err, "messaging.RecycleSystem: read affected row count")
 }
 
+func (s *Repository) send(ctx context.Context, fromUserID, toUserID int64, text string, admin bool) error {
+	text = strings.TrimSpace(text)
+	msgLength := utf8.RuneCountInString(text)
+
+	if msgLength <= 0 {
+		return errMessageIsEmpty
+	}
+
+	if msgLength > MaxText {
+		return errTooLongMessage
+	}
+
+	nullableFromUserID := sql.NullInt64{Int64: fromUserID, Valid: fromUserID != 0}
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("before sending message: %w", err)
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin message: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := lockParticipants(ctx, tx, fromUserID, toUserID); err != nil {
+		return err
+	}
+
+	if !admin && fromUserID != 0 {
+		blocked, err := isBlacklisted(ctx, tx.From(schema.UserUserPreferencesTable), toUserID, fromUserID)
+		if err != nil {
+			return err
+		}
+
+		if blocked {
+			return ErrSenderBlocked
+		}
+	}
+
+	_, err = tx.Insert(schema.PersonalMessageTable).Rows(
+		goqu.Record{
+			schema.PersonalMessageTableFromUserIDColName: nullableFromUserID,
+			schema.PersonalMessageTableToUserIDColName:   toUserID,
+			schema.PersonalMessageTableContentsColName:   text,
+			schema.PersonalMessageTableCreatedAtColName:  goqu.Func("NOW"),
+			schema.PersonalMessageTableReadenColName:     false,
+		},
+	).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("messaging.CreateMessage: execute statement: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit message: %w", err)
+	}
+	// Persistence is final. A failed notification must not invite a second send.
+	s.notifyCreated(ctx, fromUserID, toUserID, text)
+
+	return nil
+}
+
+// FOR SHARE conflicts with both account deletion and SetUserBlacklist's
+// FOR NO KEY UPDATE. Check preferences in the next statement to see any
+// blacklist change that committed while acquiring these locks.
+func lockParticipants(ctx context.Context, tx *goqu.TxDatabase, fromID, toID int64) error {
+	ids := []int64{toID}
+	if fromID != 0 && fromID != toID {
+		ids = append(ids, fromID)
+	}
+
+	var active []int64
+
+	err := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
+		Where(schema.UserTableIDCol.In(ids), schema.UserTableDeletedCol.IsFalse()).
+		Order(schema.UserTableIDCol.Asc()).ForShare(goqu.Wait).ScanValsContext(ctx, &active)
+	if err != nil {
+		return fmt.Errorf("lock message participants: %w", err)
+	}
+
+	if len(active) != len(ids) {
+		return ErrParticipantNotFound
+	}
+
+	return nil
+}
+
+func isBlacklisted(ctx context.Context, query *goqu.SelectDataset, byUserID, targetUserID int64) (bool, error) {
+	if byUserID == 0 || targetUserID == 0 {
+		return false, nil
+	}
+
+	var blacklisted bool
+
+	success, err := query.Select(schema.UserUserPreferencesTableBlacklistCol).
+		Where(
+			schema.UserUserPreferencesTableUserIDCol.Eq(byUserID),
+			schema.UserUserPreferencesTableToUserIDCol.Eq(targetUserID),
+		).ScanValContext(ctx, &blacklisted)
+	if err != nil {
+		return false, fmt.Errorf("messaging.IsBlacklisted: scan result: %w", err)
+	}
+
+	return success && blacklisted, nil
+}
+
 func (s *Repository) notifyCreated(ctx context.Context, fromID, toID int64, text string) {
 	const timeout = 30 * time.Second
 
@@ -439,16 +482,24 @@ func (s *Repository) notifyCreated(ctx context.Context, fromID, toID int64, text
 	}
 }
 
-func (s *Repository) markReaden(ctx context.Context, ids []int64) error {
-	var err error
-	if len(ids) > 0 {
-		_, err = s.db.Update(schema.PersonalMessageTable).
-			Set(goqu.Record{schema.PersonalMessageTableReadenColName: true}).
-			Where(schema.PersonalMessageTableIDCol.In(ids)).
-			Executor().ExecContext(ctx)
+func (s *Repository) notifyChangedRows(ctx context.Context, userID int64, result sql.Result) error {
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count changed messages: %w", err)
 	}
 
-	return errutil.Wrap(err, "messaging.markReaden: execute statement")
+	if affected > 0 && s.listChangedCallback != nil {
+		const timeout = 5 * time.Second
+
+		notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+		defer cancel()
+
+		if err := s.listChangedCallback(notify, []int64{userID}); err != nil {
+			logging.Errorf("publish message list change: %s", err)
+		}
+	}
+
+	return nil
 }
 
 func (s *Repository) markReadenRows(
@@ -464,7 +515,20 @@ func (s *Repository) markReadenRows(
 		}
 	}
 
-	return s.markReaden(ctx, ids)
+	if len(ids) == 0 {
+		return nil
+	}
+
+	result, err := s.db.Update(schema.PersonalMessageTable).
+		Set(goqu.Record{schema.PersonalMessageTableReadenColName: true}).
+		Where(schema.PersonalMessageTableIDCol.In(ids), schema.PersonalMessageTableToUserIDCol.Eq(userID),
+			schema.PersonalMessageTableReadenCol.IsNotTrue(), schema.PersonalMessageTableDeletedByToCol.IsNotTrue()).
+		Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("mark messages read: %w", err)
+	}
+
+	return s.notifyChangedRows(ctx, userID, result)
 }
 
 func (s *Repository) getBox(
@@ -485,13 +549,6 @@ func (s *Repository) getBox(
 		return nil, nil, fmt.Errorf("messaging.getBox: scan rows: %w", err)
 	}
 
-	if userID > 0 {
-		err = s.markReadenRows(ctx, msgs, userID)
-		if err != nil {
-			return nil, nil, err
-		}
-	}
-
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("messaging.getBox: GetPages: %w", err)
@@ -500,6 +557,13 @@ func (s *Repository) getBox(
 	list, err := s.prepareList(ctx, userID, msgs, options)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if userID > 0 {
+		err = s.markReadenRows(ctx, msgs, userID)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 
 	return list, pages, nil
@@ -511,7 +575,7 @@ func (s *Repository) getReceivedSelect(userID int64) *goqu.SelectDataset {
 			schema.PersonalMessageTableToUserIDCol.Eq(userID),
 			schema.PersonalMessageTableDeletedByToCol.IsFalse(),
 		).
-		Order(schema.PersonalMessageTableCreatedAtCol.Desc())
+		Order(schema.PersonalMessageTableCreatedAtCol.Desc(), schema.PersonalMessageTableIDCol.Desc())
 }
 
 func (s *Repository) getSystemSelect(userID int64) *goqu.SelectDataset {
@@ -528,7 +592,7 @@ func (s *Repository) getSentSelect(userID int64) *goqu.SelectDataset {
 			schema.PersonalMessageTableFromUserIDCol.Eq(userID),
 			schema.PersonalMessageTableDeletedByFromCol.IsNotTrue(),
 		).
-		Order(schema.PersonalMessageTableCreatedAtCol.Desc())
+		Order(schema.PersonalMessageTableCreatedAtCol.Desc(), schema.PersonalMessageTableIDCol.Desc())
 }
 
 func (s *Repository) getDialogSelect(userID, withUserID int64) *goqu.SelectDataset {
@@ -547,7 +611,7 @@ func (s *Repository) getDialogSelect(userID, withUserID int64) *goqu.SelectDatas
 				),
 			),
 		).
-		Order(schema.PersonalMessageTableCreatedAtCol.Desc())
+		Order(schema.PersonalMessageTableCreatedAtCol.Desc(), schema.PersonalMessageTableIDCol.Desc())
 }
 
 func (s *Repository) prepareList(

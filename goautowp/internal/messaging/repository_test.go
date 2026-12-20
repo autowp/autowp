@@ -48,46 +48,6 @@ func TestGetUserNewMessagesCount(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestGetInboxCount(t *testing.T) {
-	t.Parallel()
-
-	s := createRepository(t)
-	_, err := s.GetInboxCount(t.Context(), 1)
-	require.NoError(t, err)
-}
-
-func TestGetInboxNewCount(t *testing.T) {
-	t.Parallel()
-
-	s := createRepository(t)
-	_, err := s.GetInboxNewCount(t.Context(), 1)
-	require.NoError(t, err)
-}
-
-func TestGetSentCount(t *testing.T) {
-	t.Parallel()
-
-	s := createRepository(t)
-	_, err := s.GetSentCount(t.Context(), 1)
-	require.NoError(t, err)
-}
-
-func TestGetSystemCount(t *testing.T) {
-	t.Parallel()
-
-	s := createRepository(t)
-	_, err := s.GetSystemCount(t.Context(), 1)
-	require.NoError(t, err)
-}
-
-func TestGetSystemNewCount(t *testing.T) {
-	t.Parallel()
-
-	s := createRepository(t)
-	_, err := s.GetSystemNewCount(t.Context(), 1)
-	require.NoError(t, err)
-}
-
 func TestGetDialogCount(t *testing.T) {
 	t.Parallel()
 

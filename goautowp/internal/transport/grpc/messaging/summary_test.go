@@ -3,15 +3,13 @@ package messaging
 import (
 	"context"
 	"database/sql"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
-	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/messaging"
-	"github.com/doug-martin/goqu/v9"
+	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -19,16 +17,11 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-func newMessageSummaryTestServer(t *testing.T) (*Server, *sql.DB, *queryLogger) {
+func newMessageSummaryTestServer(t *testing.T) (*Server, *sql.DB, *testutil.QueryLogger) {
 	t.Helper()
 
-	cfg := config.LoadConfig("../../../..")
-	database, err := sql.Open("postgres", cfg.PostgresDSN)
-	require.NoError(t, err)
-	database.SetMaxOpenConns(1)
-	t.Cleanup(func() { require.NoError(t, database.Close()) })
-
-	_, err = database.ExecContext(t.Context(), `
+	goquDB, database, logger := testutil.NewPostgres(t, "../../../..")
+	_, err := database.ExecContext(t.Context(), `
   CREATE TEMP TABLE personal_message (
    from_user_id bigint, to_user_id bigint, readen boolean,
    deleted_by_from boolean DEFAULT false, deleted_by_to boolean DEFAULT false,
@@ -45,48 +38,24 @@ func newMessageSummaryTestServer(t *testing.T) (*Server, *sql.DB, *queryLogger) 
  `)
 	require.NoError(t, err)
 
-	logger := &queryLogger{}
-	goquDB := goqu.New("postgres", database)
-	goquDB.Logger(logger)
 	repository := messaging.NewRepository(goquDB, nil, nil, nil)
 
 	return NewServer(repository, &authn.Service{}), database, logger
 }
 
-func TestMessagingSummaryParallelCounts(t *testing.T) {
+func TestMessagingSummarySingleQuery(t *testing.T) {
 	t.Parallel()
 
 	server, _, logger := newMessageSummaryTestServer(t)
-	unblock := blockQueries(t, logger, messagingSummaryParallelism)
 	ctx := authn.WithUser(t.Context(), authn.User{UserID: 1})
-
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	type summaryResult struct {
-		summary *pb.MessageSummary
-		err     error
-	}
-
-	done := make(chan summaryResult, 1)
-
-	go func() {
-		summary, err := server.GetMessagesSummary(ctx, &emptypb.Empty{})
-		done <- summaryResult{summary: summary, err: err}
-	}()
-
-	// Blocking before connection acquisition lets the temporary-table fixture
-	// prove four counts start together even with a single SQL connection.
-	unblock()
-
-	result := <-done
-	require.NoError(t, result.err)
+	summary, err := server.GetMessagesSummary(ctx, &emptypb.Empty{})
+	require.NoError(t, err)
 
 	expected := &pb.MessageSummary{
 		InboxCount: 5, InboxNewCount: 2, SentCount: 4, SystemCount: 3, SystemNewCount: 1,
 	}
-	require.True(t, proto.Equal(expected, result.summary), "unexpected counts: %s", result.summary)
-	require.EqualValues(t, 5, logger.queries.Load(), "one query per counter")
+	require.True(t, proto.Equal(expected, summary), "unexpected counts: %s", summary)
+	require.EqualValues(t, 1, logger.Queries.Load(), "all counters share one snapshot")
 
 	otherCtx := authn.WithUser(ctx, authn.User{UserID: 99})
 	empty, err := server.GetMessagesSummary(otherCtx, &emptypb.Empty{})
@@ -153,21 +122,14 @@ func TestMessagingSummaryHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(parentCtx)
 	defer cancel()
 
-	// Occupy the fixture's only connection so all counts have to await it.
+	// Occupy the fixture's only connection so the summary must await it.
 	connection, err := database.Conn(ctx)
 	require.NoError(t, err)
 
 	defer func() { require.NoError(t, connection.Close()) }()
 
-	started := make(chan struct{}, messagingSummaryParallelism)
-
-	var observed atomic.Int32
-
-	logger.beforeQuery = func() {
-		if observed.Add(1) <= messagingSummaryParallelism {
-			started <- struct{}{}
-		}
-	}
+	started := make(chan struct{}, 1)
+	logger.BeforeQuery = func() { started <- struct{}{} }
 	done := make(chan error, 1)
 
 	go func() {
@@ -175,12 +137,10 @@ func TestMessagingSummaryHonorsCancellation(t *testing.T) {
 		done <- err
 	}()
 
-	for range messagingSummaryParallelism {
-		select {
-		case <-started:
-		case <-parentCtx.Done():
-			t.Fatal("counts did not start")
-		}
+	select {
+	case <-started:
+	case <-parentCtx.Done():
+		t.Fatal("summary query did not start")
 	}
 
 	cancel()

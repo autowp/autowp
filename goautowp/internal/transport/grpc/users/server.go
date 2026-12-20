@@ -561,6 +561,10 @@ func (s *Server) setUserBlacklist(
 	}
 
 	err = s.userRepository.SetUserBlacklist(ctx, userCtx.UserID, in.GetUserId(), blacklisted)
+	if errors.Is(err, users.ErrUserNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

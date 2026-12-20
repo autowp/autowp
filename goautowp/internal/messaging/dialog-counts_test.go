@@ -134,8 +134,8 @@ func TestDialogBatchPreservesReadMarking(t *testing.T) {
 		}
 	}
 
-	require.GreaterOrEqual(t, updateIndex, 0)
-	require.Greater(t, countIndex, updateIndex, "read marking must precede dialog counts")
+	require.GreaterOrEqual(t, countIndex, 0)
+	require.Greater(t, updateIndex, countIndex, "finish dialog counts before read marking")
 	repo.db.Logger(nil)
 
 	for _, message := range messages {

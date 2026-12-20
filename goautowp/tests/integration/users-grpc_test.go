@@ -132,6 +132,13 @@ func TestUserBlacklist(t *testing.T) {
 		ctx, keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword,
 	)
 	require.NoError(t, err)
+	admin, err := usersClient.Me(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
+		&pb.MeRequest{},
+	)
+	require.NoError(t, err)
+	_, err = usersClient.AddUserToBlacklist(ctxB, &pb.UserPreferencesRequest{UserId: admin.GetId()})
+	require.NoError(t, err)
 
 	_, err = messagingClient.CreateMessage(
 		metadata.AppendToOutgoingContext(
@@ -265,6 +272,12 @@ func TestCreateUpdateDeleteUser(t *testing.T) {
 		&pb.DeleteUserRequest{UserId: me.GetId(), Password: password},
 	)
 	require.NoError(t, err)
+
+	_, err = pb.NewMessagingClient(conn).CreateMessage(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
+		&pb.CreateMessageRequest{Message: &pb.Message{ToUserId: me.GetId(), Text: "after deletion"}},
+	)
+	require.Equal(t, codes.NotFound, status.Code(err))
 
 	// A token issued before deletion must not recreate the local profile.
 	_, err = client.Me(
