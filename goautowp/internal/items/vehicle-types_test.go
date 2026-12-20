@@ -46,7 +46,9 @@ func vehicleTypesFixture(t *testing.T) (*Repository, *sql.DB) {
 	})
 
 	_, err = db.ExecContext(t.Context(), `CREATE SCHEMA "`+fixtureSchema+`";
-		CREATE TABLE item (id bigint PRIMARY KEY);
+		CREATE TABLE item (id bigint PRIMARY KEY, item_type_id int NOT NULL DEFAULT 1);
+		CREATE TABLE vehicle_type (id bigint PRIMARY KEY);
+		INSERT INTO vehicle_type VALUES (10), (20), (30), (40);
 		CREATE TABLE item_parent (item_id bigint, parent_id bigint);
 		CREATE TABLE item_vehicle_type (
 			item_id bigint, vehicle_type_id bigint, inherited boolean NOT NULL,

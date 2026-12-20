@@ -235,6 +235,12 @@ func TestHierarchyInvalidInput(t *testing.T) {
 	id := hierarchyGroup(t, "Invalid request")
 
 	for _, bad := range []int64{0, -1} {
+		_, treeErr := client.GetTree(ctx, &pb.GetTreeRequest{Id: bad})
+		require.Equal(t, codes.InvalidArgument, status.Code(treeErr))
+
+		_, sectionsErr := client.GetBrandSections(ctx, &pb.GetBrandSectionsRequest{ItemId: bad})
+		require.Equal(t, codes.InvalidArgument, status.Code(sectionsErr))
+
 		_, getErr := client.Item(ctx, &pb.ItemRequest{Id: bad})
 		require.Equal(t, codes.InvalidArgument, status.Code(getErr))
 
@@ -406,4 +412,64 @@ func cachedParent(t *testing.T, childID int64) func() {
 		require.NoError(t, err)
 		require.Zero(t, count)
 	}
+}
+
+func TestVehicleTypeInvalidInput(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+
+	for _, id := range []int32{0, -1} {
+		_, err := client.GetBrandVehicleTypes(ctx, &pb.GetBrandVehicleTypesRequest{BrandId: id})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	for _, pair := range [][2]int64{{0, 0}, {-1, 1}, {1, -1}, {0, 1}, {1, 0}} {
+		req := &pb.ItemVehicleTypeRequest{ItemId: pair[0], VehicleTypeId: pair[1]}
+		_, err := client.GetItemVehicleType(ctx, req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.DeleteItemVehicleType(ctx, req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.CreateItemVehicleType(ctx, &pb.ItemVehicleType{ItemId: pair[0], VehicleTypeId: pair[1]})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+		_, err = client.GetItemVehicleTypes(
+			ctx,
+			&pb.GetItemVehicleTypesRequest{ItemId: pair[0], VehicleTypeId: pair[1]},
+		)
+		if pair[0] == 0 && pair[1] > 0 || pair[1] == 0 && pair[0] > 0 {
+			require.NoError(t, err)
+		} else {
+			require.Equal(t, codes.InvalidArgument, status.Code(err))
+		}
+	}
+
+	_, err := client.CreateItemVehicleType(ctx, &pb.ItemVehicleType{ItemId: 1, VehicleTypeId: 999999})
+	require.Equal(t, codes.NotFound, status.Code(err))
+}
+
+func TestPictureItemInvalidInput(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewPicturesClient(conn)
+
+	const content = pb.PictureItemType_PICTURE_ITEM_CONTENT
+
+	for _, options := range []*pb.PictureItemListOptions{
+		nil,
+		{},
+		{PictureId: 1, TypeId: content},
+		{ItemId: 1, TypeId: content},
+		{PictureId: 1, ItemId: 1},
+		{PictureId: 1, ItemId: 1, TypeId: 999},
+		{PictureId: -1, ItemId: 1, TypeId: content},
+	} {
+		_, err := client.GetPictureItem(ctx, &pb.PictureItemsRequest{Options: options})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	_, err := client.GetPictureItem(ctx, &pb.PictureItemsRequest{Options: &pb.PictureItemListOptions{
+		PictureId: 999999, ItemId: 999999, TypeId: content,
+	}})
+	require.Equal(t, codes.NotFound, status.Code(err))
 }

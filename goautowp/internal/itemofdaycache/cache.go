@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -13,6 +15,7 @@ import (
 	"github.com/autowp/goautowp/internal/itemofday"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/query"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/redis/go-redis/v9"
@@ -48,10 +51,18 @@ func New(
 	repository *itemofday.Repository, itemRepository *items.Repository,
 	contentLanguages []string, redis *redis.Client, extractor ItemExtractor,
 ) *Cache {
+	// Include the fallback and the catalogue locale even when only pt is configured.
+	languages := slices.Clone(contentLanguages)
+	for _, lang := range []string{schema.EnglishLanguageCode, schema.PortugueseBrazilianLanguageCode} {
+		if !slices.Contains(languages, lang) {
+			languages = append(languages, lang)
+		}
+	}
+
 	return &Cache{
 		repository:       repository,
 		itemRepository:   itemRepository,
-		contentLanguages: contentLanguages,
+		contentLanguages: languages,
 		redis:            redis,
 		extractor:        extractor,
 	}
@@ -134,6 +145,7 @@ func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, e
 		return nil, status.Error(codes.Internal, "Invalid item_id: can't bet zero")
 	}
 
+	lang = s.cacheLanguage(lang)
 	key := fmt.Sprintf(itemOfDayCacheKey, itemOfDay.ItemID, lang)
 
 	cacheItem, err := s.redis.Get(ctx, key).Bytes()
@@ -199,6 +211,15 @@ func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, e
 	itemOfDayInfo.UserId = util.NullInt64ToScalar(itemOfDay.UserID)
 
 	return &itemOfDayInfo, nil
+}
+
+func (s *Cache) cacheLanguage(lang string) string {
+	lang = strings.ToLower(strings.ReplaceAll(lang, "_", "-"))
+	if slices.Contains(s.contentLanguages, lang) {
+		return lang
+	}
+
+	return schema.EnglishLanguageCode
 }
 
 func (s *Cache) flushItems(ctx context.Context, ids []int64) error {

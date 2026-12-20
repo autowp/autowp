@@ -374,6 +374,16 @@ func TestPictureItemAreaAndPerspective(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
+	link, err := client.GetPictureItem(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
+		&pb.PictureItemsRequest{Options: &pb.PictureItemListOptions{
+			PictureId: pictureID, ItemId: itemID, TypeId: pb.PictureItemType_PICTURE_ITEM_CONTENT,
+		}},
+	)
+	require.NoError(t, err)
+	require.Equal(t, pictureID, link.GetPictureId())
+	require.Equal(t, itemID, link.GetItemId())
+
 	checkPictureItemRollback(t, client, token.AccessToken, pictureID, itemID)
 
 	_, err = client.UpdatePictureItem(

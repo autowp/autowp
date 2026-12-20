@@ -59,6 +59,22 @@ func (s *Repository) ItemVehicleType(
 
 func (s *Repository) AddItemVehicleType(ctx context.Context, itemID, vehicleTypeID int64) error {
 	return s.updateItemVehicleTypes(ctx, itemID, func(ctx context.Context, tx *goqu.TxDatabase) (bool, error) {
+		var locked int64
+
+		found, err := tx.From(schema.ItemTable).
+			Select(schema.VehicleTypeTableIDCol).
+			Join(schema.VehicleTypeTable, goqu.On(schema.VehicleTypeTableIDCol.Eq(vehicleTypeID))).
+			Where(schema.ItemTableIDCol.Eq(itemID),
+				schema.ItemTableItemTypeIDCol.In(schema.ItemTableItemTypeIDVehicle, schema.ItemTableItemTypeIDTwins)).
+			ForKeyShare(goqu.Wait, schema.VehicleTypeTable).ScanValContext(ctx, &locked)
+		if err != nil {
+			return false, fmt.Errorf("validate vehicle type: %w", err)
+		}
+
+		if !found {
+			return false, ErrItemNotFound
+		}
+
 		res, err := tx.Insert(schema.ItemVehicleTypeTable).Rows(goqu.Record{
 			schema.ItemVehicleTypeTableItemIDColName:        itemID,
 			schema.ItemVehicleTypeTableVehicleTypeIDColName: vehicleTypeID,

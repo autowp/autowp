@@ -64,6 +64,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
 
 - the vehicle must be selected for the first time
 - the vehicle must have at least 3 photos'
+    [class.text-danger]="item && !item.isCompilesItemOfDay"
   />
 
   @if (item) {
@@ -119,7 +120,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
   method="post"
   action="https://yoomoney.ru/quickpay/confirm"
   class="card card-body mb-4"
-  (submit)="submit($event, date)"
+  (submit)="submit($event, date, item)"
 >
   @if (params?.length) {
     <div>

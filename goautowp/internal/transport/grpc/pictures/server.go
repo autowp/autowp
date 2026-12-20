@@ -1004,7 +1004,15 @@ func (s *Server) GetPictureItem(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	if options == nil || options.PictureID <= 0 || options.ItemID <= 0 || options.TypeID == 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid picture item key")
+	}
+
 	row, err := s.repository.PictureItem(ctx, options)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

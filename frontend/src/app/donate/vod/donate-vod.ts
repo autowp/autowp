@@ -18,17 +18,21 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
+  filter,
   firstValueFrom,
+  forkJoin,
   map,
   merge,
   of,
   shareReplay,
+  startWith,
   Subject,
   switchMap,
 } from 'rxjs';
 
 import {usdToRub} from '../../currencies';
 import {ItemOfDayCard} from '../../item-of-day/item-of-day/item-of-day-card';
+import {ToastsService} from '../../toasts/toasts.service';
 import {DonateService} from '../donate.service';
 
 const VOD_TIMEZONE = 'UTC';
@@ -47,6 +51,7 @@ export class DonateVod implements OnInit {
   protected readonly locale = inject(LOCALE_ID);
   readonly #languageService = inject(LanguageService);
   readonly #itemsClient = inject(ItemsClient);
+  readonly #toastService = inject(ToastsService);
   readonly #window = browserWindow();
 
   readonly #user$ = this.auth.user$;
@@ -75,25 +80,17 @@ export class DonateVod implements OnInit {
 
   protected readonly itemSelected$ = this.#itemID$.pipe(map((itemID) => !!itemID));
 
+  readonly #updatedItem = new Subject<Item>();
   protected readonly item$: Observable<Item | null> = this.#itemID$.pipe(
     switchMap((itemID) => {
       if (!Number.isSafeInteger(itemID) || itemID <= 0) {
         return of(null);
       }
 
-      return this.#itemsClient.item(
-        new ItemRequest({
-          fields: new ItemFields({
-            isCompilesItemOfDay: true,
-            itemOfDayPictures: true,
-            nameHtml: true,
-          }),
-          id: '' + itemID,
-          language: this.#languageService.language,
-        }),
-      );
+      const id = itemID.toString();
+      return merge(this.#loadItem(id), this.#updatedItem.pipe(filter((item) => item.id === id))).pipe(startWith(null));
     }),
-    shareReplay({bufferSize: 1, refCount: false}),
+    shareReplay({bufferSize: 1, refCount: true}),
   );
 
   protected readonly itemOfDayItem$: Observable<Item> = this.item$.pipe(switchMap((item) => (item ? of(item) : EMPTY)));
@@ -170,10 +167,10 @@ export class DonateVod implements OnInit {
     this.#pageEnv.set({pageId: PageId.DONATE});
   }
 
-  protected async submit(e: Event, date: null | string): Promise<void> {
+  protected async submit(e: Event, date: null | string, item: Item | null): Promise<void> {
     e.preventDefault();
     const form = e.target;
-    if (this.checking() || !(form instanceof HTMLFormElement) || !date) {
+    if (this.checking() || !(form instanceof HTMLFormElement) || !date || !item?.isCompilesItemOfDay) {
       return;
     }
     const original = new FormData(form);
@@ -184,19 +181,40 @@ export class DonateVod implements OnInit {
 
     this.checking.set(true);
     try {
-      const current = await firstValueFrom(this.#donateService.getVOD$());
+      const [current, vehicle] = await firstValueFrom(
+        forkJoin([this.#donateService.getVOD$(), this.#loadItem(item.id)]),
+      );
+      this.#updatedItem.next(vehicle);
       this.#updatedCalendar.next(current);
       if (
         form.isConnected &&
+        vehicle.id === item.id &&
+        vehicle.isCompilesItemOfDay &&
         this.#available(current, date) &&
         original.get('sum') === current.sum.toString() &&
         new FormData(form).get('label') === label
       ) {
         form.submit();
       }
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
     } finally {
       this.checking.set(false);
     }
+  }
+
+  #loadItem(id: string): Observable<Item> {
+    return this.#itemsClient.item(
+      new ItemRequest({
+        fields: new ItemFields({
+          isCompilesItemOfDay: true,
+          itemOfDayPictures: true,
+          nameHtml: true,
+        }),
+        id,
+        language: this.#languageService.language,
+      }),
+    );
   }
 
   #available(vod: VODDataResponse, value: string): boolean {

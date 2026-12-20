@@ -75,6 +75,7 @@ const (
 )
 
 const (
+	invalidVehicleTypeIDs       = "invalid item or vehicle type ID"
 	invalidItemID               = "invalid item ID"
 	invalidHierarchyIDs         = "invalid hierarchy IDs"
 	itemNameField               = "name"
@@ -841,8 +842,8 @@ func (s *Server) GetItemVehicleTypes(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetItemId() == 0 && in.GetVehicleTypeId() == 0 {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	if in.GetItemId() < 0 || in.GetVehicleTypeId() < 0 || (in.GetItemId() == 0 && in.GetVehicleTypeId() == 0) {
+		return nil, status.Error(codes.InvalidArgument, invalidVehicleTypeIDs)
 	}
 
 	rows, err := s.repository.ItemVehicleTypes(ctx, in.GetItemId(), in.GetVehicleTypeId())
@@ -873,8 +874,8 @@ func (s *Server) GetItemVehicleType(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetItemId() == 0 && in.GetVehicleTypeId() == 0 {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	if in.GetItemId() <= 0 || in.GetVehicleTypeId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidVehicleTypeIDs)
 	}
 
 	row, err := s.repository.ItemVehicleType(ctx, in.GetItemId(), in.GetVehicleTypeId())
@@ -896,56 +897,14 @@ func (s *Server) CreateItemVehicleType(
 	ctx context.Context,
 	in *pb.ItemVehicleType,
 ) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
-	count, err := s.repository.Count(ctx, query.ItemListOptions{
-		ItemID: in.GetItemId(),
-		TypeID: []schema.ItemTableItemTypeID{
-			schema.ItemTableItemTypeIDVehicle, schema.ItemTableItemTypeIDTwins,
-		},
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if count == 0 {
-		return nil, status.Error(codes.NotFound, sql.ErrNoRows.Error())
-	}
-
-	err = s.repository.AddItemVehicleType(ctx, in.GetItemId(), in.GetVehicleTypeId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+	return s.mutateItemVehicleType(ctx, in.GetItemId(), in.GetVehicleTypeId(), s.repository.AddItemVehicleType)
 }
 
 func (s *Server) DeleteItemVehicleType(
 	ctx context.Context,
 	in *pb.ItemVehicleTypeRequest,
 ) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
-	err = s.repository.RemoveItemVehicleType(ctx, in.GetItemId(), in.GetVehicleTypeId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+	return s.mutateItemVehicleType(ctx, in.GetItemId(), in.GetVehicleTypeId(), s.repository.RemoveItemVehicleType)
 }
 
 func (s *Server) GetItemLanguages(
@@ -1764,6 +1723,10 @@ func (s *Server) SetUserItemSubscription(
 func (s *Server) GetBrandSections(
 	ctx context.Context, in *pb.GetBrandSectionsRequest,
 ) (*pb.BrandSections, error) {
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
+
 	item, err := s.repository.Item(ctx, &query.ItemListOptions{
 		ItemID:   in.GetItemId(),
 		TypeID:   []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
@@ -2666,8 +2629,8 @@ func (s *Server) GetTree(ctx context.Context, in *pb.GetTreeRequest) (*pb.TreeIt
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetId() == 0 {
-		return nil, status.Error(codes.InvalidArgument, "id is zero")
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
 	}
 
 	item, err := s.repository.Item(ctx, &query.ItemListOptions{ItemID: in.GetId()}, nil)
@@ -2714,6 +2677,10 @@ func (s *Server) GetBrandVehicleTypes(
 	ctx context.Context,
 	in *pb.GetBrandVehicleTypesRequest,
 ) (*pb.BrandVehicleTypeItems, error) {
+	if in.GetBrandId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
+
 	rows, err := s.catalogue.BrandVehicleTypes(ctx, in.GetBrandId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -4254,4 +4221,32 @@ func (s *Server) updateMetadata(
 	}
 
 	return nil
+}
+
+func (s *Server) mutateItemVehicleType(
+	ctx context.Context, itemID, vehicleTypeID int64, mutate func(context.Context, int64, int64) error,
+) (*emptypb.Empty, error) {
+	userCtx, err := s.auth.ValidateGRPC(ctx)
+	if err != nil {
+		return nil, grpcerrors.Authentication(err)
+	}
+
+	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	if itemID <= 0 || vehicleTypeID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidVehicleTypeIDs)
+	}
+
+	err = mutate(ctx, itemID, vehicleTypeID)
+	if errors.Is(err, items.ErrItemNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &emptypb.Empty{}, nil
 }
