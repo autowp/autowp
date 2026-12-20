@@ -1,121 +1,52 @@
-import type {Routes} from '@angular/router';
+import type {Route, Routes} from '@angular/router';
+
+function lazyRoute(path: string, load: () => Promise<{routes: Routes}>): Route {
+  return {loadChildren: async () => (await load()).routes, path};
+}
 
 export const routes: Routes = [
-  {loadChildren: () => import('./about/about.routes').then((m) => m.routes), path: 'about'},
-  {
-    loadChildren: () => import('./achievements/achievements.routes').then((m) => m.routes),
-    path: 'achievements',
-  },
-  {
-    loadChildren: () => import('./account/account.routes').then((m) => m.routes),
-    path: 'account',
-  },
-  {
-    loadChildren: () => import('./articles/articles.routes').then((m) => m.routes),
-    path: 'articles',
-  },
-  {loadChildren: () => import('./brands/brands.routes').then((m) => m.routes), path: 'brands'},
-  {
-    loadChildren: () => import('./cars/cars.routes').then((m) => m.routes),
-    path: 'cars',
-  },
-  {
-    loadChildren: () => import('./categories/categories.routes').then((m) => m.routes),
-    path: 'category',
-  },
-  {loadChildren: () => import('./chart/chart.routes').then((m) => m.routes), path: 'chart'},
-  {loadChildren: () => import('./cutaway/cutaway.routes').then((m) => m.routes), path: 'cutaway'},
-  {
-    loadChildren: () => import('./donate/donate.routes').then((m) => m.routes),
-    path: 'donate',
-  },
-  {
-    loadChildren: () => import('./factories/factories.routes').then((m) => m.routes),
-    path: 'factories',
-  },
-  {
-    loadChildren: () => import('./feedback/feedback.routes').then((m) => m.routes),
-    path: 'feedback',
-  },
-  {
-    loadChildren: () => import('./forums/forums.routes').then((m) => m.routes),
-    path: 'forums',
-  },
-  {
-    loadChildren: () => import('./inbox/inbox.routes').then((m) => m.routes),
-    path: 'inbox',
-  },
-  {
-    loadChildren: () => import('./info/info.routes').then((m) => m.routes),
-    path: 'info',
-  },
-  {loadChildren: () => import('./log/log.routes').then((m) => m.routes), path: 'log'},
-  {loadChildren: () => import('./map/map.routes').then((m) => m.routes), path: 'map'},
-  {loadChildren: () => import('./mascots/mascots.routes').then((m) => m.routes), path: 'mascots'},
-  {
-    loadChildren: () => import('./moder/moder.routes').then((m) => m.routes),
-    path: 'moder',
-  },
-  {
-    loadChildren: () => import('./mosts/mosts.routes').then((m) => m.routes),
-    path: 'mosts',
-  },
-  {loadChildren: () => import('./museum/museum.routes').then((m) => m.routes), path: 'museums'},
-  {
-    loadChildren: () => import('./new/new.routes').then((m) => m.routes),
-    path: 'new',
-  },
-  {
-    loadChildren: () => import('./persons/persons.routes').then((m) => m.routes),
-    path: 'persons',
-  },
-  {
-    loadChildren: () => import('./picture/picture.routes').then((m) => m.routes),
-    path: 'picture',
-  },
-  {
-    loadChildren: () => import('./gallery/gallery.routes').then((m) => m.routes),
-    path: 'gallery',
-  },
-  {loadChildren: () => import('./pulse/pulse.routes').then((m) => m.routes), path: 'pulse'},
-  {loadChildren: () => import('./rules/rules.routes').then((m) => m.routes), path: 'rules'},
-  {loadChildren: () => import('./policy/policy.routes').then((m) => m.routes), path: 'policy'},
-  {loadChildren: () => import('./tos/terms.routes').then((m) => m.routes), path: 'tos'},
-  {
-    loadChildren: () => import('./copyright/copyright.routes').then((m) => m.routes),
-    path: 'copyright',
-  },
-  {
-    loadChildren: () => import('./licenses/licenses.routes').then((m) => m.routes),
-    path: 'licenses',
-  },
-  {
-    loadChildren: () => import('./legal-notice/legal-notice.routes').then((m) => m.routes),
-    path: 'legal-notice',
-  },
-  {
-    loadChildren: () => import('./telegram/telegram.routes').then((m) => m.routes),
-    path: 'telegram',
-  },
-  {
-    loadChildren: () => import('./twins/twins.routes').then((m) => m.routes),
-    path: 'twins',
-  },
-  {loadChildren: () => import('./top-view/top-view.routes').then((m) => m.routes), path: 'top-view'},
-  {loadChildren: () => import('./upload/upload.routes').then((m) => m.routes), path: 'upload'},
-  {
-    loadChildren: () => import('./users/users.routes').then((m) => m.routes),
-    path: 'users',
-  },
-  {loadChildren: () => import('./voting/voting.routes').then((m) => m.routes), path: 'voting'},
-  {loadChildren: () => import('./index/index.routes').then((m) => m.routes), path: ''},
+  lazyRoute('about', () => import('./about/about.routes')),
+  lazyRoute('achievements', () => import('./achievements/achievements.routes')),
+  lazyRoute('account', () => import('./account/account.routes')),
+  lazyRoute('articles', () => import('./articles/articles.routes')),
+  lazyRoute('brands', () => import('./brands/brands.routes')),
+  lazyRoute('cars', () => import('./cars/cars.routes')),
+  lazyRoute('category', () => import('./categories/categories.routes')),
+  lazyRoute('chart', () => import('./chart/chart.routes')),
+  lazyRoute('cutaway', () => import('./cutaway/cutaway.routes')),
+  lazyRoute('donate', () => import('./donate/donate.routes')),
+  lazyRoute('factories', () => import('./factories/factories.routes')),
+  lazyRoute('feedback', () => import('./feedback/feedback.routes')),
+  lazyRoute('forums', () => import('./forums/forums.routes')),
+  lazyRoute('inbox', () => import('./inbox/inbox.routes')),
+  lazyRoute('info', () => import('./info/info.routes')),
+  lazyRoute('log', () => import('./log/log.routes')),
+  lazyRoute('map', () => import('./map/map.routes')),
+  lazyRoute('mascots', () => import('./mascots/mascots.routes')),
+  lazyRoute('moder', () => import('./moder/moder.routes')),
+  lazyRoute('mosts', () => import('./mosts/mosts.routes')),
+  lazyRoute('museums', () => import('./museum/museum.routes')),
+  lazyRoute('new', () => import('./new/new.routes')),
+  lazyRoute('persons', () => import('./persons/persons.routes')),
+  lazyRoute('picture', () => import('./picture/picture.routes')),
+  lazyRoute('gallery', () => import('./gallery/gallery.routes')),
+  lazyRoute('pulse', () => import('./pulse/pulse.routes')),
+  lazyRoute('rules', () => import('./rules/rules.routes')),
+  lazyRoute('policy', () => import('./policy/policy.routes')),
+  lazyRoute('tos', () => import('./tos/terms.routes')),
+  lazyRoute('copyright', () => import('./copyright/copyright.routes')),
+  lazyRoute('licenses', () => import('./licenses/licenses.routes')),
+  lazyRoute('legal-notice', () => import('./legal-notice/legal-notice.routes')),
+  lazyRoute('telegram', () => import('./telegram/telegram.routes')),
+  lazyRoute('twins', () => import('./twins/twins.routes')),
+  lazyRoute('top-view', () => import('./top-view/top-view.routes')),
+  lazyRoute('upload', () => import('./upload/upload.routes')),
+  lazyRoute('users', () => import('./users/users.routes')),
+  lazyRoute('voting', () => import('./voting/voting.routes')),
+  lazyRoute('', () => import('./index/index.routes')),
   {loadComponent: () => import('./page-not-found').then((m) => m.PageNotFound), path: 'error-404'},
   {loadComponent: () => import('./forbidden').then((m) => m.Forbidden), path: 'error-403'},
   {loadComponent: () => import('./login/login').then((m) => m.Login), path: 'login'},
-  {
-    loadChildren: () => import('./catalogue/catalogue.routes').then((m) => m.routes),
-    // matcher: cataloguePathMatcher,
-    path: ':brand',
-  },
+  lazyRoute(':brand', () => import('./catalogue/catalogue.routes')),
   {path: '**', redirectTo: 'error-404'},
 ];

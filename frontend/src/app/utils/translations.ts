@@ -58,87 +58,31 @@ const translations: Record<
   },
 };
 
-const units: Record<string, undefined | {abbr: string; name: string}> = {
-  '1': {
-    abbr: $localize`mm`,
-    name: $localize`millimeter`,
-  },
-  '2': {
-    abbr: $localize`kg`,
-    name: $localize`kilogram`,
-  },
-  '3': {
-    abbr: $localize`m`,
-    name: $localize`meter`,
-  },
-  '4': {
-    abbr: $localize`cc`,
-    name: $localize`cubic centimeter`,
-  },
-  '5': {
-    abbr: $localize`hp`,
-    name: $localize`horsepower`,
-  },
-  '6': {
-    abbr: $localize`rpm`,
-    name: $localize`rotates per minute`,
-  },
-  '7': {
-    abbr: $localize`Nm`,
-    name: $localize`Newton-meter`,
-  },
-  '8': {
-    abbr: $localize`km/h`,
-    name: $localize`kilometers per hour`,
-  },
-  '9': {
-    abbr: $localize`s`,
-    name: $localize`seconds`,
-  },
-  '10': {
-    abbr: $localize`%`,
-    name: $localize`percent`,
-  },
-  '11': {
-    abbr: $localize`°`,
-    name: $localize`degree`,
-  },
-  '12': {
-    abbr: $localize`l`,
-    name: $localize`liter`,
-  },
-  '13': {
-    abbr: $localize`l/100km`,
-    name: $localize`liters per 100 kilometers`,
-  },
-  '14': {
-    abbr: $localize`CO2 g/km`,
-    name: $localize`grams of CO2 per kilometer`,
-  },
-  '15': {
-    abbr: $localize`″`,
-    name: $localize`inch`,
-  },
-  '16': {
-    abbr: $localize`y.`,
-    name: $localize`year`,
-  },
-  '17': {
-    abbr: $localize`PS`,
-    name: $localize`Pferdestärke`,
-  },
-  '18': {
-    abbr: $localize`kW`,
-    name: $localize`kilowatt`,
-  },
-  '19': {
-    abbr: $localize`V`,
-    name: $localize`volt`,
-  },
-  '20': {
-    abbr: $localize`m³`,
-    name: $localize`cubic meter`,
-  },
+function unit(abbr: string, name: string) {
+  return {abbr, name};
+}
+
+const units: Record<string, ReturnType<typeof unit>> = {
+  '1': unit($localize`mm`, $localize`millimeter`),
+  '2': unit($localize`kg`, $localize`kilogram`),
+  '3': unit($localize`m`, $localize`meter`),
+  '4': unit($localize`cc`, $localize`cubic centimeter`),
+  '5': unit($localize`hp`, $localize`horsepower`),
+  '6': unit($localize`rpm`, $localize`rotates per minute`),
+  '7': unit($localize`Nm`, $localize`Newton-meter`),
+  '8': unit($localize`km/h`, $localize`kilometers per hour`),
+  '9': unit($localize`s`, $localize`seconds`),
+  '10': unit($localize`%`, $localize`percent`),
+  '11': unit($localize`°`, $localize`degree`),
+  '12': unit($localize`l`, $localize`liter`),
+  '13': unit($localize`l/100km`, $localize`liters per 100 kilometers`),
+  '14': unit($localize`CO2 g/km`, $localize`grams of CO2 per kilometer`),
+  '15': unit($localize`″`, $localize`inch`),
+  '16': unit($localize`y.`, $localize`year`),
+  '17': unit($localize`PS`, $localize`Pferdestärke`),
+  '18': unit($localize`kW`, $localize`kilowatt`),
+  '19': unit($localize`V`, $localize`volt`),
+  '20': unit($localize`m³`, $localize`cubic meter`),
 };
 
 const themes: Record<string, string> = {

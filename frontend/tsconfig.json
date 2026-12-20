@@ -20,6 +20,7 @@
     "noUnusedParameters": true,
     "target": "ES2022",
     "resolveJsonModule": true,
+    "rewriteRelativeImportExtensions": true,
     "typeRoots": [
       "node_modules/@types"
     ],
