@@ -82,8 +82,9 @@ export class Feedback implements OnInit {
         );
         void this.#router.navigate(['/feedback/sent']);
       } catch (error: unknown) {
-        if (error instanceof GrpcStatusEvent) {
-          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(error)));
+        const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
+        if (violations.length > 0) {
+          this.invalidParams.set(fieldViolations2InvalidParams(violations));
           const captchaRequired = Object.hasOwn(this.invalidParams(), 'captcha');
           this.captchaRequired.set(captchaRequired);
           if (!captchaRequired) {

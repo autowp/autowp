@@ -25,6 +25,7 @@ import (
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/i18nbundle"
+	"github.com/autowp/goautowp/internal/inboxbrands"
 	"github.com/autowp/goautowp/internal/index"
 	"github.com/autowp/goautowp/internal/itemofdaycache"
 	"github.com/autowp/goautowp/internal/items"
@@ -153,6 +154,7 @@ type Server struct {
 	catalogue             *catalogue.Service
 	fileStorageConfig     config.FileStorageConfig
 	itemOfDayCached       *itemofdaycache.Cache
+	inboxBrandsCached     *inboxbrands.Cache
 }
 
 type ServerDependencies struct {
@@ -174,6 +176,7 @@ type ServerDependencies struct {
 	Catalogue             *catalogue.Service
 	FileStorageConfig     config.FileStorageConfig
 	ItemOfDayCached       *itemofdaycache.Cache
+	InboxBrandsCached     *inboxbrands.Cache
 }
 
 func NewServer(deps ServerDependencies) *Server {
@@ -196,6 +199,7 @@ func NewServer(deps ServerDependencies) *Server {
 		catalogue:             deps.Catalogue,
 		fileStorageConfig:     deps.FileStorageConfig,
 		itemOfDayCached:       deps.ItemOfDayCached,
+		inboxBrandsCached:     deps.InboxBrandsCached,
 	}
 }
 
@@ -2381,6 +2385,8 @@ func (s *Server) SuppressAuthor(
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), cacheTimeout)
 	defer cancel()
 
+	s.inboxBrandsCached.Invalidate(followup)
+
 	if err := s.itemOfDayCached.FlushItemOfDayCache(followup, in.GetItemId()); err != nil {
 		logging.Warnf("flush suppressed author %d: %s", in.GetItemId(), err)
 	}
@@ -3889,6 +3895,8 @@ func (s *Server) flushHierarchy(ctx context.Context, id int64) {
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
 	defer cancel()
 
+	s.inboxBrandsCached.Invalidate(followup)
+
 	if err := s.itemOfDayCached.FlushHierarchy(followup, id); err != nil {
 		logging.Warnf("flush hierarchy for item %d: %s", id, err)
 	}
@@ -4029,6 +4037,8 @@ func (s *Server) writeItem(ctx context.Context, id int64, apply func(*itemWrite)
 
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
 	defer cancel()
+
+	s.inboxBrandsCached.Invalidate(followup)
 
 	if err := s.itemOfDayCached.FlushHierarchy(followup, id); err != nil {
 		logging.Warnf("flush updated item %d: %s", id, err)

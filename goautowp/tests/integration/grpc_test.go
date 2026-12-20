@@ -1,12 +1,13 @@
 package integration
 
 import (
-	"net"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/grpc/peer"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -20,92 +21,32 @@ func TestTimezones(t *testing.T) {
 	require.NotEmpty(t, res)
 }
 
-func TestFeedbackNoBody(t *testing.T) {
+func TestFeedbackValidation(t *testing.T) {
 	t.Parallel()
 
-	srv, err := cnt.GRPCServer(t.Context())
-	require.NoError(t, err)
+	client := pb.NewAutowpClient(conn)
 
-	ctx := peer.NewContext(t.Context(), &peer.Peer{Addr: &net.IPAddr{IP: net.IPv4(192, 168, 0, 1)}})
-
-	_, err = srv.CreateFeedback(ctx, &pb.CreateFeedbackRequest{})
-	require.Error(t, err)
+	for _, tc := range []struct {
+		name     string
+		feedback *pb.Feedback
+		field    string
+	}{
+		{"no body", nil, "feedback"},
+		{"empty values", &pb.Feedback{}, "name"},
+		{"empty name", &pb.Feedback{Email: "test@example.com", Message: "message"}, "name"},
+		{"empty email", &pb.Feedback{Name: "user", Message: "message"}, "email"},
+		{"empty message", &pb.Feedback{Name: "user", Email: "test@example.com"}, "message"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := client.CreateFeedback(t.Context(), &pb.CreateFeedbackRequest{Feedback: tc.feedback})
+			result := status.Convert(err)
+			require.Equal(t, codes.InvalidArgument, result.Code())
+			require.Len(t, result.Details(), 1)
+			details, ok := result.Details()[0].(*errdetails.BadRequest)
+			require.True(t, ok)
+			require.NotEmpty(t, details.GetFieldViolations())
+			require.Equal(t, tc.field, details.GetFieldViolations()[0].GetField())
+		})
+	}
 }
-
-func TestFeedbackEmptyValues(t *testing.T) {
-	t.Parallel()
-
-	srv, err := cnt.GRPCServer(t.Context())
-	require.NoError(t, err)
-
-	ctx := peer.NewContext(t.Context(), &peer.Peer{Addr: &net.IPAddr{IP: net.IPv4(192, 168, 0, 1)}})
-
-	_, err = srv.CreateFeedback(ctx, &pb.CreateFeedbackRequest{Feedback: &pb.Feedback{
-		Name:    "",
-		Email:   "",
-		Message: "",
-	}})
-	require.Error(t, err)
-}
-
-func TestFeedbackEmptyName(t *testing.T) {
-	t.Parallel()
-
-	srv, err := cnt.GRPCServer(t.Context())
-	require.NoError(t, err)
-
-	ctx := peer.NewContext(t.Context(), &peer.Peer{Addr: &net.IPAddr{IP: net.IPv4(192, 168, 0, 1)}})
-
-	_, err = srv.CreateFeedback(ctx, &pb.CreateFeedbackRequest{Feedback: &pb.Feedback{
-		Name:    "",
-		Email:   "test@example.com",
-		Message: "message",
-	}})
-	require.Error(t, err)
-}
-
-func TestFeedbackEmptyEmail(t *testing.T) {
-	t.Parallel()
-
-	srv, err := cnt.GRPCServer(t.Context())
-	require.NoError(t, err)
-
-	ctx := peer.NewContext(t.Context(), &peer.Peer{Addr: &net.IPAddr{IP: net.IPv4(192, 168, 0, 1)}})
-
-	_, err = srv.CreateFeedback(ctx, &pb.CreateFeedbackRequest{Feedback: &pb.Feedback{
-		Name:    "",
-		Email:   "",
-		Message: "message",
-	}})
-	require.Error(t, err)
-}
-
-func TestFeedbackEmptyMessage(t *testing.T) {
-	t.Parallel()
-
-	srv, err := cnt.GRPCServer(t.Context())
-	require.NoError(t, err)
-
-	ctx := peer.NewContext(t.Context(), &peer.Peer{Addr: &net.IPAddr{IP: net.IPv4(192, 168, 0, 1)}})
-
-	_, err = srv.CreateFeedback(ctx, &pb.CreateFeedbackRequest{Feedback: &pb.Feedback{
-		Name:    "user",
-		Email:   "test@example.com",
-		Message: "",
-	}})
-	require.Error(t, err)
-}
-
-/*func TestFeedbackMessage(t *testing.T) {
-	config := LoadConfig()
-	config.Feedback.Captcha = false
-
-	ctx := peer.NewContext(t.Context(), &peer.Peer{Addr: &net.IPAddr{IP: net.IPv4(192, 168, 0, 1)}})
-
-	_, err = srv.CreateFeedback(ctx, &APICreateFeedbackRequest{
-		Name:    "user",
-		Email:   "test@example.com",
-		Message: "message",
-	})
-	require.NoError(t, err)
-}*/

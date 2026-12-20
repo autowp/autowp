@@ -2079,7 +2079,7 @@ func (s *Container) inboxBrandsCachedLocked(ctx context.Context) (*inboxbrands.C
 			return nil, err
 		}
 
-		s.inboxBrandsCached = inboxbrands.New(itemsRepo, s.Config().ContentLanguages, redisClient)
+		s.inboxBrandsCached = inboxbrands.New(itemsRepo, redisClient)
 	}
 
 	return s.inboxBrandsCached, nil
@@ -2157,7 +2157,13 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		return nil, err
 	}
 
+	inboxBrands, err := s.inboxBrandsCachedLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	s.itemsGrpcServer = itemsgrpc.NewServer(itemsgrpc.ServerDependencies{
+		InboxBrandsCached:     inboxBrands,
 		Repository:            repo,
 		ItemParentLanguage:    itemParentLanguageRepository,
 		Auth:                  auth,

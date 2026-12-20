@@ -97,7 +97,7 @@
                   <re-captcha [siteKey]="response.publicKey" (resolved)="resolved($event)" />
                 }
                 @for (message of invalidParams() | invalidParams: 'captcha'; track message) {
-                  <p class="invalid-feedback">{{ message }}</p>
+                  <p class="invalid-feedback d-block">{{ message }}</p>
                 }
               </div>
             </div>

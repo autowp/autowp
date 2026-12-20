@@ -24,6 +24,8 @@ import (
 )
 
 const (
+	feedbackContactLimit = 255
+	feedbackMessageLimit = 65536
 	feedbackMessageField = "message"
 	feedbackNameField    = "name"
 )
@@ -114,6 +116,11 @@ func (s *Server) CreateFeedback(
 	}
 
 	fb := in.GetFeedback()
+	if fb == nil {
+		return nil, grpcerrors.FieldViolations([]*errdetails.BadRequest_FieldViolation{
+			{Field: "feedback", Description: validation.NotEmptyIsEmpty},
+		})
+	}
 
 	fv, err := validateFeedback(fb, s.captchaEnabled, userCtx.IP.String())
 	if err != nil {
@@ -154,8 +161,10 @@ func validateFeedback(
 	)
 
 	nameInputFilter := validation.InputFilter{
-		Filters:    []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{&validation.NotEmpty{}},
+		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
+		Validators: []validation.ValidatorInterface{
+			&validation.NotEmpty{}, &validation.StringLength{Max: feedbackContactLimit},
+		},
 	}
 
 	feedback.Name, problems, err = nameInputFilter.IsValidString(feedback.GetName())
@@ -174,6 +183,7 @@ func validateFeedback(
 		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
 		Validators: []validation.ValidatorInterface{
 			&validation.NotEmpty{},
+			&validation.StringLength{Max: feedbackContactLimit},
 			&validation.EmailAddress{},
 		},
 	}
@@ -191,8 +201,10 @@ func validateFeedback(
 	}
 
 	messageInputFilter := validation.InputFilter{
-		Filters:    []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{&validation.NotEmpty{}},
+		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
+		Validators: []validation.ValidatorInterface{
+			&validation.NotEmpty{}, &validation.StringLength{Max: feedbackMessageLimit},
+		},
 	}
 
 	feedback.Message, problems, err = messageInputFilter.IsValidString(feedback.GetMessage())

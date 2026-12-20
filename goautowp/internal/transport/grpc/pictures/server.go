@@ -700,6 +700,8 @@ func (s *Server) SetPictureItemItemID(
 		in.GetPictureId(),
 		[]int64{in.GetNewItemId(), in.GetItemId()},
 		func(change *pictureEdit) error {
+			change.edit.AfterCommit(s.inboxBrandsCached.Invalidate)
+
 			err := change.edit.SetPictureItemItemID(
 				ctx,
 				in.GetPictureId(),
@@ -757,6 +759,8 @@ func (s *Server) DeletePictureItem(
 		if !success {
 			return status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 		}
+
+		change.edit.AfterCommit(s.inboxBrandsCached.Invalidate)
 
 		err = change.edit.Record(ctx, audit.Event{
 			UserID:   userCtx.UserID,
@@ -818,6 +822,8 @@ func (s *Server) CreatePictureItem(
 		}
 
 		if success {
+			change.edit.AfterCommit(s.inboxBrandsCached.Invalidate)
+
 			err = change.edit.Record(ctx, audit.Event{
 				UserID: userCtx.UserID,
 				Message: fmt.Sprintf(
@@ -1865,6 +1871,7 @@ func (s *pictureEdit) setPictureStatus(
 		}
 
 		if success {
+			s.edit.AfterCommit(s.server.inboxBrandsCached.Invalidate)
 			s.edit.AfterCommit(func(ctx context.Context) {
 				if err := s.server.notifyRemoving(ctx, pic, userCtx.UserID); err != nil {
 					logging.Errorf("notify picture removal %d: %s", pic.ID, err)
@@ -2177,6 +2184,8 @@ func (s *pictureEdit) returnToInbox(ctx context.Context, pic *schema.PictureRow,
 	if err := s.edit.ReturnToInbox(ctx, pic, userID); err != nil {
 		return moderationError(err)
 	}
+
+	s.edit.AfterCommit(s.server.inboxBrandsCached.Invalidate)
 
 	if pic.Status == schema.PictureStatusAccepted {
 		s.edit.AfterCommit(func(ctx context.Context) {
@@ -2595,6 +2604,8 @@ func (s *Server) notifyReplacement(ctx context.Context, moderator int64, pair *p
 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
+
+	s.inboxBrandsCached.Invalidate(ctx)
 
 	pic, replacePicture := pair.Incoming, pair.Outgoing
 	for _, id := range []int64{replacePicture.ID, pic.ID} {
@@ -3036,6 +3047,7 @@ func (s *pictureEdit) acceptPicture(ctx context.Context, pic *schema.PictureRow,
 	}
 
 	if success {
+		s.edit.AfterCommit(s.server.inboxBrandsCached.Invalidate)
 		s.edit.AfterCommit(func(ctx context.Context) {
 			if err := s.server.notifyAccepted(ctx, pic, userCtx.UserID, first); err != nil {
 				logging.Errorf("notify picture acceptance %d: %s", pic.ID, err)

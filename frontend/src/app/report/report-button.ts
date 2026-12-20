@@ -1,7 +1,8 @@
+import type {OnChanges, SimpleChanges} from '@angular/core';
 import type {ContentReportEntityType} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, Injector, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {form, FormField, maxLength, required, submit} from '@angular/forms/signals';
 import {ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
@@ -26,8 +27,9 @@ import {reportFieldErrors, reportMessageLimit} from './report-validation';
   styleUrl: './report-button.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ReportButton {
+export class ReportButton implements OnChanges {
   readonly #autowp = inject(AutowpClient);
+  readonly #injector = inject(Injector);
   readonly #auth = inject(AuthService);
   readonly #reCaptcha = inject(ReCaptchaService);
   readonly #toasts = inject(ToastsService);
@@ -51,16 +53,7 @@ export class ReportButton {
     {label: $localize`Other`, value: ContentReportReason.CONTENT_REPORT_REASON_OTHER},
   ];
 
-  readonly #model = signal({
-    captcha: '',
-    message: '',
-    reason: `${ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT}`,
-  });
-
-  protected readonly form = form(this.#model, (path) => {
-    required(path.message);
-    maxLength(path.message, reportMessageLimit);
-  });
+  protected form = this.createForm();
 
   // Only fetched once the form is open for an anonymous visitor - authenticated reports need no
   // captcha, and this keeps the site key off every picture/comment view.
@@ -76,6 +69,28 @@ export class ReportButton {
 
   protected readonly errorMessage = errorMessage;
 
+  ngOnChanges(changes: SimpleChanges<ReportButton>): void {
+    const {entityId, entityType} = changes;
+    if ((entityId && !entityId.firstChange) || (entityType && !entityType.firstChange)) {
+      this.open.set(false);
+      this.done.set(false);
+      this.invalidParams.set({});
+      // A pending submission still owns the previous form's submitting state.
+      this.form = this.createForm();
+    }
+  }
+
+  private createForm() {
+    return form(
+      signal({captcha: '', message: '', reason: String(ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT)}),
+      (path) => {
+        required(path.message);
+        maxLength(path.message, reportMessageLimit);
+      },
+      {injector: this.#injector},
+    );
+  }
+
   protected toggle(): void {
     this.open.update((v) => !v);
   }
@@ -85,9 +100,10 @@ export class ReportButton {
   }
 
   protected submit(): void {
-    void submit(this.form, async () => {
+    const current = this.form;
+    void submit(current, async () => {
       this.invalidParams.set({});
-      const value = this.#model();
+      const value = current().value();
 
       try {
         await firstValueFrom(
@@ -103,9 +119,14 @@ export class ReportButton {
             }),
           ),
         );
-        this.done.set(true);
-        this.open.set(false);
+        if (current === this.form) {
+          this.done.set(true);
+          this.open.set(false);
+        }
       } catch (error: unknown) {
+        if (current !== this.form) {
+          return;
+        }
         const fields = reportFieldErrors(error);
         if (fields) {
           this.invalidParams.set(fields);

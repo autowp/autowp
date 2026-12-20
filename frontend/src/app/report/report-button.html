@@ -15,21 +15,20 @@
   @if (open()) {
     <form class="report-form mt-2" novalidate (submit)="$event.preventDefault(); submit()">
       <div class="mb-2">
-        <label class="form-label" for="report-reason" i18n>Reason</label>
-        <select id="report-reason" class="form-select form-select-sm" [formField]="form.reason">
-          @for (reason of reasons; track reason.value) {
-            <option [value]="reason.value">{{ reason.label }}</option>
-          }
-        </select>
+        <label class="d-block"
+          ><span class="form-label d-block" i18n>Reason</span>
+          <select class="form-select form-select-sm" [formField]="form.reason">
+            @for (reason of reasons; track reason.value) {
+              <option [value]="reason.value">{{ reason.label }}</option>
+            }
+          </select></label
+        >
       </div>
       <div class="mb-2">
-        <label class="form-label" for="report-message" i18n>Details</label>
-        <textarea
-          id="report-message"
-          rows="3"
-          class="form-control form-control-sm"
-          [formField]="form.message"
-        ></textarea>
+        <label class="d-block"
+          ><span class="form-label d-block" i18n>Details</span>
+          <textarea rows="3" class="form-control form-control-sm" [formField]="form.message"></textarea>
+        </label>
         @for (message of invalidParams() | invalidParams: 'message'; track message) {
           <p class="invalid-feedback d-block">{{ message }}</p>
         }
