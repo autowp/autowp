@@ -1,7 +1,7 @@
 import type {OnInit} from '@angular/core';
 import type {Item, Pages, Spec, VehicleType} from '@grpc/spec.pb';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
-import type {CatalogueListItem, CatalogueListItemPicture} from '@utils/list-item/catalogue-item-card';
+import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
@@ -28,25 +28,14 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {SpecService} from '@services/spec';
 import {VehicleTypeService} from '@services/vehicle-type';
-import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
+import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {getVehicleTypeTranslation} from '@utils/translations';
-import {
-  catchError,
-  debounceTime,
-  distinctUntilChanged,
-  EMPTY,
-  map,
-  of,
-  shareReplay,
-  startWith,
-  switchMap,
-  tap,
-} from 'rxjs';
+import {distinctUntilChanged, map, shareReplay, startWith, switchMap, tap} from 'rxjs';
 
 import {convertChildsCounts} from '../../catalogue/catalogue-service';
 import {Paginator} from '../../paginator/paginator/paginator';
-import {ToastsService} from '../../toasts/toasts.service';
+import {createItemTypeahead} from '../item-typeahead';
 
 interface APISpecInItems extends Spec {
   deep?: number;
@@ -99,7 +88,6 @@ export class ModerItems implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #toastService = inject(ToastsService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #cdr = inject(ChangeDetectorRef);
@@ -123,39 +111,7 @@ export class ModerItems implements OnInit {
     maxLength(path.toYear, 4);
   });
   protected ancestorID: null | number = null;
-  protected readonly ancestorsDataSource: (text$: Observable<string>) => Observable<Item[]> = (
-    text$: Observable<string>,
-  ) =>
-    text$.pipe(
-      debounceTime(200),
-      switchMap((query) => {
-        const trimmed = query.trim();
-        if (trimmed === '') {
-          return of([]);
-        }
-
-        const params = new ItemsRequest({
-          fields: new ItemFields({nameHtml: true, nameText: true}),
-          language: this.#languageService.language,
-          limit: 10,
-        });
-        const options = new ItemListOptions();
-        if (trimmed.startsWith('#')) {
-          options.id = trimmed.substring(1);
-        } else {
-          options.name = '%' + trimmed + '%';
-        }
-        params.options = options;
-
-        return this.#itemsClient.list(params).pipe(
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-          map((response) => response.items ?? []),
-        );
-      }),
-    );
+  protected readonly ancestorsDataSource = createItemTypeahead();
 
   protected readonly vehicleTypeOptions$: Observable<APIVehicleTypeInItems[]> = this.#vehicleTypeService
     .getTypes$()
@@ -286,22 +242,6 @@ export class ModerItems implements OnInit {
         .pipe(
           map((response) => {
             const items: CatalogueListItem[] = (response.items ?? []).map((item) => {
-              const largeFormat = !!item.previewPictures?.largeFormat;
-
-              const pictures: CatalogueListItemPicture[] = (item.previewPictures?.pictures ?? []).map(
-                (picture, idx) => {
-                  let thumb = null;
-                  if (picture.picture) {
-                    thumb = largeFormat && idx == 0 ? picture.picture.thumbLarge : picture.picture.thumbMedium;
-                  }
-                  return {
-                    picture: picture.picture ?? null,
-                    routerLink: picture.picture ? ['/picture', picture.picture.identity] : undefined,
-                    thumb,
-                  };
-                },
-              );
-
               return {
                 acceptedPicturesCount: item.acceptedPicturesCount,
                 canEditSpecs: item.canEditSpecs,
@@ -320,10 +260,7 @@ export class ModerItems implements OnInit {
                 nameDefault: item.nameDefault,
                 nameHtml: item.nameHtml,
                 picturesRouterLink: item.route.length ? item.route.concat(['pictures']) : null,
-                previewPictures: {
-                  largeFormat: !!item.previewPictures?.largeFormat,
-                  pictures,
-                },
+                previewPictures: cataloguePreviews(item.previewPictures),
                 produced: item.produced?.value,
                 producedExactly: item.producedExactly,
                 specsRouterLink: item.hasSpecs || item.hasChildSpecs ? item.specsRoute : null,

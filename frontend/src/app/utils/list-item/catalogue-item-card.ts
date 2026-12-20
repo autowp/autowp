@@ -38,10 +38,27 @@ export interface CatalogueListItem {
   twinsGroups?: Item[] | undefined;
 }
 
-export interface CatalogueListItemPicture {
+interface CatalogueListItemPicture {
   picture: null | Picture;
   routerLink?: string[] | undefined;
   thumb?: Image | null | undefined;
+}
+
+// A missing path links directly to the picture instead of a contextual gallery.
+export function cataloguePreviews(
+  previews: Item['previewPictures'],
+  path?: string[],
+): CatalogueListItem['previewPictures'] {
+  const largeFormat = !!previews?.largeFormat;
+  const pictures = (previews?.pictures ?? []).map(({picture}, index): CatalogueListItemPicture => {
+    if (!picture) return {picture: null, routerLink: path ? [] : undefined, thumb: null};
+    return {
+      picture,
+      routerLink: [...(path ?? ['/picture']), picture.identity],
+      thumb: largeFormat && index === 0 ? picture.thumbLarge : picture.thumbMedium,
+    };
+  });
+  return {largeFormat, pictures};
 }
 
 @Component({

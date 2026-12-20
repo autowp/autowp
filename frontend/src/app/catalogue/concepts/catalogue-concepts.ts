@@ -8,7 +8,8 @@ import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
 import {errorMessage} from 'app/grpc';
 
 import {Paginator} from '../../paginator/paginator/paginator';
-import {createCatalogueBrand, createCatalogueList} from '../catalogue-list';
+import {createCatalogueBrand} from '../catalogue-brand';
+import {createCatalogueList} from '../catalogue-list';
 
 @Component({
   selector: 'app-catalogue-concepts',

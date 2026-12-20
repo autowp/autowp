@@ -5,27 +5,31 @@ import {perspectiveIDLogotype, perspectiveIDMixed} from '@services/picture';
 
 import {cataloguePathMatcher} from './matcher';
 
+function perspectiveRoutes(): Routes {
+  return [
+    {
+      loadComponent: () => import('./mixed/gallery/catalogue-mixed-gallery').then((m) => m.CatalogueMixedGallery),
+      path: 'gallery/:identity',
+    },
+    {
+      loadComponent: () => import('./mixed/picture/catalogue-mixed-picture').then((m) => m.CatalogueMixedPicture),
+      path: ':identity',
+    },
+    {
+      loadComponent: () => import('./mixed/catalogue-mixed').then((m) => m.CatalogueMixed),
+      path: '',
+      pathMatch: 'full',
+    },
+  ];
+}
+
 export const routes: Routes = [
   {
     loadComponent: () => import('./recent/catalogue-recent').then((m) => m.CatalogueRecent),
     path: 'recent',
   },
   {
-    children: [
-      {
-        loadComponent: () => import('./mixed/gallery/catalogue-mixed-gallery').then((m) => m.CatalogueMixedGallery),
-        path: 'gallery/:identity',
-      },
-      {
-        loadComponent: () => import('./mixed/picture/catalogue-mixed-picture').then((m) => m.CatalogueMixedPicture),
-        path: ':identity',
-      },
-      {
-        loadComponent: () => import('./mixed/catalogue-mixed').then((m) => m.CatalogueMixed),
-        path: '',
-        pathMatch: 'full',
-      },
-    ],
+    children: perspectiveRoutes(),
     data: {
       catname: 'mixed',
       page_id: PageId.CATALOGUE_MIXED,
@@ -39,21 +43,7 @@ export const routes: Routes = [
     path: 'mixed',
   },
   {
-    children: [
-      {
-        loadComponent: () => import('./mixed/gallery/catalogue-mixed-gallery').then((m) => m.CatalogueMixedGallery),
-        path: 'gallery/:identity',
-      },
-      {
-        loadComponent: () => import('./mixed/picture/catalogue-mixed-picture').then((m) => m.CatalogueMixedPicture),
-        path: ':identity',
-      },
-      {
-        loadComponent: () => import('./mixed/catalogue-mixed').then((m) => m.CatalogueMixed),
-        path: '',
-        pathMatch: 'full',
-      },
-    ],
+    children: perspectiveRoutes(),
     data: {
       catname: 'other',
       page_id: PageId.CATALOGUE_OTHER,
@@ -67,21 +57,7 @@ export const routes: Routes = [
     path: 'other',
   },
   {
-    children: [
-      {
-        loadComponent: () => import('./mixed/gallery/catalogue-mixed-gallery').then((m) => m.CatalogueMixedGallery),
-        path: 'gallery/:identity',
-      },
-      {
-        loadComponent: () => import('./mixed/picture/catalogue-mixed-picture').then((m) => m.CatalogueMixedPicture),
-        path: ':identity',
-      },
-      {
-        loadComponent: () => import('./mixed/catalogue-mixed').then((m) => m.CatalogueMixed),
-        path: '',
-        pathMatch: 'full',
-      },
-    ],
+    children: perspectiveRoutes(),
     data: {
       catname: 'logotypes',
       page_id: PageId.CATALOGUE_LOGOTYPES,

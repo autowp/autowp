@@ -1,5 +1,4 @@
-import type {Image} from '@grpc/spec.pb';
-import type {CatalogueListItem, CatalogueListItemPicture} from '@utils/list-item/catalogue-item-card';
+import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
@@ -24,7 +23,7 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
+import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 
@@ -144,20 +143,6 @@ export class FactoryItems {
 
     return {
       items: (data.items ?? []).map((item): CatalogueListItem => {
-        const largeFormat = !!item.previewPictures?.largeFormat;
-
-        const pictures: CatalogueListItemPicture[] = (item.previewPictures?.pictures ?? []).map((picture, idx) => {
-          let thumb: Image | undefined = undefined;
-          if (picture.picture) {
-            thumb = largeFormat && idx == 0 ? picture.picture.thumbLarge : picture.picture.thumbMedium;
-          }
-          return {
-            picture: picture.picture ?? null,
-            routerLink: picture.picture ? item.route.concat(['pictures', picture.picture.identity]) : [],
-            thumb: thumb,
-          };
-        });
-
         return {
           acceptedPicturesCount: item.acceptedPicturesCount,
           canEditSpecs: item.canEditSpecs,
@@ -175,10 +160,7 @@ export class FactoryItems {
           nameDefault: item.nameDefault,
           nameHtml: item.nameHtml,
           picturesRouterLink: item.route.length ? item.route.concat(['pictures']) : null,
-          previewPictures: {
-            largeFormat: !!item.previewPictures?.largeFormat,
-            pictures,
-          },
+          previewPictures: cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
           produced: item.produced?.value,
           producedExactly: item.producedExactly,
           specsRouterLink:

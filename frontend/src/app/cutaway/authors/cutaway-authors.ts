@@ -1,6 +1,6 @@
 import type {OnInit} from '@angular/core';
-import type {Image, Item} from '@grpc/spec.pb';
-import type {CatalogueListItem, CatalogueListItemPicture} from '@utils/list-item/catalogue-item-card';
+import type {Item} from '@grpc/spec.pb';
+import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
@@ -22,7 +22,7 @@ import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
+import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
 
@@ -104,20 +104,6 @@ export class CutawayAuthors implements OnInit {
       const itemRouterLink = ['/persons'];
       itemRouterLink.push(item.id);
 
-      const largeFormat = !!item.previewPictures?.largeFormat;
-
-      const pictures: CatalogueListItemPicture[] = (item.previewPictures?.pictures ?? []).map((picture, idx) => {
-        let thumb: Image | undefined = undefined;
-        if (picture.picture) {
-          thumb = largeFormat && idx == 0 ? picture.picture.thumbLarge : picture.picture.thumbMedium;
-        }
-        return {
-          picture: picture.picture ?? null,
-          routerLink: picture.picture ? itemRouterLink.concat([picture.picture.identity]) : [],
-          thumb: thumb,
-        };
-      });
-
       return {
         acceptedPicturesCount: undefined,
         canEditSpecs: false,
@@ -134,10 +120,7 @@ export class CutawayAuthors implements OnInit {
         nameDefault: item.nameDefault,
         nameHtml: item.nameHtml,
         picturesRouterLink: itemRouterLink,
-        previewPictures: {
-          largeFormat: !!item.previewPictures?.largeFormat,
-          pictures,
-        },
+        previewPictures: cataloguePreviews(item.previewPictures, itemRouterLink),
         produced: undefined,
         producedExactly: null,
         specsRouterLink: null,

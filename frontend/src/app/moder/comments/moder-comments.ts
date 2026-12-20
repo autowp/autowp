@@ -13,9 +13,7 @@ import {
   GetMessagesRequest,
   GetUserRequest,
   ItemFields,
-  ItemListOptions,
   ItemRequest,
-  ItemsRequest,
   ModeratorAttention,
   PictureStatus,
   UsersRequest,
@@ -31,6 +29,7 @@ import {catchError, combineLatest, debounceTime, distinctUntilChanged, EMPTY, ma
 import {Paginator} from '../../paginator/paginator/paginator';
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
+import {createItemTypeahead} from '../item-typeahead';
 
 @Component({
   selector: 'app-moder-comments',
@@ -54,37 +53,7 @@ export class ModerComments implements OnInit {
 
   protected readonly itemID = signal<null | string>(null);
   protected readonly itemQuery = form(signal(''));
-  protected readonly itemsDataSource: (text$: Observable<string>) => Observable<Item[]> = (text$: Observable<string>) =>
-    text$.pipe(
-      debounceTime(200),
-      switchMap((query) => {
-        const trimmed = query.trim();
-        if (trimmed === '') {
-          return of([] as Item[]);
-        }
-
-        const params = new ItemsRequest({
-          fields: new ItemFields({nameHtml: true, nameText: true}),
-          language: this.#languageService.language,
-          limit: 10,
-        });
-        const options = new ItemListOptions();
-        if (trimmed.startsWith('#')) {
-          options.id = trimmed.substring(1);
-        } else {
-          options.name = '%' + trimmed + '%';
-        }
-        params.options = options;
-
-        return this.#itemsClient.list(params).pipe(
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-          map((response) => response.items ?? []),
-        );
-      }),
-    );
+  protected readonly itemsDataSource = createItemTypeahead();
 
   protected readonly userQuery = form(signal(''));
   protected readonly usersDataSource: (text$: Observable<string>) => Observable<User[]> = (text$: Observable<string>) =>

@@ -1,6 +1,6 @@
 import type {OnInit} from '@angular/core';
 import type {Item} from '@grpc/spec.pb';
-import type {CatalogueListItem, CatalogueListItemPicture} from '@utils/list-item/catalogue-item-card';
+import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
@@ -24,7 +24,7 @@ import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
+import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
 
@@ -146,22 +146,6 @@ export class Persons implements OnInit {
       const itemRouterLink = ['/persons'];
       itemRouterLink.push(item.id);
 
-      const largeFormat = !!item.previewPictures?.largeFormat;
-
-      const pictures: CatalogueListItemPicture[] = (item.previewPictures?.pictures ?? []).map((picture, idx) => {
-        let thumb = null;
-        let routerLink: string[] = [];
-        if (picture.picture) {
-          thumb = largeFormat && idx == 0 ? picture.picture.thumbLarge : picture.picture.thumbMedium;
-          if (authors) {
-            routerLink = itemRouterLink.concat(['author', picture.picture.identity]);
-          } else {
-            routerLink = itemRouterLink.concat([picture.picture.identity]);
-          }
-        }
-        return {picture: picture.picture ?? null, routerLink, thumb};
-      });
-
       return {
         acceptedPicturesCount: item.acceptedPicturesCount,
         canEditSpecs: false,
@@ -179,10 +163,10 @@ export class Persons implements OnInit {
         nameDefault: item.nameDefault,
         nameHtml: item.nameHtml,
         picturesRouterLink: itemRouterLink,
-        previewPictures: {
-          largeFormat: largeFormat,
-          pictures,
-        },
+        previewPictures: cataloguePreviews(
+          item.previewPictures,
+          authors ? [...itemRouterLink, 'author'] : itemRouterLink,
+        ),
         produced: undefined,
         producedExactly: null,
         specsRouterLink: null,

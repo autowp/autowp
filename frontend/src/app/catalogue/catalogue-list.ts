@@ -1,11 +1,10 @@
 import type {Signal} from '@angular/core';
 import type {BrandVehicleType, Item, Pages} from '@grpc/spec.pb';
-import type {CatalogueListItem, CatalogueListItemPicture} from '@utils/list-item/catalogue-item-card';
+import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {Observable} from 'rxjs';
 
-import {computed, effect, inject} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {ActivatedRoute} from '@angular/router';
+import {inject} from '@angular/core';
+import {rxResource} from '@angular/core/rxjs-interop';
 import {
   ItemFields,
   ItemListOptions,
@@ -23,65 +22,16 @@ import {
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
-import {NotFoundService} from '@services/not-found';
-import {isNotFoundError, notFoundError} from 'app/grpc';
-import {map, of, switchMap} from 'rxjs';
+import {cataloguePreviews} from '@utils/list-item/catalogue-item-card';
+import {map, of} from 'rxjs';
+
+import type {createCatalogueBrand} from './catalogue-brand';
 
 import {convertChildsCounts} from './catalogue-service';
 
 interface VehicleFilter {
   catname: Signal<null | string>;
   current: Signal<BrandVehicleType | undefined>;
-}
-
-export function createCatalogueBrand(section: 'cars' | 'concepts') {
-  const route = inject(ActivatedRoute);
-  const notFound = inject(NotFoundService);
-  const itemsClient = inject(ItemsClient);
-  const languageService = inject(LanguageService);
-  const catname = toSignal(route.paramMap.pipe(map((params) => params.get('brand'))), {
-    requireSync: true,
-  });
-
-  // Keep each brand's SSR data separate during navigation before hydration finishes.
-  const brandResource = rxResource({
-    id: `catalogue-${section}-brand-${catname() ?? ''}`,
-    params: () => catname(),
-    stream: ({params: name}): Observable<Item> => {
-      if (!name) {
-        return notFoundError();
-      }
-      return itemsClient
-        .list(
-          new ItemsRequest({
-            fields: new ItemFields({
-              nameHtml: true,
-              nameOnly: true,
-            }),
-            language: languageService.language,
-            limit: 1,
-            options: new ItemListOptions({
-              catname: name,
-            }),
-          }),
-        )
-        .pipe(
-          switchMap((response) => {
-            const first = response.items?.[0];
-            if (!first) {
-              return notFoundError();
-            }
-            return of(first);
-          }),
-        );
-    },
-  });
-
-  effect(() => {
-    if (isNotFoundError(brandResource.error())) notFound.report();
-  });
-  const brandData = computed(() => (brandResource.hasValue() ? brandResource.value() : undefined));
-  return {brandData, brandResource, catname};
 }
 
 export function createCatalogueList(
@@ -178,20 +128,6 @@ export function createCatalogueList(
 }
 
 function catalogueListItem(item: Item, cars: boolean): CatalogueListItem {
-  const largeFormat = !!item.previewPictures?.largeFormat;
-
-  const pictures: CatalogueListItemPicture[] = (item.previewPictures?.pictures ?? []).map((picture, idx) => {
-    let thumb = null;
-    if (picture.picture) {
-      thumb = largeFormat && idx === 0 ? picture.picture.thumbLarge : picture.picture.thumbMedium;
-    }
-    return {
-      picture: picture.picture ?? null,
-      routerLink: picture.picture ? item.route.concat(['pictures', picture.picture.identity]) : [],
-      thumb,
-    };
-  });
-
   return {
     acceptedPicturesCount: item.acceptedPicturesCount,
     canEditSpecs: item.canEditSpecs,
@@ -210,10 +146,7 @@ function catalogueListItem(item: Item, cars: boolean): CatalogueListItem {
     nameDefault: item.nameDefault,
     nameHtml: item.nameHtml,
     picturesRouterLink: item.route.length ? item.route.concat(['pictures']) : null,
-    previewPictures: {
-      largeFormat,
-      pictures,
-    },
+    previewPictures: cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
     produced: item.produced?.value,
     producedExactly: item.producedExactly,
     specsRouterLink: cars && (item.hasSpecs || item.hasChildSpecs) ? item.specsRoute : null,

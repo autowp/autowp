@@ -1,26 +1,17 @@
-import type {Item, Pages, Picture} from '@grpc/spec.pb';
+import type {Pages, Picture} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 
-import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {
-  ItemFields,
-  ItemListOptions,
-  ItemsRequest,
-  PictureFields,
-  PictureItemListOptions,
-  PictureListOptions,
-  PicturesRequest,
-  PictureStatus,
-} from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
+import {PicturesClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
-import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
-import {map, of, switchMap} from 'rxjs';
+import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
+import {errorMessage} from 'app/grpc';
+import {map, of} from 'rxjs';
 
 import type {BrandPerspectivePageData} from '../catalogue.module';
 
@@ -37,14 +28,8 @@ import {Thumbnail} from '../../thumbnail/thumbnail/thumbnail';
 export class CatalogueMixed {
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
-  readonly #notFound = inject(NotFoundService);
-  readonly #itemsClient = inject(ItemsClient);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
-
-  readonly #catname = toSignal(this.#route.paramMap.pipe(map((params) => params.get('brand'))), {
-    requireSync: true,
-  });
 
   // Static per-route config (mixed/other/logotypes each declare their own `data`), not a resolver
   // that changes without a fresh component instance, so requireSync is safe here.
@@ -54,57 +39,12 @@ export class CatalogueMixed {
     transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
-  // Missing catname / empty list response are both surfaced as a NOT_FOUND resource error rather
-  // than an imperative Router.navigate() inside the stream — see the constructor effect() below,
-  // which is the single place that reports not-found off this resource's error() signal.
-  //
-  // `id` is suffixed with data().catname (mixed/other/logotypes all share this component) and the
-  // brand catname read once at construction time — a static id would let a second instance of
-  // this component, created by navigating away and to a different brand's (or section's) page
-  // before Angular's whenStable() ever resolves, match TransferState's still-present entry from
-  // the first brand/section and seed itself with the wrong data.
-  protected readonly brandResource = rxResource({
-    id: `catalogue-mixed-brand-${this.data().catname}-${this.#catname() ?? ''}`,
-    params: () => this.#catname(),
-    stream: ({params: catname}): Observable<Item> => {
-      if (!catname) {
-        return notFoundError();
-      }
-      return this.#itemsClient
-        .list(
-          new ItemsRequest({
-            fields: new ItemFields({
-              nameHtml: true,
-              nameText: true,
-            }),
-            language: this.#languageService.language,
-            limit: 1,
-            options: new ItemListOptions({
-              catname,
-            }),
-          }),
-        )
-        .pipe(
-          switchMap((response) => {
-            const first = response.items?.[0];
-            if (!first) {
-              return notFoundError();
-            }
-            return of(first);
-          }),
-        );
-    },
-  });
-
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that, so picturesResource's params() below doesn't blow up on a non-NOT_FOUND
-  // brandResource error (surfaced generically by the template instead).
-  protected readonly brandData = computed(() =>
-    this.brandResource.hasValue() ? this.brandResource.value() : undefined,
-  );
+  readonly #brand = createCatalogueBrand('mixed', this.data().catname);
+  protected readonly brandResource = this.#brand.brandResource;
+  protected readonly brandData = this.#brand.brandData;
 
   protected readonly picturesResource = rxResource({
-    id: `catalogue-mixed-pictures-${this.data().catname}-${this.#catname() ?? ''}`,
+    id: `catalogue-mixed-pictures-${this.data().catname}-${this.#brand.catname() ?? ''}`,
     params: () => ({brand: this.brandData(), page: this.page()}),
     stream: ({
       params: {brand, page},
@@ -155,11 +95,6 @@ export class CatalogueMixed {
 
   constructor() {
     effect(() => {
-      if (isNotFoundError(this.brandResource.error())) {
-        this.#notFound.report();
-        return;
-      }
-
       if (!this.brandResource.hasValue()) {
         return;
       }

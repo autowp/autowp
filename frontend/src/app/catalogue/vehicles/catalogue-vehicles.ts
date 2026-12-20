@@ -1,5 +1,5 @@
 import type {Item, Pages, Picture} from '@grpc/spec.pb';
-import type {CatalogueListItem, CatalogueListItemPicture} from '@utils/list-item/catalogue-item-card';
+import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 
@@ -31,7 +31,7 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ItemHeading} from '@utils/item-header/item-heading';
-import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
+import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {getItemTypeTranslation} from '@utils/translations';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
@@ -277,21 +277,6 @@ export class CatalogueVehicles {
             items: (response.items ?? []).map((item): CatalogueListItem => {
               const itemRouterLink = [...routerLink, item.catname];
 
-              const pictures: CatalogueListItemPicture[] = (item.item?.previewPictures?.pictures ?? []).map(
-                (picture, idx) => {
-                  const largeFormat = !!item.item?.previewPictures?.largeFormat;
-                  let thumb = null;
-                  if (picture.picture) {
-                    thumb = largeFormat && idx == 0 ? picture.picture.thumbLarge : picture.picture.thumbMedium;
-                  }
-                  return {
-                    picture: picture.picture ?? null,
-                    routerLink: picture.picture ? itemRouterLink.concat(['pictures', picture.picture.identity]) : [],
-                    thumb,
-                  };
-                },
-              );
-
               return {
                 acceptedPicturesCount: item.item?.acceptedPicturesCount,
                 canEditSpecs: item.item?.canEditSpecs,
@@ -310,10 +295,7 @@ export class CatalogueVehicles {
                 nameDefault: item.item?.nameDefault ?? '',
                 nameHtml: item.item?.nameHtml ?? '',
                 picturesRouterLink: itemRouterLink.concat(['pictures']),
-                previewPictures: {
-                  largeFormat: !!item.item?.previewPictures?.largeFormat,
-                  pictures,
-                },
+                previewPictures: cataloguePreviews(item.item?.previewPictures, [...itemRouterLink, 'pictures']),
                 produced: item.item?.produced?.value,
                 producedExactly: item.item?.producedExactly ?? false,
                 specsRouterLink:
@@ -420,19 +402,6 @@ export class CatalogueVehicles {
   }
 
   private static convertItem(item: Item, routerLink: string[]): CatalogueListItem {
-    const pictures: CatalogueListItemPicture[] = (item.previewPictures?.pictures ?? []).map((picture, idx) => {
-      const largeFormat = !!item.previewPictures?.largeFormat;
-      let thumb = null;
-      if (picture.picture) {
-        thumb = largeFormat && idx == 0 ? picture.picture.thumbLarge : picture.picture.thumbMedium;
-      }
-      return {
-        picture: picture.picture ?? null,
-        routerLink: picture.picture ? routerLink.concat(['pictures', picture.picture.identity]) : [],
-        thumb,
-      };
-    });
-
     return {
       acceptedPicturesCount: item.acceptedPicturesCount,
       canEditSpecs: item.canEditSpecs,
@@ -451,10 +420,7 @@ export class CatalogueVehicles {
       nameDefault: item.nameDefault,
       nameHtml: item.nameHtml,
       picturesRouterLink: routerLink.concat(['pictures']),
-      previewPictures: {
-        largeFormat: !!item.previewPictures?.largeFormat,
-        pictures,
-      },
+      previewPictures: cataloguePreviews(item.previewPictures, [...routerLink, 'pictures']),
       produced: item.produced?.value,
       producedExactly: item.producedExactly,
       specsRouterLink: item.hasSpecs || item.hasChildSpecs ? routerLink.concat(['specifications']) : null,

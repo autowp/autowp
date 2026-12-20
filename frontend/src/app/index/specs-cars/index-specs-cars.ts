@@ -1,5 +1,5 @@
 import type {User} from '@grpc/spec.pb';
-import type {CatalogueListItem, CatalogueListItemPicture} from '@utils/list-item/catalogue-item-card';
+import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
@@ -9,7 +9,7 @@ import {TopSpecsContributionsRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {UserService} from '@services/user';
-import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
+import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {catchError, map, of} from 'rxjs';
 
 import {convertChildsCounts} from '../../catalogue/catalogue-service';
@@ -37,23 +37,6 @@ export class IndexSpecsCars {
         .pipe(
           map((response) =>
             (response.items ?? []).map((item): RawSpecsCarItem => {
-              const largeFormat = !!item.previewPictures?.largeFormat;
-
-              const pictures: CatalogueListItemPicture[] = (item.previewPictures?.pictures ?? []).map(
-                (picture, idx) => {
-                  let thumb = null;
-                  if (picture.picture) {
-                    thumb = largeFormat && idx == 0 ? picture.picture.thumbLarge : picture.picture.thumbMedium;
-                  }
-
-                  return {
-                    picture: picture.picture ?? null,
-                    routerLink: picture.picture ? [...item.route, 'pictures', picture.picture.identity] : [],
-                    thumb,
-                  };
-                },
-              );
-
               return {
                 acceptedPicturesCount: item.acceptedPicturesCount,
                 canEditSpecs: item.canEditSpecs,
@@ -74,8 +57,8 @@ export class IndexSpecsCars {
                 nameHtml: item.nameHtml,
                 picturesRouterLink: item.route.concat(['pictures']),
                 previewPictures: {
+                  ...cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
                   largeFormat: false,
-                  pictures,
                 },
                 produced: item.produced?.value,
                 producedExactly: item.producedExactly,

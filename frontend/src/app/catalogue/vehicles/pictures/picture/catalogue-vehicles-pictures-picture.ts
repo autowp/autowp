@@ -1,29 +1,16 @@
 import type {Picture} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
-import {isPlatformBrowser} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, effect, inject, PLATFORM_ID} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {Meta} from '@angular/platform-browser';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {
-  CommentsType,
-  ItemParentCacheListOptions,
-  PictureFields,
-  PictureItemListOptions,
-  PictureItemType,
-  PictureListOptions,
-  PictureModerVoteRequest,
-  PicturesRequest,
-  PictureStatus,
-} from '@grpc/spec.pb';
+import {CommentsType} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
-import {NotFoundService} from '@services/not-found';
-import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage, isNotFoundError} from 'app/grpc';
+import {errorMessage} from 'app/grpc';
+import {ancestorPictures, bindPicturePage, picturePageRequest} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 
 import type {Breadcrumbs, CatalogueData} from '../../../catalogue-service';
@@ -38,15 +25,11 @@ import {CatalogueService} from '../../../catalogue-service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueVehiclesPicturesPicture {
-  readonly #pageEnv = inject(PageEnvService);
-  readonly #meta = inject(Meta);
   readonly #route = inject(ActivatedRoute);
   readonly #catalogueService = inject(CatalogueService);
-  readonly #notFound = inject(NotFoundService);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
   readonly #auth = inject(AuthService);
-  readonly #isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   // Wait for a definite browser auth state before loading per-user data or reporting 404.
   // SSR is explicitly anonymous; pending browser initialization remains undefined.
@@ -71,7 +54,7 @@ export class CatalogueVehiclesPicturesPicture {
   readonly #exact = toSignal(this.#route.data.pipe(map((data) => !!data['exact'])), {requireSync: true});
 
   // Missing/unresolvable brand or path segments are surfaced by resolveCatalogue$ itself as a
-  // NOT_FOUND resource error - see the constructor effect() below, which is the single place that
+  // NOT_FOUND resource error - see bindPicturePage below, which is the single place that
   // navigates off this resource's (and pictureResource's) error() signal.
   //
   // `id` is suffixed with the brand/path/type route params read once at construction time - see
@@ -146,81 +129,14 @@ export class CatalogueVehiclesPicturesPicture {
     },
     stream: ({params: {identity, itemID}}): Observable<Picture> =>
       this.#picturesClient.getPicture(
-        new PicturesRequest({
-          fields: new PictureFields({
-            copyrights: true,
-            image: true,
-            moderVoted: true,
-            nameHtml: true,
-            nameText: true,
-            paginator: new PicturesRequest({
-              options: new PictureListOptions({
-                pictureItem: new PictureItemListOptions({
-                  itemParentCacheAncestor: new ItemParentCacheListOptions({
-                    parentId: itemID,
-                  }),
-                  typeId: PictureItemType.PICTURE_ITEM_CONTENT,
-                }),
-              }),
-              order: PicturesRequest.Order.ORDER_PERSPECTIVES,
-            }),
-            pictureModerVotes: new PictureModerVoteRequest(),
-            previewLarge: true,
-            replaceable: new PicturesRequest({
-              fields: new PictureFields({nameHtml: true}),
-            }),
-            rights: true,
-            subscribed: true,
-            votes: true,
-          }),
-          language: this.#languageService.language,
-          options: new PictureListOptions({
-            identity,
-            pictureItem: new PictureItemListOptions({
-              itemParentCacheAncestor: new ItemParentCacheListOptions({
-                parentId: itemID,
-              }),
-              typeId: PictureItemType.PICTURE_ITEM_CONTENT,
-            }),
-          }),
-        }),
+        picturePageRequest(this.#languageService.language, identity, ancestorPictures(itemID)),
       ),
   });
 
   protected readonly errorMessage = errorMessage;
 
   constructor() {
-    effect(() => {
-      if (isNotFoundError(this.catalogueResource.error()) || isNotFoundError(this.pictureResource.error())) {
-        this.#notFound.report();
-        return;
-      }
-
-      if (!this.pictureResource.hasValue()) {
-        return;
-      }
-
-      const picture = this.pictureResource.value();
-
-      // The backend serves inbox pictures to every caller, including an anonymous SSR render,
-      // since it has no way to tell an anonymous request from a logged-in visitor's first,
-      // not-yet-hydrated one - so an inbox picture is only hidden from a definitely-anonymous
-      // browser (isBrowser keeps the anonymous SSR render visible).
-      if (this.#isBrowser && this.#authenticated() === false && picture.status === PictureStatus.PICTURE_STATUS_INBOX) {
-        this.#notFound.report();
-
-        return;
-      }
-
-      this.#meta.updateTag({property: 'og:title', content: picture.nameText});
-      if (picture.previewLarge) {
-        this.#meta.updateTag({property: 'og:image', content: picture.previewLarge.src});
-      }
-      this.#pageEnv.set({
-        pageId: PageId.PICTURES,
-        title: picture.nameText,
-      });
-    });
+    bindPicturePage(this.pictureResource, () => PageId.PICTURES, this.catalogueResource.error);
   }
 
   protected reloadPicture() {
