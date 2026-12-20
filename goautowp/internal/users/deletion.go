@@ -20,6 +20,10 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 }
 
 func (s *Repository) DeleteUserBy(ctx context.Context, userID, actor int64) (bool, error) {
+	return s.deleteUser(ctx, userID, actor, false)
+}
+
+func (s *Repository) deleteUser(ctx context.Context, userID, actor int64, unusedOnly bool) (bool, error) {
 	if userID == 0 {
 		return false, nil
 	}
@@ -41,7 +45,7 @@ func (s *Repository) DeleteUserBy(ctx context.Context, userID, actor int64) (boo
 
 	defer func() { _ = tx.Rollback() }()
 
-	user, err := lockActiveUser(ctx, tx, userID)
+	user, err := lockDeletionCandidate(ctx, tx, userID, unusedOnly)
 	if errors.Is(err, ErrUserNotFound) {
 		return false, nil
 	}
@@ -89,17 +93,12 @@ func (s *Repository) deleteIdentity(ctx context.Context, guid string) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	token, err := s.keycloak.LoginClient(
-		ctx,
-		s.keycloakConfig.ClientID,
-		s.keycloakConfig.ClientSecret,
-		s.keycloakConfig.Realm,
-	)
+	token, err := s.identityToken(ctx)
 	if err != nil {
-		return fmt.Errorf("login for account deletion: %w", err)
+		return err
 	}
 
-	err = s.keycloak.DeleteUser(ctx, token.AccessToken, s.keycloakConfig.Realm, guid)
+	err = s.keycloak.DeleteUser(ctx, token, s.keycloakConfig.Realm, guid)
 	// A previous attempt may have completed remotely before the local commit failed.
 	if api, ok := errors.AsType[*gocloak.APIError](err); ok && api.Code == http.StatusNotFound {
 		return nil
@@ -218,4 +217,30 @@ func anonymizeContributions(ctx context.Context, tx *goqu.TxDatabase, userID int
 	}
 
 	return nil
+}
+
+func lockDeletionCandidate(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	userID int64,
+	unusedOnly bool,
+) (schema.UsersRow, error) {
+	user, err := lockActiveUser(ctx, tx, userID)
+	if err != nil || !unusedOnly {
+		return user, err
+	}
+	// A new statement sees activity committed while waiting for the user lock.
+	var candidate int64
+
+	eligible, err := unusedUsers(tx.From(schema.UserTable).Select(schema.UserTableIDCol)).
+		Where(schema.UserTableIDCol.Eq(userID)).ScanValContext(ctx, &candidate)
+	if err != nil {
+		return user, fmt.Errorf("recheck inactive user: %w", err)
+	}
+
+	if !eligible {
+		return user, ErrUserNotFound
+	}
+
+	return user, nil
 }

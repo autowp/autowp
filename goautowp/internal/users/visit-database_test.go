@@ -18,7 +18,9 @@ func newVisitTestRepository(t *testing.T) (*users.Repository, *sql.DB, *queryCou
 
 	db, database, logger := newUsersTestDB(t)
 	_, err := database.ExecContext(t.Context(), `
-		CREATE TEMP TABLE users (id bigint PRIMARY KEY, last_online timestamptz, last_ip inet);
+		CREATE TEMP TABLE users (
+		id bigint PRIMARY KEY, last_online timestamptz, last_ip inet, deleted boolean NOT NULL DEFAULT false
+ );
 		INSERT INTO users (id, last_online) VALUES (1, NULL), (2, NULL), (3, NULL);
 	`)
 	require.NoError(t, err)

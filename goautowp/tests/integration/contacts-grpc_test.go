@@ -6,7 +6,9 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -53,6 +55,12 @@ func TestCreateDeleteContact(t *testing.T) {
 		&pb.MeRequest{},
 	)
 	require.NoError(t, err)
+
+	_, err = client.CreateContact(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
+		&pb.CreateContactRequest{Contact: &pb.Contact{ContactUserId: -1}},
+	)
+	require.Equal(t, codes.NotFound, status.Code(err))
 
 	// create
 	_, err = client.CreateContact(

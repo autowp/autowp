@@ -2,6 +2,8 @@ package contacts
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -57,23 +59,11 @@ func (s *Server) CreateContact(
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	deleted := false
-
-	user, err := s.userRepository.User(
-		ctx,
-		&query.UserListOptions{ID: contact.GetContactUserId(), Deleted: &deleted},
-		users.UserFields{},
-		users.OrderByNone,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if user == nil {
+	err = s.contactsRepository.Create(ctx, userCtx.UserID, contact.GetContactUserId())
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
-	err = s.contactsRepository.Create(ctx, userCtx.UserID, contact.GetContactUserId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

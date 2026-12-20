@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/Nerzal/gocloak/v14"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/google/uuid"
@@ -19,15 +22,26 @@ func TestEnsureUserImportedCreatesAndSynchronizesUser(t *testing.T) {
 	_, err := database.ExecContext(t.Context(), `CREATE TEMP TABLE users
 		(LIKE public.users INCLUDING DEFAULTS INCLUDING IDENTITY INCLUDING INDEXES)`)
 	require.NoError(t, err)
-	// Keep the temporary user's ID away from public picture/attribute fixtures
-	// consulted by the required post-insert initialization.
-	_, err = database.ExecContext(t.Context(), `SELECT setval(pg_get_serial_sequence('users', 'id')::regclass,
-		(SELECT COALESCE(MAX(id), 0) + 1000 FROM public.users), false)`)
-	require.NoError(t, err)
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodGet {
+			writeIdentity(t, writer, request)
+
+			return
+		}
+
+		writer.Header().Set("Content-Type", "application/json")
+
+		_, err := writer.Write([]byte(`{"access_token":"test-token"}`))
+		if err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
 
 	repository := users.NewRepository(db, "", map[string]config.LanguageConfig{
 		"en": {Timezone: "UTC"},
-	}, nil, config.KeycloakConfig{}, 0, nil)
+	}, gocloak.NewClient(server.URL), config.KeycloakConfig{Realm: "test"}, 0, nil)
 	claims := users.Claims{
 		Subject:    uuid.NewString(),
 		Email:      uuid.NewString() + "@test.io",
@@ -47,14 +61,15 @@ func TestEnsureUserImportedCreatesAndSynchronizesUser(t *testing.T) {
 		green       bool
 		language    string
 		timezone    string
+		weight      float64
 		votesPerDay int
 		votesLeft   int
 		online      sql.NullTime
 	)
 
 	err = database.QueryRowContext(t.Context(), `SELECT name, e_mail, HOST(last_ip), green,
-		language, timezone, votes_per_day, votes_left, last_online FROM users WHERE id = $1`, id).
-		Scan(&name, &email, &ip, &green, &language, &timezone, &votesPerDay, &votesLeft, &online)
+		language, timezone, specs_weight, votes_per_day, votes_left, last_online FROM users WHERE id = $1`, id).
+		Scan(&name, &email, &ip, &green, &language, &timezone, &weight, &votesPerDay, &votesLeft, &online)
 	require.NoError(t, err)
 	require.Equal(t, "First Imported", name)
 	require.Equal(t, claims.Email, email)
@@ -62,11 +77,16 @@ func TestEnsureUserImportedCreatesAndSynchronizesUser(t *testing.T) {
 	require.True(t, green)
 	require.Equal(t, "en", language)
 	require.Equal(t, "UTC", timezone)
-	require.Positive(t, votesPerDay)
-	require.Equal(t, votesPerDay, votesLeft, "post-insert initialization must finish before returning the ID")
+	require.InDelta(t, 1.5, weight, 0.001)
+	require.Equal(t, 10, votesPerDay)
+	require.Equal(t, votesPerDay, votesLeft, "new users start with their full daily vote allowance")
 	require.True(t, online.Valid)
 
-	_, err = database.ExecContext(t.Context(), "UPDATE users SET votes_left = 1 WHERE id = $1", id)
+	_, err = database.ExecContext(
+		t.Context(),
+		"UPDATE users SET votes_left = 1, last_online=now()-interval '3 years' WHERE id = $1",
+		id,
+	)
 	require.NoError(t, err)
 	logger.queries.Store(0)
 
@@ -81,14 +101,19 @@ func TestEnsureUserImportedCreatesAndSynchronizesUser(t *testing.T) {
 	claims.GivenName = "Changed"
 	claims.Email = uuid.NewString() + "@test.io"
 	claims.ResourceAccess.Autowp.Roles = nil
+
+	var active bool
+
 	existingID, err := repository.EnsureUserImported(t.Context(), claims, net.ParseIP("2001:db8::1"))
 	require.NoError(t, err)
 	require.Equal(t, id, existingID)
 	require.EqualValues(t, 1, logger.queries.Load())
-	err = database.QueryRowContext(t.Context(), `SELECT name, e_mail, HOST(last_ip), green, votes_left
- FROM users WHERE id = $1`, id).
-		Scan(&name, &email, &ip, &green, &votesLeft)
+	err = database.QueryRowContext(t.Context(), `SELECT name, e_mail, HOST(last_ip), green, votes_left,
+		last_online > now() - interval '1 day'
+		FROM users WHERE id = $1`, id).
+		Scan(&name, &email, &ip, &green, &votesLeft, &active)
 	require.NoError(t, err)
+	require.True(t, active)
 	require.Equal(t, "Changed Imported", name)
 	require.Equal(t, claims.Email, email)
 	require.Equal(t, "2001:db8::1", ip)

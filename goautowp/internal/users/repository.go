@@ -24,7 +24,8 @@ import (
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // enable postgres dialect
-	_ "github.com/lib/pq"                               // enable postgres driver
+	"github.com/doug-martin/goqu/v9/exp"
+	_ "github.com/lib/pq" // enable postgres driver
 	"gopkg.in/gographics/imagick.v3/imagick"
 )
 
@@ -35,6 +36,7 @@ const (
 )
 
 const (
+	baseDailyVotes            = 10
 	lastOnlineUpdateThreshold = 5 * time.Second
 	UserPhotoMaxFileSize      = 4194304
 	UserPhotoMinWidth         = 50
@@ -331,10 +333,6 @@ func (s *Repository) Users(
 	return result, pages, nil
 }
 
-func (s *Repository) AfterUserCreated(ctx context.Context, userID int64) error {
-	return s.afterUserCreated(context.WithoutCancel(ctx), userID)
-}
-
 func (s *Repository) UpdateUserVoteLimit(ctx context.Context, userID int64) error {
 	var age int
 
@@ -350,8 +348,6 @@ func (s *Repository) UpdateUserVoteLimit(ctx context.Context, userID int64) erro
 		return sql.ErrNoRows
 	}
 
-	def := 10
-
 	avgVote, err := s.UserAvgVote(ctx, userID)
 	if err != nil {
 		return err
@@ -365,7 +361,7 @@ func (s *Repository) UpdateUserVoteLimit(ctx context.Context, userID int64) erro
 		return fmt.Errorf("users.UpdateUserVoteLimit: count rows: %w", err)
 	}
 
-	value := math.Round(avgVote + float64(def+age) + float64(picturesExists)/100)
+	value := math.Round(avgVote + float64(baseDailyVotes+age) + float64(picturesExists)/100)
 	if value < 0 {
 		value = 0
 	}
@@ -399,36 +395,6 @@ func (s *Repository) UserAvgVote(ctx context.Context, userID int64) (float64, er
 	}
 
 	return result, nil
-}
-
-func (s *Repository) RefreshUserConflicts(ctx context.Context, userID int64) error {
-	_, err := s.db.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableSpecsWeightColName: goqu.L(
-			"1.5 * (1 + ?) / (1 + ?)",
-			goqu.COALESCE(
-				s.db.Select(goqu.SUM(schema.AttrsUserValuesTableWeightCol)).
-					From(schema.AttrsUserValuesTable).
-					Where(
-						schema.AttrsUserValuesTableUserIDCol.Eq(schema.UserTableIDCol),
-						schema.AttrsUserValuesTableWeightCol.Gt(0),
-					),
-				0,
-			),
-			goqu.COALESCE(
-				s.db.Select(goqu.Func("ABS", goqu.SUM(schema.AttrsUserValuesTableWeightCol))).
-					From(schema.AttrsUserValuesTable).
-					Where(
-						schema.AttrsUserValuesTableUserIDCol.Eq(schema.UserTableIDCol),
-						schema.AttrsUserValuesTableWeightCol.Lt(0),
-					),
-				0,
-			),
-		),
-	}).
-		Where(schema.UserTableIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "users.RefreshUserConflicts: execute statement")
 }
 
 func (s *Repository) PasswordMatch(
@@ -556,6 +522,7 @@ func (s *Repository) ExportUsersToKeycloak(ctx context.Context) error {
 	var ids []int64
 
 	err := s.db.Select(schema.UserTableIDCol).From(schema.UserTable).Where(
+		schema.UserTableDeletedCol.IsFalse(), schema.UserTableUUIDCol.IsNull(),
 		goqu.Or(
 			schema.Length(schema.UserTableLoginCol).Gt(0),
 			schema.Length(schema.UserTableEmailCol).Gt(0),
@@ -574,7 +541,9 @@ func (s *Repository) ExportUsersToKeycloak(ctx context.Context) error {
 			return err
 		}
 
-		logging.Debugf("User %d exported to keycloak as %s", userID, guid)
+		if guid != "" {
+			logging.Debugf("User %d exported to keycloak as %s", userID, guid)
+		}
 	}
 
 	return nil
@@ -873,8 +842,34 @@ func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.Rea
 func (s *Repository) DeleteUnused(ctx context.Context) error {
 	var ids []int64
 
-	err := s.db.Select(schema.UserTableIDCol).
-		From(schema.UserTable).
+	err := unusedUsers(s.db.From(schema.UserTable).Select(schema.UserTableIDCol)).
+		Order(schema.UserTableIDCol.Asc()).
+		Limit(deleteUnusedBatchSize).
+		ScanValsContext(ctx, &ids)
+	if err != nil {
+		return fmt.Errorf("users.DeleteUnused: scan rows: %w", err)
+	}
+
+	for _, id := range ids {
+		deleted, err := s.deleteUser(ctx, id, 0, true)
+		if err != nil {
+			return err
+		}
+
+		if deleted {
+			logging.Warnf("Deleted unused user %d", id)
+		}
+	}
+
+	return nil
+}
+
+func inactivityCutoff() exp.LiteralExpression {
+	return goqu.L("NOW() - INTERVAL '2 YEAR'")
+}
+
+func unusedUsers(query *goqu.SelectDataset) *goqu.SelectDataset {
+	return query.
 		LeftJoin(schema.AttrsUserValuesTable, goqu.On(schema.UserTableIDCol.Eq(schema.AttrsUserValuesTableUserIDCol))).
 		LeftJoin(schema.CommentMessageTable, goqu.On(schema.UserTableIDCol.Eq(schema.CommentMessageTableAuthorIDCol))).
 		LeftJoin(schema.ForumsTopicsTable, goqu.On(schema.UserTableIDCol.Eq(schema.ForumsTopicsTableAuthorIDCol))).
@@ -891,7 +886,7 @@ func (s *Repository) DeleteUnused(ctx context.Context) error {
 		LeftJoin(schema.LogEventTable, goqu.On(schema.UserTableIDCol.Eq(schema.LogEventTableUserIDCol))).
 		Where(
 			schema.UserTableDeletedCol.IsFalse(),
-			schema.UserTableLastOnlineCol.Lt(goqu.L("NOW() - INTERVAL '2 YEAR'")),
+			schema.UserTableLastOnlineCol.Lt(inactivityCutoff()),
 			schema.AttrsUserValuesTableUserIDCol.IsNull(),
 			schema.CommentMessageTableAuthorIDCol.IsNull(),
 			schema.ForumsTopicsTableAuthorIDCol.IsNull(),
@@ -900,24 +895,7 @@ func (s *Repository) DeleteUnused(ctx context.Context) error {
 			goqu.T(sentMessagesAlias).Col(schema.PersonalMessageTableFromUserIDColName).IsNull(),
 			goqu.T(receivedMessagesAlias).Col(schema.PersonalMessageTableToUserIDColName).IsNull(),
 			schema.LogEventTableUserIDCol.IsNull(),
-		).
-		Order(schema.UserTableIDCol.Asc()).
-		Limit(deleteUnusedBatchSize).
-		ScanValsContext(ctx, &ids)
-	if err != nil {
-		return fmt.Errorf("users.DeleteUnused: scan rows: %w", err)
-	}
-
-	for _, id := range ids {
-		logging.Warnf("Delete user %d", id)
-
-		_, err = s.DeleteUser(ctx, id)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+		)
 }
 
 // ipRetentionMonths is how long a poster's IP address is kept on their contributions before
@@ -993,12 +971,19 @@ func (s *Repository) RecordConsent(ctx context.Context, userID int64, analytics 
 // Overwrites any earlier acceptance - only the latest version and time are kept (see the two
 // columns on the users table); there is no per-version history.
 func (s *Repository) AcceptTerms(ctx context.Context, userID int64) error {
-	_, err := s.db.Update(schema.UserTable).Set(goqu.Record{
+	affected, err := execRowsAffected(ctx, s.db.Update(schema.UserTable).Set(goqu.Record{
 		schema.UserTableTermsVersionColName:    TermsVersion,
 		schema.UserTableTermsAcceptedAtColName: schema.Now(),
-	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
+	}).Where(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse()))
+	if err != nil {
+		return err
+	}
 
-	return errutil.Wrap(err, "users.AcceptTerms: execute statement")
+	if affected == 0 {
+		return ErrUserNotFound
+	}
+
+	return nil
 }
 
 // consentLogRetentionYears is how long a consent record is kept. It survives account deletion
@@ -1020,105 +1005,6 @@ func (s *Repository) PurgeOldConsentLog(ctx context.Context) (int64, error) {
 	result, err := res.RowsAffected()
 
 	return result, errutil.Wrap(err, "users.PurgeOldConsentLog: read affected row count")
-}
-
-func (s *Repository) ensureUserExportedToKeycloak(
-	ctx context.Context,
-	userID int64,
-) (string, error) {
-	logging.Debugf("Ensure user `%d` exported to Keycloak", userID)
-
-	st := struct {
-		Deleted      bool           `db:"deleted"`
-		Email        sql.NullString `db:"e_mail"`
-		EmailToCheck sql.NullString `db:"email_to_check"`
-		Login        sql.NullString `db:"login"`
-		Name         string         `db:"name"`
-		GUID         string         `db:"guid"`
-	}{}
-
-	success, err := s.db.Select(
-		schema.UserTableDeletedCol,
-		schema.UserTableEmailCol,
-		schema.UserTableEmailToCheckCol,
-		schema.UserTableLoginCol,
-		schema.UserTableNameCol,
-		goqu.COALESCE(schema.UserTableUUIDCol.Cast("text"), "").As("guid"),
-	).
-		From(schema.UserTable).
-		Where(schema.UserTableIDCol.Eq(userID)).
-		ScanStructContext(ctx, &st)
-	if err != nil {
-		return "", fmt.Errorf("users.ensureUserExportedToKeycloak: scan result: %w", err)
-	}
-
-	if !success {
-		return "", sql.ErrNoRows
-	}
-
-	if len(st.GUID) > 0 {
-		return st.GUID, nil
-	}
-
-	token, err := s.keycloak.LoginClient(
-		ctx,
-		s.keycloakConfig.ClientID,
-		s.keycloakConfig.ClientSecret,
-		s.keycloakConfig.Realm,
-	)
-	if err != nil {
-		return "", fmt.Errorf("users.ensureUserExportedToKeycloak: LoginClient: %w", err)
-	}
-
-	var (
-		keyCloakEmail = &st.Email.String
-		emailVerified = true
-	)
-
-	if !st.Email.Valid || len(st.Email.String) == 0 {
-		keyCloakEmail = &st.EmailToCheck.String
-		emailVerified = false
-	}
-
-	hasLogin := st.Login.Valid && len(st.Login.String) > 0
-	hasKeyCloakEmail := keyCloakEmail != nil && len(*keyCloakEmail) > 0
-
-	username := st.Login.String
-	if !hasLogin && hasKeyCloakEmail {
-		username = *keyCloakEmail
-	}
-
-	falseRef := false
-	enabled := !st.Deleted
-	ctx = context.WithoutCancel(ctx)
-
-	st.GUID, err = s.keycloak.CreateUser(
-		ctx,
-		token.AccessToken,
-		s.keycloakConfig.Realm,
-		gocloak.User{
-			Enabled:       &enabled,
-			Totp:          &falseRef,
-			EmailVerified: &emailVerified,
-			Username:      &username,
-			FirstName:     &st.Name,
-			Email:         keyCloakEmail,
-		},
-	)
-	if err != nil {
-		return "", fmt.Errorf("users.ensureUserExportedToKeycloak: CreateUser: %w", err)
-	}
-
-	_, err = s.db.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableUUIDColName: st.GUID,
-	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
-	if err != nil {
-		return "", fmt.Errorf("users.ensureUserExportedToKeycloak: execute statement: %w", err)
-	}
-
-	s.imports.invalidate(userID, st.GUID)
-
-	return st.GUID, errutil.Wrap(err, "users.ensureUserExportedToKeycloak: execute statement")
 }
 
 func incForumTopicsRecord() goqu.Record {
@@ -1209,7 +1095,7 @@ func (s *Repository) registerVisit(ctx context.Context, userID int64, ip net.IP)
 
 	success, err := s.db.Select(schema.UserTableLastOnlineCol, schema.UserTableLastIPCol).
 		From(schema.UserTable).
-		Where(schema.UserTableIDCol.Eq(userID)).
+		Where(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse()).
 		ScanStructContext(ctx, &st)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("users.registerVisit: scan result: %w", err)
@@ -1236,7 +1122,7 @@ func (s *Repository) registerVisit(ctx context.Context, userID int64, ip net.IP)
 	if len(set) > 0 {
 		_, err = s.db.Update(schema.UserTable).
 			Set(set).
-			Where(schema.UserTableIDCol.Eq(userID)).
+			Where(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse()).
 			Executor().
 			ExecContext(ctx)
 		if err != nil {

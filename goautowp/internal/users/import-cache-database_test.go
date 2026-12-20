@@ -2,9 +2,11 @@ package users_test
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"testing"
 
@@ -39,6 +41,14 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 						if err != nil {
 							t.Error(err)
 						}
+					case request.Method == http.MethodGet:
+						if deletionCtx.Err() != nil {
+							writer.WriteHeader(http.StatusNotFound)
+
+							return
+						}
+
+						writeIdentity(t, writer, request)
 					case request.Method == http.MethodDelete:
 						// A retry after remote deletion must finish even if the caller disconnects.
 						cancel()
@@ -102,6 +112,16 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 				require.ErrorIs(t, deletionCtx.Err(), context.Canceled)
 				require.NoError(t, err)
 				require.True(t, success)
+				_, err = repository.EnsureUserImported(t.Context(), claims, ip)
+				require.ErrorIs(t, err, users.ErrUserNotFound)
+
+				var count int
+				require.NoError(
+					t,
+					database.QueryRowContext(t.Context(), "SELECT count(*) FROM users WHERE uuid=$1", claims.Subject).
+						Scan(&count),
+				)
+				require.Zero(t, count)
 			} else {
 				_, err = database.ExecContext(t.Context(), "UPDATE users SET uuid = NULL WHERE id = $1", id)
 				require.NoError(t, err)
@@ -126,5 +146,16 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 			require.Error(t, err)
 			require.EqualValues(t, 1, logger.queries.Load())
 		})
+	}
+}
+
+func writeIdentity(t *testing.T, writer http.ResponseWriter, request *http.Request) {
+	t.Helper()
+	writer.Header().Set("Content-Type", "application/json")
+
+	err := json.NewEncoder(writer).
+		Encode(gocloak.User{ID: new(path.Base(request.URL.Path)), Enabled: new(true)})
+	if err != nil {
+		t.Error(err)
 	}
 }

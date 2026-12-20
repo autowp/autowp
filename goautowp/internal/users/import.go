@@ -131,10 +131,7 @@ func (s *Repository) EnsureUserImported(
 }
 
 func (s *Repository) ensureUserImported(ctx context.Context, input userImportInput) (int64, error) {
-	guid, emailAddr, name, green := input.uuid, input.email, input.name, input.green
-	ip := input.ip
-
-	logging.Debugf("Ensure user `%s` imported", guid)
+	logging.Debugf("Ensure user `%s` imported", input.uuid)
 
 	// Common path: the user was already imported. Update the mutable fields with a
 	// plain UPDATE, which does not touch the `id` identity sequence. An
@@ -144,12 +141,16 @@ func (s *Repository) ensureUserImported(ctx context.Context, input userImportInp
 
 	found, err := s.db.Update(schema.UserTable).
 		Set(goqu.Record{
-			schema.UserTableEmailColName:  emailAddr,
-			schema.UserTableNameColName:   name,
-			schema.UserTableLastIPColName: goqu.Func(inetFunction, ip),
-			schema.UserTableGreenColName:  green,
+			// Mark a returning user active before the separate visit update.
+			schema.UserTableLastOnlineColName: goqu.Case().
+				When(schema.UserTableLastOnlineCol.Lt(inactivityCutoff()), schema.Now()).
+				Else(schema.UserTableLastOnlineCol),
+			schema.UserTableEmailColName:  input.email,
+			schema.UserTableNameColName:   input.name,
+			schema.UserTableLastIPColName: goqu.Func(inetFunction, input.ip),
+			schema.UserTableGreenColName:  input.green,
 		}).
-		Where(schema.UserTableUUIDCol.Eq(guid)).
+		Where(schema.UserTableUUIDCol.Eq(input.uuid), schema.UserTableDeletedCol.IsFalse()).
 		Returning(schema.UserTableIDColName).
 		Executor().ScanValContext(ctx, &userID)
 	if err != nil {
@@ -160,38 +161,51 @@ func (s *Repository) ensureUserImported(ctx context.Context, input userImportInp
 		return userID, nil
 	}
 
-	// First login for this guid: insert the user, tolerating a concurrent first
-	// login via ON CONFLICT.
-	st := struct {
-		UserID     int64 `db:"id"`
-		IsInserted bool  `db:"is_inserted"`
-	}{}
+	// A new user has no contributions or account age. Write the initial
+	// weight and votes in the insert only, never on a concurrent login.
+	return s.insertUser(ctx, input)
+}
 
-	success, err := s.db.Insert(schema.UserTable).
+func (s *Repository) insertUser(ctx context.Context, input userImportInput) (int64, error) {
+	const initialSpecsWeight = 1.5
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin registration: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback() }()
+
+	var userID int64
+
+	success, err := tx.Insert(schema.UserTable).
 		Rows(goqu.Record{
+			schema.UserTableSpecsWeightColName:    initialSpecsWeight,
+			schema.UserTableVotesPerDayColName:    baseDailyVotes,
+			schema.UserTableVotesLeftColName:      baseDailyVotes,
 			schema.UserTableLoginColName:          nil,
-			schema.UserTableEmailColName:          emailAddr,
+			schema.UserTableEmailColName:          input.email,
 			schema.UserTablePasswordColName:       nil,
 			schema.UserTableEmailToCheckColName:   nil,
 			schema.UserTableHideEmailColName:      true,
 			schema.UserTableEmailCheckCodeColName: nil,
-			schema.UserTableNameColName:           name,
+			schema.UserTableNameColName:           input.name,
 			schema.UserTableRegDateColName:        schema.Now(),
 			schema.UserTableLastOnlineColName:     schema.Now(),
 			schema.UserTableTimezoneColName:       input.timezone,
-			schema.UserTableLastIPColName:         goqu.Func(inetFunction, ip),
+			schema.UserTableLastIPColName:         goqu.Func(inetFunction, input.ip),
 			schema.UserTableLanguageColName:       input.locale,
-			schema.UserTableGreenColName:          green,
-			schema.UserTableUUIDColName:           guid,
+			schema.UserTableGreenColName:          input.green,
+			schema.UserTableUUIDColName:           input.uuid,
 		}).
 		OnConflict(goqu.DoUpdate(schema.UserTableUUIDColName, goqu.Record{
 			schema.UserTableEmailColName:  schema.Excluded(schema.UserTableEmailColName),
 			schema.UserTableNameColName:   schema.Excluded(schema.UserTableNameColName),
 			schema.UserTableLastIPColName: schema.Excluded(schema.UserTableLastIPColName),
 			schema.UserTableGreenColName:  schema.Excluded(schema.UserTableGreenColName),
-		})).
-		Returning(schema.UserTableIDColName, goqu.L("xmax = 0").As("is_inserted")).
-		Executor().ScanStructContext(ctx, &st)
+		}).Where(schema.UserTableDeletedCol.IsFalse())).
+		Returning(schema.UserTableIDCol).
+		Executor().ScanValContext(ctx, &userID)
 	if err != nil {
 		return 0, fmt.Errorf("users.ensureUserImported: scan result: %w", err)
 	}
@@ -200,30 +214,15 @@ func (s *Repository) ensureUserImported(ctx context.Context, input userImportInp
 		return 0, ErrUserNotFound
 	}
 
-	if st.IsInserted { // row just inserted
-		err = s.afterUserCreated(ctx, st.UserID)
-		if err != nil {
-			return 0, err
-		}
+	// A signed token can outlive deletion. Check after claiming the UUID so
+	// a concurrent delete cannot finish between validation and insertion.
+	if err := s.verifyIdentity(ctx, input.uuid); err != nil {
+		return 0, err
 	}
 
-	return st.UserID, nil
-}
-
-func (s *Repository) afterUserCreated(ctx context.Context, userID int64) error {
-	err := s.RefreshUserConflicts(ctx, userID)
-	if err != nil {
-		return err
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit registration: %w", err)
 	}
 
-	err = s.UpdateUserVoteLimit(ctx, userID)
-	if err != nil {
-		return err
-	}
-
-	_, err = s.db.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableVotesLeftColName: schema.UserTableVotesPerDayCol,
-	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "users.afterUserCreated: execute statement")
+	return userID, nil
 }

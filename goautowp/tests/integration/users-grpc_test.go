@@ -265,6 +265,13 @@ func TestCreateUpdateDeleteUser(t *testing.T) {
 		&pb.DeleteUserRequest{UserId: me.GetId(), Password: password},
 	)
 	require.NoError(t, err)
+
+	// A token issued before deletion must not recreate the local profile.
+	_, err = client.Me(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
+		&pb.MeRequest{},
+	)
+	require.Equal(t, codes.Unauthenticated, status.Code(err))
 }
 
 func TestSetDisabledUserCommentsNotifications(t *testing.T) {

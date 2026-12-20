@@ -26,7 +26,7 @@ func (s *userImports) synchronize(
 	delete(s.entries, input.uuid)
 	s.mutex.Unlock()
 
-	// The mutation and required post-insert initialization share one bounded
+	// Profile synchronization and first-login verification share one bounded
 	// context, independent of any individual waiting client's cancellation.
 	importCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), userImportTimeout)
 	defer cancel()

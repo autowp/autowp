@@ -459,7 +459,12 @@ func (s *Server) AcceptTerms(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if err = s.userRepository.AcceptTerms(ctx, userCtx.UserID); err != nil {
+	err = s.userRepository.AcceptTerms(ctx, userCtx.UserID)
+	if errors.Is(err, users.ErrUserNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 

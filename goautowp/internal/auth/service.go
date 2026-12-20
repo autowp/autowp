@@ -126,6 +126,10 @@ func (s *Service) ValidateToken(
 	}
 
 	id, err := s.repository.EnsureUserImported(ctx, claims, ip)
+	if errors.Is(err, users.ErrUserNotFound) {
+		return res, ErrInvalidToken
+	}
+
 	if err != nil {
 		return res, fmt.Errorf("auth.ValidateToken: EnsureUserImported: %w", err)
 	}
