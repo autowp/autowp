@@ -2889,6 +2889,9 @@ func (s *Server) UpdateItem(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	// The item type is immutable and may be absent from a partial update.
+	values.ItemTypeId = itemmapper.TypeToProto(item.ItemTypeID)
+
 	InvalidParams, err := validateItem(ctx, values, s.repository, mask.GetPaths(), userCtx.Roles)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
