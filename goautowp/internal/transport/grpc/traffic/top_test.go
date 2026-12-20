@@ -261,3 +261,16 @@ func TestTrafficTopCancellation(t *testing.T) {
 	require.Zero(t, pool.Stats().InUse)
 	require.EqualValues(t, 5, queries.Load(), "queued reads must not start after cancellation")
 }
+
+func TestTopIPTie(t *testing.T) {
+	t.Parallel()
+	server, pool, _ := newTrafficTopTestServer(t)
+	_, err := pool.ExecContext(t.Context(), `INSERT INTO ip_monitoring VALUES
+ ('192.0.2.12',200,CURRENT_DATE), ('192.0.2.10',200,CURRENT_DATE)`)
+	require.NoError(t, err)
+	rows, err := server.traffic.Monitoring.ListOfTop(t.Context(), 2)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.Equal(t, "192.0.2.10", rows[0].IP.String())
+	require.Equal(t, "192.0.2.12", rows[1].IP.String())
+}

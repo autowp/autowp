@@ -42,6 +42,7 @@ func TestCrawlerVerification(t *testing.T) {
 		name, host, address string
 		valid               bool
 	}{
+		{"loopback", "localhost.", "127.0.0.1", false},
 		{"google", "crawl-any-name.googlebot.com.", "66.249.73.139", true},
 		{"bing", "arbitrary.search.msn.com.", "66.249.73.139", true},
 		{"yandex", "spider.yandex.com.", "66.249.73.139", true},
@@ -59,7 +60,7 @@ func TestCrawlerVerification(t *testing.T) {
 			}
 
 			ip := net.ParseIP("66.249.73.139")
-			if tc.name == "ipv6" {
+			if tc.name == "ipv6" || tc.name == "loopback" {
 				ip = net.ParseIP(tc.address)
 			}
 

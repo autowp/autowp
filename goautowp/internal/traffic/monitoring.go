@@ -57,8 +57,15 @@ func (s *Monitoring) Listen(
 	url, queue string,
 	quitChan chan bool,
 ) error {
-	conn, err := util.ConnectRabbitMQ(url)
+	workerCtx, cancel := util.WithQuit(ctx, quitChan)
+	defer cancel()
+
+	conn, err := util.ConnectRabbitMQ(workerCtx, url)
 	if err != nil {
+		if workerCtx.Err() != nil {
+			return nil
+		}
+
 		return fmt.Errorf("traffic.Listen: ConnectRabbitMQ: %w", err)
 	}
 
@@ -86,8 +93,6 @@ func (s *Monitoring) Listen(
 	quit := false
 	for !quit {
 		select {
-		case <-ctx.Done():
-			return errutil.Wrap(ctx.Err(), "traffic.Listen")
 		case msg, ok := <-msgs:
 			if !ok {
 				return errMonitoringChannelClosed
@@ -113,7 +118,7 @@ func (s *Monitoring) Listen(
 				logging.Error(err.Error())
 			}
 
-		case <-quitChan:
+		case <-workerCtx.Done():
 			quit = true
 		}
 	}
@@ -283,7 +288,7 @@ func (s *Monitoring) listOfTop(ctx context.Context, limit uint, excludeWhitelist
 		From(schema.IPMonitoringTable).
 		Where(schema.IPMonitoringTableDayDateCol.Eq(goqu.L(currentDateSQL))).
 		GroupBy(schema.IPMonitoringTableIPCol).
-		Order(goqu.I("c").Desc()).
+		Order(goqu.I("c").Desc(), schema.IPMonitoringTableIPCol.Asc()).
 		Limit(limit)
 	if excludeWhitelist {
 		dataset = dataset.Where(

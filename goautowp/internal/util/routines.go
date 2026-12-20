@@ -20,7 +20,6 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exec"
 	"github.com/lib/pq"
-	amqp "github.com/rabbitmq/amqp091-go"
 	"golang.org/x/exp/constraints"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -70,39 +69,6 @@ func SQLNullInt64ToPtr(v sql.NullInt64) *int64 {
 	}
 
 	return value
-}
-
-func ConnectRabbitMQ(config string) (*amqp.Connection, error) {
-	const (
-		connectionTimeout = 60 * time.Second
-		reconnectDelay    = 100 * time.Millisecond
-	)
-
-	logging.Info("Waiting for rabbitMQ")
-
-	var (
-		rabbitMQ *amqp.Connection
-		err      error
-		start    = time.Now()
-	)
-
-	for {
-		rabbitMQ, err = amqp.Dial(config)
-		if err == nil {
-			logging.Info("Started.")
-
-			break
-		}
-
-		if time.Since(start) > connectionTimeout {
-			return nil, errutil.Wrap(err, "util.ConnectRabbitMQ: Dial")
-		}
-
-		logging.Info(".")
-		time.Sleep(reconnectDelay)
-	}
-
-	return rabbitMQ, nil
 }
 
 type TextPreviewOptions struct {

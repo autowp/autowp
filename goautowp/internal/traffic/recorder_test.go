@@ -103,3 +103,14 @@ func TestRecorderFlushesOnTimerAndShutdown(t *testing.T) {
 		require.Zero(t, pendingTrafficCounts(recorder))
 	})
 }
+
+func TestRecorderStop(t *testing.T) {
+	t.Parallel()
+
+	writer := &fakeCountWriter{}
+	recorder := NewRecorder(t.Context(), writer)
+	recorder.Record(net.ParseIP("192.0.2.1"))
+	recorder.Stop()
+	recorder.Stop()
+	require.Len(t, writer.snapshot(), 1)
+}

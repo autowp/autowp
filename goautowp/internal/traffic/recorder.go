@@ -32,14 +32,23 @@ type Recorder struct {
 	counts  map[minuteKey]int64
 	dropped int64
 	writer  countWriter
+	stop    context.CancelFunc
+	done    chan struct{}
 }
 
 func NewRecorder(ctx context.Context, writer countWriter) *Recorder {
-	recorder := &Recorder{writer: writer, counts: make(map[minuteKey]int64)}
+	ctx, cancel := context.WithCancel(ctx)
+	recorder := &Recorder{writer: writer, counts: make(map[minuteKey]int64), stop: cancel, done: make(chan struct{})}
 
 	go recorder.run(ctx)
 
 	return recorder
+}
+
+// Stop waits for the final counter batch before the database pool closes.
+func (r *Recorder) Stop() {
+	r.stop()
+	<-r.done
 }
 
 func (r *Recorder) Record(ip net.IP) {
@@ -99,6 +108,8 @@ func (r *Recorder) flush(parent context.Context) {
 }
 
 func (r *Recorder) run(ctx context.Context) {
+	defer close(r.done)
+
 	ticker := time.NewTicker(recorderFlushInterval)
 	defer ticker.Stop()
 

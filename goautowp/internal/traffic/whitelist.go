@@ -54,13 +54,6 @@ func NewWhitelist(db *goqu.Database) (*Whitelist, error) {
 	}, nil
 }
 
-// MatchAuto MatchAuto.
-func (s *Whitelist) MatchAuto(ctx context.Context, ip net.IP) (bool, string) {
-	match, desc, _ := matchCrawler(ctx, net.DefaultResolver, ip)
-
-	return match, desc
-}
-
 type crawlerResolver interface {
 	LookupAddr(ctx context.Context, addr string) ([]string, error)
 	LookupIPAddr(ctx context.Context, host string) ([]net.IPAddr, error)

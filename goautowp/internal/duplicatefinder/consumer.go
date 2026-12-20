@@ -24,16 +24,8 @@ var errInvalidJob = errors.New("invalid indexing job")
 
 // ListenAMQP reconnects on transport failure. Closing a channel returns unacknowledged jobs to the queue.
 func (s *Finder) ListenAMQP(ctx context.Context, quitChan chan bool) error {
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := util.WithQuit(ctx, quitChan)
 	defer cancel()
-
-	go func() {
-		select {
-		case <-ctx.Done():
-		case <-quitChan:
-			cancel()
-		}
-	}()
 
 	for ctx.Err() == nil {
 		err := s.consume(ctx)
@@ -53,7 +45,7 @@ func (s *Finder) ListenAMQP(ctx context.Context, quitChan chan bool) error {
 }
 
 func (s *Finder) consume(ctx context.Context) error {
-	conn, err := amqp.Dial(s.rabbitMQ)
+	conn, err := util.DialRabbitMQ(ctx, s.rabbitMQ)
 	if err != nil {
 		return fmt.Errorf("connect duplicate finder: %w", err)
 	}

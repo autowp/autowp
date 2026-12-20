@@ -1867,7 +1867,7 @@ func (s *Repository) DfIndex(ctx context.Context) error {
 		return fmt.Errorf("pictures.DfIndex: scan rows: %w", err)
 	}
 
-	rabbitMQ, err := util.ConnectRabbitMQ(s.rabbitMQ)
+	rabbitMQ, err := util.ConnectRabbitMQ(ctx, s.rabbitMQ)
 	if err != nil {
 		return fmt.Errorf("pictures.DfIndex: ConnectRabbitMQ: %w", err)
 	}
@@ -2722,7 +2722,7 @@ func (s *Repository) updateContentCount(ctx context.Context, pictureID int64) er
 }
 
 func (s *Repository) queueIndexImage(ctx context.Context, id int64, imageID int) error {
-	rabbitMQ, err := util.ConnectRabbitMQ(s.rabbitMQ)
+	rabbitMQ, err := util.ConnectRabbitMQ(ctx, s.rabbitMQ)
 	if err != nil {
 		return fmt.Errorf("pictures.queueIndexImage: ConnectRabbitMQ: %w", err)
 	}

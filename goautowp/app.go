@@ -22,6 +22,7 @@ import (
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/imagemapper"
+	"github.com/autowp/goautowp/internal/util"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // enable postgres dialect
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres" // enable postgres migrations
@@ -442,28 +443,30 @@ func (s *Application) Autoban(ctx context.Context, quit chan bool) error {
 		return err
 	}
 
-	banTicker := time.NewTicker(time.Minute)
-
-	logging.Info("AutoBan scheduler started")
-
-loop:
-	for {
-		select {
-		case <-banTicker.C:
-			err := traffic.AutoBan(ctx)
-			if err != nil {
-				logging.Error(err.Error())
-			}
-		case <-quit:
-			banTicker.Stop()
-
-			break loop
-		}
+	client, err := s.container.Redis()
+	if err != nil {
+		return err
 	}
 
-	logging.Info("AutoBan scheduler stopped")
+	ctx, cancel := util.WithQuit(ctx, quit)
+	defer cancel()
 
-	return nil
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+
+	logging.Info("AutoBan scheduler started")
+	defer logging.Info("AutoBan scheduler stopped")
+
+	for {
+		select {
+		case <-ticker.C:
+			if err := runAutoban(ctx, client, "traffic:autoban", traffic.AutoBan); err != nil && ctx.Err() == nil {
+				logging.Error(err.Error())
+			}
+		case <-ctx.Done():
+			return nil
+		}
+	}
 }
 
 func (s *Application) GenerateIndexCache(ctx context.Context) error {

@@ -35,8 +35,15 @@ func (s *AttrsAMQP) ListenUpdateValues(
 	url, queue string,
 	quitChan chan bool,
 ) error {
-	conn, err := util.ConnectRabbitMQ(url)
+	workerCtx, cancel := util.WithQuit(ctx, quitChan)
+	defer cancel()
+
+	conn, err := util.ConnectRabbitMQ(workerCtx, url)
 	if err != nil {
+		if workerCtx.Err() != nil {
+			return nil
+		}
+
 		return fmt.Errorf("attrsamqp.ListenUpdateValues: ConnectRabbitMQ: %w", err)
 	}
 
@@ -103,7 +110,7 @@ func (s *AttrsAMQP) ListenUpdateValues(
 				logging.Warnf("unknown UpdateValuesMessage.Type = `%s`", message.Type)
 			}
 
-		case <-quitChan:
+		case <-workerCtx.Done():
 			quit = true
 		}
 	}

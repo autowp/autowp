@@ -87,7 +87,7 @@ func (w CleanupWorker) Run(ctx context.Context, publish bool) {
 }
 
 func (w CleanupWorker) connect(ctx context.Context, publish bool) error {
-	conn, err := amqp.Dial(w.Pictures.rabbitMQ)
+	conn, err := util.DialRabbitMQ(ctx, w.Pictures.rabbitMQ)
 	if err != nil {
 		return fmt.Errorf("dial author cleanup: %w", err)
 	}

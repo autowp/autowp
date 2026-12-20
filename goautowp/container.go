@@ -3,6 +3,7 @@ package goautowp
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -787,21 +788,24 @@ func (s *Container) closeLocked() error {
 	s.usersRepository = nil
 	s.feedback = nil
 
-	if s.autowpDB != nil {
-		err := s.autowpDB.Close()
-		if err != nil {
-			logging.Error(err.Error())
-		}
-
-		s.autowpDB = nil
+	if s.trafficRecorder != nil {
+		s.trafficRecorder.Stop()
+		s.trafficRecorder = nil
 	}
 
-	/*if s.goquDB != nil {
-		s.goquDB.Close()
+	var dbErr, redisErr error
+	if s.autowpDB != nil {
+		dbErr = s.autowpDB.Close()
+		s.autowpDB = nil
 		s.goquDB = nil
-	}*/
+	}
 
-	return nil
+	if s.redis != nil {
+		redisErr = s.redis.Close()
+		s.redis = nil
+	}
+
+	return errors.Join(errutil.Wrap(dbErr, "close PostgreSQL"), errutil.Wrap(redisErr, "close Redis"))
 }
 
 func (s *Container) goquDBLocked(ctx context.Context) (*goqu.Database, error) {
@@ -809,39 +813,13 @@ func (s *Container) goquDBLocked(ctx context.Context) (*goqu.Database, error) {
 		return s.goquDB, nil
 	}
 
-	start := time.Now()
+	db, err := sql.Open("postgres", s.config.PostgresDSN)
+	if err != nil {
+		return nil, fmt.Errorf("goautowp.goquDBLocked: Open: %w", err)
+	}
 
-	const (
-		connectionTimeout = 60 * time.Second
-		reconnectDelay    = 100 * time.Millisecond
-	)
-
-	logging.Info("Waiting for postgres (goqu)")
-
-	var (
-		db  *sql.DB
-		err error
-	)
-
-	for {
-		db, err = sql.Open("postgres", s.config.PostgresDSN)
-		if err != nil {
-			return nil, fmt.Errorf("goautowp.goquDBLocked: Open: %w", err)
-		}
-
-		err = db.PingContext(ctx)
-		if err == nil {
-			logging.Info("Started.")
-
-			break
-		}
-
-		if time.Since(start) > connectionTimeout {
-			return nil, errutil.Wrap(err, "goautowp.goquDBLocked: PingContext")
-		}
-
-		logging.Info(".")
-		time.Sleep(reconnectDelay)
+	if err := waitForPostgres(ctx, db); err != nil {
+		return nil, errors.Join(err, db.Close())
 	}
 
 	// Left at database/sql's own default (MaxOpenConns unbounded, MaxIdleConns 2), a burst of
@@ -853,9 +831,33 @@ func (s *Container) goquDBLocked(ctx context.Context) (*goqu.Database, error) {
 	db.SetConnMaxLifetime(s.config.PostgresPool.ConnMaxLifetime)
 	db.SetConnMaxIdleTime(s.config.PostgresPool.ConnMaxIdleTime)
 
+	s.autowpDB = db
 	s.goquDB = goqu.New("postgres", db)
 
 	return s.goquDB, nil
+}
+
+func waitForPostgres(ctx context.Context, db *sql.DB) error {
+	const (
+		connectionTimeout = time.Minute
+		reconnectDelay    = 100 * time.Millisecond
+	)
+
+	ctx, cancel := context.WithTimeout(ctx, connectionTimeout)
+	defer cancel()
+
+	for {
+		err := db.PingContext(ctx)
+		if err == nil {
+			return nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("wait for PostgreSQL: %w", errors.Join(ctx.Err(), err))
+		case <-time.After(reconnectDelay):
+		}
+	}
 }
 
 func (s *Container) banRepositoryLocked(ctx context.Context) (*ban.Repository, error) {
