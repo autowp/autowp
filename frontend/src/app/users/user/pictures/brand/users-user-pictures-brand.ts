@@ -16,6 +16,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -34,6 +35,7 @@ import {Thumbnail} from '../../../../thumbnail/thumbnail/thumbnail';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UsersUserPicturesBrand {
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #userService = inject(UserService);
   readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
@@ -102,12 +104,14 @@ export class UsersUserPicturesBrand {
   });
 
   protected readonly dataResource = rxResource({
-    id: `users-user-pictures-brand-data-${this.#identity()}-${this.#catname()}`,
+    id: `users-user-pictures-brand-data-${this.#identity()}-${this.#catname()}${this.#authenticated() ? '-auth' : ''}`,
     params: () => {
       const user = this.userData();
       const brand = this.brandData();
 
-      return user && brand ? {brandId: brand.id, page: this.page(), userId: user.id} : undefined;
+      return user && brand
+        ? authenticatedParams(this.#authenticated(), {brandId: brand.id, page: this.page(), userId: user.id})
+        : undefined;
     },
     stream: ({params: {brandId, page, userId}}) =>
       this.#picturesClient.getPictures(

@@ -14,13 +14,14 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
-import {AuthService, Role} from '@services/auth-service';
+import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ItemHeading} from '@utils/item-header/item-heading';
 import {getItemTypeTranslation} from '@utils/translations';
+import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage, isNotFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
@@ -50,15 +51,7 @@ export class CatalogueVehiclesPictures {
   protected readonly canAddItem = this.#auth.hasRole(Role.CARS_MODER);
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
 
-  readonly #catname = toSignal(this.#route.paramMap.pipe(map((params) => params.get('brand'))), {
-    requireSync: true,
-  });
-  readonly #pathParam = toSignal(this.#route.paramMap.pipe(map((params) => params.get('path'))), {
-    requireSync: true,
-  });
-  readonly #typeParam = toSignal(this.#route.paramMap.pipe(map((params) => params.get('type'))), {
-    requireSync: true,
-  });
+  readonly #vehicleRoute = vehicleRoute(this.#route);
 
   readonly page = input(Number.NaN, {
     transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
@@ -73,7 +66,7 @@ export class CatalogueVehiclesPictures {
   // `id` is suffixed with the brand/path/type route params read once at construction time - see
   // the identical note on CatalogueVehicles.catalogueResource in ../catalogue-vehicles.ts.
   protected readonly catalogueResource = rxResource({
-    id: `catalogue-vehicles-pictures-catalogue-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}`,
+    id: `catalogue-vehicles-pictures-catalogue-${this.#vehicleRoute.key()}`,
     stream: (): Observable<CatalogueData> => this.#catalogueService.resolveCatalogue$(this.#route),
   });
 
@@ -93,10 +86,7 @@ export class CatalogueVehiclesPictures {
     return data ? CatalogueService.pathToBreadcrumbs(data.brand, data.path) : undefined;
   });
 
-  protected readonly routerLink = computed<string[] | undefined>(() => {
-    const data = this.catalogueData();
-    return data ? ['/', data.brand.catname, ...data.path.map((node) => node.catname)] : undefined;
-  });
+  protected readonly routerLink = computed(() => vehicleLink(this.catalogueData()));
 
   protected readonly picturesRouterLink = computed(() => {
     const routerLink = this.routerLink();
@@ -116,10 +106,12 @@ export class CatalogueVehiclesPictures {
   // new instance would seed from the other variant's TransferState entry and stick with it, since
   // params() never changes afterwards.
   protected readonly picturesResource = rxResource({
-    id: `catalogue-vehicles-pictures-list-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}-${this.#exact() ? 'exact' : ''}`,
+    id: `catalogue-vehicles-pictures-list-${this.#vehicleRoute.key()}-${this.#exact() ? 'exact' : ''}${this.#auth.authenticated() ? '-auth' : ''}`,
     params: () => {
       const item = this.item();
-      return item ? {exact: this.#exact(), item, page: this.page()} : undefined;
+      return item
+        ? authenticatedParams(this.#auth.authenticated(), {exact: this.#exact(), item, page: this.page()})
+        : undefined;
     },
     stream: ({params: {exact, item, page}}): Observable<{paginator: Pages | undefined; pictures: Picture[][]}> =>
       this.#picturesClient

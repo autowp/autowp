@@ -4,7 +4,7 @@ import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
+import {rxResource} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
@@ -33,6 +33,7 @@ import {PageId} from '@services/page-id';
 import {ItemHeading} from '@utils/item-header/item-heading';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {getItemTypeTranslation} from '@utils/translations';
+import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {map, of} from 'rxjs';
@@ -67,15 +68,7 @@ export class CatalogueVehicles {
   // isModer already gives moderators.
   readonly #authenticated = this.#auth.authenticated;
 
-  readonly #catname = toSignal(this.#route.paramMap.pipe(map((params) => params.get('brand'))), {
-    requireSync: true,
-  });
-  readonly #pathParam = toSignal(this.#route.paramMap.pipe(map((params) => params.get('path'))), {
-    requireSync: true,
-  });
-  readonly #typeParam = toSignal(this.#route.paramMap.pipe(map((params) => params.get('type'))), {
-    requireSync: true,
-  });
+  readonly #vehicleRoute = vehicleRoute(this.#route);
 
   readonly page = input(Number.NaN, {
     transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
@@ -90,7 +83,7 @@ export class CatalogueVehicles {
   // different brand/path before Angular's whenStable() ever resolves, match TransferState's
   // still-present entry from the first brand/path and seed itself with the wrong data.
   protected readonly catalogueResource = rxResource({
-    id: `catalogue-vehicles-catalogue-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}`,
+    id: `catalogue-vehicles-catalogue-${this.#vehicleRoute.key()}`,
     stream: (): Observable<CatalogueData> => this.#catalogueService.resolveCatalogue$(this.#route),
   });
 
@@ -110,18 +103,7 @@ export class CatalogueVehicles {
     return data ? CatalogueService.pathToBreadcrumbs(data.brand, data.path) : undefined;
   });
 
-  protected readonly routerLink = computed<string[] | undefined>(() => {
-    const data = this.catalogueData();
-    if (!data) {
-      return undefined;
-    }
-
-    const routerLink = ['/', data.brand.catname];
-    for (const node of data.path) {
-      routerLink.push(node.catname);
-    }
-    return routerLink;
-  });
+  protected readonly routerLink = computed(() => vehicleLink(this.catalogueData()));
 
   protected readonly menu = computed(() => {
     const data = this.catalogueData();
@@ -139,7 +121,7 @@ export class CatalogueVehicles {
   // adopt the server's always-non-moderator TransferState snapshot (missing inboxPicturesCount) with
   // no later isModer change left to trigger a refetch.
   protected readonly itemResource = rxResource({
-    id: `catalogue-vehicles-item-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}${this.isModer() ? '-moder' : ''}${this.#authenticated() ? '-auth' : ''}`,
+    id: `catalogue-vehicles-item-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}${this.#authenticated() ? '-auth' : ''}`,
     params: () => {
       if (this.#authenticated() === undefined) return undefined;
       const data = this.catalogueData();
@@ -197,7 +179,7 @@ export class CatalogueVehicles {
 
   // `id` folds in isModer() and #authenticated() - same reasoning as itemResource above.
   protected readonly itemsResource = rxResource({
-    id: `catalogue-vehicles-items-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}${this.isModer() ? '-moder' : ''}${this.#authenticated() ? '-auth' : ''}`,
+    id: `catalogue-vehicles-items-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}${this.#authenticated() ? '-auth' : ''}`,
     params: () => {
       if (this.#authenticated() === undefined) return undefined;
       const data = this.catalogueData();
@@ -318,7 +300,7 @@ export class CatalogueVehicles {
   // its last page - "other pictures" is meant to surface pictures not already covered by that
   // listing, so it would be premature (and wasted work) to fetch it before reaching the end.
   protected readonly otherPicturesResource = rxResource({
-    id: `catalogue-vehicles-other-pictures-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}`,
+    id: `catalogue-vehicles-other-pictures-${this.#vehicleRoute.key()}`,
     params: () => {
       const data = this.catalogueData();
       const items = this.itemsData();

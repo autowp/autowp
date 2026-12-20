@@ -12,7 +12,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
-import {AuthService, Role} from '@services/auth-service';
+import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -75,9 +75,12 @@ export class Factory {
   protected readonly itemData = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : undefined));
 
   protected readonly picturesResource = rxResource({
-    id: `factory-pictures-${this.#itemID()}`,
-    params: () => this.itemData()?.id,
-    stream: ({params: itemId}) =>
+    id: `factory-pictures-${this.#itemID()}${this.#auth.authenticated() ? '-auth' : ''}`,
+    params: () => {
+      const itemId = this.itemData()?.id;
+      return itemId === undefined ? undefined : authenticatedParams(this.#auth.authenticated(), {itemId});
+    },
+    stream: ({params: {itemId}}) =>
       this.#picturesClient.getPictures(
         new PicturesRequest({
           fields: new PictureFields({

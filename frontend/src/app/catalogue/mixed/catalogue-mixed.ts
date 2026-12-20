@@ -7,6 +7,7 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
@@ -26,6 +27,7 @@ import {Thumbnail} from '../../thumbnail/thumbnail/thumbnail';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueMixed {
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
   readonly #picturesClient = inject(PicturesClient);
@@ -44,8 +46,8 @@ export class CatalogueMixed {
   protected readonly brandData = this.#brand.brandData;
 
   protected readonly picturesResource = rxResource({
-    id: `catalogue-mixed-pictures-${this.data().catname}-${this.#brand.catname() ?? ''}`,
-    params: () => ({brand: this.brandData(), page: this.page()}),
+    id: `catalogue-mixed-pictures-${this.data().catname}-${this.#brand.catname() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
+    params: () => authenticatedParams(this.#authenticated(), {brand: this.brandData(), page: this.page()}),
     stream: ({
       params: {brand, page},
     }): Observable<undefined | {paginator: Pages | undefined; pictures: Picture[][]}> => {

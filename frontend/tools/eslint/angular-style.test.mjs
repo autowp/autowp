@@ -187,3 +187,35 @@ test('recognizes aliased and namespace imports and distinguishes role arguments'
     ['missing', 'missing'],
   );
 });
+
+test('requires authentication for personalized gRPC fields even when params are absent', () => {
+  const code =
+    resourceImport +
+    `
+ import {PictureFields as Fields} from '@grpc/spec.pb';
+ import * as pb from '@grpc/spec.pb';
+ import {picturePageRequest} from 'app/picture/picture-page-support';
+ rxResource({id:'comments',stream:()=> new Fields({commentsCount:true})});
+ rxResource({id:String(this.isModer()),params:()=>this.isModer(),stream:()=>new Fields({votes:true})});
+ rxResource({id:'item',params:()=>this.page(),stream:()=>new pb.ItemFields({canEditSpecs:true})});
+ rxResource({id:'picture',stream:()=>picturePageRequest('en',id)});
+ rxResource({id:'fixed',params:()=>this.authenticated(),stream:()=>new Fields({rights:true})});
+ `;
+  assert.deepEqual(
+    lint(code).map((m) => m.messageId),
+    ['personal', 'personal', 'personal', 'personal', 'missing'],
+  );
+});
+
+test('allows public fields, local types, resources without transfer IDs and auth-aware snapshots', () => {
+  const code =
+    resourceImport +
+    `
+ import {PictureFields} from '@grpc/spec.pb';
+ rxResource({id:'public',stream:()=>new PictureFields({votes:false,moderVote:true,views:true})});
+ rxResource({stream:()=>new PictureFields({commentsCount:true})});
+ rxResource({id:String(this.authenticated()),params:()=>this.authenticated(),stream:()=>new PictureFields({subscribed:true})});
+ function local(PictureFields){rxResource({id:'local',stream:()=>new PictureFields({votes:true})})}
+ `;
+  assert.deepEqual(lint(code), []);
+});

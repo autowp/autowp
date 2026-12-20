@@ -5,7 +5,6 @@ import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {RouterLink} from '@angular/router';
 import {
   ItemFields,
   ItemListOptions,
@@ -16,24 +15,25 @@ import {
   ItemType,
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
+import {cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
-import {errorMessage} from 'app/grpc';
 import {map, of} from 'rxjs';
 
-import {Paginator} from '../../paginator/paginator/paginator';
+import {CatalogueSection} from '../catalogue-section';
 import {convertChildsCounts} from '../catalogue-service';
 
 @Component({
   selector: 'app-catalogue-engines',
-  imports: [RouterLink, Paginator, CatalogueItemCard],
+  imports: [CatalogueSection],
   templateUrl: './catalogue-engines.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueEngines {
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
@@ -52,8 +52,8 @@ export class CatalogueEngines {
   });
 
   protected readonly dataResource = rxResource({
-    id: `catalogue-engines-data-${this.#brand.catname() ?? ''}`,
-    params: () => ({brand: this.brandData(), page: this.page()}),
+    id: `catalogue-engines-data-${this.#brand.catname() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
+    params: () => authenticatedParams(this.#authenticated(), {brand: this.brandData(), page: this.page()}),
     stream: ({
       params: {brand, page},
     }): Observable<undefined | {items: CatalogueListItem[]; paginator: Pages | undefined}> => {
@@ -135,8 +135,6 @@ export class CatalogueEngines {
         );
     },
   });
-
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     effect(() => {

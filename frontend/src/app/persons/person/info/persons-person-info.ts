@@ -17,7 +17,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
-import {AuthService, Role} from '@services/auth-service';
+import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -83,71 +83,8 @@ export class PersonsPersonInfo {
       ),
   });
 
-  protected readonly authorPicturesResource = rxResource({
-    id: `persons-person-info-author-pictures-${this.#itemID()}`,
-    params: () => ({itemID: this.#itemID(), page: this.page()}),
-    stream: ({params: {itemID, page}}) =>
-      this.#picturesClient
-        .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
-              commentsCount: true,
-              moderVote: true,
-              nameHtml: true,
-              nameText: true,
-              thumbMedium: true,
-              views: true,
-              votes: true,
-            }),
-            language: this.#languageService.language,
-            limit: 12,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
-                itemId: itemID,
-                typeId: PictureItemType.PICTURE_ITEM_AUTHOR,
-              }),
-              status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-            }),
-            order: PicturesRequest.Order.ORDER_LIKES,
-            page,
-            paginator: true,
-          }),
-        )
-        .pipe(catchError(() => of(null))),
-  });
-
-  protected readonly contentPicturesResource = rxResource({
-    id: `persons-person-info-content-pictures-${this.#itemID()}`,
-    params: () => ({itemID: this.#itemID(), page: this.page()}),
-    stream: ({params: {itemID, page}}) =>
-      this.#picturesClient
-        .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
-              commentsCount: true,
-              moderVote: true,
-              nameHtml: true,
-              nameText: true,
-              thumbMedium: true,
-              views: true,
-              votes: true,
-            }),
-            language: this.#languageService.language,
-            limit: 12,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
-                itemId: itemID,
-                typeId: PictureItemType.PICTURE_ITEM_CONTENT,
-              }),
-              status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-            }),
-            order: PicturesRequest.Order.ORDER_LIKES,
-            page,
-            paginator: true,
-          }),
-        )
-        .pipe(catchError(() => of(null))),
-  });
+  protected readonly authorPicturesResource = this.createPicturesResource(PictureItemType.PICTURE_ITEM_AUTHOR);
+  protected readonly contentPicturesResource = this.createPicturesResource(PictureItemType.PICTURE_ITEM_CONTENT);
 
   protected readonly errorMessage = errorMessage;
 
@@ -169,6 +106,41 @@ export class PersonsPersonInfo {
         pageId: PageId.PERSON,
         title: item.nameText,
       });
+    });
+  }
+  private createPicturesResource(typeId: PictureItemType) {
+    const section = typeId === PictureItemType.PICTURE_ITEM_AUTHOR ? 'author' : 'content';
+    return rxResource({
+      id: `persons-person-info-${section}-pictures-${this.#itemID()}${this.#auth.authenticated() ? '-auth' : ''}`,
+      params: () => authenticatedParams(this.#auth.authenticated(), {itemID: this.#itemID(), page: this.page()}),
+      stream: ({params: {itemID, page}}) =>
+        this.#picturesClient
+          .getPictures(
+            new PicturesRequest({
+              fields: new PictureFields({
+                commentsCount: true,
+                moderVote: true,
+                nameHtml: true,
+                nameText: true,
+                thumbMedium: true,
+                views: true,
+                votes: true,
+              }),
+              language: this.#languageService.language,
+              limit: 12,
+              options: new PictureListOptions({
+                pictureItem: new PictureItemListOptions({
+                  itemId: itemID,
+                  typeId,
+                }),
+                status: PictureStatus.PICTURE_STATUS_ACCEPTED,
+              }),
+              order: PicturesRequest.Order.ORDER_LIKES,
+              page,
+              paginator: true,
+            }),
+          )
+          .pipe(catchError(() => of(null))),
     });
   }
 }

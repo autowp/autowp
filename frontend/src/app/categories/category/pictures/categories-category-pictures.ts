@@ -13,6 +13,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -37,6 +38,7 @@ interface PictureRoute {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CategoriesCategoryPictures {
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
   readonly #categoriesService = inject(CategoriesService);
@@ -81,9 +83,8 @@ export class CategoriesCategoryPictures {
   );
 
   protected readonly picturesResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: `categories-category-pictures-${this.#category() ?? ''}-${this.#path() ?? ''}`,
-    params: () => ({categoryData: this.categoryData(), page: this.page()}),
+    id: `categories-category-pictures-${this.#category() ?? ''}-${this.#path() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
+    params: () => authenticatedParams(this.#authenticated(), {categoryData: this.categoryData(), page: this.page()}),
     stream: ({params: {categoryData, page}}) => {
       if (!categoryData?.category || !categoryData.current) {
         return of(undefined);

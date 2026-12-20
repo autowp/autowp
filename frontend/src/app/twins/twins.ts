@@ -18,7 +18,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
-import {AuthService, Role} from '@services/auth-service';
+import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -94,11 +94,13 @@ export class Twins {
   );
 
   protected readonly dataResource = rxResource({
-    id: `twins-data-${this.currentBrandCatname() ?? ''}`,
+    id: `twins-data-${this.currentBrandCatname() ?? ''}${this.#auth.authenticated() ? '-auth' : ''}`,
     params: () => {
       const brand = this.brandData();
 
-      return brand === undefined ? undefined : {brand, page: this.page()};
+      return brand === undefined
+        ? undefined
+        : authenticatedParams(this.#auth.authenticated(), {brand, page: this.page()});
     },
     stream: ({params: {brand, page}}) =>
       this.#itemsClient.list(

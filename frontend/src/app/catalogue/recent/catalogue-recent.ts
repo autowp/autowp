@@ -15,6 +15,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -45,6 +46,7 @@ const ACCEPTED_IN_DAYS = 365;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueRecent {
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
   readonly #router = inject(Router);
   readonly #catalogue = inject(CatalogueService);
@@ -61,8 +63,8 @@ export class CatalogueRecent {
   protected readonly brandData = this.#brand.brandData;
 
   protected readonly picturesResource = rxResource({
-    id: `catalogue-recent-pictures-${this.#brand.catname() ?? ''}`,
-    params: () => ({brand: this.brandData(), page: this.page()}),
+    id: `catalogue-recent-pictures-${this.#brand.catname() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
+    params: () => authenticatedParams(this.#authenticated(), {brand: this.brandData(), page: this.page()}),
     stream: ({
       params: {brand, page},
     }): Observable<undefined | {paginator: Pages | undefined; pictures: PictureRoute[][]}> => {

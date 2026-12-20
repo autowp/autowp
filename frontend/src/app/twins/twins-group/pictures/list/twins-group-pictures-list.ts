@@ -14,6 +14,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -32,6 +33,7 @@ import {Thumbnail} from '../../../../thumbnail/thumbnail/thumbnail';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TwinsGroupPicturesList {
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #notFound = inject(NotFoundService);
@@ -70,8 +72,8 @@ export class TwinsGroupPicturesList {
   });
 
   protected readonly picturesResource = rxResource({
-    id: `twins-group-pictures-list-data-${this.#id()}`,
-    params: () => ({id: this.#id(), page: this.page()}),
+    id: `twins-group-pictures-list-data-${this.#id()}${this.#authenticated() ? '-auth' : ''}`,
+    params: () => authenticatedParams(this.#authenticated(), {id: this.#id(), page: this.page()}),
     stream: ({params: {id, page}}) =>
       this.#picturesClient.getPictures(
         new PicturesRequest({

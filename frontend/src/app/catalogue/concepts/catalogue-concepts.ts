@@ -1,19 +1,16 @@
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
-import {RouterLink} from '@angular/router';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
-import {errorMessage} from 'app/grpc';
 
-import {Paginator} from '../../paginator/paginator/paginator';
 import {createCatalogueBrand} from '../catalogue-brand';
 import {createCatalogueList} from '../catalogue-list';
+import {CatalogueSection} from '../catalogue-section';
 
 @Component({
   selector: 'app-catalogue-concepts',
-  imports: [RouterLink, Paginator, CatalogueItemCard],
+  imports: [CatalogueSection],
   templateUrl: './catalogue-concepts.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -30,7 +27,6 @@ export class CatalogueConcepts {
   });
 
   protected readonly dataResource = createCatalogueList(this.#brand, this.page);
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     effect(() => {

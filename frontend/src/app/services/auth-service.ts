@@ -135,3 +135,8 @@ export class AuthService {
     };
   }
 }
+
+// Keep personalized resources idle during browser auth initialization and reload on login/logout.
+export function authenticatedParams<T extends object>(authenticated: boolean | undefined, params: T) {
+  return authenticated === undefined ? undefined : {...params, authenticated};
+}

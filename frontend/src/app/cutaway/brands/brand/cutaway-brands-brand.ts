@@ -15,6 +15,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -32,6 +33,7 @@ import {Thumbnail} from '../../../thumbnail/thumbnail/thumbnail';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CutawayBrandsBrand {
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
@@ -77,11 +79,11 @@ export class CutawayBrandsBrand {
   );
 
   protected readonly picturesResource = rxResource({
-    id: `cutaway-brand-pictures-${this.#catname()}`,
+    id: `cutaway-brand-pictures-${this.#catname()}${this.#authenticated() ? '-auth' : ''}`,
     params: () => {
       const brand = this.brandData();
 
-      return brand ? {brandID: brand.id, page: this.page()} : undefined;
+      return brand ? authenticatedParams(this.#authenticated(), {brandID: brand.id, page: this.page()}) : undefined;
     },
     stream: ({params}) =>
       this.#picturesClient.getPictures(

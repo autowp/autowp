@@ -169,89 +169,37 @@ export class UploadSelect implements OnInit {
   private brandItemsObservable(item: Item) {
     return forkJoin([
       of(item),
-      this.#itemsClient
-        .getItemParents(
-          new ItemParentsRequest({
-            fields: new ItemParentFields({
-              item: new ItemFields({
-                childsCount: true,
-                nameHtml: true,
-              }),
-            }),
-            language: this.#languageService.language,
-            limit: 500,
-            options: new ItemParentListOptions({
-              item: new ItemListOptions({
-                isNotConcept: true,
-                typeId: ItemType.ITEM_TYPE_VEHICLE,
-              }),
-              parentId: item.id,
-            }),
-            order: ItemParentsRequest.Order.AUTO,
-          }),
-        )
-        .pipe(
-          map((response) => response.items ?? []),
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-        ),
-      this.#itemsClient
-        .getItemParents(
-          new ItemParentsRequest({
-            fields: new ItemParentFields({
-              item: new ItemFields({
-                childsCount: true,
-                nameHtml: true,
-              }),
-            }),
-            language: this.#languageService.language,
-            limit: 500,
-            options: new ItemParentListOptions({
-              item: new ItemListOptions({
-                isNotConcept: true,
-                typeId: ItemType.ITEM_TYPE_ENGINE,
-              }),
-              parentId: item.id,
-            }),
-            order: ItemParentsRequest.Order.AUTO,
-          }),
-        )
-        .pipe(
-          map((response) => response.items ?? []),
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-        ),
-      this.#itemsClient
-        .getItemParents(
-          new ItemParentsRequest({
-            fields: new ItemParentFields({
-              item: new ItemFields({
-                childsCount: true,
-                nameHtml: true,
-              }),
-            }),
-            language: this.#languageService.language,
-            limit: 500,
-            options: new ItemParentListOptions({
-              item: new ItemListOptions({
-                isConcept: true,
-              }),
-              parentId: item.id,
-            }),
-            order: ItemParentsRequest.Order.AUTO,
-          }),
-        )
-        .pipe(
-          map((response) => response.items ?? []),
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-        ),
+      this.brandChildren(item.id, new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_VEHICLE})),
+      this.brandChildren(item.id, new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_ENGINE})),
+      this.brandChildren(item.id, new ItemListOptions({isConcept: true})),
     ]);
+  }
+
+  private brandChildren(parentId: string, filter: ItemListOptions) {
+    return this.#itemsClient
+      .getItemParents(
+        new ItemParentsRequest({
+          fields: new ItemParentFields({
+            item: new ItemFields({
+              childsCount: true,
+              nameHtml: true,
+            }),
+          }),
+          language: this.#languageService.language,
+          limit: 500,
+          options: new ItemParentListOptions({
+            item: filter,
+            parentId,
+          }),
+          order: ItemParentsRequest.Order.AUTO,
+        }),
+      )
+      .pipe(
+        map((response) => response.items ?? []),
+        catchError((err: unknown) => {
+          this.#toastService.handleError(err);
+          return EMPTY;
+        }),
+      );
   }
 }

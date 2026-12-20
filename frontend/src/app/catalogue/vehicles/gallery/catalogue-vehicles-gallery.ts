@@ -8,6 +8,7 @@ import {ActivatedRoute} from '@angular/router';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage, isNotFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
@@ -35,15 +36,7 @@ export class CatalogueVehiclesGallery {
 
   readonly #exact = toSignal(this.#route.data.pipe(map((data) => !!data['exact'])), {requireSync: true});
 
-  readonly #catname = toSignal(this.#route.paramMap.pipe(map((params) => params.get('brand'))), {
-    requireSync: true,
-  });
-  readonly #pathParam = toSignal(this.#route.paramMap.pipe(map((params) => params.get('path'))), {
-    requireSync: true,
-  });
-  readonly #typeParam = toSignal(this.#route.paramMap.pipe(map((params) => params.get('type'))), {
-    requireSync: true,
-  });
+  readonly #vehicleRoute = vehicleRoute(this.#route);
 
   // Missing/unresolvable brand or path segments are surfaced by resolveCatalogue$ itself as a
   // NOT_FOUND resource error - see the constructor effect() below, which is the single place that
@@ -52,7 +45,7 @@ export class CatalogueVehiclesGallery {
   // `id` is suffixed with the brand/path/type route params read once at construction time - see
   // the identical note on CatalogueVehicles.catalogueResource in ../catalogue-vehicles.ts.
   protected readonly catalogueResource = rxResource({
-    id: `catalogue-vehicles-gallery-catalogue-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}`,
+    id: `catalogue-vehicles-gallery-catalogue-${this.#vehicleRoute.key()}`,
     stream: (): Observable<CatalogueData> => this.#catalogueService.resolveCatalogue$(this.#route),
   });
 
@@ -65,14 +58,7 @@ export class CatalogueVehiclesGallery {
     this.catalogueResource.hasValue() ? this.catalogueResource.value() : undefined,
   );
 
-  readonly #routerLink = computed<string[] | undefined>(() => {
-    const data = this.catalogueData();
-    if (!data) {
-      return undefined;
-    }
-
-    return ['/', data.brand.catname, ...data.path.map((node) => node.catname), ...(this.#exact() ? ['exact'] : [])];
-  });
+  readonly #routerLink = computed(() => vehicleLink(this.catalogueData(), this.#exact()));
 
   protected readonly galleryRouterLink = computed(() => {
     const routerLink = this.#routerLink();

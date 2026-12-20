@@ -1,88 +1,20 @@
+function language(code: string, locale: string, name: string, flag = code, subdomain = code) {
+  return {code, flag: 'flag-icon flag-icon-' + flag, subdomain, locale, name};
+}
+
 const languages = [
-  {
-    code: 'en',
-    flag: 'flag-icon flag-icon-gb',
-    subdomain: 'en',
-    locale: 'en-GB',
-    name: 'English',
-  },
-  {
-    code: 'zh',
-    flag: 'flag-icon flag-icon-cn',
-    subdomain: 'zh',
-    locale: 'zh-CN',
-    name: '中文',
-  },
-  {
-    code: 'ru',
-    flag: 'flag-icon flag-icon-ru',
-    subdomain: 'ru',
-    locale: 'ru',
-    name: 'Русский',
-  },
-  {
-    code: 'pt-br',
-    flag: 'flag-icon flag-icon-br',
-    subdomain: 'br',
-    locale: 'pt-BR',
-    name: 'Português brasileiro',
-  },
-  {
-    code: 'fr',
-    flag: 'flag-icon flag-icon-fr',
-    subdomain: 'fr',
-    locale: 'fr',
-    name: 'Français',
-  },
-  {
-    code: 'be',
-    flag: 'flag-icon flag-icon-by',
-    subdomain: 'be',
-    locale: 'be',
-    name: 'Беларуская',
-  },
-  {
-    code: 'uk',
-    flag: 'flag-icon flag-icon-ua',
-    subdomain: 'uk',
-    locale: 'uk',
-    name: 'Українська',
-  },
-  {
-    code: 'es',
-    flag: 'flag-icon flag-icon-es',
-    subdomain: 'es',
-    locale: 'es-ES',
-    name: 'Español',
-  },
-  {
-    code: 'it',
-    flag: 'flag-icon flag-icon-it',
-    subdomain: 'it',
-    locale: 'it',
-    name: 'Italiano',
-  },
-  {
-    code: 'he',
-    flag: 'flag-icon flag-icon-he',
-    subdomain: 'he',
-    locale: 'he',
-    name: 'עִברִית',
-  },
-  {
-    code: 'de',
-    flag: 'flag-icon flag-icon-de',
-    subdomain: 'de',
-    locale: 'de',
-    name: 'Deutsch',
-  },
-  {
-    code: 'ja',
-    flag: 'flag-icon flag-icon-jp',
-    subdomain: 'ja',
-    locale: 'ja',
-    name: '日本語',
-  },
+  language('en', 'en-GB', 'English', 'gb'),
+  language('zh', 'zh-CN', '中文', 'cn'),
+  language('ru', 'ru', 'Русский'),
+  language('pt-br', 'pt-BR', 'Português brasileiro', 'br', 'br'),
+  language('fr', 'fr', 'Français'),
+  language('be', 'be', 'Беларуская', 'by'),
+  language('uk', 'uk', 'Українська', 'ua'),
+  language('es', 'es-ES', 'Español'),
+  language('it', 'it', 'Italiano'),
+  language('he', 'he', 'עִברִית'),
+  language('de', 'de', 'Deutsch'),
+  language('ja', 'ja', '日本語', 'jp'),
 ];
 
 export function createEnvironment(production: boolean) {

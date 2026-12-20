@@ -103,29 +103,7 @@ export class CategoriesCategoryItem {
         .getItemParents(
           new ItemParentsRequest({
             fields: new ItemParentFields({
-              item: new ItemFields({
-                acceptedPicturesCount: true,
-                canEditSpecs: true,
-                childsCount: true,
-                description: true,
-                design: true,
-                engineVehicles: new ItemsRequest({
-                  fields: new ItemFields({nameHtml: true, route: true}),
-                }),
-                hasText: true,
-                nameDefault: true,
-                nameHtml: true,
-                previewPictures: new PreviewPicturesRequest({
-                  pictures: new PicturesRequest({
-                    options: new PictureListOptions({
-                      pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
-                      status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-                    }),
-                  }),
-                }),
-                specsRoute: true,
-                twins: new ItemsRequest(),
-              }),
+              item: categoryItemFields(),
             }),
             language: this.#languageService.language,
             limit: 10,
@@ -242,29 +220,7 @@ export class CategoriesCategoryItem {
 
       return this.#itemsClient.item(
         new ItemRequest({
-          fields: new ItemFields({
-            acceptedPicturesCount: true,
-            canEditSpecs: true,
-            childsCount: true,
-            description: true,
-            design: true,
-            engineVehicles: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true, route: true}),
-            }),
-            hasText: true,
-            nameDefault: true,
-            nameHtml: true,
-            previewPictures: new PreviewPicturesRequest({
-              pictures: new PicturesRequest({
-                options: new PictureListOptions({
-                  pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
-                  status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-                }),
-              }),
-            }),
-            specsRoute: true,
-            twins: new ItemsRequest(),
-          }),
+          fields: categoryItemFields(),
           id: current.id,
           language: this.#languageService.language,
         }),
@@ -286,4 +242,30 @@ export class CategoriesCategoryItem {
       });
     });
   }
+}
+
+function categoryItemFields(): ItemFields {
+  return new ItemFields({
+    acceptedPicturesCount: true,
+    canEditSpecs: true,
+    childsCount: true,
+    description: true,
+    design: true,
+    engineVehicles: new ItemsRequest({
+      fields: new ItemFields({nameHtml: true, route: true}),
+    }),
+    hasText: true,
+    nameDefault: true,
+    nameHtml: true,
+    previewPictures: new PreviewPicturesRequest({
+      pictures: new PicturesRequest({
+        options: new PictureListOptions({
+          pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+          status: PictureStatus.PICTURE_STATUS_ACCEPTED,
+        }),
+      }),
+    }),
+    specsRoute: true,
+    twins: new ItemsRequest(),
+  });
 }

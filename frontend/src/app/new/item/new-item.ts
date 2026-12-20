@@ -15,6 +15,7 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -32,6 +33,7 @@ import {Thumbnail} from '../../thumbnail/thumbnail/thumbnail';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NewItem {
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #itemsClient = inject(ItemsClient);
@@ -72,9 +74,9 @@ export class NewItem {
   });
 
   protected readonly picturesResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: `new-item-detail-pictures-${this.#itemID()}`,
-    params: () => ({date: this.date(), itemID: this.#itemID(), page: this.page()}),
+    id: `new-item-detail-pictures-${this.#itemID()}${this.#authenticated() ? '-auth' : ''}`,
+    params: () =>
+      authenticatedParams(this.#authenticated(), {date: this.date(), itemID: this.#itemID(), page: this.page()}),
     stream: ({params: {date, itemID, page}}) =>
       this.#picturesClient.getPictures(
         new PicturesRequest({

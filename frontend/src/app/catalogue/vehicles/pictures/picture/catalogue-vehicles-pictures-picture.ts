@@ -9,6 +9,7 @@ import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
+import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage} from 'app/grpc';
 import {ancestorPictures, bindPicturePage, picturePageRequest} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
@@ -37,15 +38,7 @@ export class CatalogueVehiclesPicturesPicture {
 
   protected readonly CommentsType = CommentsType;
 
-  readonly #catname = toSignal(this.#route.paramMap.pipe(map((params) => params.get('brand'))), {
-    requireSync: true,
-  });
-  readonly #pathParam = toSignal(this.#route.paramMap.pipe(map((params) => params.get('path'))), {
-    requireSync: true,
-  });
-  readonly #typeParam = toSignal(this.#route.paramMap.pipe(map((params) => params.get('type'))), {
-    requireSync: true,
-  });
+  readonly #vehicleRoute = vehicleRoute(this.#route);
 
   protected readonly identity = toSignal(this.#route.paramMap.pipe(map((route) => route.get('identity'))), {
     requireSync: true,
@@ -67,8 +60,8 @@ export class CatalogueVehiclesPicturesPicture {
   // pictureResource fetches the new identity under the old itemID - a NOT_FOUND that reports a
   // 404 which sticks even after the catalogue catches up.
   protected readonly catalogueResource = rxResource({
-    id: `catalogue-vehicles-pictures-picture-catalogue-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}`,
-    params: () => ({brand: this.#catname(), path: this.#pathParam(), type: this.#typeParam()}),
+    id: `catalogue-vehicles-pictures-picture-catalogue-${this.#vehicleRoute.key()}`,
+    params: this.#vehicleRoute.params,
     stream: (): Observable<CatalogueData> => this.#catalogueService.resolveCatalogue$(this.#route),
   });
 
@@ -81,14 +74,7 @@ export class CatalogueVehiclesPicturesPicture {
     this.catalogueResource.hasValue() ? this.catalogueResource.value() : undefined,
   );
 
-  readonly #routerLink = computed<string[] | undefined>(() => {
-    const data = this.catalogueData();
-    if (!data) {
-      return undefined;
-    }
-
-    return ['/', data.brand.catname, ...data.path.map((node) => node.catname), ...(this.#exact() ? ['exact'] : [])];
-  });
+  readonly #routerLink = computed(() => vehicleLink(this.catalogueData(), this.#exact()));
 
   protected readonly brand = computed(() => this.catalogueData()?.brand);
 
@@ -119,7 +105,7 @@ export class CatalogueVehiclesPicturesPicture {
   // the caller's own vote). A server-side render is anonymous; without this the client would keep
   // that anonymous snapshot after auth resolves. See CatalogueIndex.
   protected readonly pictureResource = rxResource({
-    id: `catalogue-vehicles-pictures-picture-${this.#catname() ?? ''}-${this.#pathParam() ?? ''}-${this.#typeParam() ?? ''}-${this.identity() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
+    id: `catalogue-vehicles-pictures-picture-${this.#vehicleRoute.key()}-${this.identity() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
     params: () => {
       if (this.#authenticated() === undefined) return undefined;
       const data = this.catalogueData();
