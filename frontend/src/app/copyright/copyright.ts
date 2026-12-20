@@ -7,7 +7,6 @@ import {form, FormField, maxLength, required, submit} from '@angular/forms/signa
 import {RouterLink} from '@angular/router';
 import {ContentReportEntityType, ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ReCaptchaService} from '@services/recaptcha';
@@ -16,7 +15,8 @@ import {RecaptchaModule} from 'ng-recaptcha-2';
 import {RemarkComponent} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
 
-import {errorMessage, extractFieldViolations, fieldViolations2InvalidParams} from '../grpc';
+import {errorMessage} from '../grpc';
+import {reportFieldErrors, reportMessageLimit} from '../report/report-validation';
 import {ToastsService} from '../toasts/toasts.service';
 
 // Same shape as tos / policy: one $localize Markdown block rendered by
@@ -125,7 +125,6 @@ export class Copyright implements OnInit {
     maxLength(path.email, 255);
     maxLength(path.name, 255);
     maxLength(path.url, 2000);
-    maxLength(path.workDescription, 65536);
   });
 
   readonly #appealFormModel = signal({captcha: '', email: '', name: '', reason: '', statementAccurate: false, url: ''});
@@ -137,9 +136,14 @@ export class Copyright implements OnInit {
     required(path.url);
     maxLength(path.email, 255);
     maxLength(path.name, 255);
-    maxLength(path.reason, 65536);
     maxLength(path.url, 2000);
   });
+
+  readonly #message = computed(() => this.buildMessage());
+  protected readonly messageLimit = reportMessageLimit;
+  // Match Go's rune count for the complete notice, including translated labels.
+  protected readonly messageLength = computed(() => Array.from(this.#message()).length);
+  protected readonly tooLong = computed(() => this.messageLength() > this.messageLimit);
 
   protected readonly submitting = computed(() => this.reportForm().submitting() || this.appealForm().submitting());
 
@@ -205,7 +209,7 @@ export class Copyright implements OnInit {
   }
 
   protected submit(): void {
-    if (this.submitting()) {
+    if (this.submitting() || this.tooLong()) {
       return;
     }
     const action = async () => {
@@ -218,7 +222,7 @@ export class Copyright implements OnInit {
               captcha: activeForm.captcha().value(),
               entityId: '0',
               entityType: ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER,
-              message: this.buildMessage(),
+              message: this.#message(),
               reason: this.reasonToProto(),
             }),
           ),
@@ -241,8 +245,9 @@ export class Copyright implements OnInit {
         }
         this.captchaRequired.set(false);
       } catch (error: unknown) {
-        if (error instanceof GrpcStatusEvent) {
-          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(error)));
+        const fields = reportFieldErrors(error);
+        if (fields) {
+          this.invalidParams.set(fields);
           if (Object.hasOwn(this.invalidParams(), 'captcha')) {
             this.captchaRequired.set(true);
           }

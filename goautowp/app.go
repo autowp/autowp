@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -475,44 +477,42 @@ func (s *Application) GenerateIndexCache(ctx context.Context) error {
 		return err
 	}
 
-	for lang := range s.container.Config().Languages {
-		err = idx.GenerateTopBrandsCache(ctx, lang)
-		if err != nil {
-			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateTopBrandsCache: %w", err)
-		}
+	return generateIndexCaches(ctx, slices.Sorted(maps.Keys(s.container.Config().Languages)),
+		cacheGenerator{"top brands", idx.GenerateTopBrandsCache},
+		cacheGenerator{"brands", idx.GenerateBrandsCache},
+		cacheGenerator{"twins", idx.GenerateTwinsCache},
+		cacheGenerator{"categories", idx.GenerateCategoriesCache},
+		cacheGenerator{"persons", func(ctx context.Context, lang string) error {
+			return idx.GeneratePersonsCache(ctx, schema.PictureItemTypeContent, lang)
+		}},
+		cacheGenerator{"authors", func(ctx context.Context, lang string) error {
+			return idx.GeneratePersonsCache(ctx, schema.PictureItemTypeAuthor, lang)
+		}},
+		cacheGenerator{"factories", idx.GenerateFactoriesCache},
+	)
+}
 
-		err = idx.GenerateBrandsCache(ctx, lang)
-		if err != nil {
-			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateBrandsCache: %w", err)
-		}
+type cacheGenerator struct {
+	name     string
+	generate func(context.Context, string) error
+}
 
-		err = idx.GenerateTwinsCache(ctx, lang)
-		if err != nil {
-			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateTwinsCache: %w", err)
-		}
+func generateIndexCaches(ctx context.Context, languages []string, generators ...cacheGenerator) error {
+	var failures []error
 
-		err = idx.GenerateCategoriesCache(ctx, lang)
-		if err != nil {
-			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateCategoriesCache: %w", err)
-		}
+	for _, lang := range languages {
+		for _, generator := range generators {
+			if err := ctx.Err(); err != nil {
+				return errors.Join(append(failures, err)...)
+			}
 
-		err = idx.GeneratePersonsCache(ctx, schema.PictureItemTypeContent, lang)
-		if err != nil {
-			return fmt.Errorf("goautowp.GenerateIndexCache: GeneratePersonsCache: %w", err)
-		}
-
-		err = idx.GeneratePersonsCache(ctx, schema.PictureItemTypeAuthor, lang)
-		if err != nil {
-			return fmt.Errorf("goautowp.GenerateIndexCache: GeneratePersonsCache: %w", err)
-		}
-
-		err = idx.GenerateFactoriesCache(ctx, lang)
-		if err != nil {
-			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateFactoriesCache: %w", err)
+			if err := generator.generate(ctx, lang); err != nil {
+				failures = append(failures, fmt.Errorf("generate %s cache for %s: %w", generator.name, lang, err))
+			}
 		}
 	}
 
-	return nil
+	return errors.Join(failures...)
 }
 
 func (s *Application) SpecsRefreshConflictFlags(ctx context.Context) error {

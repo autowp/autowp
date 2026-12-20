@@ -107,7 +107,15 @@
           }
         </div>
       }
-      <button type="submit" class="btn btn-primary" i18n [disabled]="submitting() || reportForm().invalid()">
+      <p class="form-text" aria-live="polite" [class.text-danger]="tooLong()">
+        <ng-container i18n>Message</ng-container>&ngsp;{{ messageLength() }} / {{ messageLimit }}
+      </p>
+      <button
+        type="submit"
+        class="btn btn-primary"
+        i18n
+        [disabled]="submitting() || tooLong() || reportForm().invalid()"
+      >
         Submit notice
       </button>
     </form>
@@ -175,7 +183,15 @@
           }
         </div>
       }
-      <button type="submit" class="btn btn-primary" i18n [disabled]="submitting() || appealForm().invalid()">
+      <p class="form-text" aria-live="polite" [class.text-danger]="tooLong()">
+        <ng-container i18n>Message</ng-container>&ngsp;{{ messageLength() }} / {{ messageLimit }}
+      </p>
+      <button
+        type="submit"
+        class="btn btn-primary"
+        i18n
+        [disabled]="submitting() || tooLong() || appealForm().invalid()"
+      >
         Submit appeal
       </button>
     </form>

@@ -208,6 +208,10 @@ func (s *Server) ResolveContentReport(
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
+	if err := validateResolution(in.GetResolution()); err != nil {
+		return nil, err
+	}
+
 	_, ok, err := s.contentReports.Resolve(
 		ctx, in.GetId(), userCtx.UserID, in.GetAccepted(), in.GetResolution(),
 	)
@@ -220,6 +224,23 @@ func (s *Server) ResolveContentReport(
 	}
 
 	return &emptypb.Empty{}, nil
+}
+
+func validateResolution(resolution string) error {
+	validator := validation.StringLength{Max: contentReportMessageMaxLength}
+
+	problems, err := validator.IsValidString(resolution)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if len(problems) > 0 {
+		return grpcerrors.FieldViolations(
+			[]*errdetails.BadRequest_FieldViolation{{Field: "resolution", Description: problems[0]}},
+		)
+	}
+
+	return nil
 }
 
 func contentReportRowToGRPC(row schema.ContentReportRow) *pb.ContentReport {

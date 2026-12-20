@@ -7,7 +7,7 @@ import type {Observable} from 'rxjs';
 import {AsyncPipe, DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, maxLength, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {
   CommentMessageFields,
@@ -67,8 +67,7 @@ export class ModerContentReports implements OnInit {
     transform: (value: RouteParam) =>
       numericEnumValue(
         ContentReportStatus,
-        Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) ||
-          ContentReportStatus.CONTENT_REPORT_STATUS_OPEN,
+        Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
         ContentReportStatus.CONTENT_REPORT_STATUS_OPEN,
       ),
   });
@@ -122,6 +121,7 @@ export class ModerContentReports implements OnInit {
                 form(
                   signal(''),
                   (path) => {
+                    maxLength(path, 2000);
                     disabled(path, {when: ({state}) => state.submitting()});
                   },
                   {injector: this.#injector},
@@ -186,7 +186,7 @@ export class ModerContentReports implements OnInit {
       queryParams: {
         entity_type: Number(this.#filterModel().entityType) || null,
         page: null,
-        status: Number(this.#filterModel().status) || null,
+        status: Number(this.#filterModel().status),
       },
       queryParamsHandling: 'merge',
     });

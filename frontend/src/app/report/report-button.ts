@@ -7,15 +7,15 @@ import {form, FormField, maxLength, required, submit} from '@angular/forms/signa
 import {ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {AuthService} from '@services/auth-service';
 import {ReCaptchaService} from '@services/recaptcha';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {RecaptchaModule} from 'ng-recaptcha-2';
 import {firstValueFrom} from 'rxjs';
 
-import {errorMessage, extractFieldViolations, fieldViolations2InvalidParams} from '../grpc';
+import {errorMessage} from '../grpc';
 import {ToastsService} from '../toasts/toasts.service';
+import {reportFieldErrors, reportMessageLimit} from './report-validation';
 // Reusable "Report" control for a picture or a comment. Renders a link that expands an inline
 // form (reason + details, plus a captcha for anonymous visitors) and posts a content report
 // (DSA Art. 16). Once submitted it collapses to a short acknowledgement for the session.
@@ -59,7 +59,7 @@ export class ReportButton {
 
   protected readonly form = form(this.#model, (path) => {
     required(path.message);
-    maxLength(path.message, 2000);
+    maxLength(path.message, reportMessageLimit);
   });
 
   // Only fetched once the form is open for an anonymous visitor - authenticated reports need no
@@ -106,8 +106,9 @@ export class ReportButton {
         this.done.set(true);
         this.open.set(false);
       } catch (error: unknown) {
-        if (error instanceof GrpcStatusEvent) {
-          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(error)));
+        const fields = reportFieldErrors(error);
+        if (fields) {
+          this.invalidParams.set(fields);
         } else {
           this.#toasts.handleError(error);
         }

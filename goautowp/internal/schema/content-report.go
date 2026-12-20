@@ -59,6 +59,7 @@ var (
 	ContentReportTableEntityIDCol   = ContentReportTable.Col(ContentReportTableEntityIDColName)
 	ContentReportTableReporterIDCol = ContentReportTable.Col(ContentReportTableReporterIDColName)
 	ContentReportTableCreatedAtCol  = ContentReportTable.Col(ContentReportTableCreatedAtColName)
+	ContentReportTableReasonCol     = ContentReportTable.Col(ContentReportTableReasonColName)
 	ContentReportTableStatusCol     = ContentReportTable.Col(ContentReportTableStatusColName)
 )
 

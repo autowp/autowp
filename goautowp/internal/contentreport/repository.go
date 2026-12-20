@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -33,30 +34,56 @@ type CreateOptions struct {
 	ReporterIP string
 }
 
-// Create records a report. If the same signed-in user already has an open report for the same
-// entity, it is left as is and its id is returned instead of inserting a duplicate.
+// Create deduplicates open reports on individual pictures and comments.
+// General notices and appeals have no shared target, even when both use ID zero.
 func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, error) {
-	if opts.ReporterID.Valid {
-		var existingID int64
+	if !opts.ReporterID.Valid || opts.EntityType == schema.ContentReportEntityTypeOther {
+		return insertReport(ctx, s.db, opts)
+	}
 
-		found, err := s.db.From(schema.ContentReportTable).
-			Select(schema.ContentReportTableIDCol).
-			Where(
-				schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
-				schema.ContentReportTableEntityIDCol.Eq(opts.EntityID),
-				schema.ContentReportTableReporterIDCol.Eq(opts.ReporterID.Int64),
-				schema.ContentReportTableStatusCol.Eq(schema.ContentReportStatusOpen),
-			).
-			ScanValContext(ctx, &existingID)
+	var id int64
+
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		// Lock the reporter before checking for an open report. This works even
+		// when the first report has not yet been inserted.
+		var reporter int64
+
+		found, err := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
+			Where(schema.UserTableIDCol.Eq(opts.ReporterID.Int64)).ForUpdate(goqu.Wait).ScanValContext(ctx, &reporter)
 		if err != nil {
-			return 0, fmt.Errorf("contentreport.Create: scan result: %w", err)
+			return fmt.Errorf("lock reporter: %w", err)
+		}
+
+		if !found {
+			return sql.ErrNoRows
+		}
+
+		found, err = tx.From(schema.ContentReportTable).Select(schema.ContentReportTableIDCol).
+			Where(schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
+				schema.ContentReportTableEntityIDCol.Eq(opts.EntityID),
+				schema.ContentReportTableReporterIDCol.Eq(reporter),
+				schema.ContentReportTableStatusCol.Eq(schema.ContentReportStatusOpen)).
+			Order(schema.ContentReportTableIDCol.Asc()).Limit(1).ScanValContext(ctx, &id)
+		if err != nil {
+			return fmt.Errorf("find open report: %w", err)
 		}
 
 		if found {
-			return existingID, nil
+			return nil
 		}
+
+		id, err = insertReport(ctx, dbtx.Database(tx), opts)
+
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("create content report: %w", err)
 	}
 
+	return id, nil
+}
+
+func insertReport(ctx context.Context, db *goqu.Database, opts CreateOptions) (int64, error) {
 	record := goqu.Record{
 		schema.ContentReportTableEntityTypeColName: opts.EntityType,
 		schema.ContentReportTableEntityIDColName:   opts.EntityID,
@@ -75,7 +102,7 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 
 	var id int64
 
-	_, err := s.db.Insert(schema.ContentReportTable).
+	_, err := db.Insert(schema.ContentReportTable).
 		Rows(record).
 		Returning(schema.ContentReportTableIDCol).
 		Executor().ScanValContext(ctx, &id)
@@ -146,33 +173,32 @@ func (s *Repository) Resolve(
 ) (ResolvedReport, bool, error) {
 	var row schema.ContentReportRow
 
-	found, err := s.db.From(schema.ContentReportTable).
-		Where(schema.ContentReportTableIDCol.Eq(id)).
-		ScanStructContext(ctx, &row)
-	if err != nil {
-		return ResolvedReport{}, false, fmt.Errorf("contentreport.Resolve: scan result: %w", err)
-	}
-
-	if !found || row.Status != schema.ContentReportStatusOpen {
-		return ResolvedReport{}, false, nil
-	}
-
 	status := schema.ContentReportStatusRejected
 	if accepted {
 		status = schema.ContentReportStatusAccepted
 	}
 
-	_, err = s.db.Update(schema.ContentReportTable).
+	found, err := s.db.Update(schema.ContentReportTable).
 		Set(goqu.Record{
 			schema.ContentReportTableStatusColName:     status,
 			schema.ContentReportTableResolvedByColName: moderatorID,
 			schema.ContentReportTableResolvedAtColName: goqu.Func("NOW"),
 			schema.ContentReportTableResolutionColName: resolution,
 		}).
-		Where(schema.ContentReportTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
+		Where(schema.ContentReportTableIDCol.Eq(id), schema.ContentReportTableStatusCol.Eq(schema.ContentReportStatusOpen)).
+		Returning(
+			schema.ContentReportTableEntityTypeCol,
+			schema.ContentReportTableEntityIDCol,
+			schema.ContentReportTableReporterIDCol,
+			schema.ContentReportTableReasonCol,
+		).
+		Executor().ScanStructContext(ctx, &row)
 	if err != nil {
 		return ResolvedReport{}, false, fmt.Errorf("contentreport.Resolve: execute statement: %w", err)
+	}
+
+	if !found {
+		return ResolvedReport{}, false, nil
 	}
 
 	return ResolvedReport{
