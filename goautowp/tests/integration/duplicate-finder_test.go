@@ -1,15 +1,10 @@
 package integration
 
 import (
-	"context"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/autowp/goautowp/api/pb"
-	"github.com/autowp/goautowp/internal/duplicatefinder"
 	"github.com/autowp/goautowp/internal/schema"
 	pictureshttp "github.com/autowp/goautowp/internal/transport/http/pictures"
 	"github.com/stretchr/testify/require"
@@ -25,7 +20,7 @@ func TestDuplicateFinder(t *testing.T) {
 	ctx := t.Context()
 	kc := cnt.Keycloak()
 
-	df, err := duplicatefinder.New(goquDB, cfg.RabbitMQ, cfg.DuplicateFinder)
+	df, err := cnt.DuplicateFinder(ctx)
 	require.NoError(t, err)
 
 	// admin
@@ -48,12 +43,12 @@ func TestDuplicateFinder(t *testing.T) {
 
 	id1 := addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{ItemID: itemID},
 		pb.PictureStatus_PICTURE_STATUS_INBOX, adminToken.AccessToken)
-	err = df.Index(ctx, id1, "http://localhost:80/large.jpg")
+	err = df.Index(ctx, id1)
 	require.NoError(t, err)
 
 	id2 := addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{ItemID: itemID},
 		pb.PictureStatus_PICTURE_STATUS_INBOX, adminToken.AccessToken)
-	err = df.Index(ctx, id2, "http://localhost:80/small.jpg")
+	err = df.Index(ctx, id2)
 	require.NoError(t, err)
 
 	var distance int
@@ -67,39 +62,5 @@ func TestDuplicateFinder(t *testing.T) {
 		ScanValContext(ctx, &distance)
 	require.NoError(t, err)
 	require.True(t, success)
-	// large.jpg and small.jpg are the same source photo at different
-	// resolutions; PDQ's Jarosz-filter downsampling makes it very resistant
-	// to resizing, so real-world distance for this pair is ~2 out of 256
-	// bits. Leave headroom above that to avoid flakiness from re-encoding.
-	require.LessOrEqual(t, distance, 10)
-}
-
-// TestIndexRespectsContextDeadline is a regression test for the
-// duplicate-finder AMQP consumer's HTTP fetch having no bound: a hung
-// remote image host would otherwise stall the single-threaded consumer
-// loop indefinitely. Uses a short parent-context deadline rather than
-// waiting out the real fetchImageTimeout constant — context.WithTimeout
-// always resolves to the earlier of the parent's deadline and its own
-// duration, so this exercises the same code path fast.
-func TestIndexRespectsContextDeadline(t *testing.T) {
-	t.Parallel()
-
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		time.Sleep(200 * time.Millisecond)
-	}))
-	defer srv.Close()
-
-	goquDB, err := cnt.GoquDB(t.Context())
-	require.NoError(t, err)
-
-	cfg := cnt.Config()
-
-	df, err := duplicatefinder.New(goquDB, cfg.RabbitMQ, cfg.DuplicateFinder)
-	require.NoError(t, err)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-
-	err = df.Index(ctx, 1, srv.URL)
-	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Zero(t, distance)
 }

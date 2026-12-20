@@ -99,7 +99,6 @@ func createRepositoryWithCallback(
 		ComplianceRepository:             complianceRepository,
 		RabbitMQ:                         cfg.RabbitMQ,
 		DuplicateFinderConfig:            cfg.DuplicateFinder,
-		BeforePictureDeleted:             func(int64) error { return nil },
 		AfterPictureAccepted:             func(context.Context) error { return nil },
 		AfterPictureAcceptedAchievements: func(context.Context, sql.NullInt64, int64) error { return nil },
 		AfterPictureQueuedForRemoval:     func(context.Context, int64) error { return nil },

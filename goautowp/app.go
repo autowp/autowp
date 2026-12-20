@@ -949,3 +949,21 @@ func (s *Application) ImageStorageListUnlinkedObjects(
 		"goautowp.ImageStorageListUnlinkedObjects: ListUnlinkedObjects",
 	)
 }
+
+func (s *Application) AuditDuplicates(ctx context.Context, after int64, sample uint, out io.Writer) error {
+	f, err := s.container.DuplicateFinder(ctx)
+	if err != nil {
+		return err
+	}
+
+	return errutil.Wrap(f.Audit(ctx, after, sample, out), "audit duplicates")
+}
+
+func (s *Application) AuditImages(ctx context.Context, dir string, out io.Writer) error {
+	images, err := s.container.ImageStorage(ctx)
+	if err != nil {
+		return err
+	}
+
+	return errutil.Wrap(images.Audit(ctx, dir, out), "audit images")
+}

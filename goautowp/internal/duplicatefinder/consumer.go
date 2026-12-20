@@ -123,8 +123,7 @@ func (s *Finder) handleDelivery(ctx context.Context, msg amqp.Delivery, failed *
 
 func (s *Finder) indexJob(ctx context.Context, msg amqp.Delivery) error {
 	var job pictures.DuplicateFinderInputMessage
-	if msg.ContentType != "application/json" || json.Unmarshal(msg.Body, &job) != nil || job.PictureID <= 0 ||
-		job.URL == "" {
+	if msg.ContentType != "application/json" || json.Unmarshal(msg.Body, &job) != nil || job.PictureID <= 0 {
 		return errInvalidJob
 	}
 
@@ -139,7 +138,7 @@ func (s *Finder) indexJob(ctx context.Context, msg amqp.Delivery) error {
 			}
 		}
 
-		err = s.Index(ctx, job.PictureID, job.URL)
+		err = s.Index(ctx, job.PictureID)
 		if err == nil {
 			return nil
 		}

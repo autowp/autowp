@@ -85,8 +85,8 @@ fixtures are kept with the suites that use them.
 Items gRPC integration tests live in `tests/integration/items-grpc_test.go` and use the shared
 catalogue/user/upload fixtures with suite-local adapters.
 Pictures gRPC integration tests also live in `tests/integration/` and reuse those adapters.
-YooMoney webhook and duplicate-finder integration scenarios live there as well, including the
-HTTP-fetch deadline regression test.
+YooMoney webhook and duplicate-finder integration scenarios live there as well, including indexing
+from S3. The deadline and stale-source regression tests live in `internal/duplicatefinder/`.
 Repository-level user import, persistent cache invalidation and visit tests live alongside
 `internal/users/` as external-package database tests. Their local fixture uses one connection
 for temporary tables and an atomic SQL query counter, without constructing the application.
@@ -295,3 +295,19 @@ picture-item and distance dependencies. All extractor tests have left the applic
   wired up as opt-in workers via `ServeOptions`.
 - **`internal/image/storage/`** — S3-backed image storage abstraction (formatted image variants, naming
   strategies, flush/list maintenance commands exposed through the CLI).
+
+## Read-only image and duplicate audits
+
+- `goautowp images audit --dir picture` streams the database inventory and S3 listing for one
+  directory in byte order. It reads no object bodies. Run separately for each dedicated
+  bucket. Use `--dir format` to include missing originals and retryable format reservations.
+  Quarantined keys are counted separately from other untracked objects.
+- `goautowp df audit` checks hash coverage and stored directed distances, including reverse
+  edges. Hidden pairs preserve moderation decisions and may outlive their hashes.
+- `goautowp df audit --sample 5 --after 0` additionally reads up to five indexed originals
+  in ascending picture ID order. Each sample scans the hash index once to find missing
+  outgoing matches, including pairs with neither direction stored. Resume with `--after`
+  set to the JSON field `last_id`. Omit `--sample` to avoid S3 downloads and these scans.
+
+Both reports are JSON counts. Concurrent uploads, edits and queue processing can cause
+transient discrepancies. Repeat checks before taking action. Neither audit repairs data.

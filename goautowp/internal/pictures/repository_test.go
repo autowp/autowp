@@ -98,7 +98,6 @@ func repositoryWithCallbacks(
 		ComplianceRepository:             complianceRepo,
 		RabbitMQ:                         cfg.RabbitMQ,
 		DuplicateFinderConfig:            cfg.DuplicateFinder,
-		BeforePictureDeleted:             func(int64) error { return nil },
 		AfterPictureAccepted:             func(context.Context) error { return nil },
 		AfterPictureAcceptedAchievements: afterPictureAcceptedAchievements,
 		AfterPictureQueuedForRemoval:     afterPictureQueuedForRemoval,
@@ -404,4 +403,58 @@ func TestImageBlackEdgeCrop(t *testing.T) {
 	require.InDelta(t, 0, color.GetRed(), 0.01)
 	require.InDelta(t, 0, color.GetBlue(), 0.01)
 	require.InDelta(t, 0, color.GetGreen(), 0.01)
+}
+
+func TestClearExpiredPictureRechecksStatus(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	ctx := t.Context()
+	id := createTestPicture(t, db, sql.NullInt64{})
+	moderator := createRandomUser(t, db)
+	expire := func() {
+		_, err := db.Update(schema.PictureTable).Set(goqu.Record{
+			schema.PictureTableStatusColName: schema.PictureStatusRemoving, schema.PictureTableRemovingDateColName: nil,
+		}).Where(schema.PictureTableIDCol.Eq(id)).Executor().ExecContext(ctx)
+		require.NoError(t, err)
+	}
+	expire()
+
+	_, ok, err := repo.Accept(ctx, id, moderator)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, repo.clearExpiredPicture(ctx, id))
+	exists, err := db.From(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(id)).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, exists)
+	expire()
+	require.NoError(t, repo.clearExpiredPicture(ctx, id))
+	exists, err = db.From(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(id)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, exists)
+}
+
+func TestFailedPictureInsertRemovesUpload(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	ctx := t.Context()
+
+	pool, ok := db.Db.(*sql.DB)
+	require.True(t, ok)
+	pool.SetMaxOpenConns(1)
+
+	_, err := db.ExecContext(ctx, `
+ CREATE TEMP TABLE image (LIKE public.image INCLUDING ALL);
+ CREATE TEMP TABLE image_formatted (LIKE public.image_formatted INCLUDING ALL);
+ CREATE TEMP TABLE picture (LIKE public.picture INCLUDING ALL, CHECK(false));`)
+	require.NoError(t, err)
+	file, err := os.Open("../../tests/testdata/images/test.jpg")
+	require.NoError(t, err)
+
+	defer util.Close(file)
+
+	_, err = repo.AddPictureFromReader(ctx, file, UploadOptions{RemoteAddr: "127.0.0.1"})
+	require.ErrorContains(t, err, "check constraint")
+	n, err := db.From(schema.ImageTable).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, n)
 }

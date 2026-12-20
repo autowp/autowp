@@ -301,46 +301,24 @@ func (s *Storage) AddImageFromImagick(
 }
 
 func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
-	var row schema.ImageRow
-
-	success, err := s.db.Select(schema.ImageTableIDCol, schema.ImageTableDirCol, schema.ImageTableFilepathCol).
-		From(schema.ImageTable).
-		Where(schema.ImageTableIDCol.Eq(imageID)).
-		ScanStructContext(ctx, &row)
-	if err != nil {
-		return fmt.Errorf("storage.RemoveImage: scan result: %w", err)
+	if imageID <= 0 {
+		return errInvalidImageID
 	}
 
-	if !success {
-		return ErrImageNotFound
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("before image removal: %w", err)
 	}
 
-	logging.Infof("removing image `%s/%s`", row.Dir, row.Filepath)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
 
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.Flush(ctx, FlushOptions{
-		Image: int(row.ID),
-	})
-	if err != nil {
+	if err := s.Flush(ctx, FlushOptions{Image: imageID}); err != nil {
 		return err
 	}
 
-	// to save remove formatted image
-	_, err = s.db.Delete(schema.ImageFormattedTable).
-		Where(schema.ImageFormattedTableImageFormattedIDCol.Eq(row.ID)).
-		Executor().ExecContext(ctx)
+	row, err := s.deleteImageRow(ctx, imageID)
 	if err != nil {
-		return fmt.Errorf("storage.RemoveImage: execute statement: %w", err)
-	}
-
-	// important to delete row first
-	_, err = s.db.Delete(schema.ImageTable).
-		Where(schema.ImageTableIDCol.Eq(row.ID)).
-		Executor().
-		ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("storage.RemoveImage: execute statement: %w", err)
+		return err
 	}
 
 	dir := s.dir(row.Dir)
@@ -348,23 +326,12 @@ func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
 		return fmt.Errorf(storageNameErrorFormat, errDirNotFound, row.Dir)
 	}
 
-	s3Client, err := s.s3Client(ctx)
+	client, err := s.s3Client(ctx)
 	if err != nil {
 		return err
 	}
 
-	bucket := dir.Bucket()
-	key := row.Filepath
-
-	_, err = s3Client.DeleteObject(ctx, &s3.DeleteObjectInput{
-		Bucket: &bucket,
-		Key:    &key,
-	})
-	if err != nil {
-		return fmt.Errorf("storage.RemoveImage: DeleteObject: %w", err)
-	}
-
-	return nil
+	return s.removeOldPath(ctx, client, dir.Bucket(), row)
 }
 
 func (s *Storage) Flush(ctx context.Context, options FlushOptions) error {
@@ -377,26 +344,24 @@ func (s *Storage) Flush(ctx context.Context, options FlushOptions) error {
 		return fmt.Errorf("storage.Flush: scan rows: %w", err)
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
 	for _, row := range rows {
 		logging.Infof("flushing image `%d/%s`", row.ImageID, row.Format)
 
 		if row.ImageFormattedID.Valid && row.ImageFormattedID.Int32 > 0 {
-			err = s.RemoveImage(ctx, int(row.ImageFormattedID.Int32))
-			if err != nil {
+			// RemoveImage unlinks this exact variant. A second delete by format
+			// could detach a replacement created while S3 was being cleaned up.
+			if err := s.RemoveImage(ctx, int(row.ImageFormattedID.Int32)); err != nil {
 				return err
 			}
-		}
-
-		_, err = s.db.Delete(schema.ImageFormattedTable).
-			Where(
-				schema.ImageFormattedTableImageIDCol.Eq(row.ImageID),
-				schema.ImageFormattedTableFormatCol.Eq(row.Format),
-			).
-			Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("storage.Flush: execute statement: %w", err)
+		} else {
+			_, err = s.db.Delete(schema.ImageFormattedTable).
+				Where(schema.ImageFormattedTableImageIDCol.Eq(row.ImageID),
+					schema.ImageFormattedTableFormatCol.Eq(row.Format),
+					schema.ImageFormattedTableImageFormattedIDCol.IsNull()).
+				Executor().ExecContext(ctx)
+			if err != nil {
+				return fmt.Errorf("storage.Flush: execute statement: %w", err)
+			}
 		}
 
 		if options.Recreate {
@@ -513,13 +478,13 @@ func (s *Storage) AddImageFromBlob(
 }
 
 func (s *Storage) Flop(ctx context.Context, imageID int) error {
-	return s.doImagickOperation(ctx, imageID, func(mw *imagick.MagickWand) (bool, error) {
+	return s.doImagickOperation(ctx, imageID, false, func(mw *imagick.MagickWand) (bool, error) {
 		return true, mw.FlopImage()
 	})
 }
 
 func (s *Storage) Normalize(ctx context.Context, imageID int) error {
-	return s.doImagickOperation(ctx, imageID, func(mw *imagick.MagickWand) (bool, error) {
+	return s.doImagickOperation(ctx, imageID, false, func(mw *imagick.MagickWand) (bool, error) {
 		return true, mw.NormalizeImage()
 	})
 }
@@ -550,7 +515,7 @@ func (s *Storage) StripEXIFIfContains(ctx context.Context, imageID int, needles 
 
 	matched := false
 
-	err := s.doImagickOperation(ctx, imageID, func(mw *imagick.MagickWand) (bool, error) {
+	err := s.doImagickOperation(ctx, imageID, true, func(mw *imagick.MagickWand) (bool, error) {
 		matched = hasMatchingProperty(mw, lowered)
 
 		if !matched {
@@ -1188,14 +1153,29 @@ func indexByAttempt(attempt int) int {
 func (s *Storage) doImagickOperation(
 	ctx context.Context,
 	imageID int,
+	stripMetadata bool,
 	callback func(*imagick.MagickWand) (bool, error),
 ) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("before editing image: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin image edit: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback() }()
+
 	var img schema.ImageRow
 
-	success, err := s.db.Select(schema.ImageTableDirCol, schema.ImageTableFilepathCol).
+	success, err := tx.Select(schema.ImageTableDirCol, schema.ImageTableFilepathCol).
 		From(schema.ImageTable).
 		Where(schema.ImageTableIDCol.Eq(imageID)).
-		ScanStructContext(ctx, &img)
+		ForUpdate(goqu.Wait).ScanStructContext(ctx, &img)
 	if err != nil {
 		return fmt.Errorf("storage.doImagickOperation: scan result: %w", err)
 	}
@@ -1228,6 +1208,8 @@ func (s *Storage) doImagickOperation(
 		return fmt.Errorf("storage.doImagickOperation: GetObject: %w", err)
 	}
 
+	defer util.Close(object.Body)
+
 	imgBytes, err := io.ReadAll(object.Body)
 	if err != nil {
 		return fmt.Errorf("storage.doImagickOperation: ReadAll: %w", err)
@@ -1259,7 +1241,9 @@ func (s *Storage) doImagickOperation(
 		return fmt.Errorf("storage.doImagickOperation: ImagickFormatContentType: %w", err)
 	}
 
-	ctx = context.WithoutCancel(ctx)
+	if err := recordEdit(ctx, tx, imageID, len(blob), stripMetadata); err != nil {
+		return err
+	}
 
 	_, err = s3Client.PutObject(ctx, &s3.PutObjectInput{
 		Key:         &fpath,
@@ -1272,9 +1256,63 @@ func (s *Storage) doImagickOperation(
 		return fmt.Errorf("storage.doImagickOperation: PutObject: %w", err)
 	}
 
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit image edit: %w", err)
+	}
+
 	return s.Flush(ctx, FlushOptions{
 		Image: imageID,
 	})
+}
+
+// Invalidate before publishing the replacement. If queueing later fails, df-index
+// can discover the missing hash. Hidden pairs carry moderator decisions.
+func recordEdit(ctx context.Context, tx *goqu.TxDatabase, imageID, size int, stripMetadata bool) error {
+	metadata := goqu.Record{schema.ImageTableFilesizeColName: size}
+	if stripMetadata {
+		metadata[schema.ImageTableEXIFColName] = nil
+	}
+
+	_, err := tx.Update(schema.ImageTable).
+		Set(metadata).
+		Where(schema.ImageTableIDCol.Eq(imageID)).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("update image metadata: %w", err)
+	}
+
+	var ids []int64
+
+	err = tx.Update(schema.PictureTable).Set(goqu.Record{schema.PictureTableFilesizeColName: size}).
+		Where(schema.PictureTableImageIDCol.Eq(imageID)).
+		Returning(schema.PictureTableIDCol).Executor().ScanValsContext(ctx, &ids)
+	if err != nil {
+		return fmt.Errorf("update picture size: %w", err)
+	}
+
+	if len(ids) == 0 {
+		return nil
+	}
+
+	_, err = tx.Select(goqu.Func("pg_advisory_xact_lock", goqu.Func("hashtext", schema.DfHashTableName))).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("lock duplicate index: %w", err)
+	}
+
+	_, err = tx.Delete(schema.DfDistanceTable).Where(schema.DfDistanceTableHideCol.IsFalse(),
+		goqu.Or(schema.DfDistanceTableSrcPictureIDCol.In(ids), schema.DfDistanceTableDstPictureIDCol.In(ids)),
+	).
+		Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("invalidate duplicate distances: %w", err)
+	}
+
+	_, err = tx.Delete(schema.DfHashTable).Where(schema.DfHashTablePictureIDCol.In(ids)).Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "invalidate picture hash")
 }
 
 func (s *Storage) images(ctx context.Context, imageIDs []int) (map[int]Image, error) {
@@ -1752,4 +1790,38 @@ func writeImageKeys(out io.Writer, header, prefix string, keys []string) error {
 	}
 
 	return nil
+}
+
+// Return the path actually deleted, including any rename that completed during Flush.
+func (s *Storage) deleteImageRow(ctx context.Context, imageID int) (schema.ImageRow, error) {
+	var row schema.ImageRow
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return row, fmt.Errorf("begin image removal: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.Delete(schema.ImageFormattedTable).
+		Where(schema.ImageFormattedTableImageFormattedIDCol.Eq(imageID)).Executor().ExecContext(ctx)
+	if err != nil {
+		return row, fmt.Errorf("unlink formatted image: %w", err)
+	}
+
+	found, err := tx.Delete(schema.ImageTable).Where(schema.ImageTableIDCol.Eq(imageID)).
+		Returning(schema.ImageTableDirCol, schema.ImageTableFilepathCol).Executor().ScanStructContext(ctx, &row)
+	if err != nil {
+		return row, fmt.Errorf("delete image: %w", err)
+	}
+
+	if !found {
+		return row, ErrImageNotFound
+	}
+
+	if s.dir(row.Dir) == nil {
+		return row, fmt.Errorf(storageNameErrorFormat, errDirNotFound, row.Dir)
+	}
+
+	return row, errutil.Wrap(tx.Commit(), "commit image removal")
 }

@@ -1,8 +1,10 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -207,4 +209,78 @@ func TestConcurrentRename(t *testing.T) {
 	expected, err := os.ReadFile(TestImageFile)
 	require.NoError(t, err)
 	require.Equal(t, expected, actual)
+}
+
+func TestDelayedDeleteSkipsReusedPath(t *testing.T) {
+	t.Parallel()
+	store, _ := newFormatTest(t)
+	ctx := t.Context()
+	opts := GenerateOptions{Pattern: uuid.NewString()}
+	add := func() int {
+		id, err := store.AddImageFromFilepath(ctx, ".", TestImageFile, "brand", opts)
+		require.NoError(t, err)
+
+		return id
+	}
+	old, err := store.deleteImageRow(ctx, add())
+	require.NoError(t, err)
+
+	id := add()
+	defer func() { require.NoError(t, store.RemoveImage(ctx, id)) }()
+
+	img, err := store.Image(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, old.Filepath, img.Filepath())
+
+	client, err := store.s3Client(ctx)
+	require.NoError(t, err)
+	require.NoError(t, store.removeOldPath(ctx, client, store.dir(old.Dir).Bucket(), old))
+	body, err := store.ImageBlob(ctx, id)
+	require.NoError(t, err)
+	require.NoError(t, body.Close())
+}
+
+func TestAuditInventory(t *testing.T) {
+	t.Parallel()
+	store, dir, _ := uploadTestStorage(t, http.StatusOK, nil)
+
+	ctx := t.Context()
+	for _, key := range []string{"a", "c", "z"} {
+		_, err := store.db.Insert(schema.ImageTable).Rows(goqu.Record{
+			schema.ImageTableDirColName: dir, schema.ImageTableFilepathColName: key,
+			schema.ImageTableFilesizeColName: 10, schema.ImageTableHeightColName: 1, schema.ImageTableWidthColName: 1,
+		}).Executor().ExecContext(ctx)
+		require.NoError(t, err)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet || request.URL.Query().Get("list-type") != "2" {
+			http.Error(writer, "unexpected request", http.StatusBadRequest)
+
+			return
+		}
+
+		page := `<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>
+ <Contents><Key>b</Key><Size>1</Size></Contents>`
+		if request.URL.Query().Get("continuation-token") == "next" {
+			page = `<IsTruncated>false</IsTruncated><Contents><Key>c</Key><Size>9</Size></Contents>
+ <Contents><Key>lost-and-found/x</Key><Size>1</Size></Contents>`
+		}
+
+		_, _ = io.WriteString(writer, "<ListBucketResult>"+page+"</ListBucketResult>")
+	}))
+	defer server.Close()
+
+	store.config.S3.Endpoint = server.URL
+
+	var out bytes.Buffer
+	require.NoError(t, store.Audit(ctx, dir, &out))
+
+	var report inventory
+	require.NoError(t, json.Unmarshal(out.Bytes(), &report))
+	require.Equal(
+		t,
+		inventory{Records: 3, Objects: 3, Missing: 2, SizeMismatch: 1, Unreferenced: 3, Untracked: 1, Quarantined: 1},
+		report,
+	)
 }

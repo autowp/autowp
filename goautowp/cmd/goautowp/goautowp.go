@@ -118,8 +118,16 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 		},
 		Commands: []*cli.Command{
 			{
-				Name: "image-storage",
+				Name:    "image-storage",
+				Aliases: []string{"images"},
 				Commands: []*cli.Command{
+					{
+						Name: "audit", Usage: "Compare one image directory with its S3 inventory (read only)",
+						Flags: []cli.Flag{&cli.StringFlag{Name: dirFlag, Required: true}},
+						Action: func(ctx context.Context, command *cli.Command) error {
+							return autowpApp.AuditImages(ctx, command.String(dirFlag), command.Writer)
+						},
+					},
 					{
 						Name: "get-image",
 						Flags: []cli.Flag{
@@ -444,6 +452,27 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 				Name: "catalogue-rebuild-item-order-cache",
 				Action: func(ctx context.Context, _ *cli.Command) error {
 					return autowpApp.RebuildItemOrderCache(ctx)
+				},
+			},
+			{
+				Name: "df",
+				Commands: []*cli.Command{
+					{
+						Name:  "audit",
+						Usage: "Check duplicate index coverage and directed pairs (read only)",
+						Flags: []cli.Flag{
+							&cli.UintFlag{Name: "sample", Usage: "Maximum originals to download and hash"},
+							&cli.Int64Flag{Name: "after", Usage: "Sample picture IDs after this ID"},
+						},
+						Action: func(ctx context.Context, command *cli.Command) error {
+							return autowpApp.AuditDuplicates(
+								ctx,
+								command.Int64("after"),
+								command.Uint("sample"),
+								command.Writer,
+							)
+						},
+					},
 				},
 			},
 			{

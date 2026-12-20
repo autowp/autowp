@@ -43,7 +43,6 @@ import (
 	"github.com/autowp/goautowp/internal/messaging"
 	"github.com/autowp/goautowp/internal/mosts"
 	"github.com/autowp/goautowp/internal/pictures"
-	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/statistics"
 	"github.com/autowp/goautowp/internal/telegram"
 	"github.com/autowp/goautowp/internal/textstorage"
@@ -1039,7 +1038,17 @@ func (s *Container) duplicateFinderLocked(ctx context.Context) (*duplicatefinder
 			return nil, err
 		}
 
-		s.duplicateFinder, err = duplicatefinder.New(db, s.Config().RabbitMQ, s.Config().DuplicateFinder)
+		images, err := s.imageStorageLocked(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		s.duplicateFinder, err = duplicatefinder.New(
+			db,
+			s.Config().RabbitMQ,
+			s.Config().DuplicateFinder,
+			images.ImageBlob,
+		)
 		if err != nil {
 			return nil, fmt.Errorf("goautowp.duplicateFinderLocked: New: %w", err)
 		}
@@ -1169,14 +1178,6 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 			ComplianceRepository:  complianceRepository,
 			RabbitMQ:              cfg.RabbitMQ,
 			DuplicateFinderConfig: cfg.DuplicateFinder,
-			BeforePictureDeleted: func(id int64) error {
-				commentsRepository, err := s.commentsRepositoryLocked(ctx)
-				if err != nil {
-					return err
-				}
-
-				return commentsRepository.DeleteTopic(ctx, schema.CommentMessageTypeIDPictures, id)
-			},
 			AfterPictureAccepted: func(ctx context.Context) error {
 				// Best-effort: a missed live-reload ping isn't worth failing the accept.
 				if err := pictures.PublishAccepted(ctx, redisClient); err != nil {

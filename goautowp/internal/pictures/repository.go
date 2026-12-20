@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/duplicatequeue"
@@ -124,7 +125,6 @@ type Repository struct {
 	perspectiveCacheMutex sync.Mutex
 	rabbitMQ              string
 	dfConfig              config.DuplicateFinderConfig
-	beforePictureDeleted  func(id int64) error
 	afterPictureAccepted  func(ctx context.Context) error
 
 	afterPictureAcceptedAchievements func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error
@@ -179,8 +179,9 @@ const (
 )
 
 const (
-	queueLifetimeDays = 7
-	queueBatchSize    = 1000
+	queueLifetimeDays   = 7
+	pictureWriteTimeout = 2 * time.Minute
+	queueBatchSize      = 1000
 
 	ImageMaxFileSize = 1024 * 1024 * 100
 	ImageMinWidth    = 640
@@ -199,7 +200,6 @@ type RepositoryDependencies struct {
 	ComplianceRepository             *compliance.Repository
 	RabbitMQ                         string
 	DuplicateFinderConfig            config.DuplicateFinderConfig
-	BeforePictureDeleted             func(id int64) error
 	AfterPictureAccepted             func(ctx context.Context) error
 	AfterPictureAcceptedAchievements func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error
 	AfterPictureQueuedForRemoval     func(ctx context.Context, moderatorID int64) error
@@ -216,7 +216,6 @@ func NewRepository(deps RepositoryDependencies) *Repository {
 		perspectiveCacheMutex: sync.Mutex{},
 		rabbitMQ:              deps.RabbitMQ,
 		dfConfig:              deps.DuplicateFinderConfig,
-		beforePictureDeleted:  deps.BeforePictureDeleted,
 		afterPictureAccepted:  deps.AfterPictureAccepted,
 
 		afterPictureAcceptedAchievements: deps.AfterPictureAcceptedAchievements,
@@ -891,13 +890,16 @@ func (s *Repository) Normalize(ctx context.Context, id int64) error {
 		return err
 	}
 
-	if pic.ImageID.Valid {
-		if err = s.imageStorage.Normalize(ctx, int(pic.ImageID.Int64)); err != nil {
-			return fmt.Errorf("pictures.Normalize: %w", err)
-		}
+	if !pic.ImageID.Valid {
+		return nil
 	}
 
-	return nil
+	imageID := int(pic.ImageID.Int64)
+	if err := s.imageStorage.Normalize(ctx, imageID); err != nil {
+		return fmt.Errorf("edit picture: %w", err)
+	}
+
+	return s.reindexEdited(ctx, id, imageID)
 }
 
 // StripAuthorEXIF removes EXIF metadata (Artist/Copyright, and everything else) from the stored
@@ -922,19 +924,21 @@ func (s *Repository) StripAuthorEXIF(ctx context.Context, pictureIDs []int64, au
 		return nil
 	}
 
-	var imageIDs []int64
+	var rows []schema.PictureRow
 
-	err := s.db.Select(schema.PictureTableImageIDCol).
+	err := s.db.Select(schema.PictureTableIDCol, schema.PictureTableImageIDCol).
 		From(schema.PictureTable).
 		Where(schema.PictureTableIDCol.In(pictureIDs), schema.PictureTableImageIDCol.IsNotNull()).
-		ScanValsContext(ctx, &imageIDs)
+		ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return fmt.Errorf("pictures.StripAuthorEXIF: scan rows: %w", err)
 	}
 
 	stripped, failed := 0, 0
 
-	for _, imageID := range imageIDs {
+	for _, row := range rows {
+		imageID := row.ImageID.Int64
+
 		matched, stripErr := s.imageStorage.StripEXIFIfContains(ctx, int(imageID), authorNames)
 		if stripErr != nil {
 			failed++
@@ -946,11 +950,15 @@ func (s *Repository) StripAuthorEXIF(ctx context.Context, pictureIDs []int64, au
 
 		if matched {
 			stripped++
+
+			if err := s.reindexEdited(ctx, row.ID, int(imageID)); err != nil {
+				logging.Warnf("queue edited picture %d: %s", row.ID, err)
+			}
 		}
 	}
 
 	logging.Infof(
-		"StripAuthorEXIF: done, %d/%d images stripped, %d failed", stripped, len(imageIDs), failed,
+		"StripAuthorEXIF: done, %d/%d images stripped, %d failed", stripped, len(rows), failed,
 	)
 
 	return nil
@@ -966,13 +974,16 @@ func (s *Repository) Flop(ctx context.Context, id int64) error {
 		return err
 	}
 
-	if pic.ImageID.Valid {
-		if err = s.imageStorage.Flop(ctx, int(pic.ImageID.Int64)); err != nil {
-			return fmt.Errorf("pictures.Flop: %w", err)
-		}
+	if !pic.ImageID.Valid {
+		return nil
 	}
 
-	return nil
+	imageID := int(pic.ImageID.Int64)
+	if err := s.imageStorage.Flop(ctx, imageID); err != nil {
+		return fmt.Errorf("edit picture: %w", err)
+	}
+
+	return s.reindexEdited(ctx, id, imageID)
 }
 
 func (s *Repository) Repair(ctx context.Context, id int64) error {
@@ -2299,71 +2310,25 @@ type filenameItem struct {
 	PictureItemTypeID schema.PictureItemType `db:"type"`
 }
 
+func expiredPictures() exp.Expression {
+	return goqu.And(schema.PictureTableStatusCol.Eq(schema.PictureStatusRemoving),
+		goqu.Or(schema.PictureTableRemovingDateCol.IsNull(),
+			schema.PictureTableRemovingDateCol.Lt(goqu.L("CURRENT_DATE - ?::integer", queueLifetimeDays))))
+}
+
 func (s *Repository) ClearQueue(ctx context.Context) error {
-	var pictures []schema.PictureRow
+	var ids []int64
 
-	err := s.db.Select(schema.PictureTableIDCol, schema.PictureTableImageIDCol).
-		From(schema.PictureTable).
-		Where(
-			schema.PictureTableStatusCol.Eq(schema.PictureStatusRemoving),
-			goqu.Or(
-				schema.PictureTableRemovingDateCol.IsNull(),
-				schema.PictureTableRemovingDateCol.Lt(
-					goqu.L("CURRENT_DATE - INTERVAL ?", fmt.Sprintf("%d DAY", queueLifetimeDays)),
-				),
-			),
-		).
-		Limit(queueBatchSize).
-		ScanStructsContext(ctx, &pictures)
+	err := s.db.Select(schema.PictureTableIDCol).From(schema.PictureTable).Where(expiredPictures()).
+		Order(schema.PictureTableIDCol.Asc()).Limit(queueBatchSize).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return fmt.Errorf("pictures.ClearQueue: scan rows: %w", err)
+		return fmt.Errorf("list expired pictures: %w", err)
 	}
 
-	count := len(pictures)
-
-	if count == 0 {
-		logging.Info("Nothing to clear")
-
-		return nil
-	}
-
-	logging.Warnf("Removing %d pictures", count)
-
-	for _, picture := range pictures {
-		iCtx := context.WithoutCancel(ctx)
-
-		_, err = s.DeletePictureItemsByPicture(ctx, picture.ID)
-		if err != nil {
+	for _, id := range ids {
+		if err := s.clearExpiredPicture(ctx, id); err != nil {
 			return err
 		}
-
-		err = s.beforePictureDeleted(picture.ID)
-		if err != nil {
-			return err
-		}
-
-		imageID := picture.ImageID
-		if !imageID.Valid {
-			logging.Warnf("Broken picture `%d`. Skip", picture.ID)
-
-			continue
-		}
-
-		_, err = s.db.Delete(schema.PictureTable).
-			Where(schema.PictureTableIDCol.Eq(picture.ID)).
-			Executor().ExecContext(iCtx)
-		if err != nil {
-			return fmt.Errorf("pictures.ClearQueue: execute statement: %w", err)
-		}
-
-		logging.Warnf("Picture %d removed", picture.ID)
-
-		err = s.imageStorage.RemoveImage(iCtx, int(imageID.Int64))
-		if err != nil {
-			return fmt.Errorf("pictures.ClearQueue: RemoveImage: %w", err)
-		}
-
-		logging.Warnf("Image %d removed", imageID.Int64)
 	}
 
 	return nil
@@ -2436,7 +2401,12 @@ func (s *Repository) AddPictureFromReader(
 		return 0, err
 	}
 
-	ctx = context.WithoutCancel(ctx)
+	if err := ctx.Err(); err != nil {
+		return 0, fmt.Errorf("before picture upload: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
+	defer cancel()
 
 	imageID, err := s.imageStorage.AddImageFromReader(
 		ctx,
@@ -2451,39 +2421,9 @@ func (s *Repository) AddPictureFromReader(
 		return 0, fmt.Errorf("pictures.AddPictureFromReader: AddImageFromReader: %w", err)
 	}
 
-	img, err := s.imageStorage.Image(ctx, imageID)
+	pictureID, err := s.insertUpload(ctx, imageID, imageConfig, opts)
 	if err != nil {
-		return 0, fmt.Errorf("pictures.AddPictureFromReader: Image: %w", err)
-	}
-
-	identity, err := s.generateIdentity(ctx)
-	if err != nil {
-		return 0, err
-	}
-
-	var pictureID int64
-
-	// add record to db
-	success, err := s.db.Insert(schema.PictureTable).
-		Rows(newPictureRow(pictureInsertParams{
-			fileSize:         int(img.FileSize()),
-			height:           imageConfig.Height,
-			identity:         identity,
-			imageID:          imageID,
-			license:          opts.License,
-			remoteAddr:       opts.RemoteAddr,
-			replacePictureID: opts.ReplacePictureID,
-			sourceURL:        opts.SourceURL,
-			userID:           opts.UserID,
-			width:            imageConfig.Width,
-		})).
-		Returning(schema.PictureTableIDCol).Executor().ScanValContext(ctx, &pictureID)
-	if err != nil {
-		return 0, fmt.Errorf("pictures.AddPictureFromReader: scan result: %w", err)
-	}
-
-	if !success {
-		return 0, errNoRowsReturned
+		return 0, errors.Join(err, s.removeUpload(ctx, imageID))
 	}
 
 	if err := s.attachPictureItems(ctx, pictureID, opts); err != nil {
@@ -3460,4 +3400,109 @@ func orderByPictureColumns(sqSelect *goqu.SelectDataset, order OrderBy) *goqu.Se
 	}
 
 	return sqSelect
+}
+
+func (s *Repository) insertUpload(
+	ctx context.Context,
+	imageID int,
+	dims image.Config,
+	opts UploadOptions,
+) (int64, error) {
+	img, err := s.imageStorage.Image(ctx, imageID)
+	if err != nil {
+		return 0, fmt.Errorf("pictures.AddPictureFromReader: Image: %w", err)
+	}
+
+	identity, err := s.generateIdentity(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	var pictureID int64
+
+	// add record to db
+	success, err := s.db.Insert(schema.PictureTable).
+		Rows(newPictureRow(pictureInsertParams{
+			fileSize:         int(img.FileSize()),
+			height:           dims.Height,
+			identity:         identity,
+			imageID:          imageID,
+			license:          opts.License,
+			remoteAddr:       opts.RemoteAddr,
+			replacePictureID: opts.ReplacePictureID,
+			sourceURL:        opts.SourceURL,
+			userID:           opts.UserID,
+			width:            dims.Width,
+		})).
+		Returning(schema.PictureTableIDCol).Executor().ScanValContext(ctx, &pictureID)
+	if err != nil {
+		return 0, fmt.Errorf("pictures.AddPictureFromReader: scan result: %w", err)
+	}
+
+	if !success {
+		return 0, errNoRowsReturned
+	}
+
+	return pictureID, nil
+}
+
+func (s *Repository) reindexEdited(ctx context.Context, id int64, imageID int) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
+	defer cancel()
+
+	return s.queueIndexImage(ctx, id, imageID)
+}
+
+func (s *Repository) clearExpiredPicture(ctx context.Context, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin picture cleanup: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var pic schema.PictureRow
+
+	found, err := tx.Select(schema.PictureTableImageIDCol).From(schema.PictureTable).
+		Where(schema.PictureTableIDCol.Eq(id), expiredPictures()).ForUpdate(goqu.Wait).ScanStructContext(ctx, &pic)
+	if err != nil {
+		return fmt.Errorf("lock expired picture: %w", err)
+	}
+
+	if !found {
+		return nil
+	}
+
+	_, err = tx.Delete(schema.PictureItemTable).
+		Where(schema.PictureItemTablePictureIDCol.Eq(id)).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("remove picture links: %w", err)
+	}
+
+	if err := comments.DeleteTopicTx(ctx, tx, schema.CommentMessageTypeIDPictures, id); err != nil {
+		return fmt.Errorf("remove picture discussion: %w", err)
+	}
+
+	_, err = tx.Delete(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(id)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("remove expired picture: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit picture cleanup: %w", err)
+	}
+
+	if !pic.ImageID.Valid {
+		return nil
+	}
+
+	return s.removeUpload(ctx, int(pic.ImageID.Int64))
+}
+
+func (s *Repository) removeUpload(ctx context.Context, id int) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
+	defer cancel()
+
+	return errutil.Wrap(s.imageStorage.RemoveImage(ctx, id), "remove picture image")
 }

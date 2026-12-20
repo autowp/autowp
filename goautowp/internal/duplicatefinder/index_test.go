@@ -1,10 +1,11 @@
 package duplicatefinder
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
+	"io"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,15 +26,38 @@ func testFinder(t *testing.T) *Finder {
 
 	db, pool, _ := testutil.NewPostgres(t, "../..")
 	_, err := pool.ExecContext(t.Context(), `
+		CREATE TEMP TABLE image (id integer primary key);
+		CREATE TEMP TABLE picture (id integer primary key, image_id integer);
+		INSERT INTO image VALUES (1), (2);
+		INSERT INTO picture VALUES (1,1),(2,2);
 		CREATE TEMP TABLE df_hash (LIKE public.df_hash INCLUDING ALL);
 		CREATE TEMP TABLE df_distance (LIKE public.df_distance INCLUDING ALL);`)
 	require.NoError(t, err)
 
 	cfg := config.LoadConfig("../..")
-	finder, err := New(db, cfg.RabbitMQ, config.DuplicateFinderConfig{Queue: uuid.NewString()})
+	finder, err := New(
+		db,
+		cfg.RabbitMQ,
+		config.DuplicateFinderConfig{Queue: uuid.NewString()},
+		func(context.Context, int) (io.ReadCloser, error) {
+			return os.Open("../../tests/testdata/images/large.jpg")
+		},
+	)
 	require.NoError(t, err)
 
 	return finder
+}
+
+func snapshot(t *testing.T, f *Finder, id int64) source {
+	t.Helper()
+
+	var src source
+
+	ok, err := sourceQuery(f.db.Select(), id).ScanStructContext(t.Context(), &src)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	return src
 }
 
 func TestIndexRetriedAndRolledBack(t *testing.T) {
@@ -41,19 +65,19 @@ func TestIndexRetriedAndRolledBack(t *testing.T) {
 	finder := testFinder(t)
 	ctx := t.Context()
 	hash := bitString(hashFile(t, "large.jpg"))
-	require.NoError(t, finder.storeHash(ctx, 1, hash))
+	require.NoError(t, finder.storeHash(ctx, 1, hash, snapshot(t, finder, 1)))
 	_, err := finder.db.ExecContext(ctx, "ALTER TABLE df_distance ADD CONSTRAINT force_failure CHECK (distance > 0)")
 	require.NoError(t, err)
-	require.Error(t, finder.storeHash(ctx, 2, hash))
+	require.Error(t, finder.storeHash(ctx, 2, hash, snapshot(t, finder, 2)))
 	count, err := finder.db.From(schema.DfHashTable).CountContext(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
 
 	_, err = finder.db.ExecContext(ctx, "ALTER TABLE df_distance DROP CONSTRAINT force_failure")
 	require.NoError(t, err)
-	require.NoError(t, finder.storeHash(ctx, 2, hash))
+	require.NoError(t, finder.storeHash(ctx, 2, hash, snapshot(t, finder, 2)))
 	require.NoError(t, finder.HideSimilar(ctx, 1, 2))
-	require.NoError(t, finder.storeHash(ctx, 2, hash))
+	require.NoError(t, finder.storeHash(ctx, 2, hash, snapshot(t, finder, 2)))
 	count, err = finder.db.From(schema.DfDistanceTable).Where(schema.DfDistanceTableHideCol.IsTrue()).CountContext(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, count)
@@ -98,39 +122,33 @@ func TestIndexQueue(t *testing.T) {
 
 	var requests atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+	read := finder.readImage
+	finder.readImage = func(ctx context.Context, id int) (io.ReadCloser, error) {
 		if requests.Add(1) == 1 {
-			http.Error(writer, "unavailable", http.StatusServiceUnavailable)
-
-			return
+			return nil, io.ErrUnexpectedEOF
 		}
 
-		http.ServeFile(writer, req, "../../tests/testdata/images/large.jpg")
-	}))
-	defer server.Close()
+		return read(ctx, id)
+	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
-	body, err := json.Marshal(pictures.DuplicateFinderInputMessage{PictureID: 1, URL: server.URL})
+	body, err := json.Marshal(pictures.DuplicateFinderInputMessage{PictureID: 1, URL: "obsolete"})
 	require.NoError(t, err)
-	require.NoError(t, publisher.Publish(ctx, body))
 	require.NoError(t, publisher.Publish(ctx, []byte("malformed")))
+	require.NoError(t, publisher.Publish(ctx, body))
 
 	done := make(chan error, 1)
 	go func() { done <- finder.consume(ctx) }()
 
-	// Wait for the second delivery to be parked. Prefetch one means the first was acknowledged.
+	// The second job cannot start until the broker confirms parking the first
+	// and the worker acknowledges it. Queue visibility alone races the confirm.
 	require.Eventually(t, func() bool {
-		result, err := ch.QueueDeclarePassive(queue, true, false, false, false, nil)
+		count, err := finder.db.From(schema.DfHashTable).CountContext(ctx)
 
-		return err == nil && result.Messages == 0 && requests.Load() >= 2
+		return err == nil && count == 1
 	}, 8*time.Second, 20*time.Millisecond)
-	require.Eventually(t, func() bool {
-		result, err := ch.QueueDeclarePassive(queue+".failed", true, false, false, false, nil)
-
-		return err == nil && result.Messages == 1
-	}, 3*time.Second, 20*time.Millisecond)
 	cancel()
 	require.NoError(t, <-done)
 	require.EqualValues(t, 2, requests.Load())
@@ -156,14 +174,15 @@ func TestInterruptedIndexRedelivered(t *testing.T) {
 
 	started := make(chan struct{}, 1)
 
-	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+	finder.readImage = func(ctx context.Context, _ int) (io.ReadCloser, error) {
 		started <- struct{}{}
 
-		<-req.Context().Done()
-	}))
-	defer server.Close()
+		<-ctx.Done()
 
-	body, err := json.Marshal(pictures.DuplicateFinderInputMessage{PictureID: 1, URL: server.URL})
+		return nil, ctx.Err()
+	}
+
+	body, err := json.Marshal(pictures.DuplicateFinderInputMessage{PictureID: 1, URL: "obsolete"})
 	require.NoError(t, err)
 	require.NoError(t, publisher.Publish(ctx, body))
 
@@ -183,4 +202,72 @@ func TestInterruptedIndexRedelivered(t *testing.T) {
 
 		return err == nil && ok && msg.Redelivered && string(msg.Body) == string(body)
 	}, 3*time.Second, 20*time.Millisecond)
+}
+
+func TestChangedSourceRejected(t *testing.T) {
+	t.Parallel()
+	finder := testFinder(t)
+	ctx := t.Context()
+	src := snapshot(t, finder, 1)
+	_, err := finder.db.ExecContext(ctx, "UPDATE image SET id=id WHERE id=1")
+	require.NoError(t, err)
+	require.ErrorIs(t, finder.storeHash(ctx, 1, bitString(hashFile(t, "test.jpg")), src), errSourceChanged)
+	require.NoError(t, finder.Index(ctx, 1))
+}
+
+func TestIndexRespectsContextDeadline(t *testing.T) {
+	t.Parallel()
+	finder := testFinder(t)
+	finder.readImage = func(ctx context.Context, _ int) (io.ReadCloser, error) {
+		<-ctx.Done()
+
+		return nil, ctx.Err()
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+
+	require.ErrorIs(t, finder.Index(ctx, 1), context.DeadlineExceeded)
+}
+
+func TestAuditIndex(t *testing.T) {
+	t.Parallel()
+	finder := testFinder(t)
+	ctx := t.Context()
+	require.NoError(t, finder.Index(ctx, 1))
+	require.NoError(t, finder.Index(ctx, 2))
+	_, err := finder.db.ExecContext(ctx, `
+ INSERT INTO picture VALUES (3,1),(4,NULL);
+ UPDATE df_distance SET distance=42 WHERE src_picture_id=1;
+ INSERT INTO df_distance VALUES(3,4,50,true);
+ `)
+	require.NoError(t, err)
+
+	finder.readImage = func(context.Context, int) (io.ReadCloser, error) {
+		return os.Open("../../tests/testdata/images/test.jpg")
+	}
+
+	var out bytes.Buffer
+	require.NoError(t, finder.Audit(ctx, 1, 1, &out))
+
+	var got indexReport
+	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+	require.Equal(t, indexReport{
+		Eligible: 3, MissingHashes: 1,
+		Visible: 2, Hidden: 1, MissingReverse: 1, Asymmetric: 2, IncorrectDistance: 1,
+		Checked: 1, LastID: 2, StaleHashes: 1,
+	}, got)
+
+	n, err := finder.db.From(schema.DfDistanceTable).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, n)
+
+	_, err = finder.db.Delete(schema.DfDistanceTable).
+		Where(schema.DfDistanceTableHideCol.IsFalse()).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+	missing, err := finder.missingMatches(ctx, 1)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, missing)
 }

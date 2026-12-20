@@ -10,24 +10,23 @@ import (
 	_ "image/png"  // PNG support
 	"io"
 	"math/bits"
-	"net/http"
 	"time"
 
 	"github.com/ajdnik/imghash/v2"
 	"github.com/ajdnik/imghash/v2/hashtype"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
-	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 	_ "github.com/gen2brain/avif" // AVIF support
 	_ "golang.org/x/image/bmp"    // BMP support
 	_ "golang.org/x/image/webp"   // WEBP support
 )
 
 var (
-	errImageResponse      = errors.New("unexpected image response")
+	errSourceChanged      = errors.New("picture source changed during indexing")
 	errInvalidID          = errors.New("invalid id provided")
 	errUnexpectedHashType = errors.New("PDQ hasher: unexpected hash type")
 )
@@ -49,55 +48,64 @@ const indexDelay = 100 * time.Millisecond
 const fetchImageTimeout = 30 * time.Second
 
 type Finder struct {
-	db       *goqu.Database
-	rabbitMQ string
-	config   config.DuplicateFinderConfig
+	readImage func(context.Context, int) (io.ReadCloser, error)
+	db        *goqu.Database
+	rabbitMQ  string
+	config    config.DuplicateFinderConfig
 }
 
 func New(
 	db *goqu.Database,
 	rabbitMQ string,
 	config config.DuplicateFinderConfig,
+	readImage func(context.Context, int) (io.ReadCloser, error),
 ) (*Finder, error) {
 	return &Finder{
-		db:       db,
-		rabbitMQ: rabbitMQ,
-		config:   config,
+		readImage: readImage,
+		db:        db,
+		rabbitMQ:  rabbitMQ,
+		config:    config,
 	}, nil
 }
 
-// Index calculates and stores the picture hash and updates duplicate distances.
-func (s *Finder) Index(ctx context.Context, id int64, url string) error {
+type source struct {
+	ImageID int    `db:"image_id"`
+	Version string `db:"version"`
+}
+
+// xmin detects edits even when an object is rewritten at the same path and size.
+// It is only compared across one fetch, never persisted as a version number.
+func sourceQuery(q *goqu.SelectDataset, id int64) *goqu.SelectDataset {
+	return q.From(schema.PictureTable).
+		Select(schema.PictureTableImageIDCol, goqu.Cast(schema.ImageTable.Col("xmin"), "text").As("version")).
+		Join(schema.ImageTable, goqu.On(schema.ImageTableIDCol.Eq(schema.PictureTableImageIDCol))).
+		Where(schema.PictureTableIDCol.Eq(id))
+}
+
+// Index reads the current original from storage. URLs in older queue messages
+// can already have been reassigned to another picture.
+func (s *Finder) Index(ctx context.Context, id int64) error {
 	if id <= 0 {
 		return errInvalidID
 	}
 
-	logging.Infof("Indexing picture %v", id)
+	var src source
 
-	fetchCtx, cancel := context.WithTimeout(ctx, fetchImageTimeout)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, url, nil)
+	found, err := sourceQuery(s.db.Select(), id).ScanStructContext(ctx, &src)
 	if err != nil {
-		return fmt.Errorf("duplicatefinder.Index: NewRequestWithContext: %w", err)
+		return fmt.Errorf("resolve picture source: %w", err)
 	}
 
-	resp, err := http.DefaultClient.Do(req) //nolint:bodyclose // Deferred util.Close handles the body.
-	if err != nil {
-		return fmt.Errorf("duplicatefinder.Index: Do: %w", err)
-	}
-	defer util.Close(resp.Body)
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w: HTTP %d", errImageResponse, resp.StatusCode)
+	if !found {
+		return nil
 	}
 
-	hash, err := getFileHash(resp.Body)
+	hash, err := s.readHash(ctx, src.ImageID)
 	if err != nil {
 		return err
 	}
 
-	return s.storeHash(ctx, id, bitString(hash))
+	return s.storeHash(ctx, id, hash, src)
 }
 
 func (s *Finder) HideSimilar(ctx context.Context, srcPictureID, dstPictureID int64) error {
@@ -183,12 +191,27 @@ func bitString(hash []byte) string {
 	return string(out)
 }
 
-func (s *Finder) storeHash(ctx context.Context, id int64, hash string) error {
+func (s *Finder) storeHash(ctx context.Context, id int64, hash string, src source) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin duplicate indexing: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	var current source
+
+	found, err := sourceQuery(tx.Select(), id).ForShare(goqu.Wait).ScanStructContext(ctx, &current)
+	if err != nil {
+		return fmt.Errorf("verify picture source: %w", err)
+	}
+
+	if !found {
+		return nil
+	}
+
+	if current != src {
+		return errSourceChanged
+	}
 
 	// Serialize index writers so two new pictures cannot both miss the other uncommitted hash.
 	_, err = tx.Select(goqu.Func("pg_advisory_xact_lock", goqu.Func("hashtext", schema.DfHashTableName))).
@@ -232,11 +255,10 @@ func updateDistance(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
 	err := tx.Select(goqu.Star()).
 		From(tx.Select(
 			other.Col(schema.DfHashTablePictureIDColName),
-			goqu.Func("BIT_COUNT", goqu.L(
-				"? # ?",
+			hashDistance(
 				own.Col(schema.DfHashTableHashColName),
 				other.Col(schema.DfHashTableHashColName),
-			)).As(distanceAlias),
+			).As(distanceAlias),
 		).
 			From(
 				schema.DfHashTable.As(ownAlias),
@@ -291,4 +313,26 @@ func updateDistance(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
 		Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "duplicatefinder.updateDistance: execute statement")
+}
+
+func (s *Finder) readHash(ctx context.Context, imageID int) (string, error) {
+	fetchCtx, cancel := context.WithTimeout(ctx, fetchImageTimeout)
+	defer cancel()
+
+	body, err := s.readImage(fetchCtx, imageID)
+	if err != nil {
+		return "", fmt.Errorf("read original image: %w", err)
+	}
+	defer util.Close(body)
+
+	hash, err := getFileHash(body)
+	if err != nil {
+		return "", err
+	}
+
+	return bitString(hash), nil
+}
+
+func hashDistance(left, right exp.IdentifierExpression) exp.SQLFunctionExpression {
+	return goqu.Func("bit_count", goqu.L("? # ?", left, right))
 }
