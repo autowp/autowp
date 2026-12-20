@@ -323,9 +323,9 @@
                     />
                   </div>
                   <div class="col-6">
+                    <label class="visually-hidden" for="taken_month" i18n>Month</label>
                     <select
-                      aria-label="Month"
-                      i18n-aria-label
+                      id="taken_month"
                       title="Month"
                       i18n-title
                       class="form-select"
@@ -337,14 +337,8 @@
                     </select>
                   </div>
                   <div class="col-3">
-                    <select
-                      aria-label="Day"
-                      i18n-aria-label
-                      title="Day"
-                      i18n-title
-                      class="form-select"
-                      [formField]="settingsForm.day"
-                    >
+                    <label class="visually-hidden" for="taken_day" i18n>Day</label>
+                    <select id="taken_day" title="Day" i18n-title class="form-select" [formField]="settingsForm.day">
                       @for (day of dayOptions; track day.value) {
                         <option [value]="day.value">{{ day.name }}</option>
                       }

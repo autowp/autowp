@@ -4,20 +4,15 @@
 
 @for (row of contactsForm.rows; track row; let i = $index) {
   <div class="row g-2 mb-2 align-items-start">
-    <div class="col-sm-4">
-      <select
-        aria-label="Social network"
-        i18n-aria-label
-        class="form-select"
-        [formField]="row.platform"
-        (change)="validateRow(i)"
-      >
+    <label class="col-sm-4">
+      <span class="visually-hidden" i18n>Social network</span>
+      <select class="form-select" [formField]="row.platform" (change)="validateRow(i)">
         <option i18n [value]="UNSPECIFIED">— social network —</option>
         @for (platform of platforms; track platform.id) {
           <option [value]="platform.id">{{ platform.name }}</option>
         }
       </select>
-    </div>
+    </label>
     <div class="col-sm-7">
       <input
         aria-label="link or username"

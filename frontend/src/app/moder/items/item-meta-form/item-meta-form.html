@@ -175,9 +175,9 @@
           @if (!modelYears.begin_year_fraction().hidden()) {
             @let beginYearFraction = modelYears.begin_year_fraction;
             <div class="col-md-1 col-sm-2 mb-0">
+              <label class="visually-hidden" for="begin_model_year_fraction" i18n>First model year fraction</label>
               <select
-                aria-label="First model year fraction"
-                i18n-aria-label
+                id="begin_model_year_fraction"
                 class="form-select"
                 [class.is-invalid]="
                   (beginYearFraction().invalid() && (beginYearFraction().dirty() || beginYearFraction().touched())) ||
@@ -214,9 +214,9 @@
           @if (!modelYears.end_year_fraction().hidden()) {
             @let endYearFraction = modelYears.end_year_fraction;
             <div class="col-md-1 col-sm-2 mb-0">
+              <label class="visually-hidden" for="end_model_year_fraction" i18n>Last model year fraction</label>
               <select
-                aria-label="Last model year fraction"
-                i18n-aria-label
+                id="end_model_year_fraction"
                 class="form-select"
                 [class.is-invalid]="
                   (endYearFraction().invalid() && (endYearFraction().dirty() || endYearFraction().touched())) ||
@@ -268,9 +268,9 @@
           @if (!begin.month().hidden()) {
             @let beginMonth = begin.month;
             <div class="col-md-4 col-sm-7 mb-0">
+              <label class="visually-hidden" for="begin_month" i18n>Start month</label>
               <select
-                aria-label="Start month"
-                i18n-aria-label
+                id="begin_month"
                 title="month"
                 i18n-title
                 class="form-select"
@@ -322,9 +322,9 @@
           @if (!end.month().hidden()) {
             @let endMonth = end.month;
             <div class="col-md-4 col-sm-7 mb-0">
+              <label class="visually-hidden" for="end_month" i18n>End month</label>
               <select
-                aria-label="End month"
-                i18n-aria-label
+                id="end_month"
                 title="month"
                 i18n-title
                 class="form-select"
@@ -343,9 +343,9 @@
           @if (!end.today().hidden()) {
             @let today = end.today;
             <div class="col-md-4 col-sm-3 mb-0">
+              <label class="visually-hidden" for="today" i18n>Still in production</label>
               <select
-                aria-label="Still in production"
-                i18n-aria-label
+                id="today"
                 title="today"
                 i18n-title
                 class="form-select"
@@ -400,9 +400,9 @@
           @if (!produced.exactly().hidden()) {
             @let exactly = produced.exactly;
             <div class="col-md-4 col-sm-4 mb-0">
+              <label class="visually-hidden" for="production_count_accuracy" i18n>Production count accuracy</label>
               <select
-                aria-label="Production count accuracy"
-                i18n-aria-label
+                id="production_count_accuracy"
                 class="form-select"
                 [class.is-invalid]="
                   (exactly().invalid() && (exactly().dirty() || exactly().touched())) ||

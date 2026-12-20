@@ -37,12 +37,8 @@
     </a>
   }
 
-  <a
-    class="comments carousel-control"
-    aria-label="Comments"
-    i18n-aria-label
-    [routerLink]="prefix().concat([item.identity])"
-  >
+  <a class="comments carousel-control" [routerLink]="prefix().concat([item.identity])">
+    <span class="visually-hidden" i18n>Comments</span>
     <i class="bi bi-chat-fill" aria-hidden="true"></i>
     @if (item.commentsCountTotal) {
       <div class="badge rounded-pill text-bg-info text-dark">
@@ -67,12 +63,11 @@
     <button
       type="button"
       class="like carousel-control"
-      aria-label="Like"
-      i18n-aria-label
       [attr.aria-pressed]="votes.value > 0"
       [disabled]="!authenticated()"
       (click)="vote(1)"
     >
+      <span class="visually-hidden" i18n>Like</span>
       <i
         class="bi"
         aria-hidden="true"
@@ -86,12 +81,11 @@
     <button
       type="button"
       class="dislike carousel-control"
-      aria-label="Dislike"
-      i18n-aria-label
       [attr.aria-pressed]="votes.value < 0"
       [disabled]="!authenticated()"
       (click)="vote(-1)"
     >
+      <span class="visually-hidden" i18n>Dislike</span>
       <i
         class="bi"
         aria-hidden="true"

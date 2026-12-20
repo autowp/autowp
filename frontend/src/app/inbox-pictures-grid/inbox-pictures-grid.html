@@ -35,13 +35,8 @@
     </button>
   </div>
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <span class="text-muted" i18n>Set licence on every photo:</span>
-    <select
-      aria-label="Set licence on every photo:"
-      i18n-aria-label
-      class="form-select form-select-sm w-auto"
-      [formField]="batchForm.license"
-    >
+    <label class="text-muted" for="inbox-batch-license" i18n>Set licence on every photo:</label>
+    <select id="inbox-batch-license" class="form-select form-select-sm w-auto" [formField]="batchForm.license">
       @for (option of licenseOptions; track option.value) {
         <option [value]="option.value">{{ option.label }}</option>
       }
@@ -168,16 +163,14 @@
         @if (editingLicense() === picture.picture.id) {
           @if (licenseForms.get(picture.picture.id); as licenseForm) {
             <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
-              <select
-                aria-label="Licence"
-                i18n-aria-label
-                class="form-select form-select-sm w-auto"
-                [formField]="licenseForm.license"
-              >
-                @for (option of licenseOptions; track option.value) {
-                  <option [value]="option.value">{{ option.label }}</option>
-                }
-              </select>
+              <label>
+                <span class="visually-hidden" i18n>Licence</span>
+                <select class="form-select form-select-sm w-auto" [formField]="licenseForm.license">
+                  @for (option of licenseOptions; track option.value) {
+                    <option [value]="option.value">{{ option.label }}</option>
+                  }
+                </select>
+              </label>
               <button
                 type="button"
                 class="btn btn-outline-secondary btn-sm"

@@ -194,13 +194,8 @@
       @if (isOwner()) {
         @if (!picture.license) {
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <span class="text-muted" i18n>Missing licence? Add one:</span>
-            <select
-              aria-label="Licence"
-              i18n-aria-label
-              class="form-select form-select-sm w-auto"
-              [formField]="fillForm.license"
-            >
+            <label class="text-muted" for="picture-fill-license" i18n>Missing licence? Add one:</label>
+            <select id="picture-fill-license" class="form-select form-select-sm w-auto" [formField]="fillForm.license">
               @for (option of licenseOptions; track option.value) {
                 <option [value]="option.value">{{ option.label }}</option>
               }

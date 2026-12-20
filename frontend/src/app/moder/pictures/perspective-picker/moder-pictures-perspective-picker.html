@@ -1,14 +1,11 @@
-<select
-  aria-label="Perspective"
-  i18n-aria-label
-  class="form-select perspective"
-  [formField]="select"
-  (change)="change()"
->
-  <option [value]="0">--</option>
-  @for (perspective of perspectives$ | async; track perspective.id) {
-    <option [value]="perspective.id">
-      {{ getPerspectiveTranslation(perspective.name) }}
-    </option>
-  }
-</select>
+<label class="d-block">
+  <span class="visually-hidden" i18n>Perspective</span>
+  <select class="form-select perspective" [formField]="select" (change)="change()">
+    <option [value]="0">--</option>
+    @for (perspective of perspectives$ | async; track perspective.id) {
+      <option [value]="perspective.id">
+        {{ getPerspectiveTranslation(perspective.name) }}
+      </option>
+    }
+  </select>
+</label>
