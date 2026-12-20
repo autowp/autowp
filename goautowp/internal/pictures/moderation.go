@@ -19,6 +19,42 @@ func (s *Repository) Accept(
 	id, moderator int64,
 	expected schema.PictureStatus,
 ) (bool, bool, error) {
+	var first, changed bool
+
+	err := s.WithEdit(ctx, id, func(e *Edit) error {
+		var err error
+
+		first, changed, err = e.Accept(ctx, id, moderator, expected)
+
+		return err
+	})
+
+	return first && err == nil, changed && err == nil, err
+}
+
+func (s *Repository) QueueRemove(
+	ctx context.Context,
+	id, moderator int64,
+	expected schema.PictureStatus,
+) (bool, error) {
+	var changed bool
+
+	err := s.WithEdit(ctx, id, func(e *Edit) error {
+		var err error
+
+		changed, err = e.QueueRemove(ctx, id, moderator, expected)
+
+		return err
+	})
+
+	return changed && err == nil, err
+}
+
+func (s *Edit) Accept(
+	ctx context.Context,
+	id, moderator int64,
+	expected schema.PictureStatus,
+) (bool, bool, error) {
 	prior, changed, err := s.moderate(ctx, id, moderator, expected, schema.PictureStatusAccepted)
 	if err != nil || !changed {
 		return false, false, err
@@ -26,13 +62,13 @@ func (s *Repository) Accept(
 
 	first := !prior.AcceptDatetime.Valid
 	if first {
-		s.afterFirstAcceptance(ctx, id, prior.OwnerID, moderator)
+		s.AfterCommit(func(ctx context.Context) { s.original.afterFirstAcceptance(ctx, id, prior.OwnerID, moderator) })
 	}
 
 	return first, true, nil
 }
 
-func (s *Repository) QueueRemove(
+func (s *Edit) QueueRemove(
 	ctx context.Context,
 	id, moderator int64,
 	expected schema.PictureStatus,
@@ -42,22 +78,18 @@ func (s *Repository) QueueRemove(
 		return false, err
 	}
 
-	s.afterRemoval(ctx, id, moderator)
+	s.AfterCommit(func(ctx context.Context) { s.original.afterRemoval(ctx, id, moderator) })
 
 	return true, nil
 }
 
 // Recheck the status used for authorization after waiting for concurrent moderation.
-func (s *Repository) moderate(
+func (s *Edit) moderate(
 	ctx context.Context,
 	id, moderator int64,
 	expected, target schema.PictureStatus,
 ) (*schema.PictureRow, bool, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, false, fmt.Errorf("begin picture moderation: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+	tx := s.tx
 
 	var prior schema.PictureRow
 
@@ -115,10 +147,6 @@ func (s *Repository) moderate(
 		audit.Event{UserID: moderator, Message: message, Pictures: []int64{id}},
 	); err != nil {
 		return nil, false, fmt.Errorf("record picture moderation: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, false, fmt.Errorf("commit picture moderation: %w", err)
 	}
 
 	return &prior, true, nil

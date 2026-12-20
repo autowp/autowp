@@ -16,17 +16,24 @@ import (
 )
 
 var (
-	errNestedUpload    = errors.New("cannot start another transaction inside a picture upload")
+	errNestedPictureTx = errors.New("cannot start another transaction inside a picture transaction")
 	errMissingFilename = errors.New("picture filename has no usable name")
 )
 
 // Adapt goqu's transaction to existing query builders that take *goqu.Database.
 // Never fall back to another connection for a nested transaction.
-type uploadDB struct{ goqu.SQLTx }
+type pictureTxDB struct{ goqu.SQLTx }
 
-func (uploadDB) Begin() (*sql.Tx, error) { return nil, errNestedUpload }
-func (uploadDB) BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error) {
-	return nil, errNestedUpload
+func (pictureTxDB) Begin() (*sql.Tx, error) { return nil, errNestedPictureTx }
+func (pictureTxDB) BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error) {
+	return nil, errNestedPictureTx
+}
+
+func transactionRepository(tx *goqu.TxDatabase) *Repository {
+	db := goqu.New(tx.Dialect(), pictureTxDB{SQLTx: tx.Tx})
+	texts := textstorage.New(db)
+
+	return &Repository{db: db, textStorageRepository: texts, complianceRepository: compliance.NewRepository(db, texts)}
 }
 
 type pictureUpload struct {
@@ -39,9 +46,7 @@ type pictureUpload struct {
 }
 
 func (u *pictureUpload) attach(ctx context.Context, tx *goqu.TxDatabase, imageID int) (string, error) {
-	db := goqu.New(tx.Dialect(), uploadDB{SQLTx: tx.Tx})
-	texts := textstorage.New(db)
-	repo := &Repository{db: db, textStorageRepository: texts, complianceRepository: compliance.NewRepository(db, texts)}
+	repo := transactionRepository(tx)
 
 	id, err := repo.insertUpload(ctx, imageID, u)
 	if err != nil {

@@ -145,3 +145,33 @@ func TestRefreshRepliesCount(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, affected)
 }
+
+func TestModeratorDeleteAndRestore(t *testing.T) {
+	t.Parallel()
+	repo, opts := maintenanceThread(t)
+	ctx := t.Context()
+	id := opts.ParentID
+	require.NoError(t, repo.QueueDeleteMessage(ctx, id, opts.UserID, "original"))
+	require.NoError(t, repo.QueueDeleteMessage(ctx, id, opts.UserID+1, "duplicate"))
+
+	deletedBy := schema.CommentMessageTable.Col(schema.CommentMessageTableDeletedByColName)
+	reason := schema.CommentMessageTable.Col(schema.CommentMessageTableDeleteReasonColName)
+	row := repo.db.From(schema.CommentMessageTable).Where(schema.CommentMessageTableIDCol.Eq(id))
+	count, err := row.Where(
+		deletedBy.Eq(opts.UserID), reason.Eq("original"),
+		schema.CommentMessageTableDeleteDateCol.IsNotNull(),
+	).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	require.NoError(t, repo.RestoreMessage(ctx, id))
+	count, err = row.Where(
+		deletedBy.IsNull(), reason.IsNull(),
+		schema.CommentMessageTableDeleteDateCol.IsNull(), schema.CommentMessageTableDeletedCol.IsFalse(),
+	).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	require.ErrorIs(t, repo.RestoreMessage(ctx, -1), ErrMessageNotFound)
+	require.ErrorIs(t, repo.QueueDeleteMessage(ctx, -1, opts.UserID, "reason"), ErrMessageNotFound)
+}

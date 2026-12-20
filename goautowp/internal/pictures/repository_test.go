@@ -668,3 +668,30 @@ func TestConcurrentPictureModeration(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, changed)
 }
+
+func TestCancelPictureEditAfterVote(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	id := createTestPicture(t, db, sql.NullInt64{})
+	moderator := createRandomUser(t, db)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	notified := false
+	err := repo.WithEdit(ctx, id, func(edit *Edit) error {
+		if _, err := edit.CreateModerVote(ctx, id, moderator, 0, "cancel"); err != nil {
+			return err
+		}
+
+		edit.AfterCommit(func(context.Context) { notified = true })
+		cancel()
+
+		return nil
+	})
+	require.Error(t, err)
+	require.False(t, notified)
+	voted, err := repo.HasVote(t.Context(), id, moderator)
+	require.NoError(t, err)
+	require.False(t, voted)
+}

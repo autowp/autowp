@@ -3,6 +3,7 @@ package pictures_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"testing"
 
 	"github.com/autowp/goautowp/internal/pictures"
@@ -24,6 +25,7 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
  CREATE TEMP TABLE comment_message(id integer primary key,parent_id integer,
  type_id integer,item_id integer,datetime timestamptz DEFAULT now());
  CREATE TEMP TABLE comment_topic (LIKE public.comment_topic INCLUDING ALL);
+ CREATE TEMP TABLE picture_moder_vote (LIKE public.picture_moder_vote INCLUDING ALL);
  CREATE TEMP TABLE log_event (LIKE public.log_event INCLUDING ALL);
  CREATE TEMP TABLE log_event_picture (LIKE public.log_event_picture INCLUDING ALL,CONSTRAINT stop_audit CHECK(false));
  INSERT INTO users VALUES (7,1),(8,0);
@@ -53,6 +55,27 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 			return nil
 		},
 	})
+	err = repo.WithEdit(ctx, 12, func(edit *pictures.Edit) error {
+		return edit.ClearReplacePicture(ctx, 12, 9)
+	})
+	require.ErrorContains(t, err, "stop_audit")
+	checkReplacement(t, db, false)
+
+	err = repo.WithEdit(ctx, 11, func(edit *pictures.Edit) error {
+		if _, err := edit.CreateModerVote(ctx, 11, 9, 0, "remove"); err != nil {
+			return fmt.Errorf("save vote: %w", err)
+		}
+
+		return edit.ReturnToInbox(ctx, &schema.PictureRow{
+			ID: 11, Status: schema.PictureStatusAccepted, OwnerID: sql.NullInt64{Int64: 7, Valid: true},
+		}, 9)
+	})
+	require.ErrorContains(t, err, "stop_audit")
+	checkReplacement(t, db, false)
+	votes, err := db.From(schema.PictureModerVoteTable).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, votes)
+
 	_, _, err = repo.Accept(ctx, 12, 9, schema.PictureStatusInbox)
 	require.ErrorContains(t, err, "stop_audit")
 	require.Zero(t, callbacks)

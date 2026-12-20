@@ -219,4 +219,5 @@ func TestEditDuringModeration(t *testing.T) {
 	waitForCommentLock(t, tx)
 	require.NoError(t, tx.Commit())
 	require.ErrorIs(t, <-done, ErrMessageLocked)
+	require.ErrorIs(t, repo.QueueDeleteMessage(ctx, opts.ParentID, opts.UserID, "locked"), ErrMessageLocked)
 }

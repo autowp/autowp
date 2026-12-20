@@ -588,3 +588,34 @@ func TestRetryLegacyFormat(t *testing.T) {
 		require.Positive(t, image.id)
 	}
 }
+
+func TestCropRollbackKeepsFormattedImage(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, imageID := newFormatTest(t)
+
+	const format = "picture-gallery"
+
+	before, err := store.FormattedImage(ctx, imageID, format)
+	require.NoError(t, err)
+	tx, err := store.db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+
+	defer func() { _ = tx.Rollback() }()
+
+	crop := sampler.Crop{Left: 1, Top: 1, Width: 10, Height: 10}
+	_, err = store.SetImageCropTx(ctx, tx, imageID, crop)
+	require.NoError(t, err)
+	count, err := tx.From(schema.ImageFormattedTable).Where(schema.ImageFormattedTableImageIDCol.Eq(imageID),
+		schema.ImageFormattedTableFormatCol.Eq(format)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
+	require.NoError(t, tx.Rollback())
+
+	after, err := store.FormattedImage(ctx, imageID, format)
+	require.NoError(t, err)
+	require.Equal(t, before.ID(), after.ID())
+	require.NoError(t, store.SetImageCrop(ctx, imageID, crop))
+	_, err = store.Image(ctx, int(before.ID()))
+	require.ErrorIs(t, err, ErrImageNotFound)
+}

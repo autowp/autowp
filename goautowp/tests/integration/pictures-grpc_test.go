@@ -149,17 +149,30 @@ func TestModerVote(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
-	_, err = client.UpdateModerVote(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.UpdateModerVoteRequest{PictureId: pictureID, Reason: "test", Vote: 1, Save: true},
-	)
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	events := goquDB.From(schema.LogEventPictureTable).Where(schema.LogEventPictureTablePictureIDCol.Eq(pictureID))
+	before, err := events.CountContext(ctx)
 	require.NoError(t, err)
 
-	_, err = client.UpdateModerVote(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.UpdateModerVoteRequest{PictureId: pictureID, Reason: "test", Vote: 1, Save: true},
-	)
+	done := make(chan error, 2)
+
+	for range 2 {
+		go func() {
+			_, voteErr := client.UpdateModerVote(
+				authCtx,
+				&pb.UpdateModerVoteRequest{PictureId: pictureID, Reason: "test", Vote: 1, Save: true},
+			)
+			done <- voteErr
+		}()
+	}
+
+	for range 2 {
+		require.NoError(t, <-done)
+	}
+
+	after, err := events.CountContext(ctx)
 	require.NoError(t, err)
+	require.Equal(t, before+1, after)
 
 	_, err = client.UpdateModerVote(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
@@ -1036,6 +1049,81 @@ func TestUpdatePicturePoint(t *testing.T) {
 	pic, err = client.GetPicture(ctx, &pb.PicturesRequest{Options: &pb.PictureListOptions{Id: pictureID}})
 	require.NoError(t, err)
 	require.Nil(t, pic.GetPoint())
+}
+
+func TestUpdatePictureRollback(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	cfg := cnt.Config()
+	kc := cnt.Keycloak()
+	token, err := kc.Login(ctx, keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+	require.NotNil(t, token)
+
+	goquDB, err := cnt.GoquDB(t.Context())
+	require.NoError(t, err)
+
+	random := newFixtureRand()
+	itemID := createItem(t, &pb.Item{
+		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
+		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
+	})
+
+	pictureID := addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{ItemID: itemID},
+		pb.PictureStatus_PICTURE_STATUS_INBOX, token.AccessToken)
+
+	client := pb.NewPicturesClient(conn)
+
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	read := func() schema.PictureRow {
+		t.Helper()
+
+		var row schema.PictureRow
+
+		found, err := goquDB.Select(schema.PictureTableStatusCol, schema.PictureTable.Col(schema.PictureTableNameColName),
+			schema.PictureTableImageIDCol, schema.PictureTableCopyrightsTextIDCol, schema.PictureTableAcceptDatetimeCol).
+			From(schema.PictureTable).
+			Where(schema.PictureTableIDCol.Eq(pictureID)).
+			ScanStructContext(ctx, &row)
+		require.NoError(t, err)
+		require.True(t, found)
+
+		return row
+	}
+	before := read()
+	crop := func() int {
+		t.Helper()
+
+		var width int
+
+		found, err := goquDB.Select(schema.ImageTableCropWidthCol).From(schema.ImageTable).
+			Where(schema.ImageTableIDCol.Eq(before.ImageID.Int64)).ScanValContext(ctx, &width)
+		require.NoError(t, err)
+		require.True(t, found)
+
+		return width
+	}
+	oldWidth := crop()
+	events := goquDB.From(schema.LogEventPictureTable).Where(schema.LogEventPictureTablePictureIDCol.Eq(pictureID))
+	initial, err := events.CountContext(ctx)
+	require.NoError(t, err)
+	_, err = client.UpdatePicture(authCtx, &pb.UpdatePictureRequest{
+		Picture: &pb.Picture{
+			Id: pictureID, SpecialName: "rollback", Status: pb.PictureStatus_PICTURE_STATUS_ACCEPTED,
+			Copyrights: "rollback", Crop: &pb.PictureCrop{Width: 10, Height: 10}, SourceUrl: "invalid URL",
+		},
+		UpdateMask: &fieldmaskpb.FieldMask{
+			Paths: []string{"special_name", "status", "copyrights", "crop", "source_url"},
+		},
+	})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	require.Equal(t, before, read())
+	require.Equal(t, oldWidth, crop())
+
+	current, err := events.CountContext(ctx)
+	require.NoError(t, err)
+	require.Equal(t, initial, current)
 }
 
 func TestUpdatePicture(t *testing.T) {

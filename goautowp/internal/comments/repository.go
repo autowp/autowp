@@ -32,18 +32,15 @@ const (
 )
 
 var (
-	errUnknownTypeID                          = errors.New("unknown type_id")
-	errArticleNotFound                        = errors.New("article not found")
-	ErrMessageNotFound                        = errors.New("message not found")
-	ErrMessageIsDeleted                       = errors.New("message is deleted")
-	ErrVoteLimit                              = errors.New("today vote limit reached")
-	errInvalidType                            = errors.New("invalid type")
-	errPictureNotFound                        = errors.New("picture not found")
-	errItemNotFound                           = errors.New("item not found")
-	errSelfVote                               = errors.New("self-vote forbidden")
-	errCommentWithModerAttentionCantBeDeleted = errors.New(
-		"comment with moderation attention requirement can't be deleted",
-	)
+	errUnknownTypeID     = errors.New("unknown type_id")
+	errArticleNotFound   = errors.New("article not found")
+	ErrMessageNotFound   = errors.New("message not found")
+	ErrMessageIsDeleted  = errors.New("message is deleted")
+	ErrVoteLimit         = errors.New("today vote limit reached")
+	errInvalidType       = errors.New("invalid type")
+	errPictureNotFound   = errors.New("picture not found")
+	errItemNotFound      = errors.New("item not found")
+	errSelfVote          = errors.New("self-vote forbidden")
 	errFailedToBuildURL  = errors.New("failed to build URL")
 	errNoRowsReturned    = errors.New("no rows returned")
 	ErrPictureRemoved    = errors.New("picture is removed")
@@ -284,56 +281,78 @@ func (s *Repository) QueueDeleteMessage(
 	commentID, byUserID int64,
 	reason string,
 ) error {
-	var row struct {
-		ModeratorAttention schema.CommentMessageModeratorAttention `db:"moderator_attention"`
-		AuthorID           sql.NullInt64                           `db:"author_id"`
-	}
+	var author sql.NullInt64
 
-	success, err := s.db.Select(
-		schema.CommentMessageTableModeratorAttentionCol,
-		schema.CommentMessageTableAuthorIDCol,
-	).
-		From(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-		ScanStructContext(ctx, &row)
-	if err != nil {
-		return fmt.Errorf("comments.QueueDeleteMessage: scan result: %w", err)
-	}
+	changed := false
 
-	if !success {
-		return sql.ErrNoRows
-	}
+	err := s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
+		var row schema.CommentMessageRow
 
-	if row.ModeratorAttention == schema.CommentMessageModeratorAttentionRequired {
-		return errCommentWithModerAttentionCantBeDeleted
-	}
+		found, err := tx.Select(schema.CommentMessageTableModeratorAttentionCol, schema.CommentMessageTableAuthorIDCol,
+			schema.CommentMessageTableDeletedCol).From(schema.CommentMessageTable).
+			Where(schema.CommentMessageTableIDCol.Eq(commentID)).ForUpdate(goqu.Wait).ScanStructContext(ctx, &row)
+		if err != nil {
+			return fmt.Errorf("lock comment for deletion: %w", err)
+		}
 
-	_, err = s.db.Update(schema.CommentMessageTable).
-		Set(goqu.Record{
+		if !found {
+			return ErrMessageNotFound
+		}
+
+		if row.Deleted {
+			return nil
+		}
+
+		if row.ModeratorAttention == schema.CommentMessageModeratorAttentionRequired {
+			return ErrMessageLocked
+		}
+
+		author = row.AuthorID
+		changed = true
+		_, err = tx.Update(schema.CommentMessageTable).Set(goqu.Record{
 			schema.CommentMessageTableDeletedColName:      true,
 			schema.CommentMessageTableDeletedByColName:    byUserID,
 			schema.CommentMessageTableDeleteDateColName:   schema.Now(),
 			schema.CommentMessageTableDeleteReasonColName: sql.NullString{String: reason, Valid: reason != ""},
-		}).
-		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("comments.QueueDeleteMessage: execute statement: %w", err)
+		}).Where(schema.CommentMessageTableIDCol.Eq(commentID)).Executor().ExecContext(ctx)
+
+		return errutil.Wrap(err, "mark comment deleted")
+	})
+	if err != nil || !changed {
+		return err
 	}
 
-	return s.notifyCommentDeleted(ctx, row.AuthorID, byUserID, reason)
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentFollowupTimeout)
+	defer cancel()
+
+	if err := s.notifyCommentDeleted(followup, author, byUserID, reason); err != nil {
+		slog.ErrorContext(followup, "comment deletion notification failed", "comment_id", commentID, "error", err)
+	}
+
+	return nil
 }
 
 func (s *Repository) RestoreMessage(ctx context.Context, commentID int64) error {
-	_, err := s.db.Update(schema.CommentMessageTable).
-		Set(goqu.Record{
-			schema.CommentMessageTableDeletedColName:    false,
-			schema.CommentMessageTableDeleteDateColName: nil,
-		}).
-		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-		Executor().ExecContext(ctx)
+	result, err := s.db.Update(schema.CommentMessageTable).Set(goqu.Record{
+		schema.CommentMessageTableDeletedColName:      false,
+		schema.CommentMessageTableDeleteDateColName:   nil,
+		schema.CommentMessageTableDeletedByColName:    nil,
+		schema.CommentMessageTableDeleteReasonColName: nil,
+	}).Where(schema.CommentMessageTableIDCol.Eq(commentID)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("restore comment: %w", err)
+	}
 
-	return errutil.Wrap(err, "comments.RestoreMessage: execute statement")
+	count, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count restored comments: %w", err)
+	}
+
+	if count == 0 {
+		return ErrMessageNotFound
+	}
+
+	return nil
 }
 
 // UpdateMessage lets the author rewrite their own comment. Fails if the caller isn't the author,

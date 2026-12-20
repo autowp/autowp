@@ -546,40 +546,55 @@ func hasMatchingProperty(mw *imagick.MagickWand, needles []string) bool {
 }
 
 func (s *Storage) SetImageCrop(ctx context.Context, imageID int, crop sampler.Crop) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin crop: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	cleanup, err := s.SetImageCropTx(ctx, tx, imageID, crop)
+	if err != nil {
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit crop: %w", err)
+	}
+
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
+
+	cleanup(followup)
+
+	return nil
+}
+
+// SetImageCropTx invalidates derived images atomically. Run the returned cleanup only after commit.
+func (s *Storage) SetImageCropTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	imageID int,
+	crop sampler.Crop,
+) (func(context.Context), error) {
 	if imageID <= 0 {
-		return fmt.Errorf("%w: `%v`", errInvalidImageID, imageID)
+		return nil, fmt.Errorf("%w: `%v`", errInvalidImageID, imageID)
 	}
 
-	if crop.Left < 0 || crop.Top < 0 || crop.Width <= 0 || crop.Height <= 0 {
-		crop.Left = 0
-		crop.Top = 0
-		crop.Width = 0
-		crop.Height = 0
-	} else {
-		img, err := s.Image(ctx, imageID)
-		if err != nil {
-			return err
-		}
+	var img schema.ImageRow
 
-		crop = sampler.Crop(util.IntersectBounds(util.Rect[int](crop), util.Rect[int]{
-			Left:   0,
-			Top:    0,
-			Width:  int(img.Width()),
-			Height: int(img.Height()),
-		}))
-
-		isFull := crop.Left == 0 && crop.Top == 0 && crop.Width == int(img.Width()) && crop.Height == int(img.Height())
-		if isFull {
-			crop.Left = 0
-			crop.Top = 0
-			crop.Width = 0
-			crop.Height = 0
-		}
+	found, err := tx.Select(schema.ImageTableWidthCol, schema.ImageTableHeightCol).From(schema.ImageTable).
+		Where(schema.ImageTableIDCol.Eq(imageID)).ForUpdate(goqu.Wait).ScanStructContext(ctx, &img)
+	if err != nil {
+		return nil, fmt.Errorf("lock image for crop: %w", err)
 	}
 
-	ctx = context.WithoutCancel(ctx)
+	if !found {
+		return nil, ErrImageNotFound
+	}
 
-	_, err := s.db.Update(schema.ImageTable).
+	crop = normalizeCrop(crop, int(img.Width), int(img.Height))
+
+	_, err = tx.Update(schema.ImageTable).
 		Set(goqu.Record{
 			schema.ImageTableCropLeftColName:   crop.Left,
 			schema.ImageTableCropTopColName:    crop.Top,
@@ -589,22 +604,50 @@ func (s *Storage) SetImageCrop(ctx context.Context, imageID int, crop sampler.Cr
 		Where(schema.ImageTableIDCol.Eq(imageID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return fmt.Errorf("storage.SetImageCrop: execute statement: %w", err)
+		return nil, fmt.Errorf("update crop: %w", err)
 	}
 
-	for formatName, format := range s.formats {
+	var formats []string
+	for name, format := range s.formats {
 		if !format.IsIgnoreCrop() {
-			err = s.Flush(ctx, FlushOptions{
-				Format: formatName,
-				Image:  imageID,
-			})
-			if err != nil {
-				return err
-			}
+			formats = append(formats, name)
 		}
 	}
 
-	return nil
+	var obsolete []schema.ImageFormattedRow
+	if len(formats) > 0 {
+		err = tx.Delete(schema.ImageFormattedTable).Where(schema.ImageFormattedTableImageIDCol.Eq(imageID),
+			schema.ImageFormattedTableFormatCol.In(formats)).Returning(schema.ImageFormattedTableImageFormattedIDCol).
+			Executor().ScanStructsContext(ctx, &obsolete)
+		if err != nil {
+			return nil, fmt.Errorf("invalidate cropped images: %w", err)
+		}
+	}
+
+	return func(ctx context.Context) {
+		for _, row := range obsolete {
+			if id := row.ImageFormattedID; id.Valid && id.Int32 > 0 {
+				if err := s.RemoveImage(ctx, int(id.Int32)); err != nil {
+					logging.Errorf("remove obsolete cropped image %d: %s", id.Int32, err)
+				}
+			}
+		}
+	}, nil
+}
+
+func normalizeCrop(crop sampler.Crop, width, height int) sampler.Crop {
+	if crop.Left < 0 || crop.Top < 0 || crop.Width <= 0 || crop.Height <= 0 {
+		return sampler.Crop{}
+	}
+
+	bounds := util.Rect[int]{Width: width, Height: height}
+
+	area := util.IntersectBounds(util.Rect[int](crop), bounds)
+	if area == bounds {
+		return sampler.Crop{}
+	}
+
+	return sampler.Crop(area)
 }
 
 func (s *Storage) ImageCrop(ctx context.Context, imageID int) (*sampler.Crop, error) {

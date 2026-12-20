@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"cloud.google.com/go/civil"
 	"github.com/autowp/goautowp/api/pb"
@@ -328,25 +329,25 @@ func (s *Server) DeleteModerVote(
 
 	pictureID := in.GetPictureId()
 
-	ctx = context.WithoutCancel(ctx)
-
-	success, err := s.repository.DeleteModerVote(ctx, pictureID, userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if success {
-		err = s.events.Add(ctx, audit.Event{
-			UserID:   userCtx.UserID,
-			Message:  fmt.Sprintf("Отменена заявка на принятие/удаление картинки %d", pictureID),
-			Pictures: []int64{pictureID},
-		})
+	return s.editPicture(ctx, pictureID, func(change *pictureEdit) error {
+		success, err := change.edit.DeleteModerVote(ctx, pictureID, userCtx.UserID)
 		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+			return moderationError(err)
 		}
-	}
 
-	return &emptypb.Empty{}, nil
+		if success {
+			err = change.edit.Record(ctx, audit.Event{
+				UserID:   userCtx.UserID,
+				Message:  fmt.Sprintf("Отменена заявка на принятие/удаление картинки %d", pictureID),
+				Pictures: []int64{pictureID},
+			})
+			if err != nil {
+				return moderationError(err)
+			}
+		}
+
+		return nil
+	})
 }
 
 func (s *Server) UpdateModerVote(
@@ -380,6 +381,17 @@ func (s *Server) UpdateModerVote(
 		return nil, grpcerrors.FieldViolations(InvalidParams)
 	}
 
+	return s.editPicture(ctx, in.GetPictureId(), func(change *pictureEdit) error {
+		return change.updateModerVote(ctx, in, userCtx.UserID, templateVote)
+	})
+}
+
+func (s *pictureEdit) updateModerVote(
+	ctx context.Context,
+	in *pb.UpdateModerVoteRequest,
+	moderator int64,
+	templateVote int8,
+) error {
 	pictureID := in.GetPictureId()
 	reason := in.GetReason()
 
@@ -388,54 +400,33 @@ func (s *Server) UpdateModerVote(
 		vote = 1
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	success, err := s.repository.CreateModerVote(ctx, pictureID, userCtx.UserID, vote, reason)
+	pic, err := s.edit.Picture(ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return moderationError(err)
 	}
 
-	if !success {
-		return &emptypb.Empty{}, nil
-	}
-
-	currentStatus, err := s.repository.Status(ctx, pictureID)
+	changed, err := s.edit.CreateModerVote(ctx, pictureID, moderator, vote, reason)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if vote > 0 && currentStatus == schema.PictureStatusRemoving {
-		err = s.restoreFromRemoving(ctx, pictureID, userCtx.UserID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	if (vote == 0) && currentStatus == schema.PictureStatusAccepted {
-		err = s.unaccept(ctx, pictureID, userCtx.UserID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+		return moderationError(err)
 	}
 
 	if in.GetSave() {
-		exists, err := s.repository.IsModerVoteTemplateExists(ctx, userCtx.UserID, reason)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+		if err := s.edit.SaveVoteTemplate(ctx, schema.PictureModerVoteTemplateRow{
+			UserID: moderator, Message: reason, Vote: templateVote,
+		}, pic.OwnerID); err != nil {
+			return moderationError(err)
 		}
+	}
 
-		if !exists {
-			tpl := schema.PictureModerVoteTemplateRow{
-				UserID:  userCtx.UserID,
-				Message: reason,
-				Vote:    templateVote,
-			}
-
-			_, err = s.repository.CreateModerVoteTemplate(ctx, tpl)
-			if err != nil {
-				return nil, status.Error(codes.Internal, err.Error())
-			}
+	if (vote > 0 && pic.Status == schema.PictureStatusRemoving) ||
+		(vote == 0 && pic.Status == schema.PictureStatusAccepted) {
+		if err := s.returnToInbox(ctx, pic, moderator); err != nil {
+			return err
 		}
+	}
+
+	if !changed {
+		return nil
 	}
 
 	msgTemplate := "Подана заявка на удаление картинки %d"
@@ -443,26 +434,19 @@ func (s *Server) UpdateModerVote(
 		msgTemplate = "Подана заявка на принятие картинки %d"
 	}
 
-	err = s.events.Add(ctx, audit.Event{
-		UserID:   userCtx.UserID,
-		Message:  fmt.Sprintf(msgTemplate, pictureID),
-		Pictures: []int64{pictureID},
+	if err := s.edit.Record(ctx, audit.Event{
+		UserID: moderator, Message: fmt.Sprintf(msgTemplate, pictureID), Pictures: []int64{pictureID},
+	}); err != nil {
+		return moderationError(err)
+	}
+
+	s.edit.AfterCommit(func(ctx context.Context) {
+		if err := s.server.notifyVote(ctx, pictureID, vote, reason, moderator); err != nil {
+			logging.Errorf("notify moderator vote on picture %d: %s", pictureID, err)
+		}
 	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
 
-	err = s.notifyVote(ctx, pictureID, vote, reason, userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, pictureID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+	return nil
 }
 
 func validateUpdateModerVoteRequest(
@@ -484,6 +468,13 @@ func validateUpdateModerVoteRequest(
 	request.Reason, problems, err = reasonInputFilter.IsValidString(request.GetReason())
 	if err != nil {
 		return nil, fmt.Errorf("pictures.validateUpdateModerVoteRequest: IsValidString: %w", err)
+	}
+
+	if utf8.RuneCountInString(request.GetReason()) > schema.ModerVoteTemplateMessageMaxLength {
+		problems = append(
+			problems,
+			fmt.Sprintf(validation.StringLengthTooLong, schema.ModerVoteTemplateMessageMaxLength),
+		)
 	}
 
 	for _, fv := range problems {
@@ -892,25 +883,13 @@ func (s *Server) ClearReplacePicture(
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	success, err := s.repository.ClearReplacePicture(ctx, in.GetId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if success {
-		err = s.events.Add(ctx, audit.Event{
-			UserID:   userCtx.UserID,
-			Message:  fmt.Sprintf("Замена для %d отклонена", in.GetId()),
-			Pictures: []int64{in.GetId()},
-		})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+	return s.editPicture(ctx, in.GetId(), func(change *pictureEdit) error {
+		if err := change.edit.ClearReplacePicture(ctx, in.GetId(), userCtx.UserID); err != nil {
+			return moderationError(err)
 		}
-	}
 
-	return &emptypb.Empty{}, nil
+		return nil
+	})
 }
 
 func (s *Server) AcceptReplacePicture(
@@ -987,66 +966,9 @@ func (s *Server) UpdatePicture(
 		return nil, status.Error(codes.InvalidArgument, "unknown license")
 	}
 
-	success, err := s.repository.UpdatePicture(
-		ctx, pictureID, values.GetSpecialName(),
-		inDate.year, inDate.month, inDate.day,
-		maskPaths,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if success {
-		err = s.events.Add(ctx, audit.Event{
-			UserID:   userCtx.UserID,
-			Message:  "Редактирование изображения (дата, особое название)",
-			Pictures: []int64{pictureID},
-		})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	if util.Contains(maskPaths, "status") {
-		err = s.setPictureStatus(ctx, pictureID, values.GetStatus(), userCtx)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if util.Contains(maskPaths, "copyrights") {
-		err = s.setPictureCopyrights(ctx, pictureID, values.GetCopyrights(), userCtx)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if util.Contains(maskPaths, "point") {
-		err = s.setPicturePoint(ctx, pictureID, values.GetPoint(), userCtx)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if util.Contains(maskPaths, "crop") {
-		err = s.setPictureCrop(ctx, pictureID, values.GetCrop(), userCtx)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if err := s.updatePictureLicense(ctx, pictureID, values, maskPaths, userCtx); err != nil {
-		return nil, err
-	}
-
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
-	defer cancel()
-
-	if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, pictureID); err != nil {
-		logging.Errorf("flush updated picture %d: %s", pictureID, err)
-	}
-
-	return &emptypb.Empty{}, nil
+	return s.editPicture(ctx, pictureID, func(change *pictureEdit) error {
+		return change.update(ctx, values, maskPaths, inDate, userCtx)
+	})
 }
 
 func hasModeratorField(paths []string) bool {
@@ -1910,10 +1832,10 @@ func (s *Server) canManagePictureItem(
 	return ownerID == userCtx.UserID && pictureStatus == schema.PictureStatusInbox, nil
 }
 
-func (s *Server) setPictureStatus(
+func (s *pictureEdit) setPictureStatus(
 	ctx context.Context, pictureID int64, targetStatus pb.PictureStatus, userCtx authn.User,
 ) error {
-	pic, err := s.repository.Picture(
+	pic, err := s.edit.Picture(
 		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
 	)
 	if err != nil {
@@ -1931,20 +1853,14 @@ func (s *Server) setPictureStatus(
 				return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 			}
 
-			err = s.restoreFromRemoving(ctx, pic.ID, userCtx.UserID)
-			if err != nil {
-				return status.Error(codes.Internal, err.Error())
-			}
+			return s.returnToInbox(ctx, pic, userCtx.UserID)
 		case schema.PictureStatusAccepted:
 			canUnaccept := util.Contains(userCtx.Roles, users.RolePicturesModer)
 			if !canUnaccept {
 				return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 			}
 
-			err = s.unaccept(ctx, pic.ID, userCtx.UserID)
-			if err != nil {
-				return status.Error(codes.Internal, err.Error())
-			}
+			return s.returnToInbox(ctx, pic, userCtx.UserID)
 		case schema.PictureStatusUnknown, schema.PictureStatusRemoved, schema.PictureStatusInbox:
 		}
 	case pb.PictureStatus_PICTURE_STATUS_REMOVING:
@@ -1957,15 +1873,17 @@ func (s *Server) setPictureStatus(
 			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 
-		success, err := s.repository.QueueRemove(ctx, pic.ID, userCtx.UserID, pic.Status)
+		success, err := s.edit.QueueRemove(ctx, pic.ID, userCtx.UserID, pic.Status)
 		if err != nil {
 			return moderationError(err)
 		}
 
 		if success {
-			if err := s.notifyRemoving(ctx, pic, userCtx.UserID); err != nil {
-				logging.Errorf("notify picture removal %d: %s", pic.ID, err)
-			}
+			s.edit.AfterCommit(func(ctx context.Context) {
+				if err := s.server.notifyRemoving(ctx, pic, userCtx.UserID); err != nil {
+					logging.Errorf("notify picture removal %d: %s", pic.ID, err)
+				}
+			})
 		}
 
 	case pb.PictureStatus_PICTURE_STATUS_REMOVED:
@@ -1973,15 +1891,17 @@ func (s *Server) setPictureStatus(
 
 	case pb.PictureStatus_PICTURE_STATUS_UNKNOWN:
 		return status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	default:
+		return status.Errorf(codes.InvalidArgument, "unknown picture status %d", targetStatus)
 	}
 
 	return nil
 }
 
-func (s *Server) setPictureCopyrights(
+func (s *pictureEdit) setPictureCopyrights(
 	ctx context.Context, pictureID int64, copyrights string, userCtx authn.User,
 ) error {
-	success, textID, err := s.repository.SetPictureCopyrights(ctx, pictureID, copyrights, userCtx.UserID)
+	success, textID, err := s.edit.SetPictureCopyrights(ctx, pictureID, copyrights, userCtx.UserID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
@@ -1991,7 +1911,7 @@ func (s *Server) setPictureCopyrights(
 	}
 
 	if success {
-		err = s.events.Add(ctx, audit.Event{
+		err = s.edit.Record(ctx, audit.Event{
 			UserID:   userCtx.UserID,
 			Message:  "Редактирование текста копирайтов изображения",
 			Pictures: []int64{pictureID},
@@ -2000,12 +1920,13 @@ func (s *Server) setPictureCopyrights(
 			return status.Error(codes.Internal, err.Error())
 		}
 
-		err = s.notifyCopyrightsEdited(ctx, pictureID, textID, userCtx.UserID)
-		if err != nil {
-			return status.Error(codes.Internal, err.Error())
-		}
+		s.edit.AfterCommit(func(ctx context.Context) {
+			if err := s.server.notifyCopyrightsEdited(ctx, pictureID, textID, userCtx.UserID); err != nil {
+				logging.Errorf("notify copyrights for picture %d: %s", pictureID, err)
+			}
+		})
 
-		if err = recordGdprObjectionTextHitIfMatched(ctx, s.complianceRepository, pictureID, copyrights); err != nil {
+		if err = recordGdprObjectionTextHitIfMatched(ctx, s.edit.Compliance(), pictureID, copyrights); err != nil {
 			return status.Error(codes.Internal, err.Error())
 		}
 	}
@@ -2037,7 +1958,7 @@ func recordGdprObjectionTextHitIfMatched(
 	), "pictures.recordGdprObjectionTextHitIfMatched: AddCleanupCandidates")
 }
 
-func (s *Server) setPicturePoint(
+func (s *pictureEdit) setPicturePoint(
 	ctx context.Context, pictureID int64, point *latlng.LatLng, userCtx authn.User,
 ) error {
 	var orbPoint *orb.Point
@@ -2046,13 +1967,13 @@ func (s *Server) setPicturePoint(
 		orbPoint = &orb.Point{point.GetLongitude(), point.GetLatitude()}
 	}
 
-	success, err := s.repository.SetPicturePoint(ctx, pictureID, orbPoint)
+	success, err := s.edit.SetPicturePoint(ctx, pictureID, orbPoint)
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
 	}
 
 	if success {
-		err = s.events.Add(ctx, audit.Event{
+		err = s.edit.Record(ctx, audit.Event{
 			UserID:   userCtx.UserID,
 			Message:  "Изменена точка для изображения",
 			Pictures: []int64{pictureID},
@@ -2074,10 +1995,10 @@ func (s *Server) setPicturePoint(
 // (in addition to inbox) - callers that pass true are expected to separately check that the
 // specific field being set is still empty, since this only gates ownership/status, not per-field
 // state (see setPictureLicense/setPictureSourceURL).
-func (s *Server) requirePictureOwnerOrModer(
+func (s *pictureEdit) requirePictureOwnerOrModer(
 	ctx context.Context, pictureID int64, userCtx authn.User, allowAcceptedIfEmpty bool,
 ) (*schema.PictureRow, error) {
-	pic, err := s.repository.Picture(
+	pic, err := s.edit.Picture(
 		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
 	)
 	if err != nil {
@@ -2101,7 +2022,7 @@ func (s *Server) requirePictureOwnerOrModer(
 	return pic, nil
 }
 
-func (s *Server) setPictureCrop(
+func (s *pictureEdit) setPictureCrop(
 	ctx context.Context, pictureID int64, crop *pb.PictureCrop, userCtx authn.User,
 ) error {
 	_, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, false)
@@ -2109,7 +2030,7 @@ func (s *Server) setPictureCrop(
 		return err
 	}
 
-	err = s.repository.SetPictureCrop(
+	err = s.edit.SetPictureCrop(
 		ctx, pictureID, sampler.Crop{
 			Left:   int(crop.GetLeft()),
 			Top:    int(crop.GetTop()),
@@ -2121,7 +2042,7 @@ func (s *Server) setPictureCrop(
 		return status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.events.Add(ctx, audit.Event{
+	err = s.edit.Record(ctx, audit.Event{
 		UserID:   userCtx.UserID,
 		Message:  "Выделение области на картинке",
 		Pictures: []int64{pictureID},
@@ -2133,7 +2054,7 @@ func (s *Server) setPictureCrop(
 	return nil
 }
 
-func (s *Server) setPictureLicense(
+func (s *pictureEdit) setPictureLicense(
 	ctx context.Context, pictureID int64, license pb.PictureLicense, userCtx authn.User,
 ) error {
 	pic, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, true)
@@ -2156,12 +2077,12 @@ func (s *Server) setPictureLicense(
 
 	newLicense := picturemapper.LicenseFromProto(license)
 
-	err = s.repository.SetPictureLicense(ctx, pictureID, newLicense)
+	err = s.edit.SetPictureLicense(ctx, pictureID, newLicense)
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.events.Add(ctx, audit.Event{
+	err = s.edit.Record(ctx, audit.Event{
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
 			"Изменение лицензии изображения: %s → %s",
@@ -2176,7 +2097,7 @@ func (s *Server) setPictureLicense(
 	return nil
 }
 
-func (s *Server) setPictureSourceURL(
+func (s *pictureEdit) setPictureSourceURL(
 	ctx context.Context, pictureID int64, sourceURL string, userCtx authn.User,
 ) error {
 	pic, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, true)
@@ -2198,12 +2119,12 @@ func (s *Server) setPictureSourceURL(
 		return status.Errorf(codes.InvalidArgument, "%s", strings.Join(problems, ", "))
 	}
 
-	err = s.repository.SetPictureSourceURL(ctx, pictureID, sourceURL, userCtx.UserID)
+	err = s.edit.SetPictureSourceURL(ctx, pictureID, sourceURL, userCtx.UserID)
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.events.Add(ctx, audit.Event{
+	err = s.edit.Record(ctx, audit.Event{
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
 			"Изменение источника изображения: %q → %q",
@@ -2304,83 +2225,20 @@ func (s *Server) setPictureItemPerspective(
 	return nil
 }
 
-func (s *Server) restoreFromRemoving(
-	ctx context.Context,
-	pictureID, userID int64,
-) error {
-	if pictureID == 0 {
-		return sql.ErrNoRows
+func (s *pictureEdit) returnToInbox(ctx context.Context, pic *schema.PictureRow, userID int64) error {
+	if err := s.edit.ReturnToInbox(ctx, pic, userID); err != nil {
+		return moderationError(err)
 	}
 
-	pic, err := s.repository.Picture(
-		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
-	)
-	if err != nil {
-		return fmt.Errorf("pictures.restoreFromRemoving: Picture: %w", err)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.repository.SetStatus(ctx, pic.ID, schema.PictureStatusInbox, userID)
-	if err != nil {
-		return fmt.Errorf("pictures.restoreFromRemoving: SetStatus: %w", err)
-	}
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID:   userID,
-		Message:  fmt.Sprintf("Картинки `%d` восстановлена из очереди удаления", pic.ID),
-		Pictures: []int64{pic.ID},
-	})
-	if err != nil {
-		return fmt.Errorf("pictures.restoreFromRemoving: Add: %w", err)
-	}
-
-	if pic.OwnerID.Valid {
-		err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
-		if err != nil {
-			return fmt.Errorf("pictures.restoreFromRemoving: RefreshPicturesCount: %w", err)
-		}
+	if pic.Status == schema.PictureStatusAccepted {
+		s.edit.AfterCommit(func(ctx context.Context) {
+			if err := s.server.NotifyInboxed(ctx, pic, userID); err != nil {
+				logging.Errorf("notify inboxed picture %d: %s", pic.ID, err)
+			}
+		})
 	}
 
 	return nil
-}
-
-func (s *Server) unaccept(ctx context.Context, pictureID, userID int64) error {
-	if pictureID == 0 {
-		return sql.ErrNoRows
-	}
-
-	picture, err := s.repository.Picture(
-		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
-	)
-	if err != nil {
-		return fmt.Errorf("pictures.unaccept: Picture: %w", err)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.repository.SetStatus(ctx, pictureID, schema.PictureStatusInbox, userID)
-	if err != nil {
-		return fmt.Errorf("pictures.unaccept: SetStatus: %w", err)
-	}
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID:   userID,
-		Message:  fmt.Sprintf(`С картинки %d снят статус "принято"`, pictureID),
-		Pictures: []int64{pictureID},
-	})
-	if err != nil {
-		return fmt.Errorf("pictures.unaccept: Add: %w", err)
-	}
-
-	if picture.OwnerID.Valid {
-		err = s.userRepository.RefreshPicturesCount(ctx, picture.OwnerID.Int64)
-		if err != nil {
-			return fmt.Errorf("pictures.unaccept: RefreshPicturesCount: %w", err)
-		}
-	}
-
-	return s.NotifyInboxed(ctx, picture, userID)
 }
 
 func (s *Server) notifyVote(
@@ -2734,7 +2592,7 @@ func (s *Server) notifyRemoving(
 		})
 }
 
-func (s *Server) canAccept(
+func (s *pictureEdit) canAccept(
 	ctx context.Context,
 	picture *schema.PictureRow,
 	roles []string,
@@ -2743,15 +2601,15 @@ func (s *Server) canAccept(
 		return false, nil
 	}
 
-	result, err := s.repository.CanAccept(ctx, picture)
+	result, err := s.edit.CanAccept(ctx, picture)
 
 	return result, errutil.Wrap(err, "pictures.canAccept: CanAccept")
 }
 
-func (s *Server) pictureCanDelete(
+func (s *pictureEdit) pictureCanDelete(
 	ctx context.Context, picture *schema.PictureRow, roles []string, userID int64,
 ) (bool, error) {
-	canDelete, err := s.repository.CanDelete(ctx, picture)
+	canDelete, err := s.edit.CanDelete(ctx, picture)
 	if err != nil {
 		return false, fmt.Errorf("pictures.pictureCanDelete: CanDelete: %w", err)
 	}
@@ -2761,18 +2619,18 @@ func (s *Server) pictureCanDelete(
 	}
 
 	if util.Contains(roles, users.RolePicturesModer) {
-		hasVote, err := s.repository.HasVote(ctx, picture.ID, userID)
+		hasVote, err := s.edit.HasVote(ctx, picture.ID, userID)
 		if err != nil {
 			return false, fmt.Errorf("pictures.pictureCanDelete: HasVote: %w", err)
 		}
 
 		if hasVote {
-			acceptVotes, err := s.repository.PositiveVotesCount(ctx, picture.ID)
+			acceptVotes, err := s.edit.PositiveVotesCount(ctx, picture.ID)
 			if err != nil {
 				return false, fmt.Errorf("pictures.pictureCanDelete: PositiveVotesCount: %w", err)
 			}
 
-			deleteVotes, err := s.repository.NegativeVotesCount(ctx, picture.ID)
+			deleteVotes, err := s.edit.NegativeVotesCount(ctx, picture.ID)
 			if err != nil {
 				return false, fmt.Errorf("pictures.pictureCanDelete: NegativeVotesCount: %w", err)
 			}
@@ -3214,7 +3072,7 @@ func (s *Server) getPicturePage(
 	return 1, nil
 }
 
-func (s *Server) acceptPicture(ctx context.Context, pic *schema.PictureRow, userCtx authn.User) error {
+func (s *pictureEdit) acceptPicture(ctx context.Context, pic *schema.PictureRow, userCtx authn.User) error {
 	canAccept, err := s.canAccept(ctx, pic, userCtx.Roles)
 	if err != nil {
 		return status.Errorf(codes.Internal, "%v", err)
@@ -3224,15 +3082,17 @@ func (s *Server) acceptPicture(ctx context.Context, pic *schema.PictureRow, user
 		return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	first, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID, pic.Status)
+	first, success, err := s.edit.Accept(ctx, pic.ID, userCtx.UserID, pic.Status)
 	if err != nil {
 		return moderationError(err)
 	}
 
 	if success {
-		if err := s.notifyAccepted(ctx, pic, userCtx.UserID, first); err != nil {
-			logging.Errorf("notify picture acceptance %d: %s", pic.ID, err)
-		}
+		s.edit.AfterCommit(func(ctx context.Context) {
+			if err := s.server.notifyAccepted(ctx, pic, userCtx.UserID, first); err != nil {
+				logging.Errorf("notify picture acceptance %d: %s", pic.ID, err)
+			}
+		})
 	}
 
 	return nil
@@ -3256,7 +3116,7 @@ func hasModeratorFilters(inOptions *pb.PictureListOptions) bool {
 		len(inOptions.GetLicenses()) > 0
 }
 
-func (s *Server) updatePictureLicense(
+func (s *pictureEdit) updatePictureLicense(
 	ctx context.Context, pictureID int64, values *pb.Picture, maskPaths []string, userCtx authn.User,
 ) error {
 	// source_url before license: a claimed CC/PD license requires a source URL (see
@@ -3274,6 +3134,101 @@ func (s *Server) updatePictureLicense(
 		if err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+type pictureEdit struct {
+	server *Server
+	edit   *pictures.Edit
+}
+
+func (s *Server) editPicture(ctx context.Context, id int64, apply func(*pictureEdit) error) (*emptypb.Empty, error) {
+	err := s.repository.WithEdit(ctx, id, func(edit *pictures.Edit) error {
+		return apply(&pictureEdit{server: s, edit: edit})
+	})
+	if err != nil {
+		if st, ok := status.FromError(err); ok {
+			return nil, st.Err()
+		}
+
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+		}
+
+		return nil, moderationError(err)
+	}
+
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
+	defer cancel()
+
+	if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, id); err != nil {
+		logging.Errorf("flush updated picture %d: %s", id, err)
+	}
+
+	return &emptypb.Empty{}, nil
+}
+
+func (s *pictureEdit) update(
+	ctx context.Context,
+	values *pb.Picture,
+	maskPaths []string,
+	inDate takenDate,
+	userCtx authn.User,
+) error {
+	pictureID := values.GetId()
+
+	success, err := s.edit.UpdatePicture(
+		ctx, pictureID, values.GetSpecialName(),
+		inDate.year, inDate.month, inDate.day,
+		maskPaths,
+	)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if success {
+		err = s.edit.Record(ctx, audit.Event{
+			UserID:   userCtx.UserID,
+			Message:  "Редактирование изображения (дата, особое название)",
+			Pictures: []int64{pictureID},
+		})
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	if util.Contains(maskPaths, "status") {
+		err = s.setPictureStatus(ctx, pictureID, values.GetStatus(), userCtx)
+		if err != nil {
+			return err
+		}
+	}
+
+	if util.Contains(maskPaths, "copyrights") {
+		err = s.setPictureCopyrights(ctx, pictureID, values.GetCopyrights(), userCtx)
+		if err != nil {
+			return err
+		}
+	}
+
+	if util.Contains(maskPaths, "point") {
+		err = s.setPicturePoint(ctx, pictureID, values.GetPoint(), userCtx)
+		if err != nil {
+			return err
+		}
+	}
+
+	if util.Contains(maskPaths, "crop") {
+		err = s.setPictureCrop(ctx, pictureID, values.GetCrop(), userCtx)
+		if err != nil {
+			return err
+		}
+	}
+
+	if err := s.updatePictureLicense(ctx, pictureID, values, maskPaths, userCtx); err != nil {
+		return err
 	}
 
 	return nil

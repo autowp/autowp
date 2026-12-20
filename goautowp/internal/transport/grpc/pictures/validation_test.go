@@ -2,6 +2,7 @@ package pictures
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -115,4 +116,18 @@ func TestInvalidPictureNumbersBeforeMutation(t *testing.T) {
 		})
 		require.Equal(t, codes.InvalidArgument, status.Code(err))
 	}
+}
+
+func TestModeratorVoteReasonLength(t *testing.T) {
+	t.Parallel()
+
+	req := &pb.UpdateModerVoteRequest{Reason: strings.Repeat("я", 80)}
+	problems, err := validateUpdateModerVoteRequest(req)
+	require.NoError(t, err)
+	require.Empty(t, problems)
+
+	req.Reason += "я"
+	problems, err = validateUpdateModerVoteRequest(req)
+	require.NoError(t, err)
+	require.Len(t, problems, 1)
 }

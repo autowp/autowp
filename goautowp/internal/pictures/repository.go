@@ -294,23 +294,6 @@ func (s *Repository) Status(ctx context.Context, id int64) (schema.PictureStatus
 	return status, nil
 }
 
-func (s *Repository) SetStatus(
-	ctx context.Context,
-	id int64,
-	status schema.PictureStatus,
-	userID int64,
-) error {
-	_, err := s.db.Update(schema.PictureTable).
-		Set(goqu.Record{
-			schema.PictureTableStatusColName:             status,
-			schema.PictureTableChangeStatusUserIDColName: userID,
-		}).
-		Where(schema.PictureTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "pictures.SetStatus: execute statement")
-}
-
 // GetVotesBatch loads totals and the user's votes in two queries.
 func (s *Repository) GetVotesBatch(
 	ctx context.Context, ids []int64, userID int64,
@@ -625,7 +608,7 @@ func (s *Repository) TopOwnerFans(
 	return rows, errutil.Wrap(err, "pictures.TopOwnerFans: scan rows")
 }
 
-func (s *Repository) DeleteModerVote(
+func (s *Edit) DeleteModerVote(
 	ctx context.Context,
 	pictureID, userID int64,
 ) (bool, error) {
@@ -643,7 +626,7 @@ func (s *Repository) DeleteModerVote(
 	return affected > 0, errutil.Wrap(err, "pictures.DeleteModerVote: read affected row count")
 }
 
-func (s *Repository) CreateModerVote(
+func (s *Edit) CreateModerVote(
 	ctx context.Context, pictureID, userID int64, vote uint8, reason string,
 ) (bool, error) {
 	res, err := s.db.Insert(schema.PictureModerVoteTable).Rows(goqu.Record{
@@ -660,7 +643,11 @@ func (s *Repository) CreateModerVote(
 				schema.PictureModerVoteTableReasonColName:  schema.Excluded(schema.PictureModerVoteTableReasonColName),
 				schema.PictureModerVoteTableDayDateColName: schema.Excluded(schema.PictureModerVoteTableDayDateColName),
 			},
-		)).Executor().ExecContext(ctx)
+		).Where(goqu.Or(
+			schema.PictureModerVoteTableVoteCol.Neq(vote),
+			schema.PictureModerVoteTableReasonCol.Neq(reason),
+		)),
+	).Executor().ExecContext(ctx)
 	if err != nil {
 		return false, fmt.Errorf("pictures.CreateModerVote: execute statement: %w", err)
 	}
@@ -1385,7 +1372,7 @@ func (s *Repository) CreatePictureItem(
 	return affected > 0, nil
 }
 
-func (s *Repository) SetPictureCrop(ctx context.Context, pictureID int64, area sampler.Crop) error {
+func (s *Edit) SetPictureCrop(ctx context.Context, pictureID int64, area sampler.Crop) error {
 	if pictureID == 0 {
 		return sql.ErrNoRows
 	}
@@ -1399,29 +1386,17 @@ func (s *Repository) SetPictureCrop(ctx context.Context, pictureID int64, area s
 		return errImageIDIsNil
 	}
 
-	return errutil.Wrap(
-		s.imageStorage.SetImageCrop(ctx, int(pic.ImageID.Int64), area),
-		"pictures.SetPictureCrop: SetImageCrop",
-	)
-}
-
-func (s *Repository) ClearReplacePicture(ctx context.Context, pictureID int64) (bool, error) {
-	res, err := s.db.Update(schema.PictureTable).
-		Set(goqu.Record{
-			schema.PictureTableReplacePictureIDColName: nil,
-		}).
-		Where(schema.PictureTableIDCol.Eq(pictureID), schema.PictureTableReplacePictureIDCol.IsNotNull()).
-		Executor().ExecContext(ctx)
+	cleanup, err := s.original.imageStorage.SetImageCropTx(ctx, s.tx, int(pic.ImageID.Int64), area)
 	if err != nil {
-		return false, fmt.Errorf("pictures.ClearReplacePicture: execute statement: %w", err)
+		return fmt.Errorf("crop picture: %w", err)
 	}
 
-	affected, err := res.RowsAffected()
+	s.AfterCommit(cleanup)
 
-	return affected > 0, errutil.Wrap(err, "pictures.ClearReplacePicture: read affected row count")
+	return nil
 }
 
-func (s *Repository) SetPicturePoint(
+func (s *Edit) SetPicturePoint(
 	ctx context.Context,
 	pictureID int64,
 	point *orb.Point,
@@ -1447,7 +1422,7 @@ func (s *Repository) SetPicturePoint(
 	return affected > 0, errutil.Wrap(err, "pictures.SetPicturePoint: read affected row count")
 }
 
-func (s *Repository) SetPictureLicense(ctx context.Context, pictureID int64, license schema.PictureLicense) error {
+func (s *Edit) SetPictureLicense(ctx context.Context, pictureID int64, license schema.PictureLicense) error {
 	_, err := util.ExecAndRetryOnDeadlock(ctx,
 		s.db.Update(schema.PictureTable).
 			Set(goqu.Record{schema.PictureTableLicenseIDColName: license}).
@@ -1458,7 +1433,7 @@ func (s *Repository) SetPictureLicense(ctx context.Context, pictureID int64, lic
 	return errutil.Wrap(err, "pictures.SetPictureLicense: execute statement")
 }
 
-func (s *Repository) SetPictureSourceURL(
+func (s *Edit) SetPictureSourceURL(
 	ctx context.Context, pictureID int64, sourceURL string, userID int64,
 ) error {
 	_, err := util.ExecAndRetryOnDeadlock(ctx,
@@ -1477,7 +1452,7 @@ func (s *Repository) SetPictureSourceURL(
 	return errutil.Wrap(err, "pictures.SetPictureSourceURL: execute statement")
 }
 
-func (s *Repository) UpdatePicture(
+func (s *Edit) UpdatePicture(
 	ctx context.Context,
 	pictureID int64,
 	name string,
@@ -1526,7 +1501,7 @@ func (s *Repository) UpdatePicture(
 	return affected > 0, errutil.Wrap(err, "pictures.UpdatePicture: read affected row count")
 }
 
-func (s *Repository) SetPictureCopyrights(
+func (s *Edit) SetPictureCopyrights(
 	ctx context.Context, pictureID int64, text string, userID int64,
 ) (bool, int32, error) {
 	if pictureID == 0 {
@@ -1537,8 +1512,6 @@ func (s *Repository) SetPictureCopyrights(
 	if err != nil {
 		return false, 0, err
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	if picture.CopyrightsTextID.Valid {
 		textID := picture.CopyrightsTextID.Int32
