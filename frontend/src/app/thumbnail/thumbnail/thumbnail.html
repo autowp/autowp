@@ -3,7 +3,7 @@
     class="card mb-4"
     [class.vote-accept]="picture.moderVoteVote > 0"
     [class.vote-remove]="picture.moderVoteVote < 0"
-    [class.vote-neutral]="picture.moderVoteVote > 0 && picture.moderVoteVote === 0"
+    [class.vote-neutral]="picture.moderVoteCount > 0 && picture.moderVoteVote === 0"
   >
     @if (picture.thumbMedium) {
       @if (route(); as route) {
