@@ -3,6 +3,7 @@ package votings
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
+
+var ErrInvalidVariants = errors.New("invalid voting variants")
 
 type Repository struct {
 	db *goqu.Database
@@ -102,7 +105,7 @@ func (s *Repository) Voting(
 
 	st.MaxVotes = maxVotes
 
-	st.CanVote, err = s.canVote(ctx, &st.VotingRow, userID)
+	st.CanVote, err = canVote(ctx, s.db.From(schema.VotingVariantVoteTable), &st.VotingRow, userID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -127,78 +130,81 @@ func (s *Repository) Vote(
 	variantIDs []int32,
 	userID int64,
 ) (bool, error) {
-	if len(variantIDs) == 0 {
-		return false, nil
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return false, fmt.Errorf("begin poll vote: %w", err)
 	}
+	defer func() { _ = tx.Rollback() }()
 
+	// Serialize ballots before checking prior votes. A single ballot can span several variant rows.
 	var voting schema.VotingRow
 
-	success, err := s.db.Select(schema.VotingTableIDCol, schema.VotingTableMultivariantCol).
-		From(schema.VotingTable).
-		Where(schema.VotingTableIDCol.Eq(id)).
-		ScanStructContext(ctx, &voting)
+	found, err := tx.Select(schema.VotingTableIDCol, schema.VotingTableMultivariantCol,
+		schema.VotingTableBeginDateCol, schema.VotingTableEndDateCol).From(schema.VotingTable).
+		Where(schema.VotingTableIDCol.Eq(id)).ForUpdate(goqu.Wait).ScanStructContext(ctx, &voting)
 	if err != nil {
-		return false, fmt.Errorf("votings.Vote: scan result: %w", err)
+		return false, fmt.Errorf("lock poll: %w", err)
 	}
 
-	if !success {
+	if !found {
 		return false, sql.ErrNoRows
 	}
 
-	canVote, err := s.canVote(ctx, &voting, userID)
-	if err != nil {
+	allowed, err := canVote(ctx, tx.From(schema.VotingVariantVoteTable), &voting, userID)
+	if err != nil || !allowed {
 		return false, err
 	}
 
-	if !canVote {
-		return false, nil
-	}
-
-	err = s.db.Select(schema.VotingVariantTableIDCol).
-		From(schema.VotingVariantTable).
-		Where(
-			schema.VotingVariantTableVotingIDCol.Eq(voting.ID),
-			schema.VotingVariantTableIDCol.In(variantIDs),
-		).ScanValsContext(ctx, &variantIDs)
-	if err != nil {
-		return false, fmt.Errorf("votings.Vote: scan rows: %w", err)
-	}
-
-	if !voting.Multivariant && len(variantIDs) > 1 {
-		return false, nil
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	for _, variantID := range variantIDs {
-		_, err = s.db.Insert(schema.VotingVariantVoteTable).Rows(goqu.Record{
-			schema.VotingVariantVoteTableVotingVariantIDColName: variantID,
-			schema.VotingVariantVoteTableUserIDColName:          userID,
-			schema.VotingVariantVoteTableTimestampColName:       goqu.Func("NOW"),
-		}).OnConflict(goqu.DoNothing()).Executor().ExecContext(ctx)
-		if err != nil {
-			return false, fmt.Errorf("votings.Vote: execute statement: %w", err)
-		}
-
-		err = s.updateVariantVotesCount(ctx, variantID)
-		if err != nil {
-			return false, err
-		}
-	}
-
-	err = s.updateVotingVotesCount(ctx, voting.ID)
-	if err != nil {
+	if err := saveBallot(ctx, tx, voting, variantIDs, userID); err != nil {
 		return false, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit poll vote: %w", err)
 	}
 
 	return true, nil
 }
 
-func (s *Repository) canVote(
-	ctx context.Context,
-	voting *schema.VotingRow,
-	userID int64,
-) (bool, error) {
+func saveBallot(ctx context.Context, tx *goqu.TxDatabase, voting schema.VotingRow, ids []int32, userID int64) error {
+	if len(ids) == 0 || (!voting.Multivariant && len(ids) != 1) {
+		return ErrInvalidVariants
+	}
+
+	var valid []int32
+
+	err := tx.Select(schema.VotingVariantTableIDCol).From(schema.VotingVariantTable).
+		Where(schema.VotingVariantTableVotingIDCol.Eq(voting.ID), schema.VotingVariantTableIDCol.In(ids)).
+		Order(schema.VotingVariantTableIDCol.Asc()).ForUpdate(goqu.Wait).ScanValsContext(ctx, &valid)
+	if err != nil {
+		return fmt.Errorf("lock poll variants: %w", err)
+	}
+	// Each matching row is unique, so duplicates and foreign IDs both invalidate the entire ballot.
+	if len(valid) != len(ids) {
+		return ErrInvalidVariants
+	}
+
+	rows := make([]goqu.Record, len(valid))
+	for idx, id := range valid {
+		rows[idx] = goqu.Record{
+			schema.VotingVariantVoteTableVotingVariantIDColName: id,
+			schema.VotingVariantVoteTableUserIDColName:          userID,
+			schema.VotingVariantVoteTableTimestampColName:       schema.Now(),
+		}
+	}
+
+	if _, err := tx.Insert(schema.VotingVariantVoteTable).Rows(rows).Executor().ExecContext(ctx); err != nil {
+		return fmt.Errorf("insert poll votes: %w", err)
+	}
+
+	if err := updateVariantVotesCount(ctx, tx, valid); err != nil {
+		return err
+	}
+
+	return updateVotingVotesCount(ctx, tx, voting.ID)
+}
+
+func canVote(ctx context.Context, votes *goqu.SelectDataset, voting *schema.VotingRow, userID int64) (bool, error) {
 	if userID == 0 || voting == nil {
 		return false, nil
 	}
@@ -215,8 +221,7 @@ func (s *Repository) canVote(
 
 	var exists bool
 
-	success, err := s.db.Select(goqu.V(true)).
-		From(schema.VotingVariantVoteTable).
+	success, err := votes.Select(goqu.V(true)).
 		Join(schema.VotingVariantTable, goqu.On(
 			schema.VotingVariantVoteTableVotingVariantIDCol.Eq(schema.VotingVariantTableIDCol),
 		)).
@@ -229,22 +234,22 @@ func (s *Repository) canVote(
 	return !success, errutil.Wrap(err, "votings.canVote: scan result")
 }
 
-func (s *Repository) updateVariantVotesCount(ctx context.Context, variantID int32) error {
-	_, err := s.db.Update(schema.VotingVariantTable).
+func updateVariantVotesCount(ctx context.Context, tx *goqu.TxDatabase, variantIDs []int32) error {
+	_, err := tx.Update(schema.VotingVariantTable).
 		Set(goqu.Record{
-			schema.VotingVariantTableVotesColName: s.db.Select(goqu.COUNT(goqu.Star())).
+			schema.VotingVariantTableVotesColName: tx.Select(goqu.COUNT(goqu.Star())).
 				From(schema.VotingVariantVoteTable).
 				Where(schema.VotingVariantVoteTableVotingVariantIDCol.Eq(schema.VotingVariantTableIDCol)),
 		}).
-		Where(schema.VotingVariantTableIDCol.Eq(variantID)).
+		Where(schema.VotingVariantTableIDCol.In(variantIDs)).
 		Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "votings.updateVariantVotesCount: execute statement")
 }
 
-func (s *Repository) updateVotingVotesCount(ctx context.Context, votingID int32) error {
-	_, err := s.db.Update(schema.VotingTable).Set(goqu.Record{
-		schema.VotingTableVotesColName: s.db.Select(goqu.COUNT(goqu.DISTINCT(schema.VotingVariantVoteTableUserIDCol))).
+func updateVotingVotesCount(ctx context.Context, tx *goqu.TxDatabase, votingID int32) error {
+	_, err := tx.Update(schema.VotingTable).Set(goqu.Record{
+		schema.VotingTableVotesColName: tx.Select(goqu.COUNT(goqu.DISTINCT(schema.VotingVariantVoteTableUserIDCol))).
 			From(schema.VotingVariantVoteTable).
 			Join(schema.VotingVariantTable, goqu.On(
 				schema.VotingVariantVoteTableVotingVariantIDCol.Eq(schema.VotingVariantTableIDCol),

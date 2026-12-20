@@ -1646,32 +1646,24 @@ func (s *Repository) AuthorsFans(
 	return rows, errutil.Wrap(err, "comments.AuthorsFans: scan rows")
 }
 
-func (s *Repository) MoveMessages(
-	ctx context.Context, srcTypeID schema.CommentMessageType, srcItemID int64,
-	dstTypeID schema.CommentMessageType, dstItemID int64,
-) error {
-	ctx = context.WithoutCancel(ctx)
+// MovePictureMessagesTx runs with both picture rows locked by the replacement.
+func MovePictureMessagesTx(ctx context.Context, tx *goqu.TxDatabase, source, destination int64) error {
+	const kind = schema.CommentMessageTypeIDPictures
 
-	_, err := s.db.Update(schema.CommentMessageTable).
-		Set(goqu.Record{
-			schema.CommentMessageTableTypeIDColName: dstTypeID,
-			schema.CommentMessageTableItemIDColName: dstItemID,
-		}).
-		Where(
-			schema.CommentMessageTableTypeIDCol.Eq(srcTypeID),
-			schema.CommentMessageTableItemIDCol.Eq(srcItemID),
-		).
-		Executor().ExecContext(ctx)
+	_, err := tx.Update(schema.CommentMessageTable).
+		Set(goqu.Record{schema.CommentMessageTableItemIDColName: destination}).
+		Where(schema.CommentMessageTableTypeIDCol.Eq(kind), schema.CommentMessageTableItemIDCol.Eq(source)).
+		Executor().
+		ExecContext(ctx)
 	if err != nil {
-		return fmt.Errorf("comments.MoveMessages: execute statement: %w", err)
+		return fmt.Errorf("move picture comments: %w", err)
 	}
 
-	err = s.updateTopicStat(ctx, srcTypeID, srcItemID)
-	if err != nil {
+	if err := refreshTopic(ctx, tx, kind, source); err != nil {
 		return err
 	}
 
-	return s.updateTopicStat(ctx, dstTypeID, dstItemID)
+	return refreshTopic(ctx, tx, kind, destination)
 }
 
 func (s *Repository) DeleteTopic(
@@ -1754,16 +1746,6 @@ func (s *Repository) notifyCommentDeleted(
 		map[string]any{"Reason": reason},
 		author.Language,
 	), "comments.notifyCommentDeleted: CreateModerationMessageFromTemplate")
-}
-
-func (s *Repository) updateTopicStat(
-	ctx context.Context,
-	commentType schema.CommentMessageType,
-	itemID int64,
-) error {
-	return s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
-		return refreshTopic(ctx, tx, commentType, itemID)
-	})
 }
 
 // A topic may not have a statistics row yet. Serialize recounts even for the first two posts.

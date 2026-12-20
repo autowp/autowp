@@ -2437,11 +2437,6 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 			return nil, err
 		}
 
-		commentsRepository, err := s.commentsRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		catalogue, err := s.catalogueLocked(ctx)
 		if err != nil {
 			return nil, err
@@ -2473,7 +2468,6 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 			TextStorageRepository: textStorageRepository,
 			TelegramService:       tg,
 			ItemRepository:        itemRepository,
-			CommentRepository:     commentsRepository,
 			PictureExtractor:      s.PictureExtractor(),
 			PictureItemExtractor:  s.PictureItemExtractor(),
 			ItemExtractor:         s.ItemExtractor(),

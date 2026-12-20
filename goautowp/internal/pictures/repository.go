@@ -1431,7 +1431,7 @@ func (s *Repository) ClearReplacePicture(ctx context.Context, pictureID int64) (
 		Set(goqu.Record{
 			schema.PictureTableReplacePictureIDColName: nil,
 		}).
-		Where(schema.PictureTableIDCol.Eq(pictureID)).
+		Where(schema.PictureTableIDCol.Eq(pictureID), schema.PictureTableReplacePictureIDCol.IsNotNull()).
 		Executor().ExecContext(ctx)
 	if err != nil {
 		return false, fmt.Errorf("pictures.ClearReplacePicture: execute statement: %w", err)
@@ -1716,11 +1716,7 @@ func (s *Repository) Accept(
 }
 
 func (s *Repository) QueueRemove(ctx context.Context, pictureID, userID int64) (bool, error) {
-	res, err := s.db.Update(schema.PictureTable).Set(goqu.Record{
-		schema.PictureTableStatusColName:             schema.PictureStatusRemoving,
-		schema.PictureTableRemovingDateColName:       schema.Now(),
-		schema.PictureTableChangeStatusUserIDColName: userID,
-	}).
+	res, err := s.db.Update(schema.PictureTable).Set(removalRecord(userID)).
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		Executor().ExecContext(ctx)
 	if err != nil {

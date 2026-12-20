@@ -1,0 +1,123 @@
+package pictures_test
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+
+	"github.com/autowp/goautowp/internal/pictures"
+	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/testutil"
+	"github.com/doug-martin/goqu/v9"
+	"github.com/stretchr/testify/require"
+)
+
+func TestReplacementRollbackAndRetry(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, pool, _ := testutil.NewPostgres(t, "../..")
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE picture (id integer primary key,owner_id integer,identity text,status text,
+ replace_picture_id integer,author_suppression_id integer,accept_datetime timestamptz,
+ removing_date timestamptz,change_status_user_id integer);
+ CREATE TEMP TABLE users(id integer primary key,pictures_total integer);
+ CREATE TEMP TABLE comment_message(id integer primary key,parent_id integer,
+ type_id integer,item_id integer,datetime timestamptz DEFAULT now());
+ CREATE TEMP TABLE comment_topic (LIKE public.comment_topic INCLUDING ALL);
+ CREATE TEMP TABLE log_event (LIKE public.log_event INCLUDING ALL);
+ CREATE TEMP TABLE log_event_picture (LIKE public.log_event_picture INCLUDING ALL,CONSTRAINT stop_audit CHECK(false));
+ INSERT INTO users VALUES (7,1),(8,0);
+ INSERT INTO picture(id,owner_id,identity,status,replace_picture_id,author_suppression_id)
+ VALUES(11,7,'old','accepted',NULL,42),(12,8,'new','inbox',11,NULL);
+ INSERT INTO comment_message(id,parent_id,type_id,item_id)
+ VALUES (1,NULL,1,11),(2,1,1,11),(3,NULL,1,12),(4,NULL,2,11);
+ INSERT INTO comment_topic(type_id,item_id,messages,last_update) VALUES (1,11,2,now()),(1,12,1,now());`)
+	require.NoError(t, err)
+
+	callbacks := 0
+	repo := pictures.NewRepository(pictures.RepositoryDependencies{
+		DB: db,
+		AfterPictureAccepted: func(context.Context) error {
+			callbacks++
+
+			return context.DeadlineExceeded
+		},
+		AfterPictureAcceptedAchievements: func(context.Context, sql.NullInt64, int64) error {
+			callbacks++
+
+			return nil
+		},
+		AfterPictureQueuedForRemoval: func(context.Context, int64) error {
+			callbacks++
+
+			return nil
+		},
+	})
+	_, err = repo.AcceptReplacement(ctx, 12, 9)
+	require.ErrorContains(t, err, "stop_audit")
+	require.Zero(t, callbacks)
+	checkReplacement(t, db, false)
+
+	_, err = pool.ExecContext(ctx, "ALTER TABLE pg_temp.log_event_picture DROP CONSTRAINT stop_audit")
+	require.NoError(t, err)
+	_, err = repo.AcceptReplacement(ctx, 12, 9)
+	require.NoError(t, err)
+	checkReplacement(t, db, true)
+
+	_, err = repo.AcceptReplacement(ctx, 12, 9)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.Equal(t, 3, callbacks)
+}
+
+func checkReplacement(t *testing.T, db *goqu.Database, committed bool) {
+	t.Helper()
+	ctx := t.Context()
+
+	var rows []schema.PictureRow
+
+	err := db.From(schema.PictureTable).Select(schema.PictureTableStatusCol, schema.PictureTableAuthorSuppressionIDCol,
+		schema.PictureTableReplacePictureIDCol, schema.PictureTableAcceptDatetimeCol).
+		Order(schema.PictureTableIDCol.Asc()).ScanStructsContext(ctx, &rows)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+
+	var owners []int
+
+	err = db.Select(schema.UserTablePicturesTotalCol).
+		From(schema.UserTable).
+		Order(schema.UserTableIDCol.Asc()).
+		ScanValsContext(ctx, &owners)
+	require.NoError(t, err)
+
+	var items []int64
+
+	err = db.Select(schema.CommentMessageTableItemIDCol).From(schema.CommentMessageTable).
+		Order(schema.CommentMessageTableIDCol.Asc()).ScanValsContext(ctx, &items)
+	require.NoError(t, err)
+
+	var counts []int
+
+	err = db.Select(schema.CommentTopicTableMessagesCol).From(schema.CommentTopicTable).
+		Order(schema.CommentTopicTableItemIDCol.Asc()).ScanValsContext(ctx, &counts)
+	require.NoError(t, err)
+	require.Equal(t, committed, rows[1].AcceptDatetime.Valid)
+	require.NotEqual(t, committed, rows[1].ReplacePictureID.Valid)
+
+	if committed {
+		require.Equal(t, schema.PictureStatusRemoving, rows[0].Status)
+		require.Equal(t, schema.PictureStatusAccepted, rows[1].Status)
+		require.EqualValues(t, 42, rows[1].AuthorSuppressionID.Int32)
+		require.Equal(t, []int{0, 1}, owners)
+		require.Equal(t, []int64{12, 12, 12, 11}, items)
+		require.Equal(t, []int{3}, counts)
+
+		return
+	}
+
+	require.Equal(t, schema.PictureStatusAccepted, rows[0].Status)
+	require.Equal(t, schema.PictureStatusInbox, rows[1].Status)
+	require.False(t, rows[1].AuthorSuppressionID.Valid)
+	require.Equal(t, []int{1, 0}, owners)
+	require.Equal(t, []int64{11, 11, 12, 11}, items)
+	require.Equal(t, []int{2, 1}, counts)
+}

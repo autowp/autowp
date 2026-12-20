@@ -2,10 +2,15 @@ package integration
 
 import (
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
+	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/schema"
+	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -24,4 +29,91 @@ func TestVotingsServiceRegistration(t *testing.T) {
 	votes, err := client.GetVotingVariantVotes(t.Context(), &pb.VotingRequest{Id: -1})
 	require.NoError(t, err)
 	require.Empty(t, votes.GetUserIds())
+}
+
+func TestConcurrentPollBallots(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	ctx = metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	var id int32
+
+	found, err := db.Insert(schema.VotingTable).
+		Rows(schema.VotingRow{
+			Name: "Concurrent ballots", BeginDate: time.Now().Add(-time.Hour), EndDate: time.Now().Add(time.Hour),
+		}).
+		Returning(schema.VotingTableIDCol).
+		Executor().
+		ScanValContext(ctx, &id)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	var ids []int32
+
+	err = db.Insert(schema.VotingVariantTable).
+		Cols(
+			schema.VotingVariantTableVotingIDCol.GetCol(),
+			schema.VotingVariantTableNameCol.GetCol(),
+			schema.VotingVariantTablePositionCol.GetCol(),
+		).
+		Vals(goqu.Vals{id, "A", 1}, goqu.Vals{id, "B", 2}).
+		Returning(schema.VotingVariantTableIDCol).
+		Executor().
+		ScanValsContext(ctx, &ids)
+	require.NoError(t, err)
+
+	require.Len(t, ids, 2)
+	defer func() {
+		_, err := db.Delete(schema.VotingVariantVoteTable).
+			Where(schema.VotingVariantVoteTableVotingVariantIDCol.In(ids)).
+			Executor().
+			ExecContext(ctx)
+		require.NoError(t, err)
+		_, err = db.Delete(schema.VotingVariantTable).
+			Where(schema.VotingVariantTableVotingIDCol.Eq(id)).
+			Executor().
+			ExecContext(ctx)
+		require.NoError(t, err)
+		_, err = db.Delete(schema.VotingTable).Where(schema.VotingTableIDCol.Eq(id)).Executor().ExecContext(ctx)
+		require.NoError(t, err)
+	}()
+
+	client := pb.NewVotingsClient(conn)
+	request := &pb.VotingRequest{Id: id}
+	poll, err := client.GetVoting(ctx, request)
+	require.NoError(t, err)
+	require.True(t, poll.GetCanVote())
+
+	_, err = client.Vote(ctx, &pb.CreateVoteRequest{Vote: &pb.Vote{Id: id, VotingVariantVoteIds: ids}})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	start := make(chan struct{})
+	done := make(chan codes.Code, 2)
+
+	for _, variant := range ids {
+		go func() {
+			<-start
+
+			_, voteErr := client.Vote(
+				ctx,
+				&pb.CreateVoteRequest{Vote: &pb.Vote{Id: id, VotingVariantVoteIds: []int32{variant}}},
+			)
+			done <- status.Code(voteErr)
+		}()
+	}
+
+	close(start)
+	require.ElementsMatch(t, []codes.Code{codes.OK, codes.PermissionDenied}, []codes.Code{<-done, <-done})
+
+	poll, err = client.GetVoting(ctx, request)
+	require.NoError(t, err)
+	require.False(t, poll.GetCanVote())
+	require.Len(t, poll.GetVariants(), 2)
+	require.EqualValues(t, 1, poll.GetVariants()[0].GetVotes()+poll.GetVariants()[1].GetVotes())
 }

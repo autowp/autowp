@@ -15,7 +15,6 @@ import (
 	"github.com/autowp/goautowp/internal/audit"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/catalogue"
-	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/daypictures"
 	"github.com/autowp/goautowp/internal/duplicatefinder"
@@ -26,6 +25,7 @@ import (
 	"github.com/autowp/goautowp/internal/inboxbrands"
 	"github.com/autowp/goautowp/internal/itemofdaycache"
 	"github.com/autowp/goautowp/internal/items"
+	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/messaging"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
@@ -82,7 +82,6 @@ type Server struct {
 	textStorageRepository *textstorage.Repository
 	telegramService       *telegram.Service
 	itemRepository        *items.Repository
-	commentRepository     *comments.Repository
 	locations             map[string]*time.Location
 	locationsMutex        sync.Mutex
 	pictureExtractor      *pictureextractor.Extractor
@@ -105,7 +104,6 @@ type ServerDependencies struct {
 	TextStorageRepository *textstorage.Repository
 	TelegramService       *telegram.Service
 	ItemRepository        *items.Repository
-	CommentRepository     *comments.Repository
 	PictureExtractor      *pictureextractor.Extractor
 	PictureItemExtractor  *pictureitemextractor.Extractor
 	ItemExtractor         *itemextractor.Extractor
@@ -127,7 +125,6 @@ func NewServer(deps ServerDependencies) *Server {
 		textStorageRepository: deps.TextStorageRepository,
 		telegramService:       deps.TelegramService,
 		itemRepository:        deps.ItemRepository,
-		commentRepository:     deps.CommentRepository,
 		locations:             make(map[string]*time.Location),
 		locationsMutex:        sync.Mutex{},
 		pictureExtractor:      deps.PictureExtractor,
@@ -934,128 +931,21 @@ func (s *Server) AcceptReplacePicture(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	if !util.Contains(userCtx.Roles, users.RoleModer) || !util.Contains(userCtx.Roles, users.RolePicturesModer) {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	pictureID := in.GetId()
-	if pictureID == 0 {
-		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
-	}
-
-	pic, err := s.repository.Picture(
-		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
-	)
-	if err != nil {
+	pair, err := s.repository.AcceptReplacement(ctx, in.GetId(), userCtx.UserID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	case errors.Is(err, pictures.ErrInvalidReplacement):
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	case err != nil:
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	if !pic.ReplacePictureID.Valid {
-		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
-	}
-
-	replacePicture, err := s.repository.Picture(
-		ctx, &query.PictureListOptions{ID: pic.ReplacePictureID.Int64}, nil, pictures.OrderByNone,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if !s.canReplace(pic, replacePicture, userCtx.Roles) {
-		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	// GDPR: a suppressed author's slot must stay suppressed across a replace - the outgoing
-	// picture is about to be queued for removal, taking its author_suppression_id (and the public
-	// "author withheld" notice) with it, so the incoming one inherits it. The independent
-	// EXIF/link-time checks (processEXIF, CreatePictureItem) still protect the new file on its own
-	// upload, but only when its own EXIF or a moderator's typed name actually matches - this keeps
-	// the flag itself, and thus the public notice, continuous even when it doesn't.
-	if replacePicture.AuthorSuppressionID.Valid {
-		err = s.repository.SetAuthorSuppression(
-			ctx, []int64{pic.ID}, int64(replacePicture.AuthorSuppressionID.Int32),
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	// statuses
-	if err := s.updateReplacementStatuses(ctx, userCtx, pic, replacePicture); err != nil {
-		return nil, err
-	}
-
-	// comments
-	err = s.commentRepository.MoveMessages(ctx,
-		schema.CommentMessageTypeIDPictures, replacePicture.ID,
-		schema.CommentMessageTypeIDPictures, pic.ID,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	// pms
-	recipients := make(map[int64]sql.NullInt64)
-
-	if pic.OwnerID.Valid {
-		recipients[pic.OwnerID.Int64] = pic.OwnerID
-	}
-
-	if replacePicture.OwnerID.Valid {
-		recipients[replacePicture.OwnerID.Int64] = replacePicture.OwnerID
-	}
-
-	user, err := s.userRepository.User(
-		ctx,
-		&query.UserListOptions{ID: userCtx.UserID},
-		users.UserFields{},
-		users.OrderByNone,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	for _, recipient := range recipients {
-		err = s.sendLocalizedMessage(
-			ctx, userCtx.UserID, recipient, "pm/user-%s-accept-replace-%s-%s",
-			func(lang string) (map[string]any, error) {
-				uri, err := s.hostManager.URIByLanguage(lang)
-				if err != nil {
-					return nil, fmt.Errorf("pictures.AcceptReplacePicture: URIByLanguage: %w", err)
-				}
-
-				return map[string]any{
-					acceptReplaceMessageModeratorURL:          frontend.UserURL(uri, userCtx.UserID, user.Identity),
-					messagePictureURL:                         frontend.PictureURL(uri, replacePicture.Identity),
-					acceptReplaceMessageReplacementPictureURL: frontend.PictureURL(uri, pic.Identity),
-				}, nil
-			})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	// log
-	err = s.events.Add(ctx, audit.Event{
-		UserID:   userCtx.UserID,
-		Message:  fmt.Sprintf("Замена %d на %d", replacePicture.ID, pic.ID),
-		Pictures: []int64{replacePicture.ID, pic.ID},
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, replacePicture.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, pic.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+	s.notifyReplacement(ctx, userCtx.UserID, pair)
 
 	return &emptypb.Empty{}, nil
 }
@@ -2907,16 +2797,60 @@ func (s *Server) pictureCanDelete(
 	return false, nil
 }
 
-func (s *Server) canReplace(
-	picture, replacedPicture *schema.PictureRow,
-	roles []string,
-) bool {
-	return (picture.Status == schema.PictureStatusAccepted ||
-		picture.Status == schema.PictureStatusInbox) &&
-		(replacedPicture.Status == schema.PictureStatusRemoving ||
-			replacedPicture.Status == schema.PictureStatusInbox ||
-			replacedPicture.Status == schema.PictureStatusAccepted) &&
-		util.Contains(roles, users.RolePicturesModer)
+func (s *Server) notifyReplacement(ctx context.Context, moderator int64, pair *pictures.PictureReplacement) {
+	const timeout = 30 * time.Second
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+
+	pic, replacePicture := pair.Incoming, pair.Outgoing
+	for _, id := range []int64{replacePicture.ID, pic.ID} {
+		if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, id); err != nil {
+			logging.Errorf("flush replaced picture %d: %s", id, err)
+		}
+	}
+	// pms
+	recipients := make(map[int64]sql.NullInt64)
+
+	if pic.OwnerID.Valid {
+		recipients[pic.OwnerID.Int64] = pic.OwnerID
+	}
+
+	if replacePicture.OwnerID.Valid {
+		recipients[replacePicture.OwnerID.Int64] = replacePicture.OwnerID
+	}
+
+	user, err := s.userRepository.User(
+		ctx,
+		&query.UserListOptions{ID: moderator},
+		users.UserFields{},
+		users.OrderByNone,
+	)
+	if err != nil {
+		logging.Errorf("load replacement moderator %d: %s", moderator, err)
+
+		return
+	}
+
+	for _, recipient := range recipients {
+		err = s.sendLocalizedMessage(
+			ctx, moderator, recipient, "pm/user-%s-accept-replace-%s-%s",
+			func(lang string) (map[string]any, error) {
+				uri, err := s.hostManager.URIByLanguage(lang)
+				if err != nil {
+					return nil, fmt.Errorf("pictures.AcceptReplacePicture: URIByLanguage: %w", err)
+				}
+
+				return map[string]any{
+					acceptReplaceMessageModeratorURL:          frontend.UserURL(uri, moderator, user.Identity),
+					messagePictureURL:                         frontend.PictureURL(uri, replacePicture.Identity),
+					acceptReplaceMessageReplacementPictureURL: frontend.PictureURL(uri, pic.Identity),
+				}, nil
+			})
+		if err != nil {
+			logging.Errorf("notify owner %d of replacement %d: %s", recipient.Int64, pic.ID, err)
+		}
+	}
 }
 
 func (s *Server) resolveTimezone(
@@ -3331,43 +3265,6 @@ func (s *Server) acceptPicture(ctx context.Context, pic *schema.PictureRow, user
 		err = s.notifyAccepted(ctx, pic, userCtx.UserID, isFirstTimeAccepted)
 		if err != nil {
 			return status.Errorf(codes.Internal, "notifyAccepted error: %v", err)
-		}
-	}
-
-	return nil
-}
-
-func (s *Server) updateReplacementStatuses(
-	ctx context.Context,
-	userCtx authn.User,
-	pic, replacePicture *schema.PictureRow,
-) error {
-	if pic.Status != schema.PictureStatusAccepted {
-		_, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID)
-		if err != nil {
-			return status.Errorf(codes.Internal, "Accept error: %v", err)
-		}
-
-		if success && pic.OwnerID.Valid {
-			err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
-			if err != nil {
-				return status.Errorf(codes.Internal, "%s%v", refreshPicturesCountErrorPrefix, err)
-			}
-		}
-	}
-
-	if replacePicture.Status != schema.PictureStatusRemoving &&
-		replacePicture.Status != schema.PictureStatusRemoved {
-		success, err := s.repository.QueueRemove(ctx, replacePicture.ID, userCtx.UserID)
-		if err != nil {
-			return status.Errorf(codes.Internal, "QueueRemove error: %v", err)
-		}
-
-		if success && replacePicture.OwnerID.Valid {
-			err = s.userRepository.RefreshPicturesCount(ctx, replacePicture.OwnerID.Int64)
-			if err != nil {
-				return status.Errorf(codes.Internal, "%s%v", refreshPicturesCountErrorPrefix, err)
-			}
 		}
 	}
 

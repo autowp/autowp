@@ -1742,13 +1742,21 @@ func TestReplacePicture(t *testing.T) {
 	)
 	require.Error(t, err)
 
-	_, err = client.AcceptReplacePicture(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.PictureIDRequest{
-			Id: pictureID2,
-		},
-	)
-	require.NoError(t, err)
+	moderator := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	start := make(chan struct{})
+	done := make(chan codes.Code, 2)
+
+	for range 2 {
+		go func() {
+			<-start
+
+			_, replaceErr := client.AcceptReplacePicture(moderator, &pb.PictureIDRequest{Id: pictureID2})
+			done <- status.Code(replaceErr)
+		}()
+	}
+
+	close(start)
+	require.ElementsMatch(t, []codes.Code{codes.OK, codes.NotFound}, []codes.Code{<-done, <-done})
 
 	success, err = goquDB.Select(schema.PictureTableStatusCol).
 		From(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(pictureID)).

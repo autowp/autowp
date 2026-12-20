@@ -100,6 +100,10 @@ func (s *Server) Vote(ctx context.Context, in *pb.CreateVoteRequest) (*emptypb.E
 	id := vote.GetId()
 
 	success, err := s.repository.Vote(ctx, id, vote.GetVotingVariantVoteIds(), userCtx.UserID)
+	if errors.Is(err, votings.ErrInvalidVariants) {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, status.Error(codes.NotFound, votingNotFoundMessage)
@@ -109,7 +113,7 @@ func (s *Server) Vote(ctx context.Context, in *pb.CreateVoteRequest) (*emptypb.E
 	}
 
 	if !success {
-		return nil, status.Error(codes.NotFound, votingNotFoundMessage)
+		return nil, status.Error(codes.PermissionDenied, "voting is not allowed")
 	}
 
 	return &emptypb.Empty{}, nil
