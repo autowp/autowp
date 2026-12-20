@@ -1,4 +1,12 @@
-<app-item-of-day class="d-block mb-4" [item$]="itemOfDayItem$" [user$]="itemOfDayUser$" />
+@if (itemOfDayResource.isLoading() || itemOfDay()?.item) {
+  <app-item-of-day
+    class="d-block mb-4"
+    [item]="itemOfDay()?.item ?? null"
+    [user]="userResource.hasValue() ? userResource.value() : null"
+  />
+} @else {
+  <app-resource-status [resource]="itemOfDayResource" [empty]="true" />
+}
 
 <app-index-donate />
 

@@ -11,6 +11,7 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/items"
+	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
@@ -3281,6 +3282,32 @@ func TestItemOfDayPicture(t *testing.T) {
 		pictureshttp.PicturePostForm{ItemID: vehicleID, PerspectiveID: schema.PerspectiveFrontStrict},
 		pb.PictureStatus_PICTURE_STATUS_ACCEPTED, adminToken.AccessToken)
 
+	// Exercise perspective selection directly: the fallback by resolution could mask a missing vote summary.
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	var groupID int32
+
+	found, err := db.From(schema.PerspectiveGroupPerspectiveTable).
+		Select(schema.PerspectiveGroupPerspectiveTableGroupIDCol).
+		Where(schema.PerspectiveGroupPerspectiveTablePerspectiveIDCol.Eq(schema.PerspectiveFrontStrict)).
+		Limit(1).ScanValContext(ctx, &groupID)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	repo, err := cnt.PicturesRepository(ctx)
+	require.NoError(t, err)
+	selected, err := repo.Picture(ctx, &query.PictureListOptions{
+		Status: schema.PictureStatusAccepted,
+		PictureItem: &query.PictureItemListOptions{
+			TypeID:                      schema.PictureItemTypeContent,
+			ItemParentCacheAncestor:     &query.ItemParentCacheListOptions{ParentID: vehicleID},
+			PerspectiveGroupPerspective: &query.PerspectiveGroupPerspectiveListOptions{GroupID: groupID},
+		},
+	}, nil, pictures.OrderByVotesAndPerspectivesGroupPerspectives)
+	require.NoError(t, err)
+	require.Equal(t, pictureID, selected.ID)
+
 	res, err := client.Item(
 		metadata.AppendToOutgoingContext(
 			ctx,
@@ -3298,8 +3325,6 @@ func TestItemOfDayPicture(t *testing.T) {
 	require.NotEmpty(t, res.GetItemOfDayPictures())
 	require.NotEmpty(t, res.GetItemOfDayPictures()[0].GetThumb().GetSrc())
 
-	db, err := cnt.GoquDB(ctx)
-	require.NoError(t, err)
 	_, err = db.Update(schema.PictureItemTable).Set(goqu.Record{
 		schema.PictureItemTableTypeColName: schema.PictureItemTypeAuthor,
 	}).Where(

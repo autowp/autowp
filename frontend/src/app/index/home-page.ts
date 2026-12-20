@@ -1,8 +1,6 @@
 import type {OnInit} from '@angular/core';
-import type {ItemOfDay} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
 
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {GetTopPersonsListRequest, ItemOfDayRequest, PictureItemType} from '@grpc/spec.pb';
@@ -11,12 +9,11 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
-import {catchError, EMPTY, of, shareReplay, switchMap} from 'rxjs';
 
 import {ItemOfDayCard} from '../item-of-day/item-of-day/item-of-day-card';
-import {ToastsService} from '../toasts/toasts.service';
 import {IndexBrands} from './brands/index-brands';
 import {IndexCategories} from './categories/index-categories';
 import {IndexDonate} from './donate/index-donate';
@@ -28,6 +25,7 @@ import {IndexTwins} from './twins/index-twins';
 @Component({
   selector: 'app-index',
   imports: [
+    ResourceStatus,
     ItemOfDayCard,
     IndexDonate,
     IndexBrands,
@@ -47,7 +45,6 @@ export class HomePage implements OnInit {
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #userService = inject(UserService);
-  readonly #toastService = inject(ToastsService);
 
   protected readonly mosts = [
     {
@@ -68,22 +65,19 @@ export class HomePage implements OnInit {
     },
   ];
 
-  readonly #itemOfDay$: Observable<ItemOfDay> = this.#itemsClient
-    .getItemOfDay(new ItemOfDayRequest({language: this.#languageService.language}))
-    .pipe(
-      catchError((error: unknown) => {
-        this.#toastService.handleError(error);
-        return EMPTY;
-      }),
-      shareReplay({bufferSize: 1, refCount: false}),
-    );
+  protected readonly itemOfDayResource = rxResource({
+    id: 'index-item-of-day',
+    stream: () => this.#itemsClient.getItemOfDay(new ItemOfDayRequest({language: this.#languageService.language})),
+  });
 
-  protected readonly itemOfDayItem$ = this.#itemOfDay$.pipe(
-    switchMap((itemOfDay) => (itemOfDay.item ? of(itemOfDay.item) : EMPTY)),
+  protected readonly itemOfDay = computed(() =>
+    this.itemOfDayResource.hasValue() ? this.itemOfDayResource.value() : undefined,
   );
-  protected readonly itemOfDayUser$ = this.#itemOfDay$.pipe(
-    switchMap((itemOfDay) => this.#userService.getUser$(itemOfDay.userId)),
-  );
+  protected readonly userResource = rxResource({
+    id: 'index-item-of-day-user',
+    params: () => this.itemOfDay()?.userId,
+    stream: ({params}) => this.#userService.getUser$(params),
+  });
 
   protected readonly contentPersonsResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.

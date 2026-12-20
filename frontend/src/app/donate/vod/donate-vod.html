@@ -1,6 +1,6 @@
 @let date = date$ | async;
 @let params = formParams$ | async;
-@let item = item$ | async;
+@let item = selectedItem();
 @let anonymous = anonymous$ | async;
 
 <nav aria-label="breadcrumb" i18n-aria-label>
@@ -28,6 +28,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
 />
 
 <h1 i18n>1. Choose a date</h1>
+<app-resource-status [resource]="calendarResource" />
 <div class="card card-body mb-4">
   <ul>
     @for (date of dates$ | async; track date) {
@@ -67,6 +68,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
     [class.text-danger]="item && !item.isCompilesItemOfDay"
   />
 
+  <app-resource-status [resource]="itemResource" />
   @if (item) {
     <p>
       <ng-container i18n>Selection:</ng-container>
@@ -109,8 +111,8 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
   </div>
 </div>
 
-@if (itemSelected$ | async) {
-  <app-item-of-day [item$]="itemOfDayItem$" [user$]="itemOfDayUser$" />
+@if (item || itemResource.isLoading()) {
+  <app-item-of-day [item]="item" [user]="itemOfDayUser$ | async" />
 }
 
 <h1 i18n>4. Make a donation</h1>

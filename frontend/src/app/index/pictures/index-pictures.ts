@@ -1,16 +1,16 @@
 import type {Picture} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, linkedSignal} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PicturesWebSocketService} from '@services/pictures-ws.service';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {Thumbnail} from 'app/thumbnail/thumbnail/thumbnail';
-import {ToastsService} from 'app/toasts/toasts.service';
-import {catchError, EMPTY, map, startWith, switchMap, throttleTime} from 'rxjs';
+import {map, scan, startWith, throttleTime} from 'rxjs';
 
 // Reload cadence for live "new picture accepted" notifications: the first accept in a
 // burst reloads right away (leading edge), and if more accepts arrive within the window
@@ -19,21 +19,29 @@ const RELOAD_THROTTLE_MS = 15000;
 
 @Component({
   selector: 'app-index-pictures',
-  imports: [RouterLink, AsyncPipe, Thumbnail],
+  imports: [ResourceStatus, RouterLink, Thumbnail],
   templateUrl: './index-pictures.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexPictures {
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
-  readonly #toastService = inject(ToastsService);
+  readonly #auth = inject(AuthService);
   readonly #picturesWs = inject(PicturesWebSocketService);
 
-  protected readonly items$: Observable<Picture[]> = this.#picturesWs.pictureAccepted$.pipe(
-    // The initial load must render immediately too, so it shares the same leading edge.
-    startWith(void 0),
-    throttleTime(RELOAD_THROTTLE_MS, undefined, {leading: true, trailing: true}),
-    switchMap(() =>
+  readonly #revision = toSignal(
+    this.#picturesWs.pictureAccepted$.pipe(
+      startWith(void 0),
+      throttleTime(RELOAD_THROTTLE_MS, undefined, {leading: true, trailing: true}),
+      scan((revision) => revision + 1, 0),
+    ),
+    {requireSync: true},
+  );
+
+  protected readonly picturesResource = rxResource({
+    id: 'index-pictures' + (this.#auth.authenticated() ? '-auth' : ''),
+    params: () => authenticatedParams(this.#auth.authenticated(), {revision: this.#revision()}),
+    stream: () =>
       this.#picturesClient
         .getPictures(
           new PicturesRequest({
@@ -56,15 +64,16 @@ export class IndexPictures {
             paginator: false,
           }),
         )
-        // Scoped to this request: a transient error must not kill the whole live-reload
-        // stream, since (unlike the old one-shot fetch) this now re-emits over time.
-        .pipe(
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-        ),
-    ),
-    map((response) => response.items ?? []),
-  );
+        .pipe(map((response) => response.items ?? [])),
+  });
+
+  // Keep the last successful list through live refreshes within the same session.
+  protected readonly items = linkedSignal({
+    source: () => ({
+      authenticated: this.#auth.authenticated(),
+      pictures: this.picturesResource.hasValue() ? this.picturesResource.value() : undefined,
+    }),
+    computation: (current, previous): Picture[] | undefined =>
+      current.pictures ?? (previous?.source.authenticated === current.authenticated ? previous?.value : undefined),
+  });
 }

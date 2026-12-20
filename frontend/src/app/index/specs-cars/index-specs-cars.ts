@@ -10,6 +10,7 @@ import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {UserService} from '@services/user';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {catchError, map, of} from 'rxjs';
 
 import {convertChildsCounts} from '../../catalogue/catalogue-service';
@@ -19,7 +20,7 @@ type RawSpecsCarItem = Omit<CatalogueListItem, 'contributors'> & {contributorIds
 
 @Component({
   selector: 'app-index-specs-cars',
-  imports: [RouterLink, CatalogueItemCard],
+  imports: [ResourceStatus, RouterLink, CatalogueItemCard],
   templateUrl: './index-specs-cars.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -28,7 +29,7 @@ export class IndexSpecsCars {
   readonly #itemsClient = inject(ItemsClient);
   readonly #userService = inject(UserService);
 
-  readonly #rawItemsResource = rxResource({
+  protected readonly rawItemsResource = rxResource({
     // GetTopSpecsContributions always returns the same anonymous snapshot, even for moderators.
     id: 'index-specs-cars',
     stream: () =>
@@ -70,17 +71,14 @@ export class IndexSpecsCars {
         ),
   });
 
-  // Chained off the flat #rawItemsResource rather than resolved inline there: a raw Observable
+  // Chained off the flat rawItemsResource rather than resolved inline there: a raw Observable
   // (getUser$) created per item and consumed via `| async` only once the template renders each
   // item would race Angular's SSR whenStable() check the same way the Articles list author lookup
   // did — the outer resource's pending task completes before the deferred change-detection pass
-  // that would subscribe to it. Chaining this resource off #rawItemsResource keeps the lookup
+  // that would subscribe to it. Chaining this resource off rawItemsResource keeps the lookup
   // inside Angular's pending-task tracking instead.
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that. This component has no inline error slot in the template, so a transient
-  // error just leaves the section empty instead of throwing.
   readonly #rawItemsData = computed(() =>
-    this.#rawItemsResource.hasValue() ? this.#rawItemsResource.value() : undefined,
+    this.rawItemsResource.hasValue() ? this.rawItemsResource.value() : undefined,
   );
 
   readonly #contributorsResource = rxResource({

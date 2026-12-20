@@ -2478,7 +2478,7 @@ func (s *Repository) orderBy(
 		}
 
 		sqSelect = sqSelect.
-			Join(schema.PictureVoteSummaryTable, goqu.On(
+			LeftJoin(schema.PictureVoteSummaryTable, goqu.On(
 				aliasTable.Col(schema.PictureTableIDColName).
 					Eq(schema.PictureVoteSummaryTablePictureIDCol),
 			)).
@@ -2487,7 +2487,7 @@ func (s *Repository) orderBy(
 				goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
 				goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
 				col.Asc(),
-				schema.PictureVoteSummaryTablePositiveCol.Desc(),
+				goqu.COALESCE(schema.PictureVoteSummaryTablePositiveCol, 0).Desc(),
 				aliasTable.Col(schema.PictureTableWidthColName).Desc(),
 				aliasTable.Col(schema.PictureTableHeightColName).Desc(),
 			)

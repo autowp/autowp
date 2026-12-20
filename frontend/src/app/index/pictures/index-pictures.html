@@ -4,7 +4,10 @@
   </h4>
 </div>
 
-@if (items$ | async; as items) {
+@if (picturesResource.error()) {
+  <app-resource-status [resource]="picturesResource" />
+}
+@if (items(); as items) {
   <div class="row">
     @for (picture of items; track picture) {
       <div class="col-6 col-sm-6 col-md-3 col-lg-3">
@@ -12,7 +15,7 @@
       </div>
     }
   </div>
-} @else {
+} @else if (!picturesResource.error()) {
   <div class="row placeholder-glow">
     @for (_ of [].constructor(4).keys(); track _) {
       <div class="col-6 col-sm-6 col-md-3 col-lg-3">

@@ -3,7 +3,8 @@ import type {Item, User, VODDataResponse} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, formatDate} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, LOCALE_ID, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, signal} from '@angular/core';
+import {rxResource, toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, ItemRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
@@ -12,23 +13,10 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {timestampToDate} from '@utils/timestamp';
 import {RemarkModule} from 'ngx-remark';
-import {
-  combineLatest,
-  distinctUntilChanged,
-  EMPTY,
-  filter,
-  firstValueFrom,
-  forkJoin,
-  map,
-  merge,
-  of,
-  shareReplay,
-  startWith,
-  Subject,
-  switchMap,
-} from 'rxjs';
+import {combineLatest, distinctUntilChanged, firstValueFrom, forkJoin, map, of, shareReplay, switchMap} from 'rxjs';
 
 import {usdToRub} from '../../currencies';
 import {ItemOfDayCard} from '../../item-of-day/item-of-day/item-of-day-card';
@@ -39,7 +27,7 @@ const VOD_TIMEZONE = 'UTC';
 
 @Component({
   selector: 'app-donate-vod',
-  imports: [RouterLink, ItemOfDayCard, AsyncPipe, RemarkModule],
+  imports: [ResourceStatus, RouterLink, ItemOfDayCard, AsyncPipe, RemarkModule],
   templateUrl: './donate-vod.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -73,27 +61,22 @@ export class DonateVod implements OnInit {
     distinctUntilChanged(),
   );
 
-  readonly #itemID$ = this.#route.queryParamMap.pipe(
-    map((params) => Number.parseInt(params.get('item_id') ?? '', 10)),
-    distinctUntilChanged(),
+  readonly #itemID = toSignal(
+    this.#route.queryParamMap.pipe(
+      map((params) => {
+        const ids = params.getAll('item_id');
+        const id = ids[0];
+        return ids.length === 1 && id && /^[1-9]\d*$/u.test(id) && Number.isSafeInteger(Number(id)) ? id : undefined;
+      }),
+    ),
   );
 
-  protected readonly itemSelected$ = this.#itemID$.pipe(map((itemID) => !!itemID));
-
-  readonly #updatedItem = new Subject<Item>();
-  protected readonly item$: Observable<Item | null> = this.#itemID$.pipe(
-    switchMap((itemID) => {
-      if (!Number.isSafeInteger(itemID) || itemID <= 0) {
-        return of(null);
-      }
-
-      const id = itemID.toString();
-      return merge(this.#loadItem(id), this.#updatedItem.pipe(filter((item) => item.id === id))).pipe(startWith(null));
-    }),
-    shareReplay({bufferSize: 1, refCount: true}),
-  );
-
-  protected readonly itemOfDayItem$: Observable<Item> = this.item$.pipe(switchMap((item) => (item ? of(item) : EMPTY)));
+  protected readonly itemResource = rxResource({
+    id: 'donate-vod-item-' + (this.#itemID() ?? ''),
+    params: () => this.#itemID(),
+    stream: ({params}) => this.#loadItem(params),
+  });
+  protected readonly selectedItem = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : null));
 
   protected readonly itemOfDayUser$: Observable<null | User> = this.anonymous$.pipe(
     switchMap((anonymous) => (anonymous ? of(null) : this.#user$)),
@@ -101,15 +84,18 @@ export class DonateVod implements OnInit {
 
   protected readonly userID$ = this.#user$.pipe(map((user) => (user ? user.id : null)));
 
-  readonly #updatedCalendar = new Subject<VODDataResponse>();
   protected readonly checking = signal(false);
-  protected readonly vod$ = merge(this.#donateService.getVOD$(), this.#updatedCalendar).pipe(
-    shareReplay({bufferSize: 1, refCount: true}),
+  protected readonly calendarResource = rxResource({
+    id: 'donate-vod-calendar',
+    stream: () => this.#donateService.getVOD$(),
+  });
+  protected readonly vod$ = toObservable(
+    computed(() => (this.calendarResource.hasValue() ? this.calendarResource.value() : null)),
   );
 
   protected readonly dates$ = combineLatest([this.vod$, this.date$]).pipe(
     map(([vod, currentDate]) =>
-      (vod.dates ?? []).map((d) => {
+      (vod?.dates ?? []).map((d) => {
         const date = timestampToDate(d.date);
         const value = date ? formatDate(date, 'yyyy-MM-dd', this.locale, VOD_TIMEZONE) : null;
         return {
@@ -126,12 +112,13 @@ export class DonateVod implements OnInit {
     this.anonymous$,
     this.date$,
     this.vod$,
-    this.item$,
+    toObservable(this.selectedItem),
     this.userID$,
   ]).pipe(
     map(([anonymous, date, vod, item, userID]) => {
       if (
         !item?.isCompilesItemOfDay ||
+        !vod ||
         !date ||
         !this.#available(vod, date) ||
         (!anonymous && (!userID || userID === '0'))
@@ -170,7 +157,13 @@ export class DonateVod implements OnInit {
   protected async submit(e: Event, date: null | string, item: Item | null): Promise<void> {
     e.preventDefault();
     const form = e.target;
-    if (this.checking() || !(form instanceof HTMLFormElement) || !date || !item?.isCompilesItemOfDay) {
+    if (
+      this.checking() ||
+      !(form instanceof HTMLFormElement) ||
+      !date ||
+      !item?.isCompilesItemOfDay ||
+      this.#itemID() !== item.id
+    ) {
       return;
     }
     const original = new FormData(form);
@@ -184,11 +177,13 @@ export class DonateVod implements OnInit {
       const [current, vehicle] = await firstValueFrom(
         forkJoin([this.#donateService.getVOD$(), this.#loadItem(item.id)]),
       );
-      this.#updatedItem.next(vehicle);
-      this.#updatedCalendar.next(current);
+      this.calendarResource.set(current);
+      if (vehicle.id !== this.#itemID() || vehicle.id !== item.id) {
+        return;
+      }
+      this.itemResource.set(vehicle);
       if (
         form.isConnected &&
-        vehicle.id === item.id &&
         vehicle.isCompilesItemOfDay &&
         this.#available(current, date) &&
         original.get('sum') === current.sum.toString() &&
@@ -207,9 +202,11 @@ export class DonateVod implements OnInit {
     return this.#itemsClient.item(
       new ItemRequest({
         fields: new ItemFields({
+          acceptedPicturesCount: true,
           isCompilesItemOfDay: true,
           itemOfDayPictures: true,
           nameHtml: true,
+          route: true,
         }),
         id,
         language: this.#languageService.language,
