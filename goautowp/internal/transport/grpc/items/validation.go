@@ -37,8 +37,7 @@ func validateItem(
 	ctx context.Context,
 	item *pb.Item,
 	repository *items.Repository,
-	maskPaths []string,
-	roles []string,
+	maskPaths, roles []string,
 ) ([]*errdetails.BadRequest_FieldViolation, error) {
 	check := itemValidation{
 		item:       item,

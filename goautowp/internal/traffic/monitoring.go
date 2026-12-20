@@ -45,8 +45,7 @@ func NewMonitoring(db *goqu.Database) (*Monitoring, error) {
 // Listen for incoming messages.
 func (s *Monitoring) Listen(
 	ctx context.Context,
-	url string,
-	queue string,
+	url, queue string,
 	quitChan chan bool,
 ) error {
 	conn, err := util.ConnectRabbitMQ(url)

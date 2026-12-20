@@ -265,7 +265,7 @@ func (s Sampler) cropImage(mw *imagick.MagickWand, crop Crop, format Format) err
 	return s.crop(mw, cropWidth, cropHeight, cropLeft, cropTop)
 }
 
-func (s Sampler) crop(mw *imagick.MagickWand, width int, height int, left int, top int) error {
+func (s Sampler) crop(mw *imagick.MagickWand, width, height, left, top int) error {
 	err := mw.SetImagePage(0, 0, 0, 0)
 	if err != nil {
 		return err
@@ -790,7 +790,7 @@ func (s Sampler) convertByHeight(mw *imagick.MagickWand, format Format) error {
 	return s.scaleImage(mw, scaleWidth, scaleHeight)
 }
 
-func (s Sampler) scaleImage(mw *imagick.MagickWand, width int, height int) error {
+func (s Sampler) scaleImage(mw *imagick.MagickWand, width, height int) error {
 	/*if (mw.GetImageFormat() == ImagickFormatGIF) {
 		foreach ($imagick as $i) {
 			$i->scaleImage($width, $height, false);

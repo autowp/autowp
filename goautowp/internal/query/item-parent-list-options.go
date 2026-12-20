@@ -12,7 +12,7 @@ const (
 	ItemParentAlias = "ip"
 )
 
-func AppendItemParentAlias(alias string, suffix string) string {
+func AppendItemParentAlias(alias, suffix string) string {
 	return alias + "_" + ItemParentAlias + suffix
 }
 

@@ -600,8 +600,7 @@ func (s *Storage) ChangeImageName(ctx context.Context, imageID int, options Gene
 
 func (s *Storage) AddImageFromFilepath(
 	ctx context.Context,
-	rootDir, file string,
-	dirName string,
+	rootDir, file, dirName string,
 	options GenerateOptions,
 ) (int, error) {
 	handle, err := os.OpenInRoot(rootDir, file)
@@ -983,7 +982,7 @@ func (s *Storage) FormattedImages(
 	return result, nil
 }
 
-func (s *Storage) ListBrokenImages(ctx context.Context, dirName string, lastKey string, out io.Writer) error {
+func (s *Storage) ListBrokenImages(ctx context.Context, dirName, lastKey string, out io.Writer) error {
 	dir := s.dir(dirName)
 	if dir == nil {
 		return fmt.Errorf("%w: `%s`", errDirNotFound, dirName)
@@ -1503,8 +1502,7 @@ func (s *Storage) generateLockWrite(
 	ctx context.Context,
 	dirName string,
 	options GenerateOptions,
-	width int,
-	height int,
+	width, height int,
 	callback func(string) error,
 ) (int, error) {
 	var (
@@ -1814,7 +1812,7 @@ func (s *Storage) keyExists(ctx context.Context, dir *Dir, key string) (bool, er
 	return false, fmt.Errorf("head object %s/%s: %w", bucket, key, err)
 }
 
-func (s *Storage) getObjectBytes(ctx context.Context, bucket string, key string) ([]byte, error) {
+func (s *Storage) getObjectBytes(ctx context.Context, bucket, key string) ([]byte, error) {
 	s3Client, err := s.s3Client(ctx)
 	if err != nil {
 		return nil, err
@@ -1837,7 +1835,7 @@ func (s *Storage) getObjectBytes(ctx context.Context, bucket string, key string)
 }
 
 func (s *Storage) isObjectBytesEqual(
-	ctx context.Context, bucket string, key string, expectedBytes []byte,
+	ctx context.Context, bucket, key string, expectedBytes []byte,
 ) (bool, error) {
 	actualBytes, err := s.getObjectBytes(ctx, bucket, key)
 	if err != nil {
@@ -1999,9 +1997,7 @@ func (s *Storage) reportUnlinked(
 
 func (s *Storage) moveWithPrefix(
 	ctx context.Context,
-	bucket string,
-	key string,
-	prefix string,
+	bucket, key, prefix string,
 	out io.Writer,
 ) error {
 	copySource := bucket + "/" + key

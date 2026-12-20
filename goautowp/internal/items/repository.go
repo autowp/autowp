@@ -844,7 +844,7 @@ func (s *Repository) UpdateItemLanguage(
 }
 
 func (s *Repository) ParentLanguageList(
-	ctx context.Context, itemID int64, parentID int64,
+	ctx context.Context, itemID, parentID int64,
 ) ([]ItemParentLanguage, error) {
 	sqSelect := s.db.Select(schema.ItemParentLanguageTableItemIDCol, schema.ItemParentLanguageTableParentIDCol,
 		schema.ItemParentLanguageTableLanguageCol, schema.ItemParentLanguageTableNameCol).
@@ -3298,8 +3298,7 @@ func (s *Repository) orderBy(
 }
 
 func (s *Repository) wrapperOrderBy(
-	wrapperAlias string,
-	wrappedAlias string,
+	wrapperAlias, wrappedAlias string,
 	orderBy OrderBy,
 	lang string,
 ) ([]exp.OrderedExpression, []any, error) {
@@ -3895,8 +3894,7 @@ func (s *Repository) refreshAuto(ctx context.Context, parentID, itemID int64) (b
 func (s *Repository) setItemLanguageName(
 	ctx context.Context,
 	itemID int64,
-	lang string,
-	name string,
+	lang, name string,
 ) error {
 	if itemID == 0 {
 		return ErrItemNotFound

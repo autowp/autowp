@@ -40,8 +40,7 @@ type Server struct {
 }
 
 func NewServer(
-	price string,
-	notificationSecret string,
+	price, notificationSecret string,
 	itemOfDay *itemofday.Repository,
 ) (*Server, error) {
 	decPrice, err := decimal2.NewFromString(price)

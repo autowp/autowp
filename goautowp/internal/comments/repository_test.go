@@ -124,7 +124,7 @@ func createRepositoryWithCallback(
 
 	messagingRepository := messaging.NewRepository(
 		goquDB,
-		func(_ context.Context, _ int64, _ int64, _ string) error {
+		func(_ context.Context, _, _ int64, _ string) error {
 			return nil
 		},
 		func(_ context.Context, _ []int64) error {

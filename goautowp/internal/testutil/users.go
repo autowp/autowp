@@ -20,8 +20,7 @@ func UserWithCleanHistory(
 	conn *grpc.ClientConn,
 	cfg config.KeycloakConfig,
 	db *goqu.Database,
-	username string,
-	password string,
+	username, password string,
 ) (int64, string) {
 	t.Helper()
 

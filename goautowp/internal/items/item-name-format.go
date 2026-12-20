@@ -256,9 +256,7 @@ func (s *ItemNameFormatter) renderYears(
 	bm int16,
 	ey int32,
 	em int16,
-	equalS bool,
-	equalY bool,
-	equalM bool,
+	equalS, equalY, equalM bool,
 	localizer *i18n.Localizer,
 ) (string, error) {
 	var err error
@@ -432,7 +430,7 @@ func missedEndYearYearsSuffix(today *bool, by int32, localizer *i18n.Localizer) 
 	return rangeDelimiter + unknownYear, nil
 }
 
-func monthsRange(from int16, to int16) string {
+func monthsRange(from, to int16) string {
 	result1 := "??"
 	if from > 0 {
 		result1 = fmt.Sprintf("%02d", from)

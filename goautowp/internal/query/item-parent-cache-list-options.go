@@ -84,7 +84,7 @@ func (s *ItemParentCacheListOptions) JoinPictureCountsToParentID(
 	return sqSelect.Join(counts.As(alias), goqu.On(srcCol.Eq(parentIDCol))), nil
 }
 
-func AppendItemParentCacheAlias(alias string, suffix string) string {
+func AppendItemParentCacheAlias(alias, suffix string) string {
 	return alias + "_" + ItemParentCacheAlias + suffix
 }
 

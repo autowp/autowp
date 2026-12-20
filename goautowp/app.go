@@ -899,8 +899,7 @@ func (s *Application) ImageStorageFlushFormattedImages(
 
 func (s *Application) ImageStorageListBrokenImages(
 	ctx context.Context,
-	dir string,
-	offset string,
+	dir, offset string,
 	out io.Writer,
 ) error {
 	is, err := s.container.ImageStorage(ctx)

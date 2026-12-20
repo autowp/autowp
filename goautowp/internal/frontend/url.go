@@ -88,7 +88,7 @@ func CategoryRoute(catname string) []string {
 	return []string{"/category", catname}
 }
 
-func CategoryPictureRoute(catname string, identity string) []string {
+func CategoryPictureRoute(catname, identity string) []string {
 	return append(CategoryRoute(catname), "pictures", identity)
 }
 
@@ -112,29 +112,28 @@ func BrandEnginesRoute(catname string) []string {
 	return append(BrandRoute(catname), "engines")
 }
 
-func BrandItemRoute(catname string, itemCatname string) []string {
+func BrandItemRoute(catname, itemCatname string) []string {
 	return append(BrandRoute(catname), itemCatname)
 }
 
-func BrandGroupRoute(catname string, groupCatname string) []string {
+func BrandGroupRoute(catname, groupCatname string) []string {
 	return append(BrandRoute(catname), groupCatname)
 }
 
-func BrandGroupPictureRoute(catname string, groupCatname string, identity string) []string {
+func BrandGroupPictureRoute(catname, groupCatname, identity string) []string {
 	return append(BrandGroupRoute(catname, groupCatname), identity)
 }
 
-func BrandItemPathRoute(catname string, itemCatname string, path []string) []string {
+func BrandItemPathRoute(catname, itemCatname string, path []string) []string {
 	return append(BrandItemRoute(catname, itemCatname), path...)
 }
 
-func BrandItemPathSpecificationsRoute(catname string, itemCatname string, path []string) []string {
+func BrandItemPathSpecificationsRoute(catname, itemCatname string, path []string) []string {
 	return append(BrandItemPathRoute(catname, itemCatname, path), "specifications")
 }
 
 func BrandItemPathPicturesPictureRoute(
-	catname string,
-	itemCatname string,
+	catname, itemCatname string,
 	path []string,
 	identity string,
 ) []string {

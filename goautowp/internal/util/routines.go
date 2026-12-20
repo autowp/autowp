@@ -108,7 +108,7 @@ type TextPreviewOptions struct {
 	Maxlines  int
 }
 
-func substr(input string, start int, length int) string {
+func substr(input string, start, length int) string {
 	asRunes := []rune(input)
 
 	if start >= len(asRunes) {
@@ -189,7 +189,7 @@ type Rect[T cmp.Ordered] struct {
 	Height T
 }
 
-func IntersectBounds[T constraints.Integer](rect1 Rect[T], rect2 Rect[T]) Rect[T] {
+func IntersectBounds[T constraints.Integer](rect1, rect2 Rect[T]) Rect[T] {
 	rect1.Left = Max(rect2.Left, rect1.Left)
 	rect1.Left = Min(rect2.Width, rect1.Left)
 

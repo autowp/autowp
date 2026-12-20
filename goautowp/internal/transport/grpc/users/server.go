@@ -586,8 +586,7 @@ func (s *Server) setUserBlacklist(
 
 func (s *Server) canRemoveAccount(
 	ctx context.Context,
-	userID int64,
-	id int64,
+	userID, id int64,
 ) (bool, error) {
 	user, err := s.userRepository.User(
 		ctx,

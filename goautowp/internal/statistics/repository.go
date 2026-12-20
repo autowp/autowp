@@ -100,8 +100,7 @@ func (s *Repository) Contributors(ctx context.Context) ([]string, error) {
 
 func (s *Repository) Pulse(
 	ctx context.Context,
-	from time.Time,
-	to time.Time,
+	from, to time.Time,
 	grouping PulseGrouping,
 ) ([]schema.StatisticsPulseRow, error) {
 	var dateFormat string

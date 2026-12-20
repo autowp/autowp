@@ -27,8 +27,7 @@ func NewAttrsAMQP(repository *attrs.Repository) *AttrsAMQP {
 // ListenUpdateValues for incoming messages.
 func (s *AttrsAMQP) ListenUpdateValues(
 	ctx context.Context,
-	url string,
-	queue string,
+	url, queue string,
 	quitChan chan bool,
 ) error {
 	conn, err := util.ConnectRabbitMQ(url)

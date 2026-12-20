@@ -2662,7 +2662,7 @@ func (s *Container) messagingRepositoryLocked(ctx context.Context) (*messaging.R
 
 		s.messagingRepository = messaging.NewRepository(
 			db,
-			func(ctx context.Context, fromUserID int64, toUserID int64, text string) error {
+			func(ctx context.Context, fromUserID, toUserID int64, text string) error {
 				tg, err := s.telegramServiceLocked(ctx)
 				if err != nil {
 					return err

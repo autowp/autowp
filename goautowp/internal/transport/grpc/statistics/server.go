@@ -35,7 +35,7 @@ const (
 	tensOfThousands = 10 * thousands
 )
 
-func roundTo(value int64, to int64) (int32, error) {
+func roundTo(value, to int64) (int32, error) {
 	if value < 0 || value > math.MaxInt32 || to <= 0 || to > math.MaxInt32 {
 		return 0, util.ErrCountOutOfRange
 	}

@@ -800,8 +800,7 @@ func (s *Repository) ExportUsersToKeycloak(ctx context.Context) error {
 
 func (s *Repository) SetDisableUserCommentsNotifications(
 	ctx context.Context,
-	userID int64,
-	toUserID int64,
+	userID, toUserID int64,
 	disabled bool,
 ) error {
 	_, err := s.db.Insert(schema.UserUserPreferencesTable).
@@ -829,8 +828,7 @@ func (s *Repository) SetDisableUserCommentsNotifications(
 // caused by that user.
 func (s *Repository) SetUserBlacklist(
 	ctx context.Context,
-	userID int64,
-	toUserID int64,
+	userID, toUserID int64,
 	blacklisted bool,
 ) error {
 	_, err := s.db.Insert(schema.UserUserPreferencesTable).
@@ -855,8 +853,7 @@ func (s *Repository) SetUserBlacklist(
 
 func (s *Repository) UserPreferences(
 	ctx context.Context,
-	userID int64,
-	toUserID int64,
+	userID, toUserID int64,
 ) (*UserPreferences, error) {
 	var row UserPreferences
 
@@ -876,8 +873,7 @@ func (s *Repository) UserPreferences(
 // IsBlacklisted reports whether byUserID has blacklisted targetUserID.
 func (s *Repository) IsBlacklisted(
 	ctx context.Context,
-	byUserID int64,
-	targetUserID int64,
+	byUserID, targetUserID int64,
 ) (bool, error) {
 	var blacklisted bool
 
@@ -1017,8 +1013,7 @@ func (s *Repository) UserAccounts(
 
 func (s *Repository) HaveAccountsForOtherServices(
 	ctx context.Context,
-	userID int64,
-	id int64,
+	userID, id int64,
 ) (bool, error) {
 	var found bool
 

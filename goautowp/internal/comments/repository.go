@@ -262,8 +262,7 @@ func (s *Repository) View(
 
 func (s *Repository) QueueDeleteMessage(
 	ctx context.Context,
-	commentID int64,
-	byUserID int64,
+	commentID, byUserID int64,
 	reason string,
 ) error {
 	var row struct {
@@ -321,7 +320,7 @@ func (s *Repository) RestoreMessage(ctx context.Context, commentID int64) error 
 // UpdateMessage lets the author rewrite their own comment. Fails if the caller isn't the author,
 // the comment is deleted, or a moderator has flagged it. Edits within commentEditGracePeriod of
 // posting stay silent; later ones set updated_at, which drives the "edited" marker.
-func (s *Repository) UpdateMessage(ctx context.Context, commentID int64, byUserID int64, message string) error {
+func (s *Repository) UpdateMessage(ctx context.Context, commentID, byUserID int64, message string) error {
 	var row struct {
 		AuthorID           sql.NullInt64                           `db:"author_id"`
 		Deleted            bool                                    `db:"deleted"`
@@ -376,7 +375,7 @@ func (s *Repository) UpdateMessage(ctx context.Context, commentID int64, byUserI
 // DeleteMessageByAuthor removes the author's own comment: a hard delete when nothing hangs off
 // it, a tombstone (deleted flag, no reason, no PM) when it has replies so the thread stays
 // readable. Idempotent if already deleted.
-func (s *Repository) DeleteMessageByAuthor(ctx context.Context, commentID int64, byUserID int64) error {
+func (s *Repository) DeleteMessageByAuthor(ctx context.Context, commentID, byUserID int64) error {
 	var row struct {
 		AuthorID           sql.NullInt64                           `db:"author_id"`
 		Deleted            bool                                    `db:"deleted"`
@@ -513,7 +512,7 @@ func (s *Repository) MoveMessage(
 	return s.updateTopicStat(ctx, dstType, dstItemID)
 }
 
-func (s *Repository) UserVote(ctx context.Context, userID int64, commentID int64) (int32, error) {
+func (s *Repository) UserVote(ctx context.Context, userID, commentID int64) (int32, error) {
 	var vote int32
 
 	success, err := s.db.Select(schema.CommentVoteTableVoteCol).
@@ -533,8 +532,7 @@ func (s *Repository) UserVote(ctx context.Context, userID int64, commentID int64
 
 func (s *Repository) VoteComment(
 	ctx context.Context,
-	userID int64,
-	commentID int64,
+	userID, commentID int64,
 	vote int32,
 ) (int32, error) {
 	if vote > 0 {
@@ -611,11 +609,8 @@ func (s *Repository) CompleteMessage(ctx context.Context, id int64) error {
 func (s *Repository) Add(
 	ctx context.Context,
 	typeID schema.CommentMessageType,
-	itemID int64,
-	parentID int64,
-	userID int64,
-	message string,
-	addr string,
+	itemID, parentID, userID int64,
+	message, addr string,
 	attention bool,
 ) (int64, error) {
 	if parentID > 0 {
@@ -720,7 +715,7 @@ func (s *Repository) UpdateMessageRepliesCount(ctx context.Context, messageID in
 }
 
 func (s *Repository) UpdateTopicView(
-	ctx context.Context, typeID schema.CommentMessageType, itemID int64, userID int64,
+	ctx context.Context, typeID schema.CommentMessageType, itemID, userID int64,
 ) error {
 	_, err := s.db.Insert(schema.CommentTopicViewTable).Rows(goqu.Record{
 		schema.CommentTopicViewTableUserIDColName:    userID,
@@ -1124,8 +1119,7 @@ func (s *Repository) RefreshRepliesCount(ctx context.Context) (int64, error) {
 func (s *Repository) SetSubscriptionSent(
 	ctx context.Context,
 	typeID schema.CommentMessageType,
-	itemID int64,
-	subscriberID int64,
+	itemID, subscriberID int64,
 	sent bool,
 ) error {
 	_, err := s.db.Update(schema.CommentTopicSubscribeTable).
@@ -1376,7 +1370,7 @@ type TopicStat struct {
 }
 
 func (s *Repository) TopicStatForUser(
-	ctx context.Context, typeID schema.CommentMessageType, itemID int64, userID int64,
+	ctx context.Context, typeID schema.CommentMessageType, itemID, userID int64,
 ) (TopicStat, error) {
 	res, err := s.TopicsStatForUser(ctx, typeID, []int64{itemID}, userID)
 	if err != nil {
@@ -1597,7 +1591,7 @@ func (s *Repository) FindCommentsContaining(ctx context.Context, names []string)
 }
 
 func (s *Repository) Message(
-	ctx context.Context, messageID int64, fetchMessage bool, fetchVote bool, canViewIP bool,
+	ctx context.Context, messageID int64, fetchMessage, fetchVote, canViewIP bool,
 ) (*schema.CommentMessageRow, error) {
 	row := schema.CommentMessageRow{}
 
@@ -1644,7 +1638,7 @@ func (s *Repository) IsNewMessage(
 }
 
 func (s *Repository) MessageRowRoute(
-	ctx context.Context, typeID schema.CommentMessageType, itemID int64, messageID int64,
+	ctx context.Context, typeID schema.CommentMessageType, itemID, messageID int64,
 ) ([]string, error) {
 	var result []string
 
@@ -2263,7 +2257,7 @@ func (s *Repository) deleteMessage(ctx context.Context, id int64) (int64, error)
 	return affected, nil
 }
 
-func (s *Repository) columns(fetchMessage bool, fetchVote bool, fetchIP bool) []any {
+func (s *Repository) columns(fetchMessage, fetchVote, fetchIP bool) []any {
 	columns := []any{
 		schema.CommentMessageTableIDCol, schema.CommentMessageTableTypeIDCol,
 		schema.CommentMessageTableItemIDCol, schema.CommentMessageTableParentIDCol,

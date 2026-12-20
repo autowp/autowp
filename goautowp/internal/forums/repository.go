@@ -186,7 +186,7 @@ func (s *Repository) Delete(ctx context.Context, id int64) error {
 	return s.updateThemeStat(ctx, themeID)
 }
 
-func (s *Repository) MoveTopic(ctx context.Context, id int64, themeID int64) error {
+func (s *Repository) MoveTopic(ctx context.Context, id, themeID int64) error {
 	var oldThemeID int64
 
 	success, err := s.db.Select(schema.ForumsTopicsTableThemeIDCol).
@@ -288,8 +288,7 @@ func (s *Repository) Themes(
 
 func (s *Repository) Topic(
 	ctx context.Context,
-	topicID int64,
-	userID int64,
+	topicID, userID int64,
 	isModerator bool,
 ) (*schema.ForumsTopicRow, error) {
 	sqSelect := s.topicsSelect(isModerator).
@@ -317,8 +316,7 @@ func (s *Repository) Topic(
 
 func (s *Repository) LastTopic(
 	ctx context.Context,
-	themeID int64,
-	userID int64,
+	themeID, userID int64,
 	isModerator bool,
 ) (*schema.ForumsTopicRow, error) {
 	sqSelect := s.topicsSelect(isModerator).
@@ -352,8 +350,7 @@ func (s *Repository) LastTopic(
 func (s *Repository) LastMessage(
 	ctx context.Context,
 	topicID int64,
-	isModerator bool,
-	canViewIP bool,
+	isModerator, canViewIP bool,
 ) (*schema.CommentMessageRow, error) {
 	columns := []any{
 		schema.CommentMessageTableIDCol, schema.CommentMessageTableTypeIDCol,
@@ -409,7 +406,7 @@ func (s *Repository) LastMessage(
 
 func (s *Repository) Topics(
 	ctx context.Context,
-	themeID int64, userID int64, isModerator bool, subscription bool, page int32,
+	themeID, userID int64, isModerator, subscription bool, page int32,
 ) ([]*schema.ForumsTopicRow, *util.Pages, error) {
 	sqSelect := s.topicsSelect(isModerator).
 		Order(schema.CommentTopicTableLastUpdateCol.Desc())

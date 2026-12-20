@@ -21,7 +21,7 @@ var autocompleteRegexp = regexp.MustCompile(
 	`^(([0-9]{4})([-–]([^[:space:]]{2,4}))?[[:space:]]+)?(.*?)( \((.+)\))?( '([0-9]{4})(–(.+))?)?$`,
 )
 
-func AppendItemAlias(alias string, suffix string) string {
+func AppendItemAlias(alias, suffix string) string {
 	return alias + "_" + ItemAlias + suffix
 }
 

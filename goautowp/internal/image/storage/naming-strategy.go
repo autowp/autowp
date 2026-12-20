@@ -97,7 +97,7 @@ func (s NamingStrategySerial) Generate(options GenerateOptions) string {
 	return dirPath + result
 }
 
-func path(index int, deep int) string {
+func path(index, deep int) string {
 	chars := len(strconv.Itoa(ItemPerDir - 1)) // use log10, fkn n00b
 	path := ""
 

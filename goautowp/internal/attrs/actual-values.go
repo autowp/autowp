@@ -74,7 +74,7 @@ func (s *Repository) UserValues(
 }
 
 func (s *Repository) valuesText(
-	ctx context.Context, rows []schema.AttrsUserValueRow, lang string, withText bool, userValues bool,
+	ctx context.Context, rows []schema.AttrsUserValueRow, lang string, withText, userValues bool,
 ) ([]ValueText, error) {
 	result := make([]ValueText, len(rows))
 	groups := make(map[string][]actualValueRequest)

@@ -122,8 +122,7 @@ func NewRepository(
 	itemsRepository *items.Repository,
 	picturesRepository *pictures.Repository,
 	imageStorage *storage.Storage,
-	afterUserValueSet func(ctx context.Context, userID int64) error,
-	afterUserValueChanged func(ctx context.Context, userID int64) error,
+	afterUserValueSet, afterUserValueChanged func(ctx context.Context, userID int64) error,
 ) *Repository {
 	return &Repository{
 		db:                      db,
@@ -398,8 +397,7 @@ func (s *Repository) ValuesPaginated(
 	ctx context.Context,
 	options query.AttrsValueListOptions,
 	orderBy ValuesOrderBy,
-	page int32,
-	limit int32,
+	page, limit int32,
 ) ([]schema.AttrsValueRow, *util.Pages, error) {
 	sqSelect := s.ValuesSelect(options, orderBy)
 
@@ -468,8 +466,7 @@ func (s *Repository) UserValueRow(
 
 func (s *Repository) ActualValue(
 	ctx context.Context,
-	attributeID int64,
-	itemID int64,
+	attributeID, itemID int64,
 ) (Value, error) {
 	attribute, err := s.Attribute(ctx, attributeID)
 	if err != nil {
@@ -618,9 +615,7 @@ func (s *Repository) ActualValue(
 
 func (s *Repository) UserValue(
 	ctx context.Context,
-	attributeID int64,
-	itemID int64,
-	userID int64,
+	attributeID, itemID, userID int64,
 ) (Value, error) {
 	attribute, err := s.Attribute(ctx, attributeID)
 	if err != nil {
@@ -777,7 +772,7 @@ func (s *Repository) UserValue(
 }
 
 func (s *Repository) UserValueText(
-	ctx context.Context, attributeID int64, itemID int64, userID int64, lang string,
+	ctx context.Context, attributeID, itemID, userID int64, lang string,
 ) (Value, string, error) {
 	value, err := s.UserValue(ctx, attributeID, itemID, userID)
 	if err != nil {
@@ -790,7 +785,7 @@ func (s *Repository) UserValueText(
 }
 
 func (s *Repository) ActualValueText(
-	ctx context.Context, attributeID int64, itemID int64, lang string,
+	ctx context.Context, attributeID, itemID int64, lang string,
 ) (Value, string, error) {
 	value, err := s.ActualValue(ctx, attributeID, itemID)
 	if err != nil {
@@ -804,8 +799,7 @@ func (s *Repository) ActualValueText(
 
 func (s *Repository) ListOptionsText(
 	ctx context.Context,
-	attributeID int64,
-	id int64,
+	attributeID, id int64,
 	lang string,
 ) (string, error) {
 	err := s.loadListOptions(ctx)
@@ -1949,7 +1943,7 @@ func (s *Repository) loadAttributesTree(ctx context.Context) error {
 }
 
 func (s *Repository) attributesRecursive(
-	ctx context.Context, zoneID int64, parentID int64, deep int,
+	ctx context.Context, zoneID, parentID int64, deep int,
 ) ([]*AttributeRow, error) {
 	var tree map[int64][]*schema.AttrsAttributeRow
 
@@ -2423,8 +2417,7 @@ func (s *Repository) isEngineAttributeID(ctx context.Context, attrID int64) (boo
 
 func (s *Repository) calcEngineValue(
 	ctx context.Context,
-	attributeID int64,
-	itemID int64,
+	attributeID, itemID int64,
 ) (Value, error) {
 	isEngineAttributeID, err := s.isEngineAttributeID(ctx, attributeID)
 	if err != nil {
@@ -2457,8 +2450,7 @@ func (s *Repository) calcEngineValue(
 
 func (s *Repository) calcInheritedValue(
 	ctx context.Context,
-	attributeID int64,
-	itemID int64,
+	attributeID, itemID int64,
 ) (Value, error) {
 	valueRows, err := s.Values(ctx, query.AttrsValueListOptions{
 		AttributeID: attributeID,

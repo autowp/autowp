@@ -3561,7 +3561,7 @@ func (s *Server) prepareOtherGroupLookups(brandID int64) (*brandOtherGroups, []f
 }
 
 func (s *Server) otherGroups(
-	ctx context.Context, brandID int64, brandCatname string, lang string,
+	ctx context.Context, brandID int64, brandCatname, lang string,
 ) ([]*pb.BrandSection, error) {
 	data, lookups := s.prepareOtherGroupLookups(brandID)
 	if err := extraction.Run(ctx, lookups); err != nil {
@@ -3572,7 +3572,7 @@ func (s *Server) otherGroups(
 }
 
 func (s *Server) formatOtherGroups(
-	data *brandOtherGroups, brandCatname string, lang string,
+	data *brandOtherGroups, brandCatname, lang string,
 ) ([]*pb.BrandSection, error) {
 	var groups []*pb.BrandSection
 
@@ -3779,8 +3779,7 @@ func (s *Server) translateNullBool(value sql.NullBool, lang string) (string, err
 
 func (s *Server) boolChange(
 	oldValue, newValue bool,
-	msg string,
-	lang string,
+	msg, lang string,
 ) (string, error) {
 	if oldValue == newValue {
 		return "", nil
@@ -3809,8 +3808,7 @@ func (s *Server) boolChange(
 
 func (s *Server) nullBoolChange(
 	oldValue, newValue sql.NullBool,
-	msg string,
-	lang string,
+	msg, lang string,
 ) (string, error) {
 	if oldValue.Valid != newValue.Valid ||
 		oldValue.Valid && newValue.Valid && (oldValue.Bool != newValue.Bool) {
@@ -3840,8 +3838,7 @@ func (s *Server) nullBoolChange(
 
 func (s *Server) nullInt16Change(
 	oldValue, newValue sql.NullInt16,
-	msg string,
-	lang string,
+	msg, lang string,
 ) (string, error) {
 	from := util.NullInt16ToScalar(oldValue)
 	to := util.NullInt16ToScalar(newValue)
@@ -3863,8 +3860,7 @@ func (s *Server) nullInt16Change(
 
 func (s *Server) nullInt32Change(
 	oldValue, newValue sql.NullInt32,
-	msg string,
-	lang string,
+	msg, lang string,
 ) (string, error) {
 	from := util.NullInt32ToScalar(oldValue)
 	to := util.NullInt32ToScalar(newValue)
@@ -3886,8 +3882,7 @@ func (s *Server) nullInt32Change(
 
 func (s *Server) nullStringChange(
 	oldValue, newValue sql.NullString,
-	msg string,
-	lang string,
+	msg, lang string,
 ) (string, error) {
 	from := util.NullStringToString(oldValue)
 	to := util.NullStringToString(newValue)
@@ -3896,9 +3891,7 @@ func (s *Server) nullStringChange(
 }
 
 func (s *Server) stringChange(
-	oldValue, newValue string,
-	msg string,
-	lang string,
+	oldValue, newValue, msg, lang string,
 ) (string, error) {
 	if oldValue == newValue {
 		return "", nil
@@ -3916,7 +3909,7 @@ func (s *Server) stringChange(
 }
 
 func (s *Server) buildChangesMessage( //nolint:maintidx // Keep the change descriptions in field order.
-	ctx context.Context, oldData schema.ItemRow, newData schema.ItemRow, oldName, newName, lang string,
+	ctx context.Context, oldData, newData schema.ItemRow, oldName, newName, lang string,
 ) ([]string, error) {
 	changes := make([]string, 0)
 

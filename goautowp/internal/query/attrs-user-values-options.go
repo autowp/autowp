@@ -49,7 +49,7 @@ func (s *AttrsUserValueListOptions) JoinToItemIDAndApply(
 }
 
 func (s *AttrsUserValueListOptions) JoinToAttributeIDItemIDAndApply(
-	srcAttributeCol exp.IdentifierExpression, srcItemCol exp.IdentifierExpression,
+	srcAttributeCol, srcItemCol exp.IdentifierExpression,
 	alias string, sqSelect *goqu.SelectDataset,
 ) *goqu.SelectDataset {
 	if s == nil {

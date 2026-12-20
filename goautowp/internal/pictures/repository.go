@@ -302,7 +302,7 @@ func (s *Repository) SetStatus(
 	return err
 }
 
-func (s *Repository) GetVote(ctx context.Context, id int64, userID int64) (*VoteSummary, error) {
+func (s *Repository) GetVote(ctx context.Context, id, userID int64) (*VoteSummary, error) {
 	var value int32
 	if userID > 0 {
 		success, err := s.db.Select(schema.PictureVoteTableValueCol).
@@ -468,7 +468,7 @@ func (s *Repository) CreateModerVoteTemplate(
 	return tpl, err
 }
 
-func (s *Repository) DeleteModerVoteTemplate(ctx context.Context, id int64, userID int64) error {
+func (s *Repository) DeleteModerVoteTemplate(ctx context.Context, id, userID int64) error {
 	_, err := s.db.Delete(schema.PictureModerVoteTemplateTable).
 		Where(
 			schema.PictureModerVoteTemplateTableUserIDCol.Eq(userID),
@@ -638,8 +638,7 @@ func (s *Repository) TopOwnerFans(
 
 func (s *Repository) DeleteModerVote(
 	ctx context.Context,
-	pictureID int64,
-	userID int64,
+	pictureID, userID int64,
 ) (bool, error) {
 	res, err := s.db.Delete(schema.PictureModerVoteTable).
 		Where(
@@ -656,7 +655,7 @@ func (s *Repository) DeleteModerVote(
 }
 
 func (s *Repository) CreateModerVote(
-	ctx context.Context, pictureID int64, userID int64, vote uint8, reason string,
+	ctx context.Context, pictureID, userID int64, vote uint8, reason string,
 ) (bool, error) {
 	res, err := s.db.Insert(schema.PictureModerVoteTable).Rows(goqu.Record{
 		schema.PictureModerVoteTablePictureIDColName: pictureID,
@@ -713,8 +712,7 @@ func (s *Repository) ModerVoteCount(ctx context.Context, pictureID int64) (int32
 
 func (s *Repository) HasModerVote(
 	ctx context.Context,
-	pictureID int64,
-	userID int64,
+	pictureID, userID int64,
 ) (bool, error) {
 	res := false
 
@@ -988,8 +986,7 @@ func (s *Repository) Repair(ctx context.Context, id int64) error {
 
 func (s *Repository) SetPictureItemArea(
 	ctx context.Context,
-	pictureID int64,
-	itemID int64,
+	pictureID, itemID int64,
 	pictureItemType schema.PictureItemType,
 	area PictureItemArea,
 ) error {
@@ -1082,8 +1079,7 @@ func (s *Repository) SetPictureItemArea(
 
 func (s *Repository) SetPictureItemPerspective(
 	ctx context.Context,
-	pictureID int64,
-	itemID int64,
+	pictureID, itemID int64,
 	pictureItemType schema.PictureItemType,
 	perspective int32,
 	userID int64,
@@ -1115,11 +1111,9 @@ func (s *Repository) SetPictureItemPerspective(
 
 func (s *Repository) SetPictureItemItemID(
 	ctx context.Context,
-	pictureID int64,
-	itemID int64,
+	pictureID, itemID int64,
 	pictureItemType schema.PictureItemType,
-	dstItemID int64,
-	userID int64,
+	dstItemID, userID int64,
 ) error {
 	isAllowed, err := s.isAllowedTypeByItemID(ctx, dstItemID, pictureItemType)
 	if err != nil {
@@ -1196,7 +1190,7 @@ func (s *Repository) DeletePictureItemsByPicture(
 }
 
 func (s *Repository) DeletePictureItem(
-	ctx context.Context, pictureID int64, itemID int64, pictureItemType schema.PictureItemType,
+	ctx context.Context, pictureID, itemID int64, pictureItemType schema.PictureItemType,
 ) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
 
@@ -1376,8 +1370,7 @@ func (s *Repository) FindPicturesWithCopyrightsTextContaining(ctx context.Contex
 
 func (s *Repository) CreatePictureItem(
 	ctx context.Context,
-	pictureID int64,
-	itemID int64,
+	pictureID, itemID int64,
 	pictureItemType schema.PictureItemType,
 	perspective int32,
 	addUserID int64,
@@ -1519,8 +1512,7 @@ func (s *Repository) UpdatePicture(
 	pictureID int64,
 	name string,
 	takenYear int16,
-	takenMonth int8,
-	takenDay int8,
+	takenMonth, takenDay int8,
 	mask []string,
 ) (bool, error) {
 	set := goqu.Record{}
@@ -1666,7 +1658,7 @@ func (s *Repository) PositiveVotesCount(ctx context.Context, pictureID int64) (i
 	return int(count), err
 }
 
-func (s *Repository) HasVote(ctx context.Context, pictureID int64, userID int64) (bool, error) {
+func (s *Repository) HasVote(ctx context.Context, pictureID, userID int64) (bool, error) {
 	var exists bool
 
 	success, err := s.db.Select(goqu.V(true)).From(schema.PictureModerVoteTable).Where(
@@ -1679,8 +1671,7 @@ func (s *Repository) HasVote(ctx context.Context, pictureID int64, userID int64)
 
 func (s *Repository) Accept(
 	ctx context.Context,
-	pictureID int64,
-	userID int64,
+	pictureID, userID int64,
 ) (bool, bool, error) {
 	isFirstTimeAccepted := false
 
@@ -1733,7 +1724,7 @@ func (s *Repository) Accept(
 	return isFirstTimeAccepted, success, nil
 }
 
-func (s *Repository) QueueRemove(ctx context.Context, pictureID int64, userID int64) (bool, error) {
+func (s *Repository) QueueRemove(ctx context.Context, pictureID, userID int64) (bool, error) {
 	res, err := s.db.Update(schema.PictureTable).Set(goqu.Record{
 		schema.PictureTableStatusColName:             schema.PictureStatusRemoving,
 		schema.PictureTableRemovingDateColName:       goqu.Func("NOW"),
@@ -2570,8 +2561,7 @@ func (s *Repository) AddPictureFromReader(
 	remoteAddr string,
 	itemID int64,
 	perspectiveID int32,
-	replacePictureID int64,
-	authorID int64,
+	replacePictureID, authorID int64,
 	license schema.PictureLicense,
 	sourceURL string,
 ) (int64, error) {
@@ -3210,8 +3200,7 @@ func (s *Repository) processEXIF(
 	pictureID int64,
 	imageType string,
 	handle io.ReadSeeker,
-	fileSize int64,
-	userID int64,
+	fileSize, userID int64,
 	authorLinked bool,
 ) error {
 	// EXIF is best-effort metadata (date, GPS, author hint). A missing or malformed EXIF block

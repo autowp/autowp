@@ -51,7 +51,7 @@ type Message struct {
 	DialogWithUserID int64
 }
 
-type CreateMessageCallback func(ctx context.Context, fromUserID int64, toUserID int64, text string) error
+type CreateMessageCallback func(ctx context.Context, fromUserID, toUserID int64, text string) error
 
 // ListChangedCallback is invoked after a message create/delete/clear commits, naming the
 // users whose message list just changed (for a live-reload notification, not for
@@ -125,8 +125,7 @@ func (s *Repository) GetSystemNewCount(ctx context.Context, userID int64) (int32
 
 func (s *Repository) GetDialogCount(
 	ctx context.Context,
-	userID int64,
-	withUserID int64,
+	userID, withUserID int64,
 ) (int32, error) {
 	paginator := util.Paginator{
 		SQLSelect: s.getDialogSelect(userID, withUserID),
@@ -135,7 +134,7 @@ func (s *Repository) GetDialogCount(
 	return paginator.GetTotalItemCount(ctx)
 }
 
-func (s *Repository) DeleteMessage(ctx context.Context, userID int64, messageID int64) error {
+func (s *Repository) DeleteMessage(ctx context.Context, userID, messageID int64) error {
 	ctx = context.WithoutCancel(ctx)
 
 	_, err := s.db.Update(schema.PersonalMessageTable).
@@ -193,8 +192,7 @@ func (s *Repository) ClearSystem(ctx context.Context, userID int64) error {
 
 func (s *Repository) CreateMessageFromTemplate(
 	ctx context.Context,
-	fromUserID int64,
-	toUserID int64,
+	fromUserID, toUserID int64,
 	messageID string,
 	templateData map[string]any,
 	lang string,
@@ -222,8 +220,7 @@ const ModerationAppealMessageID = "pm/moderation-appeal"
 // contest it (DSA Art. 17 statement of reasons).
 func (s *Repository) CreateModerationMessageFromTemplate(
 	ctx context.Context,
-	fromUserID int64,
-	toUserID int64,
+	fromUserID, toUserID int64,
 	messageID string,
 	templateData map[string]any,
 	lang string,
@@ -246,8 +243,7 @@ func (s *Repository) CreateModerationMessageFromTemplate(
 
 func (s *Repository) CreateMessage(
 	ctx context.Context,
-	fromUserID int64,
-	toUserID int64,
+	fromUserID, toUserID int64,
 	text string,
 ) error {
 	text = strings.TrimSpace(text)
@@ -297,8 +293,7 @@ func (s *Repository) CreateMessage(
 // targetUserID may not send byUserID personal messages).
 func (s *Repository) IsBlacklisted(
 	ctx context.Context,
-	byUserID int64,
-	targetUserID int64,
+	byUserID, targetUserID int64,
 ) (bool, error) {
 	if byUserID == 0 || targetUserID == 0 {
 		return false, nil
@@ -363,8 +358,7 @@ func (s *Repository) GetSystembox(
 
 func (s *Repository) GetDialogbox(
 	ctx context.Context,
-	userID int64,
-	withUserID int64,
+	userID, withUserID int64,
 	page int32,
 ) ([]Message, *util.Pages, error) {
 	paginator := util.Paginator{
@@ -497,7 +491,7 @@ func (s *Repository) getSentSelect(userID int64) *goqu.SelectDataset {
 		Order(schema.PersonalMessageTableCreatedAtCol.Desc())
 }
 
-func (s *Repository) getDialogSelect(userID int64, withUserID int64) *goqu.SelectDataset {
+func (s *Repository) getDialogSelect(userID, withUserID int64) *goqu.SelectDataset {
 	return s.db.From(schema.PersonalMessageTable).
 		Where(
 			goqu.Or(

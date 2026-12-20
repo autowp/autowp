@@ -151,6 +151,9 @@ linters:
           deny:
             - pkg: github.com/autowp/goautowp/internal/auth$
               desc: Resolve identity before mapping.
+    gocritic:
+      enabled-checks:
+        - paramTypeCombine
     gomoddirectives:
       replace-allow-list:
         - github.com/doug-martin/goqu/v9

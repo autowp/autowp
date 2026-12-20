@@ -79,10 +79,10 @@ func NamePermutations(name string) []string {
 
 	var (
 		results []string
-		permute func(remaining []string, acc []string)
+		permute func(remaining, acc []string)
 	)
 
-	permute = func(remaining []string, acc []string) {
+	permute = func(remaining, acc []string) {
 		if len(remaining) == 0 {
 			results = append(results, strings.Join(acc, " "))
 
@@ -438,7 +438,7 @@ func (s *Repository) CleanupCandidates(
 // ResolveCleanupCandidate marks a candidate as reviewed (the moderator decided what, if anything,
 // to do with the underlying picture/comment - this only stops it showing as pending). ok is false
 // if it did not exist.
-func (s *Repository) ResolveCleanupCandidate(ctx context.Context, id int64, moderatorID int64) (bool, error) {
+func (s *Repository) ResolveCleanupCandidate(ctx context.Context, id, moderatorID int64) (bool, error) {
 	res, err := s.db.Update(schema.GdprObjectionCleanupCandidateTable).
 		Set(goqu.Record{
 			schema.GdprObjectionCleanupCandidateTableResolvedAtColName: goqu.Func("NOW"),

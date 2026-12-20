@@ -60,8 +60,7 @@ func createRandomUser(t *testing.T, db *goqu.Database) int64 {
 
 func createRepositoryWithCallback(
 	t *testing.T,
-	afterUserValueSet func(ctx context.Context, userID int64) error,
-	afterUserValueChanged func(ctx context.Context, userID int64) error,
+	afterUserValueSet, afterUserValueChanged func(ctx context.Context, userID int64) error,
 ) (*Repository, *goqu.Database) {
 	t.Helper()
 

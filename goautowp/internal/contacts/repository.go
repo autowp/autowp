@@ -19,8 +19,7 @@ func NewRepository(db *goqu.Database) *Repository {
 
 func (s *Repository) Exists(
 	ctx context.Context,
-	id int64,
-	contactID int64,
+	id, contactID int64,
 ) (bool, error) {
 	v := 0
 
@@ -30,7 +29,7 @@ func (s *Repository) Exists(
 		ScanValContext(ctx, &v)
 }
 
-func (s *Repository) Create(ctx context.Context, id int64, contactID int64) error {
+func (s *Repository) Create(ctx context.Context, id, contactID int64) error {
 	_, err := s.autowpDB.Insert(schema.ContactTable).Rows(goqu.Record{
 		schema.ContactTableUserIDColName:        id,
 		schema.ContactTableContactUserIDColName: contactID,
@@ -43,7 +42,7 @@ func (s *Repository) Create(ctx context.Context, id int64, contactID int64) erro
 	return nil
 }
 
-func (s *Repository) Delete(ctx context.Context, id int64, contactID int64) error {
+func (s *Repository) Delete(ctx context.Context, id, contactID int64) error {
 	_, err := s.autowpDB.Delete(schema.ContactTable).
 		Where(schema.ContactTableUserIDCol.Eq(id), schema.ContactTableContactUserIDCol.Eq(contactID)).
 		Executor().ExecContext(ctx)

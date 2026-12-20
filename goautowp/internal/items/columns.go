@@ -16,7 +16,7 @@ type AliaseableExpression interface {
 }
 
 type Column interface {
-	SelectExpr(alias string, lang string) (AliaseableExpression, error)
+	SelectExpr(alias, lang string) (AliaseableExpression, error)
 	GroupByExpr() any
 }
 
@@ -24,7 +24,7 @@ type DescendantsCountColumn struct {
 	db *goqu.Database
 }
 
-func (s DescendantsCountColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s DescendantsCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	options := query.ItemParentCacheListOptions{
 		ParentIDExpr: goqu.T(alias).Col(schema.ItemTableIDColName),
 		ExcludeSelf:  true,
@@ -47,8 +47,7 @@ type NewDescendantsCountColumn struct {
 }
 
 func (s NewDescendantsCountColumn) SelectExpr(
-	alias string,
-	_ string,
+	alias, _ string,
 ) (AliaseableExpression, error) {
 	options := query.ItemListOptions{
 		Alias: alias + "product2",
@@ -76,8 +75,7 @@ type DescendantTwinsGroupsCountColumn struct {
 }
 
 func (s DescendantTwinsGroupsCountColumn) SelectExpr(
-	alias string,
-	_ string,
+	alias, _ string,
 ) (AliaseableExpression, error) {
 	options := query.ItemListOptions{
 		Alias:  alias + "dtgc",
@@ -108,8 +106,7 @@ type DescendantPicturesCountColumn struct {
 }
 
 func (s DescendantPicturesCountColumn) SelectExpr(
-	alias string,
-	_ string,
+	alias, _ string,
 ) (AliaseableExpression, error) {
 	if s.Preaggregated {
 		return goqu.MAX(goqu.T(query.AppendItemParentCacheAlias(alias, "d")).
@@ -133,7 +130,7 @@ type ChildsCountColumn struct {
 	db *goqu.Database
 }
 
-func (s ChildsCountColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s ChildsCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	options := query.ItemParentListOptions{
 		ParentIDExpr: goqu.T(alias).Col(schema.ItemTableIDColName),
 	}
@@ -154,7 +151,7 @@ type ParentsCountColumn struct {
 	db *goqu.Database
 }
 
-func (s ParentsCountColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s ParentsCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	options := query.ItemParentListOptions{
 		ItemIDExpr: goqu.T(alias).Col(schema.ItemTableIDColName),
 	}
@@ -176,7 +173,7 @@ type TextstorageRefColumn struct {
 	col string
 }
 
-func (s TextstorageRefColumn) SelectExpr(alias string, lang string) (AliaseableExpression, error) {
+func (s TextstorageRefColumn) SelectExpr(alias, lang string) (AliaseableExpression, error) {
 	ilAlias := alias + "_" + s.col
 
 	orderExpr, err := langPriorityOrderExpr(
@@ -215,7 +212,7 @@ type NameDefaultColumn struct {
 // SelectExpr selects the item's original name ("xx") when it differs from the cached
 // display name and an empty string otherwise. It requires the same cache join as
 // NameOnlyColumn.SelectExpr.
-func (s NameDefaultColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s NameDefaultColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	il1Alias := alias + "il1"
 	il1AliasTable := goqu.T(il1Alias)
 	joinAlias := itemLanguageCacheJoinAlias(alias)
@@ -260,7 +257,7 @@ func itemLanguageCacheJoinAlias(alias string) string {
 // mutate. Exported because callers outside this package (pictures, attrs, the grpc map handler)
 // build their own item-name queries via NameOnlyColumn directly.
 func LeftJoinItemLanguageCache(
-	sqSelect *goqu.SelectDataset, alias string, lang string,
+	sqSelect *goqu.SelectDataset, alias, lang string,
 ) *goqu.SelectDataset {
 	joinAlias := itemLanguageCacheJoinAlias(alias)
 	cacheLang := NormalizeCacheLanguage(lang)
@@ -290,7 +287,7 @@ func GroupByItemLanguageCacheCols(alias string) []any {
 	}
 }
 
-func (s NameOnlyColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s NameOnlyColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	joinAlias := itemLanguageCacheJoinAlias(alias)
 
 	// The caller is expected to have already LEFT JOINed item_language_cache under joinAlias
@@ -314,8 +311,7 @@ type CommentsAttentionsCountColumn struct {
 }
 
 func (s CommentsAttentionsCountColumn) SelectExpr(
-	alias string,
-	_ string,
+	alias, _ string,
 ) (AliaseableExpression, error) {
 	opts := query.CommentMessageListOptions{
 		Attention:   schema.CommentMessageModeratorAttentionRequired,
@@ -345,8 +341,7 @@ type StatusPicturesCountColumn struct {
 }
 
 func (s StatusPicturesCountColumn) SelectExpr(
-	alias string,
-	_ string,
+	alias, _ string,
 ) (AliaseableExpression, error) {
 	opts := query.PictureListOptions{
 		Status: s.status,
@@ -373,7 +368,7 @@ type ExactPicturesCountColumn struct {
 	db *goqu.Database
 }
 
-func (s ExactPicturesCountColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s ExactPicturesCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	opts := query.PictureListOptions{
 		PictureItem: &query.PictureItemListOptions{
 			ItemIDExpr: goqu.T(alias).Col(schema.ItemTableIDColName),
@@ -397,7 +392,7 @@ type MostsActiveColumn struct {
 	db                *goqu.Database
 }
 
-func (s MostsActiveColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s MostsActiveColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	opts := query.ItemParentCacheListOptions{
 		ItemsByParentID: &query.ItemListOptions{
 			ItemIDExpr: goqu.T(alias).Col(schema.ItemTableIDColName),
@@ -419,8 +414,7 @@ func (s MostsActiveColumn) GroupByExpr() any {
 type DescendantsParentsCountColumn struct{}
 
 func (s DescendantsParentsCountColumn) SelectExpr(
-	alias string,
-	_ string,
+	alias, _ string,
 ) (AliaseableExpression, error) {
 	cAlias := query.AppendItemParentAlias(
 		query.AppendItemParentCacheAlias(alias, "d"), "p",
@@ -436,8 +430,7 @@ func (s DescendantsParentsCountColumn) GroupByExpr() any {
 type NewDescendantsParentsCountColumn struct{}
 
 func (s NewDescendantsParentsCountColumn) SelectExpr(
-	alias string,
-	_ string,
+	alias, _ string,
 ) (AliaseableExpression, error) {
 	cAlias := query.AppendItemAlias(
 		query.AppendItemParentAlias(
@@ -462,7 +455,7 @@ func (s NewDescendantsParentsCountColumn) GroupByExpr() any {
 
 type ChildItemsCountColumn struct{}
 
-func (s ChildItemsCountColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s ChildItemsCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	ipcAlias := query.AppendItemParentAlias(alias, "c")
 	ipcAliasTable := goqu.T(ipcAlias)
 
@@ -475,7 +468,7 @@ func (s ChildItemsCountColumn) GroupByExpr() any {
 
 type NewChildItemsCountColumn struct{}
 
-func (s NewChildItemsCountColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s NewChildItemsCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	ipcAlias := query.AppendItemParentAlias(alias, "c")
 	ipcAliasTable := goqu.T(ipcAlias)
 
@@ -496,7 +489,7 @@ type SimpleColumn struct {
 	col string
 }
 
-func (s SimpleColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s SimpleColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	return goqu.T(alias).Col(s.col), nil
 }
 
@@ -506,7 +499,7 @@ func (s SimpleColumn) GroupByExpr() any {
 
 type SpecNameColumn struct{}
 
-func (s SpecNameColumn) SelectExpr(_ string, _ string) (AliaseableExpression, error) {
+func (s SpecNameColumn) SelectExpr(_, _ string) (AliaseableExpression, error) {
 	return schema.SpecTableNameCol, nil
 }
 
@@ -516,7 +509,7 @@ func (s SpecNameColumn) GroupByExpr() any {
 
 type SpecShortNameColumn struct{}
 
-func (s SpecShortNameColumn) SelectExpr(_ string, _ string) (AliaseableExpression, error) {
+func (s SpecShortNameColumn) SelectExpr(_, _ string) (AliaseableExpression, error) {
 	return schema.SpecTableShortNameCol, nil
 }
 
@@ -526,7 +519,7 @@ func (s SpecShortNameColumn) GroupByExpr() any {
 
 type StarCountColumn struct{}
 
-func (s StarCountColumn) SelectExpr(_ string, _ string) (AliaseableExpression, error) {
+func (s StarCountColumn) SelectExpr(_, _ string) (AliaseableExpression, error) {
 	return goqu.COUNT(goqu.Star()), nil
 }
 
@@ -537,8 +530,7 @@ func (s StarCountColumn) GroupByExpr() any {
 type ItemParentParentTimestampColumn struct{}
 
 func (s ItemParentParentTimestampColumn) SelectExpr(
-	_ string,
-	_ string,
+	_, _ string,
 ) (AliaseableExpression, error) {
 	return goqu.MAX(
 			goqu.T(query.AppendItemParentAlias(query.ItemAlias, "p")).
@@ -554,8 +546,7 @@ func (s ItemParentParentTimestampColumn) GroupByExpr() any {
 type AttrsUserValuesUpdateDateColumn struct{}
 
 func (s AttrsUserValuesUpdateDateColumn) SelectExpr(
-	_ string,
-	_ string,
+	_, _ string,
 ) (AliaseableExpression, error) {
 	return goqu.MAX(
 			goqu.T(query.AppendAttrsUserValuesAlias(query.ItemAlias)).
@@ -572,7 +563,7 @@ type HasChildSpecsColumn struct {
 	db *goqu.Database
 }
 
-func (s HasChildSpecsColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s HasChildSpecsColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	return goqu.Func("EXISTS",
 		s.db.Select(goqu.V(true)).
 			From(schema.ItemParentTable).
@@ -592,7 +583,7 @@ type HasSpecsColumn struct {
 	db *goqu.Database
 }
 
-func (s HasSpecsColumn) SelectExpr(alias string, _ string) (AliaseableExpression, error) {
+func (s HasSpecsColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	return goqu.Func("EXISTS",
 		s.db.Select(goqu.V(true)).
 			From(schema.AttrsValuesTable).

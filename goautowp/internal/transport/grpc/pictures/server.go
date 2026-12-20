@@ -2513,8 +2513,7 @@ func (s *Server) setPictureItemPerspective(
 
 func (s *Server) restoreFromRemoving(
 	ctx context.Context,
-	pictureID int64,
-	userID int64,
+	pictureID, userID int64,
 ) error {
 	if pictureID == 0 {
 		return sql.ErrNoRows
@@ -2553,7 +2552,7 @@ func (s *Server) restoreFromRemoving(
 	return nil
 }
 
-func (s *Server) unaccept(ctx context.Context, pictureID int64, userID int64) error {
+func (s *Server) unaccept(ctx context.Context, pictureID, userID int64) error {
 	if pictureID == 0 {
 		return sql.ErrNoRows
 	}
@@ -2749,7 +2748,7 @@ func (s *Server) userURL(userID int64, identity *string, lang string) (string, e
 	return userURL.String(), nil
 }
 
-func (s *Server) pictureURL(identity string, lang string) (string, error) {
+func (s *Server) pictureURL(identity, lang string) (string, error) {
 	pictureURL, err := s.hostManager.URIByLanguage(lang)
 	if err != nil {
 		return "", err

@@ -31,7 +31,7 @@ type PictureItemListOptions struct {
 	HasArea                     bool
 }
 
-func AppendPictureItemAlias(alias string, suffix string) string {
+func AppendPictureItemAlias(alias, suffix string) string {
 	return alias + "_" + PictureItemAlias + suffix
 }
 

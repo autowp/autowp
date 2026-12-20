@@ -179,7 +179,7 @@ func (s Power) Items(
 	}, nil
 }
 
-func (s Power) cylinders(layout string, cylinders int32, valvePerCylinder int32) string {
+func (s Power) cylinders(layout string, cylinders, valvePerCylinder int32) string {
 	var result string
 
 	if len(layout) > 0 {

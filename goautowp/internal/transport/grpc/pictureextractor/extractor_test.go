@@ -19,7 +19,7 @@ func pathTreeTestItem(id int64, catname string) *items.Item {
 	}
 }
 
-func pathTreeTestParent(itemID int64, parentID int64, catname string) *items.ItemParent {
+func pathTreeTestParent(itemID, parentID int64, catname string) *items.ItemParent {
 	return &items.ItemParent{
 		ItemID:   itemID,
 		ParentID: parentID,

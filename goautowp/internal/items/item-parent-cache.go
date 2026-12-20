@@ -108,8 +108,7 @@ func (s *ItemParentCacheRepository) RebuildCache(ctx context.Context, itemID int
 
 func (s *ItemParentCacheRepository) collectParentInfo(
 	ctx context.Context,
-	id int64,
-	diff int64,
+	id, diff int64,
 ) (map[int64]parentInfo, error) {
 	parents := make([]schema.ItemParentRow, 0)
 

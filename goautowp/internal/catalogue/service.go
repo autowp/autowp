@@ -21,7 +21,7 @@ type Service struct {
 	pgDB *goqu.Database
 }
 
-func New(db *goqu.Database, pgDB *goqu.Database) (*Service, error) {
+func New(db, pgDB *goqu.Database) (*Service, error) {
 	if db == nil {
 		return nil, errDatabaseConnectionIsNil
 	}

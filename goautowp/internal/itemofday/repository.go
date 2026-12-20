@@ -219,8 +219,7 @@ func (s *Repository) IsComplies(ctx context.Context, itemID int64) (bool, error)
 func (s *Repository) SetItemOfDay(
 	ctx context.Context,
 	dateTime time.Time,
-	itemID int64,
-	userID int64,
+	itemID, userID int64,
 ) (bool, error) {
 	isComplies, err := s.IsComplies(ctx, itemID)
 	if err != nil {

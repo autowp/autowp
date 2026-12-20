@@ -21,7 +21,7 @@ type ItemParentLanguageRepository struct {
 
 var extraSpacesRegexp = regexp.MustCompile("[[:space:]]+")
 
-func yearsPrefix(begin int32, end int32) string {
+func yearsPrefix(begin, end int32) string {
 	if begin <= 0 && end <= 0 {
 		return ""
 	}
@@ -170,10 +170,8 @@ func (s *ItemParentLanguageRepository) UpdateAutoNamesForParentsAndChilds(
 
 func (s *ItemParentLanguageRepository) SetItemParentLanguage(
 	ctx context.Context,
-	parentID int64,
-	itemID int64,
-	lang string,
-	newName string,
+	parentID, itemID int64,
+	lang, newName string,
 	forceIsAuto bool,
 ) error {
 	var err error
@@ -280,8 +278,7 @@ func (s *ItemParentLanguageRepository) RefreshItemParentLanguage2(ctx context.Co
 
 func (s *ItemParentLanguageRepository) AfterItemParentCreated(
 	ctx context.Context,
-	parentRow *Item,
-	itemRow *Item,
+	parentRow, itemRow *Item,
 ) error {
 	values := make(map[string]schema.ItemParentLanguageRow)
 
@@ -300,7 +297,7 @@ func (s *ItemParentLanguageRepository) AfterItemParentCreated(
 }
 
 func (s *ItemParentLanguageRepository) ExtractName(
-	ctx context.Context, parentRow schema.ItemRow, vehicleRow schema.ItemRow, lang string,
+	ctx context.Context, parentRow, vehicleRow schema.ItemRow, lang string,
 ) (string, error) {
 	// No fallback to the legacy item.name column: item_language is the single source of truth
 	// for display names (same as NameOnlyColumn/NameDefaultColumn), so a missing item_language
@@ -399,8 +396,7 @@ func (s *ItemParentLanguageRepository) ExtractName(
 
 func (s *ItemParentLanguageRepository) updateAutoNames(
 	ctx context.Context,
-	parentID int64,
-	itemID int64,
+	parentID, itemID int64,
 ) error {
 	for _, lang := range s.contentLanguages {
 		err := s.updateAutoName(ctx, parentID, itemID, lang)
@@ -414,8 +410,7 @@ func (s *ItemParentLanguageRepository) updateAutoNames(
 
 func (s *ItemParentLanguageRepository) updateAutoName(
 	ctx context.Context,
-	parentID int64,
-	itemID int64,
+	parentID, itemID int64,
 	lang string,
 ) error {
 	var isAuto bool
@@ -463,7 +458,7 @@ func (s *ItemParentLanguageRepository) updateAutoName(
 }
 
 func (s *ItemParentLanguageRepository) extractItemParentLanguageName(
-	ctx context.Context, parentID int64, itemID int64, lang string,
+	ctx context.Context, parentID, itemID int64, lang string,
 ) (string, error) {
 	var (
 		parentRow schema.ItemRow

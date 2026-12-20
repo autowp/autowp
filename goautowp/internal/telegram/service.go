@@ -87,8 +87,7 @@ func NewService(
 
 func (s *Service) NotifyMessage(
 	ctx context.Context,
-	fromID int64,
-	userID int64,
+	fromID, userID int64,
 	text string,
 ) error {
 	fromName := "New personal message"
