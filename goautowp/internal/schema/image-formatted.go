@@ -7,6 +7,8 @@ import (
 )
 
 const (
+	ImageFormattedTableRetryAtColName          = "retry_at"
+	ImageFormattedTableReservationIDColName    = "reservation_id"
 	ImageFormattedTableName                    = "image_formatted"
 	ImageFormattedTableStatusColName           = "status"
 	ImageFormattedTableImageIDColName          = "image_id"
@@ -15,8 +17,10 @@ const (
 )
 
 var (
-	ImageFormattedTable          = goqu.T(ImageFormattedTableName)
-	ImageFormattedTableStatusCol = ImageFormattedTable.Col(
+	ImageFormattedTable                 = goqu.T(ImageFormattedTableName)
+	ImageFormattedTableRetryAtCol       = ImageFormattedTable.Col(ImageFormattedTableRetryAtColName)
+	ImageFormattedTableReservationIDCol = ImageFormattedTable.Col(ImageFormattedTableReservationIDColName)
+	ImageFormattedTableStatusCol        = ImageFormattedTable.Col(
 		ImageFormattedTableStatusColName,
 	)
 	ImageFormattedTableImageIDCol = ImageFormattedTable.Col(

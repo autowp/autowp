@@ -11,6 +11,7 @@ import (
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/image/sampler"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
@@ -323,14 +324,13 @@ func TestRequestFormattedImageAgain(t *testing.T) {
 	require.NotEmpty(t, formattedImage.Src())
 }
 
-func TestFormattedImageStatus(t *testing.T) {
-	t.Parallel()
-
+func newFormatTest(t *testing.T) (*Storage, int) {
+	t.Helper()
 	ctx := t.Context()
 	cfg := config.LoadConfig("../../..")
 	pool, err := sql.Open("postgres", cfg.PostgresDSN)
 	require.NoError(t, err)
-	pool.SetMaxOpenConns(1)
+	pool.SetMaxOpenConns(2)
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 
 	db := goqu.New("postgres", pool)
@@ -339,23 +339,35 @@ func TestFormattedImageStatus(t *testing.T) {
 	imageID, err := store.AddImageFromFilepath(ctx, ".", TestImageFile, "brand", GenerateOptions{})
 
 	require.NoError(t, err)
-	defer func() { require.NoError(t, store.RemoveImage(ctx, imageID)) }()
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+
+		require.NoError(t, store.RemoveImage(cleanup, imageID))
+	})
+
+	return store, imageID
+}
+
+func TestFormattedImageStatus(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, imageID := newFormatTest(t)
 
 	check := func(t *testing.T, format string, status int, result sql.NullInt32) {
 		t.Helper()
 
-		var (
-			gotStatus int
-			gotID     sql.NullInt32
-		)
+		var row schema.ImageFormattedRow
 
-		const query = `SELECT status, image_formatted_id FROM image_formatted WHERE image_id=$1 AND format=$2`
-
-		err := pool.QueryRowContext(ctx, query, imageID, format).
-			Scan(&gotStatus, &gotID)
+		found, err := store.db.From(schema.ImageFormattedTable).Where(
+			schema.ImageFormattedTableImageIDCol.Eq(imageID),
+			schema.ImageFormattedTableFormatCol.Eq(format),
+		).ScanStructContext(ctx, &row)
 		require.NoError(t, err)
-		require.Equal(t, status, gotStatus)
-		require.Equal(t, result, gotID)
+		require.True(t, found)
+		require.Equal(t, status, row.Status)
+		require.Equal(t, result, row.ImageFormattedID)
 	}
 
 	logo, err := store.FormattedImage(ctx, imageID, "logo")
@@ -379,16 +391,18 @@ func TestFormattedImageStatus(t *testing.T) {
 	require.ErrorIs(t, err, errFailedToFormatImage)
 
 	// A legacy failed status with a valid image ID still represents a usable image.
-	_, err = pool.ExecContext(ctx, `UPDATE image_formatted SET status=$2 WHERE image_id=$1 AND format='logo'`,
-		imageID, StatusFailed)
+	_, err = store.db.Update(schema.ImageFormattedTable).
+		Set(goqu.Record{schema.ImageFormattedTableStatusColName: StatusFailed}).
+		Where(schema.ImageFormattedTableImageIDCol.Eq(imageID), schema.ImageFormattedTableFormatCol.Eq("logo")).
+		Executor().ExecContext(ctx)
 	require.NoError(t, err)
-	id, err := store.waitForFormattedImage(ctx, imageID, "logo")
+	id, err := store.doFormatImage(ctx, imageID, "logo")
 	require.NoError(t, err)
 	require.Equal(t, int(logo.id), id)
 
-	_, err = pool.ExecContext(ctx, `INSERT INTO image_formatted (image_id, format, status) VALUES ($1, 'test', $2)`,
-		imageID, StatusProcessing)
+	_, acquired, err := store.reserveFormat(ctx, imageID, "test")
 	require.NoError(t, err)
+	require.True(t, acquired)
 
 	waitCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
@@ -444,7 +458,7 @@ func TestFormatImageRetrySelectsRequestedFormat(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEqual(t, logo.id, icon.id)
 
-	// doFormatImage exercises the duplicate-insert/await-result path directly,
+	// doFormatImage exercises the reservation conflict path directly,
 	// without relying on the scheduler to make two generators overlap.
 	for _, format := range []string{"logo", "icon"} {
 		formatted, err := imageStorage.FormattedImage(ctx, imageID, format)
@@ -455,4 +469,104 @@ func TestFormatImageRetrySelectsRequestedFormat(t *testing.T) {
 	}
 
 	require.NoError(t, imageStorage.RemoveImage(ctx, imageID))
+}
+
+func expireFormat(t *testing.T, store *Storage, imageID int, format string) {
+	t.Helper()
+
+	_, err := store.db.Update(schema.ImageFormattedTable).
+		Set(goqu.Record{schema.ImageFormattedTableRetryAtColName: retryAfter(-time.Minute)}).
+		Where(schema.ImageFormattedTableImageIDCol.Eq(imageID), schema.ImageFormattedTableFormatCol.Eq(format)).
+		Executor().ExecContext(t.Context())
+	require.NoError(t, err)
+}
+
+func TestRetryFailedFormat(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, imageID := newFormatTest(t)
+	dir := store.formattedImageDirName
+	store.formattedImageDirName = "missing"
+	_, err := store.FormattedImage(ctx, imageID, "icon")
+	require.ErrorIs(t, err, errDirNotFound)
+
+	store.formattedImageDirName = dir
+
+	_, err = store.FormattedImage(ctx, imageID, "icon")
+	require.ErrorIs(t, err, errFailedToFormatImage)
+	expireFormat(t, store, imageID, "icon")
+	icon, err := store.FormattedImage(ctx, imageID, "icon")
+	require.NoError(t, err)
+	cached, err := store.FormattedImage(ctx, imageID, "icon")
+	require.NoError(t, err)
+	require.Equal(t, icon.id, cached.id)
+}
+
+func TestReclaimExpiredFormat(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, imageID := newFormatTest(t)
+	old, acquired, err := store.reserveFormat(ctx, imageID, "logo")
+	require.NoError(t, err)
+	require.True(t, acquired)
+	_, acquired, err = store.reserveFormat(ctx, imageID, "logo")
+	require.NoError(t, err)
+	require.False(t, acquired)
+	expireFormat(t, store, imageID, "logo")
+
+	type result struct {
+		reservation formatReservation
+		acquired    bool
+		err         error
+	}
+
+	results := make(chan result, 2)
+
+	for range 2 {
+		go func() {
+			r, ok, err := store.reserveFormat(ctx, imageID, "logo")
+			results <- result{reservation: r, acquired: ok, err: err}
+		}()
+	}
+
+	first, second := <-results, <-results
+	require.NoError(t, first.err)
+	require.NoError(t, second.err)
+	require.NotEqual(t, first.acquired, second.acquired)
+
+	winner := first.reservation
+	if second.acquired {
+		winner = second.reservation
+	}
+
+	derived, err := store.AddImageFromFilepath(ctx, ".", TestImageFile, "brand", GenerateOptions{})
+	require.NoError(t, err)
+	require.ErrorIs(t, old.complete(ctx, store.db, derived), errFailedToFormatImage)
+	require.NoError(t, old.fail(ctx, store.db))
+	require.NoError(t, winner.complete(ctx, store.db, derived))
+	logo, err := store.FormattedImage(ctx, imageID, "logo")
+	require.NoError(t, err)
+	require.Equal(t, derived, int(logo.id))
+}
+
+func TestRetryLegacyFormat(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, imageID := newFormatTest(t)
+
+	for format, status := range map[string]int{"icon": StatusFailed, "logo": StatusProcessing} {
+		_, err := store.db.Insert(schema.ImageFormattedTable).Rows(goqu.Record{
+			schema.ImageFormattedTableImageIDColName: imageID,
+			schema.ImageFormattedTableFormatColName:  format,
+			schema.ImageFormattedTableStatusColName:  status,
+		}).Executor().ExecContext(ctx)
+		require.NoError(t, err)
+
+		image, err := store.FormattedImage(ctx, imageID, format)
+		require.NoError(t, err)
+		require.Positive(t, image.id)
+	}
 }

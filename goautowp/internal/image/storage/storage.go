@@ -1207,6 +1207,55 @@ func (s *Storage) doFormatImage(
 		return 0, ErrImageNotFound
 	}
 
+	// format
+	format := s.Format(formatName)
+	if format == nil {
+		return 0, fmt.Errorf(storageNameErrorFormat, errFormatNotFound, formatName)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return 0, fmt.Errorf("before format reservation: %w", err)
+	}
+
+	// Once reserved, the result is shared with other requests even if this caller disconnects.
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
+
+	reservation, acquired, err := s.reserveFormat(writeCtx, imageID, formatName)
+	if err != nil {
+		return 0, err
+	}
+
+	if !acquired {
+		return s.waitForFormattedImage(ctx, imageID, formatName)
+	}
+
+	formattedImageID, err := s.generateFormattedImage(writeCtx, iRow, formatName, format)
+	if err == nil {
+		err = reservation.complete(writeCtx, s.db, formattedImageID)
+		if err == nil {
+			return formattedImageID, nil
+		}
+	}
+
+	// A write timeout must not prevent releasing the reservation. Preserve the original error.
+	failureCtx, cancelFailure := context.WithTimeout(context.WithoutCancel(ctx), formatFailureTimeout)
+	defer cancelFailure()
+
+	markErr := reservation.fail(failureCtx, s.db)
+	if markErr != nil {
+		return 0, errors.Join(err, fmt.Errorf("mark format as failed: %w", markErr))
+	}
+
+	return 0, err
+}
+
+func (s *Storage) generateFormattedImage(
+	ctx context.Context,
+	iRow schema.ImageRow,
+	formatName string,
+	format *sampler.Format,
+) (int, error) {
 	dir := s.dir(iRow.Dir)
 	if dir == nil {
 		return 0, fmt.Errorf(storageNameErrorFormat, errDirNotFound, iRow.Dir)
@@ -1242,64 +1291,6 @@ func (s *Storage) doFormatImage(
 		return 0, fmt.Errorf("storage.doFormatImage: ReadImageBlob: %w", err)
 	}
 
-	// format
-	format := s.Format(formatName)
-	if format == nil {
-		return 0, fmt.Errorf(storageNameErrorFormat, errFormatNotFound, formatName)
-	}
-
-	if err := ctx.Err(); err != nil {
-		return 0, fmt.Errorf("before format reservation: %w", err)
-	}
-
-	// Once reserved, the result is shared with other requests even if this caller disconnects.
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
-	defer cancel()
-
-	_, err = s.db.Insert(schema.ImageFormattedTable).Rows(goqu.Record{
-		schema.ImageFormattedTableFormatColName:           formatName,
-		schema.ImageFormattedTableImageIDColName:          imageID,
-		schema.ImageFormattedTableStatusColName:           StatusProcessing,
-		schema.ImageFormattedTableImageFormattedIDColName: nil,
-	}).Executor().ExecContext(writeCtx)
-	if err != nil {
-		if !util.IsPgDuplicateKeyError(err) {
-			return 0, fmt.Errorf("storage.doFormatImage: reserve format: %w", err)
-		}
-
-		return s.waitForFormattedImage(ctx, imageID, formatName)
-	}
-
-	formattedImageID, err := s.generateFormattedImage(writeCtx, iRow, formatName, mw, format)
-	if err == nil {
-		return formattedImageID, nil
-	}
-
-	// A write timeout must not prevent releasing the reservation. Preserve the original error.
-	failureCtx, cancelFailure := context.WithTimeout(context.WithoutCancel(ctx), formatFailureTimeout)
-	defer cancelFailure()
-
-	_, markErr := s.db.Update(schema.ImageFormattedTable).
-		Set(goqu.Record{schema.ImageFormattedTableStatusColName: StatusFailed}).
-		Where(
-			schema.ImageFormattedTableFormatCol.Eq(formatName),
-			schema.ImageFormattedTableImageIDCol.Eq(imageID),
-			schema.ImageFormattedTableStatusCol.Eq(StatusProcessing),
-		).Executor().ExecContext(failureCtx)
-	if markErr != nil {
-		return 0, errors.Join(err, fmt.Errorf("mark format as failed: %w", markErr))
-	}
-
-	return 0, err
-}
-
-func (s *Storage) generateFormattedImage(
-	ctx context.Context,
-	iRow schema.ImageRow,
-	formatName string,
-	mw *imagick.MagickWand,
-	format *sampler.Format,
-) (int, error) {
 	crop := sampler.Crop{
 		Left:   int(iRow.CropLeft),
 		Top:    int(iRow.CropTop),
@@ -1316,35 +1307,7 @@ func (s *Storage) generateFormattedImage(
 		defer converted.Destroy()
 	}
 
-	formattedImageID, err := s.saveFormattedImage(ctx, formatName, iRow, converted, format, getCropSuffix(iRow))
-	if err != nil {
-		return 0, err
-	}
-
-	result, err := s.db.Update(schema.ImageFormattedTable).
-		Set(goqu.Record{
-			schema.ImageFormattedTableImageFormattedIDColName: formattedImageID,
-			schema.ImageFormattedTableStatusColName:           StatusDefault,
-		}).
-		Where(
-			schema.ImageFormattedTableFormatCol.Eq(formatName),
-			schema.ImageFormattedTableImageIDCol.Eq(iRow.ID),
-			schema.ImageFormattedTableStatusCol.Eq(StatusProcessing),
-		).Executor().ExecContext(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("save formatted image: %w", err)
-	}
-
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("check formatted image update: %w", err)
-	}
-
-	if affected == 0 {
-		return 0, errFailedToFormatImage
-	}
-
-	return formattedImageID, nil
+	return s.saveFormattedImage(ctx, formatName, iRow, converted, format, getCropSuffix(iRow))
 }
 
 func (s *Storage) generateLockWrite(
