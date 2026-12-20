@@ -125,6 +125,28 @@ func TestYoomoneyWebhookHappyPath(t *testing.T) {
 	eligible, err = itemOfDayRepository.IsComplies(ctx, itemID)
 	require.NoError(t, err)
 	require.False(t, eligible)
+
+	// Another verified payment for the occupied date is acknowledged once and kept for review.
+	other := fields
+	other.OperationID = strconv.Itoa(random.Int())
+	other.Label = fmt.Sprintf("vod/%s/%d/0", dateStr, hierarchyGroup(t, "Paid conflict"))
+	other.SHA1Hash, err = yh.Hash(other)
+	require.NoError(t, err)
+	require.NoError(t, yh.Handle(ctx, other))
+	require.NoError(t, yh.Handle(ctx, other))
+
+	var reason string
+
+	found, err := goquDB.From(schema.YooMoneyOperationTable).
+		Select(schema.YooMoneyOperationTable.Col(schema.YooMoneyReviewReasonColName)).
+		Where(schema.YooMoneyOperationIDCol.Eq(other.OperationID)).ScanValContext(ctx, &reason)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, itemofday.ErrDateNotAvailable.Error(), reason)
+
+	current, err := itemOfDayRepository.Current(ctx)
+	require.NoError(t, err)
+	require.Equal(t, itemID, current.ItemID)
 }
 
 func TestVehicleOfDayConcurrentSelection(t *testing.T) {
@@ -151,7 +173,7 @@ func TestVehicleOfDayConcurrentSelection(t *testing.T) {
 	redis, err := cnt.Redis()
 	require.NoError(t, err)
 
-	key := fmt.Sprintf("API_ITEM_OF_DAY_124_%d_en", first)
+	key := fmt.Sprintf(featuredTestKey, first)
 	require.NoError(t, redis.Set(ctx, key, "stale", time.Minute).Err())
 	require.NoError(t, cache.FlushItemOfDayCacheByPictureID(ctx, pictureID))
 	count, err := redis.Exists(ctx, key).Result()

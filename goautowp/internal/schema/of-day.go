@@ -28,6 +28,7 @@ type OfDayRow struct {
 const (
 	YooMoneyOperationIDColName    = "operation_id"
 	YooMoneyOperationLabelColName = "label"
+	YooMoneyReviewReasonColName   = "review_reason"
 )
 
 var (

@@ -70,6 +70,20 @@ func (s *Cache) FlushItemOfDayCacheByPictureID(ctx context.Context, pictureID in
 	return s.flushItems(ctx, ids)
 }
 
+// FlushPictureItems takes both old and new associations, including deleted links.
+func (s *Cache) FlushPictureItems(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	parents, err := s.repository.Ancestors(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("flush linked items: %w", err)
+	}
+
+	return s.flushItems(ctx, append(parents, ids...))
+}
+
 func (s *Cache) FlushItemOfDayCache(ctx context.Context, itemID int64) error {
 	return s.flushItems(ctx, []int64{itemID})
 }

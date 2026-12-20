@@ -416,6 +416,7 @@ func (s *Server) handleItemOfDayPicture(ctx *gin.Context) {
 				filter := query.PictureListOptions{
 					Status: schema.PictureStatusAccepted,
 					PictureItem: &query.PictureItemListOptions{
+						TypeID: schema.PictureItemTypeContent,
 						ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
 							ParentID: carRow.ID,
 						},

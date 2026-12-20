@@ -3226,7 +3226,7 @@ func TestItemOfDayPicture(t *testing.T) {
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
 	})
 
-	addPicture(t, "../testdata/images/test.jpg",
+	pictureID := addPicture(t, "../testdata/images/test.jpg",
 		pictureshttp.PicturePostForm{ItemID: vehicleID, PerspectiveID: schema.PerspectiveFrontStrict},
 		pb.PictureStatus_PICTURE_STATUS_ACCEPTED, adminToken.AccessToken)
 
@@ -3246,6 +3246,24 @@ func TestItemOfDayPicture(t *testing.T) {
 	require.NotEmpty(t, res)
 	require.NotEmpty(t, res.GetItemOfDayPictures())
 	require.NotEmpty(t, res.GetItemOfDayPictures()[0].GetThumb().GetSrc())
+
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+	_, err = db.Update(schema.PictureItemTable).Set(goqu.Record{
+		schema.PictureItemTableTypeColName: schema.PictureItemTypeAuthor,
+	}).Where(
+		schema.PictureItemTablePictureIDCol.Eq(pictureID),
+		schema.PictureItemTableItemIDCol.Eq(vehicleID),
+	).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+
+	res, err = client.Item(ctx, &pb.ItemRequest{
+		Language: schema.RussianLanguageCode,
+		Fields:   &pb.ItemFields{ItemOfDayPictures: true},
+		Id:       vehicleID,
+	})
+	require.NoError(t, err)
+	require.Empty(t, res.GetItemOfDayPictures())
 }
 
 func TestGetTopSpecsContributions(t *testing.T) {

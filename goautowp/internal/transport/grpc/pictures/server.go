@@ -164,6 +164,13 @@ func (s *Server) Vote(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
+	defer cancel()
+
+	if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, in.GetPictureId()); err != nil {
+		logging.Warnf("flush picture vote %d: %s", in.GetPictureId(), err)
+	}
+
 	return &pb.PicturesVoteSummary{
 		Value:    vote.Value,
 		Positive: vote.Positive,
@@ -3115,16 +3122,14 @@ func (s *Server) editItem(
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
 	defer cancel()
 
-	for _, itemID := range itemIDs {
-		if err := s.itemOfDayCached.FlushItemOfDayCache(followup, itemID); err != nil {
-			logging.Errorf("flush updated item %d: %s", itemID, err)
-		}
+	if len(itemIDs) > 0 {
+		err = s.itemOfDayCached.FlushPictureItems(followup, itemIDs)
+	} else {
+		err = s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, id)
 	}
 
-	if len(itemIDs) == 0 {
-		if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, id); err != nil {
-			logging.Errorf("flush updated picture %d: %s", id, err)
-		}
+	if err != nil {
+		logging.Errorf("flush updated picture %d: %s", id, err)
 	}
 
 	return &emptypb.Empty{}, nil

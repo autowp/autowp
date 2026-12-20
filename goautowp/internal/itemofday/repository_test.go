@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // enable postgres dialect
 	_ "github.com/lib/pq"                               // enable postgres driver
@@ -111,7 +112,7 @@ func TestCalendarUTC(t *testing.T) {
  INSERT INTO picture_item VALUES (3,1,1),(3,2,2),(3,3,3),(4,4,1);
  CREATE TEMP TABLE picture(id bigint,status text);
  INSERT INTO picture VALUES (1,'accepted'),(2,'accepted'),(3,'accepted'),(4,'accepted');
- CREATE TEMP TABLE yoomoney_operation(operation_id text primary key,label text);`)
+ CREATE TEMP TABLE yoomoney_operation(operation_id text primary key,label text,review_reason text);`)
 	require.NoError(t, err)
 
 	repo := NewRepository(goqu.New("postgres", db))
@@ -139,7 +140,27 @@ func TestCalendarUTC(t *testing.T) {
 	require.NoError(t, err)
 	require.ElementsMatch(t, []int64{3, 5}, ids)
 	repo.SetMinPictures(1)
-	require.ErrorIs(t, repo.AssignPaid(ctx, days[1].Date, 3, 0, "operation", "order"), ErrDateNotAvailable)
+
+	review := func(id string, day time.Time, itemID int64, reason error) {
+		t.Helper()
+
+		for range 2 {
+			require.NoError(t, repo.AssignPaid(ctx, day, itemID, 0, id, "order"))
+		}
+
+		var actual string
+
+		found, err := repo.db.From(schema.YooMoneyOperationTable).
+			Select(schema.YooMoneyOperationTable.Col(schema.YooMoneyReviewReasonColName)).
+			Where(schema.YooMoneyOperationIDCol.Eq(id)).ScanValContext(ctx, &actual)
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Equal(t, reason.Error(), actual)
+	}
+	review("busy", days[1].Date, 3, ErrDateNotAvailable)
+	review("missing", today, 999, errNotEligible)
+	review("late", today.AddDate(0, 0, -1), 3, errOutsideCalendar)
+
 	require.NoError(t, repo.AssignPaid(ctx, today, 3, 0, "operation", "order"))
 	current, err = repo.Current(ctx)
 	require.NoError(t, err)

@@ -19,6 +19,8 @@ var (
 	errItemIDMustBeDefined = errors.New("itemID must be defined")
 	ErrDateNotAvailable    = errors.New("date is not available")
 	errOperationConflict   = errors.New("operation already recorded with different label")
+	errContributorMissing  = errors.New("contributor unavailable")
+	errOutsideCalendar     = errors.New("date outside booking window")
 	errInvalidOperation    = errors.New("missing payment operation ID")
 	errNotEligible         = errors.New("item does not qualify for vehicle of the day")
 )
@@ -233,15 +235,20 @@ func (s *Repository) SetItemOfDay(
 	dateTime time.Time,
 	itemID, userID int64,
 ) (bool, error) {
-	err := s.assign(ctx, dateTime, itemID, userID, "", "")
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		writer := *s
+		writer.db = dbtx.Database(tx)
+
+		return writer.assignCandidate(ctx, tx, dateTime, itemID, userID)
+	})
 	if errors.Is(err, ErrDateNotAvailable) || errors.Is(err, errNotEligible) {
 		return false, nil
 	}
 
-	return err == nil, err
+	return err == nil, errutil.Wrap(err, "assign vehicle of the day")
 }
 
-// AssignPaid records the receipt and the appointment in the same transaction.
+// AssignPaid acknowledges a verified payment only after an appointment or a review reason is durable.
 // A retry must be recognized even after its day leaves the calendar.
 func (s *Repository) AssignPaid(
 	ctx context.Context,
@@ -253,7 +260,38 @@ func (s *Repository) AssignPaid(
 		return errInvalidOperation
 	}
 
-	return s.assign(ctx, day, itemID, userID, operationID, label)
+	var review error
+
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		duplicate, err := recordOperation(ctx, tx, operationID, label)
+		if err != nil || duplicate {
+			return err
+		}
+
+		writer := *s
+		writer.db = dbtx.Database(tx)
+
+		err = writer.placePayment(ctx, tx, day, itemID, userID)
+		if !requiresReview(err) {
+			return err
+		}
+
+		review = err
+		_, err = tx.Update(schema.YooMoneyOperationTable).Set(goqu.Record{
+			schema.YooMoneyReviewReasonColName: review.Error(),
+		}).Where(schema.YooMoneyOperationIDCol.Eq(operationID)).Executor().ExecContext(ctx)
+
+		return errutil.Wrap(err, "record paid assignment conflict")
+	})
+	if err != nil {
+		return errutil.Wrap(err, "assign paid vehicle of the day")
+	}
+
+	if review != nil {
+		logging.Warnf("YooMoney operation %q requires manual review: %s", operationID, review)
+	}
+
+	return nil
 }
 
 // PictureItems includes both direct associations and their catalogue ancestors.
@@ -268,6 +306,16 @@ func (s *Repository) PictureItems(ctx context.Context, pictureID int64) ([]int64
 	err := direct.Union(ancestors).ScanValsContext(ctx, &ids)
 
 	return ids, errutil.Wrap(err, "read featured picture items")
+}
+
+func (s *Repository) Ancestors(ctx context.Context, ids []int64) ([]int64, error) {
+	var parents []int64
+
+	err := s.db.From(schema.ItemParentCacheTable).Select(schema.ItemParentCacheTableParentIDCol).Distinct().
+		Where(schema.ItemParentCacheTableItemIDCol.In(ids), schema.ItemParentCacheTableParentIDCol.NotIn(ids)).
+		ScanValsContext(ctx, &parents)
+
+	return parents, errutil.Wrap(err, "read featured ancestors")
 }
 
 func (s *Repository) Current(ctx context.Context) (*schema.OfDayRow, error) {
@@ -345,31 +393,42 @@ func (s *Repository) candidate(ctx context.Context) (int64, error) {
 	return chosen.ItemID, nil
 }
 
-func (s *Repository) assign(ctx context.Context, day time.Time, itemID, userID int64, operationID, label string) error {
-	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
-		writer := *s
+func requiresReview(err error) bool {
+	return errors.Is(err, ErrDateNotAvailable) || errors.Is(err, errOutsideCalendar) ||
+		errors.Is(err, errNotEligible) || errors.Is(err, errContributorMissing)
+}
 
-		writer.db = dbtx.Database(tx)
-		if operationID != "" {
-			duplicate, err := recordOperation(ctx, tx, operationID, label)
-			if err != nil || duplicate {
-				return err
-			}
+func (s *Repository) placePayment(ctx context.Context, tx *goqu.TxDatabase, day time.Time, itemID, userID int64) error {
+	today := s.now().UTC().Truncate(utcDay)
+	if day.Before(today) || !day.Before(today.AddDate(0, 0, calendarDays)) {
+		return errOutsideCalendar
+	}
 
-			free, err := writer.IsAvailableDate(ctx, day)
-			if err != nil {
-				return err
-			}
+	free, err := s.IsAvailableDate(ctx, day)
+	if err != nil {
+		return err
+	}
 
-			if !free {
-				return ErrDateNotAvailable
-			}
+	if !free {
+		return ErrDateNotAvailable
+	}
+
+	if userID > 0 {
+		var contributor int64
+
+		found, err := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
+			Where(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse()).
+			ForShare(goqu.Wait).ScanValContext(ctx, &contributor)
+		if err != nil {
+			return fmt.Errorf("check contributor: %w", err)
 		}
 
-		return writer.assignCandidate(ctx, tx, day, itemID, userID)
-	})
+		if !found {
+			return errContributorMissing
+		}
+	}
 
-	return errutil.Wrap(err, "assign vehicle of the day")
+	return s.assignCandidate(ctx, tx, day, itemID, userID)
 }
 
 func (s *Repository) assignCandidate(

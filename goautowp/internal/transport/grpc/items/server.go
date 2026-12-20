@@ -618,12 +618,20 @@ func (s *Server) GetItemLink(
 	ctx context.Context,
 	in *pb.ItemLinksRequest,
 ) (*pb.ItemLink, error) {
+	if in.GetOptions().GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid link ID")
+	}
+
 	options, err := querymapper.LinkListOptionsFromProto(in.GetOptions())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	row, err := s.repository.Link(ctx, options)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -1407,7 +1415,7 @@ func (s *Server) SetItemParentLanguage(
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
 	defer cancel()
 
-	if err := s.itemOfDayCached.FlushItemOfDayCache(followup, in.GetItemId()); err != nil {
+	if err := s.itemOfDayCached.FlushHierarchy(followup, in.GetItemId()); err != nil {
 		logging.Warnf("flush parent translation: %s", err)
 	}
 
@@ -1807,12 +1815,8 @@ func (s *Server) GetItemParent(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	if options == nil {
-		options = &query.ItemParentListOptions{}
-	}
-
-	if options.ItemID == 0 || options.ParentID == 0 {
-		return nil, status.Error(codes.NotFound, "primary key is zero")
+	if options == nil || options.ItemID <= 0 || options.ParentID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidHierarchyIDs)
 	}
 
 	fields := itemmapper.ParentFieldsFromProto(in.GetFields())
@@ -1821,6 +1825,10 @@ func (s *Server) GetItemParent(
 		ItemID:   options.ItemID,
 		ParentID: options.ParentID,
 	}, fields)
+	if errors.Is(err, items.ErrItemNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -4074,7 +4082,7 @@ func (s *Server) writeItem(ctx context.Context, id int64, apply func(*itemWrite)
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
 	defer cancel()
 
-	if err := s.itemOfDayCached.FlushItemOfDayCache(followup, id); err != nil {
+	if err := s.itemOfDayCached.FlushHierarchy(followup, id); err != nil {
 		logging.Warnf("flush updated item %d: %s", id, err)
 	}
 

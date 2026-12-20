@@ -84,11 +84,13 @@ func TestVote(t *testing.T) {
 		token.AccessToken,
 	)
 
+	checkParent := cachedParent(t, itemID)
 	_, err = client.Vote(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.PicturesVoteRequest{PictureId: pictureID, Value: 1},
 	)
 	require.NoError(t, err)
+	checkParent()
 }
 
 func TestModerVoteTemplate(t *testing.T) {
@@ -469,6 +471,7 @@ func TestPictureItemSetPictureItemItemID(t *testing.T) {
 
 	moderCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
 
+	checkOld, checkNew := cachedParent(t, itemID1), cachedParent(t, itemID2)
 	move := &pb.SetPictureItemItemIDRequest{
 		PictureId: pictureID,
 		ItemId:    itemID1,
@@ -487,6 +490,9 @@ func TestPictureItemSetPictureItemItemID(t *testing.T) {
 	for range 2 {
 		require.NoError(t, <-results)
 	}
+
+	checkOld()
+	checkNew()
 
 	_, err = client.SetPictureItemItemID(moderCtx, move)
 	require.NoError(t, err)

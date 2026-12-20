@@ -841,6 +841,7 @@ func (s *Extractor) orientedPictureList(
 			ExcludeIDs: usedIDs,
 			Status:     schema.PictureStatusAccepted,
 			PictureItem: &query.PictureItemListOptions{
+				TypeID: schema.PictureItemTypeContent,
 				ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
 					ParentID: itemID,
 				},
@@ -889,6 +890,7 @@ func (s *Extractor) orientedPictureList(
 			ExcludeIDs: usedIDs,
 			Status:     schema.PictureStatusAccepted,
 			PictureItem: &query.PictureItemListOptions{
+				TypeID: schema.PictureItemTypeContent,
 				ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
 					ParentID: itemID,
 				},

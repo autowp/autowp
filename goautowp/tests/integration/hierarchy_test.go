@@ -21,6 +21,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const featuredTestKey = "API_ITEM_OF_DAY_124_%d_en"
+
 func hierarchyGroup(t *testing.T, name string) int64 {
 	t.Helper()
 
@@ -236,7 +238,16 @@ func TestHierarchyInvalidInput(t *testing.T) {
 		_, getErr := client.Item(ctx, &pb.ItemRequest{Id: bad})
 		require.Equal(t, codes.InvalidArgument, status.Code(getErr))
 
+		_, linkErr := client.GetItemLink(ctx, &pb.ItemLinksRequest{Options: &pb.ItemLinkListOptions{Id: bad}})
+		require.Equal(t, codes.InvalidArgument, status.Code(linkErr))
+
 		for _, pair := range [][2]int64{{bad, id}, {id, bad}} {
+			_, parentErr := client.GetItemParent(
+				ctx,
+				&pb.ItemParentsRequest{Options: &pb.ItemParentListOptions{ItemId: pair[0], ParentId: pair[1]}},
+			)
+			require.Equal(t, codes.InvalidArgument, status.Code(parentErr))
+
 			parent := &pb.ItemParent{ItemId: pair[0], ParentId: pair[1]}
 			_, err := client.CreateItemParent(ctx, parent)
 			require.Equal(t, codes.InvalidArgument, status.Code(err))
@@ -246,6 +257,16 @@ func TestHierarchyInvalidInput(t *testing.T) {
 			require.Equal(t, codes.InvalidArgument, status.Code(err))
 		}
 	}
+
+	_, err := client.GetItemLink(ctx, &pb.ItemLinksRequest{})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = client.GetItemLink(ctx, &pb.ItemLinksRequest{Options: &pb.ItemLinkListOptions{Id: 1 << 40}})
+	require.Equal(t, codes.NotFound, status.Code(err))
+	_, err = client.GetItemParent(
+		ctx,
+		&pb.ItemParentsRequest{Options: &pb.ItemParentListOptions{ItemId: id, ParentId: id}},
+	)
+	require.Equal(t, codes.NotFound, status.Code(err))
 
 	for _, lang := range []string{"", "zz", "xx"} {
 		_, err := client.UpdateItemLanguage(ctx, &pb.ItemLanguage{ItemId: id, Language: lang, Name: "test"})
@@ -273,7 +294,7 @@ func TestHierarchyMoveConflict(t *testing.T) {
 	cache, err := cnt.Redis()
 	require.NoError(t, err)
 
-	key := fmt.Sprintf("API_ITEM_OF_DAY_124_%d_en", child)
+	key := fmt.Sprintf(featuredTestKey, child)
 	prime := func() {
 		t.Helper()
 		require.NoError(t, cache.Set(ctx, key, "stale", time.Minute).Err())
@@ -362,4 +383,27 @@ func TestHierarchyRefreshRollback(t *testing.T) {
 	check(false)
 	require.NoError(t, repo.UpdateItem(ctx, schema.ItemRow{ID: parent, IsConcept: true}, "", []string{"is_concept"}, 0))
 	check(true)
+}
+
+func cachedParent(t *testing.T, childID int64) func() {
+	t.Helper()
+	ctx := t.Context()
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	parent := hierarchyGroup(t, "Featured parent")
+	_, err = repo.CreateItemParent(ctx, childID, parent, schema.ItemParentTypeDefault, "child")
+	require.NoError(t, err)
+	redis, err := cnt.Redis()
+	require.NoError(t, err)
+
+	key := fmt.Sprintf(featuredTestKey, parent)
+	require.NoError(t, redis.Set(ctx, key, "stale", time.Minute).Err())
+
+	return func() {
+		t.Helper()
+
+		count, err := redis.Exists(ctx, key).Result()
+		require.NoError(t, err)
+		require.Zero(t, count)
+	}
 }

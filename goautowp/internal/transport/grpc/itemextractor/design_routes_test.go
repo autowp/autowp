@@ -26,13 +26,14 @@ func newDesignRoutesExtractor(t *testing.T) (*testExtractor, *goqu.Database, *sq
  CREATE TEMP TABLE item_parent_cache (item_id bigint,parent_id bigint,diff integer,design boolean);
  CREATE TEMP TABLE item_language_cache (item_id bigint,language text,name text);
  CREATE TEMP TABLE picture (id bigint,status text);
- CREATE TEMP TABLE picture_item (picture_id bigint,item_id bigint);
+ CREATE TEMP TABLE picture_item (picture_id bigint,item_id bigint,type int DEFAULT 1);
  CREATE TEMP TABLE of_day (item_id bigint);
  INSERT INTO item_language_cache VALUES (1,'en','First'),(1,'ru','Первый'),(2,'en','Second'),(2,'ru','Второй');
  INSERT INTO picture VALUES (1,'accepted'),(2,'accepted'),(3,'accepted'),(4,'inbox');
- INSERT INTO picture_item VALUES
+ INSERT INTO picture_item (picture_id,item_id) VALUES
  (1,101),(2,101),(3,101),(4,101),(1,102),(2,102),
  (1,103),(2,103),(3,103),(1,104),(1,104),(1,104);
+ INSERT INTO picture_item VALUES (3,102,2),(2,104,3);
  INSERT INTO of_day VALUES (12),(NULL);
  INSERT INTO item_parent_cache VALUES
  (101,10,1,false),(102,11,1,false),(103,12,1,false),(104,13,1,false),
