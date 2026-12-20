@@ -17124,6 +17124,18 @@ Cancella utente
         <source>Production count accuracy</source>
         <target state="translated">Precisione del numero di esemplari prodotti</target>
       </trans-unit>
+      <trans-unit id="4311303465889471086" datatype="html">
+        <source>Grid view</source>
+        <target state="translated">Vista a griglia</target>
+      </trans-unit>
+      <trans-unit id="7679393301604850402" datatype="html">
+        <source>List view</source>
+        <target state="translated">Vista a elenco</target>
+      </trans-unit>
+      <trans-unit id="7611348443138038382" datatype="html">
+        <source>Open gallery</source>
+        <target state="translated">Apri galleria</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

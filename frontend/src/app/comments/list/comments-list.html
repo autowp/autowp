@@ -72,27 +72,31 @@
       <div>
         @if (row.canVote) {
           <span class="vote">
-            <a
-              href="#"
-              class="vote-up d-inline-block"
+            <button
+              type="button"
+              class="vote-up p-0 border-0 bg-transparent"
+              aria-label="Like"
+              i18n-aria-label
+              [attr.aria-pressed]="row.message.userVote > 0"
               [class.active]="row.message.userVote > 0"
               (click)="vote(row.message, 1)"
-              (keyup.enter)="vote(row.message, 1)"
             >
               <i class="bi bi-hand-thumbs-up-fill me-1" aria-hidden="true"></i>
-            </a>
+            </button>
             <a href="#" class="value me-1" [class.zero]="row.message.vote === 0" (click)="showVotes(row.message)">
               {{ (row.message.vote > 0 ? '+' : '') + row.message.vote }}
             </a>
-            <a
-              href="#"
-              class="vote-down d-inline-block"
+            <button
+              type="button"
+              class="vote-down p-0 border-0 bg-transparent"
+              aria-label="Dislike"
+              i18n-aria-label
+              [attr.aria-pressed]="row.message.userVote < 0"
               [class.active]="row.message.userVote < 0"
               (click)="vote(row.message, -1)"
-              (keyup.enter)="vote(row.message, -1)"
             >
               <i class="bi bi-hand-thumbs-down-fill me-1" aria-hidden="true"></i>
-            </a>
+            </button>
           </span>
         } @else if (row.message.vote !== 0) {
           <span class="vote">

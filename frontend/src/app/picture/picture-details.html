@@ -34,15 +34,17 @@
     <div class="col-md-6">
       @if (picture.previewLarge) {
         <div class="picture-preview-medium">
-          <span
-            tabindex="0"
-            class="d-block rounded mb-4 gallery-trigger"
+          <button
+            type="button"
+            aria-label="Open gallery"
+            i18n-aria-label
+            class="d-block w-100 p-0 border-0 bg-transparent rounded mb-4"
             (auxclick)="openSource(picture)"
             (click)="openGallery(picture, $event)"
-            (keyup.enter)="openGallery(picture, $event)"
+            (keydown.control.enter)="$event.preventDefault(); openSource(picture)"
           >
             <img alt="" class="rounded border border-light w-100" loading="lazy" [src]="picture.previewLarge.src" />
-          </span>
+          </button>
           @if (pictureItemsData(); as pictureItems) {
             @if (pictureItems.length === 1) {
               @if (pictureItems[0]?.item; as item) {
@@ -152,7 +154,8 @@
           <button
             type="button"
             class="btn btn-link p-0 btn-share-dialog me-3"
-            aria-hidden="true"
+            aria-label="Share …"
+            i18n-aria-label
             title="Share …"
             i18n-title
             (click)="toggleShareDialog()"

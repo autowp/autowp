@@ -3,7 +3,8 @@
     rel="noopener"
     target="_blank"
     class="btn btn-sm bi bi-twitter me-1"
-    aria-hidden="true"
+    aria-label="Twitter"
+    i18n-aria-label
     title="Twitter"
     i18n-title
     [href]="buildURL('https://twitter.com/intent/tweet/?', {url: url(), text: text()})"
@@ -12,7 +13,8 @@
     rel="noopener"
     target="_blank"
     class="btn btn-sm bi bi-google me-1"
-    aria-hidden="true"
+    aria-label="Google"
+    i18n-aria-label
     title="Google"
     i18n-title
     [href]="buildURL('https://plus.google.com/share?', {url: url()})"
@@ -21,7 +23,8 @@
     rel="noopener"
     target="_blank"
     class="btn btn-sm bi bi-linkedin me-1"
-    aria-hidden="true"
+    aria-label="LinkedIn"
+    i18n-aria-label
     title="LinkedIn"
     i18n-title
     [href]="
@@ -32,7 +35,8 @@
     rel="noopener"
     target="_blank"
     class="btn btn-sm bi bi-reddit me-1"
-    aria-hidden="true"
+    aria-label="Reddit"
+    i18n-aria-label
     title="Reddit"
     i18n-title
     [href]="buildURL('https://reddit.com/submit/?', {url: url()})"
@@ -41,7 +45,8 @@
     rel="noopener"
     target="_blank"
     class="btn btn-sm bi bi-pinterest me-1"
-    aria-hidden="true"
+    aria-label="Pinterest"
+    i18n-aria-label
     title="Pinterest"
     i18n-title
     [href]="buildURL('https://pinterest.com/pin/create/button/?', {url: url(), media: url(), description: text()})"
@@ -50,7 +55,8 @@
     rel="noopener"
     target="_blank"
     class="btn btn-sm bi bi-telegram me-1"
-    aria-hidden="true"
+    aria-label="Telegram"
+    i18n-aria-label
     title="Telegram"
     i18n-title
     [href]="buildURL('https://telegram.me/share/url?', {text: text(), url: url()})"
@@ -59,7 +65,8 @@
     rel="noopener"
     target="_blank"
     class="btn btn-sm bi bi-envelope-open me-1"
-    aria-hidden="true"
+    aria-label="E-mail"
+    i18n-aria-label
     title="E-mail"
     i18n-title
     [href]="buildURL('mailto:?', {subject: text(), body: url()})"

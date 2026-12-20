@@ -17102,6 +17102,18 @@ Utilice el mismo botón, formulario o la misma dirección para denunciar materia
         <source>Production count accuracy</source>
         <target state="translated">Precisión de la cifra de producción</target>
       </trans-unit>
+      <trans-unit id="4311303465889471086" datatype="html">
+        <source>Grid view</source>
+        <target state="translated">Vista de cuadrícula</target>
+      </trans-unit>
+      <trans-unit id="7679393301604850402" datatype="html">
+        <source>List view</source>
+        <target state="translated">Vista de lista</target>
+      </trans-unit>
+      <trans-unit id="7611348443138038382" datatype="html">
+        <source>Open gallery</source>
+        <target state="translated">Abrir galería</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

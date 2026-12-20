@@ -17688,6 +17688,18 @@ Getriebe wird nicht berücksichtigt</target>
         <source>Production count accuracy</source>
         <target state="translated">Genauigkeit der Produktionszahl</target>
       </trans-unit>
+      <trans-unit id="4311303465889471086" datatype="html">
+        <source>Grid view</source>
+        <target state="translated">Rasteransicht</target>
+      </trans-unit>
+      <trans-unit id="7679393301604850402" datatype="html">
+        <source>List view</source>
+        <target state="translated">Listenansicht</target>
+      </trans-unit>
+      <trans-unit id="7611348443138038382" datatype="html">
+        <source>Open gallery</source>
+        <target state="translated">Galerie öffnen</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

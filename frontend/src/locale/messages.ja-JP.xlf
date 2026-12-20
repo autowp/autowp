@@ -17688,6 +17688,18 @@ Transmission is not considered</source>
         <source>Production count accuracy</source>
         <target state="translated">生産台数の精度</target>
       </trans-unit>
+      <trans-unit id="4311303465889471086" datatype="html">
+        <source>Grid view</source>
+        <target state="translated">グリッド表示</target>
+      </trans-unit>
+      <trans-unit id="7679393301604850402" datatype="html">
+        <source>List view</source>
+        <target state="translated">リスト表示</target>
+      </trans-unit>
+      <trans-unit id="7611348443138038382" datatype="html">
+        <source>Open gallery</source>
+        <target state="translated">ギャラリーを開く</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

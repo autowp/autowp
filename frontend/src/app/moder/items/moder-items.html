@@ -181,7 +181,8 @@
           [queryParams]="{list: null}"
           [class.active]="!data.listMode"
         >
-          <i class="bi bi-grid-3x2-gap-fill me-1" aria-hidden="true"></i>
+          <i class="bi bi-grid-3x2-gap-fill me-1" aria-hidden="true"></i
+          ><span class="visually-hidden" i18n>Grid view</span>
         </a>
         <a
           routerLink="."
@@ -190,7 +191,7 @@
           [queryParams]="{list: '1', order: ItemsRequest.Order.NAME}"
           [class.active]="data.listMode"
         >
-          <i class="bi bi-list me-1" aria-hidden="true"></i>
+          <i class="bi bi-list me-1" aria-hidden="true"></i><span class="visually-hidden" i18n>List view</span>
         </a>
       </div>
 
