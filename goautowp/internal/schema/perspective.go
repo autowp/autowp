@@ -31,8 +31,8 @@ const (
 var (
 	PerspectiveTable            = goqu.T(PerspectiveTableName)
 	PerspectiveTableIDCol       = PerspectiveTable.Col("id")
-	PerspectiveTablePositionCol = PerspectiveTable.Col("position")
-	PerspectiveTableNameCol     = PerspectiveTable.Col("name")
+	PerspectiveTablePositionCol = PerspectiveTable.Col(positionColumn)
+	PerspectiveTableNameCol     = PerspectiveTable.Col(nameColumn)
 )
 
 type PerspectiveRow struct {

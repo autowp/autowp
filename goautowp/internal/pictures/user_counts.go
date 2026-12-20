@@ -19,7 +19,7 @@ func (s *Repository) AcceptedCountsByOwnerIDs(ctx context.Context, ids []int64) 
 		Count   int32 `db:"count"`
 	}
 
-	err := s.db.Select(schema.PictureTableOwnerIDCol, goqu.COUNT(goqu.Star()).As("count")).
+	err := s.db.Select(schema.PictureTableOwnerIDCol, goqu.COUNT(goqu.Star()).As(schema.CountAlias)).
 		From(schema.PictureTable).
 		Where(schema.PictureTableOwnerIDCol.In(ids), schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted)).
 		GroupBy(schema.PictureTableOwnerIDCol).

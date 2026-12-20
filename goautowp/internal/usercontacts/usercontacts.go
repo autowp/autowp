@@ -66,6 +66,8 @@ func (p Platform) CanonicalURL(username string) string {
 
 func re(pattern string) *regexp.Regexp { return regexp.MustCompile(pattern) }
 
+var profileHandleRE = re(`^[A-Za-z0-9_-]{1,40}$`)
+
 // youTubeBareTransform rewrites a bare channel id (UC…) into the path form the URL template and
 // storedRe expect; an @handle is left untouched.
 func youTubeBareTransform(handle string) string {
@@ -166,33 +168,33 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatform500px: {
 		ID: schema.UserContactPlatform500px, Name: "500px",
 		hosts:       []string{"500px.com"},
-		bareRe:      re(`^[A-Za-z0-9_-]{1,40}$`),
+		bareRe:      profileHandleRE,
 		pathRes:     []*regexp.Regexp{re(`^/(?:p/)?([A-Za-z0-9_-]{1,40})/?$`)},
-		storedRe:    re(`^[A-Za-z0-9_-]{1,40}$`),
+		storedRe:    profileHandleRE,
 		urlTemplate: "https://500px.com/p/%s",
 	},
 	schema.UserContactPlatformBehance: {
 		ID: schema.UserContactPlatformBehance, Name: "Behance",
 		hosts:       []string{"behance.net"},
-		bareRe:      re(`^[A-Za-z0-9_-]{1,40}$`),
+		bareRe:      profileHandleRE,
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9_-]{1,40})/?$`)},
-		storedRe:    re(`^[A-Za-z0-9_-]{1,40}$`),
+		storedRe:    profileHandleRE,
 		urlTemplate: "https://www.behance.net/%s",
 	},
 	schema.UserContactPlatformVSCO: {
 		ID: schema.UserContactPlatformVSCO, Name: "VSCO",
 		hosts:       []string{"vsco.co"},
-		bareRe:      re(`^[A-Za-z0-9_-]{1,40}$`),
+		bareRe:      profileHandleRE,
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9_-]{1,40})(?:/.*)?$`)},
-		storedRe:    re(`^[A-Za-z0-9_-]{1,40}$`),
+		storedRe:    profileHandleRE,
 		urlTemplate: "https://vsco.co/%s",
 	},
 	schema.UserContactPlatformArtStation: {
 		ID: schema.UserContactPlatformArtStation, Name: "ArtStation",
 		hosts:       []string{"artstation.com"},
-		bareRe:      re(`^[A-Za-z0-9_-]{1,40}$`),
+		bareRe:      profileHandleRE,
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9_-]{1,40})/?$`)},
-		storedRe:    re(`^[A-Za-z0-9_-]{1,40}$`),
+		storedRe:    profileHandleRE,
 		urlTemplate: "https://www.artstation.com/%s",
 	},
 	schema.UserContactPlatformDeviantArt: {

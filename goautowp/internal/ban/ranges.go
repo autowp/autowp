@@ -23,7 +23,7 @@ func (s *Repository) ActiveRanges(ctx context.Context) ([]RangeBan, error) {
 	err := s.db.From(schema.IPBanTable).Select(
 		goqu.Cast(schema.IPBanTableIPCol, "text").As("network"), schema.IPBanTableUntilCol,
 		schema.IPBanTableReasonCol, goqu.COALESCE(schema.IPBanTableByUserIDCol, 0).As(schema.IPBanTableByUserIDColName),
-	).Where(schema.IPBanTableUntilCol.Gte(goqu.Func("NOW"))).
+	).Where(schema.IPBanTableUntilCol.Gte(schema.Now())).
 		Order(schema.IPBanTableUntilCol.Desc(), schema.IPBanTableIPCol.Asc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("read active ban ranges: %w", err)

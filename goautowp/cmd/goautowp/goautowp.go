@@ -19,6 +19,12 @@ import (
 )
 
 const (
+	itemIDFlag           = "item_id"
+	userIDFlag           = "user_id"
+	parentItemTypeIDFlag = "parent_item_type_id"
+)
+
+const (
 	attrsUpdateValuesAMQPFlag = "attrs-update-values-amqp"
 	imageStorageFormatFlag    = "format"
 	imageStorageImageIDFlag   = "image_id"
@@ -359,28 +365,28 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 				Name: "specs-refresh-item-conflict-flags",
 				Flags: []cli.Flag{
 					&cli.Int64Flag{
-						Name:     "item_id",
+						Name:     itemIDFlag,
 						Value:    0,
-						Usage:    "item_id",
+						Usage:    itemIDFlag,
 						Required: true,
 					},
 				},
 				Action: func(ctx context.Context, command *cli.Command) error {
-					return autowpApp.SpecsRefreshItemConflictFlags(ctx, command.Int64("item_id"))
+					return autowpApp.SpecsRefreshItemConflictFlags(ctx, command.Int64(itemIDFlag))
 				},
 			},
 			{
 				Name: "specs-refresh-user-stat",
 				Flags: []cli.Flag{
 					&cli.Int64Flag{
-						Name:     "user_id",
+						Name:     userIDFlag,
 						Value:    0,
-						Usage:    "user_id",
+						Usage:    userIDFlag,
 						Required: true,
 					},
 				},
 				Action: func(ctx context.Context, command *cli.Command) error {
-					return autowpApp.SpecsRefreshUserConflicts(ctx, command.Int64("user_id"))
+					return autowpApp.SpecsRefreshUserConflicts(ctx, command.Int64(userIDFlag))
 				},
 			},
 			{
@@ -412,14 +418,14 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 						Required: true,
 					},
 					&cli.IntFlag{
-						Name:     "parent_item_type_id",
+						Name:     parentItemTypeIDFlag,
 						Value:    int(schema.ItemTableItemTypeIDBrand),
-						Usage:    "parent_item_type_id",
+						Usage:    parentItemTypeIDFlag,
 						Required: false,
 					},
 				},
 				Action: func(ctx context.Context, command *cli.Command) error {
-					parentItemTypeID := command.Int("parent_item_type_id")
+					parentItemTypeID := command.Int(parentItemTypeIDFlag)
 
 					return autowpApp.RefreshItemParentLanguage(ctx,
 						schema.ItemTableItemTypeID(parentItemTypeID),

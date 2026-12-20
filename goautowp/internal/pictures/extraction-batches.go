@@ -11,6 +11,8 @@ import (
 	"github.com/lib/pq"
 )
 
+const sourceAlias = "source"
+
 type RelatedAcceptedStat struct {
 	Count  int32 `db:"count"`
 	Others int64 `db:"others"`
@@ -24,7 +26,7 @@ func (s *Repository) RelatedAcceptedStats(ctx context.Context, ids []int64) (map
 		return result, nil
 	}
 
-	source := schema.PictureItemTable.As("source")
+	source := schema.PictureItemTable.As(sourceAlias)
 	related := schema.PictureItemTable.As("related")
 	sourceID := goqu.T("requested").Col(schema.PictureItemTablePictureIDColName)
 	pictureID := schema.PictureTableIDCol
@@ -55,7 +57,7 @@ func (s *Repository) RelatedAcceptedStats(ctx context.Context, ids []int64) (map
 			source.Col(schema.PictureItemTableItemIDColName).Eq(related.Col(schema.PictureItemTableItemIDColName)),
 		)).
 		Join(schema.PictureTable, goqu.On(related.Col(schema.PictureItemTablePictureIDColName).Eq(pictureID))).
-		Select(sourceID, goqu.COUNT(goqu.DISTINCT(pictureID)).As("count"),
+		Select(sourceID, goqu.COUNT(goqu.DISTINCT(pictureID)).As(schema.CountAlias),
 			goqu.COUNT(goqu.DISTINCT(goqu.Case().When(otherPicture, pictureID))).
 				As("others"),
 		).
@@ -87,7 +89,7 @@ func (s *Repository) PictureSiblingIDs(ctx context.Context, ids []int64) (map[in
 		return result, nil
 	}
 
-	source := goqu.T("source")
+	source := goqu.T(sourceAlias)
 	id := source.Col(schema.PictureTableIDColName)
 
 	var (
@@ -112,7 +114,7 @@ func (s *Repository) PictureSiblingIDs(ctx context.Context, ids []int64) (map[in
 
 	requested := s.db.Select(
 		goqu.L("unnest(?::bigint[])", pq.Array(ids)).As(schema.PictureTableIDColName),
-	).As("source")
+	).As(sourceAlias)
 
 	err := s.db.From(requested).
 		Select(id, before.As("prev"), after.As("next"),

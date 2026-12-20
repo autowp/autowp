@@ -8,6 +8,6 @@ const (
 
 var (
 	ForumsThemeParentTable                = goqu.T(ForumsThemeParentTableName)
-	ForumsThemeParentTableParentIDCol     = ForumsThemeParentTable.Col("parent_id")
+	ForumsThemeParentTableParentIDCol     = ForumsThemeParentTable.Col(parentIDColumn)
 	ForumsThemeParentTableForumThemeIDCol = ForumsThemeParentTable.Col("forum_theme_id")
 )

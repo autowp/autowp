@@ -41,9 +41,9 @@ func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 
 		for i, colName := range columnNames {
 			switch colName {
-			case "batch_group":
+			case batchGroupAlias:
 				pointers[i] = &groupID
-			case "batch_position":
+			case batchPositionAlias:
 				pointers[i] = &position
 			case schema.ItemTableIDColName:
 				pointers[i] = &row.ID

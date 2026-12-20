@@ -109,7 +109,7 @@ func (s *Server) DeleteUser(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleAdmin) {
@@ -166,7 +166,7 @@ func (s *Server) DisableUserCommentsNotifications(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if in.GetUserId() == userCtx.UserID {
@@ -196,7 +196,7 @@ func (s *Server) EnableUserCommentsNotifications(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if in.GetUserId() == userCtx.UserID {
@@ -226,7 +226,7 @@ func (s *Server) GetUserPreferences(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if in.GetUserId() == userCtx.UserID {
@@ -274,7 +274,7 @@ func (s *Server) GetBlacklistedUsers(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	rows, _, err := s.userRepository.Users(ctx, &query.UserListOptions{
@@ -342,7 +342,7 @@ func (s *Server) GetAccounts(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	rows, err := s.userRepository.UserAccounts(ctx, userCtx.UserID)
@@ -388,7 +388,7 @@ func (s *Server) DeleteUserAccount(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	canRemove, err := s.canRemoveAccount(ctx, userCtx.UserID, in.GetId())
@@ -454,7 +454,7 @@ func (s *Server) RecordConsent(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	err = s.userRepository.RecordConsent(ctx, userCtx.UserID, in.GetAnalytics(), in.GetPolicyVersion())
@@ -475,7 +475,7 @@ func (s *Server) AcceptTerms(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if err = s.userRepository.AcceptTerms(ctx, userCtx.UserID); err != nil {
@@ -532,11 +532,11 @@ func (s *Server) UpdateUser(
 		ID: userCtx.UserID,
 	}
 
-	if util.Contains(maskPaths, "language") {
+	if util.Contains(maskPaths, languageField) {
 		set.Language = values.GetLanguage()
 	}
 
-	if util.Contains(maskPaths, "timezone") {
+	if util.Contains(maskPaths, timezoneField) {
 		set.Timezone = values.GetTimezone()
 	}
 
@@ -569,7 +569,7 @@ func (s *Server) setUserBlacklist(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if in.GetUserId() == userCtx.UserID {

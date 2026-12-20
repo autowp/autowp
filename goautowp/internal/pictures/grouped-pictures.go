@@ -25,7 +25,7 @@ func (s *Repository) GroupedPictures(
 
 		selection, err := s.PictureSelect(options, fields, order)
 		if err != nil {
-			return nil, fmt.Errorf("PictureSelect(): %w", err)
+			return nil, fmt.Errorf(pictureSelectErrorFormat, err)
 		}
 
 		var orderColumns []any

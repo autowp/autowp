@@ -145,7 +145,7 @@ func (s *Repository) ensureUserImported(ctx context.Context, input userImportInp
 		Set(goqu.Record{
 			schema.UserTableEmailColName:  emailAddr,
 			schema.UserTableNameColName:   name,
-			schema.UserTableLastIPColName: goqu.Func("INET", ip),
+			schema.UserTableLastIPColName: goqu.Func(inetFunction, ip),
 			schema.UserTableGreenColName:  green,
 		}).
 		Where(schema.UserTableUUIDCol.Eq(guid)).
@@ -175,10 +175,10 @@ func (s *Repository) ensureUserImported(ctx context.Context, input userImportInp
 			schema.UserTableHideEmailColName:      true,
 			schema.UserTableEmailCheckCodeColName: nil,
 			schema.UserTableNameColName:           name,
-			schema.UserTableRegDateColName:        goqu.Func("NOW"),
-			schema.UserTableLastOnlineColName:     goqu.Func("NOW"),
+			schema.UserTableRegDateColName:        schema.Now(),
+			schema.UserTableLastOnlineColName:     schema.Now(),
 			schema.UserTableTimezoneColName:       input.timezone,
-			schema.UserTableLastIPColName:         goqu.Func("INET", ip),
+			schema.UserTableLastIPColName:         goqu.Func(inetFunction, ip),
 			schema.UserTableLanguageColName:       input.locale,
 			schema.UserTableGreenColName:          green,
 			schema.UserTableUUIDColName:           guid,

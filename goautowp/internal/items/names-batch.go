@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/doug-martin/goqu/v9"
 )
 
 // NamesBatch keeps Names' nonempty-name filter and language keys for every item.
@@ -22,7 +21,7 @@ func (s *Repository) NamesBatch(ctx context.Context, ids []int64) (map[int64]map
 
 	err := s.db.From(schema.ItemLanguageTable).
 		Select(schema.ItemLanguageTableItemIDCol, schema.ItemLanguageTableLanguageCol, schema.ItemLanguageTableNameCol).
-		Where(schema.ItemLanguageTableItemIDCol.In(ids), goqu.Func("length", schema.ItemLanguageTableNameCol).Gt(0)).
+		Where(schema.ItemLanguageTableItemIDCol.In(ids), schema.Length(schema.ItemLanguageTableNameCol).Gt(0)).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, err

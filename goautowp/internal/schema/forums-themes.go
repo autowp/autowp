@@ -11,14 +11,14 @@ const (
 var (
 	ForumsThemesTable                 = goqu.T(ForumsThemesTableName)
 	ForumsThemesTableIDCol            = ForumsThemesTable.Col("id")
-	ForumsThemesTableNameCol          = ForumsThemesTable.Col("name")
+	ForumsThemesTableNameCol          = ForumsThemesTable.Col(nameColumn)
 	ForumsThemesTableTopicsCol        = ForumsThemesTable.Col(ForumsThemesTableTopicsColName)
 	ForumsThemesTableMessagesCol      = ForumsThemesTable.Col(ForumsThemesTableMessagesColName)
 	ForumsThemesTableDisableTopicsCol = ForumsThemesTable.Col("disable_topics")
-	ForumsThemesTableDescriptionCol   = ForumsThemesTable.Col("description")
+	ForumsThemesTableDescriptionCol   = ForumsThemesTable.Col(descriptionColumn)
 	ForumsThemesTableIsModeratorCol   = ForumsThemesTable.Col("is_moderator")
-	ForumsThemesTablePositionCol      = ForumsThemesTable.Col("position")
-	ForumsThemesTableParentIDCol      = ForumsThemesTable.Col("parent_id")
+	ForumsThemesTablePositionCol      = ForumsThemesTable.Col(positionColumn)
+	ForumsThemesTableParentIDCol      = ForumsThemesTable.Col(parentIDColumn)
 )
 
 type ForumsThemeRow struct {

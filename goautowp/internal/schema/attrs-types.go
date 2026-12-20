@@ -20,7 +20,7 @@ const (
 var (
 	AttrsTypesTable        = goqu.T(AttrsTypesTableName)
 	AttrsTypesTableIDCol   = AttrsTypesTable.Col("id")
-	AttrsTypesTableNameCol = AttrsTypesTable.Col("name")
+	AttrsTypesTableNameCol = AttrsTypesTable.Col(nameColumn)
 )
 
 type AttrsAttributeTypeRow struct {

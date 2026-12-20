@@ -14,6 +14,8 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
+const dateCountErrorFormat = "dateCount(%s): %w"
+
 type Service struct {
 	currentDate        civil.Date
 	listOptions        *query.PictureListOptions
@@ -107,7 +109,7 @@ func (s *Service) PrevDateCount(ctx context.Context) (int32, error) {
 
 	count, err := s.dateCount(ctx, s.prevDate)
 	if err != nil {
-		return 0, fmt.Errorf("dateCount(%s): %w", s.prevDate.String(), err)
+		return 0, fmt.Errorf(dateCountErrorFormat, s.prevDate.String(), err)
 	}
 
 	return count, nil
@@ -116,7 +118,7 @@ func (s *Service) PrevDateCount(ctx context.Context) (int32, error) {
 func (s *Service) CurrentDateCount(ctx context.Context) (int32, error) {
 	count, err := s.dateCount(ctx, s.currentDate)
 	if err != nil {
-		return 0, fmt.Errorf("dateCount(%s): %w", s.currentDate.String(), err)
+		return 0, fmt.Errorf(dateCountErrorFormat, s.currentDate.String(), err)
 	}
 
 	return count, nil
@@ -130,7 +132,7 @@ func (s *Service) NextDateCount(ctx context.Context) (int32, error) {
 
 	count, err := s.dateCount(ctx, s.nextDate)
 	if err != nil {
-		return 0, fmt.Errorf("dateCount(%s): %w", s.nextDate.String(), err)
+		return 0, fmt.Errorf(dateCountErrorFormat, s.nextDate.String(), err)
 	}
 
 	return count, nil

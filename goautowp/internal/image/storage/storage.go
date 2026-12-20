@@ -38,6 +38,8 @@ import (
 	"gopkg.in/gographics/imagick.v3/imagick"
 )
 
+const storageNameErrorFormat = "%w: `%s`"
+
 const (
 	StatusDefault    int = 0
 	StatusProcessing int = 1
@@ -250,7 +252,7 @@ func (s *Storage) ImageBlob(ctx context.Context, imageID int) (io.ReadCloser, er
 
 	dir := s.dir(iRow.Dir)
 	if dir == nil {
-		return nil, fmt.Errorf("%w: `%s`", errDirNotFound, iRow.Dir)
+		return nil, fmt.Errorf(storageNameErrorFormat, errDirNotFound, iRow.Dir)
 	}
 
 	bucket := dir.Bucket()
@@ -304,7 +306,7 @@ func (s *Storage) AddImageFromImagick(
 
 	dir := s.dir(dirName)
 	if dir == nil {
-		return 0, fmt.Errorf("%w: `%s`", errDirNotFound, dirName)
+		return 0, fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
 	}
 
 	blob, err := mw.GetImagesBlob()
@@ -411,7 +413,7 @@ func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
 
 	dir := s.dir(row.Dir)
 	if dir == nil {
-		return fmt.Errorf("%w: `%s`", errDirNotFound, row.Dir)
+		return fmt.Errorf(storageNameErrorFormat, errDirNotFound, row.Dir)
 	}
 
 	s3Client, err := s.s3Client(ctx)
@@ -520,7 +522,7 @@ func (s *Storage) ChangeImageName(ctx context.Context, imageID int, options Gene
 
 	dir := s.dir(img.Dir)
 	if dir == nil {
-		return fmt.Errorf("%w: `%s`", errDirNotFound, img.Dir)
+		return fmt.Errorf(storageNameErrorFormat, errDirNotFound, img.Dir)
 	}
 
 	if len(options.Extension) == 0 {
@@ -641,7 +643,7 @@ func (s *Storage) AddImageFromReader(
 
 	dir := s.dir(dirName)
 	if dir == nil {
-		return 0, fmt.Errorf("%w: `%s`", errDirNotFound, dirName)
+		return 0, fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -985,7 +987,7 @@ func (s *Storage) FormattedImages(
 func (s *Storage) ListBrokenImages(ctx context.Context, dirName, lastKey string, out io.Writer) error {
 	dir := s.dir(dirName)
 	if dir == nil {
-		return fmt.Errorf("%w: `%s`", errDirNotFound, dirName)
+		return fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
 	}
 
 	var isLastPage bool
@@ -1042,7 +1044,7 @@ func (s *Storage) ListUnlinkedObjects(
 ) error {
 	dir := s.dir(dirName)
 	if dir == nil {
-		return fmt.Errorf("%w: `%s`", errDirNotFound, dirName)
+		return fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
 	}
 
 	s3Client, err := s.s3Client(ctx)
@@ -1144,7 +1146,7 @@ func (s *Storage) Sampler() *sampler.Sampler {
 func (s *Storage) populateSrc(ctx context.Context, img *Image) error {
 	dir := s.dir(img.dir)
 	if dir == nil {
-		return fmt.Errorf("%w: `%s`", errDirNotFound, img.dir)
+		return fmt.Errorf(storageNameErrorFormat, errDirNotFound, img.dir)
 	}
 
 	bucket := dir.Bucket()
@@ -1298,7 +1300,7 @@ func (s *Storage) doFormatImage( //nolint:maintidx // Keep the ordered image tra
 
 	dir := s.dir(iRow.Dir)
 	if dir == nil {
-		return 0, fmt.Errorf("%w: `%s`", errDirNotFound, iRow.Dir)
+		return 0, fmt.Errorf(storageNameErrorFormat, errDirNotFound, iRow.Dir)
 	}
 
 	bucket := dir.Bucket()
@@ -1332,7 +1334,7 @@ func (s *Storage) doFormatImage( //nolint:maintidx // Keep the ordered image tra
 	// format
 	format := s.Format(formatName)
 	if format == nil {
-		return 0, fmt.Errorf("%w: `%s`", errFormatNotFound, formatName)
+		return 0, fmt.Errorf(storageNameErrorFormat, errFormatNotFound, formatName)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -1629,7 +1631,7 @@ func (s *Storage) createImagePath(
 ) (string, error) {
 	dir := s.dir(dirName)
 	if dir == nil {
-		return "", fmt.Errorf("%w: `%s`", errDirNotFound, dirName)
+		return "", fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
 	}
 
 	namingStrategy := dir.NamingStrategy()
@@ -1673,7 +1675,7 @@ func (s *Storage) doImagickOperation(
 
 	dir := s.dir(img.Dir)
 	if dir == nil {
-		return fmt.Errorf("%w: `%s`", errDirNotFound, img.Dir)
+		return fmt.Errorf(storageNameErrorFormat, errDirNotFound, img.Dir)
 	}
 
 	mw := imagick.NewMagickWand()

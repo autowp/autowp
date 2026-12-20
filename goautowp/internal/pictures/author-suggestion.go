@@ -60,7 +60,7 @@ func (s *Repository) ResolveAuthorPersons(ctx context.Context, rawName string) (
 			schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDPerson),
 			// item_language is the single source of truth for display names (see
 			// items.NameOnlyColumn) - no fallback to the legacy item.name column here either.
-			goqu.L("EXISTS ?",
+			goqu.Exists(
 				s.db.From(schema.ItemLanguageTable).
 					Select(goqu.L("1")).
 					Where(
@@ -68,7 +68,7 @@ func (s *Repository) ResolveAuthorPersons(ctx context.Context, rawName string) (
 						goqu.L("LOWER(?) = ?", schema.ItemLanguageTableNameCol, lowerName),
 					),
 			),
-			goqu.L("EXISTS ?",
+			goqu.Exists(
 				s.db.From(schema.PictureItemTable).
 					Select(goqu.L("1")).
 					Where(

@@ -20,10 +20,26 @@ import (
 )
 
 const (
-	nameField          = "name"
-	catnameField       = "catname"
-	engineItemIDField  = "engine_item_id"
-	engineInheritField = "engine_inherit"
+	fullNameField               = "full_name"
+	bodyField                   = "body"
+	beginYearField              = "begin_year"
+	beginMonthField             = "begin_month"
+	endYearField                = "end_year"
+	endMonthField               = "end_month"
+	beginModelYearField         = "begin_model_year"
+	endModelYearField           = "end_model_year"
+	beginModelYearFractionField = "begin_model_year_fraction"
+	endModelYearFractionField   = "end_model_year_fraction"
+	isConceptField              = "is_concept"
+	isConceptInheritField       = "is_concept_inherit"
+	producedField               = "produced"
+	producedExactlyField        = "produced_exactly"
+	specIDField                 = "spec_id"
+	locationField               = "location"
+	nameField                   = "name"
+	catnameField                = "catname"
+	engineItemIDField           = "engine_item_id"
+	engineInheritField          = "engine_inherit"
 )
 
 type itemValidation struct {
@@ -185,12 +201,12 @@ func (v *itemValidation) validateDependentFields() {
 		item.Today = &wrapperspb.BoolValue{Value: false}
 	}
 
-	touchesSpecID := v.includes("spec_id")
+	touchesSpecID := v.includes(specIDField)
 	if touchesSpecID && item.GetSpecId() > 0 && item.GetSpecInherit() {
 		item.SpecId = 0
 	}
 
-	touchesLocation := v.includes("location")
+	touchesLocation := v.includes(locationField)
 	isLocationlessType := !util.Contains(
 		[]pb.ItemType{pb.ItemType_ITEM_TYPE_FACTORY, pb.ItemType_ITEM_TYPE_MUSEUM},
 		item.GetItemTypeId(),
@@ -198,33 +214,33 @@ func (v *itemValidation) validateDependentFields() {
 
 	if touchesLocation && isLocationlessType {
 		if item.GetLocation() != nil {
-			v.add("location", "location can be used only for factory or museum")
+			v.add(locationField, "location can be used only for factory or museum")
 		}
 	}
 
-	touchesFullName := v.includes("full_name")
+	touchesFullName := v.includes(fullNameField)
 	if touchesFullName &&
 		item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_BRAND && len(item.GetFullName()) > 0 {
-		v.add("full_name", "full_name can be used only for brand")
+		v.add(fullNameField, "full_name can be used only for brand")
 	}
 
 	if !v.isVehicleOrEngine {
-		if v.includes("is_concept") && item.GetIsConcept() {
-			v.add("is_concept", "is_concept can be used only for vehicle or engine")
+		if v.includes(isConceptField) && item.GetIsConcept() {
+			v.add(isConceptField, "is_concept can be used only for vehicle or engine")
 		}
 
-		if v.includes("is_concept_inherit") &&
+		if v.includes(isConceptInheritField) &&
 			item.GetIsConceptInherit() {
-			v.add("is_concept_inherit", "is_concept_inherit can be used only for vehicle or engine")
+			v.add(isConceptInheritField, "is_concept_inherit can be used only for vehicle or engine")
 		}
 
-		if v.includes("produced") && item.GetProduced() != nil {
-			v.add("produced", "produced can be used only for vehicle or engine")
+		if v.includes(producedField) && item.GetProduced() != nil {
+			v.add(producedField, "produced can be used only for vehicle or engine")
 		}
 
-		if v.includes("produced_exactly") &&
+		if v.includes(producedExactlyField) &&
 			item.GetProducedExactly() {
-			v.add("produced_exactly", "produced_exactly can be used only for vehicle or engine")
+			v.add(producedExactlyField, "produced_exactly can be used only for vehicle or engine")
 		}
 	}
 }
@@ -259,7 +275,7 @@ func (v *itemValidation) validateNames(ctx context.Context) error {
 		v.add(nameField, problems...)
 	}
 
-	if v.includes("full_name") {
+	if v.includes(fullNameField) {
 		fullNameInputFilter := validation.InputFilter{
 			Filters: []validation.FilterInterface{
 				&validation.StringTrimFilter{},
@@ -275,7 +291,7 @@ func (v *itemValidation) validateNames(ctx context.Context) error {
 			return err
 		}
 
-		v.add("full_name", problems...)
+		v.add(fullNameField, problems...)
 	}
 
 	if item.GetItemTypeId() == pb.ItemType_ITEM_TYPE_VEHICLE {
@@ -358,7 +374,7 @@ func (v *itemValidation) validateBodyAndSpec(ctx context.Context) error {
 		err      error
 	)
 
-	if v.includes("body") {
+	if v.includes(bodyField) {
 		if v.isVehicleOrEngine {
 			bodyInputFilter := validation.InputFilter{
 				Filters: []validation.FilterInterface{
@@ -378,13 +394,13 @@ func (v *itemValidation) validateBodyAndSpec(ctx context.Context) error {
 				return err
 			}
 
-			v.add("body", problems...)
+			v.add(bodyField, problems...)
 		} else if len(item.GetBody()) > 0 {
-			v.add("body", "body can be used only with vehicle or engine")
+			v.add(bodyField, "body can be used only with vehicle or engine")
 		}
 	}
 
-	if v.includes("spec_id") {
+	if v.includes(specIDField) {
 		if v.isVehicleOrEngine {
 			if item.GetSpecId() != 0 {
 				exists, err := v.repository.SpecExists(ctx, item.GetSpecId())
@@ -393,12 +409,12 @@ func (v *itemValidation) validateBodyAndSpec(ctx context.Context) error {
 				}
 
 				if !exists {
-					v.add("spec_id", fmt.Sprintf("spec `%d` not found", item.GetSpecId()))
+					v.add(specIDField, fmt.Sprintf("spec `%d` not found", item.GetSpecId()))
 				}
 			}
 		} else {
 			if item.GetSpecId() > 0 {
-				v.add("spec_id", "spec_id can be used only with vehicle or engine")
+				v.add(specIDField, "spec_id can be used only with vehicle or engine")
 			}
 
 			if item.GetSpecInherit() {
@@ -418,7 +434,7 @@ func (v *itemValidation) validateModelYears() error {
 		err      error
 	)
 
-	if v.includes("begin_model_year") {
+	if v.includes(beginModelYearField) {
 		if v.isVehicleOrEngine {
 			if item.GetBeginModelYear() > 0 {
 				var maxYear int32 = schema.ItemYearMax
@@ -440,14 +456,14 @@ func (v *itemValidation) validateModelYears() error {
 					return err
 				}
 
-				v.add("begin_model_year", problems...)
+				v.add(beginModelYearField, problems...)
 			}
 		} else if item.GetBeginModelYear() > 0 {
-			v.add("begin_model_year", "begin_model_year can be used only with vehicle or engine")
+			v.add(beginModelYearField, "begin_model_year can be used only with vehicle or engine")
 		}
 	}
 
-	if v.includes("begin_model_year_fraction") {
+	if v.includes(beginModelYearFractionField) {
 		if v.isVehicleOrEngine {
 			if len(item.GetBeginModelYearFraction()) > 0 {
 				beginModelYearFractionInputFilter := validation.InputFilter{
@@ -464,14 +480,14 @@ func (v *itemValidation) validateModelYears() error {
 					return err
 				}
 
-				v.add("begin_model_year_fraction", problems...)
+				v.add(beginModelYearFractionField, problems...)
 			}
 		} else if len(item.GetBeginModelYearFraction()) > 0 {
-			v.add("begin_model_year_fraction", "begin_model_year_fraction can be used only with vehicle or engine")
+			v.add(beginModelYearFractionField, "begin_model_year_fraction can be used only with vehicle or engine")
 		}
 	}
 
-	if v.includes("end_model_year") {
+	if v.includes(endModelYearField) {
 		if v.isVehicleOrEngine {
 			if item.GetEndModelYear() > 0 {
 				var minYear int32 = schema.ItemYearMin
@@ -493,14 +509,14 @@ func (v *itemValidation) validateModelYears() error {
 					return err
 				}
 
-				v.add("end_model_year", problems...)
+				v.add(endModelYearField, problems...)
 			}
 		} else if item.GetEndModelYear() > 0 {
-			v.add("end_model_year", "end_model_year can be used only with vehicle or engine")
+			v.add(endModelYearField, "end_model_year can be used only with vehicle or engine")
 		}
 	}
 
-	if v.includes("end_model_year_fraction") {
+	if v.includes(endModelYearFractionField) {
 		if v.isVehicleOrEngine {
 			if len(item.GetEndModelYearFraction()) > 0 {
 				endModelYearFractionInputFilter := validation.InputFilter{
@@ -517,10 +533,10 @@ func (v *itemValidation) validateModelYears() error {
 					return err
 				}
 
-				v.add("end_model_year_fraction", problems...)
+				v.add(endModelYearFractionField, problems...)
 			}
 		} else if len(item.GetEndModelYearFraction()) > 0 {
-			v.add("end_model_year_fraction", "end_model_year_fraction can be used only with vehicle or engine")
+			v.add(endModelYearFractionField, "end_model_year_fraction can be used only with vehicle or engine")
 		}
 	}
 
@@ -535,7 +551,7 @@ func (v *itemValidation) validateProduction() error {
 		err      error
 	)
 
-	if v.includes("begin_year") && item.GetBeginYear() > 0 {
+	if v.includes(beginYearField) && item.GetBeginYear() > 0 {
 		var maxYear int32 = schema.ItemYearMax
 
 		if item.GetEndYear() > 0 {
@@ -553,10 +569,10 @@ func (v *itemValidation) validateProduction() error {
 			return err
 		}
 
-		v.add("begin_year", problems...)
+		v.add(beginYearField, problems...)
 	}
 
-	if v.includes("begin_month") && item.GetBeginMonth() > 0 {
+	if v.includes(beginMonthField) && item.GetBeginMonth() > 0 {
 		beginMonthInputFilter := validation.InputFilter{
 			Validators: []validation.ValidatorInterface{
 				&validation.Between{Min: int32(time.January), Max: int32(time.December)},
@@ -568,10 +584,10 @@ func (v *itemValidation) validateProduction() error {
 			return err
 		}
 
-		v.add("begin_month", problems...)
+		v.add(beginMonthField, problems...)
 	}
 
-	if v.includes("end_year") && item.GetEndYear() > 0 {
+	if v.includes(endYearField) && item.GetEndYear() > 0 {
 		var minYear int32 = schema.ItemYearMin
 
 		if item.GetBeginYear() > 0 {
@@ -589,10 +605,10 @@ func (v *itemValidation) validateProduction() error {
 			return err
 		}
 
-		v.add("end_year", problems...)
+		v.add(endYearField, problems...)
 	}
 
-	if v.includes("end_month") && item.GetEndMonth() > 0 {
+	if v.includes(endMonthField) && item.GetEndMonth() > 0 {
 		endMonthInputFilter := validation.InputFilter{
 			Validators: []validation.ValidatorInterface{
 				&validation.Between{Min: int32(time.January), Max: int32(time.December)},
@@ -604,10 +620,10 @@ func (v *itemValidation) validateProduction() error {
 			return err
 		}
 
-		v.add("end_month", problems...)
+		v.add(endMonthField, problems...)
 	}
 
-	if v.includes("produced") && item.GetProduced() != nil {
+	if v.includes(producedField) && item.GetProduced() != nil {
 		producedInputFilter := validation.InputFilter{
 			Validators: []validation.ValidatorInterface{
 				&validation.Between{Min: 0, Max: math.MaxInt32},
@@ -623,7 +639,7 @@ func (v *itemValidation) validateProduction() error {
 
 		item.GetProduced().Value = produced
 
-		v.add("produced", problems...)
+		v.add(producedField, problems...)
 	}
 
 	return nil

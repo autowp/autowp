@@ -9,7 +9,7 @@ const (
 var (
 	AttrsZonesTable        = goqu.T(AttrsZonesTableName)
 	AttrsZonesTableIDCol   = AttrsZonesTable.Col("id")
-	AttrsZonesTableNameCol = AttrsZonesTable.Col("name")
+	AttrsZonesTableNameCol = AttrsZonesTable.Col(nameColumn)
 )
 
 type AttrsZoneRow struct {

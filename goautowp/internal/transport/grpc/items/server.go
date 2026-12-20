@@ -2953,7 +2953,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 	name := values.GetName()
 	notifyMeta := util.Contains(mask.GetPaths(), itemNameField)
 
-	if util.Contains(mask.GetPaths(), "full_name") {
+	if util.Contains(mask.GetPaths(), fullNameField) {
 		notifyMeta = true
 		set.FullName = sql.NullString{
 			String: values.GetFullName(),
@@ -2961,12 +2961,12 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "body") {
+	if util.Contains(mask.GetPaths(), bodyField) {
 		notifyMeta = true
 		set.Body = values.GetBody()
 	}
 
-	if util.Contains(mask.GetPaths(), "begin_year") {
+	if util.Contains(mask.GetPaths(), beginYearField) {
 		notifyMeta = true
 		set.BeginYear = sql.NullInt32{
 			Int32: values.GetBeginYear(),
@@ -2974,7 +2974,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "begin_month") {
+	if util.Contains(mask.GetPaths(), beginMonthField) {
 		notifyMeta = true
 		set.BeginMonth = sql.NullInt16{
 			Int16: int16(values.GetBeginMonth()), //nolint:gosec // Month numbers fit in int16.
@@ -2982,7 +2982,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "end_year") {
+	if util.Contains(mask.GetPaths(), endYearField) {
 		notifyMeta = true
 		endYear := values.GetEndYear()
 		set.EndYear = sql.NullInt32{
@@ -2991,7 +2991,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "end_month") {
+	if util.Contains(mask.GetPaths(), endMonthField) {
 		notifyMeta = true
 		set.EndMonth = sql.NullInt16{
 			Int16: int16(values.GetEndMonth()), //nolint:gosec // Month numbers fit in int16.
@@ -3008,7 +3008,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "begin_model_year") {
+	if util.Contains(mask.GetPaths(), beginModelYearField) {
 		notifyMeta = true
 		set.BeginModelYear = sql.NullInt32{
 			Int32: values.GetBeginModelYear(),
@@ -3016,7 +3016,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "end_model_year") {
+	if util.Contains(mask.GetPaths(), endModelYearField) {
 		notifyMeta = true
 		set.EndModelYear = sql.NullInt32{
 			Int32: values.GetEndModelYear(),
@@ -3024,7 +3024,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "begin_model_year_fraction") {
+	if util.Contains(mask.GetPaths(), beginModelYearFractionField) {
 		notifyMeta = true
 		set.BeginModelYearFraction = sql.NullString{
 			String: values.GetBeginModelYearFraction(),
@@ -3032,7 +3032,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "end_model_year_fraction") {
+	if util.Contains(mask.GetPaths(), endModelYearFractionField) {
 		notifyMeta = true
 		set.EndModelYearFraction = sql.NullString{
 			String: values.GetEndModelYearFraction(),
@@ -3040,12 +3040,12 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "is_concept") {
+	if util.Contains(mask.GetPaths(), isConceptField) {
 		notifyMeta = true
 		set.IsConcept = values.GetIsConcept()
 	}
 
-	if util.Contains(mask.GetPaths(), "is_concept_inherit") {
+	if util.Contains(mask.GetPaths(), isConceptInheritField) {
 		notifyMeta = true
 		set.IsConceptInherit = values.GetIsConceptInherit()
 	}
@@ -3058,7 +3058,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "produced") {
+	if util.Contains(mask.GetPaths(), producedField) {
 		notifyMeta = true
 		set.Produced = sql.NullInt32{
 			Int32: values.GetProduced().GetValue(),
@@ -3066,7 +3066,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "produced_exactly") {
+	if util.Contains(mask.GetPaths(), producedExactlyField) {
 		notifyMeta = true
 		set.ProducedExactly = values.GetProducedExactly()
 	}
@@ -3081,7 +3081,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		set.SpecInherit = values.GetSpecInherit()
 	}
 
-	if util.Contains(mask.GetPaths(), "spec_id") {
+	if util.Contains(mask.GetPaths(), specIDField) {
 		notifyMeta = true
 		set.SpecID = sql.NullInt32{
 			Int32: values.GetSpecId(),
@@ -3116,7 +3116,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 		}
 	}
 
-	if util.Contains(mask.GetPaths(), "location") {
+	if util.Contains(mask.GetPaths(), locationField) {
 		var point *geom.Point
 		if location := values.GetLocation(); location != nil {
 			point, err = geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})

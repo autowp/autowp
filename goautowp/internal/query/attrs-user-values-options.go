@@ -126,7 +126,7 @@ func (s *AttrsUserValueListOptions) apply(
 	if s.UpdatedInDays > 0 {
 		sqSelect = sqSelect.Where(
 			aliasTable.Col(schema.AttrsUserValuesTableUpdateDateColName).Gt(
-				goqu.L("NOW() - INTERVAL ?", fmt.Sprintf("%d DAY", s.UpdatedInDays)),
+				goqu.L(nowMinusIntervalSQL, fmt.Sprintf(dayIntervalFormat, s.UpdatedInDays)),
 			),
 		)
 	}

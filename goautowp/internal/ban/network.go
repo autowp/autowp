@@ -64,7 +64,7 @@ func (s *Repository) AddNetwork(ctx context.Context, prefix netip.Prefix, durati
 	}).Where(
 		schema.IPBanTableUntilCol.Lt(excludedUntil),
 		goqu.Or(
-			schema.IPBanTableUntilCol.Lt(goqu.Func("NOW")),
+			schema.IPBanTableUntilCol.Lt(schema.Now()),
 			goqu.And(schema.IPBanTableByUserIDCol.IsNull(), schema.IPBanTableReasonCol.Neq(excludedReason)),
 		),
 	)).Executor().ExecContext(ctx)
@@ -84,7 +84,7 @@ func (s *Repository) NetworkBan(ctx context.Context, prefix netip.Prefix) (*Item
 	var row schema.IPBanRow
 
 	found, err := s.db.From(schema.IPBanTable).Select(schema.IPBanTable.All()).
-		Where(schema.IPBanTableIPCol.Eq(prefix.Masked().String()), schema.IPBanTableUntilCol.Gte(goqu.Func("NOW"))).
+		Where(schema.IPBanTableIPCol.Eq(prefix.Masked().String()), schema.IPBanTableUntilCol.Gte(schema.Now())).
 		ScanStructContext(ctx, &row)
 	if err != nil {
 		return nil, err

@@ -13,6 +13,11 @@ import (
 )
 
 const (
+	nowMinusIntervalSQL = "NOW() - INTERVAL ?"
+	dayIntervalFormat   = "%d DAY"
+)
+
+const (
 	itemParentNoParentAliasSuffix = "_ipnp"
 	ItemAlias                     = "i"
 )
@@ -223,7 +228,7 @@ func (s *ItemListOptions) apply(
 
 	if s.CreatedInDays > 0 {
 		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemTableCreatedAtColName).Gt(
-			goqu.L("NOW() - INTERVAL ?", fmt.Sprintf("%d DAY", s.CreatedInDays)),
+			goqu.L(nowMinusIntervalSQL, fmt.Sprintf(dayIntervalFormat, s.CreatedInDays)),
 		))
 	}
 
@@ -610,8 +615,7 @@ func (s *ItemListOptions) applyName(
 
 		// WHERE EXISTS(SELECT item_id FROM item_language WHERE item.id = item_id AND name ILIKE ?)
 		sqSelect = sqSelect.Where(
-			goqu.L(
-				"EXISTS ?",
+			goqu.Exists(
 				subSelect.
 					From(schema.ItemLanguageTable.As(ilmAlias)).
 					Where(
@@ -675,8 +679,7 @@ func (s *ItemListOptions) applyNameFirstChar(
 
 	// WHERE EXISTS(SELECT item_id FROM item_language WHERE item.id = item_id AND name ILIKE ?)
 	return sqSelect.Where(
-		goqu.L(
-			"EXISTS ?",
+		goqu.Exists(
 			subSelect.
 				From(schema.ItemLanguageTable.As(ilfcAlias)).
 				Where(

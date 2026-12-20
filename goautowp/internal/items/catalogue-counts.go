@@ -47,7 +47,11 @@ func (s *Repository) ChildsCountsBatch(ctx context.Context, ids []int64) (map[in
 	}
 
 	err := s.db.From(schema.ItemParentTable).
-		Select(schema.ItemParentTableParentIDCol, schema.ItemParentTableTypeCol, goqu.COUNT(goqu.Star()).As("count")).
+		Select(
+			schema.ItemParentTableParentIDCol,
+			schema.ItemParentTableTypeCol,
+			goqu.COUNT(goqu.Star()).As(schema.CountAlias),
+		).
 		Where(schema.ItemParentTableParentIDCol.In(ids)).
 		GroupBy(schema.ItemParentTableParentIDCol, schema.ItemParentTableTypeCol).
 		ScanStructsContext(ctx, &rows)
@@ -76,7 +80,7 @@ func (s *Repository) EngineVehiclesCounts(ctx context.Context, ids []int64) (map
 	}
 
 	err := s.db.From(schema.ItemTable).
-		Select(schema.ItemTableEngineItemIDCol, goqu.COUNT(goqu.Star()).As("count")).
+		Select(schema.ItemTableEngineItemIDCol, goqu.COUNT(goqu.Star()).As(schema.CountAlias)).
 		Where(schema.ItemTableEngineItemIDCol.In(ids)).GroupBy(schema.ItemTableEngineItemIDCol).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {

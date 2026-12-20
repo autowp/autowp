@@ -17,7 +17,7 @@ const (
 var (
 	VehicleTypeTable            = goqu.T(VehicleTypeTableName)
 	VehicleTypeTableIDCol       = VehicleTypeTable.Col(VehicleTypeTableIDColName)
-	VehicleTypeTableNameCol     = VehicleTypeTable.Col("name")
+	VehicleTypeTableNameCol     = VehicleTypeTable.Col(nameColumn)
 	VehicleTypeTableCatnameCol  = VehicleTypeTable.Col(VehicleTypeTableCatnameColName)
 	VehicleTypeTablePositionCol = VehicleTypeTable.Col(VehicleTypeTablePositionColName)
 	VehicleTypeTableParentIDCol = VehicleTypeTable.Col(VehicleTypeTableParentIDColName)

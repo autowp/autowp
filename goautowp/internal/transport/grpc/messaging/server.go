@@ -47,7 +47,7 @@ func (s *Server) GetMessagesNewCount(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	count, err := s.repository.GetUserNewMessagesCount(ctx, userCtx.UserID)
@@ -70,7 +70,7 @@ func (s *Server) GetMessagesSummary(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	var response pb.MessageSummary
@@ -119,7 +119,7 @@ func (s *Server) DeleteMessage(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	err = s.repository.DeleteMessage(ctx, userCtx.UserID, in.GetMessageId())
@@ -140,7 +140,7 @@ func (s *Server) ClearFolder(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	switch in.GetFolder() {
@@ -172,7 +172,7 @@ func (s *Server) CreateMessage(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	var (
@@ -237,7 +237,7 @@ func (s *Server) GetMessages(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	var (

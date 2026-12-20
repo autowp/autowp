@@ -35,11 +35,11 @@ func (s *Repository) ContributorsBatch(ctx context.Context, ids []int64) (map[in
 		Select(
 			schema.AttrsUserValuesTableItemIDCol,
 			schema.AttrsUserValuesTableUserIDCol,
-			goqu.COUNT(goqu.Star()).As("count"),
+			goqu.COUNT(goqu.Star()).As(schema.CountAlias),
 		).
 		Where(schema.AttrsUserValuesTableItemIDCol.In(slices.Collect(maps.Keys(selected)))).
 		GroupBy(schema.AttrsUserValuesTableItemIDCol, schema.AttrsUserValuesTableUserIDCol).
-		Order(goqu.C("count").Desc()).ScanStructsContext(ctx, &rows)
+		Order(goqu.C(schema.CountAlias).Desc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, err
 	}

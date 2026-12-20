@@ -14,9 +14,9 @@ const (
 var (
 	AttrsListOptionsTable               = goqu.T(AttrsListOptionsTableName)
 	AttrsListOptionsTableIDCol          = AttrsListOptionsTable.Col("id")
-	AttrsListOptionsTableNameCol        = AttrsListOptionsTable.Col("name")
+	AttrsListOptionsTableNameCol        = AttrsListOptionsTable.Col(nameColumn)
 	AttrsListOptionsTableAttributeIDCol = AttrsListOptionsTable.Col("attribute_id")
-	AttrsListOptionsTableParentIDCol    = AttrsListOptionsTable.Col("parent_id")
+	AttrsListOptionsTableParentIDCol    = AttrsListOptionsTable.Col(parentIDColumn)
 	AttrsListOptionsTablePositionCol    = AttrsListOptionsTable.Col(
 		AttrsListOptionsTablePositionColName,
 	)

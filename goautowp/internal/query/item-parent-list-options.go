@@ -159,7 +159,7 @@ func (s *ItemParentListOptions) apply(
 
 	if s.LinkedInDays > 0 {
 		sqSelect = sqSelect.Where(aliasTable.Col(schema.ItemParentTableTimestampColName).Gt(
-			goqu.L("NOW() - INTERVAL ?", fmt.Sprintf("%d DAY", s.LinkedInDays)),
+			goqu.L(nowMinusIntervalSQL, fmt.Sprintf(dayIntervalFormat, s.LinkedInDays)),
 		))
 	}
 

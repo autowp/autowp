@@ -166,7 +166,7 @@ func (s *Whitelist) Get(ctx context.Context, ip net.IP) (*WhitelistItem, error) 
 	var row whitelistItemRow
 
 	success, err := s.db.Select(schema.IPWhitelistTableIPCol, schema.IPWhitelistTableDescriptionCol,
-		goqu.COALESCE(schema.IPWhitelistTableSourceIDCol, "").As("source_id")).
+		goqu.COALESCE(schema.IPWhitelistTableSourceIDCol, "").As(sourceIDAlias)).
 		From(schema.IPWhitelistTable).
 		Where(schema.IPWhitelistTableIPCol.Eq(ip.String())).
 		Executor().
@@ -188,7 +188,7 @@ func (s *Whitelist) List(ctx context.Context, page int32) ([]*WhitelistItem, *ut
 
 	paginator := util.Paginator{
 		SQLSelect: s.db.Select(schema.IPWhitelistTableIPCol, schema.IPWhitelistTableDescriptionCol,
-			goqu.COALESCE(schema.IPWhitelistTableSourceIDCol, "").As("source_id")).
+			goqu.COALESCE(schema.IPWhitelistTableSourceIDCol, "").As(sourceIDAlias)).
 			From(schema.IPWhitelistTable).
 			Order(schema.IPWhitelistTableIPCol.Asc()),
 		CurrentPageNumber: page,

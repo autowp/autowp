@@ -24,7 +24,7 @@ func (s *Repository) DesignInfos(ctx context.Context, ids []int64, lang string) 
 
 	selection := LeftJoinItemLanguageCache(s.db.Select(
 		schema.ItemParentCacheTableItemIDCol,
-		schema.ItemTableCatnameCol, expr.As("name"),
+		schema.ItemTableCatnameCol, expr.As(itemNameAlias),
 		schema.ItemParentTableCatnameCol.As("brand_item_catname"),
 	).From(schema.ItemTable), schema.ItemTableName, lang).
 		Join(schema.ItemParentTable, goqu.On(schema.ItemTableIDCol.Eq(schema.ItemParentTableParentIDCol))).

@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	twoDigitFormat  = "%02d"
 	textMonthFormat = "%02d."
 	htmlMonthFormat = `<small class="month">%02d.</small>`
 )
@@ -290,7 +291,7 @@ func (s *ItemNameFormatter) renderYears(
 		if em > 0 {
 			result3 = strconv.Itoa(int(ey))
 		} else {
-			result3 = fmt.Sprintf("%02d", ey%hundred)
+			result3 = fmt.Sprintf(twoDigitFormat, ey%hundred)
 		}
 
 		return result1 + result2 + result3, nil
@@ -375,7 +376,7 @@ func RenderYearsHTML(
 		if em > 0 {
 			result3 = strconv.Itoa(int(ey))
 		} else {
-			result3 = fmt.Sprintf("%02d", ey%hundred)
+			result3 = fmt.Sprintf(twoDigitFormat, ey%hundred)
 		}
 
 		return result1 + result2 + result3, nil
@@ -433,12 +434,12 @@ func missedEndYearYearsSuffix(today *bool, by int32, localizer *i18n.Localizer) 
 func monthsRange(from, to int16) string {
 	result1 := "??"
 	if from > 0 {
-		result1 = fmt.Sprintf("%02d", from)
+		result1 = fmt.Sprintf(twoDigitFormat, from)
 	}
 
 	result2 := "??"
 	if to > 0 {
-		result2 = fmt.Sprintf("%02d", to)
+		result2 = fmt.Sprintf(twoDigitFormat, to)
 	}
 
 	return result1 + rangeDelimiter + result2

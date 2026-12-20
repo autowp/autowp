@@ -15,7 +15,7 @@ const (
 var (
 	VotingTable                = goqu.T(VotingTableName)
 	VotingTableIDCol           = VotingTable.Col("id")
-	VotingTableNameCol         = VotingTable.Col("name")
+	VotingTableNameCol         = VotingTable.Col(nameColumn)
 	VotingTableTextCol         = VotingTable.Col("text")
 	VotingTableMultivariantCol = VotingTable.Col("multivariant")
 	VotingTableBeginDateCol    = VotingTable.Col("begin_date")

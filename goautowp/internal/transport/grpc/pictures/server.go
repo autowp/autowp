@@ -159,7 +159,7 @@ func (s *Server) Vote(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	err = s.repository.Vote(ctx, in.GetPictureId(), in.GetValue(), userCtx.UserID)
@@ -222,7 +222,7 @@ func (s *Server) CreateModerVoteTemplate(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
@@ -267,7 +267,7 @@ func (s *Server) DeleteModerVoteTemplate(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
@@ -292,7 +292,7 @@ func (s *Server) GetModerVoteTemplates(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
@@ -324,7 +324,7 @@ func (s *Server) DeleteModerVote(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
@@ -364,7 +364,7 @@ func (s *Server) UpdateModerVote(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RolePicturesModer) {
@@ -511,7 +511,7 @@ func (s *Server) GetUserSummary(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	var acceptedCount, inboxCount int32
@@ -620,7 +620,7 @@ func (s *Server) DeleteSimilar(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
@@ -659,7 +659,7 @@ func (s *Server) Repair(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
@@ -688,7 +688,7 @@ func (s *Server) UpdatePictureItem(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	values := in.GetPictureItem()
@@ -722,7 +722,7 @@ func (s *Server) SetPictureItemItemID(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RolePicturesModer) {
@@ -774,7 +774,7 @@ func (s *Server) DeletePictureItem(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	allowed, err := s.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
@@ -830,7 +830,7 @@ func (s *Server) CreatePictureItem(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	allowed, err := s.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
@@ -914,7 +914,7 @@ func (s *Server) ClearReplacePicture(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RolePicturesModer) {
@@ -952,7 +952,7 @@ func (s *Server) AcceptReplacePicture(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
@@ -1119,7 +1119,7 @@ func (s *Server) UpdatePicture(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	values := in.GetPicture()
@@ -1259,7 +1259,7 @@ func (s *Server) GetPictureItem(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
@@ -1555,7 +1555,7 @@ func (s *Server) GetInbox(ctx context.Context, in *pb.InboxRequest) (*pb.Inbox, 
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	listOptions := query.PictureListOptions{
@@ -2646,7 +2646,7 @@ func (s *Server) enforcePictureImageOperation(
 	}
 
 	if userCtx.UserID == 0 {
-		return 0, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return 0, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {

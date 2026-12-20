@@ -28,6 +28,11 @@ import (
 	"golang.org/x/text/number"
 )
 
+const (
+	idErrorFormat = "%w: `%d`"
+	yearAlias     = "year"
+)
+
 type ValuesOrderBy int
 
 var (
@@ -474,7 +479,7 @@ func (s *Repository) ActualValue(
 	}
 
 	if attribute == nil {
-		return Value{}, fmt.Errorf("%w: `%d`", errAttributeNotFound, attributeID)
+		return Value{}, fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
 	}
 
 	if !attribute.TypeID.Valid {
@@ -623,7 +628,7 @@ func (s *Repository) UserValue(
 	}
 
 	if attribute == nil {
-		return Value{}, fmt.Errorf("%w: `%d`", errAttributeNotFound, attributeID)
+		return Value{}, fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
 	}
 
 	if !attribute.TypeID.Valid {
@@ -808,7 +813,7 @@ func (s *Repository) ListOptionsText(
 	}
 
 	if _, ok := s.listOptions[attributeID][id]; !ok {
-		return "", fmt.Errorf("%w: `%d`", errListOptionFound, id)
+		return "", fmt.Errorf(idErrorFormat, errListOptionFound, id)
 	}
 
 	localizer := s.i18n.Localizer(lang)
@@ -827,7 +832,7 @@ func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, u
 	}
 
 	if attribute == nil {
-		return fmt.Errorf("%w: `%d`", errAttributeNotFound, attributeID)
+		return fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -1199,7 +1204,7 @@ func (s *Repository) SetUserValue( //nolint:maintidx // Keep type-specific check
 	}
 
 	if attribute == nil {
-		return false, fmt.Errorf("%w: `%d`", errAttributeNotFound, attributeID)
+		return false, fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
 	}
 
 	if !attribute.TypeID.Valid {
@@ -1273,8 +1278,8 @@ func (s *Repository) SetUserValue( //nolint:maintidx // Keep type-specific check
 			schema.AttrsUserValuesTableAttributeIDColName: attribute.ID,
 			schema.AttrsUserValuesTableItemIDColName:      itemID,
 			schema.AttrsUserValuesTableUserIDColName:      userID,
-			schema.AttrsUserValuesTableCreatedAtColName:   goqu.Func("NOW"),
-			schema.AttrsUserValuesTableUpdateDateColName:  goqu.Func("NOW"),
+			schema.AttrsUserValuesTableCreatedAtColName:   schema.Now(),
+			schema.AttrsUserValuesTableUpdateDateColName:  schema.Now(),
 		}).Executor(),
 	)
 	if err != nil && !util.IsPgDuplicateKeyError(err) {
@@ -1375,7 +1380,7 @@ func (s *Repository) SetUserValue( //nolint:maintidx // Keep type-specific check
 	if valueChanged {
 		_, err = util.ExecAndRetryOnDeadlock(ctx,
 			s.db.Update(schema.AttrsUserValuesTable).Set(goqu.Record{
-				schema.AttrsUserValuesTableUpdateDateColName: goqu.Func("NOW"),
+				schema.AttrsUserValuesTableUpdateDateColName: schema.Now(),
 			}).Where(
 				schema.AttrsUserValuesTableAttributeIDCol.Eq(attribute.ID),
 				schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
@@ -1716,11 +1721,11 @@ func (s *Repository) Contributors(ctx context.Context, itemID int64) ([]Contribu
 	var sts []Contributor
 
 	err := s.db.Select(
-		schema.AttrsUserValuesTableUserIDCol, goqu.COUNT(goqu.Star()).As("count")).
+		schema.AttrsUserValuesTableUserIDCol, goqu.COUNT(goqu.Star()).As(schema.CountAlias)).
 		From(schema.AttrsUserValuesTable).
 		Where(schema.AttrsUserValuesTableItemIDCol.Eq(itemID)).
 		GroupBy(schema.AttrsUserValuesTableUserIDCol).
-		Order(goqu.C("count").Desc()).
+		Order(goqu.C(schema.CountAlias).Desc()).
 		ScanStructsContext(ctx, &sts)
 
 	return sts, err
@@ -1761,7 +1766,7 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 		pairs := make(map[int]Value)
 
 		sqSelect := s.db.Select(
-			goqu.L("EXTRACT(YEAR FROM ?)", schema.ItemTableBeginOrderCacheCol).As("year"),
+			goqu.L("EXTRACT(YEAR FROM ?)", schema.ItemTableBeginOrderCacheCol).As(yearAlias),
 			goqu.Func("ROUND", goqu.Func("AVG", valueTable.ValueCol)).As("value"),
 		).
 			From(valueTable.Table).
@@ -1780,8 +1785,8 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 				schema.ItemTableSpecIDCol.In(specIDs),
 				valueTable.ValueCol.IsNotNull(),
 			).
-			GroupBy(goqu.C("year")).
-			Order(goqu.C("year").Asc())
+			GroupBy(goqu.C(yearAlias)).
+			Order(goqu.C(yearAlias).Asc())
 
 		switch attrRow.TypeID.AttributeTypeID {
 		case schema.AttrsAttributeTypeIDInteger:
@@ -2070,7 +2075,7 @@ func (s *Repository) valueToText(
 	}
 
 	if attribute == nil {
-		return "", fmt.Errorf("%w: `%d`", errAttributeNotFound, attributeID)
+		return "", fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
 	}
 
 	switch value.Type {
@@ -2202,7 +2207,7 @@ func (s *Repository) updateActualValue(ctx context.Context, attributeID, itemID 
 	}
 
 	if attribute == nil {
-		return fmt.Errorf("%w: `%d`", errAttributeNotFound, attributeID)
+		return fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
 	}
 
 	_, err = s.updateAttributeActualValue(ctx, attribute, itemID)
@@ -2825,7 +2830,7 @@ func (s *Repository) setActualValue(
 		s.db.Insert(schema.AttrsValuesTable).Rows(goqu.Record{
 			schema.AttrsValuesTableAttributeIDColName: attribute.ID,
 			schema.AttrsValuesTableItemIDColName:      itemID,
-			schema.AttrsValuesTableUpdateDateColName:  goqu.Func("NOW"),
+			schema.AttrsValuesTableUpdateDateColName:  schema.Now(),
 		}).OnConflict(
 			goqu.DoUpdate(
 				schema.AttrsValuesTableAttributeIDColName+","+schema.AttrsValuesTableItemIDColName,
@@ -3248,7 +3253,7 @@ func (s *Repository) refreshConflictFlag(ctx context.Context, attributeID, itemI
 	}
 
 	if attribute == nil {
-		return fmt.Errorf("%w: `%d`", errAttributeNotFound, attributeID)
+		return fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
 	}
 
 	userValueRows, err := s.UserValueRows(ctx, query.AttrsUserValueListOptions{
@@ -3479,7 +3484,7 @@ func (s *Repository) listValuesRowsToMap(
 		}
 
 		if attr == nil {
-			return nil, fmt.Errorf("%w: `%d`", errAttributeNotFound, row.AttributeID)
+			return nil, fmt.Errorf(idErrorFormat, errAttributeNotFound, row.AttributeID)
 		}
 
 		value, ok := values[row.ItemID][row.AttributeID]
@@ -3537,7 +3542,7 @@ func (s *Repository) intValuesRowsToMap(
 		}
 
 		if attr == nil {
-			return nil, fmt.Errorf("%w: `%d`", errAttributeNotFound, row.AttributeID)
+			return nil, fmt.Errorf(idErrorFormat, errAttributeNotFound, row.AttributeID)
 		}
 
 		if !attr.TypeID.Valid {

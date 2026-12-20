@@ -41,6 +41,11 @@ import (
 	_ "golang.org/x/image/webp" // WEBP support
 )
 
+const (
+	pictureSelectErrorFormat = "PictureSelect(): %w"
+	boolOrFunction           = "BOOL_OR"
+)
+
 var (
 	errIsAllowedForPictureItemContentOnly = errors.New(
 		"is allowed only for picture-item-content",
@@ -426,7 +431,7 @@ func (s *Repository) Vote(ctx context.Context, id int64, value int32, userID int
 		schema.PictureVoteTablePictureIDColName: id,
 		schema.PictureVoteTableUserIDColName:    userID,
 		schema.PictureVoteTableValueColName:     normalizedValue,
-		schema.PictureVoteTableTimestampColName: goqu.Func("NOW"),
+		schema.PictureVoteTableTimestampColName: schema.Now(),
 	}).OnConflict(goqu.DoUpdate(
 		schema.PictureVoteTablePictureIDColName+","+schema.PictureVoteTableUserIDColName,
 		goqu.Record{
@@ -575,7 +580,8 @@ func (s *Repository) AcceptedContentCountByItemID(
 	err = sqSelect.
 		Select(
 			itemIDCol.As("item_id"),
-			goqu.COUNT(goqu.DISTINCT(goqu.T(query.PictureAlias).Col(schema.PictureTableIDColName))).As("count"),
+			goqu.COUNT(goqu.DISTINCT(goqu.T(query.PictureAlias).Col(schema.PictureTableIDColName))).
+				As(schema.CountAlias),
 		).
 		GroupBy(itemIDCol).
 		ScanStructsContext(ctx, &rows)
@@ -662,7 +668,7 @@ func (s *Repository) CreateModerVote(
 		schema.PictureModerVoteTableUserIDColName:    userID,
 		schema.PictureModerVoteTableVoteColName:      vote,
 		schema.PictureModerVoteTableReasonColName:    reason,
-		schema.PictureModerVoteTableDayDateColName:   goqu.Func("NOW"),
+		schema.PictureModerVoteTableDayDateColName:   schema.Now(),
 	}).OnConflict(
 		goqu.DoUpdate(
 			schema.PictureModerVoteTablePictureIDColName+","+schema.PictureModerVoteTableUserIDColName,
@@ -689,7 +695,7 @@ func (s *Repository) ModerVoteCount(ctx context.Context, pictureID int64) (int32
 
 	success, err := s.db.Select(
 		goqu.SUM(goqu.L("CASE WHEN ? > 0 THEN 1 ELSE -1 END", schema.PictureModerVoteTableVoteCol)).As("sum"),
-		goqu.COUNT(goqu.Star()).As("count"),
+		goqu.COUNT(goqu.Star()).As(schema.CountAlias),
 	).
 		From(schema.PictureModerVoteTable).
 		Where(schema.PictureModerVoteTablePictureIDCol.Eq(pictureID)).
@@ -786,12 +792,12 @@ func (s *Repository) PictureSelect(
 func (s *Repository) Exists(ctx context.Context, options *query.PictureListOptions) (bool, error) {
 	sqSelect, err := s.PictureSelect(options, nil, OrderByNone)
 	if err != nil {
-		return false, fmt.Errorf("PictureSelect(): %w", err)
+		return false, fmt.Errorf(pictureSelectErrorFormat, err)
 	}
 
 	exists := false
 
-	success, err := s.db.Select(goqu.L("EXISTS ?", sqSelect.Select(goqu.V(true)))).ScanValContext(ctx, &exists)
+	success, err := s.db.Select(goqu.Exists(sqSelect.Select(goqu.V(true)))).ScanValContext(ctx, &exists)
 
 	return success && exists, err
 }
@@ -801,7 +807,7 @@ func (s *Repository) PicturesPaginator(
 ) (*util.Paginator, error) {
 	sqSelect, err := s.PictureSelect(options, fields, order)
 	if err != nil {
-		return nil, fmt.Errorf("PictureSelect(): %w", err)
+		return nil, fmt.Errorf(pictureSelectErrorFormat, err)
 	}
 
 	return util.NewPaginator(sqSelect, options.Limit, options.Page)
@@ -839,7 +845,7 @@ func (s *Repository) Pictures(
 	} else {
 		sqSelect, err = s.PictureSelect(options, fields, order)
 		if err != nil {
-			return nil, nil, fmt.Errorf("PictureSelect(): %w", err)
+			return nil, nil, fmt.Errorf(pictureSelectErrorFormat, err)
 		}
 
 		if options.Limit > 0 {
@@ -1690,7 +1696,7 @@ func (s *Repository) Accept(
 	}
 
 	if !picture.AcceptDatetime.Valid {
-		rec[schema.PictureTableAcceptDatetimeColName] = goqu.Func("NOW")
+		rec[schema.PictureTableAcceptDatetimeColName] = schema.Now()
 		isFirstTimeAccepted = true
 	}
 
@@ -1727,7 +1733,7 @@ func (s *Repository) Accept(
 func (s *Repository) QueueRemove(ctx context.Context, pictureID, userID int64) (bool, error) {
 	res, err := s.db.Update(schema.PictureTable).Set(goqu.Record{
 		schema.PictureTableStatusColName:             schema.PictureStatusRemoving,
-		schema.PictureTableRemovingDateColName:       goqu.Func("NOW"),
+		schema.PictureTableRemovingDateColName:       schema.Now(),
 		schema.PictureTableChangeStatusUserIDColName: userID,
 	}).
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
@@ -2530,7 +2536,7 @@ func newPictureRow(params pictureInsertParams) goqu.Record {
 		schema.PictureTableWidthColName:        params.width,
 		schema.PictureTableHeightColName:       params.height,
 		schema.PictureTableOwnerIDColName:      params.userID,
-		schema.PictureTableCreatedAtColName:    goqu.Func("NOW"),
+		schema.PictureTableCreatedAtColName:    schema.Now(),
 		schema.PictureTableFilesizeColName:     params.fileSize,
 		schema.PictureTableStatusColName:       schema.PictureStatusInbox,
 		schema.PictureTableRemovingDateColName: nil,
@@ -2924,8 +2930,8 @@ func (s *Repository) orderBy( //nolint:maintidx // Keep picture sort modes toget
 			)).
 			GroupBy(schema.PictureVoteSummaryTablePositiveCol).
 			Order(
-				goqu.Func("BOOL_OR", goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
-				goqu.Func("BOOL_OR", goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
+				goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
+				goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
 				col.Asc(),
 				schema.PictureVoteSummaryTablePositiveCol.Desc(),
 				aliasTable.Col(schema.PictureTableWidthColName).Desc(),
@@ -2951,15 +2957,15 @@ func (s *Repository) orderBy( //nolint:maintidx // Keep picture sort modes toget
 			iAlias := options.PictureItem.ItemParentCacheAncestor.ItemsByItemIDAlias(ipcaAlias)
 			exps = append(
 				exps,
-				goqu.Func("BOOL_OR", goqu.T(iAlias).Col(schema.ItemTableIsConceptColName)).Asc(),
+				goqu.Func(boolOrFunction, goqu.T(iAlias).Col(schema.ItemTableIsConceptColName)).Asc(),
 			)
 			exps = append(
 				exps,
-				goqu.Func("BOOL_OR", goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
+				goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
 			)
 			exps = append(
 				exps,
-				goqu.Func("BOOL_OR", goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
+				goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
 			)
 		}
 
@@ -3057,9 +3063,9 @@ func (s *Repository) orderBy( //nolint:maintidx // Keep picture sort modes toget
 		)
 
 		sqSelect = sqSelect.Order(
-			goqu.Func("BOOL_OR", goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
-			goqu.Func("BOOL_OR", goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
-			goqu.Func("BOOL_OR", goqu.T(iAlias).Col(schema.ItemTableIsConceptColName)).Asc(),
+			goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableTuningColName)).Asc(),
+			goqu.Func(boolOrFunction, goqu.T(ipcaAlias).Col(schema.ItemParentCacheTableSportColName)).Asc(),
+			goqu.Func(boolOrFunction, goqu.T(iAlias).Col(schema.ItemTableIsConceptColName)).Asc(),
 			goqu.L("?", perspectiveIDCol.Eq(schema.PerspectiveFrontStrict)).Desc(),
 			goqu.L("?", perspectiveIDCol.Eq(schema.PerspectiveFront)).Desc(),
 			goqu.L("?", perspectiveIDCol.Eq(schema.Perspective3Div4Left)).Desc(),

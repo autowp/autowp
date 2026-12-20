@@ -13,6 +13,8 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
+const htmlLineBreak = "<br />"
+
 const mostsLimit = 7
 
 var (

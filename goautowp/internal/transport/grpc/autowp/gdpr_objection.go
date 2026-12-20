@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	objectionNameSeparator          = " / "
 	invalidIDMessage                = "invalid id"
 	gdprObjectionNameMaxLength      = 255
 	gdprObjectionReferenceMaxLength = 255
@@ -135,7 +136,9 @@ func (s *Server) CreateGdprObjection(
 	err = s.events.Add(ctx, audit.Event{
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
-			"GDPR: %q добавлено в suppression list (реф. %q)", strings.Join(names, " / "), reference,
+			"GDPR: %q добавлено в suppression list (реф. %q)",
+			strings.Join(names, objectionNameSeparator),
+			reference,
 		),
 	})
 	if err != nil {
@@ -228,7 +231,9 @@ func (s *Server) DeleteGdprObjection(
 	err = s.events.Add(ctx, audit.Event{
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
-			"GDPR: %q удалено из suppression list (реф. %q)", strings.Join(names, " / "), row.Reference,
+			"GDPR: %q удалено из suppression list (реф. %q)",
+			strings.Join(names, objectionNameSeparator),
+			row.Reference,
 		),
 	})
 	if err != nil {
@@ -276,7 +281,8 @@ func (s *Server) AcknowledgeGdprObjectionHit(
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
 			"GDPR: повторное срабатывание по %q (suppression list, реф. %q) отмечено как рассмотренное",
-			strings.Join(names, " / "), row.Reference,
+			strings.Join(names, objectionNameSeparator),
+			row.Reference,
 		),
 	})
 	if err != nil {
@@ -465,7 +471,9 @@ func (s *Server) AddGdprObjectionCleanupCandidate(
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
 			"GDPR: фото #%d вручную добавлено в cleanup candidates по %q (suppression list, реф. %q)",
-			in.GetPictureId(), strings.Join(names, " / "), row.Reference,
+			in.GetPictureId(),
+			strings.Join(names, objectionNameSeparator),
+			row.Reference,
 		),
 		Pictures: []int64{in.GetPictureId()},
 	})

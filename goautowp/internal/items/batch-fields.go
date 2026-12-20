@@ -47,7 +47,7 @@ func (s *Repository) ItemLanguageCounts(ctx context.Context, ids []int64) (map[i
 	}
 
 	err := s.db.From(schema.ItemLanguageTable).
-		Select(schema.ItemLanguageTableItemIDCol, goqu.COUNT(goqu.Star()).As("count")).
+		Select(schema.ItemLanguageTableItemIDCol, goqu.COUNT(goqu.Star()).As(schema.CountAlias)).
 		Where(schema.ItemLanguageTableItemIDCol.In(ids),
 			schema.ItemLanguageTableLanguageCol.Neq(schema.DefaultLanguageCode)).
 		GroupBy(schema.ItemLanguageTableItemIDCol).ScanStructsContext(ctx, &rows)
@@ -75,7 +75,7 @@ func (s *Repository) LinksCounts(ctx context.Context, ids []int64) (map[int64]in
 	}
 
 	err := s.db.From(schema.ItemLinkTable).
-		Select(schema.ItemLinkTableItemIDCol, goqu.COUNT(goqu.Star()).As("count")).
+		Select(schema.ItemLinkTableItemIDCol, goqu.COUNT(goqu.Star()).As(schema.CountAlias)).
 		Where(schema.ItemLinkTableItemIDCol.In(ids)).GroupBy(schema.ItemLinkTableItemIDCol).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
@@ -103,7 +103,7 @@ func (s *Repository) ItemsWithFullText(ctx context.Context, ids []int64) (map[in
 		Join(schema.TextstorageTextTable, goqu.On(
 			schema.ItemLanguageTableFullTextIDCol.Eq(schema.TextstorageTextTableIDCol))).
 		Where(schema.ItemLanguageTableItemIDCol.In(ids),
-			goqu.L("? > 0", goqu.Func("LENGTH", schema.TextstorageTextTableTextCol))).
+			goqu.L(positiveValueSQL, schema.Length(schema.TextstorageTextTableTextCol))).
 		ScanValsContext(ctx, &found)
 	if err != nil {
 		return nil, err

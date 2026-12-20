@@ -20,7 +20,7 @@ func (s *Repository) ValuesCountsByItemIDs(ctx context.Context, ids []int64) (ma
 	}
 
 	err := s.db.From(schema.AttrsValuesTable).
-		Select(schema.AttrsValuesTableItemIDCol, goqu.COUNT(goqu.Star()).As("count")).
+		Select(schema.AttrsValuesTableItemIDCol, goqu.COUNT(goqu.Star()).As(schema.CountAlias)).
 		Where(schema.AttrsValuesTableItemIDCol.In(ids)).GroupBy(schema.AttrsValuesTableItemIDCol).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {

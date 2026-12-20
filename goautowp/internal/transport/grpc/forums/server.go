@@ -63,7 +63,7 @@ func (s *Server) GetUserSummary(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	subscriptionsCount, err := util.CountResult32(s.forums.GetUserSummary(ctx, userCtx.UserID))
@@ -86,7 +86,7 @@ func (s *Server) CreateTopic(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	InvalidParams, err := validateCreateTopicRequest(ctx, in, s.commentsRepository, userCtx.UserID)
@@ -228,7 +228,7 @@ func (s *Server) UpdateTopic(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, "unauthenticated")
+		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
 	forumAdmin := util.Contains(userCtx.Roles, users.RoleForumsModer)

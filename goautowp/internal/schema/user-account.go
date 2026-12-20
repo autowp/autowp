@@ -9,7 +9,7 @@ const (
 var (
 	UserAccountTable             = goqu.T(UserAccountTableName)
 	UserAccountTableIDCol        = UserAccountTable.Col("id")
-	UserAccountTableUserIDCol    = UserAccountTable.Col("user_id")
+	UserAccountTableUserIDCol    = UserAccountTable.Col(userIDColumn)
 	UserAccountTableServiceIDCol = UserAccountTable.Col("service_id")
 	UserAccountTableLinkCol      = UserAccountTable.Col("link")
 )

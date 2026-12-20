@@ -11,5 +11,5 @@ const (
 var (
 	PerspectivePageTable        = goqu.T(PerspectivePageTableName)
 	PerspectivePageTableIDCol   = PerspectivePageTable.Col("id")
-	PerspectivePageTableNameCol = PerspectivePageTable.Col("name")
+	PerspectivePageTableNameCol = PerspectivePageTable.Col(nameColumn)
 )

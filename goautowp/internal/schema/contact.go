@@ -11,7 +11,7 @@ const (
 
 var (
 	ContactTable                 = goqu.T(ContactTableName)
-	ContactTableUserIDCol        = ContactTable.Col("user_id")
+	ContactTableUserIDCol        = ContactTable.Col(userIDColumn)
 	ContactTableContactUserIDCol = ContactTable.Col("contact_user_id")
 	ContactTableTimestampCol     = ContactTable.Col("timestamp")
 )

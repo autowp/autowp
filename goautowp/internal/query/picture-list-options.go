@@ -346,7 +346,7 @@ func (s *PictureListOptions) applyAcceptDate(
 	if s.AcceptedInDays > 0 {
 		sqSelect = sqSelect.Where(
 			acceptDateCol.Gt(
-				goqu.L("CURRENT_DATE - INTERVAL ?", fmt.Sprintf("%d DAY", s.AcceptedInDays)),
+				goqu.L("CURRENT_DATE - INTERVAL ?", fmt.Sprintf(dayIntervalFormat, s.AcceptedInDays)),
 			),
 		)
 	}

@@ -30,7 +30,7 @@ func (s *Repository) PicturesByIDs(
 
 	selection, err := s.PictureSelect(options, fields, order)
 	if err != nil {
-		return nil, fmt.Errorf("PictureSelect(): %w", err)
+		return nil, fmt.Errorf(pictureSelectErrorFormat, err)
 	}
 
 	err = selection.Where(goqu.T(query.PictureAlias).Col(schema.PictureTableIDColName).In(ids)).

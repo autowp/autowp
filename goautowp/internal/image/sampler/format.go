@@ -10,12 +10,13 @@ import (
 )
 
 const (
-	PNGExtension  = "png"
-	JPEGExtension = "jpeg"
-	GIFExtension  = "gif"
-	WebPExtension = "webp"
-	BMPExtension  = "bmp"
-	AVIFExtension = "avif"
+	formatErrorTemplate = "%w: `%s`"
+	PNGExtension        = "png"
+	JPEGExtension       = "jpeg"
+	GIFExtension        = "gif"
+	WebPExtension       = "webp"
+	BMPExtension        = "bmp"
+	AVIFExtension       = "avif"
 
 	StorageFormatGIF  = "gif"
 	StorageFormatPNG  = "png"
@@ -151,7 +152,7 @@ func (f *Format) FormatExtension() (string, error) {
 	value, ok := formatExt[f.format]
 
 	if !ok {
-		return "", fmt.Errorf("%w: `%s`", errUnsupportedFormat, f.format)
+		return "", fmt.Errorf(formatErrorTemplate, errUnsupportedFormat, f.format)
 	}
 
 	return value, nil
@@ -188,7 +189,7 @@ func (f *Format) IsReduceOnly() bool {
 func ImagickFormatContentType(format string) (string, error) {
 	result, ok := imagickFormats2ContentType[format]
 	if !ok {
-		return "", fmt.Errorf("%w: `%s`", errUnsupportedFormat, format)
+		return "", fmt.Errorf(formatErrorTemplate, errUnsupportedFormat, format)
 	}
 
 	return result, nil
@@ -197,7 +198,7 @@ func ImagickFormatContentType(format string) (string, error) {
 func ImagickFormatExtension(format string) (string, error) {
 	result, ok := imagickFormats2Extension[format]
 	if !ok {
-		return "", fmt.Errorf("%w: `%s`", errUnsupportedFormat, format)
+		return "", fmt.Errorf(formatErrorTemplate, errUnsupportedFormat, format)
 	}
 
 	return result, nil
@@ -206,7 +207,7 @@ func ImagickFormatExtension(format string) (string, error) {
 func ExtensionContentType(ext string) (string, error) {
 	result, ok := extension2ContentType[ext]
 	if !ok {
-		return "", fmt.Errorf("%w: `%s`", errUnsupportedFormat, ext)
+		return "", fmt.Errorf(formatErrorTemplate, errUnsupportedFormat, ext)
 	}
 
 	return result, nil
@@ -215,7 +216,7 @@ func ExtensionContentType(ext string) (string, error) {
 func GoFormat2Extension(ext string) (string, error) {
 	result, ok := goFormat2Extension[ext]
 	if !ok {
-		return "", fmt.Errorf("%w: `%s`", errUnsupportedFormat, ext)
+		return "", fmt.Errorf(formatErrorTemplate, errUnsupportedFormat, ext)
 	}
 
 	return result, nil

@@ -31,9 +31,9 @@ func (s *Repository) ModerVoteSummaries(
 
 	err := s.db.Select(
 		schema.PictureModerVoteTablePictureIDCol,
-		goqu.COUNT(goqu.Star()).As("count"),
+		goqu.COUNT(goqu.Star()).As(schema.CountAlias),
 		goqu.SUM(goqu.L("CASE WHEN ? > 0 THEN 1 ELSE -1 END", schema.PictureModerVoteTableVoteCol)).As("vote"),
-		goqu.Func("BOOL_OR", schema.PictureModerVoteTableUserIDCol.Eq(userID)).As("voted"),
+		goqu.Func(boolOrFunction, schema.PictureModerVoteTableUserIDCol.Eq(userID)).As("voted"),
 	).From(schema.PictureModerVoteTable).
 		Where(schema.PictureModerVoteTablePictureIDCol.In(ids)).
 		GroupBy(schema.PictureModerVoteTablePictureIDCol).

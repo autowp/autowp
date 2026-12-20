@@ -27,6 +27,12 @@ import (
 )
 
 const (
+	inetFunction          = "INET"
+	sentMessagesAlias     = "pmf"
+	receivedMessagesAlias = "pmt"
+)
+
+const (
 	lastOnlineUpdateThreshold = 5 * time.Second
 	UserPhotoMaxFileSize      = 4194304
 	UserPhotoMinWidth         = 50
@@ -438,7 +444,7 @@ func (s *Repository) UpdateUserVoteLimit(ctx context.Context, userID int64) erro
 func (s *Repository) UserAvgVote(ctx context.Context, userID int64) (float64, error) {
 	var result float64
 
-	success, err := s.db.Select(goqu.Func("COALESCE", goqu.AVG(schema.CommentMessageTableVoteCol), 0)).
+	success, err := s.db.Select(goqu.COALESCE(goqu.AVG(schema.CommentMessageTableVoteCol), 0)).
 		From(schema.CommentMessageTable).
 		Where(
 			schema.CommentMessageTableAuthorIDCol.Eq(userID),
@@ -460,8 +466,7 @@ func (s *Repository) RefreshUserConflicts(ctx context.Context, userID int64) err
 	_, err := s.db.Update(schema.UserTable).Set(goqu.Record{
 		schema.UserTableSpecsWeightColName: goqu.L(
 			"1.5 * (1 + ?) / (1 + ?)",
-			goqu.Func(
-				"COALESCE",
+			goqu.COALESCE(
 				s.db.Select(goqu.SUM(schema.AttrsUserValuesTableWeightCol)).
 					From(schema.AttrsUserValuesTable).
 					Where(
@@ -470,8 +475,7 @@ func (s *Repository) RefreshUserConflicts(ctx context.Context, userID int64) err
 					),
 				0,
 			),
-			goqu.Func(
-				"COALESCE",
+			goqu.COALESCE(
 				s.db.Select(goqu.Func("ABS", goqu.SUM(schema.AttrsUserValuesTableWeightCol))).
 					From(schema.AttrsUserValuesTable).
 					Where(
@@ -775,9 +779,9 @@ func (s *Repository) ExportUsersToKeycloak(ctx context.Context) error {
 
 	err := s.db.Select(schema.UserTableIDCol).From(schema.UserTable).Where(
 		goqu.Or(
-			goqu.Func("LENGTH", schema.UserTableLoginCol).Gt(0),
-			goqu.Func("LENGTH", schema.UserTableEmailCol).Gt(0),
-			goqu.Func("LENGTH", schema.UserTableEmailToCheckCol).Gt(0),
+			schema.Length(schema.UserTableLoginCol).Gt(0),
+			schema.Length(schema.UserTableEmailCol).Gt(0),
+			schema.Length(schema.UserTableEmailToCheckCol).Gt(0),
 		),
 	).Order(schema.UserTableIDCol.Desc()).ScanValsContext(ctx, &ids)
 	if err != nil {
@@ -1178,11 +1182,11 @@ func (s *Repository) DeleteUnused(ctx context.Context) error {
 		LeftJoin(schema.VotingVariantVoteTable, goqu.On(
 			schema.UserTableIDCol.Eq(schema.VotingVariantVoteTableUserIDCol),
 		)).
-		LeftJoin(schema.PersonalMessageTable.As("pmf"), goqu.On(
-			schema.UserTableIDCol.Eq(goqu.T("pmf").Col(schema.PersonalMessageTableFromUserIDColName)),
+		LeftJoin(schema.PersonalMessageTable.As(sentMessagesAlias), goqu.On(
+			schema.UserTableIDCol.Eq(goqu.T(sentMessagesAlias).Col(schema.PersonalMessageTableFromUserIDColName)),
 		)).
-		LeftJoin(schema.PersonalMessageTable.As("pmt"), goqu.On(
-			schema.UserTableIDCol.Eq(goqu.T("pmt").Col(schema.PersonalMessageTableToUserIDColName)),
+		LeftJoin(schema.PersonalMessageTable.As(receivedMessagesAlias), goqu.On(
+			schema.UserTableIDCol.Eq(goqu.T(receivedMessagesAlias).Col(schema.PersonalMessageTableToUserIDColName)),
 		)).
 		LeftJoin(schema.LogEventTable, goqu.On(schema.UserTableIDCol.Eq(schema.LogEventTableUserIDCol))).
 		Where(
@@ -1193,8 +1197,8 @@ func (s *Repository) DeleteUnused(ctx context.Context) error {
 			schema.ForumsTopicsTableAuthorIDCol.IsNull(),
 			schema.PictureTableOwnerIDCol.IsNull(),
 			schema.VotingVariantVoteTableUserIDCol.IsNull(),
-			goqu.T("pmf").Col(schema.PersonalMessageTableFromUserIDColName).IsNull(),
-			goqu.T("pmt").Col(schema.PersonalMessageTableToUserIDColName).IsNull(),
+			goqu.T(sentMessagesAlias).Col(schema.PersonalMessageTableFromUserIDColName).IsNull(),
+			goqu.T(receivedMessagesAlias).Col(schema.PersonalMessageTableToUserIDColName).IsNull(),
 			schema.LogEventTableUserIDCol.IsNull(),
 		).
 		Order(schema.UserTableIDCol.Asc()).
@@ -1289,7 +1293,7 @@ func (s *Repository) RecordConsent(ctx context.Context, userID int64, analytics 
 func (s *Repository) AcceptTerms(ctx context.Context, userID int64) error {
 	_, err := s.db.Update(schema.UserTable).Set(goqu.Record{
 		schema.UserTableTermsVersionColName:    TermsVersion,
-		schema.UserTableTermsAcceptedAtColName: goqu.Func("NOW"),
+		schema.UserTableTermsAcceptedAtColName: schema.Now(),
 	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 
 	return err
@@ -1335,7 +1339,7 @@ func (s *Repository) ensureUserExportedToKeycloak(
 		schema.UserTableEmailToCheckCol,
 		schema.UserTableLoginCol,
 		schema.UserTableNameCol,
-		goqu.Func("COALESCE", schema.UserTableUUIDCol.Cast("text"), "").As("guid"),
+		goqu.COALESCE(schema.UserTableUUIDCol.Cast("text"), "").As("guid"),
 	).
 		From(schema.UserTable).
 		Where(schema.UserTableIDCol.Eq(userID)).
@@ -1430,7 +1434,7 @@ func (s *Repository) incForumMessagesRecord() goqu.Record {
 }
 
 func (s *Repository) touchLastMessageRecord() goqu.Record {
-	return goqu.Record{schema.UserTableLastMessageTimeColName: goqu.Func("NOW")}
+	return goqu.Record{schema.UserTableLastMessageTimeColName: schema.Now()}
 }
 
 func fullName(firstName, lastName, username string) string {
@@ -1517,12 +1521,12 @@ func (s *Repository) registerVisit(ctx context.Context, userID int64, ip net.IP)
 
 	if !st.LastOnline.Valid ||
 		until.Before(now) {
-		set[schema.UserTableLastOnlineColName] = goqu.Func("NOW")
+		set[schema.UserTableLastOnlineColName] = schema.Now()
 		until = now.Add(lastOnlineUpdateThreshold)
 	}
 
 	if ip != nil && (st.LastIP == nil || !st.LastIP.Equal(ip)) {
-		set[schema.UserTableLastIPColName] = goqu.Func("INET", ip.String())
+		set[schema.UserTableLastIPColName] = goqu.Func(inetFunction, ip.String())
 	}
 
 	if len(set) > 0 {

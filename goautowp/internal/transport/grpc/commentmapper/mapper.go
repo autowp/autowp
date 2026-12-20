@@ -8,6 +8,8 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 )
 
+const unknownValueErrorFormat = "%w: `%v`"
+
 var (
 	errUnknownCommentType        = errors.New("unknown comments type identifier")
 	errUnknownModeratorAttention = errors.New("unknown CommentMessageModeratorAttention value")
@@ -27,7 +29,7 @@ func TypeToProto(commentsType schema.CommentMessageType) (pb.CommentsType, error
 		return pb.CommentsType_FORUMS_TYPE_ID, nil
 	}
 
-	return 0, fmt.Errorf("%w: `%v`", errUnknownCommentType, commentsType)
+	return 0, fmt.Errorf(unknownValueErrorFormat, errUnknownCommentType, commentsType)
 }
 
 func ModeratorAttentionToProto(
@@ -42,7 +44,7 @@ func ModeratorAttentionToProto(
 		return pb.ModeratorAttention_COMPLETE, nil
 	}
 
-	return 0, fmt.Errorf("%w: `%v`", errUnknownModeratorAttention, value)
+	return 0, fmt.Errorf(unknownValueErrorFormat, errUnknownModeratorAttention, value)
 }
 
 func ModeratorAttentionFromProto(
@@ -57,7 +59,7 @@ func ModeratorAttentionFromProto(
 		return schema.CommentMessageModeratorAttentionCompleted, nil
 	}
 
-	return 0, fmt.Errorf("%w: `%v`", errUnknownModeratorAttention, value)
+	return 0, fmt.Errorf(unknownValueErrorFormat, errUnknownModeratorAttention, value)
 }
 
 func TypeFromProto(commentsType pb.CommentsType) (schema.CommentMessageType, error) {
@@ -76,5 +78,5 @@ func TypeFromProto(commentsType pb.CommentsType) (schema.CommentMessageType, err
 		return 0, nil
 	}
 
-	return 0, fmt.Errorf("%w: `%v`", errUnknownCommentType, commentsType)
+	return 0, fmt.Errorf(unknownValueErrorFormat, errUnknownCommentType, commentsType)
 }

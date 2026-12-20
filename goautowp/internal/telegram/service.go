@@ -29,11 +29,12 @@ import (
 )
 
 const (
-	commandMe       = "me"
-	commandStart    = "start"
-	commandNew      = "new"
-	commandMessages = "messages"
-	commandInbox    = "inbox"
+	commandHelpFormat = "/%s - %s\n"
+	commandMe         = "me"
+	commandStart      = "start"
+	commandNew        = "new"
+	commandMessages   = "messages"
+	commandInbox      = "inbox"
 
 	commandMeDescription       = "Command to identify you as autowp.ru user"
 	commandNewDescription      = "Subscribe to new pictures"
@@ -736,11 +737,11 @@ func (s *Service) handleStartCommand(update *tgbotapi.Update) error {
 	return s.replyWithMessage(
 		update,
 		"Hello! Welcome to our bot, Here are our available commands:"+
-			fmt.Sprintf("/%s - %s\n", commandStart, commandStartDescription)+
-			fmt.Sprintf("/%s - %s\n", commandMe, commandMeDescription)+
-			fmt.Sprintf("/%s - %s\n", commandMessages, commandMessagesDescription)+
-			fmt.Sprintf("/%s - %s\n", commandNew, commandNewDescription)+
-			fmt.Sprintf("/%s - %s\n", commandInbox, commandInboxDescription),
+			fmt.Sprintf(commandHelpFormat, commandStart, commandStartDescription)+
+			fmt.Sprintf(commandHelpFormat, commandMe, commandMeDescription)+
+			fmt.Sprintf(commandHelpFormat, commandMessages, commandMessagesDescription)+
+			fmt.Sprintf(commandHelpFormat, commandNew, commandNewDescription)+
+			fmt.Sprintf(commandHelpFormat, commandInbox, commandInboxDescription),
 	)
 }
 

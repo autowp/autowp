@@ -57,14 +57,14 @@ const (
 var (
 	AttrsAttributesTable               = goqu.T(AttrsAttributesTableName)
 	AttrsAttributesTableIDCol          = AttrsAttributesTable.Col("id")
-	AttrsAttributesTableNameCol        = AttrsAttributesTable.Col("name")
-	AttrsAttributesTableDescriptionCol = AttrsAttributesTable.Col("description")
+	AttrsAttributesTableNameCol        = AttrsAttributesTable.Col(nameColumn)
+	AttrsAttributesTableDescriptionCol = AttrsAttributesTable.Col(descriptionColumn)
 	AttrsAttributesTableTypeIDCol      = AttrsAttributesTable.Col("type_id")
 	AttrsAttributesTableUnitIDCol      = AttrsAttributesTable.Col("unit_id")
 	AttrsAttributesTableMultipleCol    = AttrsAttributesTable.Col("multiple")
 	AttrsAttributesTablePrecisionCol   = AttrsAttributesTable.Col("precision")
-	AttrsAttributesTableParentIDCol    = AttrsAttributesTable.Col("parent_id")
-	AttrsAttributesTablePositionCol    = AttrsAttributesTable.Col("position")
+	AttrsAttributesTableParentIDCol    = AttrsAttributesTable.Col(parentIDColumn)
+	AttrsAttributesTablePositionCol    = AttrsAttributesTable.Col(positionColumn)
 )
 
 type AttrsAttributeRow struct {

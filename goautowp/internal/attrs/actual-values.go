@@ -86,7 +86,7 @@ func (s *Repository) valuesText(
 		}
 
 		if attribute == nil {
-			return nil, fmt.Errorf("%w: `%d`", errAttributeNotFound, row.AttributeID)
+			return nil, fmt.Errorf(idErrorFormat, errAttributeNotFound, row.AttributeID)
 		}
 
 		if !attribute.TypeID.Valid {

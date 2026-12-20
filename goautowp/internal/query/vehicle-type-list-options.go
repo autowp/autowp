@@ -80,7 +80,7 @@ func (s *VehicleTypeListOptions) apply(
 			return nil, err
 		}
 
-		sqSelect = sqSelect.Where(goqu.L("EXISTS ?", subSelect))
+		sqSelect = sqSelect.Where(goqu.Exists(subSelect))
 	}
 
 	return sqSelect, nil

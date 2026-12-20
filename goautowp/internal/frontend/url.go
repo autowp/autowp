@@ -5,6 +5,8 @@ import (
 	"strconv"
 )
 
+const picturesSegment = "pictures"
+
 const (
 	picturePrefix = "picture"
 	usersPrefix   = "users"
@@ -89,7 +91,7 @@ func CategoryRoute(catname string) []string {
 }
 
 func CategoryPictureRoute(catname, identity string) []string {
-	return append(CategoryRoute(catname), "pictures", identity)
+	return append(CategoryRoute(catname), picturesSegment, identity)
 }
 
 func TwinsGroupRoute(id int64) []string {
@@ -97,7 +99,7 @@ func TwinsGroupRoute(id int64) []string {
 }
 
 func TwinsGroupPictureRoute(id int64, identity string) []string {
-	return append(TwinsGroupRoute(id), "pictures", identity)
+	return append(TwinsGroupRoute(id), picturesSegment, identity)
 }
 
 func BrandRoute(catname string) []string {
@@ -137,7 +139,7 @@ func BrandItemPathPicturesPictureRoute(
 	path []string,
 	identity string,
 ) []string {
-	return append(BrandItemPathRoute(catname, itemCatname, path), "pictures", identity)
+	return append(BrandItemPathRoute(catname, itemCatname, path), picturesSegment, identity)
 }
 
 func PersonRoute(id int64) []string {

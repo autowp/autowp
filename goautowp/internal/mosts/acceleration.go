@@ -176,5 +176,5 @@ func (s Acceleration) text(
 		}
 	}
 
-	return strings.Join(text, "<br />"), nil
+	return strings.Join(text, htmlLineBreak), nil
 }

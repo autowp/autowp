@@ -187,5 +187,5 @@ func (s Wheelsize) wheelSizeText(
 		}
 	}
 
-	return strings.Join(text, "<br />"), nil
+	return strings.Join(text, htmlLineBreak), nil
 }

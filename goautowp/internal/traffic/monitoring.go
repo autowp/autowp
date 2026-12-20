@@ -14,6 +14,12 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
+const (
+	currentDateSQL = "CURRENT_DATE"
+	notExistsSQL   = "NOT EXISTS ?"
+	sourceIDAlias  = "source_id"
+)
+
 // Monitoring Main Object.
 var errMonitoringChannelClosed = errors.New("monitoring AMQP delivery channel closed")
 
@@ -187,7 +193,7 @@ func (s *Monitoring) AddCounts(ctx context.Context, counts []MonitoringCount) er
 // GC Garbage Collect.
 func (s *Monitoring) GC(ctx context.Context) (int64, error) {
 	ct, err := s.db.Delete(schema.IPMonitoringTable).
-		Where(schema.IPMonitoringTableDayDateCol.Lt(goqu.L("CURRENT_DATE"))).
+		Where(schema.IPMonitoringTableDayDateCol.Lt(goqu.L(currentDateSQL))).
 		Executor().ExecContext(ctx)
 	if err != nil {
 		return 0, err
@@ -237,8 +243,8 @@ func (s *Monitoring) ListByBanProfile(
 	err := s.db.Select(schema.IPMonitoringTableIPCol).
 		From(schema.IPMonitoringTable).
 		Where(
-			schema.IPMonitoringTableDayDateCol.Eq(goqu.L("CURRENT_DATE")),
-			goqu.L("NOT EXISTS ?", s.db.From(schema.IPWhitelistTable).Select(goqu.V(1)).
+			schema.IPMonitoringTableDayDateCol.Eq(goqu.L(currentDateSQL)),
+			goqu.L(notExistsSQL, s.db.From(schema.IPWhitelistTable).Select(goqu.V(1)).
 				Where(schema.IPWhitelistTableIPCol.Eq(schema.IPMonitoringTableIPCol))),
 		).
 		GroupBy(group...).
@@ -284,14 +290,14 @@ func (s *Monitoring) listOfTop(ctx context.Context, limit uint, excludeWhitelist
 
 	dataset := s.db.Select(schema.IPMonitoringTableIPCol, goqu.SUM(schema.IPMonitoringTableCountCol).As("c")).
 		From(schema.IPMonitoringTable).
-		Where(schema.IPMonitoringTableDayDateCol.Eq(goqu.L("CURRENT_DATE"))).
+		Where(schema.IPMonitoringTableDayDateCol.Eq(goqu.L(currentDateSQL))).
 		GroupBy(schema.IPMonitoringTableIPCol).
 		Order(goqu.I("c").Desc()).
 		Limit(limit)
 	if excludeWhitelist {
 		dataset = dataset.Where(
 			goqu.L(
-				"NOT EXISTS ?",
+				notExistsSQL,
 				s.db.From(schema.IPWhitelistTable).
 					Select(goqu.V(1)).
 					Where(schema.IPWhitelistTableIPCol.Eq(schema.IPMonitoringTableIPCol)),

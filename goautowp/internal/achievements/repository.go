@@ -136,7 +136,7 @@ func (s *Repository) Grant(ctx context.Context, userID int64, achievementID int3
 	res, err := s.db.Insert(schema.UserAchievementTable).Rows(goqu.Record{
 		schema.UserAchievementTableUserIDColName:        userID,
 		schema.UserAchievementTableAchievementIDColName: achievementID,
-		schema.UserAchievementTableCreatedAtColName:     goqu.Func("NOW"),
+		schema.UserAchievementTableCreatedAtColName:     schema.Now(),
 	}).OnConflict(goqu.DoNothing()).Executor().ExecContext(ctx)
 	if err != nil {
 		return false, err
@@ -466,14 +466,14 @@ func (s *Repository) incrementAndGrant(ctx context.Context, userID int64, metric
 		schema.UserAchievementProgressTableUserIDColName:    userID,
 		schema.UserAchievementProgressTableMetricColName:    string(metric),
 		schema.UserAchievementProgressTableCountColName:     1,
-		schema.UserAchievementProgressTableUpdatedAtColName: goqu.Func("NOW"),
+		schema.UserAchievementProgressTableUpdatedAtColName: schema.Now(),
 	}).OnConflict(goqu.DoUpdate(
 		schema.UserAchievementProgressTableUserIDColName+","+schema.UserAchievementProgressTableMetricColName,
 		goqu.Record{
 			schema.UserAchievementProgressTableCountColName: goqu.L(
 				"? + 1", schema.UserAchievementProgressTableCountCol,
 			),
-			schema.UserAchievementProgressTableUpdatedAtColName: goqu.Func("NOW"),
+			schema.UserAchievementProgressTableUpdatedAtColName: schema.Now(),
 		},
 	)).Returning(schema.UserAchievementProgressTableCountCol).Executor().ScanValContext(ctx, &count)
 	if err != nil {

@@ -172,6 +172,7 @@ linters:
         - j
         - k
     goconst:
+      ignore-calls: false
       ignore-tests: true
   exclusions:
     generated: lax

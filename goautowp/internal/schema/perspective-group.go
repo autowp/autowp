@@ -11,7 +11,7 @@ const (
 var (
 	PerspectiveGroupTable            = goqu.T(PerspectiveGroupTableName)
 	PerspectiveGroupTableIDCol       = PerspectiveGroupTable.Col("id")
-	PerspectiveGroupTableNameCol     = PerspectiveGroupTable.Col("name")
+	PerspectiveGroupTableNameCol     = PerspectiveGroupTable.Col(nameColumn)
 	PerspectiveGroupTablePageIDCol   = PerspectiveGroupTable.Col("page_id")
-	PerspectiveGroupTablePositionCol = PerspectiveGroupTable.Col("position")
+	PerspectiveGroupTablePositionCol = PerspectiveGroupTable.Col(positionColumn)
 )

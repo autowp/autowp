@@ -75,7 +75,7 @@ func (s *Repository) Exists(ctx context.Context, ip net.IP) (bool, error) {
 		From(schema.IPBanTable).
 		Where(
 			s.matchAddress(ip),
-			schema.IPBanTableUntilCol.Gte(goqu.Func("NOW")),
+			schema.IPBanTableUntilCol.Gte(schema.Now()),
 		).
 		ScanValContext(ctx, &exists)
 	if err != nil {
@@ -94,7 +94,7 @@ func (s *Repository) Get(ctx context.Context, ip net.IP) (*Item, error) {
 	success, err := s.db.Select(schema.IPBanTableIPCol, schema.IPBanTableUntilCol, schema.IPBanTableReasonCol,
 		schema.IPBanTableByUserIDCol).
 		From(schema.IPBanTable).
-		Where(s.matchAddress(ip), schema.IPBanTableUntilCol.Gte(goqu.Func("NOW"))).
+		Where(s.matchAddress(ip), schema.IPBanTableUntilCol.Gte(schema.Now())).
 		Order(schema.IPBanTableUntilCol.Desc()).
 		Limit(1).
 		Executor().
@@ -125,7 +125,7 @@ func (s *Repository) Get(ctx context.Context, ip net.IP) (*Item, error) {
 // GC Garbage Collect.
 func (s *Repository) GC(ctx context.Context) (int64, error) {
 	ct, err := s.db.Delete(schema.IPBanTable).
-		Where(schema.IPBanTableUntilCol.Lt(goqu.Func("NOW"))).
+		Where(schema.IPBanTableUntilCol.Lt(schema.Now())).
 		Executor().ExecContext(ctx)
 	if err != nil {
 		return 0, err

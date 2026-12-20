@@ -180,5 +180,5 @@ func (s Brakes) brakesHTML(
 		}
 	}
 
-	return strings.Join(slices.Collect(maps.Keys(text)), "<br />"), nil
+	return strings.Join(slices.Collect(maps.Keys(text)), htmlLineBreak), nil
 }

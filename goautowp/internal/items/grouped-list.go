@@ -10,6 +10,11 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
+const (
+	batchGroupAlias    = "batch_group"
+	batchPositionAlias = "batch_position"
+)
+
 // GroupedList uses List's SQL, scanner and natural-name sorting for each group.
 // Each query retains its own filters, order and pagination before UNION ALL.
 func (s *Repository) GroupedList(
@@ -55,8 +60,8 @@ func (s *Repository) groupedList(
 			}
 		}
 
-		selection = selection.SelectAppend(goqu.V(id).As("batch_group"),
-			goqu.ROW_NUMBER().Over(goqu.W().OrderBy(orderColumns...)).As("batch_position"))
+		selection = selection.SelectAppend(goqu.V(id).As(batchGroupAlias),
+			goqu.ROW_NUMBER().Over(goqu.W().OrderBy(orderColumns...)).As(batchPositionAlias))
 
 		part := s.db.From(selection.As("selection")).Select(goqu.Star())
 		if combined == nil {
@@ -71,7 +76,7 @@ func (s *Repository) groupedList(
 	}
 
 	selection := s.db.From(combined.As("batch")).Select(goqu.Star()).
-		Order(goqu.C("batch_group").Asc(), goqu.C("batch_position").Asc())
+		Order(goqu.C(batchGroupAlias).Asc(), goqu.C(batchPositionAlias).Asc())
 
 	rows, err := selection.Executor().QueryContext(ctx)
 	if err != nil {

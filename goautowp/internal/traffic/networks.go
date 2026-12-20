@@ -15,6 +15,8 @@ import (
 	"github.com/doug-martin/goqu/v9/exp"
 )
 
+const networkAlias = "network"
+
 const (
 	networkDailyLimit     = 100000
 	networkHourlyLimit    = 20000
@@ -63,18 +65,18 @@ func networkExpression() exp.LiteralExpression {
 // networkCounts aggregates existing per-IP minute counters without storing duplicate metrics.
 func (s *Monitoring) networkCounts() *goqu.SelectDataset {
 	return s.db.From(schema.IPMonitoringTable).Where(
-		schema.IPMonitoringTableDayDateCol.Eq(goqu.L("CURRENT_DATE")),
-		goqu.L("NOT EXISTS ?", s.db.From(schema.IPWhitelistTable).Select(goqu.V(1)).
+		schema.IPMonitoringTableDayDateCol.Eq(goqu.L(currentDateSQL)),
+		goqu.L(notExistsSQL, s.db.From(schema.IPWhitelistTable).Select(goqu.V(1)).
 			Where(schema.IPWhitelistTableIPCol.Eq(schema.IPMonitoringTableIPCol))),
 	)
 }
 
 func (s *Monitoring) ListOfTopNetworks(ctx context.Context, limit uint) ([]NetworkTraffic, error) {
 	rows := make([]NetworkTraffic, 0)
-	err := s.networkCounts().Select(goqu.Cast(networkExpression(), "text").As("network"),
-		goqu.SUM(schema.IPMonitoringTableCountCol).As("count"),
+	err := s.networkCounts().Select(goqu.Cast(networkExpression(), "text").As(networkAlias),
+		goqu.SUM(schema.IPMonitoringTableCountCol).As(schema.CountAlias),
 		goqu.COUNT(goqu.DISTINCT(schema.IPMonitoringTableIPCol)).As("addresses")).
-		GroupBy(networkExpression()).Order(goqu.I("count").Desc(), goqu.I("network").Asc()).Limit(limit).
+		GroupBy(networkExpression()).Order(goqu.I(schema.CountAlias).Desc(), goqu.I(networkAlias).Asc()).Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
 	return rows, err
@@ -106,9 +108,9 @@ func (s *Monitoring) ListNetworkIPs(ctx context.Context, prefix netip.Prefix, li
 	}
 
 	err := s.networkCounts().Select(schema.IPMonitoringTableIPCol,
-		goqu.SUM(schema.IPMonitoringTableCountCol).As("count")).Where(
+		goqu.SUM(schema.IPMonitoringTableCountCol).As(schema.CountAlias)).Where(
 		schema.IPMonitoringTableIPCol.Gte(first.String()), schema.IPMonitoringTableIPCol.Lte(last.String()),
-	).GroupBy(schema.IPMonitoringTableIPCol).Order(goqu.I("count").Desc(), schema.IPMonitoringTableIPCol.Asc()).
+	).GroupBy(schema.IPMonitoringTableIPCol).Order(goqu.I(schema.CountAlias).Desc(), schema.IPMonitoringTableIPCol.Asc()).
 		Limit(limit).ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, err
@@ -147,10 +149,10 @@ func (s *Monitoring) ListNetworksByBanProfile(ctx context.Context, profile Autob
 
 	var addresses []string
 
-	err := dataset.Select(goqu.Cast(networkExpression(), "text").As("network")).Distinct().
+	err := dataset.Select(goqu.Cast(networkExpression(), "text").As(networkAlias)).Distinct().
 		GroupBy(append([]any{networkExpression()}, profile.Group...)...).
 		Having(goqu.SUM(schema.IPMonitoringTableCountCol).Gt(profile.Limit)).
-		Order(goqu.I("network").Asc()).
+		Order(goqu.I(networkAlias).Asc()).
 		Limit(networkCandidateLimit).
 		ScanValsContext(ctx, &addresses)
 	if err != nil {

@@ -30,6 +30,12 @@ import (
 	"github.com/twpayne/go-geom/encoding/wkt"
 )
 
+const (
+	positiveValueSQL = "? > 0"
+	itemNameAlias    = "name"
+	itemNameField    = "name"
+)
+
 var (
 	errUnexpectedID                    = errors.New("unexpected `id`")
 	ErrItemNotFound                    = errors.New("item not found")
@@ -1307,8 +1313,6 @@ func (s *Repository) ItemParentSelect(
 		aliasTable.Col(schema.ItemParentTableManualCatnameColName),
 	)
 
-	const itemParentLangNameAlias = "name"
-
 	fetchItemParentLangName := fields.Name
 	itemOrderAlias := "io"
 	itemOrderAliasTable := goqu.T(itemOrderAlias)
@@ -1380,7 +1384,7 @@ func (s *Repository) ItemParentSelect(
 		)
 	case ItemParentOrderByName:
 		fetchItemParentLangName = true
-		sqSelect = sqSelect.Order(goqu.C(itemParentLangNameAlias).Asc())
+		sqSelect = sqSelect.Order(goqu.C(itemNameAlias).Asc())
 	}
 
 	if fetchItemParentLangName {
@@ -1397,8 +1401,7 @@ func (s *Repository) ItemParentSelect(
 		// missing item_parent_language row reads as "" rather than silently reviving a possibly
 		// stale item.name value.
 		sqSelect = sqSelect.SelectAppend(
-			goqu.Func(
-				"COALESCE",
+			goqu.COALESCE(
 				s.db.Select(schema.ItemParentLanguageTableNameCol).
 					From(schema.ItemParentLanguageTable).
 					Where(
@@ -1406,12 +1409,12 @@ func (s *Repository) ItemParentSelect(
 						schema.ItemParentLanguageTableParentIDCol.Eq(
 							aliasTable.Col(schema.ItemParentTableParentIDColName),
 						),
-						goqu.Func("LENGTH", schema.ItemParentLanguageTableNameCol).Gt(0),
+						schema.Length(schema.ItemParentLanguageTableNameCol).Gt(0),
 					).
 					Order(orderExpr).
 					Limit(1),
 				goqu.V(""),
-			).As(itemParentLangNameAlias),
+			).As(itemNameAlias),
 		)
 	}
 
@@ -1870,7 +1873,7 @@ func (s *Repository) Names(ctx context.Context, id int64) (map[string]string, er
 		From(schema.ItemLanguageTable).
 		Where(
 			schema.ItemLanguageTableItemIDCol.Eq(id),
-			goqu.Func("length", schema.ItemLanguageTableNameCol).Gt(0),
+			schema.Length(schema.ItemLanguageTableNameCol).Gt(0),
 		).
 		ScanStructsContext(ctx, &sts)
 	if err != nil {
@@ -1909,7 +1912,9 @@ func (s *Repository) DesignInfo(ctx context.Context, id int64, lang string) (*De
 
 	sqSelect := LeftJoinItemLanguageCache(
 		s.db.Select(
-			schema.ItemTableCatnameCol, expr.As("name"), schema.ItemParentTableCatnameCol.As("brand_item_catname"),
+			schema.ItemTableCatnameCol,
+			expr.As(itemNameAlias),
+			schema.ItemParentTableCatnameCol.As("brand_item_catname"),
 		).
 			From(schema.ItemTable),
 		schema.ItemTableName,
@@ -2159,7 +2164,7 @@ type ChildCount struct {
 func (s *Repository) ChildsCounts(ctx context.Context, id int64) ([]ChildCount, error) {
 	res := make([]ChildCount, 0)
 
-	err := s.db.Select(schema.ItemParentTableTypeCol, goqu.COUNT(goqu.Star()).As("count")).
+	err := s.db.Select(schema.ItemParentTableTypeCol, goqu.COUNT(goqu.Star()).As(schema.CountAlias)).
 		From(schema.ItemParentTable).
 		Where(schema.ItemParentTableParentIDCol.Eq(id)).
 		GroupBy(schema.ItemParentTableTypeCol).ScanStructsContext(ctx, &res)
@@ -2301,7 +2306,7 @@ func (s *Repository) HasFullText(ctx context.Context, itemID int64) (bool, error
 		).
 		Where(
 			schema.ItemLanguageTableItemIDCol.Eq(itemID),
-			goqu.L("? > 0", goqu.Func("LENGTH", schema.TextstorageTextTableTextCol)),
+			goqu.L(positiveValueSQL, schema.Length(schema.TextstorageTextTableTextCol)),
 		).ScanValContext(ctx, &res)
 
 	return success && res, err
@@ -2828,7 +2833,7 @@ func (s *Repository) UpdateItem(
 	userID int64,
 ) error {
 	set := goqu.Record{}
-	subscribe := util.Contains(mask, "name")
+	subscribe := util.Contains(mask, itemNameField)
 
 	if util.Contains(mask, "full_name") {
 		subscribe = true
@@ -2948,7 +2953,7 @@ func (s *Repository) UpdateItem(
 		}
 	}
 
-	if util.Contains(mask, "name") {
+	if util.Contains(mask, itemNameField) {
 		err := s.setItemLanguageName(ctx, row.ID, schema.DefaultLanguageCode, name)
 		if err != nil {
 			return err
@@ -3536,7 +3541,7 @@ func (s *Repository) namePreferLanguage(
 		Where(
 			schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
 			schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
-			goqu.Func("LENGTH", schema.ItemParentLanguageTableNameCol).Gt(0),
+			schema.Length(schema.ItemParentLanguageTableNameCol).Gt(0),
 		).
 		Order(goqu.L("?", schema.ItemParentLanguageTableLanguageCol.Eq(lang)).Desc()).
 		ScanValContext(ctx, &res)

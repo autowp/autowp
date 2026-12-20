@@ -547,7 +547,7 @@ func (s *ItemParentLanguageRepository) getNames(ctx context.Context, itemID int6
 	err := s.db.Select(schema.ItemLanguageTableNameCol).From(schema.ItemLanguageTable).
 		Where(
 			schema.ItemLanguageTableItemIDCol.Eq(itemID),
-			goqu.L("? > 0", goqu.Func("length", schema.ItemLanguageTableNameCol)),
+			goqu.L(positiveValueSQL, schema.Length(schema.ItemLanguageTableNameCol)),
 		).ScanValsContext(ctx, &result)
 
 	return result, err
@@ -568,7 +568,7 @@ func (s *ItemParentLanguageRepository) getName(ctx context.Context, itemID int64
 		From(schema.ItemLanguageTable).
 		Where(
 			schema.ItemLanguageTableItemIDCol.Eq(itemID),
-			goqu.L("? > 0", goqu.Func("length", schema.ItemLanguageTableNameCol)),
+			goqu.L(positiveValueSQL, schema.Length(schema.ItemLanguageTableNameCol)),
 		).
 		Order(orderExpr).
 		Limit(1)

@@ -194,7 +194,7 @@ func (s TextstorageRefColumn) SelectExpr(alias, lang string) (AliaseableExpressi
 				goqu.T(ilAlias).
 					Col(schema.ItemLanguageTableItemIDColName).
 					Eq(goqu.T(alias).Col(schema.ItemTableIDColName)),
-				goqu.Func("length", schema.TextstorageTextTableTextCol).Gt(0),
+				schema.Length(schema.TextstorageTextTableTextCol).Gt(0),
 			).
 			Order(orderExpr).
 			Limit(1)),
@@ -217,8 +217,7 @@ func (s NameDefaultColumn) SelectExpr(alias, _ string) (AliaseableExpression, er
 	il1AliasTable := goqu.T(il1Alias)
 	joinAlias := itemLanguageCacheJoinAlias(alias)
 
-	return goqu.Func(
-		"COALESCE",
+	return goqu.COALESCE(
 		s.db.Select(il1AliasTable.Col(schema.ItemLanguageTableNameColName)).
 			From(schema.ItemLanguageTable.As(il1Alias)).
 			Where(
@@ -295,8 +294,7 @@ func (s NameOnlyColumn) SelectExpr(alias, _ string) (AliaseableExpression, error
 	// matching row. No fallback to the legacy item.name column: item_language is the single
 	// source of truth for display names (same as NameDefaultColumn), so no cached row reads as ""
 	// rather than reviving a stale item.name.
-	return goqu.Func(
-		"COALESCE",
+	return goqu.COALESCE(
 		goqu.T(joinAlias).Col(schema.ItemLanguageCacheTableNameColName),
 		goqu.V(""),
 	), nil

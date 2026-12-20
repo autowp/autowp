@@ -22,6 +22,8 @@ import (
 	"github.com/doug-martin/goqu/v9/exp"
 )
 
+const idErrorFormat = "%w: `%v`"
+
 var (
 	errUnknownTypeID                          = errors.New("unknown type_id")
 	errArticleNotFound                        = errors.New("article not found")
@@ -246,14 +248,14 @@ func (s *Repository) View(
 		schema.CommentTopicViewTableUserIDColName:    userID,
 		schema.CommentTopicViewTableTypeIDColName:    commentsType,
 		schema.CommentTopicViewTableItemIDColName:    itemID,
-		schema.CommentTopicViewTableTimestampColName: goqu.Func("NOW"),
+		schema.CommentTopicViewTableTimestampColName: schema.Now(),
 	}).OnConflict(
 		goqu.DoUpdate(
 			schema.CommentTopicViewTableUserIDColName+","+
 				schema.CommentTopicViewTableTypeIDColName+","+
 				schema.CommentTopicViewTableItemIDColName,
 			goqu.Record{
-				schema.CommentTopicViewTableTimestampColName: goqu.Func("NOW"),
+				schema.CommentTopicViewTableTimestampColName: schema.Now(),
 			},
 		)).Executor().ExecContext(ctx)
 
@@ -293,7 +295,7 @@ func (s *Repository) QueueDeleteMessage(
 		Set(goqu.Record{
 			schema.CommentMessageTableDeletedColName:      true,
 			schema.CommentMessageTableDeletedByColName:    byUserID,
-			schema.CommentMessageTableDeleteDateColName:   goqu.Func("NOW"),
+			schema.CommentMessageTableDeleteDateColName:   schema.Now(),
 			schema.CommentMessageTableDeleteReasonColName: sql.NullString{String: reason, Valid: reason != ""},
 		}).
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
@@ -359,7 +361,7 @@ func (s *Repository) UpdateMessage(ctx context.Context, commentID, byUserID int6
 
 	set := goqu.Record{schema.CommentMessageTableMessageColName: message}
 	if time.Since(row.CreatedAt) > commentEditGracePeriod {
-		set[schema.CommentMessageTableUpdatedAtColName] = goqu.Func("NOW")
+		set[schema.CommentMessageTableUpdatedAtColName] = schema.Now()
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -421,7 +423,7 @@ func (s *Repository) DeleteMessageByAuthor(ctx context.Context, commentID, byUse
 			Set(goqu.Record{
 				schema.CommentMessageTableDeletedColName:    true,
 				schema.CommentMessageTableDeletedByColName:  byUserID,
-				schema.CommentMessageTableDeleteDateColName: goqu.Func("NOW"),
+				schema.CommentMessageTableDeleteDateColName: schema.Now(),
 			}).
 			Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 			Executor().ExecContext(ctx)
@@ -652,7 +654,7 @@ func (s *Repository) Add(
 			schema.CommentMessageTableAuthorIDColName, schema.CommentMessageTableMessageColName,
 			schema.CommentMessageTableIPColName, schema.CommentMessageTableModeratorAttentionColName).
 		Vals(goqu.Vals{
-			goqu.Func("NOW"),
+			schema.Now(),
 			typeID,
 			itemID,
 			sql.NullInt64{
@@ -721,13 +723,13 @@ func (s *Repository) UpdateTopicView(
 		schema.CommentTopicViewTableUserIDColName:    userID,
 		schema.CommentTopicViewTableTypeIDColName:    typeID,
 		schema.CommentTopicViewTableItemIDColName:    itemID,
-		schema.CommentTopicViewTableTimestampColName: goqu.Func("NOW"),
+		schema.CommentTopicViewTableTimestampColName: schema.Now(),
 	}).OnConflict(goqu.DoUpdate(
 		schema.CommentTopicViewTableUserIDColName+
 			","+schema.CommentTopicViewTableTypeIDColName+
 			","+schema.CommentTopicViewTableItemIDColName,
 		goqu.Record{
-			schema.CommentTopicViewTableTimestampColName: goqu.Func("NOW"),
+			schema.CommentTopicViewTableTimestampColName: schema.Now(),
 		},
 	)).Executor().ExecContext(ctx)
 
@@ -1673,7 +1675,7 @@ func (s *Repository) MessageRowRoute(
 		}
 
 		if !success {
-			return nil, fmt.Errorf("%w: `%v`", errPictureNotFound, itemID)
+			return nil, fmt.Errorf(idErrorFormat, errPictureNotFound, itemID)
 		}
 
 		result = frontend.PictureRoute(identity)
@@ -1690,7 +1692,7 @@ func (s *Repository) MessageRowRoute(
 		}
 
 		if !success {
-			return nil, fmt.Errorf("%w: `%v`", errItemNotFound, itemID)
+			return nil, fmt.Errorf(idErrorFormat, errItemNotFound, itemID)
 		}
 
 		return itemMessageRoute(itemID, itemTypeID)
@@ -1710,7 +1712,7 @@ func (s *Repository) MessageRowRoute(
 		}
 
 		if !success {
-			return nil, fmt.Errorf("%w: `%v`", errArticleNotFound, itemID)
+			return nil, fmt.Errorf(idErrorFormat, errArticleNotFound, itemID)
 		}
 
 		result = frontend.ArticleRoute(catname)
@@ -1719,7 +1721,7 @@ func (s *Repository) MessageRowRoute(
 		result = frontend.ForumsMessageRoute(messageID)
 
 	default:
-		return nil, fmt.Errorf("%w: `%v`", errUnknownTypeID, typeID)
+		return nil, fmt.Errorf(idErrorFormat, errUnknownTypeID, typeID)
 	}
 
 	return result, nil
@@ -2177,7 +2179,7 @@ func (s *Repository) messageRowRoute(
 		return frontend.ForumsMessageRoute(itemID), nil
 	}
 
-	return nil, fmt.Errorf("%w: `%v`", errUnknownTypeID, typeID)
+	return nil, fmt.Errorf(idErrorFormat, errUnknownTypeID, typeID)
 }
 
 func (s *Repository) userURL(userID int64, identity *string, lang string) (string, error) {

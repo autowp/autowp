@@ -9,7 +9,7 @@ const (
 var (
 	AttrsUnitsTable        = goqu.T(AttrsUnitsTableName)
 	AttrsUnitsTableIDCol   = AttrsUnitsTable.Col("id")
-	AttrsUnitsTableNameCol = AttrsUnitsTable.Col("name")
+	AttrsUnitsTableNameCol = AttrsUnitsTable.Col(nameColumn)
 	AttrsUnitsTableAbbrCol = AttrsUnitsTable.Col("abbr")
 )
 

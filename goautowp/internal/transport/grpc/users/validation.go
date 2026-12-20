@@ -14,6 +14,11 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 )
 
+const (
+	languageField = "language"
+	timezoneField = "timezone"
+)
+
 // contactErrorText maps a usercontacts.Parse error to a short user-facing description. The
 // Angular form gives localised instant feedback from its own mirror of the registry; this text
 // is the rare server-side fallback and follows the existing convention of English descriptions.
@@ -43,7 +48,7 @@ func validateUser(
 		err      error
 	)
 
-	if util.Contains(maskPaths, "language") {
+	if util.Contains(maskPaths, languageField) {
 		langs := make([]string, 0, len(languages))
 		for lang := range languages {
 			langs = append(langs, lang)
@@ -66,13 +71,13 @@ func validateUser(
 
 		for _, fv := range problems {
 			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "language",
+				Field:       languageField,
 				Description: fv,
 			})
 		}
 	}
 
-	if util.Contains(maskPaths, "timezone") {
+	if util.Contains(maskPaths, timezoneField) {
 		timezoneInputFilter := validation.InputFilter{
 			Filters: []validation.FilterInterface{
 				&validation.StringTrimFilter{},
@@ -90,7 +95,7 @@ func validateUser(
 
 		for _, fv := range problems {
 			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "timezone",
+				Field:       timezoneField,
 				Description: fv,
 			})
 		}

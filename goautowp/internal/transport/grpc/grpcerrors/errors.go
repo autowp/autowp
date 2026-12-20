@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	UnauthenticatedMessage  = "unauthenticated"
 	PermissionDeniedMessage = "permission denied"
 	InvalidArgumentMessage  = "invalid argument"
 	NotFoundMessage         = "not found"
