@@ -188,6 +188,7 @@ export default defineConfig([
             'aria-describedby',
             'aria-labelledby',
             'aria-live',
+            'autoClose',
             'container',
             'd',
             'inputmode',

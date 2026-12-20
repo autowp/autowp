@@ -973,11 +973,13 @@ func TestBrandNewItems(t *testing.T) {
 
 	client := pb.NewItemsClient(conn)
 
-	_, err := client.GetBrandNewItems(ctx, &pb.NewItemsRequest{
+	result, err := client.GetBrandNewItems(ctx, &pb.NewItemsRequest{
 		ItemId:   itemID,
 		Language: schema.RussianLanguageCode,
 	})
 	require.NoError(t, err)
+	require.Equal(t, itemID, result.GetBrand().GetId())
+	require.Empty(t, result.GetItems())
 }
 
 func TestNewItems(t *testing.T) {

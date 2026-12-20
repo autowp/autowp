@@ -2,6 +2,7 @@ package items
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -259,6 +260,7 @@ var cachedLanguages = map[string]struct{}{
 // row for, collapsing anything outside cachedLanguages (including "xx" and unselectable "pt") to
 // English so every SelectExpr/join call generates the exact same query shape.
 func NormalizeCacheLanguage(lang string) string {
+	lang = strings.ToLower(strings.ReplaceAll(lang, "_", "-"))
 	if _, ok := cachedLanguages[lang]; ok {
 		return lang
 	}

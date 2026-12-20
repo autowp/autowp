@@ -8,6 +8,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 )
 
 func (s *Repository) listSelect(
@@ -108,7 +109,7 @@ func (s *Repository) selectItemPage(
 	}
 
 	if len(wrappedOrderBy) > 0 {
-		sqSelect = sqSelect.Order(wrappedOrderBy...)
+		sqSelect = sqSelect.Order(stableItemOrder(query.ItemAlias, orderBy, wrappedOrderBy)...)
 	}
 
 	paginator, err := util.NewPaginator(sqSelect, options.Limit, options.Page)
@@ -148,7 +149,7 @@ func (s *Repository) selectUnpagedItems(
 	}
 
 	if len(orderByExpr) > 0 {
-		sqSelect = sqSelect.Order(orderByExpr...)
+		sqSelect = sqSelect.Order(stableItemOrder(query.ItemAlias, orderBy, orderByExpr)...)
 	}
 
 	columns := s.columnsByFields(fields, options.AggregateDescendantPictures)
@@ -223,7 +224,7 @@ func (s *Repository) joinWrappedItems(
 	}
 
 	if len(wrapperOrderBy) > 0 {
-		sqSelect = sqSelect.Order(wrapperOrderBy...)
+		sqSelect = sqSelect.Order(stableItemOrder(schema.ItemTableName, orderBy, wrapperOrderBy)...)
 		if len(groupBy) > 0 {
 			sqSelect = sqSelect.GroupByAppend(groupBy...)
 		}
@@ -268,4 +269,23 @@ func (s *Repository) wrapperExpressions(
 	}
 
 	return wrapperColumnsExpr, groupByColumnsExpr, nil
+}
+
+// Apply the same tie-breaker before LIMIT and when reading the selected page.
+func stableItemOrder(alias string, order OrderBy, expressions []exp.OrderedExpression) []exp.OrderedExpression {
+	switch order {
+	case OrderByDescendantsCount, OrderByDescendantsCountBrands, OrderByDescendantsParentsCount,
+		OrderByStarCount, OrderByItemParentParentTimestamp, OrderByChildsCount, OrderByDescendantPicturesCount:
+		return append(expressions, goqu.T(alias).Col(schema.ItemTableIDColName).Asc())
+	case OrderByNone,
+		OrderByName,
+		OrderByAge,
+		OrderByIDAsc,
+		OrderByIDDesc,
+		OrderByCreatedAt,
+		OrderByAttrsUserValuesUpdateDate:
+		return expressions
+	}
+
+	return expressions
 }

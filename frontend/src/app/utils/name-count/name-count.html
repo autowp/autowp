@@ -1,13 +1,30 @@
 <a [routerLink]="routerLink()">{{ name() }}</a
->&ngsp;<!-- prettier-ignore --><span class="count"
-  >({{ count() }}@if (newCount() > 0) {<span
-      triggers="mouseenter:mouseleave"
-      container="body"
-      [class.has-popover]="!!popover()"
-      [ngbPopover]="popover()"
-      [popoverTitle]="popoverTitle()"
-      (shown)="popoverShown.emit()"
-      (hidden)="popoverHidden.emit()"
-      >+{{ newCount() }}</span
-    >})</span
+>&ngsp;
+<span class="count"
+  >({{ count() }}
+  @if (newCount() > 0) {
+    @if (popover(); as content) {
+      <button
+        #details="ngbPopover"
+        type="button"
+        class="has-popover border-0 bg-transparent p-0 text-reset"
+        autoClose="inside"
+        triggers="mouseenter:mouseleave focusin:focusout"
+        container="body"
+        [ngbPopover]="content"
+        [popoverTitle]="popoverTitle()"
+        [attr.aria-expanded]="details.isOpen()"
+        (click)="details.open()"
+        (shown)="popoverShown.emit()"
+        (hidden)="popoverHidden.emit()"
+      >
+        <span class="visually-hidden">{{ name() }}&ngsp;<ng-container i18n>new</ng-container>&ngsp;</span>+{{
+          newCount()
+        }}
+      </button>
+    } @else {
+      +{{ newCount() }}
+    }
+  }
+  )</span
 >

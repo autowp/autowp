@@ -44,8 +44,32 @@ func (s DescendantsCountColumn) GroupByExpr() any {
 	return nil
 }
 
+// NewLinkedItems lists recent vehicle and engine links. Factories count direct
+// links, while a category includes links anywhere in its subtree.
+func NewLinkedItems(parent *Item) query.ItemListOptions {
+	return linkedItems(goqu.V(parent.ID), parent.ItemTypeID == schema.ItemTableItemTypeIDFactory)
+}
+
+func linkedItems(parent exp.Expression, direct bool) query.ItemListOptions {
+	links := &query.ItemParentListOptions{LinkedInDays: NewDays}
+	if direct {
+		links.ParentIDExpr = parent
+	} else {
+		links.ItemParentCacheAncestorByParentID = &query.ItemParentCacheListOptions{ParentIDExpr: parent}
+	}
+
+	return query.ItemListOptions{
+		TypeID: []schema.ItemTableItemTypeID{
+			schema.ItemTableItemTypeIDVehicle,
+			schema.ItemTableItemTypeIDEngine,
+		},
+		ItemParentParent: links,
+	}
+}
+
 type NewDescendantsCountColumn struct {
-	db *goqu.Database
+	byLink bool
+	db     *goqu.Database
 }
 
 func (s NewDescendantsCountColumn) SelectExpr(
@@ -58,6 +82,11 @@ func (s NewDescendantsCountColumn) SelectExpr(
 			ExcludeSelf:  true,
 		},
 		CreatedInDays: NewDays,
+	}
+
+	if s.byLink {
+		options = linkedItems(goqu.T(alias).Col(schema.ItemTableIDColName), false)
+		options.Alias = alias + "linked"
 	}
 
 	sqSelect, err := options.CountDistinctSelect(s.db, query.ItemAlias)

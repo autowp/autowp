@@ -51,6 +51,7 @@ func NewCache(redis *redis.Client, repository *items.Repository) *Cache {
 }
 
 func (s *Cache) GenerateBrandsCache(ctx context.Context, lang string) error {
+	lang = items.NormalizeCacheLanguage(lang)
 	logging.Infof("generate brands cache for `%s`", lang)
 
 	resultArray, err := s.repository.Brands(ctx, lang)
@@ -70,6 +71,8 @@ func (s *Cache) GenerateBrandsCache(ctx context.Context, lang string) error {
 }
 
 func (s *Cache) BrandsCache(ctx context.Context, lang string) ([]*items.BrandsListLine, error) {
+	lang = items.NormalizeCacheLanguage(lang)
+
 	var cache []*items.BrandsListLine
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(brandsCacheKey, lang)).Result()
@@ -83,6 +86,7 @@ func (s *Cache) BrandsCache(ctx context.Context, lang string) ([]*items.BrandsLi
 }
 
 func (s *Cache) GenerateTopBrandsCache(ctx context.Context, lang string) error {
+	lang = items.NormalizeCacheLanguage(lang)
 	logging.Infof("generate index brands cache for `%s`", lang)
 
 	var cache TopBrandsCache
@@ -123,6 +127,8 @@ func (s *Cache) GenerateTopBrandsCache(ctx context.Context, lang string) error {
 }
 
 func (s *Cache) TopBrandsCache(ctx context.Context, lang string) (TopBrandsCache, error) {
+	lang = items.NormalizeCacheLanguage(lang)
+
 	var cache TopBrandsCache
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(topBrandsCacheKey, lang)).Result()
@@ -136,6 +142,7 @@ func (s *Cache) TopBrandsCache(ctx context.Context, lang string) (TopBrandsCache
 }
 
 func (s *Cache) GenerateTwinsCache(ctx context.Context, lang string) error {
+	lang = items.NormalizeCacheLanguage(lang)
 	logging.Infof("generate index twins cache for `%s`", lang)
 
 	var (
@@ -189,6 +196,7 @@ func (s *Cache) GenerateTwinsCache(ctx context.Context, lang string) error {
 }
 
 func (s *Cache) TwinsCache(ctx context.Context, lang string) (TwinsCache, error) {
+	lang = items.NormalizeCacheLanguage(lang)
 	twinsData := TwinsCache{}
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(twinsCacheKey, lang)).Result()
@@ -202,6 +210,7 @@ func (s *Cache) TwinsCache(ctx context.Context, lang string) (TwinsCache, error)
 }
 
 func (s *Cache) GenerateCategoriesCache(ctx context.Context, lang string) error {
+	lang = items.NormalizeCacheLanguage(lang)
 	logging.Infof("generate index categories cache for `%s`", lang)
 
 	var (
@@ -215,9 +224,9 @@ func (s *Cache) GenerateCategoriesCache(ctx context.Context, lang string) error 
 		TypeID:    []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDCategory},
 		Limit:     topCategoriesCount,
 	}, &items.ItemFields{
-		NameOnly:            true,
-		DescendantsCount:    true,
-		NewDescendantsCount: true,
+		NameOnly:              true,
+		DescendantsCount:      true,
+		NewCategoryItemsCount: true,
 	}, items.OrderByDescendantsCount, false)
 	if err != nil {
 		return fmt.Errorf("index.GenerateCategoriesCache: List: %w", err)
@@ -235,6 +244,8 @@ func (s *Cache) GenerateCategoriesCache(ctx context.Context, lang string) error 
 }
 
 func (s *Cache) CategoriesCache(ctx context.Context, lang string) ([]items.Item, error) {
+	lang = items.NormalizeCacheLanguage(lang)
+
 	var res []items.Item
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(categoriesCacheKey, lang)).Result()
@@ -250,6 +261,7 @@ func (s *Cache) CategoriesCache(ctx context.Context, lang string) ([]items.Item,
 func (s *Cache) GeneratePersonsCache(
 	ctx context.Context, pictureItemType schema.PictureItemType, lang string,
 ) error {
+	lang = items.NormalizeCacheLanguage(lang)
 	logging.Infof("generate index persons cache for `%s`", lang)
 
 	var res []*items.Item
@@ -287,6 +299,8 @@ func (s *Cache) GeneratePersonsCache(
 func (s *Cache) PersonsCache(
 	ctx context.Context, pictureItemType schema.PictureItemType, lang string,
 ) ([]items.Item, error) {
+	lang = items.NormalizeCacheLanguage(lang)
+
 	var res []items.Item
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(personsCacheKey, pictureItemType, lang)).Result()
@@ -300,6 +314,7 @@ func (s *Cache) PersonsCache(
 }
 
 func (s *Cache) GenerateFactoriesCache(ctx context.Context, lang string) error {
+	lang = items.NormalizeCacheLanguage(lang)
 	logging.Infof("generate index factories cache for `%s`", lang)
 
 	var (
@@ -340,6 +355,8 @@ func (s *Cache) GenerateFactoriesCache(ctx context.Context, lang string) error {
 }
 
 func (s *Cache) FactoriesCache(ctx context.Context, lang string) ([]items.Item, error) {
+	lang = items.NormalizeCacheLanguage(lang)
+
 	var res []items.Item
 
 	item, err := s.redis.Get(ctx, fmt.Sprintf(factoriesCacheKey, lang)).Result()

@@ -29,17 +29,25 @@
     <a class="me-1" [routerLink]="['/', brand.catname]">{{ brand.name }}</a>
     <small class="badge bg-secondary-subtle text-secondary-emphasis"
       >{{ brand.itemsCount - brand.newItemsCount
-      }}<span
-        class="text-danger"
-        triggers="mouseenter:mouseleave"
+      }}<button
+        #details="ngbPopover"
+        type="button"
+        class="text-danger border-0 bg-transparent p-0"
+        autoClose="inside"
+        triggers="mouseenter:mouseleave focusin:focusout"
         popoverTitle="New {{ brand.name }} vehicles"
         i18n-popoverTitle
+        [attr.aria-expanded]="details.isOpen()"
         [hidden]="brand.newItemsCount <= 0"
         [ngbPopover]="popover"
+        (click)="details.open()"
         (shown)="popoverOpen.set(true)"
         (hidden)="popoverOpen.set(false)"
-        >+{{ brand.newItemsCount }}</span
-      ></small
+      >
+        <span class="visually-hidden">{{ brand.name }}&ngsp;<ng-container i18n>new</ng-container>&ngsp;</span>+{{
+          brand.newItemsCount
+        }}
+      </button></small
     >
   </h4>
   <p>

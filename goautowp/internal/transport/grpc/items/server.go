@@ -62,7 +62,6 @@ const (
 
 	// The popover shows ten items and an "and others" suffix if an eleventh exists.
 	newItemsLimit = 11
-	newItemsDays  = 7
 
 	typicalPicturesInList             = 4
 	topSpecsContributorsCacheDuration = time.Hour
@@ -1448,12 +1447,13 @@ func (s *Server) GetBrandNewItems(
 	carList, _, err := s.repository.List(ctx, &query.ItemListOptions{
 		Language: lang,
 		ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
+			ExcludeSelf: true,
 			ItemsByParentID: &query.ItemListOptions{
 				Language: lang,
 				ItemID:   brand.ID,
 			},
 		},
-		CreatedInDays: newItemsDays,
+		CreatedInDays: items.NewDays,
 		Limit:         newItemsLimit,
 	}, &items.ItemFields{
 		NameHTML: true,
@@ -1498,26 +1498,11 @@ func (s *Server) GetNewItems(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	carList, _, err := s.repository.List(ctx, &query.ItemListOptions{
-		Language: lang,
-		TypeID: []schema.ItemTableItemTypeID{
-			schema.ItemTableItemTypeIDVehicle,
-			schema.ItemTableItemTypeIDEngine,
-		},
-		ItemParentParent: &query.ItemParentListOptions{
-			LinkedInDays: newItemsDays,
-			ItemParentCacheAncestorByParentID: &query.ItemParentCacheListOptions{
-				ItemsByParentID: &query.ItemListOptions{
-					TypeID: []schema.ItemTableItemTypeID{
-						schema.ItemTableItemTypeIDCategory,
-						schema.ItemTableItemTypeIDFactory,
-					},
-					ItemID: category.ID,
-				},
-			},
-		},
-		Limit: newItemsLimit,
-	}, &items.ItemFields{
+	options := items.NewLinkedItems(category)
+	options.Language = lang
+	options.Limit = newItemsLimit
+
+	carList, _, err := s.repository.List(ctx, &options, &items.ItemFields{
 		NameHTML: true,
 	}, items.OrderByItemParentParentTimestamp, false)
 	if err != nil {
@@ -1874,7 +1859,7 @@ func (s *Server) GetTopSpecsContributions(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	lang := in.GetLanguage()
+	lang := items.NormalizeCacheLanguage(in.GetLanguage())
 
 	cacheKey := "API_INDEX_SPEC_CARS_9_" + lang
 	success := false

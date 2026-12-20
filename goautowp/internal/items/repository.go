@@ -437,6 +437,7 @@ type ItemFields struct {
 	NewChildItemsCount         bool
 	DescendantsCount           bool
 	NewDescendantsCount        bool
+	NewCategoryItemsCount      bool
 	NameText                   bool
 	DescendantPicturesCount    bool
 	ChildsCount                bool
@@ -3350,7 +3351,9 @@ func (s *Repository) addHierarchyColumns(fields *ItemFields, columns map[string]
 		columns[colDescendantsCount] = s.descendantsCountColumn
 	}
 
-	if fields.NewDescendantsCount {
+	if fields.NewCategoryItemsCount {
+		columns[colNewDescendantsCount] = NewDescendantsCountColumn{db: s.db, byLink: true}
+	} else if fields.NewDescendantsCount {
 		columns[colNewDescendantsCount] = s.newDescendantsCountColumn
 	}
 
