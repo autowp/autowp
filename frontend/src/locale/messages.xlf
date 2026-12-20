@@ -16707,6 +16707,104 @@ Transmission is not considered</source>
           <context context-type="linenumber">74,78</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="3841619436439332072" datatype="html">
+        <source>Social network</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/account/contacts-editor/account-contacts-editor.html</context>
+          <context context-type="linenumber">9,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="194067946846246769" datatype="html">
+        <source>Item ID</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/cars/specs-admin/cars-specs-admin.html</context>
+          <context context-type="linenumber">58,61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5722353260643724736" datatype="html">
+        <source>Payment method</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/donate/vod/donate-vod.html</context>
+          <context context-type="linenumber">151,152</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3099741642167775297" datatype="html">
+        <source>Download</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/gallery/carousel-item.html</context>
+          <context context-type="linenumber">34,35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6218566719637714212" datatype="html">
+        <source>Like</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/gallery/carousel-item.html</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1577537005953721906" datatype="html">
+        <source>Dislike</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/gallery/carousel-item.html</context>
+          <context context-type="linenumber">90,92</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="385306630141320822" datatype="html">
+        <source>Show full image</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/gallery/carousel-item.html</context>
+          <context context-type="linenumber">116,119</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5431751274119313993" datatype="html">
+        <source>First model year fraction</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/moder/items/item-meta-form/item-meta-form.html</context>
+          <context context-type="linenumber">179,182</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="618777090327826196" datatype="html">
+        <source>Last model year</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/moder/items/item-meta-form/item-meta-form.html</context>
+          <context context-type="linenumber">200,203</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5257699371799454788" datatype="html">
+        <source>Last model year fraction</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/moder/items/item-meta-form/item-meta-form.html</context>
+          <context context-type="linenumber">218,221</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1411779895749188056" datatype="html">
+        <source>Start month</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/moder/items/item-meta-form/item-meta-form.html</context>
+          <context context-type="linenumber">272,275</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1695038703427920668" datatype="html">
+        <source>End month</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/moder/items/item-meta-form/item-meta-form.html</context>
+          <context context-type="linenumber">326,329</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4675827487560069518" datatype="html">
+        <source>Still in production</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/moder/items/item-meta-form/item-meta-form.html</context>
+          <context context-type="linenumber">347,350</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1676157205785454770" datatype="html">
+        <source>Production count accuracy</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/moder/items/item-meta-form/item-meta-form.html</context>
+          <context context-type="linenumber">404,407</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

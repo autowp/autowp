@@ -73,9 +73,9 @@
                       (click)="loadSourceText(row)"
                     >
                       @if (row.sourceTextLoading()) {
-                        <span class="spinner-border spinner-border-sm me-1" role="status">
-                          <span class="visually-hidden" i18n>Loading…</span>
-                        </span>
+                        <output class="spinner-border spinner-border-sm me-1"
+                          ><span class="visually-hidden" i18n>Loading…</span></output
+                        >
                       } @else {
                         <i class="bi bi-envelope me-1" aria-hidden="true"></i>
                       }
@@ -119,9 +119,9 @@
                     (click)="loadAffectedPictures(row)"
                   >
                     @if (row.affectedPicturesLoading()) {
-                      <span class="spinner-border spinner-border-sm me-1" role="status">
-                        <span class="visually-hidden" i18n>Loading…</span>
-                      </span>
+                      <output class="spinner-border spinner-border-sm me-1"
+                        ><span class="visually-hidden" i18n>Loading…</span></output
+                      >
                     } @else {
                       <i class="bi bi-images me-1" aria-hidden="true"></i>
                     }
@@ -185,9 +185,9 @@
                     (click)="loadCleanupCandidates(row)"
                   >
                     @if (row.cleanupCandidatesLoading()) {
-                      <span class="spinner-border spinner-border-sm me-1" role="status">
-                        <span class="visually-hidden" i18n>Loading…</span>
-                      </span>
+                      <output class="spinner-border spinner-border-sm me-1"
+                        ><span class="visually-hidden" i18n>Loading…</span></output
+                      >
                     } @else {
                       <i class="bi bi-search me-1" aria-hidden="true"></i>
                     }
@@ -201,6 +201,8 @@
                     (submit)="$event.preventDefault(); addCleanupCandidate(row)"
                   >
                     <input
+                      aria-label="Picture ID"
+                      i18n-aria-label
                       type="text"
                       inputmode="numeric"
                       class="form-control form-control-sm objection-status"
@@ -214,9 +216,9 @@
                       [disabled]="row.addCandidatePictureId().submitting() || row.addCandidatePictureId().invalid()"
                     >
                       @if (row.addCandidatePictureId().submitting()) {
-                        <span class="spinner-border spinner-border-sm me-1" role="status">
-                          <span class="visually-hidden" i18n>Loading…</span>
-                        </span>
+                        <output class="spinner-border spinner-border-sm me-1"
+                          ><span class="visually-hidden" i18n>Loading…</span></output
+                        >
                       } @else {
                         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
                       }

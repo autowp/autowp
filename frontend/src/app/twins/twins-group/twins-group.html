@@ -14,7 +14,7 @@
 @if (groupResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
 } @else if (groupResource.isLoading()) {
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 } @else if (groupResource.value(); as group) {
   @if (!pageEnv.layoutParams().isGalleryPage) {
     @if (group) {

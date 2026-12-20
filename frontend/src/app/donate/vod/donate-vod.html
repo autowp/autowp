@@ -127,6 +127,8 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
       }
       <div class="mb-3">
         <textarea
+          aria-label="Your wishes"
+          i18n-aria-label
           name="comment"
           i18n-placeholder
           placeholder="Your wishes"
@@ -146,7 +148,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
   }
   @if (date && item) {
     <div>
-      <div class="btn-group mb-3" role="group">
+      <fieldset class="btn-group mb-3" aria-label="Payment method" i18n-aria-label>
         <input type="radio" class="btn-check" name="paymentType" value="AC" autocomplete="off" checked id="btn1" />
         <label class="btn btn-secondary" for="btn1">
           <span class="bi bi-credit-card me-1" aria-hidden="true"></span>
@@ -154,7 +156,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
         </label>
         <input type="radio" class="btn-check" name="paymentType" value="PC" autocomplete="off" id="btn3" />
         <label class="btn btn-secondary" for="btn3" i18n>YooMoney</label>
-      </div>
+      </fieldset>
       <div>
         <button type="submit" class="btn btn-primary" i18n>Pay</button>
       </div>

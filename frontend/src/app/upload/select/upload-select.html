@@ -6,7 +6,7 @@
   @if (data.brand; as brand) {
     <div class="select-in-brand">
       @if (loading()) {
-        <span class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></span>
+        <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
       }
       @if (brand.vehicles.length > 0) {
         <div class="my-1">
@@ -68,10 +68,18 @@
   } @else {
     <div>
       <div class="mb-4">
-        <input type="text" class="form-control" placeholder="Type to search …" i18n-placeholder [formField]="search" />
+        <input
+          aria-label="Brand"
+          i18n-aria-label
+          type="text"
+          class="form-control"
+          placeholder="Type to search …"
+          i18n-placeholder
+          [formField]="search"
+        />
       </div>
       @if (loading()) {
-        <span class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></span>
+        <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
       }
       <div class="row">
         @for (chunk of data.brands; track chunk) {

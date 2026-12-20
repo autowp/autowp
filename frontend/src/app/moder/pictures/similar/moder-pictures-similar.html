@@ -6,6 +6,8 @@
   </ng-template>
   <div class="input-group mb-3 similarity-filter">
     <input
+      aria-label="Brand"
+      i18n-aria-label
       placeholder="Brand"
       i18n-placeholder
       class="form-control"
@@ -24,7 +26,7 @@
   @if (picturesResource.error(); as error) {
     <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
   } @else if (picturesResource.isLoading()) {
-    <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   } @else if (picturesResource.value(); as data) {
     @if (data.paginator) {
       <app-paginator [data]="data.paginator" />

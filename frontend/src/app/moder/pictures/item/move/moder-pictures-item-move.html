@@ -147,7 +147,7 @@
         <app-paginator [data]="museums.paginator" />
       }
     } @else {
-      <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
     }
   }
   @if (factoriesActive$ | async) {
@@ -166,13 +166,15 @@
         <app-paginator [data]="factories.paginator" />
       }
     } @else {
-      <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
     }
   }
   @if (personsActive$ | async) {
     <div class="card card-body">
       <div class="mb-3">
         <input
+          aria-label="Person"
+          i18n-aria-label
           type="text"
           class="form-control"
           i18n-placeholder
@@ -193,7 +195,7 @@
           <app-paginator [data]="persons.paginator" />
         }
       } @else {
-        <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+        <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
       }
     </div>
   }
@@ -201,6 +203,8 @@
     <div class="card card-body">
       <div class="mb-3">
         <input
+          aria-label="Author"
+          i18n-aria-label
           type="text"
           class="form-control"
           i18n-placeholder
@@ -221,7 +225,7 @@
           <app-paginator [data]="authors.paginator" />
         }
       } @else {
-        <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+        <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
       }
     </div>
   }
@@ -241,7 +245,7 @@
         <app-paginator [data]="copyrights.paginator" />
       }
     } @else {
-      <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
     }
   }
   @if (brandsActive$ | async) {
@@ -254,7 +258,7 @@
             }
           </div>
         } @else {
-          <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
         }
         @if (engines$ | async; as engines) {
           @if (engines.length > 0) {
@@ -266,7 +270,7 @@
             }
           </div>
         } @else {
-          <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
         }
         @if (concepts$ | async; as concepts) {
           @if (concepts.items.length > 0) {
@@ -294,7 +298,7 @@
             </div>
           }
         } @else {
-          <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
         }
         <div class="my-1">
           <button
@@ -342,6 +346,8 @@
       <div class="card card-body">
         <div class="mb-3">
           <input
+            aria-label="Brand"
+            i18n-aria-label
             type="text"
             class="form-control"
             i18n-placeholder
@@ -369,7 +375,7 @@
             <app-paginator [data]="brands.paginator" />
           }
         } @else {
-          <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
         }
       </div>
     }

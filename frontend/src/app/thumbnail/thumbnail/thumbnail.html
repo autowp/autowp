@@ -127,6 +127,8 @@
             }
             @if (perspectiveForm[$index]; as row) {
               <select
+                aria-label="Perspective"
+                i18n-aria-label
                 class="form-select form-select-sm me-1 mb-2"
                 [formField]="row.perspective"
                 (change)="savePerspective(pictureItem, $index)"

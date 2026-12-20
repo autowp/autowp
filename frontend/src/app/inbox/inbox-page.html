@@ -13,7 +13,7 @@
 @if (inbox$ | async; as data) {
   <div class="row">
     <div class="col-lg-4 col-md-4 offset-lg-4 offset-md-4 mb-4">
-      <select class="form-select" [formField]="brandID" (change)="changeBrand()">
+      <select aria-label="Brand" i18n-aria-label class="form-select" [formField]="brandID" (change)="changeBrand()">
         <option ngValue="" i18n>All brands</option>
         @for (brand of data.inbox.brands; track brand.id) {
           <option [value]="brand.id">{{ brand.name }}</option>
@@ -85,8 +85,8 @@
       <app-paginator [data]="pictures.paginator" />
     }
   } @else {
-    <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
 } @else {
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

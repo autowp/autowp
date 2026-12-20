@@ -1,7 +1,7 @@
 @if (linksResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
 } @else if (linksResource.isLoading()) {
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 } @else if (linksResource.value(); as response) {
   @let links = response.items || [];
   @if (item(); as item) {
@@ -22,13 +22,13 @@
             @for (link of editForm.links; track link().value().id) {
               <tr>
                 <td>
-                  <input type="text" class="form-control" [formField]="link.name" />
+                  <input aria-label="Text" i18n-aria-label type="text" class="form-control" [formField]="link.name" />
                 </td>
                 <td>
-                  <input type="text" class="form-control" [formField]="link.url" />
+                  <input aria-label="Address" i18n-aria-label type="text" class="form-control" [formField]="link.url" />
                 </td>
                 <td>
-                  <select class="form-select" [formField]="link.type">
+                  <select aria-label="Type" i18n-aria-label class="form-select" [formField]="link.type">
                     <option value="default" i18n>interest link</option>
                     <option value="official" i18n>official</option>
                     <option value="club" i18n>club</option>
@@ -38,13 +38,25 @@
             }
             <tr>
               <td>
-                <input type="text" class="form-control" [formField]="editForm.newLink.name" />
+                <input
+                  aria-label="Text"
+                  i18n-aria-label
+                  type="text"
+                  class="form-control"
+                  [formField]="editForm.newLink.name"
+                />
               </td>
               <td>
-                <input type="text" class="form-control" [formField]="editForm.newLink.url" />
+                <input
+                  aria-label="Address"
+                  i18n-aria-label
+                  type="text"
+                  class="form-control"
+                  [formField]="editForm.newLink.url"
+                />
               </td>
               <td>
-                <select class="form-select" [formField]="editForm.newLink.type">
+                <select aria-label="Type" i18n-aria-label class="form-select" [formField]="editForm.newLink.type">
                   <option value="default" i18n>interest link</option>
                   <option value="official" i18n>official</option>
                   <option value="club" i18n>club</option>
@@ -56,9 +68,7 @@
                 <button class="btn btn-primary" type="submit" [disabled]="editForm().submitting()">
                   @if (editForm().submitting()) {
                     <span>
-                      <span class="spinner-border" role="status"
-                        ><span class="visually-hidden" i18n>Loading…</span></span
-                      >
+                      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
                     </span>
                   }
                   <ng-container i18n>Submit</ng-container>

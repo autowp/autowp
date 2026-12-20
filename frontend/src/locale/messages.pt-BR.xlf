@@ -17044,6 +17044,62 @@ Use o mesmo botão, formulário ou o mesmo endereço para denunciar material que
                       Excluir usuário
                     </target>
       </trans-unit>
+      <trans-unit id="3841619436439332072" datatype="html">
+        <source>Social network</source>
+        <target state="translated">Rede social</target>
+      </trans-unit>
+      <trans-unit id="194067946846246769" datatype="html">
+        <source>Item ID</source>
+        <target state="translated">ID do item</target>
+      </trans-unit>
+      <trans-unit id="5722353260643724736" datatype="html">
+        <source>Payment method</source>
+        <target state="translated">Forma de pagamento</target>
+      </trans-unit>
+      <trans-unit id="3099741642167775297" datatype="html">
+        <source>Download</source>
+        <target state="translated">Baixar</target>
+      </trans-unit>
+      <trans-unit id="6218566719637714212" datatype="html">
+        <source>Like</source>
+        <target state="translated">Gostei</target>
+      </trans-unit>
+      <trans-unit id="1577537005953721906" datatype="html">
+        <source>Dislike</source>
+        <target state="translated">Não gostei</target>
+      </trans-unit>
+      <trans-unit id="385306630141320822" datatype="html">
+        <source>Show full image</source>
+        <target state="translated">Mostrar imagem completa</target>
+      </trans-unit>
+      <trans-unit id="5431751274119313993" datatype="html">
+        <source>First model year fraction</source>
+        <target state="translated">Fração do primeiro ano-modelo</target>
+      </trans-unit>
+      <trans-unit id="618777090327826196" datatype="html">
+        <source>Last model year</source>
+        <target state="translated">Último ano-modelo</target>
+      </trans-unit>
+      <trans-unit id="5257699371799454788" datatype="html">
+        <source>Last model year fraction</source>
+        <target state="translated">Fração do último ano-modelo</target>
+      </trans-unit>
+      <trans-unit id="1411779895749188056" datatype="html">
+        <source>Start month</source>
+        <target state="translated">Mês de início da produção</target>
+      </trans-unit>
+      <trans-unit id="1695038703427920668" datatype="html">
+        <source>End month</source>
+        <target state="translated">Mês de término da produção</target>
+      </trans-unit>
+      <trans-unit id="4675827487560069518" datatype="html">
+        <source>Still in production</source>
+        <target state="translated">Ainda em produção</target>
+      </trans-unit>
+      <trans-unit id="1676157205785454770" datatype="html">
+        <source>Production count accuracy</source>
+        <target state="translated">Precisão da quantidade produzida</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

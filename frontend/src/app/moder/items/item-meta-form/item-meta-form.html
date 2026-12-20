@@ -176,6 +176,8 @@
             @let beginYearFraction = modelYears.begin_year_fraction;
             <div class="col-md-1 col-sm-2 mb-0">
               <select
+                aria-label="First model year fraction"
+                i18n-aria-label
                 class="form-select"
                 [class.is-invalid]="
                   (beginYearFraction().invalid() && (beginYearFraction().dirty() || beginYearFraction().touched())) ||
@@ -195,6 +197,8 @@
             @let endYear = modelYears.end_year;
             <div class="col-md-2 col-sm-4 mb-0">
               <input
+                aria-label="Last model year"
+                i18n-aria-label
                 type="number"
                 placeholder="to"
                 i18n-placeholder
@@ -211,6 +215,8 @@
             @let endYearFraction = modelYears.end_year_fraction;
             <div class="col-md-1 col-sm-2 mb-0">
               <select
+                aria-label="Last model year fraction"
+                i18n-aria-label
                 class="form-select"
                 [class.is-invalid]="
                   (endYearFraction().invalid() && (endYearFraction().dirty() || endYearFraction().touched())) ||
@@ -263,6 +269,8 @@
             @let beginMonth = begin.month;
             <div class="col-md-4 col-sm-7 mb-0">
               <select
+                aria-label="Start month"
+                i18n-aria-label
                 title="month"
                 i18n-title
                 class="form-select"
@@ -315,6 +323,8 @@
             @let endMonth = end.month;
             <div class="col-md-4 col-sm-7 mb-0">
               <select
+                aria-label="End month"
+                i18n-aria-label
                 title="month"
                 i18n-title
                 class="form-select"
@@ -334,6 +344,8 @@
             @let today = end.today;
             <div class="col-md-4 col-sm-3 mb-0">
               <select
+                aria-label="Still in production"
+                i18n-aria-label
                 title="today"
                 i18n-title
                 class="form-select"
@@ -389,6 +401,8 @@
             @let exactly = produced.exactly;
             <div class="col-md-4 col-sm-4 mb-0">
               <select
+                aria-label="Production count accuracy"
+                i18n-aria-label
                 class="form-select"
                 [class.is-invalid]="
                   (exactly().invalid() && (exactly().dirty() || exactly().touched())) ||

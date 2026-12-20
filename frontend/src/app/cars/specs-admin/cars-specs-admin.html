@@ -1,7 +1,7 @@
 @if (dataResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
 } @else if (dataResource.isLoading()) {
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 } @else if (dataResource.value(); as data) {
   <table class="table table-stripped">
     <caption i18n>
@@ -53,7 +53,15 @@
 
   @if (itemID(); as itemID) {
     <form novalidate (submit)="$event.preventDefault(); moveValues(itemID)">
-      <input type="text" placeholder="id" i18n-placeholder class="form-control item-id" [formField]="moveForm.itemId" />
+      <input
+        aria-label="Item ID"
+        i18n-aria-label
+        type="text"
+        placeholder="id"
+        i18n-placeholder
+        class="form-control item-id"
+        [formField]="moveForm.itemId"
+      />
       <button type="submit" class="btn btn-secondary" [disabled]="moveForm().submitting() || moveForm().invalid()">
         <ng-container i18n>Move</ng-container>
       </button>

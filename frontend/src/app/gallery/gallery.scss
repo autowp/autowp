@@ -35,7 +35,8 @@
     bottom: auto;
     top: 17px;
 
-    li {
+    button {
+      padding: 0;
       width: 14px;
       height: 14px;
       background: transparent;
@@ -72,12 +73,6 @@
     z-index: 1;
     background: none;
     border: none;
-    outline: none;
-
-    &:focus, &:active {
-      border: none;
-      outline: none;
-    }
 
     .fa {
       margin-top: 15px;
@@ -86,5 +81,11 @@
 
   .carousel-inner {
     height: 100%;
+  }
+
+  button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px #000;
   }
 }

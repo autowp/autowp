@@ -199,7 +199,7 @@
                         item.type === PictureItemType.PICTURE_ITEM_CONTENT &&
                         ((lastItem.item && !lastItem.hasItem) || (item.itemParentCacheAncestors?.items || []).length)
                       ) {
-                        <div class="btn-group" ngbDropdown role="group" placement="bottom-right">
+                        <div class="btn-group" ngbDropdown placement="bottom-right">
                           <button type="button" class="btn btn-secondary" ngbDropdownToggle>
                             <span class="caret" aria-hidden="true"></span>
                             <span class="visually-hidden"><ng-container i18n>Toggle Dropdown</ng-container></span>
@@ -323,14 +323,28 @@
                     />
                   </div>
                   <div class="col-6">
-                    <select title="Month" i18n-title class="form-select" [formField]="settingsForm.month">
+                    <select
+                      aria-label="Month"
+                      i18n-aria-label
+                      title="Month"
+                      i18n-title
+                      class="form-select"
+                      [formField]="settingsForm.month"
+                    >
                       @for (month of monthOptions; track month.value) {
                         <option [value]="month.value">{{ month.name }}</option>
                       }
                     </select>
                   </div>
                   <div class="col-3">
-                    <select title="Day" i18n-title class="form-select" [formField]="settingsForm.day">
+                    <select
+                      aria-label="Day"
+                      i18n-aria-label
+                      title="Day"
+                      i18n-title
+                      class="form-select"
+                      [formField]="settingsForm.day"
+                    >
                       @for (day of dayOptions; track day.value) {
                         <option [value]="day.value">{{ day.name }}</option>
                       }

@@ -47,7 +47,7 @@
 @if (usersResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
 } @else if (usersResource.isLoading()) {
-  <span class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></span>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 } @else if (usersResource.value(); as users) {
   <table class="table" aria-describedby="header">
     <thead>
@@ -73,7 +73,7 @@
           <td>
             @if (i < EXPANDED_ROWS_COUNT && (rating() === Rating.PICTURES || rating() === Rating.SPECS)) {
               @if (brandsResource.isLoading()) {
-                <span class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></span>
+                <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
               } @else if (brandsResource.value()?.[row.userId]; as brands) {
                 <div>
                   @for (brand of brands.brands; track brand) {
@@ -89,7 +89,7 @@
             }
             @if (i < EXPANDED_ROWS_COUNT && (rating() === Rating.PICTURE_LIKES || rating() === Rating.COMMENT_LIKES)) {
               @if (fansResource.isLoading()) {
-                <span class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></span>
+                <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
               } @else if (fansResource.value()?.[row.userId]; as fans) {
                 <div>
                   @for (fan of fans; track fan) {

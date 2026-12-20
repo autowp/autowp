@@ -143,7 +143,7 @@
       </div>
     }
   } @else {
-    <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
 } @else if (menuResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
@@ -153,5 +153,5 @@
     one (plain /mosts), so without these two branches the page stayed completely blank while the
     menu loaded, and stayed blank for good if it failed.
   -->
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

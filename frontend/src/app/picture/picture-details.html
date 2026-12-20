@@ -192,7 +192,12 @@
         @if (!picture.license) {
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="text-muted" i18n>Missing licence? Add one:</span>
-            <select class="form-select form-select-sm w-auto" [formField]="fillForm.license">
+            <select
+              aria-label="Licence"
+              i18n-aria-label
+              class="form-select form-select-sm w-auto"
+              [formField]="fillForm.license"
+            >
               @for (option of licenseOptions; track option.value) {
                 <option [value]="option.value">{{ option.label }}</option>
               }
@@ -207,6 +212,8 @@
               <i class="bi bi-question-circle" aria-hidden="true"></i>
             </button>
             <input
+              aria-label="Source URL"
+              i18n-aria-label
               type="url"
               class="form-control form-control-sm w-auto"
               placeholder="Source URL"
@@ -229,6 +236,8 @@
           <div class="d-flex align-items-center gap-2 mb-2">
             <span class="text-muted" i18n>Missing source? Add one:</span>
             <input
+              aria-label="Source URL"
+              i18n-aria-label
               type="url"
               class="form-control form-control-sm w-auto"
               placeholder="Source URL"

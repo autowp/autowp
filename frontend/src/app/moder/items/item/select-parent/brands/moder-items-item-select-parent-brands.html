@@ -1,6 +1,8 @@
 <div class="card card-body">
   <input
     #brandsSearch
+    aria-label="Brand"
+    i18n-aria-label
     type="text"
     class="form-control mb-4"
     placeholder="Type to search …"
@@ -10,7 +12,7 @@
   @if (brandsResource.error(); as error) {
     <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
   } @else if (brandsResource.isLoading()) {
-    <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   } @else if (brandsResource.value(); as response) {
     <div class="row">
       @for (chunk of response.items; track chunk) {

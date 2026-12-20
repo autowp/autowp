@@ -31,13 +31,18 @@
   </div>
 
   @if (item.image) {
-    <a class="download carousel-control" role="button" [href]="item.image.src">
+    <a class="download carousel-control" aria-label="Download" i18n-aria-label [href]="item.image.src">
       <i class="bi bi-download" aria-hidden="true"></i>
       <div class="badge rounded-pill text-bg-info text-dark">{{ item.image.filesize | bytes: 2 }}</div>
     </a>
   }
 
-  <a class="comments carousel-control" role="button" [routerLink]="prefix().concat([item.identity])">
+  <a
+    class="comments carousel-control"
+    aria-label="Comments"
+    i18n-aria-label
+    [routerLink]="prefix().concat([item.identity])"
+  >
     <i class="bi bi-chat-fill" aria-hidden="true"></i>
     @if (item.commentsCountTotal) {
       <div class="badge rounded-pill text-bg-info text-dark">
@@ -49,18 +54,24 @@
     }
   </a>
 
-  <a class="details carousel-control" role="button" [routerLink]="prefix().concat([item.identity])">
+  <a
+    class="details carousel-control"
+    aria-label="Details"
+    i18n-aria-label
+    [routerLink]="prefix().concat([item.identity])"
+  >
     <i class="bi bi-card-image" aria-hidden="true"></i>
   </a>
 
   @if (item.votes; as votes) {
-    <span
+    <button
+      type="button"
       class="like carousel-control"
-      role="button"
-      tabindex="0"
-      [class.disabled]="!authenticated()"
+      aria-label="Like"
+      i18n-aria-label
+      [attr.aria-pressed]="votes.value > 0"
+      [disabled]="!authenticated()"
       (click)="vote(1)"
-      (keyup.enter)="vote(1)"
     >
       <i
         class="bi"
@@ -69,16 +80,17 @@
         [class.bi-hand-thumbs-up]="votes.value <= 0"
       ></i>
       @if (votes.positive > 0) {
-        <div class="badge rounded-pill text-bg-success">{{ votes.positive }}</div>
+        <span class="badge rounded-pill text-bg-success">{{ votes.positive }}</span>
       }
-    </span>
-    <span
+    </button>
+    <button
+      type="button"
       class="dislike carousel-control"
-      role="button"
-      tabindex="0"
-      [class.disabled]="!authenticated()"
+      aria-label="Dislike"
+      i18n-aria-label
+      [attr.aria-pressed]="votes.value < 0"
+      [disabled]="!authenticated()"
       (click)="vote(-1)"
-      (keyup.enter)="vote(-1)"
     >
       <i
         class="bi"
@@ -87,19 +99,26 @@
         [class.bi-hand-thumbs-down]="votes.value >= 0"
       ></i>
       @if (votes.negative > 0) {
-        <div class="badge rounded-pill text-bg-danger">{{ votes.negative }}</div>
+        <span class="badge rounded-pill text-bg-danger">{{ votes.negative }}</span>
       }
-    </span>
+    </button>
   }
 
   @if ((item.imageGallery && cropLoading()) || (item.imageGalleryFull && fullLoading())) {
     <div class="loading-icon">
-      <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
     </div>
   }
   @if (item.imageGallery && !cropLoading() && !fullLoading()) {
-    <span class="carousel-control-full" tabindex="0" (click)="toggleCrop()" (keyup.enter)="toggleCrop()"
-      ><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i
-    ></span>
+    <button
+      type="button"
+      class="carousel-control-full"
+      aria-label="Show full image"
+      i18n-aria-label
+      [attr.aria-pressed]="!cropMode()"
+      (click)="toggleCrop()"
+    >
+      <i class="bi bi-arrows-fullscreen" aria-hidden="true"></i>
+    </button>
   }
 }

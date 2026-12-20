@@ -33,7 +33,13 @@
     <div class="content">
       @if (row.editForm; as editForm) {
         <form class="comment-edit mb-2" novalidate (submit)="$event.preventDefault(); saveEdit(row.message)">
-          <textarea rows="4" class="form-control" [formField]="editForm"></textarea>
+          <textarea
+            aria-label="Comment"
+            i18n-aria-label
+            rows="4"
+            class="form-control"
+            [formField]="editForm"
+          ></textarea>
           <div class="mt-1">
             <button
               type="submit"

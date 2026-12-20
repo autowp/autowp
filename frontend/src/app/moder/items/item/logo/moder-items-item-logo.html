@@ -16,7 +16,16 @@
       @if (canLogo) {
         <div>
           <div class="mb-3">
-            <input #input type="file" name="file" class="form-control" accept="image/*" (change)="onChange($event)" />
+            <input
+              #input
+              aria-label="Logotype"
+              i18n-aria-label
+              type="file"
+              name="file"
+              class="form-control"
+              accept="image/*"
+              (change)="onChange($event)"
+            />
           </div>
           @if (progress && !progress.success) {
             <ngb-progressbar

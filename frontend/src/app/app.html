@@ -77,7 +77,15 @@
             <input type="hidden" name="ie" value="utf-8" />
             <input type="hidden" name="domains" [value]="searchHostname" />
             <input type="hidden" name="sitesearch" [value]="searchHostname" />
-            <input type="text" class="form-control" placeholder="Search" i18n-placeholder="@@layout/search" name="q" />
+            <input
+              aria-label="Search"
+              i18n-aria-label="@@layout/search"
+              type="text"
+              class="form-control"
+              placeholder="Search"
+              i18n-placeholder="@@layout/search"
+              name="q"
+            />
           </form>
         }
         <ul class="nav navbar-nav navbar-right">

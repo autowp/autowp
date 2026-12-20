@@ -7,7 +7,7 @@
     <p class="float-end"><ng-container i18n>Weight</ng-container>: {{ user.specsWeight.toFixed(2) }}</p>
   }
 } @else {
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
 @if ({value: filter$ | async}; as filter) {
@@ -50,7 +50,7 @@
     >
   </div>
 } @else {
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
 @if (data$ | async; as data) {
@@ -114,7 +114,7 @@
                   @if (value.user$ | async; as user) {
                     <app-user [user]="user" />
                   } @else {
-                    <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+                    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
                   }
                 </div>
               }
@@ -129,5 +129,5 @@
     <app-paginator [data]="data.paginator" />
   }
 } @else {
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

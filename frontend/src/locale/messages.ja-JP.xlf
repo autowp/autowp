@@ -17632,6 +17632,62 @@ Transmission is not considered</source>
         <source><x id="INTERPOLATION" equiv-text="{{ picture.views / 1000 | number: &apos;1.0-1&apos; }}"/>K</source>
         <target state="translated"><x id="INTERPOLATION"/> 千</target>
       </trans-unit>
+      <trans-unit id="3841619436439332072" datatype="html">
+        <source>Social network</source>
+        <target state="translated">ソーシャルネットワーク</target>
+      </trans-unit>
+      <trans-unit id="194067946846246769" datatype="html">
+        <source>Item ID</source>
+        <target state="translated">項目ID</target>
+      </trans-unit>
+      <trans-unit id="5722353260643724736" datatype="html">
+        <source>Payment method</source>
+        <target state="translated">お支払い方法</target>
+      </trans-unit>
+      <trans-unit id="3099741642167775297" datatype="html">
+        <source>Download</source>
+        <target state="translated">ダウンロード</target>
+      </trans-unit>
+      <trans-unit id="6218566719637714212" datatype="html">
+        <source>Like</source>
+        <target state="translated">高評価</target>
+      </trans-unit>
+      <trans-unit id="1577537005953721906" datatype="html">
+        <source>Dislike</source>
+        <target state="translated">低評価</target>
+      </trans-unit>
+      <trans-unit id="385306630141320822" datatype="html">
+        <source>Show full image</source>
+        <target state="translated">画像全体を表示</target>
+      </trans-unit>
+      <trans-unit id="5431751274119313993" datatype="html">
+        <source>First model year fraction</source>
+        <target state="translated">最初のモデルイヤーの端数</target>
+      </trans-unit>
+      <trans-unit id="618777090327826196" datatype="html">
+        <source>Last model year</source>
+        <target state="translated">最後のモデルイヤー</target>
+      </trans-unit>
+      <trans-unit id="5257699371799454788" datatype="html">
+        <source>Last model year fraction</source>
+        <target state="translated">最後のモデルイヤーの端数</target>
+      </trans-unit>
+      <trans-unit id="1411779895749188056" datatype="html">
+        <source>Start month</source>
+        <target state="translated">生産開始月</target>
+      </trans-unit>
+      <trans-unit id="1695038703427920668" datatype="html">
+        <source>End month</source>
+        <target state="translated">生産終了月</target>
+      </trans-unit>
+      <trans-unit id="4675827487560069518" datatype="html">
+        <source>Still in production</source>
+        <target state="translated">現在も生産中</target>
+      </trans-unit>
+      <trans-unit id="1676157205785454770" datatype="html">
+        <source>Production count accuracy</source>
+        <target state="translated">生産台数の精度</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

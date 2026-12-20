@@ -162,7 +162,7 @@
             </div>
           }
         } @else {
-          <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
         }
         @if (commentsResource.error(); as error) {
           <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
@@ -190,7 +190,7 @@
             </div>
           }
         } @else {
-          <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
         }
       </div>
       <div class="col-md-6">
@@ -284,7 +284,7 @@
                 <p><ng-container i18n>Last visit from IP-address:</ng-container> {{ user.lastIp }}</p>
               }
               @if (ipResource.isLoading()) {
-                <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+                <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
               } @else if (ipResource.value(); as ip) {
                 @if (ip && ip.blacklist) {
                   <div>
@@ -343,5 +343,5 @@
     </div>
   }
 } @else {
-  <div class="spinner-border" role="status"><span class="visually-hidden" i18n>Loading…</span></div>
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

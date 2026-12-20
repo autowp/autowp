@@ -1,4 +1,10 @@
-<select class="form-select perspective" [formField]="select" (change)="change()">
+<select
+  aria-label="Perspective"
+  i18n-aria-label
+  class="form-select perspective"
+  [formField]="select"
+  (change)="change()"
+>
   <option [value]="0">--</option>
   @for (perspective of perspectives$ | async; track perspective.id) {
     <option [value]="perspective.id">

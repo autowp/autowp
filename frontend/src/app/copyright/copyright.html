@@ -98,9 +98,7 @@
           @if (recaptchaKeyResource.error(); as error) {
             <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
           } @else if (recaptchaKeyResource.isLoading()) {
-            <div class="spinner-border spinner-border-sm" role="status">
-              <span class="visually-hidden" i18n>Loading…</span>
-            </div>
+            <output class="spinner-border spinner-border-sm"><span class="visually-hidden" i18n>Loading…</span></output>
           } @else if (recaptchaKeyResource.value(); as response) {
             <re-captcha [siteKey]="response.publicKey" (resolved)="resolved($event)" />
           }
@@ -168,9 +166,7 @@
           @if (recaptchaKeyResource.error(); as error) {
             <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
           } @else if (recaptchaKeyResource.isLoading()) {
-            <div class="spinner-border spinner-border-sm" role="status">
-              <span class="visually-hidden" i18n>Loading…</span>
-            </div>
+            <output class="spinner-border spinner-border-sm"><span class="visually-hidden" i18n>Loading…</span></output>
           } @else if (recaptchaKeyResource.value(); as response) {
             <re-captcha [siteKey]="response.publicKey" (resolved)="resolved($event)" />
           }

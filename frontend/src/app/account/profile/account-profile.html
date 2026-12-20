@@ -19,7 +19,15 @@
     }
     <div class="row">
       <div class="col-6">
-        <input #input type="file" accept="image/*" class="form-control" (change)="onChange(user, $event)" />
+        <input
+          #input
+          aria-label="Photo"
+          i18n-aria-label
+          type="file"
+          accept="image/*"
+          class="form-control"
+          (change)="onChange(user, $event)"
+        />
         @for (message of photoInvalidParams() | invalidParams: 'photo'; track message) {
           <p class="invalid-feedback d-block">{{ message }}</p>
         }

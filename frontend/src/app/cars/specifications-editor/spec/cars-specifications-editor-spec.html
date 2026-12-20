@@ -28,7 +28,16 @@
                     </td>
                   } @else {
                     <td>
-                      <div [style.padding-left.px]="attr.deep * 20">{{ attr.name }}</div>
+                      <div [style.padding-left.px]="attr.deep * 20">
+                        @if (
+                          attr.isMultiple &&
+                          (attr.typeId === AttrAttributeTypeId.LIST || attr.typeId === AttrAttributeTypeId.TREE)
+                        ) {
+                          {{ attr.name }}
+                        } @else {
+                          <label for="spec-{{ item.id }}-{{ attr.id }}">{{ attr.name }}</label>
+                        }
+                      </div>
                     </td>
                     <td>
                       <div class="input-group input-group-sm">
@@ -53,7 +62,11 @@
                               [label]="attr.name"
                             />
                           } @else {
-                            <select class="form-select form-select-sm" [formField]="control.value">
+                            <select
+                              id="spec-{{ item.id }}-{{ attr.id }}"
+                              class="form-select form-select-sm"
+                              [formField]="control.value"
+                            >
                               @for (option of attr.options$ | async; track option.id) {
                                 <option [value]="option.id">{{ option.name }}</option>
                               }
@@ -61,6 +74,7 @@
                           }
                         } @else if (attr.typeId === AttrAttributeTypeId.BOOLEAN) {
                           <select
+                            id="spec-{{ item.id }}-{{ attr.id }}"
                             class="form-select form-select-sm"
                             [formField]="control.value"
                             [class.is-invalid]="
@@ -73,6 +87,7 @@
                           </select>
                         } @else if (attr.typeId === AttrAttributeTypeId.INTEGER) {
                           <input
+                            id="spec-{{ item.id }}-{{ attr.id }}"
                             type="number"
                             class="form-control form-control-sm"
                             [formField]="control.value"
@@ -82,6 +97,7 @@
                           />
                         } @else if (attr.typeId === AttrAttributeTypeId.FLOAT) {
                           <input
+                            id="spec-{{ item.id }}-{{ attr.id }}"
                             type="number"
                             class="form-control form-control-sm"
                             [step]="attr.step"
@@ -92,6 +108,7 @@
                           />
                         } @else if (attr.typeId === AttrAttributeTypeId.STRING) {
                           <input
+                            id="spec-{{ item.id }}-{{ attr.id }}"
                             type="text"
                             class="form-control form-control-sm"
                             [formField]="control.value"
@@ -101,7 +118,11 @@
                           />
                         }
                         @if (attr.typeId === AttrAttributeTypeId.TEXT) {
-                          <textarea class="form-control form-control-sm" [formField]="control.value"></textarea>
+                          <textarea
+                            id="spec-{{ item.id }}-{{ attr.id }}"
+                            class="form-control form-control-sm"
+                            [formField]="control.value"
+                          ></textarea>
                         }
                         @if (attr.unitId !== '0') {
                           <span class="unit input-group-text" [title]="attr.unitName">{{ attr.unitAbbr }}</span>
