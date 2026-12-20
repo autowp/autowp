@@ -2,6 +2,7 @@ package itemparentextractor
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -152,7 +153,7 @@ func (s *Extractor) ExtractRows(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemparentextractor.ExtractRows: %w", err)
 	}
 
 	res := make([]*pb.ItemParent, 0, len(rows))
@@ -203,7 +204,7 @@ func (s *Extractor) prefetchItems(
 		Language: lang,
 	}, itemmapper.FieldsFromProto(fields), items.OrderByNone, false)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemparentextractor.prefetchItems: List: %w", err)
 	}
 
 	// The two relation branches share the outer lookup budget. Nested pictures
@@ -212,7 +213,7 @@ func (s *Extractor) prefetchItems(
 
 	extracted, err := s.itemExtractor.ExtractRows(ctx, itemRows, fields, lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemparentextractor.prefetchItems: ExtractRows: %w", err)
 	}
 
 	itemsMap := make(map[int64]*pb.Item, len(extracted))

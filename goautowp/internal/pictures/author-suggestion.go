@@ -2,11 +2,13 @@ package pictures
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
@@ -80,7 +82,7 @@ func (s *Repository) ResolveAuthorPersons(ctx context.Context, rawName string) (
 		Order(schema.ItemTableIDCol.Asc()).
 		ScanValsContext(ctx, &ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.ResolveAuthorPersons: scan rows: %w", err)
 	}
 
 	return ids, nil
@@ -110,7 +112,7 @@ func (s *Repository) SetPictureAuthorSuggestions(
 		OnConflict(goqu.DoNothing()).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.SetPictureAuthorSuggestions: execute statement")
 }
 
 // PictureAuthorSuggestions returns the stored author candidates for a picture, oldest item id
@@ -131,7 +133,7 @@ func (s *Repository) PictureAuthorSuggestions(
 		Order(schema.PictureAuthorSuggestionTableItemIDCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.PictureAuthorSuggestions: scan rows")
 }
 
 // DeleteAuthorSuggestionsByItem removes every advisory author-suggestion candidate pointing at
@@ -142,7 +144,7 @@ func (s *Repository) DeleteAuthorSuggestionsByItem(ctx context.Context, itemID i
 		Where(schema.PictureAuthorSuggestionTableItemIDCol.Eq(itemID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.DeleteAuthorSuggestionsByItem: execute statement")
 }
 
 // PictureOwnerAndStatus returns the owner id and status of a picture. found is false when no such
@@ -157,7 +159,7 @@ func (s *Repository) PictureOwnerAndStatus(
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		ScanStructContext(ctx, &row)
 	if err != nil || !found {
-		return 0, schema.PictureStatusUnknown, found, err
+		return 0, schema.PictureStatusUnknown, found, errutil.Wrap(err, "pictures.PictureOwnerAndStatus: scan result")
 	}
 
 	return row.OwnerID.Int64, row.Status, true, nil

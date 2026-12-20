@@ -58,12 +58,12 @@ func (s Brakes) Items(
 	for _, axis := range []BrakesAxis{rear, front} {
 		axisSelect, err := listOptions.Select(db, query.ItemAlias)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Brakes.Items: Select: %w", err)
 		}
 
 		diameter, err := attrsRepository.Attribute(ctx, axis.Diameter)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Brakes.Items: Attribute: %w", err)
 		}
 
 		if diameter == nil {
@@ -72,12 +72,12 @@ func (s Brakes) Items(
 
 		diameterValueTable, err := attrs.ValueTableByType(diameter.TypeID.AttributeTypeID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Brakes.Items: ValueTableByType: %w", err)
 		}
 
 		thickness, err := attrsRepository.Attribute(ctx, axis.Thickness)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Brakes.Items: Attribute: %w", err)
 		}
 
 		if thickness == nil {
@@ -86,7 +86,7 @@ func (s Brakes) Items(
 
 		thicknessValueTable, err := attrs.ValueTableByType(thickness.TypeID.AttributeTypeID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Brakes.Items: ValueTableByType: %w", err)
 		}
 
 		axisSelect = axisSelect.Select(
@@ -133,7 +133,7 @@ func (s Brakes) Items(
 		Limit(uint(listOptions.Limit)).
 		ScanValsContext(ctx, &itemIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Brakes.Items: scan rows: %w", err)
 	}
 
 	unit, err := attrsRepository.Localizer(lang).Localize(&i18n.LocalizeConfig{MessageID: "specs/unit/1/abbr"})
@@ -171,12 +171,12 @@ func (s Brakes) brakesHTML(
 	for _, axis := range axises {
 		_, diameterValue, err := attrsRepository.ActualValueText(ctx, axis.Diameter, itemID, lang)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("mosts.brakesHTML: ActualValueText: %w", err)
 		}
 
 		_, thicknessValue, err := attrsRepository.ActualValueText(ctx, axis.Thickness, itemID, lang)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("mosts.brakesHTML: ActualValueText: %w", err)
 		}
 
 		if len(diameterValue) > 0 || len(thicknessValue) > 0 {

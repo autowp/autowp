@@ -10,6 +10,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/autowp/goautowp/internal/transport/grpc/picturemapper"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 )
@@ -127,5 +128,11 @@ func TestDfDistanceBatchPreservesFilters(t *testing.T) {
 		nil,
 		picturemapper.OrderFromProto(pb.PicturesRequest_ORDER_NONE),
 	)
-	require.EqualError(t, err, singleErr.Error())
+
+	var batchSQL, singleSQL *pq.Error
+	require.ErrorAs(t, err, &batchSQL)
+	require.ErrorAs(t, singleErr, &singleSQL)
+	require.Equal(t, "42703", batchSQL.SQLState())
+	require.Equal(t, singleSQL.Code, batchSQL.Code)
+	require.Equal(t, singleSQL.Message, batchSQL.Message)
 }

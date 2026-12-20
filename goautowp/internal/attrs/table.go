@@ -3,6 +3,7 @@ package attrs
 import (
 	"bytes"
 	"embed"
+	"fmt"
 	"html/template"
 
 	"github.com/autowp/goautowp/internal/schema"
@@ -137,7 +138,7 @@ func (s *CarSpecTable) Cells(attribute *AttributeRow) ([]Cell, bool) {
 func (s *CarSpecTable) Render() (string, error) {
 	tmpl, err := template.New("specs.tmpl").ParseFS(TemplatesFS, "specs.tmpl")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("attrs.Render: ParseFS: %w", err)
 	}
 
 	templateAttrs := make([]TemplateAttr, 0)
@@ -163,7 +164,7 @@ func (s *CarSpecTable) Render() (string, error) {
 		ItemsLenPlusOne: len(s.Items) + 1,
 	})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("attrs.Render: Execute: %w", err)
 	}
 
 	return buf.String(), nil

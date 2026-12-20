@@ -2,6 +2,7 @@ package pictures
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -56,7 +57,7 @@ func (s *Server) extractNewboxPictures(
 				pictures.OrderByAcceptDatetimeDesc,
 			)
 			if err != nil {
-				return err
+				return fmt.Errorf("pictures.extractNewboxPictures: GroupedPictures: %w", err)
 			}
 
 			includeEmptyPictureGroups(selections, selected)
@@ -81,7 +82,7 @@ func (s *Server) extractNewboxPictures(
 	if len(lookups) > 1 && limit > 1 {
 		ctx = extraction.WithPictureParallelism(ctx, limit/len(lookups))
 		if err := extraction.Run(ctx, lookups); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictures.extractNewboxPictures: %w", err)
 		}
 	} else {
 		for _, lookup := range lookups {
@@ -127,7 +128,7 @@ func (s *Server) extractNewboxPictureRows(
 
 	extracted, err := s.pictureExtractor.ExtractRows(ctx, rows, fields, lang, user)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.extractNewboxPictureRows: ExtractRows: %w", err)
 	}
 
 	byID := make(map[int64]*pb.Picture, len(extracted))

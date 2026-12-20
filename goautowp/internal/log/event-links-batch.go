@@ -2,6 +2,7 @@ package log
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -40,7 +41,7 @@ func (s *Repository) preloadEventLinks(ctx context.Context, rows []Event) error 
 	})
 
 	if err := group.Wait(); err != nil {
-		return err
+		return fmt.Errorf("log.preloadEventLinks: %w", err)
 	}
 
 	for index, row := range rows {
@@ -92,7 +93,7 @@ func (s *Repository) eventLinks(
 	err := s.db.From(combined.As("batch")).Select(goqu.Star()).
 		Order(goqu.C("event_id").Asc(), goqu.C("position").Asc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("log.eventLinks: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

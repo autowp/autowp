@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/ban"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -79,7 +80,7 @@ func (s *Monitoring) ListOfTopNetworks(ctx context.Context, limit uint) ([]Netwo
 		GroupBy(networkExpression()).Order(goqu.I(schema.CountAlias).Desc(), goqu.I(networkAlias).Asc()).Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "traffic.ListOfTopNetworks: scan rows")
 }
 
 // ListNetworkIPs uses a range over the leading inet column of the existing primary key.
@@ -113,7 +114,7 @@ func (s *Monitoring) ListNetworkIPs(ctx context.Context, prefix netip.Prefix, li
 	).GroupBy(schema.IPMonitoringTableIPCol).Order(goqu.I(schema.CountAlias).Desc(), schema.IPMonitoringTableIPCol.Asc()).
 		Limit(limit).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("traffic.ListNetworkIPs: scan rows: %w", err)
 	}
 
 	result := make([]ListOfTopItem, 0, len(rows))
@@ -156,7 +157,7 @@ func (s *Monitoring) ListNetworksByBanProfile(ctx context.Context, profile Autob
 		Limit(networkCandidateLimit).
 		ScanValsContext(ctx, &addresses)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("traffic.ListNetworksByBanProfile: scan rows: %w", err)
 	}
 
 	result := make([]netip.Prefix, 0, len(addresses))
@@ -189,12 +190,12 @@ func (s *Repository) AutoBanNetworksByProfile(ctx context.Context, profile Autob
 		}
 
 		if err != nil && !errors.Is(err, ban.ErrBanItemNotFound) {
-			return err
+			return fmt.Errorf("traffic.AutoBanNetworksByProfile: NetworkBan: %w", err)
 		}
 
 		reason := profile.Reason + " " + prefix.String()
 		if err := s.Ban.AddNetwork(ctx, prefix, profile.Time, reason); err != nil {
-			return err
+			return fmt.Errorf("traffic.AutoBanNetworksByProfile: AddNetwork: %w", err)
 		}
 
 		logging.Warnf(

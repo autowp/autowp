@@ -35,7 +35,7 @@ func (s Power) Items(
 ) (*MostData, error) {
 	powerAttr, err := attrsRepository.Attribute(ctx, s.PowerAttribute)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Power.Items: Attribute: %w", err)
 	}
 
 	if powerAttr == nil {
@@ -44,7 +44,7 @@ func (s Power) Items(
 
 	valueTable, err := attrs.ValueTableByType(powerAttr.TypeID.AttributeTypeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Power.Items: ValueTableByType: %w", err)
 	}
 
 	orderExpr := valueTable.ValueCol.Desc()
@@ -54,7 +54,7 @@ func (s Power) Items(
 
 	sqSelect, err := listOptions.Select(db, query.ItemAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Power.Items: Select: %w", err)
 	}
 
 	iAliasTable := goqu.T(query.ItemAlias)
@@ -74,7 +74,7 @@ func (s Power) Items(
 		Limit(uint(listOptions.Limit)).
 		ScanValsContext(ctx, &itemIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Power.Items: scan rows: %w", err)
 	}
 
 	labels, err := localizePower(attrsRepository.Localizer(lang))
@@ -87,7 +87,7 @@ func (s Power) Items(
 	for _, itemID := range itemIDs {
 		_, value, err := attrsRepository.ActualValueText(ctx, s.PowerAttribute, itemID, lang)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Power.Items: load power: %w", err)
 		}
 
 		turboValue, turbo, err := attrsRepository.ActualValueText(
@@ -97,14 +97,14 @@ func (s Power) Items(
 			lang,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Power.Items: load turbo: %w", err)
 		}
 
 		turbo = labels.turboDescription(turbo, turboValue.ListValue)
 
 		volume, err := attrsRepository.ActualValue(ctx, s.VolumeAttribute, itemID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Power.Items: load volume: %w", err)
 		}
 
 		_, cylindersLayout, err := attrsRepository.ActualValueText(
@@ -114,12 +114,12 @@ func (s Power) Items(
 			lang,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Power.Items: load cylinder layout: %w", err)
 		}
 
 		cylindersCount, err := attrsRepository.ActualValue(ctx, s.CylindersCountAttribute, itemID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Power.Items: load cylinder count: %w", err)
 		}
 
 		valvePerCylinder, err := attrsRepository.ActualValue(
@@ -128,7 +128,7 @@ func (s Power) Items(
 			itemID,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Power.Items: load valves per cylinder: %w", err)
 		}
 
 		cyl := s.cylinders(cylindersLayout, cylindersCount.IntValue, valvePerCylinder.IntValue)

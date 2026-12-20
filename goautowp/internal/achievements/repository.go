@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/i18nbundle"
@@ -130,7 +132,7 @@ func (s *Repository) Grant(ctx context.Context, userID int64, achievementID int3
 			return false, nil // deleted or nonexistent — never grant
 		}
 
-		return false, err
+		return false, fmt.Errorf("achievements.Grant: User: %w", err)
 	}
 
 	res, err := s.db.Insert(schema.UserAchievementTable).Rows(goqu.Record{
@@ -139,12 +141,12 @@ func (s *Repository) Grant(ctx context.Context, userID int64, achievementID int3
 		schema.UserAchievementTableCreatedAtColName:     schema.Now(),
 	}).OnConflict(goqu.DoNothing()).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("achievements.Grant: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("achievements.Grant: read affected row count: %w", err)
 	}
 
 	granted := affected > 0
@@ -199,7 +201,7 @@ func (s *Repository) RecomputeTopPicturesContributors(ctx context.Context) (int,
 		HasPictures: &trueRef,
 	}, users.UserFields{}, users.OrderByPicturesTotalDesc)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("achievements.RecomputeTopPicturesContributors: Users: %w", err)
 	}
 
 	grantedCount := 0
@@ -232,7 +234,7 @@ func (s *Repository) RecomputeVeteranBadges(ctx context.Context) (int, error) {
 		schema.UserTableRegDateCol.Lte(goqu.L("NOW() - INTERVAL '10 years'")),
 	).ScanValsContext(ctx, &userIDs)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("achievements.RecomputeVeteranBadges: scan rows: %w", err)
 	}
 
 	grantedCount := 0
@@ -280,7 +282,7 @@ func (s *Repository) Progress(
 		Where(schema.UserAchievementProgressTableUserIDCol.Eq(userID)).
 		ScanStructsContext(ctx, &counters)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("achievements.Progress: scan rows: %w", err)
 	}
 
 	var result []SeriesProgress
@@ -330,7 +332,7 @@ func (s *Repository) UserAchievements(ctx context.Context, userID int64) (*UserA
 		Order(schema.AchievementTableIDCol.Asc()).
 		ScanStructsContext(ctx, &earned)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("achievements.UserAchievements: scan rows: %w", err)
 	}
 
 	earnedCodes := make(map[string]bool, len(earned))
@@ -396,7 +398,7 @@ func (s *Repository) AchievementCounts(ctx context.Context) ([]schema.Achievemen
 		Order(schema.AchievementTableIDCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "achievements.AchievementCounts: scan rows")
 }
 
 // notifyGranted takes the already-fetched user (Grant just looked it up to check
@@ -404,7 +406,7 @@ func (s *Repository) AchievementCounts(ctx context.Context) ([]schema.Achievemen
 func (s *Repository) notifyGranted(ctx context.Context, user *schema.UsersRow, achievementID int32) error {
 	uri, err := s.hostManager.URIByLanguage(user.Language)
 	if err != nil {
-		return err
+		return fmt.Errorf("achievements.notifyGranted: URIByLanguage: %w", err)
 	}
 
 	profileURL := frontend.UserURL(uri, user.ID, user.Identity) + "#achievements"
@@ -414,14 +416,14 @@ func (s *Repository) notifyGranted(ctx context.Context, user *schema.UsersRow, a
 		return err
 	}
 
-	return s.messagingRepository.CreateMessageFromTemplate(
+	return errutil.Wrap(s.messagingRepository.CreateMessageFromTemplate(
 		ctx, 0, user.ID, achievementGrantedMessageID,
 		map[string]any{
 			achievementMessageProfileURLKey: profileURL,
 			achievementMessageNameKey:       name,
 		},
 		user.Language,
-	)
+	), "achievements.notifyGranted: CreateMessageFromTemplate")
 }
 
 // achievementName is the achievement's localized display name - the same wording the frontend's
@@ -435,7 +437,7 @@ func (s *Repository) achievementName(ctx context.Context, achievementID int32, l
 		Where(schema.AchievementTableIDCol.Eq(achievementID)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("achievements.achievementName: scan result: %w", err)
 	}
 
 	if !success {
@@ -477,7 +479,7 @@ func (s *Repository) incrementAndGrant(ctx context.Context, userID int64, metric
 		},
 	)).Returning(schema.UserAchievementProgressTableCountCol).Executor().ScanValContext(ctx, &count)
 	if err != nil {
-		return err
+		return fmt.Errorf("achievements.incrementAndGrant: scan result: %w", err)
 	}
 
 	for _, rung := range tiers {

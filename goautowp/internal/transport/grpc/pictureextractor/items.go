@@ -2,6 +2,7 @@ package pictureextractor
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -24,7 +25,7 @@ func (s *Extractor) preloadPictureItems(
 
 	options, err := querymapper.PictureItemListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadPictureItems: PictureItemListOptionsFromProto: %w", err)
 	}
 
 	if options == nil {
@@ -41,14 +42,14 @@ func (s *Extractor) preloadPictureItems(
 
 	rows, err := repository.PictureItems(ctx, options, picturemapper.ItemsOrderFromProto(request.GetOrder()), 0)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadPictureItems: PictureItems: %w", err)
 	}
 
 	extractor := s.dependencies.PictureItemExtractor()
 
 	extracted, err := extractor.ExtractRows(ctx, rows, request.GetFields(), lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadPictureItems: ExtractRows: %w", err)
 	}
 
 	for _, item := range extracted {
@@ -81,7 +82,7 @@ func (s *Extractor) preloadPictureModerVotes(
 		querymapper.PictureModerVoteListOptionsFromProto(request.GetOptions()),
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadPictureModerVotes: PictureModerVotesBatch: %w", err)
 	}
 
 	extracted := picturemapper.ModerVotesToProto(rows)

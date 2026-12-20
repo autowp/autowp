@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
@@ -36,7 +37,7 @@ func (s *Repository) Text(ctx context.Context, id int32) (string, error) {
 
 	success, err := sqlSelect.Executor().ScanValContext(ctx, &result)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("textstorage.Text: scan result: %w", err)
 	}
 
 	if !success {
@@ -74,7 +75,7 @@ func (s *Repository) FirstText(ctx context.Context, ids []int32) (string, error)
 		Limit(1).
 		ScanValContext(ctx, &result)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("textstorage.FirstText: scan result: %w", err)
 	}
 
 	if !success {
@@ -95,7 +96,7 @@ func (s *Repository) CreateText(ctx context.Context, text string, userID int64) 
 		schema.TextstorageTextTableLastUpdatedColName: goqu.Func("NOW"),
 	}).Returning(schema.TextstorageTextTableIDCol).Executor().ScanValContext(ctx, &id)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("textstorage.CreateText: scan result: %w", err)
 	}
 
 	if !success {
@@ -123,12 +124,12 @@ func (s *Repository) SetText(ctx context.Context, textID int32, text string, use
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("textstorage.SetText: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("textstorage.SetText: read affected row count: %w", err)
 	}
 
 	if affected > 0 {
@@ -152,7 +153,7 @@ func (s *Repository) SetText(ctx context.Context, textID int32, text string, use
 					Where(schema.TextstorageTextTableIDCol.Eq(textID)),
 			).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("textstorage.SetText: execute statement: %w", err)
 		}
 	}
 
@@ -169,5 +170,5 @@ func (s *Repository) TextUserIDs(ctx context.Context, textID int32) ([]int64, er
 			schema.TextstorageRevisionTableTextIDCol.Eq(textID),
 		).ScanValsContext(ctx, &userIDs)
 
-	return userIDs, err
+	return userIDs, errutil.Wrap(err, "textstorage.TextUserIDs: scan rows")
 }

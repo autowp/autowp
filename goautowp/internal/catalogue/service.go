@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/schema"
@@ -53,7 +54,7 @@ func (s *Service) VehicleTypesTree(
 		Order(schema.VehicleTypeTablePositionCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.VehicleTypesTree: scan rows: %w", err)
 	}
 
 	nodes := make(map[int64]*pb.VehicleType, len(rows))
@@ -94,7 +95,7 @@ func (s *Service) Specs(ctx context.Context, parentID int32) ([]*pb.Spec, error)
 		Order(schema.SpecTableNameCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.Specs: scan rows: %w", err)
 	}
 
 	nodes := make(map[int32]*pb.Spec, len(rows))
@@ -132,7 +133,7 @@ func (s *Service) PerspectiveGroups(
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.PerspectiveGroups: query rows: %w", err)
 	}
 	defer util.Close(rows)
 
@@ -143,14 +144,14 @@ func (s *Service) PerspectiveGroups(
 
 		err = rows.Scan(&group.Id, &group.Name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("catalogue.PerspectiveGroups: scan row: %w", err)
 		}
 
 		perspectiveGroups = append(perspectiveGroups, &group)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.PerspectiveGroups: iterate rows: %w", err)
 	}
 
 	group, lookupCtx := errgroup.WithContext(ctx)
@@ -170,7 +171,7 @@ func (s *Service) PerspectiveGroups(
 	}
 
 	if err := group.Wait(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.PerspectiveGroups: %w", err)
 	}
 
 	return perspectiveGroups, nil
@@ -183,7 +184,7 @@ func (s *Service) PerspectivePages(ctx context.Context) ([]*pb.PerspectivePage, 
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.PerspectivePages: query rows: %w", err)
 	}
 	defer util.Close(rows)
 
@@ -194,14 +195,14 @@ func (s *Service) PerspectivePages(ctx context.Context) ([]*pb.PerspectivePage, 
 
 		err = rows.Scan(&page.Id, &page.Name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("catalogue.PerspectivePages: scan row: %w", err)
 		}
 
 		perspectivePages = append(perspectivePages, &page)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.PerspectivePages: iterate rows: %w", err)
 	}
 
 	group, lookupCtx := errgroup.WithContext(ctx)
@@ -221,7 +222,7 @@ func (s *Service) PerspectivePages(ctx context.Context) ([]*pb.PerspectivePage, 
 	}
 
 	if err := group.Wait(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.PerspectivePages: %w", err)
 	}
 
 	return perspectivePages, nil
@@ -249,7 +250,7 @@ func (s *Service) Perspectives(ctx context.Context, groupID *int32) ([]*pb.Persp
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.Perspectives: query rows: %w", err)
 	}
 	defer util.Close(rows)
 
@@ -260,14 +261,14 @@ func (s *Service) Perspectives(ctx context.Context, groupID *int32) ([]*pb.Persp
 
 		err = rows.Scan(&perspective.Id, &perspective.Name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("catalogue.Perspectives: scan row: %w", err)
 		}
 
 		perspectives = append(perspectives, &perspective)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.Perspectives: iterate rows: %w", err)
 	}
 
 	return perspectives, nil
@@ -297,7 +298,7 @@ func (s *Service) BrandVehicleTypes(
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.BrandVehicleTypes: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -309,14 +310,14 @@ func (s *Service) BrandVehicleTypes(
 
 		err = rows.Scan(&bvType.Id, &bvType.Name, &bvType.Catname, &bvType.ItemsCount)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("catalogue.BrandVehicleTypes: scan row: %w", err)
 		}
 
 		result = append(result, &bvType)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("catalogue.BrandVehicleTypes: iterate rows: %w", err)
 	}
 
 	return result, nil

@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -64,7 +66,7 @@ func (s *Repository) Remove(ctx context.Context, ip net.IP) error {
 		Executor().
 		ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "ban.Remove: execute statement")
 }
 
 // Exists ban list already contains IP.
@@ -79,7 +81,7 @@ func (s *Repository) Exists(ctx context.Context, ip net.IP) (bool, error) {
 		).
 		ScanValContext(ctx, &exists)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("ban.Exists: scan result: %w", err)
 	}
 
 	return success && exists, nil
@@ -100,7 +102,7 @@ func (s *Repository) Get(ctx context.Context, ip net.IP) (*Item, error) {
 		Executor().
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ban.Get: scan result: %w", err)
 	}
 
 	if !success {
@@ -128,12 +130,12 @@ func (s *Repository) GC(ctx context.Context) (int64, error) {
 		Where(schema.IPBanTableUntilCol.Lt(schema.Now())).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("ban.GC: execute statement: %w", err)
 	}
 
 	affected, err := ct.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("ban.GC: read affected row count: %w", err)
 	}
 
 	return affected, nil
@@ -143,7 +145,7 @@ func (s *Repository) GC(ctx context.Context) (int64, error) {
 func (s *Repository) Clear(ctx context.Context) error {
 	_, err := s.db.Delete(schema.IPBanTable).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "ban.Clear: execute statement")
 }
 
 func (s *Repository) add(
@@ -167,12 +169,12 @@ func (s *Repository) add(
 		schema.IPBanTableReasonColName:   schema.Excluded(schema.IPBanTableReasonColName),
 	})).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("ban.add: execute statement: %w", err)
 	}
 
 	affected, err := ct.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("ban.add: read affected row count: %w", err)
 	}
 
 	if affected == 1 {

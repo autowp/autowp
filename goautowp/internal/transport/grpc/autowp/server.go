@@ -2,6 +2,7 @@ package autowp
 
 import (
 	"context"
+	"fmt"
 	"net"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -163,7 +164,7 @@ func validateFeedback(
 
 	feedback.Name, problems, err = nameInputFilter.IsValidString(feedback.GetName())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("autowp.validateFeedback: name: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -183,7 +184,7 @@ func validateFeedback(
 
 	feedback.Email, problems, err = emailInputFilter.IsValidString(feedback.GetEmail())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("autowp.validateFeedback: email: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -200,7 +201,7 @@ func validateFeedback(
 
 	feedback.Message, problems, err = messageInputFilter.IsValidString(feedback.GetMessage())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("autowp.validateFeedback: message: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -223,7 +224,7 @@ func validateFeedback(
 
 		feedback.Captcha, problems, err = captchaInputFilter.IsValidString(feedback.GetCaptcha())
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("autowp.validateFeedback: captcha: %w", err)
 		}
 
 		for _, fv := range problems {

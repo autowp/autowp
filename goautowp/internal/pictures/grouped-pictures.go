@@ -64,7 +64,7 @@ func (s *Repository) GroupedPictures(
 	err := s.db.From(combined.As("batch")).Select(goqu.Star()).
 		Order(goqu.C("batch_group").Asc(), goqu.C("batch_position").Asc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.GroupedPictures: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

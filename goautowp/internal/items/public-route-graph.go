@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
@@ -63,7 +64,7 @@ func (s *Repository) PublicRouteAncestors(ctx context.Context, ids []int64) (*Pu
 		Where(schema.ItemTableIDCol.In(parentIDs), schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDBrand)).
 		ScanStructsContext(ctx, &brands)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.PublicRouteAncestors: scan rows: %w", err)
 	}
 
 	for _, brand := range brands {

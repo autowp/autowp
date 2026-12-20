@@ -3,9 +3,11 @@ package votings
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"math"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
@@ -49,7 +51,7 @@ func (s *Repository) Voting(
 		Where(schema.VotingTableIDCol.Eq(id)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("votings.Voting: scan result: %w", err)
 	}
 
 	if !success {
@@ -65,7 +67,7 @@ func (s *Repository) Voting(
 		Order(schema.VotingVariantTablePositionCol.Asc()).
 		ScanStructsContext(ctx, &vvRows)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("votings.Voting: scan rows: %w", err)
 	}
 
 	var (
@@ -116,7 +118,7 @@ func (s *Repository) Votes(ctx context.Context, id int32) ([]int64, error) {
 		Where(schema.VotingVariantVoteTableVotingVariantIDCol.Eq(id)).
 		ScanValsContext(ctx, &ids)
 
-	return ids, err
+	return ids, errutil.Wrap(err, "votings.Votes: scan rows")
 }
 
 func (s *Repository) Vote(
@@ -136,7 +138,7 @@ func (s *Repository) Vote(
 		Where(schema.VotingTableIDCol.Eq(id)).
 		ScanStructContext(ctx, &voting)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("votings.Vote: scan result: %w", err)
 	}
 
 	if !success {
@@ -159,7 +161,7 @@ func (s *Repository) Vote(
 			schema.VotingVariantTableIDCol.In(variantIDs),
 		).ScanValsContext(ctx, &variantIDs)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("votings.Vote: scan rows: %w", err)
 	}
 
 	if !voting.Multivariant && len(variantIDs) > 1 {
@@ -175,7 +177,7 @@ func (s *Repository) Vote(
 			schema.VotingVariantVoteTableTimestampColName:       goqu.Func("NOW"),
 		}).OnConflict(goqu.DoNothing()).Executor().ExecContext(ctx)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("votings.Vote: execute statement: %w", err)
 		}
 
 		err = s.updateVariantVotesCount(ctx, variantID)
@@ -224,7 +226,7 @@ func (s *Repository) canVote(
 		).
 		Limit(1).ScanValContext(ctx, &exists)
 
-	return !success, err
+	return !success, errutil.Wrap(err, "votings.canVote: scan result")
 }
 
 func (s *Repository) updateVariantVotesCount(ctx context.Context, variantID int32) error {
@@ -237,7 +239,7 @@ func (s *Repository) updateVariantVotesCount(ctx context.Context, variantID int3
 		Where(schema.VotingVariantTableIDCol.Eq(variantID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "votings.updateVariantVotesCount: execute statement")
 }
 
 func (s *Repository) updateVotingVotesCount(ctx context.Context, votingID int32) error {
@@ -251,5 +253,5 @@ func (s *Repository) updateVotingVotesCount(ctx context.Context, votingID int32)
 	}).Where(schema.VotingTableIDCol.Eq(votingID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "votings.updateVotingVotesCount: execute statement")
 }

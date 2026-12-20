@@ -2,6 +2,7 @@ package comments
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 )
@@ -25,7 +26,7 @@ func (s *Repository) TopicStats(
 		Where(schema.CommentTopicTableItemIDCol.In(ids), schema.CommentTopicTableTypeIDCol.Eq(typeID)).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.TopicStats: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

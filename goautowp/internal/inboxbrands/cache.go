@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
@@ -47,7 +48,7 @@ func (s *Cache) Flush(ctx context.Context) error {
 		keys = append(keys, fmt.Sprintf(inboxBrandsCacheKey, lang))
 	}
 
-	return s.redis.Del(ctx, keys...).Err()
+	return errutil.Wrap(s.redis.Del(ctx, keys...).Err(), "inboxbrands.Flush: redis command")
 }
 
 func (s *Cache) Get(ctx context.Context, lang string) ([]*pb.InboxBrand, error) {
@@ -55,14 +56,14 @@ func (s *Cache) Get(ctx context.Context, lang string) ([]*pb.InboxBrand, error) 
 
 	cacheItem, err := s.redis.Get(ctx, key).Bytes()
 	if err != nil && !errors.Is(err, redis.Nil) {
-		return nil, err
+		return nil, fmt.Errorf("inboxbrands.Get: Bytes: %w", err)
 	}
 
 	if err == nil {
 		var cached pb.Inbox
 
 		if err := proto.Unmarshal(cacheItem, &cached); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("inboxbrands.Get: unmarshal: %w", err)
 		}
 
 		return cached.GetBrands(), nil
@@ -81,7 +82,7 @@ func (s *Cache) Get(ctx context.Context, lang string) ([]*pb.InboxBrand, error) 
 		},
 	}, &items.ItemFields{NameOnly: true}, items.OrderByName, false)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("inboxbrands.Get: List: %w", err)
 	}
 
 	res := make([]*pb.InboxBrand, 0, len(rows))
@@ -94,11 +95,11 @@ func (s *Cache) Get(ctx context.Context, lang string) ([]*pb.InboxBrand, error) 
 
 	cacheBytes, err := proto.Marshal(&pb.Inbox{Brands: res})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("inboxbrands.Get: marshal: %w", err)
 	}
 
 	if err := s.redis.Set(ctx, key, cacheBytes, inboxBrandsCacheDuration).Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("inboxbrands.Get: redis command: %w", err)
 	}
 
 	return res, nil

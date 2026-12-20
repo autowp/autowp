@@ -1,6 +1,7 @@
 package pictures
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -18,7 +19,7 @@ func (s *PictureNameFormatter) sharedPictureItem(
 
 	name, err := s.i18nBundle.FormatList(pictureItemNames(pictureItems), lang)
 	if err != nil {
-		return items.ItemNameFormatterOptions{}, err
+		return items.ItemNameFormatterOptions{}, fmt.Errorf("pictures.sharedPictureItem: FormatList: %w", err)
 	}
 
 	shared.Name = name
@@ -56,7 +57,7 @@ func (s *PictureNameFormatter) sharedPictureItem(
 	if bodies := pictureItemBodies(pictureItems); len(bodies) > 1 {
 		body, err := s.i18nBundle.FormatList(bodies, lang)
 		if err != nil {
-			return items.ItemNameFormatterOptions{}, err
+			return items.ItemNameFormatterOptions{}, fmt.Errorf("pictures.sharedPictureItem: FormatList: %w", err)
 		}
 
 		shared.Name = pictureItems[0].Item.Name

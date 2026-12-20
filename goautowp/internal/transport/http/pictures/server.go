@@ -127,7 +127,7 @@ func (s *PicturePostForm) Validate() (map[string]map[string]string, error) {
 
 	s.Comment, problems, err = commentInputFilter.IsValidString(s.Comment)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.Validate: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -136,7 +136,7 @@ func (s *PicturePostForm) Validate() (map[string]map[string]string, error) {
 
 	sourceURL, urlProblems, err := picturevalidation.ValidateSourceURL(s.SourceURL)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.Validate: ValidateSourceURL: %w", err)
 	}
 
 	s.SourceURL = sourceURL
@@ -379,7 +379,7 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 func (s *Server) detectLanguage(ctx *gin.Context) (string, error) {
 	tags, _, err := language.ParseAcceptLanguage(ctx.Request.Header.Get("Accept-Language"))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("pictures.detectLanguage: ParseAcceptLanguage: %w", err)
 	}
 
 	lang := schema.EnglishLanguageCode

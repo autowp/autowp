@@ -1,6 +1,8 @@
 package picturevalidation
 
 import (
+	"fmt"
+
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/validation"
 )
@@ -36,13 +38,13 @@ func ValidateSourceURL(raw string) (string, []string, error) {
 
 	trimmed, problems, err := urlInputFilter.IsValidString(raw)
 	if err != nil {
-		return "", nil, err
+		return "", nil, fmt.Errorf("picturevalidation.ValidateSourceURL: IsValidString: %w", err)
 	}
 
 	if trimmed != "" {
 		urlProblems, err := (&validation.URL{}).IsValidString(trimmed)
 		if err != nil {
-			return "", nil, err
+			return "", nil, fmt.Errorf("picturevalidation.ValidateSourceURL: IsValidString: %w", err)
 		}
 
 		problems = append(problems, urlProblems...)

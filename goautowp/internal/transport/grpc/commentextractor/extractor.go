@@ -6,6 +6,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/comments"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/extraction"
@@ -52,7 +53,7 @@ func (s *Extractor) ExtractRows(
 
 			state.isNew, err = s.repository.NewMessages(ctx, userID, rows)
 
-			return err
+			return errutil.Wrap(err, "commentextractor.ExtractRows: NewMessages")
 		})
 	}
 
@@ -69,12 +70,12 @@ func (s *Extractor) ExtractRows(
 
 			state.userVote, err = s.repository.UserVotes(ctx, userID, ids)
 
-			return err
+			return errutil.Wrap(err, "commentextractor.ExtractRows: UserVotes")
 		})
 	}
 
 	if err := extraction.Run(ctx, reads); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("commentextractor.ExtractRows: %w", err)
 	}
 
 	msgs := make([]*pb.CommentMessage, len(rows))
@@ -95,7 +96,7 @@ func (s *Extractor) ExtractRows(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("commentextractor.ExtractRows: %w", err)
 	}
 
 	return msgs, nil
@@ -110,7 +111,7 @@ func (s *Extractor) extractWithState(
 
 	typeID, err := commentmapper.TypeToProto(row.TypeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("commentextractor.extractWithState: TypeToProto: %w", err)
 	}
 
 	parentID := row.ParentID.Int64
@@ -120,7 +121,7 @@ func (s *Extractor) extractWithState(
 
 	ma, err := commentmapper.ModeratorAttentionToProto(row.ModeratorAttention)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("commentextractor.extractWithState: ModeratorAttentionToProto: %w", err)
 	}
 
 	var lookups []func(context.Context) error
@@ -135,7 +136,7 @@ func (s *Extractor) extractWithState(
 
 			isNew, err = s.repository.IsNewMessage(ctx, row.TypeID, row.ItemID, row.CreatedAt, userID)
 
-			return err
+			return errutil.Wrap(err, "commentextractor.extractWithState: IsNewMessage")
 		})
 	}
 
@@ -162,7 +163,7 @@ func (s *Extractor) extractWithState(
 			lookups = append(lookups, func(ctx context.Context) error {
 				ps, err := s.picturesRepository.Status(ctx, row.ItemID)
 				if err != nil {
-					return err
+					return fmt.Errorf("commentextractor.extractWithState: Status: %w", err)
 				}
 
 				content.PictureStatus = picturemapper.StatusToProto(ps)
@@ -175,7 +176,7 @@ func (s *Extractor) extractWithState(
 	// Reuse the bounded lookup runner. Recursive replies inherit its context
 	// marker and execute their reads inline, so depth cannot multiply concurrency.
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("commentextractor.extractWithState: %w", err)
 	}
 
 	ip := visibleCommentIP(row, canViewIP)

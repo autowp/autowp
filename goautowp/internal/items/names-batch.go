@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 )
@@ -24,7 +25,7 @@ func (s *Repository) NamesBatch(ctx context.Context, ids []int64) (map[int64]map
 		Where(schema.ItemLanguageTableItemIDCol.In(ids), schema.Length(schema.ItemLanguageTableNameCol).Gt(0)).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.NamesBatch: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/messaging"
@@ -129,7 +130,7 @@ func (s *Repository) GetVotes(ctx context.Context, id int64) (*GetVotesResult, e
 		Where(schema.CommentVoteTableCommentIDCol.Eq(id)).
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.GetVotes: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -154,7 +155,7 @@ func (s *Repository) GetVotes(ctx context.Context, id int64) (*GetVotesResult, e
 			&vote,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("comments.GetVotes: scan row: %w", err)
 		}
 
 		if vote > 0 {
@@ -165,7 +166,7 @@ func (s *Repository) GetVotes(ctx context.Context, id int64) (*GetVotesResult, e
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.GetVotes: iterate rows: %w", err)
 	}
 
 	return &GetVotesResult{
@@ -187,7 +188,7 @@ func (s *Repository) IsSubscribed(
 			schema.CommentTopicSubscribeTableUserIDCol.Eq(userID),
 		).ScanValContext(ctx, &result)
 
-	return success && result, err
+	return success && result, errutil.Wrap(err, "comments.IsSubscribed: scan result")
 }
 
 // SubscribedTopics returns subscriptions for a set of topics without one query per topic.
@@ -206,7 +207,7 @@ func (s *Repository) SubscribedTopics(
 			schema.CommentTopicSubscribeTableTypeIDCol.Eq(typeID),
 			schema.CommentTopicSubscribeTableItemIDCol.In(itemIDs)).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.SubscribedTopics: scan rows: %w", err)
 	}
 
 	for _, id := range ids {
@@ -226,7 +227,7 @@ func (s *Repository) Subscribe(
 		schema.CommentTopicSubscribeTableSentColName:   false,
 	}).OnConflict(goqu.DoNothing()).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.Subscribe: execute statement")
 }
 
 func (s *Repository) UnSubscribe(
@@ -238,7 +239,7 @@ func (s *Repository) UnSubscribe(
 		schema.CommentTopicSubscribeTableUserIDCol.Eq(userID),
 	).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.UnSubscribe: execute statement")
 }
 
 func (s *Repository) View(
@@ -259,7 +260,7 @@ func (s *Repository) View(
 			},
 		)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.View: execute statement")
 }
 
 func (s *Repository) QueueDeleteMessage(
@@ -280,7 +281,7 @@ func (s *Repository) QueueDeleteMessage(
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.QueueDeleteMessage: scan result: %w", err)
 	}
 
 	if !success {
@@ -301,7 +302,7 @@ func (s *Repository) QueueDeleteMessage(
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.QueueDeleteMessage: execute statement: %w", err)
 	}
 
 	return s.notifyCommentDeleted(ctx, row.AuthorID, byUserID, reason)
@@ -316,7 +317,7 @@ func (s *Repository) RestoreMessage(ctx context.Context, commentID int64) error 
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.RestoreMessage: execute statement")
 }
 
 // UpdateMessage lets the author rewrite their own comment. Fails if the caller isn't the author,
@@ -340,7 +341,7 @@ func (s *Repository) UpdateMessage(ctx context.Context, commentID, byUserID int6
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.UpdateMessage: scan result: %w", err)
 	}
 
 	if !found {
@@ -371,7 +372,7 @@ func (s *Repository) UpdateMessage(ctx context.Context, commentID, byUserID int6
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.UpdateMessage: execute statement")
 }
 
 // DeleteMessageByAuthor removes the author's own comment: a hard delete when nothing hangs off
@@ -397,7 +398,7 @@ func (s *Repository) DeleteMessageByAuthor(ctx context.Context, commentID, byUse
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.DeleteMessageByAuthor: scan result: %w", err)
 	}
 
 	if !found {
@@ -428,7 +429,7 @@ func (s *Repository) DeleteMessageByAuthor(ctx context.Context, commentID, byUse
 			Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 			Executor().ExecContext(ctx)
 
-		return err
+		return errutil.Wrap(err, "comments.DeleteMessageByAuthor: execute statement")
 	}
 
 	if _, err = s.deleteMessage(ctx, commentID); err != nil {
@@ -453,7 +454,7 @@ func (s *Repository) GetCommentType(
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		ScanValContext(ctx, &commentType)
 	if err != nil {
-		return commentType, err
+		return commentType, fmt.Errorf("comments.GetCommentType: scan result: %w", err)
 	}
 
 	if !success {
@@ -476,7 +477,7 @@ func (s *Repository) MoveMessage(
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.MoveMessage: scan result: %w", err)
 	}
 
 	if !success {
@@ -498,7 +499,7 @@ func (s *Repository) MoveMessage(
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.MoveMessage: execute statement: %w", err)
 	}
 
 	err = s.moveMessageRecursive(ctx, commentID, dstType, dstItemID)
@@ -522,14 +523,14 @@ func (s *Repository) UserVote(ctx context.Context, userID, commentID int64) (int
 		Where(schema.CommentVoteTableCommentIDCol.Eq(commentID), schema.CommentVoteTableUserIDCol.Eq(userID)).
 		ScanValContext(ctx, &vote)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.UserVote: scan result: %w", err)
 	}
 
 	if !success {
 		return 0, nil
 	}
 
-	return vote, err
+	return vote, errutil.Wrap(err, "comments.UserVote: scan result")
 }
 
 func (s *Repository) VoteComment(
@@ -550,7 +551,7 @@ func (s *Repository) VoteComment(
 		Where(schema.CommentMessageTableIDCol.Eq(commentID), schema.CommentMessageTableDeletedCol.IsFalse()).
 		ScanValContext(ctx, &authorID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.VoteComment: scan result: %w", err)
 	}
 
 	if !success {
@@ -574,12 +575,12 @@ func (s *Repository) VoteComment(
 		},
 	)).Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.VoteComment: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.VoteComment: read affected row count: %w", err)
 	}
 
 	if affected == 0 {
@@ -605,7 +606,7 @@ func (s *Repository) CompleteMessage(ctx context.Context, id int64) error {
 		).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.CompleteMessage: execute statement")
 }
 
 type AddOptions struct {
@@ -631,7 +632,7 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 			).
 			ScanValContext(ctx, &deleted)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("comments.Add: scan result: %w", err)
 		}
 
 		if !success {
@@ -673,7 +674,7 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 		Returning(schema.CommentMessageTableIDCol).
 		Executor().ScanValContext(ctx, &messageID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.Add: scan result: %w", err)
 	}
 
 	if !success {
@@ -709,7 +710,7 @@ func (s *Repository) UpdateMessageRepliesCount(ctx context.Context, messageID in
 		Where(schema.CommentMessageTableParentIDCol.Eq(messageID)).
 		CountContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.UpdateMessageRepliesCount: count rows: %w", err)
 	}
 
 	_, err = s.db.Update(schema.CommentMessageTable).
@@ -717,7 +718,7 @@ func (s *Repository) UpdateMessageRepliesCount(ctx context.Context, messageID in
 		Where(schema.CommentMessageTableIDCol.Eq(messageID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.UpdateMessageRepliesCount: execute statement")
 }
 
 func (s *Repository) UpdateTopicView(
@@ -737,7 +738,7 @@ func (s *Repository) UpdateTopicView(
 		},
 	)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.UpdateTopicView: execute statement")
 }
 
 func (s *Repository) AssertItem(
@@ -758,7 +759,7 @@ func (s *Repository) AssertItem(
 		success, err = s.db.Select(schema.PictureTableStatusCol).From(schema.PictureTable).
 			Where(schema.PictureTableIDCol.Eq(itemID)).ScanValContext(ctx, &pictureStatus)
 		if err != nil {
-			return err
+			return fmt.Errorf("comments.AssertItem: scan result: %w", err)
 		}
 
 		if !success {
@@ -789,7 +790,7 @@ func (s *Repository) AssertItem(
 		success, err = s.db.Select(schema.ForumsTopicsTableStatusCol).From(schema.ForumsTopicsTable).
 			Where(schema.ForumsTopicsTableIDCol.Eq(itemID)).ScanValContext(ctx, &topicStatus)
 		if err != nil {
-			return err
+			return fmt.Errorf("comments.AssertItem: scan result: %w", err)
 		}
 
 		if !success {
@@ -810,7 +811,7 @@ func (s *Repository) AssertItem(
 		return sql.ErrNoRows
 	}
 
-	return err
+	return errutil.Wrap(err, "comments.AssertItem: scan result")
 }
 
 func (s *Repository) NotifyAboutReply(ctx context.Context, messageID int64) error {
@@ -860,7 +861,7 @@ func (s *Repository) NotifyAboutReply(ctx context.Context, messageID int64) erro
 		).
 		Executor().ScanStructContext(ctx, &st)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.NotifyAboutReply: scan result: %w", err)
 	}
 
 	if !success {
@@ -879,7 +880,7 @@ func (s *Repository) NotifyAboutReply(ctx context.Context, messageID int64) erro
 
 	uri, err := s.hostManager.URIByLanguage(st.ParentLanguage)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.NotifyAboutReply: URIByLanguage: %w", err)
 	}
 
 	messageURL, err := s.messageURL(ctx, messageID, uri)
@@ -887,13 +888,13 @@ func (s *Repository) NotifyAboutReply(ctx context.Context, messageID int64) erro
 		return err
 	}
 
-	return s.messageRepository.CreateMessageFromTemplate(
+	return errutil.Wrap(s.messageRepository.CreateMessageFromTemplate(
 		ctx, 0, st.ParentAuthorID, "pm/user-%s-replies-to-you-%s", map[string]any{
 			"Name":    userURL,
 			"Message": messageURL,
 		},
 		st.ParentLanguage,
-	)
+	), "comments.NotifyAboutReply: CreateMessageFromTemplate")
 }
 
 func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) error {
@@ -911,7 +912,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 		Where(schema.CommentMessageTableIDCol.Eq(messageID)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.NotifySubscribers: scan result: %w", err)
 	}
 
 	if !success {
@@ -927,7 +928,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 		Where(schema.UserTableIDCol.Eq(st.AuthorID.Int64)).
 		ScanValContext(ctx, &authorIdentity)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.NotifySubscribers: scan result: %w", err)
 	}
 
 	if !success {
@@ -963,7 +964,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 		).
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.NotifySubscribers: query rows: %w", err)
 	}
 
 	defer util.Close(subscribers)
@@ -976,7 +977,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 	for subscribers.Next() {
 		err = subscribers.Scan(&subscriberID, &subscriberLanguage)
 		if err != nil {
-			return err
+			return fmt.Errorf("comments.NotifySubscribers: scan row: %w", err)
 		}
 
 		userURL, err := s.userURL(st.AuthorID.Int64, au, subscriberLanguage)
@@ -986,7 +987,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 
 		uri, err := s.hostManager.URIByLanguage(subscriberLanguage)
 		if err != nil {
-			return err
+			return fmt.Errorf("comments.NotifySubscribers: URIByLanguage: %w", err)
 		}
 
 		messageURL, err := s.messageURL(ctx, messageID, uri)
@@ -1002,7 +1003,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 			subscriberLanguage,
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("comments.NotifySubscribers: CreateMessageFromTemplate: %w", err)
 		}
 
 		err = s.SetSubscriptionSent(ctx, st.TypeID, st.ItemID, subscriberID, true)
@@ -1011,7 +1012,7 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 		}
 	}
 
-	return subscribers.Err()
+	return errutil.Wrap(subscribers.Err(), "comments.NotifySubscribers: iterate rows")
 }
 
 func (s *Repository) CleanupDeleted(ctx context.Context) (int64, error) {
@@ -1037,7 +1038,7 @@ func (s *Repository) CleanupDeleted(ctx context.Context) (int64, error) {
 		).
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanupDeleted: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -1053,19 +1054,19 @@ func (s *Repository) CleanupDeleted(ctx context.Context) (int64, error) {
 
 		err = rows.Scan(&id, &itemID, &typeID)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("comments.CleanupDeleted: scan row: %w", err)
 		}
 
 		res, err := s.db.Delete(schema.CommentMessageTable).
 			Where(schema.CommentMessageTableIDCol.Eq(id)).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("comments.CleanupDeleted: execute statement: %w", err)
 		}
 
 		a, err := res.RowsAffected()
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("comments.CleanupDeleted: read affected row count: %w", err)
 		}
 
 		affected += a
@@ -1077,7 +1078,7 @@ func (s *Repository) CleanupDeleted(ctx context.Context) (int64, error) {
 	}
 
 	if err = rows.Err(); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanupDeleted: iterate rows: %w", err)
 	}
 
 	return affected, nil
@@ -1092,7 +1093,7 @@ func (s *Repository) RefreshRepliesCount(ctx context.Context) (int64, error) {
 		group by type_id, item_id, parent_id
     `)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.RefreshRepliesCount: execute statement: %w", err)
 	}
 
 	res, err := s.db.ExecContext(ctx, `
@@ -1102,12 +1103,12 @@ func (s *Repository) RefreshRepliesCount(ctx context.Context) (int64, error) {
 		WHERE __cms.type_id=t.type_id AND __cms.item_id=t.item_id AND __cms.id=t.id
     `)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.RefreshRepliesCount: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.RefreshRepliesCount: read affected row count: %w", err)
 	}
 
 	return affected, nil
@@ -1128,13 +1129,13 @@ func (s *Repository) SetSubscriptionSent(
 		).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "comments.SetSubscriptionSent: execute statement")
 }
 
 func (s *Repository) NeedWait(ctx context.Context, userID int64) (bool, error) {
 	nextMessageTime, err := s.userRepository.NextMessageTime(ctx, userID)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("comments.NeedWait: NextMessageTime: %w", err)
 	}
 
 	if nextMessageTime.IsZero() {
@@ -1162,7 +1163,7 @@ func (s *Repository) CleanBrokenMessages(ctx context.Context) (int64, error) {
 			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDPictures),
 		).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanBrokenMessages: check pictures: %w", err)
 	}
 
 	for _, id := range ids {
@@ -1186,7 +1187,7 @@ func (s *Repository) CleanBrokenMessages(ctx context.Context) (int64, error) {
 			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDItems),
 		).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanBrokenMessages: check items: %w", err)
 	}
 
 	for _, id := range ids {
@@ -1210,7 +1211,7 @@ func (s *Repository) CleanBrokenMessages(ctx context.Context) (int64, error) {
 			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDArticles),
 		).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanBrokenMessages: check votings: %w", err)
 	}
 
 	for _, id := range ids {
@@ -1231,7 +1232,7 @@ func (s *Repository) CleanBrokenMessages(ctx context.Context) (int64, error) {
 			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDArticles),
 		).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanBrokenMessages: check articles: %w", err)
 	}
 
 	for _, id := range ids {
@@ -1255,7 +1256,7 @@ func (s *Repository) CleanBrokenMessages(ctx context.Context) (int64, error) {
 			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
 		).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanBrokenMessages: check forums: %w", err)
 	}
 
 	for _, id := range ids {
@@ -1285,12 +1286,12 @@ func (s *Repository) CleanTopics(ctx context.Context) (int64, error) {
 		),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanTopics: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanTopics: read affected row count: %w", err)
 	}
 
 	res, err = s.db.Delete(schema.CommentTopicTable).Where(
@@ -1305,12 +1306,12 @@ func (s *Repository) CleanTopics(ctx context.Context) (int64, error) {
 		),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanTopics: execute statement: %w", err)
 	}
 
 	a, err := res.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.CleanTopics: read affected row count: %w", err)
 	}
 
 	affected += a
@@ -1334,7 +1335,7 @@ func (s *Repository) TopicStat(
 
 	success, err := sqSelect.ScanValContext(ctx, &messages)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.TopicStat: scan result: %w", err)
 	}
 
 	if !success {
@@ -1355,10 +1356,12 @@ func (s *Repository) MessagesCountFromTimestamp(
 
 	cnt, err := sqSelect.CountContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.MessagesCountFromTimestamp: count rows: %w", err)
 	}
 
-	return util.Count32(cnt)
+	result, err := util.Count32(cnt)
+
+	return result, errutil.Wrap(err, "comments.MessagesCountFromTimestamp: Count32")
 }
 
 type TopicStat struct {
@@ -1409,7 +1412,7 @@ func (s *Repository) TopicsStatForUser(
 
 	err := sqSelect.ScanStructsContext(ctx, &messages)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.TopicsStatForUser: scan rows: %w", err)
 	}
 
 	var (
@@ -1448,14 +1451,14 @@ func (s *Repository) Count(
 ) (int32, error) {
 	sqSelect, err := options.CountSelect(s.db, query.CommentMessageAlias)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.Count: CountSelect: %w", err)
 	}
 
 	var cnt int32
 
 	success, err := sqSelect.ScanValContext(ctx, &cnt)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.Count: scan result: %w", err)
 	}
 
 	if !success {
@@ -1490,7 +1493,7 @@ func (s *Repository) MessagePage(
 		Where(schema.CommentMessageTableIDCol.Eq(messageID)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, fmt.Errorf("comments.MessagePage: scan result: %w", err)
 	}
 
 	if !success {
@@ -1514,7 +1517,7 @@ func (s *Repository) MessagePage(
 			).
 			ScanStructContext(ctx, &parentRow)
 		if err != nil {
-			return 0, 0, 0, err
+			return 0, 0, 0, fmt.Errorf("comments.MessagePage: scan result: %w", err)
 		}
 	}
 
@@ -1525,7 +1528,7 @@ func (s *Repository) MessagePage(
 		schema.CommentMessageTableParentIDCol.IsNull(),
 	).CountContext(ctx)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, fmt.Errorf("comments.MessagePage: count rows: %w", err)
 	}
 
 	return row.ItemID, row.TypeID, int32(math.Ceil(float64(count+1) / float64(perPage))), nil
@@ -1561,7 +1564,7 @@ func (s *Repository) FindCommentsContaining(ctx context.Context, names []string)
 		Order(schema.CommentMessageTableIDCol.Asc()).
 		ScanValsContext(ctx, &ids)
 
-	return ids, err
+	return ids, errutil.Wrap(err, "comments.FindCommentsContaining: scan rows")
 }
 
 func (s *Repository) Message(
@@ -1576,7 +1579,7 @@ func (s *Repository) Message(
 		Where(schema.CommentMessageTableIDCol.Eq(messageID)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.Message: scan result: %w", err)
 	}
 
 	if !success {
@@ -1605,7 +1608,7 @@ func (s *Repository) IsNewMessage(
 		).
 		ScanValContext(ctx, &success)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("comments.IsNewMessage: scan result: %w", err)
 	}
 
 	return !success, nil
@@ -1643,7 +1646,7 @@ func (s *Repository) MessageRowRoute(
 			Where(schema.PictureTableIDCol.Eq(itemID)).
 			ScanValContext(ctx, &identity)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("comments.MessageRowRoute: load picture identity: %w", err)
 		}
 
 		if !success {
@@ -1660,7 +1663,7 @@ func (s *Repository) MessageRowRoute(
 			Where(schema.ItemTableIDCol.Eq(itemID)).
 			ScanValContext(ctx, &itemTypeID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("comments.MessageRowRoute: load item type: %w", err)
 		}
 
 		if !success {
@@ -1680,7 +1683,7 @@ func (s *Repository) MessageRowRoute(
 			Where(schema.ArticleTableIDCol.Eq(itemID)).
 			ScanValContext(ctx, &catname)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("comments.MessageRowRoute: load article slug: %w", err)
 		}
 
 		if !success {
@@ -1774,7 +1777,7 @@ func (s *Repository) TopAuthors(ctx context.Context, limit uint) ([]RatingUser, 
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "comments.TopAuthors: scan rows")
 }
 
 func (s *Repository) AuthorsFans(
@@ -1801,7 +1804,7 @@ func (s *Repository) AuthorsFans(
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "comments.AuthorsFans: scan rows")
 }
 
 func (s *Repository) MoveMessages(
@@ -1821,7 +1824,7 @@ func (s *Repository) MoveMessages(
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.MoveMessages: execute statement: %w", err)
 	}
 
 	err = s.updateTopicStat(ctx, srcTypeID, srcItemID)
@@ -1844,7 +1847,7 @@ func (s *Repository) DeleteTopic(
 		schema.CommentMessageTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.DeleteTopic: delete messages: %w", err)
 	}
 
 	_, err = s.db.Delete(schema.CommentTopicTable).Where(
@@ -1852,7 +1855,7 @@ func (s *Repository) DeleteTopic(
 		schema.CommentTopicTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.DeleteTopic: delete topic: %w", err)
 	}
 
 	_, err = s.db.Delete(schema.CommentTopicViewTable).Where(
@@ -1860,7 +1863,7 @@ func (s *Repository) DeleteTopic(
 		schema.CommentTopicViewTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.DeleteTopic: delete views: %w", err)
 	}
 
 	_, err = s.db.Delete(schema.CommentTopicSubscribeTable).Where(
@@ -1868,7 +1871,7 @@ func (s *Repository) DeleteTopic(
 		schema.CommentTopicSubscribeTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.DeleteTopic: delete subscriptions: %w", err)
 	}
 
 	return nil
@@ -1895,18 +1898,18 @@ func (s *Repository) notifyCommentDeleted(
 		users.OrderByNone,
 	)
 	if err != nil && !errors.Is(err, users.ErrUserNotFound) {
-		return err
+		return fmt.Errorf("comments.notifyCommentDeleted: User: %w", err)
 	}
 
 	if author == nil {
 		return nil
 	}
 
-	return s.messageRepository.CreateModerationMessageFromTemplate(
+	return errutil.Wrap(s.messageRepository.CreateModerationMessageFromTemplate(
 		ctx, 0, author.ID, "pm/comment-deleted",
 		map[string]any{"Reason": reason},
 		author.Language,
-	)
+	), "comments.notifyCommentDeleted: CreateModerationMessageFromTemplate")
 }
 
 func (s *Repository) moveMessageRecursive(
@@ -1923,7 +1926,7 @@ func (s *Repository) moveMessageRecursive(
 		Where(schema.CommentMessageTableIDCol.Eq(parentID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.moveMessageRecursive: execute statement: %w", err)
 	}
 
 	var ids []int64
@@ -1933,7 +1936,7 @@ func (s *Repository) moveMessageRecursive(
 		Where(schema.CommentMessageTableParentIDCol.Eq(parentID)).
 		ScanValsContext(ctx, &ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.moveMessageRecursive: scan rows: %w", err)
 	}
 
 	for _, id := range ids {
@@ -1967,7 +1970,7 @@ func (s *Repository) updateTopicStat(
 		).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return err
+		return fmt.Errorf("comments.updateTopicStat: scan result: %w", err)
 	}
 
 	if !success {
@@ -1982,7 +1985,7 @@ func (s *Repository) updateTopicStat(
 			schema.CommentTopicTableItemIDCol.Eq(itemID),
 		).Executor().ExecContext(ctx)
 
-		return err
+		return errutil.Wrap(err, "comments.updateTopicStat: execute statement")
 	}
 
 	if st.LastUpdate.Valid {
@@ -2000,7 +2003,7 @@ func (s *Repository) updateTopicStat(
 		)).Executor().ExecContext(ctx)
 	}
 
-	return err
+	return errutil.Wrap(err, "comments.updateTopicStat: execute statement")
 }
 
 func (s *Repository) updateVote(ctx context.Context, commentID int64) (int32, error) {
@@ -2011,7 +2014,7 @@ func (s *Repository) updateVote(ctx context.Context, commentID int64) (int32, er
 		Where(schema.CommentVoteTableCommentIDCol.Eq(commentID)).
 		Executor().ScanValContext(ctx, &count)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.updateVote: scan result: %w", err)
 	}
 
 	if !success {
@@ -2023,7 +2026,7 @@ func (s *Repository) updateVote(ctx context.Context, commentID int64) (int32, er
 		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
 		Executor().ExecContext(ctx)
 
-	return count, err
+	return count, errutil.Wrap(err, "comments.updateVote: execute statement")
 }
 
 func (s *Repository) getSubscribersIDs(
@@ -2047,7 +2050,7 @@ func (s *Repository) getSubscribersIDs(
 
 	err := sel.Executor().ScanValsContext(ctx, &result)
 
-	return result, err
+	return result, errutil.Wrap(err, "comments.getSubscribersIDs: scan rows")
 }
 
 func (s *Repository) messageURL(
@@ -2065,7 +2068,7 @@ func (s *Repository) messageURL(
 		Where(schema.CommentMessageTableIDCol.Eq(messageID)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("comments.messageURL: scan result: %w", err)
 	}
 
 	if !success {
@@ -2101,7 +2104,7 @@ func (s *Repository) messageRowRoute(
 			Where(schema.PictureTableIDCol.Eq(itemID)).
 			ScanValContext(ctx, &identity)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("comments.messageRowRoute: load picture identity: %w", err)
 		}
 
 		if !success {
@@ -2118,7 +2121,7 @@ func (s *Repository) messageRowRoute(
 			Where(schema.ItemTableIDCol.Eq(itemID)).
 			ScanValContext(ctx, &itemTypeID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("comments.messageRowRoute: load item type: %w", err)
 		}
 
 		if !success {
@@ -2138,7 +2141,7 @@ func (s *Repository) messageRowRoute(
 			Where(schema.ArticleTableIDCol.Eq(itemID)).
 			ScanValContext(ctx, &catname)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("comments.messageRowRoute: load article slug: %w", err)
 		}
 
 		if !success {
@@ -2157,7 +2160,7 @@ func (s *Repository) messageRowRoute(
 func (s *Repository) userURL(userID int64, identity *string, lang string) (string, error) {
 	uri, err := s.hostManager.URIByLanguage(lang)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("comments.userURL: URIByLanguage: %w", err)
 	}
 
 	return frontend.UserURL(uri, userID, identity), nil
@@ -2171,7 +2174,7 @@ func (s *Repository) deleteMessage(ctx context.Context, id int64) (int64, error)
 		Where(schema.CommentMessageTableIDCol.Eq(id)).
 		ScanValContext(ctx, &typeID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.deleteMessage: scan result: %w", err)
 	}
 
 	if !success {
@@ -2184,12 +2187,12 @@ func (s *Repository) deleteMessage(ctx context.Context, id int64) (int64, error)
 		Where(schema.CommentMessageTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.deleteMessage: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("comments.deleteMessage: read affected row count: %w", err)
 	}
 
 	err = s.updateTopicStat(ctx, typeID, id)

@@ -2,6 +2,7 @@ package log
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/autowp/goautowp/internal/schema"
@@ -74,24 +75,24 @@ func (s *Repository) Events(
 
 	paginator, err := util.NewPaginator(sqSelect, eventsPerPage, options.Page)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("log.Events: NewPaginator: %w", err)
 	}
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("log.Events: GetPages: %w", err)
 	}
 
 	sqSelect, err = paginator.GetCurrentItems(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("log.Events: GetCurrentItems: %w", err)
 	}
 
 	var rows []Event
 
 	err = sqSelect.ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("log.Events: scan rows: %w", err)
 	}
 
 	if err := s.preloadEventLinks(ctx, rows); err != nil {

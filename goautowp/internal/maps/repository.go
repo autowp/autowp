@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -68,7 +70,7 @@ func (s *Repository) ItemPoints(ctx context.Context, lngLo, latLo, lngHi, latHi 
 	//nolint:sqlclosecheck // Deferred util.Close handles rows.
 	rows, err := s.itemPointsSelect(lngLo, latLo, lngHi, latHi).Executor().QueryContext(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("maps.ItemPoints: query rows: %w", err)
 	}
 	defer util.Close(rows)
 
@@ -77,13 +79,13 @@ func (s *Repository) ItemPoints(ctx context.Context, lngLo, latLo, lngHi, latHi 
 	for rows.Next() {
 		var point schema.NullPoint
 		if err := rows.Scan(&point); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("maps.ItemPoints: scan row: %w", err)
 		}
 
 		points = append(points, point)
 	}
 
-	return points, rows.Err()
+	return points, errutil.Wrap(rows.Err(), "maps.ItemPoints: iterate rows")
 }
 
 func (s *Repository) ItemPointsWithContent(
@@ -97,7 +99,7 @@ func (s *Repository) ItemPointsWithContent(
 	// name-display path in the app - see items.NameOnlyColumn.
 	nameExpr, err := (items.NameOnlyColumn{DB: s.db}).SelectExpr(schema.ItemTableName, lang)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("maps.ItemPointsWithContent: SelectExpr: %w", err)
 	}
 
 	rows, err := items.LeftJoinItemLanguageCache(
@@ -117,7 +119,7 @@ func (s *Repository) ItemPointsWithContent(
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
+		return nil, fmt.Errorf("maps.ItemPointsWithContent: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -135,13 +137,13 @@ func (s *Repository) ItemPointsWithContent(
 			&row.ItemTypeID,
 			&row.Today,
 		); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("maps.ItemPointsWithContent: scan row: %w", err)
 		}
 
 		result = append(result, row)
 	}
 
-	return result, rows.Err()
+	return result, errutil.Wrap(rows.Err(), "maps.ItemPointsWithContent: iterate rows")
 }
 
 func (s *Repository) ItemImageID(ctx context.Context, id int64) (sql.NullInt64, error) {
@@ -156,7 +158,7 @@ func (s *Repository) ItemImageID(ctx context.Context, id int64) (sql.NullInt64, 
 		).
 		ScanValContext(ctx, &imageID)
 	if err != nil {
-		return imageID, err
+		return imageID, fmt.Errorf("maps.ItemImageID: scan result: %w", err)
 	}
 
 	return imageID, nil
@@ -228,7 +230,7 @@ func (s *Repository) Pictures(ctx context.Context, ids []int) ([]Picture, error)
 		Where(schema.PictureTableIDCol.In(ids)).
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
+		return nil, fmt.Errorf("maps.Pictures: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -238,13 +240,13 @@ func (s *Repository) Pictures(ctx context.Context, ids []int) ([]Picture, error)
 	for rows.Next() {
 		var row Picture
 		if err := rows.Scan(&row.Identity, &row.Point, &row.ImageID); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("maps.Pictures: scan row: %w", err)
 		}
 
 		result = append(result, row)
 	}
 
-	return result, rows.Err()
+	return result, errutil.Wrap(rows.Err(), "maps.Pictures: iterate rows")
 }
 
 func (s *Repository) itemPointsSelect(lngLo, latLo, lngHi, latHi float64) *goqu.SelectDataset {
@@ -287,7 +289,7 @@ func (s *Repository) pictureIDsInRange(
 		Limit(uint(limit)).
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
+		return nil, fmt.Errorf("maps.pictureIDsInRange: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -299,14 +301,14 @@ func (s *Repository) pictureIDsInRange(
 
 		err = rows.Scan(&id)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("maps.pictureIDsInRange: scan row: %w", err)
 		}
 
 		ids = append(ids, id)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("maps.pictureIDsInRange: iterate rows: %w", err)
 	}
 
 	return ids, nil
@@ -337,7 +339,7 @@ func (s *Repository) pictureCellsInRange(
 		).
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
+		return nil, fmt.Errorf("maps.pictureCellsInRange: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -349,14 +351,14 @@ func (s *Repository) pictureCellsInRange(
 
 		err = rows.Scan(&cell.Count, &cell.AvgLng, &cell.AvgLat, &cell.SampleID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("maps.pictureCellsInRange: scan row: %w", err)
 		}
 
 		cells = append(cells, cell)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("maps.pictureCellsInRange: iterate rows: %w", err)
 	}
 
 	return cells, nil

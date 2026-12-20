@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -190,7 +191,7 @@ func (s *Server) CreateMessage(
 
 	messageText, problems, err = messageInputFilter.IsValidString(messageText)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("messaging.CreateMessage: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {

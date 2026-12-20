@@ -2,11 +2,13 @@ package statistics
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/statistics"
 	"github.com/autowp/goautowp/internal/util"
 	"golang.org/x/sync/errgroup"
@@ -47,7 +49,9 @@ func roundTo(value, to int64) (int32, error) {
 		value += to
 	}
 
-	return util.Count32(value)
+	result, err := util.Count32(value)
+
+	return result, errutil.Wrap(err, "statistics.roundTo: Count32")
 }
 
 type Server struct {
@@ -95,7 +99,7 @@ func (s *Server) GetAboutData(
 
 		response.Contributors, err = s.repository.Contributors(lookupCtx)
 
-		return err
+		return errutil.Wrap(err, "statistics.GetAboutData: Contributors")
 	})
 
 	group.Go(func() error {
@@ -251,7 +255,7 @@ func (s *Server) randomColor() string {
 func (s *Server) totalUsers(ctx context.Context) (int32, error) {
 	result, err := s.repository.TotalUsers(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("statistics.totalUsers: TotalUsers: %w", err)
 	}
 
 	return roundTo(result, thousands)
@@ -260,7 +264,7 @@ func (s *Server) totalUsers(ctx context.Context) (int32, error) {
 func (s *Server) picturesStat(ctx context.Context) (int32, int32, error) {
 	picsStat, err := s.repository.PictureStats(ctx)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, fmt.Errorf("statistics.picturesStat: PictureStats: %w", err)
 	}
 
 	count, err := roundTo(int64(picsStat.Count), tensOfThousands)
@@ -279,7 +283,7 @@ func (s *Server) picturesStat(ctx context.Context) (int32, int32, error) {
 func (s *Server) totalItems(ctx context.Context) (int32, error) {
 	result, err := s.repository.TotalItems(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("statistics.totalItems: TotalItems: %w", err)
 	}
 
 	return roundTo(result, thousands)
@@ -288,7 +292,7 @@ func (s *Server) totalItems(ctx context.Context) (int32, error) {
 func (s *Server) totalComments(ctx context.Context) (int32, error) {
 	result, err := s.repository.TotalComments(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("statistics.totalComments: TotalComments: %w", err)
 	}
 
 	return roundTo(result, thousands)

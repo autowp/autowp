@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/logging"
@@ -124,12 +125,12 @@ func (s *Extractor) ExtractRows(
 
 			data.counts, err = s.picturesRepository.AcceptedCountsByOwnerIDs(ctx, slices.Sorted(maps.Keys(userIDs)))
 
-			return err
+			return errutil.Wrap(err, "userextractor.ExtractRows: AcceptedCountsByOwnerIDs")
 		})
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("userextractor.ExtractRows: %w", err)
 	}
 
 	result := make([]*pb.User, 0, len(rows))
@@ -152,7 +153,7 @@ func (s *Extractor) formattedImages(ctx context.Context, ids []int, format strin
 
 	images, err := s.imageStorage.FormattedImages(ctx, ids, format)
 	if !errors.Is(err, storage.ErrImageNotFound) {
-		return images, err
+		return images, errutil.Wrap(err, "userextractor.formattedImages: FormattedImages")
 	}
 
 	// Isolate stale image references using smaller batches. Healthy lists need just

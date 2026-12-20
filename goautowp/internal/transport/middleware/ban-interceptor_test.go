@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -116,7 +117,7 @@ func (s *controlledBanRepository) Exists(ctx context.Context, ip net.IP) (bool, 
 	case <-s.release:
 		return banned, err
 	case <-ctx.Done():
-		return false, ctx.Err()
+		return false, errutil.Wrap(ctx.Err(), "middleware.Exists")
 	}
 }
 

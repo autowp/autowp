@@ -3,8 +3,10 @@ package messaging
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/redis/go-redis/v9"
@@ -32,10 +34,10 @@ func PublishEvent(ctx context.Context, redisClient *redis.Client, userIDs []int6
 
 	payload, err := json.Marshal(wsEvent{UserIDs: userIDs})
 	if err != nil {
-		return err
+		return fmt.Errorf("messaging.PublishEvent: marshal: %w", err)
 	}
 
-	return redisClient.Publish(ctx, PubSubChannel, payload).Err()
+	return errutil.Wrap(redisClient.Publish(ctx, PubSubChannel, payload).Err(), "messaging.PublishEvent: redis command")
 }
 
 // Subscribe blocks, forwarding every published event to hub.Broadcast, until quit fires.

@@ -3,6 +3,7 @@ package pictureextractor
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -23,7 +24,7 @@ func (s *Extractor) preloadSiblings(
 ) (map[int64]*pb.PictureSiblings, error) {
 	neighbors, err := repository.PictureSiblingIDs(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadSiblings: PictureSiblingIDs: %w", err)
 	}
 
 	needed := make(map[int64]struct{})
@@ -43,7 +44,7 @@ func (s *Extractor) preloadSiblings(
 		rows, _, err := repository.Pictures(ctx, &query.PictureListOptions{IDs: slices.Collect(maps.Keys(needed))},
 			picturemapper.FieldsFromProto(fields), pictures.OrderByNone, false)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictureextractor.preloadSiblings: Pictures: %w", err)
 		}
 
 		extracted, err := s.ExtractRows(ctx, rows, fields, lang, userCtx)

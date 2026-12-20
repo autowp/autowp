@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/query"
@@ -54,15 +55,18 @@ func (s *Cache) GenerateBrandsCache(ctx context.Context, lang string) error {
 
 	resultArray, err := s.repository.Brands(ctx, lang)
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateBrandsCache: Brands: %w", err)
 	}
 
 	cacheBytes, err := json.Marshal(resultArray) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateBrandsCache: marshal: %w", err)
 	}
 
-	return s.redis.Set(ctx, fmt.Sprintf(brandsCacheKey, lang), string(cacheBytes), 0).Err()
+	return errutil.Wrap(
+		s.redis.Set(ctx, fmt.Sprintf(brandsCacheKey, lang), string(cacheBytes), 0).Err(),
+		"index.GenerateBrandsCache: redis command",
+	)
 }
 
 func (s *Cache) BrandsCache(ctx context.Context, lang string) ([]*items.BrandsListLine, error) {
@@ -96,12 +100,12 @@ func (s *Cache) GenerateTopBrandsCache(ctx context.Context, lang string) error {
 		NewDescendantsCount: true,
 	}, items.OrderByDescendantsCountBrands, false)
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateTopBrandsCache: List: %w", err)
 	}
 
 	count, err := s.repository.Count(ctx, options)
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateTopBrandsCache: Count: %w", err)
 	}
 
 	cache.Items = list
@@ -109,10 +113,13 @@ func (s *Cache) GenerateTopBrandsCache(ctx context.Context, lang string) error {
 
 	cacheBytes, err := json.Marshal(cache) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateTopBrandsCache: marshal: %w", err)
 	}
 
-	return s.redis.Set(ctx, fmt.Sprintf(topBrandsCacheKey, lang), string(cacheBytes), 0).Err()
+	return errutil.Wrap(
+		s.redis.Set(ctx, fmt.Sprintf(topBrandsCacheKey, lang), string(cacheBytes), 0).Err(),
+		"index.GenerateTopBrandsCache: redis command",
+	)
 }
 
 func (s *Cache) TopBrandsCache(ctx context.Context, lang string) (TopBrandsCache, error) {
@@ -153,7 +160,7 @@ func (s *Cache) GenerateTwinsCache(ctx context.Context, lang string) error {
 		NewDescendantsParentsCount: true,
 	}, items.OrderByDescendantsParentsCount, false)
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateTwinsCache: List: %w", err)
 	}
 
 	twinsData.Count, err = s.repository.CountDistinct(ctx, query.ItemListOptions{
@@ -167,15 +174,18 @@ func (s *Cache) GenerateTwinsCache(ctx context.Context, lang string) error {
 		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateTwinsCache: CountDistinct: %w", err)
 	}
 
 	cacheBytes, err := json.Marshal(twinsData) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateTwinsCache: marshal: %w", err)
 	}
 
-	return s.redis.Set(ctx, fmt.Sprintf(twinsCacheKey, lang), string(cacheBytes), 0).Err()
+	return errutil.Wrap(
+		s.redis.Set(ctx, fmt.Sprintf(twinsCacheKey, lang), string(cacheBytes), 0).Err(),
+		"index.GenerateTwinsCache: redis command",
+	)
 }
 
 func (s *Cache) TwinsCache(ctx context.Context, lang string) (TwinsCache, error) {
@@ -210,15 +220,18 @@ func (s *Cache) GenerateCategoriesCache(ctx context.Context, lang string) error 
 		NewDescendantsCount: true,
 	}, items.OrderByDescendantsCount, false)
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateCategoriesCache: List: %w", err)
 	}
 
-	b, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
+	cacheBytes, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateCategoriesCache: marshal: %w", err)
 	}
 
-	return s.redis.Set(ctx, fmt.Sprintf(categoriesCacheKey, lang), string(b), 0).Err()
+	return errutil.Wrap(
+		s.redis.Set(ctx, fmt.Sprintf(categoriesCacheKey, lang), string(cacheBytes), 0).Err(),
+		"index.GenerateCategoriesCache: redis command",
+	)
 }
 
 func (s *Cache) CategoriesCache(ctx context.Context, lang string) ([]items.Item, error) {
@@ -257,15 +270,18 @@ func (s *Cache) GeneratePersonsCache(
 		NameOnly: true,
 	}, items.OrderByStarCount, false)
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GeneratePersonsCache: List: %w", err)
 	}
 
-	b, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
+	cacheBytes, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GeneratePersonsCache: marshal: %w", err)
 	}
 
-	return s.redis.Set(ctx, fmt.Sprintf(personsCacheKey, pictureItemType, lang), string(b), 0).Err()
+	return errutil.Wrap(
+		s.redis.Set(ctx, fmt.Sprintf(personsCacheKey, pictureItemType, lang), string(cacheBytes), 0).Err(),
+		"index.GeneratePersonsCache: redis command",
+	)
 }
 
 func (s *Cache) PersonsCache(
@@ -309,15 +325,18 @@ func (s *Cache) GenerateFactoriesCache(ctx context.Context, lang string) error {
 		NewChildItemsCount: true,
 	}, items.OrderByStarCount, false)
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateFactoriesCache: List: %w", err)
 	}
 
-	b, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
+	cacheBytes, err := json.Marshal(res) //nolint:musttag // Internal cache keys use Go field names.
 	if err != nil {
-		return err
+		return fmt.Errorf("index.GenerateFactoriesCache: marshal: %w", err)
 	}
 
-	return s.redis.Set(ctx, fmt.Sprintf(factoriesCacheKey, lang), string(b), 0).Err()
+	return errutil.Wrap(
+		s.redis.Set(ctx, fmt.Sprintf(factoriesCacheKey, lang), string(cacheBytes), 0).Err(),
+		"index.GenerateFactoriesCache: redis command",
+	)
 }
 
 func (s *Cache) FactoriesCache(ctx context.Context, lang string) ([]items.Item, error) {

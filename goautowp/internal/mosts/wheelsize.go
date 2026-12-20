@@ -2,6 +2,7 @@ package mosts
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -34,7 +35,7 @@ func (s Wheelsize) Items(
 
 	tyrewidth, err := attrsRepository.Attribute(ctx, wheel.Tyrewidth)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Wheelsize.Items: tyre width Attribute: %w", err)
 	}
 
 	if tyrewidth == nil {
@@ -43,12 +44,12 @@ func (s Wheelsize) Items(
 
 	tyrewidthValueTable, err := attrs.ValueTableByType(tyrewidth.TypeID.AttributeTypeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Wheelsize.Items: tyre width ValueTableByType: %w", err)
 	}
 
 	tyreseries, err := attrsRepository.Attribute(ctx, wheel.Tyreseries)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Wheelsize.Items: tyre series Attribute: %w", err)
 	}
 
 	if tyreseries == nil {
@@ -57,12 +58,12 @@ func (s Wheelsize) Items(
 
 	tyreseriesValueTable, err := attrs.ValueTableByType(tyreseries.TypeID.AttributeTypeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Wheelsize.Items: tyre series ValueTableByType: %w", err)
 	}
 
 	radius, err := attrsRepository.Attribute(ctx, wheel.Radius)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Wheelsize.Items: radius Attribute: %w", err)
 	}
 
 	if radius == nil {
@@ -71,7 +72,7 @@ func (s Wheelsize) Items(
 
 	radiusValueTable, err := attrs.ValueTableByType(radius.TypeID.AttributeTypeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Wheelsize.Items: radius ValueTableByType: %w", err)
 	}
 
 	const (
@@ -102,7 +103,7 @@ func (s Wheelsize) Items(
 
 	sqSelect, err := listOptions.Select(db, query.ItemAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Wheelsize.Items: Select: %w", err)
 	}
 
 	var itemIDs []int64
@@ -129,7 +130,7 @@ func (s Wheelsize) Items(
 		Limit(uint(listOptions.Limit)).
 		ScanValsContext(ctx, &itemIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Wheelsize.Items: scan rows: %w", err)
 	}
 
 	result := make([]MostDataCar, 0)
@@ -162,17 +163,17 @@ func (s Wheelsize) wheelSizeText(
 	for _, wheel := range []WheelAxis{s.Front, s.Rear} {
 		tyrewidth, err := attrsRepository.ActualValue(ctx, wheel.Tyrewidth, itemID)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("mosts.wheelSizeText: load tyre width: %w", err)
 		}
 
 		tyreseries, err := attrsRepository.ActualValue(ctx, wheel.Tyreseries, itemID)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("mosts.wheelSizeText: load tyre series: %w", err)
 		}
 
 		radius, err := attrsRepository.ActualValue(ctx, wheel.Radius, itemID)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("mosts.wheelSizeText: load radius: %w", err)
 		}
 
 		wheelObj := attrs.WheelSize{

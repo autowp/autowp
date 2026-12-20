@@ -2,6 +2,7 @@ package itemofday
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/autowp/goautowp/internal/schema"
@@ -19,7 +20,7 @@ func (s *Repository) CompliesBatch(ctx context.Context, ids []int64) (map[int64]
 
 	var rows []CandidateRecord
 	if err := s.CandidateQuery().Where(schema.ItemTableIDCol.In(ids)).ScanStructsContext(ctx, &rows); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemofday.CompliesBatch: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

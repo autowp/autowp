@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/url"
 	"testing"
 	"time"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/google/uuid"
@@ -151,7 +153,7 @@ func TestVehicleTypesRollback(t *testing.T) {
 	err := repo.updateItemVehicleTypes(t.Context(), 2, func(ctx context.Context, tx *goqu.TxDatabase) (bool, error) {
 		_, err := tx.ExecContext(ctx, `INSERT INTO item_vehicle_type VALUES (2, 20, false)`)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("items.TestVehicleTypesRollback: execute statement: %w", err)
 		}
 
 		return true, errVehicleTypeTestMutation
@@ -173,7 +175,7 @@ func TestVehicleTypesCancellation(t *testing.T) {
 
 		cancel()
 
-		return true, err
+		return true, errutil.Wrap(err, "items.TestVehicleTypesCancellation: execute statement")
 	})
 	require.NoError(t, err)
 	requireVehicleTypes(t, db, 2, false, 20)

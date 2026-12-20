@@ -45,7 +45,7 @@ func NewServer(
 ) (*Server, error) {
 	decPrice, err := decimal2.NewFromString(price)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("yoomoney.NewServer: NewFromString: %w", err)
 	}
 
 	return &Server{
@@ -117,7 +117,7 @@ func (s *Server) Handle(ctx context.Context, fields Webhook) error {
 
 	withdrawAmount, err := decimal2.NewFromString(fields.WithdrawAmount)
 	if err != nil {
-		return err
+		return fmt.Errorf("yoomoney.Handle: NewFromString: %w", err)
 	}
 
 	if s.price.GreaterThan(withdrawAmount) {
@@ -136,7 +136,7 @@ func (s *Server) Handle(ctx context.Context, fields Webhook) error {
 
 	IsAvailableDate, err := s.itemOfDay.IsAvailableDate(ctx, dateTime)
 	if err != nil {
-		return err
+		return fmt.Errorf("yoomoney.Handle: IsAvailableDate: %w", err)
 	}
 
 	if !IsAvailableDate {
@@ -145,12 +145,12 @@ func (s *Server) Handle(ctx context.Context, fields Webhook) error {
 
 	itemID, err := strconv.ParseInt(matches[2], 10, 0)
 	if err != nil {
-		return err
+		return fmt.Errorf("yoomoney.Handle: ParseInt: %w", err)
 	}
 
 	userID, err := strconv.ParseInt(matches[3], 10, 0)
 	if err != nil {
-		return err
+		return fmt.Errorf("yoomoney.Handle: ParseInt: %w", err)
 	}
 
 	if itemID == 0 {
@@ -163,7 +163,7 @@ func (s *Server) Handle(ctx context.Context, fields Webhook) error {
 
 	success, err := s.itemOfDay.SetItemOfDay(ctx, dateTime, itemID, userID)
 	if err != nil {
-		return err
+		return fmt.Errorf("yoomoney.Handle: SetItemOfDay: %w", err)
 	}
 
 	if !success {

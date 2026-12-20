@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 )
 
 var errHostForLanguageNotFound = errors.New("host for language not found")
@@ -27,7 +28,9 @@ func (s *Manager) URIByLanguage(lang string) (*url.URL, error) {
 		return nil, fmt.Errorf("%w: `%s`", errHostForLanguageNotFound, lang)
 	}
 
-	return url.Parse("https://" + langConfig.Hostname)
+	result, err := url.Parse("https://" + langConfig.Hostname)
+
+	return result, errutil.Wrap(err, "hosts.URIByLanguage: Parse")
 }
 
 func (s *Manager) TimezoneByLanguage(lang string) (string, error) {

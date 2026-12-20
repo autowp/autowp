@@ -201,7 +201,7 @@ func (s *Server) pointsWithContent(
 			Today:     todayRef,
 		}, lang)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("maps.pointsWithContent: FormatText: %w", err)
 		}
 
 		if row.Point.Valid {
@@ -226,13 +226,13 @@ func (s *Server) pointsWithContent(
 
 			imageID, err := s.repository.ItemImageID(ctx, row.ID)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("maps.pointsWithContent: ItemImageID: %w", err)
 			}
 
 			if imageID.Valid {
 				image, err := s.imageStorage.FormattedImage(ctx, int(imageID.Int64), "picture-thumb-medium")
 				if err != nil {
-					return nil, err
+					return nil, fmt.Errorf("maps.pointsWithContent: FormattedImage: %w", err)
 				}
 
 				mapPoint.Image = imagemapper.FromStorage(image)
@@ -249,7 +249,7 @@ func (s *Server) pointsWithContent(
 func (s *Server) singlePicturePoints(ctx context.Context, ids []int) ([]*pb.MapPicturePoint, error) {
 	pictureRows, err := s.repository.Pictures(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("maps.singlePicturePoints: Pictures: %w", err)
 	}
 
 	imageIDs := make([]int, 0, len(pictureRows))
@@ -266,7 +266,7 @@ func (s *Server) singlePicturePoints(ctx context.Context, ids []int) ([]*pb.MapP
 
 		thumbs, err = s.imageStorage.FormattedImages(ctx, imageIDs, "picture-thumb-medium")
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("maps.singlePicturePoints: FormattedImages: %w", err)
 		}
 	}
 

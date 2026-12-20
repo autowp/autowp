@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math/rand"
 	"time"
 
@@ -124,7 +125,7 @@ func (s *Repository) NextDates(ctx context.Context) ([]NextDate, error) {
 			schema.OfDayTableItemIDCol.IsNotNull(),
 		).ScanValContext(ctx, &found)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("itemofday.NextDates: scan result: %w", err)
 		}
 
 		result = append(result, NextDate{
@@ -206,7 +207,7 @@ func (s *Repository) IsComplies(ctx context.Context, itemID int64) (bool, error)
 
 	success, err := sqSelect.Executor().ScanStructContext(ctx, &rec)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("itemofday.IsComplies: scan result: %w", err)
 	}
 
 	if !success {
@@ -239,7 +240,7 @@ func (s *Repository) SetItemOfDay(
 
 	success, err := sqSelect.ScanValContext(ctx, &exists)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("itemofday.SetItemOfDay: scan result: %w", err)
 	}
 
 	if success && exists > 0 {
@@ -270,7 +271,7 @@ func (s *Repository) SetItemOfDay(
 	}
 
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("itemofday.SetItemOfDay: execute statement: %w", err)
 	}
 
 	return true, nil
@@ -286,7 +287,7 @@ func (s *Repository) Current(ctx context.Context) (*schema.OfDayRow, error) {
 		Limit(1).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemofday.Current: scan result: %w", err)
 	}
 
 	if !success {
@@ -338,7 +339,7 @@ func (s *Repository) candidate(ctx context.Context) (int64, error) {
 
 	err := sqSelect.Executor().ScanStructsContext(ctx, &candidates)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("itemofday.candidate: scan rows: %w", err)
 	}
 
 	chosen, found := pickWeighted(candidates, func(c weightedCandidate) float64 {

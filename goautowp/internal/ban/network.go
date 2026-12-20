@@ -87,7 +87,7 @@ func (s *Repository) NetworkBan(ctx context.Context, prefix netip.Prefix) (*Item
 		Where(schema.IPBanTableIPCol.Eq(prefix.Masked().String()), schema.IPBanTableUntilCol.Gte(schema.Now())).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ban.NetworkBan: scan result: %w", err)
 	}
 
 	if !found {

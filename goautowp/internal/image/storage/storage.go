@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/image/sampler"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
@@ -156,7 +157,7 @@ func (s *Storage) Images(ctx context.Context, ids []int) (map[int]*Image, error)
 		Where(schema.ImageTableIDCol.In(ids)).
 		ScanStructsContext(ctx, &sts)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.Images: scan rows: %w", err)
 	}
 
 	for _, st := range sts {
@@ -201,7 +202,7 @@ func (s *Storage) FormattedImage(ctx context.Context, id int, formatName string)
 			schema.ImageFormattedTableFormatCol.Eq(formatName),
 		).ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.FormattedImage: scan result: %w", err)
 	}
 
 	if success {
@@ -243,7 +244,7 @@ func (s *Storage) ImageBlob(ctx context.Context, imageID int) (io.ReadCloser, er
 		Where(schema.ImageTableIDCol.Eq(imageID)).
 		ScanStructContext(ctx, &iRow)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.ImageBlob: scan result: %w", err)
 	}
 
 	if !success {
@@ -301,7 +302,7 @@ func (s *Storage) AddImageFromImagick(
 
 	options.Extension, err = sampler.ImagickFormatExtension(format)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.AddImageFromImagick: ImagickFormatExtension: %w", err)
 	}
 
 	dir := s.dir(dirName)
@@ -311,7 +312,7 @@ func (s *Storage) AddImageFromImagick(
 
 	blob, err := mw.GetImagesBlob()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.AddImageFromImagick: GetImagesBlob: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -333,7 +334,7 @@ func (s *Storage) AddImageFromImagick(
 
 			contentType, err := sampler.ImagickFormatContentType(mw.GetImageFormat())
 			if err != nil {
-				return err
+				return fmt.Errorf("storage.AddImageFromImagick: ImagickFormatContentType: %w", err)
 			}
 
 			_, err = s3Client.PutObject(ctx, &s3.PutObjectInput{
@@ -344,7 +345,7 @@ func (s *Storage) AddImageFromImagick(
 				ContentType: &contentType,
 			})
 
-			return err
+			return errutil.Wrap(err, "storage.AddImageFromImagick: PutObject")
 		},
 	)
 	if err != nil {
@@ -362,7 +363,7 @@ func (s *Storage) AddImageFromImagick(
 		Where(schema.ImageTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.AddImageFromImagick: execute statement: %w", err)
 	}
 
 	return id, nil
@@ -376,7 +377,7 @@ func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
 		Where(schema.ImageTableIDCol.Eq(imageID)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.RemoveImage: scan result: %w", err)
 	}
 
 	if !success {
@@ -399,7 +400,7 @@ func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
 		Where(schema.ImageFormattedTableImageFormattedIDCol.Eq(row.ID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.RemoveImage: execute statement: %w", err)
 	}
 
 	// important to delete row first
@@ -408,7 +409,7 @@ func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
 		Executor().
 		ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.RemoveImage: execute statement: %w", err)
 	}
 
 	dir := s.dir(row.Dir)
@@ -429,7 +430,7 @@ func (s *Storage) RemoveImage(ctx context.Context, imageID int) error {
 		Key:    &key,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.RemoveImage: DeleteObject: %w", err)
 	}
 
 	return nil
@@ -442,7 +443,7 @@ func (s *Storage) Flush(ctx context.Context, options FlushOptions) error {
 
 	err := sqSelect.ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.Flush: scan rows: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -464,7 +465,7 @@ func (s *Storage) Flush(ctx context.Context, options FlushOptions) error {
 			).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("storage.Flush: execute statement: %w", err)
 		}
 
 		if options.Recreate {
@@ -486,7 +487,7 @@ func (s *Storage) ChangeImageName(ctx context.Context, imageID int, options Gene
 		Where(schema.ImageTableIDCol.Eq(imageID)).
 		ScanStructContext(ctx, &img)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.ChangeImageName: scan result: %w", err)
 	}
 
 	if !success {
@@ -557,7 +558,7 @@ func (s *Storage) ChangeImageName(ctx context.Context, imageID int, options Gene
 					err.Error(),
 				)
 
-				return err
+				return fmt.Errorf("storage.ChangeImageName: CopyObject: %w", err)
 			}
 
 			fpath := img.Filepath
@@ -567,14 +568,14 @@ func (s *Storage) ChangeImageName(ctx context.Context, imageID int, options Gene
 				Key:    &fpath,
 			})
 			if err != nil {
-				return err
+				return fmt.Errorf("storage.ChangeImageName: DeleteObject: %w", err)
 			}
 
 			break
 		}
 	}
 
-	return insertAttemptException
+	return errutil.Wrap(insertAttemptException, "storage.ChangeImageName: execute statement")
 }
 
 func (s *Storage) AddImageFromFilepath(
@@ -584,7 +585,7 @@ func (s *Storage) AddImageFromFilepath(
 ) (int, error) {
 	handle, err := os.OpenInRoot(rootDir, file)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.AddImageFromFilepath: OpenInRoot: %w", err)
 	}
 	defer util.Close(handle)
 
@@ -599,7 +600,7 @@ func (s *Storage) AddImageFromReader(
 ) (int, error) {
 	imageInfo, imageType, err := image.DecodeConfig(handle)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.AddImageFromReader: DecodeConfig: %w", err)
 	}
 
 	if imageInfo.Width <= 0 || imageInfo.Height <= 0 {
@@ -614,7 +615,7 @@ func (s *Storage) AddImageFromReader(
 	if len(options.Extension) == 0 {
 		options.Extension, err = sampler.GoFormat2Extension(imageType)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("storage.AddImageFromReader: GoFormat2Extension: %w", err)
 		}
 	}
 
@@ -638,12 +639,12 @@ func (s *Storage) AddImageFromReader(
 
 			contentType, err := sampler.ExtensionContentType(options.Extension)
 			if err != nil {
-				return err
+				return fmt.Errorf("storage.AddImageFromReader: ExtensionContentType: %w", err)
 			}
 
 			_, err = handle.Seek(0, 0)
 			if err != nil {
-				return err
+				return fmt.Errorf("storage.AddImageFromReader: Seek: %w", err)
 			}
 
 			s3Client, err := s.s3Client(ctx)
@@ -659,7 +660,7 @@ func (s *Storage) AddImageFromReader(
 				ContentType: &contentType,
 			})
 			if err != nil {
-				return err
+				return fmt.Errorf("storage.AddImageFromReader: PutObject: %w", err)
 			}
 
 			res, err := s3Client.HeadObject(ctx, &s3.HeadObjectInput{
@@ -667,7 +668,7 @@ func (s *Storage) AddImageFromReader(
 				Bucket: &bucket,
 			})
 			if err != nil {
-				return err
+				return fmt.Errorf("storage.AddImageFromReader: HeadObject: %w", err)
 			}
 
 			if res.ContentLength == nil {
@@ -693,7 +694,7 @@ func (s *Storage) AddImageFromReader(
 		Where(schema.ImageTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.AddImageFromReader: execute statement: %w", err)
 	}
 
 	return id, nil
@@ -709,7 +710,7 @@ func (s *Storage) AddImageFromBlob(
 	defer mw.Destroy()
 
 	if err := mw.ReadImageBlob(blob); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.AddImageFromBlob: ReadImageBlob: %w", err)
 	}
 
 	id, err := s.AddImageFromImagick(ctx, mw, dirName, options)
@@ -828,7 +829,7 @@ func (s *Storage) SetImageCrop(ctx context.Context, imageID int, crop sampler.Cr
 		Where(schema.ImageTableIDCol.Eq(imageID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.SetImageCrop: execute statement: %w", err)
 	}
 
 	for formatName, format := range s.formats {
@@ -862,7 +863,7 @@ func (s *Storage) ImageCrop(ctx context.Context, imageID int) (*sampler.Crop, er
 			schema.ImageTableCropHeightCol.Gt(0),
 		).ScanStructContext(ctx, &crop)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.ImageCrop: scan result: %w", err)
 	}
 
 	if !success {
@@ -902,7 +903,7 @@ func (s *Storage) FormattedImages(
 	}
 
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.FormattedImages: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -925,7 +926,7 @@ func (s *Storage) FormattedImages(
 			&srcImageID,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("storage.FormattedImages: scan row: %w", err)
 		}
 
 		err = s.populateSrc(ctx, &img)
@@ -937,7 +938,7 @@ func (s *Storage) FormattedImages(
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.FormattedImages: iterate rows: %w", err)
 	}
 
 	for _, imageID := range imageIDs {
@@ -974,7 +975,7 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName, lastKey string,
 			listBrokenImagesPerPage,
 			lastKey,
 		); err != nil {
-			return err
+			return fmt.Errorf("storage.ListBrokenImages: Fprintf: %w", err)
 		}
 
 		var sts []struct {
@@ -991,7 +992,7 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName, lastKey string,
 			Limit(listBrokenImagesPerPage).
 			ScanStructsContext(ctx, &sts)
 		if err != nil {
-			return err
+			return fmt.Errorf("storage.ListBrokenImages: scan rows: %w", err)
 		}
 
 		isLastPage = len(sts) < listBrokenImagesPerPage
@@ -1006,7 +1007,7 @@ func (s *Storage) ListBrokenImages(ctx context.Context, dirName, lastKey string,
 
 			if !exists {
 				if _, writeErr := fmt.Fprintln(out, st.Filepath); writeErr != nil {
-					return writeErr
+					return fmt.Errorf("storage.ListBrokenImages: Fprintln: %w", writeErr)
 				}
 			}
 		}
@@ -1047,7 +1048,7 @@ func (s *Storage) ListUnlinkedObjects(
 
 		output, err := paginator.NextPage(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("storage.ListUnlinkedObjects: NextPage: %w", err)
 		}
 
 		for _, item := range output.Contents {
@@ -1059,7 +1060,7 @@ func (s *Storage) ListUnlinkedObjects(
 				).
 				ScanValContext(ctx, &id)
 			if err != nil {
-				return err
+				return fmt.Errorf("storage.ListUnlinkedObjects: scan result: %w", err)
 			}
 
 			if !success {
@@ -1092,7 +1093,7 @@ func (s *Storage) ImageEXIF(
 		Where(schema.ImageTableIDCol.Eq(id)).
 		ScanValContext(ctx, &exifStr)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.ImageEXIF: scan result: %w", err)
 	}
 
 	if !success {
@@ -1140,7 +1141,7 @@ func (s *Storage) populateSrc(ctx context.Context, img *Image) error {
 		ForcePathStyle: aws.Bool(opts.UsePathStyle),
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.populateSrc: ResolveEndpoint: %w", err)
 	}
 
 	uri := endpoint.URI
@@ -1199,12 +1200,12 @@ func (s *Storage) s3Client(ctx context.Context) (*s3.Client, error) {
 func (s *Storage) newS3Client(ctx context.Context) (*s3.Client, error) {
 	cfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(s.config.S3.Region))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.newS3Client: LoadDefaultConfig: %w", err)
 	}
 
 	endpointURL, err := url.Parse(s.config.S3.Endpoint)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.newS3Client: Parse: %w", err)
 	}
 
 	cfg.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
@@ -1267,7 +1268,7 @@ func (s *Storage) doFormatImage(
 		Where(schema.ImageTableIDCol.Eq(imageID)).
 		ScanStructContext(ctx, &iRow)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.doFormatImage: scan result: %w", err)
 	}
 
 	if !success {
@@ -1299,12 +1300,12 @@ func (s *Storage) doFormatImage(
 
 	imgBytes, err := io.ReadAll(object.Body)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.doFormatImage: ReadAll: %w", err)
 	}
 
 	err = mw.ReadImageBlob(imgBytes)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.doFormatImage: ReadImageBlob: %w", err)
 	}
 
 	// format
@@ -1323,7 +1324,7 @@ func (s *Storage) doFormatImage(
 	}).Executor().ExecContext(ctx)
 	if err != nil {
 		if !util.IsPgDuplicateKeyError(err) {
-			return 0, err
+			return 0, fmt.Errorf("storage.doFormatImage: reserve format: %w", err)
 		}
 
 		return s.waitForFormattedImage(ctx, imageID, formatName)
@@ -1344,7 +1345,7 @@ func (s *Storage) doFormatImage(
 
 	mw, err = s.sampler.ConvertImage(mw, crop, *format)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.doFormatImage: ConvertImage: %w", err)
 	}
 
 	/*foreach ($cFormat->getProcessors() as $processorName) {
@@ -1369,7 +1370,7 @@ func (s *Storage) doFormatImage(
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.doFormatImage: save formatted image: %w", err)
 	}
 
 	// } catch (Exception $e) {
@@ -1383,7 +1384,7 @@ func (s *Storage) doFormatImage(
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.doFormatImage: mark format as failed: %w", err)
 	}
 
 	// throw $e;
@@ -1465,12 +1466,12 @@ func (s *Storage) incDirCounter(ctx context.Context, dirName string) error {
 		Where(schema.ImageDirTableDirCol.Eq(dirName)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.incDirCounter: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.incDirCounter: read affected row count: %w", err)
 	}
 
 	if affected <= 0 {
@@ -1479,7 +1480,7 @@ func (s *Storage) incDirCounter(ctx context.Context, dirName string) error {
 			schema.ImageDirTableCountColName: 1,
 		}).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("storage.incDirCounter: execute statement: %w", err)
 		}
 	}
 
@@ -1494,7 +1495,7 @@ func (s *Storage) dirCounter(ctx context.Context, dirName string) (int, error) {
 		Where(schema.ImageDirTableDirCol.Eq(dirName)).
 		ScanValContext(ctx, &result)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("storage.dirCounter: scan result: %w", err)
 	}
 
 	if !success {
@@ -1558,7 +1559,7 @@ func (s *Storage) doImagickOperation(
 		Where(schema.ImageTableIDCol.Eq(imageID)).
 		ScanStructContext(ctx, &img)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.doImagickOperation: scan result: %w", err)
 	}
 
 	if !success {
@@ -1586,17 +1587,17 @@ func (s *Storage) doImagickOperation(
 		Key:    &fpath,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.doImagickOperation: GetObject: %w", err)
 	}
 
 	imgBytes, err := io.ReadAll(object.Body)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.doImagickOperation: ReadAll: %w", err)
 	}
 
 	err = mw.ReadImageBlob(imgBytes)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.doImagickOperation: ReadImageBlob: %w", err)
 	}
 
 	changed, err := callback(mw)
@@ -1610,14 +1611,14 @@ func (s *Storage) doImagickOperation(
 
 	blob, err := mw.GetImagesBlob()
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.doImagickOperation: GetImagesBlob: %w", err)
 	}
 
 	blobReader := bytes.NewReader(blob)
 
 	contentType, err := sampler.ImagickFormatContentType(mw.GetImageFormat())
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.doImagickOperation: ImagickFormatContentType: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -1630,7 +1631,7 @@ func (s *Storage) doImagickOperation(
 		ContentType: &contentType,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.doImagickOperation: PutObject: %w", err)
 	}
 
 	return s.Flush(ctx, FlushOptions{
@@ -1650,7 +1651,7 @@ func (s *Storage) images(ctx context.Context, imageIDs []int) (map[int]Image, er
 	}
 
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.images: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -1662,7 +1663,7 @@ func (s *Storage) images(ctx context.Context, imageIDs []int) (map[int]Image, er
 
 		err = rows.Scan(&img.id, &img.width, &img.height, &img.filesize, &img.filepath, &img.dir)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("storage.images: scan row: %w", err)
 		}
 
 		err = s.populateSrc(ctx, &img)
@@ -1674,7 +1675,7 @@ func (s *Storage) images(ctx context.Context, imageIDs []int) (map[int]Image, er
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.images: iterate rows: %w", err)
 	}
 
 	return result, nil
@@ -1717,12 +1718,12 @@ func (s *Storage) getObjectBytes(ctx context.Context, bucket, key string) ([]byt
 		Key:    &key,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.getObjectBytes: GetObject: %w", err)
 	}
 
 	objectBytes, err := io.ReadAll(object.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("storage.getObjectBytes: ReadAll: %w", err)
 	}
 
 	return objectBytes, nil
@@ -1751,7 +1752,7 @@ func (s *Storage) reportUnlinked(
 	bucket := dir.Bucket()
 
 	if _, writeErr := fmt.Fprintf(out, "\n%s (%v bytes)\n", *item.Key, *item.Size); writeErr != nil {
-		return writeErr
+		return fmt.Errorf("storage.reportUnlinked: Fprintf: %w", writeErr)
 	}
 
 	previous := foundLostImages[*item.Size]
@@ -1770,7 +1771,7 @@ func (s *Storage) reportUnlinked(
 		Limit(maxSameSizeObjectsToFetch).
 		ScanValsContext(ctx, &sameSizeKeys)
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.reportUnlinked: scan rows: %w", err)
 	}
 
 	lostSameSizeKeys, nonLostSameKeys, itemBytes, err := s.compareSameSizeObjects(ctx, dir, bucket, sameSizeKeys, item)
@@ -1784,7 +1785,7 @@ func (s *Storage) reportUnlinked(
 		}
 	} else {
 		if _, writeErr := fmt.Fprintln(out, "No same size keys lost objects found"); writeErr != nil {
-			return writeErr
+			return fmt.Errorf("storage.reportUnlinked: Fprintln: %w", writeErr)
 		}
 
 		switch {
@@ -1828,7 +1829,7 @@ func (s *Storage) moveWithPrefix(
 	dest := prefix + key
 
 	if err := ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("storage.moveWithPrefix: %w", err)
 	}
 
 	s3Client, err := s.s3Client(ctx)
@@ -1843,7 +1844,7 @@ func (s *Storage) moveWithPrefix(
 		ACL:        types.ObjectCannedACLPublicRead,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.moveWithPrefix: CopyObject: %w", err)
 	}
 
 	// Finish the move once the copy has succeeded.
@@ -1855,12 +1856,12 @@ func (s *Storage) moveWithPrefix(
 		Key:    &key,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("storage.moveWithPrefix: DeleteObject: %w", err)
 	}
 
 	_, err = fmt.Fprintf(out, "was MOVED from `%s` to `%s`\n", copySource, dest)
 
-	return err
+	return errutil.Wrap(err, "storage.moveWithPrefix: Fprintf")
 }
 
 func (s *Storage) saveFormattedImage(

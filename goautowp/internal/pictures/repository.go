@@ -24,6 +24,7 @@ import (
 	"cloud.google.com/go/civil"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/image/sampler"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/items"
@@ -234,7 +235,7 @@ func (s *Repository) PictureViews(ctx context.Context, id int64) (int32, error) 
 		Where(schema.PictureViewTablePictureIDCol.Eq(id)).
 		ScanValContext(ctx, &res)
 	if err != nil || !success {
-		return 0, err
+		return 0, errutil.Wrap(err, "pictures.PictureViews: scan result")
 	}
 
 	return res, nil
@@ -259,7 +260,7 @@ func (s *Repository) PictureViewsBatch(ctx context.Context, ids []int64) (map[in
 		Where(schema.PictureViewTablePictureIDCol.In(ids)).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.PictureViewsBatch: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -283,7 +284,7 @@ func (s *Repository) Status(ctx context.Context, id int64) (schema.PictureStatus
 		Where(schema.PictureTableIDCol.Eq(id)).
 		ScanValContext(ctx, &status)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("pictures.Status: scan result: %w", err)
 	}
 
 	if !success {
@@ -307,7 +308,7 @@ func (s *Repository) SetStatus(
 		Where(schema.PictureTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.SetStatus: execute statement")
 }
 
 func (s *Repository) GetVote(ctx context.Context, id, userID int64) (*VoteSummary, error) {
@@ -321,7 +322,7 @@ func (s *Repository) GetVote(ctx context.Context, id, userID int64) (*VoteSummar
 			).
 			ScanValContext(ctx, &value)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictures.GetVote: scan result: %w", err)
 		}
 
 		if !success {
@@ -339,7 +340,7 @@ func (s *Repository) GetVote(ctx context.Context, id, userID int64) (*VoteSummar
 		Where(schema.PictureVoteSummaryTablePictureIDCol.Eq(id)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.GetVote: scan result: %w", err)
 	}
 
 	if !success {
@@ -385,7 +386,7 @@ func (s *Repository) GetVotesBatch(
 		Where(schema.PictureVoteSummaryTablePictureIDCol.In(ids)).
 		ScanStructsContext(ctx, &summaryRows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.GetVotesBatch: scan rows: %w", err)
 	}
 
 	for _, row := range summaryRows {
@@ -409,7 +410,7 @@ func (s *Repository) GetVotesBatch(
 			).
 			ScanStructsContext(ctx, &voteRows)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictures.GetVotesBatch: scan rows: %w", err)
 		}
 
 		for _, row := range voteRows {
@@ -443,7 +444,7 @@ func (s *Repository) Vote(ctx context.Context, id int64, value int32, userID int
 		},
 	)).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.Vote: execute statement: %w", err)
 	}
 
 	return s.updatePictureSummary(ctx, id)
@@ -466,14 +467,14 @@ func (s *Repository) CreateModerVoteTemplate(
 		Executor().
 		ScanValContext(ctx, &tpl.ID)
 	if err != nil {
-		return tpl, err
+		return tpl, fmt.Errorf("pictures.CreateModerVoteTemplate: scan result: %w", err)
 	}
 
 	if !success {
 		return tpl, errNoRowsReturned
 	}
 
-	return tpl, err
+	return tpl, errutil.Wrap(err, "pictures.CreateModerVoteTemplate: scan result")
 }
 
 func (s *Repository) DeleteModerVoteTemplate(ctx context.Context, id, userID int64) error {
@@ -483,7 +484,7 @@ func (s *Repository) DeleteModerVoteTemplate(ctx context.Context, id, userID int
 			schema.PictureModerVoteTemplateTableIDCol.Eq(id),
 		).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.DeleteModerVoteTemplate: execute statement")
 }
 
 func (s *Repository) IsModerVoteTemplateExists(
@@ -501,7 +502,7 @@ func (s *Repository) IsModerVoteTemplateExists(
 		).
 		ScanValContext(ctx, &id)
 
-	return success, err
+	return success, errutil.Wrap(err, "pictures.IsModerVoteTemplateExists: scan result")
 }
 
 func (s *Repository) GetModerVoteTemplates(
@@ -519,7 +520,7 @@ func (s *Repository) GetModerVoteTemplates(
 		Order(schema.PictureModerVoteTemplateTableReasonCol.Asc()).
 		Executor().ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.GetModerVoteTemplates: scan rows")
 }
 
 func (s *Repository) Count(ctx context.Context, options *query.PictureListOptions) (int, error) {
@@ -527,12 +528,12 @@ func (s *Repository) Count(ctx context.Context, options *query.PictureListOption
 
 	sqSelect, err := options.CountSelect(s.db, query.PictureAlias)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pictures.Count: CountSelect: %w", err)
 	}
 
 	success, err := sqSelect.Executor().ScanValContext(ctx, &count)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pictures.Count: scan result: %w", err)
 	}
 
 	if !success {
@@ -569,7 +570,7 @@ func (s *Repository) AcceptedContentCountByItemID(
 
 	sqSelect, err := options.Select(s.db, query.PictureAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.AcceptedContentCountByItemID: Select: %w", err)
 	}
 
 	itemIDCol := goqu.T(query.AppendPictureItemAlias(query.PictureAlias, "0")).
@@ -589,7 +590,7 @@ func (s *Repository) AcceptedContentCountByItemID(
 		GroupBy(itemIDCol).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.AcceptedContentCountByItemID: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -617,7 +618,7 @@ func (s *Repository) TopLikes(ctx context.Context, limit uint) ([]RatingUser, er
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.TopLikes: scan rows")
 }
 
 func (s *Repository) TopOwnerFans(
@@ -642,7 +643,7 @@ func (s *Repository) TopOwnerFans(
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.TopOwnerFans: scan rows")
 }
 
 func (s *Repository) DeleteModerVote(
@@ -655,12 +656,12 @@ func (s *Repository) DeleteModerVote(
 			schema.PictureModerVoteTablePictureIDCol.Eq(pictureID),
 		).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.DeleteModerVote: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "pictures.DeleteModerVote: read affected row count")
 }
 
 func (s *Repository) CreateModerVote(
@@ -682,12 +683,12 @@ func (s *Repository) CreateModerVote(
 			},
 		)).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.CreateModerVote: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "pictures.CreateModerVote: read affected row count")
 }
 
 func (s *Repository) ModerVoteCount(ctx context.Context, pictureID int64) (int32, int32, error) {
@@ -705,7 +706,7 @@ func (s *Repository) ModerVoteCount(ctx context.Context, pictureID int64) (int32
 		GroupBy().
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, fmt.Errorf("pictures.ModerVoteCount: scan result: %w", err)
 	}
 
 	if !success {
@@ -733,7 +734,7 @@ func (s *Repository) HasModerVote(
 		).
 		ScanValContext(ctx, &res)
 
-	return success && res, err
+	return success && res, errutil.Wrap(err, "pictures.HasModerVote: scan result")
 }
 
 func (s *Repository) PictureSelect(
@@ -747,7 +748,7 @@ func (s *Repository) PictureSelect(
 
 	sqSelect, err := options.Select(s.db, alias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.PictureSelect: Select: %w", err)
 	}
 
 	sqSelect = sqSelect.Select(
@@ -802,7 +803,7 @@ func (s *Repository) Exists(ctx context.Context, options *query.PictureListOptio
 
 	success, err := s.db.Select(goqu.Exists(sqSelect.Select(goqu.V(true)))).ScanValContext(ctx, &exists)
 
-	return success && exists, err
+	return success && exists, errutil.Wrap(err, "pictures.Exists: scan result")
 }
 
 func (s *Repository) PicturesPaginator(
@@ -813,7 +814,9 @@ func (s *Repository) PicturesPaginator(
 		return nil, fmt.Errorf(pictureSelectErrorFormat, err)
 	}
 
-	return util.NewPaginator(sqSelect, options.Limit, options.Page)
+	result, err := util.NewPaginator(sqSelect, options.Limit, options.Page)
+
+	return result, errutil.Wrap(err, "pictures.PicturesPaginator: NewPaginator")
 }
 
 func (s *Repository) Pictures(
@@ -838,12 +841,12 @@ func (s *Repository) Pictures(
 
 		pages, err = paginator.GetPages(ctx)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("pictures.Pictures: GetPages: %w", err)
 		}
 
 		sqSelect, err = paginator.GetCurrentItems(ctx)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("pictures.Pictures: GetCurrentItems: %w", err)
 		}
 	} else {
 		sqSelect, err = s.PictureSelect(options, fields, order)
@@ -858,7 +861,7 @@ func (s *Repository) Pictures(
 
 	err = sqSelect.ScanStructsContext(ctx, &res)
 
-	return res, pages, err
+	return res, pages, errutil.Wrap(err, "pictures.Pictures: scan rows")
 }
 
 func (s *Repository) Picture(
@@ -890,7 +893,7 @@ func (s *Repository) Normalize(ctx context.Context, id int64) error {
 
 	if pic.ImageID.Valid {
 		if err = s.imageStorage.Normalize(ctx, int(pic.ImageID.Int64)); err != nil {
-			return err
+			return fmt.Errorf("pictures.Normalize: %w", err)
 		}
 	}
 
@@ -926,7 +929,7 @@ func (s *Repository) StripAuthorEXIF(ctx context.Context, pictureIDs []int64, au
 		Where(schema.PictureTableIDCol.In(pictureIDs), schema.PictureTableImageIDCol.IsNotNull()).
 		ScanValsContext(ctx, &imageIDs)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.StripAuthorEXIF: scan rows: %w", err)
 	}
 
 	stripped, failed := 0, 0
@@ -965,7 +968,7 @@ func (s *Repository) Flop(ctx context.Context, id int64) error {
 
 	if pic.ImageID.Valid {
 		if err = s.imageStorage.Flop(ctx, int(pic.ImageID.Int64)); err != nil {
-			return err
+			return fmt.Errorf("pictures.Flop: %w", err)
 		}
 	}
 
@@ -983,14 +986,14 @@ func (s *Repository) Repair(ctx context.Context, id int64) error {
 		).
 		ScanValContext(ctx, &imageID)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.Repair: scan result: %w", err)
 	}
 
 	if !success {
 		return nil
 	}
 
-	return s.imageStorage.Flush(ctx, storage.FlushOptions{Image: imageID})
+	return errutil.Wrap(s.imageStorage.Flush(ctx, storage.FlushOptions{Image: imageID}), "pictures.Repair: Flush")
 }
 
 func (s *Repository) SetPictureItemArea(
@@ -1010,7 +1013,7 @@ func (s *Repository) SetPictureItemArea(
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		ScanStructContext(ctx, &pic)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.SetPictureItemArea: scan result: %w", err)
 	}
 
 	if !success {
@@ -1033,7 +1036,7 @@ func (s *Repository) SetPictureItemArea(
 			schema.PictureItemTableTypeCol.Eq(pictureItemType),
 		).ScanStructContext(ctx, &picItem)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.SetPictureItemArea: scan result: %w", err)
 	}
 
 	if !success {
@@ -1083,7 +1086,7 @@ func (s *Repository) SetPictureItemArea(
 		).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.SetPictureItemArea: execute statement")
 }
 
 func (s *Repository) SetPictureItemPerspective(
@@ -1115,7 +1118,7 @@ func (s *Repository) SetPictureItemPerspective(
 		).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.SetPictureItemPerspective: execute statement")
 }
 
 func (s *Repository) SetPictureItemItemID(
@@ -1152,12 +1155,12 @@ func (s *Repository) SetPictureItemItemID(
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.SetPictureItemItemID: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.SetPictureItemItemID: read affected row count: %w", err)
 	}
 
 	if affected > 0 {
@@ -1180,12 +1183,12 @@ func (s *Repository) DeletePictureItemsByPicture(
 		schema.PictureItemTablePictureIDCol.Eq(pictureID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.DeletePictureItemsByPicture: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.DeletePictureItemsByPicture: read affected row count: %w", err)
 	}
 
 	if affected > 0 {
@@ -1209,12 +1212,12 @@ func (s *Repository) DeletePictureItem(
 		schema.PictureItemTableTypeCol.Eq(pictureItemType),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.DeletePictureItem: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.DeletePictureItem: read affected row count: %w", err)
 	}
 
 	if affected > 0 {
@@ -1245,7 +1248,7 @@ func (s *Repository) DeletePictureItemsByItemAndType(
 		).
 		ScanValsContext(ctx, &pictureIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.DeletePictureItemsByItemAndType: scan rows: %w", err)
 	}
 
 	if len(pictureIDs) == 0 {
@@ -1257,7 +1260,7 @@ func (s *Repository) DeletePictureItemsByItemAndType(
 		schema.PictureItemTableTypeCol.Eq(pictureItemType),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.DeletePictureItemsByItemAndType: execute statement: %w", err)
 	}
 
 	for _, pictureID := range pictureIDs {
@@ -1286,7 +1289,7 @@ func (s *Repository) SetAuthorSuppression(ctx context.Context, pictureIDs []int6
 		Where(schema.PictureTableIDCol.In(pictureIDs)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.SetAuthorSuppression: execute statement")
 }
 
 // PicturesSuppressedByObjection returns ids and identities of pictures whose author credit was
@@ -1308,7 +1311,7 @@ func (s *Repository) PicturesSuppressedByObjection(
 		Order(schema.PictureTableIDCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("pictures.PicturesSuppressedByObjection: scan rows: %w", err)
 	}
 
 	ids := make([]int64, len(rows))
@@ -1334,7 +1337,7 @@ func (s *Repository) PictureAuthorSuppressed(ctx context.Context, pictureID int6
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		ScanValContext(ctx, &suppressed)
 
-	return suppressed, err
+	return suppressed, errutil.Wrap(err, "pictures.PictureAuthorSuppressed: scan result")
 }
 
 // FindPicturesWithCopyrightsTextContaining returns ids of pictures whose free-text copyrights
@@ -1374,7 +1377,7 @@ func (s *Repository) FindPicturesWithCopyrightsTextContaining(ctx context.Contex
 		Order(schema.PictureTableIDCol.Asc()).
 		ScanValsContext(ctx, &ids)
 
-	return ids, err
+	return ids, errutil.Wrap(err, "pictures.FindPicturesWithCopyrightsTextContaining: scan rows")
 }
 
 func (s *Repository) CreatePictureItem(
@@ -1409,12 +1412,12 @@ func (s *Repository) CreatePictureItem(
 		},
 	}).OnConflict(goqu.DoNothing()).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.CreatePictureItem: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.CreatePictureItem: read affected row count: %w", err)
 	}
 
 	if affected > 0 {
@@ -1441,7 +1444,10 @@ func (s *Repository) SetPictureCrop(ctx context.Context, pictureID int64, area s
 		return errImageIDIsNil
 	}
 
-	return s.imageStorage.SetImageCrop(ctx, int(pic.ImageID.Int64), area)
+	return errutil.Wrap(
+		s.imageStorage.SetImageCrop(ctx, int(pic.ImageID.Int64), area),
+		"pictures.SetPictureCrop: SetImageCrop",
+	)
 }
 
 func (s *Repository) ClearReplacePicture(ctx context.Context, pictureID int64) (bool, error) {
@@ -1452,12 +1458,12 @@ func (s *Repository) ClearReplacePicture(ctx context.Context, pictureID int64) (
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.ClearReplacePicture: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "pictures.ClearReplacePicture: read affected row count")
 }
 
 func (s *Repository) SetPicturePoint(
@@ -1478,12 +1484,12 @@ func (s *Repository) SetPicturePoint(
 			Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.SetPicturePoint: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "pictures.SetPicturePoint: read affected row count")
 }
 
 func (s *Repository) SetPictureLicense(ctx context.Context, pictureID int64, license schema.PictureLicense) error {
@@ -1494,7 +1500,7 @@ func (s *Repository) SetPictureLicense(ctx context.Context, pictureID int64, lic
 			Executor(),
 	)
 
-	return err
+	return errutil.Wrap(err, "pictures.SetPictureLicense: execute statement")
 }
 
 func (s *Repository) SetPictureSourceURL(
@@ -1513,7 +1519,7 @@ func (s *Repository) SetPictureSourceURL(
 			Executor(),
 	)
 
-	return err
+	return errutil.Wrap(err, "pictures.SetPictureSourceURL: execute statement")
 }
 
 func (s *Repository) UpdatePicture(
@@ -1557,12 +1563,12 @@ func (s *Repository) UpdatePicture(
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.UpdatePicture: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "pictures.UpdatePicture: read affected row count")
 }
 
 func (s *Repository) SetPictureCopyrights(
@@ -1584,7 +1590,7 @@ func (s *Repository) SetPictureCopyrights(
 
 		err = s.textStorageRepository.SetText(ctx, textID, text, userID)
 		if err != nil {
-			return false, 0, err
+			return false, 0, fmt.Errorf("pictures.SetPictureCopyrights: SetText: %w", err)
 		}
 
 		return true, textID, nil
@@ -1596,7 +1602,7 @@ func (s *Repository) SetPictureCopyrights(
 
 	textID, err := s.textStorageRepository.CreateText(ctx, text, userID)
 	if err != nil {
-		return false, 0, err
+		return false, 0, fmt.Errorf("pictures.SetPictureCopyrights: CreateText: %w", err)
 	}
 
 	_, err = s.db.Update(schema.PictureTable).
@@ -1606,7 +1612,7 @@ func (s *Repository) SetPictureCopyrights(
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, 0, err
+		return false, 0, fmt.Errorf("pictures.SetPictureCopyrights: execute statement: %w", err)
 	}
 
 	return true, textID, nil
@@ -1646,7 +1652,7 @@ func (s *Repository) NegativeVotes(
 		).
 		ScanStructsContext(ctx, &sts)
 
-	return sts, err
+	return sts, errutil.Wrap(err, "pictures.NegativeVotes: scan rows")
 }
 
 func (s *Repository) NegativeVotesCount(ctx context.Context, pictureID int64) (int, error) {
@@ -1675,7 +1681,7 @@ func (s *Repository) HasVote(ctx context.Context, pictureID, userID int64) (bool
 		schema.PictureModerVoteTableUserIDCol.Eq(userID),
 	).ScanValContext(ctx, &exists)
 
-	return success && exists, err
+	return success && exists, errutil.Wrap(err, "pictures.HasVote: scan result")
 }
 
 func (s *Repository) Accept(
@@ -1707,12 +1713,12 @@ func (s *Repository) Accept(
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, false, err
+		return false, false, fmt.Errorf("pictures.Accept: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return isFirstTimeAccepted, false, err
+		return isFirstTimeAccepted, false, fmt.Errorf("pictures.Accept: read affected row count: %w", err)
 	}
 
 	success := affected > 0
@@ -1742,12 +1748,12 @@ func (s *Repository) QueueRemove(ctx context.Context, pictureID, userID int64) (
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.QueueRemove: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.QueueRemove: read affected row count: %w", err)
 	}
 
 	success := affected > 0
@@ -1768,7 +1774,7 @@ func (s *Repository) PictureItemSelect(
 
 	sqSelect, err := options.Select(s.db, alias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.PictureItemSelect: Select: %w", err)
 	}
 
 	return sqSelect.Select(
@@ -1798,7 +1804,7 @@ func (s *Repository) PictureItem(
 
 	success, err := sqSelect.Limit(1).ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.PictureItem: scan result: %w", err)
 	}
 
 	if !success {
@@ -1840,7 +1846,7 @@ func (s *Repository) PictureItemsBatch(
 
 	err = sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.PictureItemsBatch: scan rows")
 }
 
 func (s *Repository) PictureItems(
@@ -1881,7 +1887,7 @@ func (s *Repository) PictureItems(
 
 	err = sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.PictureItems: scan rows")
 }
 
 type NameDataOptions struct {
@@ -1915,7 +1921,7 @@ func (s *Repository) NameData(
 			NameHTML: true,
 		}, items.OrderByNone, false)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictures.NameData: List: %w", err)
 		}
 
 		for _, row := range itemRows {
@@ -2008,7 +2014,7 @@ func (s *Repository) PerspectivesPairs(ctx context.Context, ids []int32) (map[in
 		Order(schema.PerspectiveTablePositionCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.PerspectivesPairs: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -2033,19 +2039,19 @@ func (s *Repository) DfIndex(ctx context.Context) error {
 		).
 		ScanStructsContext(ctx, &sts)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.DfIndex: scan rows: %w", err)
 	}
 
 	rabbitMQ, err := util.ConnectRabbitMQ(s.rabbitMQ)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.DfIndex: ConnectRabbitMQ: %w", err)
 	}
 
 	defer util.Close(rabbitMQ)
 
 	ch, err := rabbitMQ.Channel()
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.DfIndex: Channel: %w", err)
 	}
 	defer util.Close(ch)
 
@@ -2054,7 +2060,7 @@ func (s *Repository) DfIndex(ctx context.Context) error {
 
 		img, err := s.imageStorage.Image(ctx, int(st.ImageID))
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.DfIndex: Image: %w", err)
 		}
 
 		err = s.doQueueIndexImage(ctx, ch, st.ID, img.Src())
@@ -2074,7 +2080,7 @@ func (s *Repository) DfDistanceSelect(
 
 	sqSelect, err := options.Select(s.db, alias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.DfDistanceSelect: Select: %w", err)
 	}
 
 	return sqSelect.Select(
@@ -2096,7 +2102,7 @@ func (s *Repository) DfDistances(
 
 	err = sqSelect.Limit(uint(limit)).ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.DfDistances: scan rows")
 }
 
 func (s *Repository) PictureModerVoteSelect(
@@ -2120,7 +2126,7 @@ func (s *Repository) PictureModerVotes(
 
 	err := s.PictureModerVoteSelect(options).ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.PictureModerVotes: scan rows")
 }
 
 func (s *Repository) PerspectivePageGroupIDs(ctx context.Context, pageID int32) ([]int32, error) {
@@ -2159,7 +2165,7 @@ func (s *Repository) CorrectAllFileNames(ctx context.Context) error {
 			Offset(uint(i*perPage)).
 			Limit(perPage).ScanStructsContext(ctx, &sts)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.CorrectAllFileNames: scan rows: %w", err)
 		}
 
 		if len(sts) == 0 {
@@ -2211,7 +2217,7 @@ func (s *Repository) CorrectFileNames(ctx context.Context, id int64) error {
 			},
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.CorrectFileNames: ChangeImageName: %w", err)
 		}
 	}
 
@@ -2238,7 +2244,7 @@ func (s *Repository) FileNamePattern(ctx context.Context, pictureID int64) (stri
 
 	nameColExpr, err := nameCol.SelectExpr(schema.ItemTableName, schema.CatnameLanguageCode)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("pictures.FileNamePattern: SelectExpr: %w", err)
 	}
 
 	err = items.LeftJoinItemLanguageCache(
@@ -2253,7 +2259,7 @@ func (s *Repository) FileNamePattern(ctx context.Context, pictureID int64) (stri
 		Limit(maxPictureItems).
 		ScanStructsContext(ctx, &pictureItemInfos)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("pictures.FileNamePattern: scan rows: %w", err)
 	}
 
 	primaryItems := make([]filenameItem, 0, len(pictureItemInfos))
@@ -2315,7 +2321,7 @@ func (s *Repository) ClearQueue(ctx context.Context) error {
 		Limit(queueBatchSize).
 		ScanStructsContext(ctx, &pictures)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.ClearQueue: scan rows: %w", err)
 	}
 
 	count := len(pictures)
@@ -2352,14 +2358,14 @@ func (s *Repository) ClearQueue(ctx context.Context) error {
 			Where(schema.PictureTableIDCol.Eq(picture.ID)).
 			Executor().ExecContext(iCtx)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.ClearQueue: execute statement: %w", err)
 		}
 
 		logging.Warnf("Picture %d removed", picture.ID)
 
 		err = s.imageStorage.RemoveImage(iCtx, int(imageID.Int64))
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.ClearQueue: RemoveImage: %w", err)
 		}
 
 		logging.Warnf("Image %d removed", imageID.Int64)
@@ -2447,12 +2453,12 @@ func (s *Repository) AddPictureFromReader(
 		},
 	)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pictures.AddPictureFromReader: AddImageFromReader: %w", err)
 	}
 
 	img, err := s.imageStorage.Image(ctx, imageID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pictures.AddPictureFromReader: Image: %w", err)
 	}
 
 	identity, err := s.generateIdentity(ctx)
@@ -2478,7 +2484,7 @@ func (s *Repository) AddPictureFromReader(
 		})).
 		Returning(schema.PictureTableIDCol).Executor().ScanValContext(ctx, &pictureID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pictures.AddPictureFromReader: scan result: %w", err)
 	}
 
 	if !success {
@@ -2499,12 +2505,12 @@ func (s *Repository) AddPictureFromReader(
 		Pattern: pattern,
 	})
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pictures.AddPictureFromReader: ChangeImageName: %w", err)
 	}
 
 	_, err = handle.Seek(0, 0)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pictures.AddPictureFromReader: Seek: %w", err)
 	}
 
 	err = s.processEXIF(ctx, pictureID, imageType, handle, fileSize, opts.UserID, opts.AuthorID > 0)
@@ -2592,7 +2598,7 @@ func (s *Repository) updatePictureSummary(ctx context.Context, id int64) error {
 		schema.PictureVoteSummaryTableNegativeColName: schema.Excluded(schema.PictureVoteSummaryTableNegativeColName),
 	})).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.updatePictureSummary: execute statement")
 }
 
 func (s *Repository) orderBy(
@@ -2888,7 +2894,7 @@ func (s *Repository) isAllowedTypeByItemID(
 		From(schema.ItemTable).Where(schema.ItemTableIDCol.Eq(itemID)).
 		ScanValContext(ctx, &itemTypeID)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.isAllowedTypeByItemID: scan result: %w", err)
 	}
 
 	if !success {
@@ -2940,20 +2946,20 @@ func (s *Repository) updateContentCount(ctx context.Context, pictureID int64) er
 		Where(schema.PictureTableIDCol.Eq(pictureID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.updateContentCount: execute statement")
 }
 
 func (s *Repository) queueIndexImage(ctx context.Context, id int64, url string) error {
 	rabbitMQ, err := util.ConnectRabbitMQ(s.rabbitMQ)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.queueIndexImage: ConnectRabbitMQ: %w", err)
 	}
 
 	defer util.Close(rabbitMQ)
 
 	ch, err := rabbitMQ.Channel()
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.queueIndexImage: Channel: %w", err)
 	}
 	defer util.Close(ch)
 
@@ -2968,14 +2974,14 @@ func (s *Repository) doQueueIndexImage(ctx context.Context, ch *amqp091.Channel,
 
 	body, err := json.Marshal(msg)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.doQueueIndexImage: marshal: %w", err)
 	}
 
-	return ch.PublishWithContext(ctx, "", s.dfConfig.Queue, false, false, amqp091.Publishing{
+	return errutil.Wrap(ch.PublishWithContext(ctx, "", s.dfConfig.Queue, false, false, amqp091.Publishing{
 		DeliveryMode: amqp091.Persistent,
 		ContentType:  "application/json",
 		Body:         body,
-	})
+	}), "pictures.doQueueIndexImage: PublishWithContext")
 }
 
 func (s *Repository) perspectivePageGroupIDs(
@@ -2989,7 +2995,7 @@ func (s *Repository) perspectivePageGroupIDs(
 		Order(schema.PerspectiveGroupTablePositionCol.Asc()).
 		ScanValsContext(ctx, &ids)
 
-	return ids, err
+	return ids, errutil.Wrap(err, "pictures.perspectivePageGroupIDs: scan rows")
 }
 
 func (s *Repository) generateDefaultThumbnails(ctx context.Context, imageID int) error {
@@ -3029,7 +3035,7 @@ func (s *Repository) processEXIF(
 	if len(extractedEXIF.copyrights) > 0 && !skipCopyrightsText {
 		objection, blocked, err := s.complianceRepository.FindInText(ctx, extractedEXIF.copyrights)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.processEXIF: FindInText: %w", err)
 		}
 
 		if blocked {
@@ -3039,12 +3045,12 @@ func (s *Repository) processEXIF(
 			)
 
 			if err = s.complianceRepository.RecordHit(ctx, objection.ID); err != nil {
-				return err
+				return fmt.Errorf("pictures.processEXIF: RecordHit: %w", err)
 			}
 		} else {
 			textID, err := s.textStorageRepository.CreateText(ctx, extractedEXIF.copyrights, userID)
 			if err != nil {
-				return err
+				return fmt.Errorf("pictures.processEXIF: CreateText: %w", err)
 			}
 
 			set[schema.PictureTableCopyrightsTextIDColName] = textID
@@ -3071,7 +3077,7 @@ func (s *Repository) processEXIF(
 			Where(schema.PictureTableIDCol.Eq(pictureID)).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.processEXIF: execute statement: %w", err)
 		}
 	}
 

@@ -3,9 +3,11 @@ package items
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
@@ -30,7 +32,7 @@ func (s *Repository) ItemVehicleTypes(
 	rows := make([]schema.ItemVehicleTypeRow, 0)
 	err := sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "items.ItemVehicleTypes: scan rows")
 }
 
 func (s *Repository) ItemVehicleType(
@@ -47,7 +49,7 @@ func (s *Repository) ItemVehicleType(
 			schema.ItemVehicleTypeTableVehicleTypeIDCol.Eq(vehicleTypeID),
 		).ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ItemVehicleType: scan result: %w", err)
 	}
 
 	if !found {
@@ -68,12 +70,12 @@ func (s *Repository) AddItemVehicleType(ctx context.Context, itemID, vehicleType
 			goqu.Record{schema.ItemVehicleTypeTableInheritedColName: false},
 		).Where(schema.ItemVehicleTypeTableInheritedCol.IsTrue())).Executor().ExecContext(ctx)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("items.AddItemVehicleType: execute statement: %w", err)
 		}
 
 		count, err := res.RowsAffected()
 
-		return count > 0, err
+		return count > 0, errutil.Wrap(err, "items.AddItemVehicleType: read affected row count")
 	})
 }
 
@@ -85,12 +87,12 @@ func (s *Repository) RemoveItemVehicleType(ctx context.Context, itemID, vehicleT
 			schema.ItemVehicleTypeTableInheritedCol.IsFalse(),
 		).Executor().ExecContext(ctx)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("items.RemoveItemVehicleType: execute statement: %w", err)
 		}
 
 		count, err := res.RowsAffected()
 
-		return count > 0, err
+		return count > 0, errutil.Wrap(err, "items.RemoveItemVehicleType: read affected row count")
 	})
 }
 
@@ -106,7 +108,7 @@ func (s *Repository) updateItemVehicleTypes(
 	mutate func(context.Context, *goqu.TxDatabase) (bool, error),
 ) error {
 	if err := ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("items.updateItemVehicleTypes: %w", err)
 	}
 
 	updateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), vehicleTypeUpdateTimeout)
@@ -122,7 +124,7 @@ func (s *Repository) updateItemVehicleTypesLocked(
 ) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
-		return err
+		return fmt.Errorf("items.updateItemVehicleTypesLocked: BeginTx: %w", err)
 	}
 
 	// Rollback also covers panics; after a successful commit it is a harmless no-op.
@@ -134,7 +136,7 @@ func (s *Repository) updateItemVehicleTypesLocked(
 		Where(schema.ItemTableIDCol.Eq(itemID)).ForUpdate(goqu.Wait).
 		ScanValContext(ctx, &lockedID)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.updateItemVehicleTypesLocked: scan result: %w", err)
 	}
 
 	if !found {
@@ -157,7 +159,7 @@ func (s *Repository) updateItemVehicleTypesLocked(
 	changed = changed || inheritedChanged
 
 	if err := tx.Commit(); err != nil {
-		return err
+		return fmt.Errorf("items.updateItemVehicleTypesLocked: Commit: %w", err)
 	}
 
 	if !changed {
@@ -171,7 +173,7 @@ func (s *Repository) updateItemVehicleTypesLocked(
 	err = s.db.Select(schema.ItemParentTableItemIDCol).From(schema.ItemParentTable).
 		Where(schema.ItemParentTableParentIDCol.Eq(itemID)).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.updateItemVehicleTypesLocked: scan rows: %w", err)
 	}
 
 	for _, childID := range ids {
@@ -189,7 +191,7 @@ func refreshItemVehicleTypes(ctx context.Context, tx *goqu.TxDatabase, itemID in
 		schema.ItemVehicleTypeTableInheritedCol.IsFalse(),
 	).CountContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.refreshItemVehicleTypes: count rows: %w", err)
 	}
 
 	types := []int64{}
@@ -200,7 +202,7 @@ func refreshItemVehicleTypes(ctx context.Context, tx *goqu.TxDatabase, itemID in
 				schema.ItemVehicleTypeTableItemIDCol.Eq(schema.ItemParentTableParentIDCol),
 			)).Where(schema.ItemParentTableItemIDCol.Eq(itemID)).ScanValsContext(ctx, &types)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("items.refreshItemVehicleTypes: scan rows: %w", err)
 		}
 	}
 
@@ -211,7 +213,7 @@ func refreshItemVehicleTypes(ctx context.Context, tx *goqu.TxDatabase, itemID in
 		schema.ItemVehicleTypeTableInheritedCol.IsTrue(),
 	).ScanValsContext(ctx, &current)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.refreshItemVehicleTypes: scan rows: %w", err)
 	}
 
 	slices.Sort(types)
@@ -226,7 +228,7 @@ func refreshItemVehicleTypes(ctx context.Context, tx *goqu.TxDatabase, itemID in
 		schema.ItemVehicleTypeTableInheritedCol.IsTrue(),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.refreshItemVehicleTypes: execute statement: %w", err)
 	}
 
 	if len(types) > 0 {
@@ -242,7 +244,7 @@ func refreshItemVehicleTypes(ctx context.Context, tx *goqu.TxDatabase, itemID in
 		_, err = tx.Insert(schema.ItemVehicleTypeTable).Rows(rows).OnConflict(goqu.DoNothing()).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("items.refreshItemVehicleTypes: execute statement: %w", err)
 		}
 	}
 

@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -71,7 +72,7 @@ func (s *Repository) groupedList(
 
 	rows, err := selection.Executor().QueryContext(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.groupedList: query rows: %w", err)
 	}
 	defer util.Close(rows)
 

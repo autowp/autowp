@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"cloud.google.com/go/civil"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exec"
@@ -93,7 +95,7 @@ func ConnectRabbitMQ(config string) (*amqp.Connection, error) {
 		}
 
 		if time.Since(start) > connectionTimeout {
-			return nil, err
+			return nil, errutil.Wrap(err, "util.ConnectRabbitMQ: Dial")
 		}
 
 		logging.Info(".")
@@ -285,7 +287,7 @@ func ScanValContextAndRetryOnDeadlock(
 		res, err = sd.ScanValContext(ctx, i)
 		if err != nil {
 			if !IsPgDeadlockError(err) {
-				return res, err
+				return res, fmt.Errorf("util.ScanValContextAndRetryOnDeadlock: scan result: %w", err)
 			}
 
 			logging.Warn("Deadlock detected. Retrying")
@@ -297,7 +299,7 @@ func ScanValContextAndRetryOnDeadlock(
 		}
 	}
 
-	return res, err
+	return res, errutil.Wrap(err, "util.ScanValContextAndRetryOnDeadlock: scan result")
 }
 
 func ExecAndRetryOnDeadlock(ctx context.Context, executor exec.QueryExecutor) (sql.Result, error) {
@@ -312,7 +314,7 @@ func ExecAndRetryOnDeadlock(ctx context.Context, executor exec.QueryExecutor) (s
 		res, err = executor.ExecContext(ctx)
 		if err != nil {
 			if !IsPgDeadlockError(err) {
-				return res, err
+				return res, fmt.Errorf("util.ExecAndRetryOnDeadlock: execute statement: %w", err)
 			}
 
 			logging.Warn("Deadlock detected. Retrying")
@@ -324,7 +326,7 @@ func ExecAndRetryOnDeadlock(ctx context.Context, executor exec.QueryExecutor) (s
 		}
 	}
 
-	return res, err
+	return res, errutil.Wrap(err, "util.ExecAndRetryOnDeadlock: execute statement")
 }
 
 func KeyOfMapMaxValue[T constraints.Integer](values map[T]int) T {

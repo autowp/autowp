@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/dlclark/regexp2/v2"
@@ -93,7 +94,7 @@ func (s *ItemParentLanguageRepository) RefreshItemParentLanguage(
 
 	err := sqSelect.ScanStructsContext(ctx, &res)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.RefreshItemParentLanguage: scan rows: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -141,7 +142,7 @@ func (s *ItemParentLanguageRepository) UpdateAutoNamesForParentsAndChilds(
 		schema.ItemParentTableParentIDCol.Eq(itemID),
 	).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.UpdateAutoNamesForParentsAndChilds: scan rows: %w", err)
 	}
 
 	for _, id := range ids {
@@ -155,7 +156,7 @@ func (s *ItemParentLanguageRepository) UpdateAutoNamesForParentsAndChilds(
 		schema.ItemParentTableItemIDCol.Eq(itemID),
 	).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.UpdateAutoNamesForParentsAndChilds: scan rows: %w", err)
 	}
 
 	for _, id := range ids {
@@ -195,7 +196,7 @@ func (s *ItemParentLanguageRepository) SetItemParentLanguage(
 			).
 			ScanStructContext(ctx, &bvlRow)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.SetItemParentLanguage: scan result: %w", err)
 		}
 
 		if success {
@@ -239,7 +240,7 @@ func (s *ItemParentLanguageRepository) SetItemParentLanguage(
 	).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "items.SetItemParentLanguage: execute statement")
 }
 
 func (s *ItemParentLanguageRepository) RefreshItemParentLanguage2(ctx context.Context, parentID, itemID int64) error {
@@ -259,7 +260,7 @@ func (s *ItemParentLanguageRepository) RefreshItemParentLanguage2(ctx context.Co
 		).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.RefreshItemParentLanguage2: scan rows: %w", err)
 	}
 
 	values := make(map[string]schema.ItemParentLanguageRow)
@@ -329,7 +330,7 @@ func (s *ItemParentLanguageRepository) ExtractName(
 
 			name, err = re.Replace(name, "", -1, -1)
 			if err != nil {
-				return "", err
+				return "", fmt.Errorf("items.ExtractName: Replace: %w", err)
 			}
 		}
 
@@ -337,7 +338,7 @@ func (s *ItemParentLanguageRepository) ExtractName(
 
 		name, err = re.Replace(name, "", -1, -1)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("items.ExtractName: Replace: %w", err)
 		}
 	}
 
@@ -359,7 +360,7 @@ func (s *ItemParentLanguageRepository) ExtractName(
 			Where(schema.SpecTableIDCol.Eq(vehicleRow.SpecID.Int32)).
 			ScanValContext(ctx, &specShortName)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("items.ExtractName: scan result: %w", err)
 		}
 
 		if success {
@@ -431,7 +432,7 @@ func (s *ItemParentLanguageRepository) updateAutoName(
 		).
 		ScanValContext(ctx, &isAuto)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.updateAutoName: scan result: %w", err)
 	}
 
 	if success && !isAuto {
@@ -461,7 +462,7 @@ func (s *ItemParentLanguageRepository) updateAutoName(
 	).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "items.updateAutoName: execute statement")
 }
 
 func (s *ItemParentLanguageRepository) extractItemParentLanguageName(
@@ -485,7 +486,7 @@ func (s *ItemParentLanguageRepository) extractItemParentLanguageName(
 		Where(schema.ItemTableIDCol.Eq(parentID)).
 		ScanStructContext(ctx, &parentRow)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("items.extractItemParentLanguageName: scan result: %w", err)
 	}
 
 	if !success {
@@ -505,7 +506,7 @@ func (s *ItemParentLanguageRepository) extractItemParentLanguageName(
 		Where(schema.ItemTableIDCol.Eq(itemID)).
 		ScanStructContext(ctx, &itmRow)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("items.extractItemParentLanguageName: scan result: %w", err)
 	}
 
 	if !success {
@@ -531,7 +532,7 @@ func (s *ItemParentLanguageRepository) getAliases(ctx context.Context, itemID in
 	err := s.db.Select(schema.BrandAliasTableNameCol).From(schema.BrandAliasTable).
 		Where(schema.BrandAliasTableItemIDCol.Eq(itemID)).ScanValsContext(ctx, &aliases)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.getAliases: scan rows: %w", err)
 	}
 
 	langNames, err := s.getNames(ctx, itemID)
@@ -557,7 +558,7 @@ func (s *ItemParentLanguageRepository) getNames(ctx context.Context, itemID int6
 			goqu.L(positiveValueSQL, schema.Length(schema.ItemLanguageTableNameCol)),
 		).ScanValsContext(ctx, &result)
 
-	return result, err
+	return result, errutil.Wrap(err, "items.getNames: scan rows")
 }
 
 func (s *ItemParentLanguageRepository) getName(ctx context.Context, itemID int64, lang string) (string, error) {
@@ -582,7 +583,7 @@ func (s *ItemParentLanguageRepository) getName(ctx context.Context, itemID int64
 
 	success, err := query.ScanValContext(ctx, &result)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("items.getName: scan result: %w", err)
 	}
 
 	if !success {

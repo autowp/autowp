@@ -9,7 +9,6 @@ go build ./...
 go vet ./...
 bash tools/check-nolint.sh              # check suppressions against enabled linters
 golangci-lint run ./... --timeout 5m   # full lint config in .golangci.yml
-bash ../scripts/check-go-lint.sh origin/master  # after ./protoc.sh --go-only at the repo root
 go test ./...                          # all tests, including integration tests
 go test ./... -run TestName            # single test
 go test ./internal/items/...           # single package
@@ -17,8 +16,8 @@ go test -race ./tests/integration      # extracted integration suite
 ```
 
 The main lint run enforces gocognit and gocyclo across the entire module with a limit of 30.
-CI compares wrapcheck with the same base revision as Buf lint and rejects extra findings
-per function and error signature.
+`wrapcheck` also runs across the entire module. Add operation context when propagating
+errors and preserve their causes with `%w`. Return final gRPC statuses unchanged.
 
 Keep suppressions local and name an enabled linter. Explain the exception on the directive,
 for example `//nolint:sqlclosecheck // Deferred util.Close handles rows.`

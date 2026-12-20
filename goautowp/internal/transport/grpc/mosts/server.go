@@ -3,6 +3,7 @@ package mosts
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -185,7 +186,7 @@ func (s *Server) ExtractItems(
 
 		previews, err = s.extractor.ExtractPreviewPicturesBatch(ctx, rows, fields, lang, userCtx)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.ExtractItems: ExtractPreviewPicturesBatch: %w", err)
 		}
 
 		fields, _ = proto.Clone(fields).(*pb.ItemFields)
@@ -198,7 +199,7 @@ func (s *Server) ExtractItems(
 
 	extracted, err := s.extractor.ExtractRowsParallel(ctx, rows, fields, lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.ExtractItems: ExtractRowsParallel: %w", err)
 	}
 
 	result := make([]*pb.MostsItem, len(list))

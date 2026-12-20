@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"github.com/Nerzal/gocloak/v14"
 	"github.com/Nerzal/gocloak/v14/pkg/jwx"
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/image/sampler"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/logging"
@@ -169,7 +171,7 @@ func (s *Repository) UserIDByIdentity(ctx context.Context, identity string) (int
 		Where(schema.UserTableIdentityCol.Eq(identity)).
 		ScanValContext(ctx, &userID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("users.UserIDByIdentity: scan result: %w", err)
 	}
 
 	if !success {
@@ -282,17 +284,17 @@ func (s *Repository) Users(
 	if options.Limit > 0 {
 		paginator, err := util.NewPaginator(sqSelect, options.Limit, options.Page)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("users.Users: NewPaginator: %w", err)
 		}
 
 		pages, err = paginator.GetPages(ctx)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("users.Users: GetPages: %w", err)
 		}
 
 		sqSelect, err = paginator.GetCurrentItems(ctx)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("users.Users: GetCurrentItems: %w", err)
 		}
 	}
 
@@ -302,7 +304,7 @@ func (s *Repository) Users(
 	}
 
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("users.Users: query rows: %w", err)
 	}
 
 	defer util.Close(rows)
@@ -310,14 +312,14 @@ func (s *Repository) Users(
 	for rows.Next() {
 		err = rows.Scan(valuePtrs...)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("users.Users: scan row: %w", err)
 		}
 
 		result = append(result, row)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("users.Users: iterate rows: %w", err)
 	}
 
 	if fields.Contacts && len(result) > 0 {
@@ -340,7 +342,7 @@ func (s *Repository) SetUserContacts(
 		Where(schema.UserContactTableUserIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.SetUserContacts: execute statement: %w", err)
 	}
 
 	records := make([]any, 0, len(contacts))
@@ -363,7 +365,7 @@ func (s *Repository) SetUserContacts(
 
 	_, err = s.db.Insert(schema.UserContactTable).Rows(records...).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.SetUserContacts: execute statement")
 }
 
 func (s *Repository) GetVotesLeft(ctx context.Context, userID int64) (int, error) {
@@ -374,7 +376,7 @@ func (s *Repository) GetVotesLeft(ctx context.Context, userID int64) (int, error
 		Where(schema.UserTableIDCol.Eq(userID)).
 		ScanValContext(ctx, &votesLeft)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("users.GetVotesLeft: scan result: %w", err)
 	}
 
 	if !success {
@@ -389,7 +391,7 @@ func (s *Repository) DecVotes(ctx context.Context, userID int64) error {
 		schema.UserTableVotesLeftColName: goqu.L(schema.UserTableVotesLeftColName + " - 1"),
 	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.DecVotes: execute statement")
 }
 
 func (s *Repository) AfterUserCreated(ctx context.Context, userID int64) error {
@@ -404,7 +406,7 @@ func (s *Repository) UpdateUserVoteLimit(ctx context.Context, userID int64) erro
 		Where(schema.UserTableIDCol.Eq(userID)).
 		ScanValContext(ctx, &age)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.UpdateUserVoteLimit: scan result: %w", err)
 	}
 
 	if !success {
@@ -423,7 +425,7 @@ func (s *Repository) UpdateUserVoteLimit(ctx context.Context, userID int64) erro
 		schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted),
 	).CountContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.UpdateUserVoteLimit: count rows: %w", err)
 	}
 
 	value := math.Round(avgVote + float64(def+age) + float64(picturesExists)/100)
@@ -435,7 +437,7 @@ func (s *Repository) UpdateUserVoteLimit(ctx context.Context, userID int64) erro
 		schema.UserTableVotesPerDayColName: value,
 	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.UpdateUserVoteLimit: execute statement: %w", err)
 	}
 
 	return nil
@@ -452,7 +454,7 @@ func (s *Repository) UserAvgVote(ctx context.Context, userID int64) (float64, er
 		).
 		ScanValContext(ctx, &result)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("users.UserAvgVote: scan result: %w", err)
 	}
 
 	if !success {
@@ -489,7 +491,7 @@ func (s *Repository) RefreshUserConflicts(ctx context.Context, userID int64) err
 		Where(schema.UserTableIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.RefreshUserConflicts: execute statement")
 }
 
 func (s *Repository) PasswordMatch(
@@ -508,7 +510,7 @@ func (s *Repository) PasswordMatch(
 		).
 		ScanValContext(ctx, &exists)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.PasswordMatch: scan result: %w", err)
 	}
 
 	return succcess && exists, nil
@@ -543,7 +545,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 			s.keycloakConfig.Realm,
 		)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("users.DeleteUser: LoginClient: %w", err)
 		}
 
 		ctx = context.WithoutCancel(ctx)
@@ -560,7 +562,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 			userGUID.String(),
 		)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("users.DeleteUser: %w", err)
 		}
 	}
 
@@ -588,7 +590,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		schema.UserTableContactsPublicColName:  false,
 	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: anonymize user: %w", err)
 	}
 
 	// Invalidate immediately after anonymization, before any fallible cleanup.
@@ -599,13 +601,13 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		Where(schema.UserContactTableUserIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: remove contacts: %w", err)
 	}
 
 	if oldImageID != nil {
 		err = s.imageStorage.RemoveImage(ctx, *oldImageID)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("users.DeleteUser: RemoveImage: %w", err)
 		}
 	}
 
@@ -613,7 +615,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		Where(schema.TelegramChatTableUserIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: remove Telegram chats: %w", err)
 	}
 
 	// delete linked profiles
@@ -624,7 +626,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: remove Keycloak account: %w", err)
 	}
 
 	// unsubscribe from items
@@ -632,7 +634,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		Where(schema.UserItemSubscribeTableUserIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: remove subscriptions: %w", err)
 	}
 
 	// De-identify messages this user sent: the recipient keeps the conversation, but a NULL
@@ -642,7 +644,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		schema.PersonalMessageTableFromUserIDColName: nil,
 	}).Where(schema.PersonalMessageTableFromUserIDCol.Eq(userID)).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: anonymize personal messages: %w", err)
 	}
 
 	// Drop the poster's IP from everything this user contributed. The content stays; only the
@@ -653,7 +655,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		Where(schema.CommentMessageTableAuthorIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: anonymize comments: %w", err)
 	}
 
 	_, err = s.db.Update(schema.PictureTable).
@@ -661,7 +663,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		Where(schema.PictureTableOwnerIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: clear picture owner: %w", err)
 	}
 
 	_, err = s.db.Update(schema.ForumsTopicsTable).
@@ -669,7 +671,7 @@ func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error)
 		Where(schema.ForumsTopicsTableAuthorIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.DeleteUser: clear forum author: %w", err)
 	}
 
 	return true, nil
@@ -683,7 +685,7 @@ func (s *Repository) RestoreVotes(ctx context.Context) error {
 		schema.UserTableDeletedCol.IsFalse(),
 	).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.RestoreVotes: execute statement")
 }
 
 func (s *Repository) UpdateVotesLimits(ctx context.Context) (int, error) {
@@ -699,7 +701,7 @@ func (s *Repository) UpdateVotesLimits(ctx context.Context) (int, error) {
 		).
 		ScanValsContext(ctx, &ids)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("users.UpdateVotesLimits: scan rows: %w", err)
 	}
 
 	affected := 0
@@ -724,7 +726,7 @@ func (s *Repository) InvalidateSpecsVolume(ctx context.Context, userID int64) er
 		schema.UserTableSpecsVolumeValidColName: false,
 	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.InvalidateSpecsVolume: execute statement")
 }
 
 // InvalidateAllSpecsVolumes marks every non-deleted user's specs_volume as
@@ -737,7 +739,7 @@ func (s *Repository) InvalidateAllSpecsVolumes(ctx context.Context) error {
 		schema.UserTableSpecsVolumeValidColName: false,
 	}).Where(schema.UserTableDeletedCol.IsFalse()).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.InvalidateAllSpecsVolumes: execute statement")
 }
 
 func (s *Repository) UpdateSpecsVolumes(ctx context.Context) error {
@@ -756,7 +758,7 @@ func (s *Repository) UpdateSpecsVolumes(ctx context.Context) error {
 		GroupBy(schema.UserTableIDCol).
 		ScanStructsContext(ctx, &sts)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.UpdateSpecsVolumes: scan rows: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -767,7 +769,7 @@ func (s *Repository) UpdateSpecsVolumes(ctx context.Context) error {
 			schema.UserTableSpecsVolumeValidColName: true,
 		}).Where(schema.UserTableIDCol.Eq(st.UserID)).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("users.UpdateSpecsVolumes: execute statement: %w", err)
 		}
 	}
 
@@ -785,7 +787,7 @@ func (s *Repository) ExportUsersToKeycloak(ctx context.Context) error {
 		),
 	).Order(schema.UserTableIDCol.Desc()).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.ExportUsersToKeycloak: scan rows: %w", err)
 	}
 
 	for _, userID := range ids {
@@ -824,7 +826,7 @@ func (s *Repository) SetDisableUserCommentsNotifications(
 			),
 		).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.SetDisableUserCommentsNotifications: execute statement")
 }
 
 // SetUserBlacklist adds toUserID to userID's blacklist (or removes it). A blacklisted user
@@ -852,7 +854,7 @@ func (s *Repository) SetUserBlacklist(
 			),
 		).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.SetUserBlacklist: execute statement")
 }
 
 func (s *Repository) UserPreferences(
@@ -871,7 +873,7 @@ func (s *Repository) UserPreferences(
 			schema.UserUserPreferencesTableToUserIDCol.Eq(toUserID),
 		).ScanStructContext(ctx, &row)
 
-	return &row, err
+	return &row, errutil.Wrap(err, "users.UserPreferences: scan result")
 }
 
 // IsBlacklisted reports whether byUserID has blacklisted targetUserID.
@@ -888,7 +890,7 @@ func (s *Repository) IsBlacklisted(
 			schema.UserUserPreferencesTableToUserIDCol.Eq(targetUserID),
 		).ScanValContext(ctx, &blacklisted)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.IsBlacklisted: scan result: %w", err)
 	}
 
 	return success && blacklisted, nil
@@ -900,7 +902,7 @@ func (s *Repository) IncForumTopics(ctx context.Context, userID int64) error {
 		Where(schema.UserTableIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.IncForumTopics: execute statement")
 }
 
 func (s *Repository) IncForumMessages(ctx context.Context, userID int64) error {
@@ -909,7 +911,7 @@ func (s *Repository) IncForumMessages(ctx context.Context, userID int64) error {
 		Where(schema.UserTableIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.IncForumMessages: execute statement")
 }
 
 func (s *Repository) TouchLastMessage(ctx context.Context, userID int64) error {
@@ -918,7 +920,7 @@ func (s *Repository) TouchLastMessage(ctx context.Context, userID int64) error {
 		Where(schema.UserTableIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.TouchLastMessage: execute statement")
 }
 
 func (s *Repository) NextMessageTime(ctx context.Context, userID int64) (time.Time, error) {
@@ -941,7 +943,7 @@ func (s *Repository) NextMessageTime(ctx context.Context, userID int64) (time.Ti
 		Where(schema.UserTableIDCol.Eq(userID)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, fmt.Errorf("users.NextMessageTime: scan result: %w", err)
 	}
 
 	if !success {
@@ -977,7 +979,7 @@ func (s *Repository) UserLanguage(ctx context.Context, userID int64) (string, er
 		Where(schema.UserTableIDCol.Eq(userID)).
 		ScanValContext(ctx, &language)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("users.UserLanguage: scan result: %w", err)
 	}
 
 	if !success {
@@ -998,7 +1000,7 @@ func (s *Repository) RefreshPicturesCount(ctx context.Context, userID int64) err
 	}).
 		Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.RefreshPicturesCount: execute statement")
 }
 
 func (s *Repository) UserAccounts(
@@ -1012,7 +1014,7 @@ func (s *Repository) UserAccounts(
 		Where(schema.UserAccountTableUserIDCol.Eq(userID)).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "users.UserAccounts: scan rows")
 }
 
 func (s *Repository) HaveAccountsForOtherServices(
@@ -1029,7 +1031,7 @@ func (s *Repository) HaveAccountsForOtherServices(
 		).
 		ScanValContext(ctx, &found)
 
-	return success && found, err
+	return success && found, errutil.Wrap(err, "users.HaveAccountsForOtherServices: scan result")
 }
 
 func (s *Repository) RemoveUserAccount(ctx context.Context, id int64) error {
@@ -1037,7 +1039,7 @@ func (s *Repository) RemoveUserAccount(ctx context.Context, id int64) error {
 		Where(schema.UserAccountTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.RemoveUserAccount: execute statement")
 }
 
 func (s *Repository) DeletePhoto(ctx context.Context, userID int64) (bool, error) {
@@ -1054,12 +1056,12 @@ func (s *Repository) DeletePhoto(ctx context.Context, userID int64) (bool, error
 			Where(schema.UserTableIDCol.Eq(userID)).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("users.DeletePhoto: execute statement: %w", err)
 		}
 
 		err = s.imageStorage.RemoveImage(ctx, *row.Img)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("users.DeletePhoto: RemoveImage: %w", err)
 		}
 
 		return true, nil
@@ -1089,7 +1091,7 @@ func (s *Repository) UpdateUser(ctx context.Context, row schema.UsersRow, mask [
 			Where(schema.UserTableIDCol.Eq(row.ID)).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("users.UpdateUser: execute statement: %w", err)
 		}
 	}
 
@@ -1121,19 +1123,19 @@ func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.Rea
 
 	imgBytes, err := io.ReadAll(file)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.SetUserPhoto: ReadAll: %w", err)
 	}
 
 	err = mw.ReadImageBlob(imgBytes)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.SetUserPhoto: ReadImageBlob: %w", err)
 	}
 
 	imageSampler := s.imageStorage.Sampler()
 
 	mwConverted, err := imageSampler.ConvertImage(mw, sampler.Crop{}, *format)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.SetUserPhoto: ConvertImage: %w", err)
 	}
 
 	defer mwConverted.Destroy()
@@ -1147,7 +1149,7 @@ func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.Rea
 		storage.GenerateOptions{},
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.SetUserPhoto: AddImageFromImagick: %w", err)
 	}
 
 	_, err = s.db.Update(schema.UserTable).
@@ -1157,13 +1159,13 @@ func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.Rea
 		Where(schema.UserTableIDCol.Eq(user.ID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.SetUserPhoto: execute statement: %w", err)
 	}
 
 	if oldImageID != nil {
 		err = s.imageStorage.RemoveImage(ctx, *oldImageID)
 		if err != nil {
-			return err
+			return fmt.Errorf("users.SetUserPhoto: RemoveImage: %w", err)
 		}
 	}
 
@@ -1205,7 +1207,7 @@ func (s *Repository) DeleteUnused(ctx context.Context) error {
 		Limit(deleteUnusedBatchSize).
 		ScanValsContext(ctx, &ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.DeleteUnused: scan rows: %w", err)
 	}
 
 	for _, id := range ids {
@@ -1258,10 +1260,12 @@ func (s *Repository) AnonymizeOldContentIPs(ctx context.Context) (int64, error) 
 func execRowsAffected(ctx context.Context, upd *goqu.UpdateDataset) (int64, error) {
 	res, err := upd.Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("users.execRowsAffected: execute statement: %w", err)
 	}
 
-	return res.RowsAffected()
+	result, err := res.RowsAffected()
+
+	return result, errutil.Wrap(err, "users.execRowsAffected: read affected row count")
 }
 
 func (s *Repository) IncrementUploads(ctx context.Context, id int64) error {
@@ -1272,7 +1276,7 @@ func (s *Repository) IncrementUploads(ctx context.Context, id int64) error {
 		Where(schema.UserTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.IncrementUploads: execute statement")
 }
 
 // RecordConsent appends the user's current cookie-consent choice to user_consent_log. The table
@@ -1284,7 +1288,7 @@ func (s *Repository) RecordConsent(ctx context.Context, userID int64, analytics 
 		schema.UserConsentLogTablePolicyVersionColName: policyVersion,
 	}).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.RecordConsent: execute statement")
 }
 
 // AcceptTerms records that the user has accepted the current TermsVersion of the Terms of Service.
@@ -1296,7 +1300,7 @@ func (s *Repository) AcceptTerms(ctx context.Context, userID int64) error {
 		schema.UserTableTermsAcceptedAtColName: schema.Now(),
 	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.AcceptTerms: execute statement")
 }
 
 // consentLogRetentionYears is how long a consent record is kept. It survives account deletion
@@ -1312,10 +1316,12 @@ func (s *Repository) PurgeOldConsentLog(ctx context.Context) (int64, error) {
 		)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("users.PurgeOldConsentLog: execute statement: %w", err)
 	}
 
-	return res.RowsAffected()
+	result, err := res.RowsAffected()
+
+	return result, errutil.Wrap(err, "users.PurgeOldConsentLog: read affected row count")
 }
 
 func (s *Repository) ensureUserExportedToKeycloak(
@@ -1345,7 +1351,7 @@ func (s *Repository) ensureUserExportedToKeycloak(
 		Where(schema.UserTableIDCol.Eq(userID)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("users.ensureUserExportedToKeycloak: scan result: %w", err)
 	}
 
 	if !success {
@@ -1363,7 +1369,7 @@ func (s *Repository) ensureUserExportedToKeycloak(
 		s.keycloakConfig.Realm,
 	)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("users.ensureUserExportedToKeycloak: LoginClient: %w", err)
 	}
 
 	var (
@@ -1402,19 +1408,19 @@ func (s *Repository) ensureUserExportedToKeycloak(
 		},
 	)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("users.ensureUserExportedToKeycloak: CreateUser: %w", err)
 	}
 
 	_, err = s.db.Update(schema.UserTable).Set(goqu.Record{
 		schema.UserTableUUIDColName: st.GUID,
 	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("users.ensureUserExportedToKeycloak: execute statement: %w", err)
 	}
 
 	s.imports.invalidate(userID, st.GUID)
 
-	return st.GUID, err
+	return st.GUID, errutil.Wrap(err, "users.ensureUserExportedToKeycloak: execute statement")
 }
 
 func (s *Repository) incForumTopicsRecord() goqu.Record {
@@ -1482,7 +1488,7 @@ func (s *Repository) fillContacts(ctx context.Context, rows []schema.UsersRow) e
 		).
 		ScanStructsContext(ctx, &contacts)
 	if err != nil {
-		return err
+		return fmt.Errorf("users.fillContacts: scan rows: %w", err)
 	}
 
 	byUser := make(map[int64][]schema.UserContactRow, len(rows))
@@ -1508,7 +1514,7 @@ func (s *Repository) registerVisit(ctx context.Context, userID int64, ip net.IP)
 		Where(schema.UserTableIDCol.Eq(userID)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, fmt.Errorf("users.registerVisit: scan result: %w", err)
 	}
 
 	if !success {
@@ -1536,7 +1542,7 @@ func (s *Repository) registerVisit(ctx context.Context, userID int64, ip net.IP)
 			Executor().
 			ExecContext(ctx)
 		if err != nil {
-			return time.Time{}, err
+			return time.Time{}, fmt.Errorf("users.registerVisit: execute statement: %w", err)
 		}
 	}
 

@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -56,14 +58,14 @@ func (s *Monitoring) Listen(
 ) error {
 	conn, err := util.ConnectRabbitMQ(url)
 	if err != nil {
-		return err
+		return fmt.Errorf("traffic.Listen: ConnectRabbitMQ: %w", err)
 	}
 
 	defer util.Close(conn)
 
 	ch, err := conn.Channel()
 	if err != nil {
-		return err
+		return fmt.Errorf("traffic.Listen: Channel: %w", err)
 	}
 	defer util.Close(ch)
 
@@ -76,7 +78,7 @@ func (s *Monitoring) Listen(
 		nil,   // arguments
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("traffic.Listen: QueueDeclare: %w", err)
 	}
 
 	msgs, err := ch.Consume(
@@ -89,14 +91,14 @@ func (s *Monitoring) Listen(
 		nil,      // args
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("traffic.Listen: Consume: %w", err)
 	}
 
 	quit := false
 	for !quit {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return errutil.Wrap(ctx.Err(), "traffic.Listen")
 		case msg, ok := <-msgs:
 			if !ok {
 				return errMonitoringChannelClosed
@@ -187,7 +189,7 @@ func (s *Monitoring) AddCounts(ctx context.Context, counts []MonitoringCount) er
 		goqu.Record{schema.IPMonitoringTableCountColName: goqu.L("ip_monitoring.count + EXCLUDED.count")},
 	)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "traffic.AddCounts: execute statement")
 }
 
 // GC Garbage Collect.
@@ -196,12 +198,12 @@ func (s *Monitoring) GC(ctx context.Context) (int64, error) {
 		Where(schema.IPMonitoringTableDayDateCol.Lt(goqu.L(currentDateSQL))).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("traffic.GC: execute statement: %w", err)
 	}
 
 	affected, err := ct.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("traffic.GC: read affected row count: %w", err)
 	}
 
 	return affected, nil
@@ -211,7 +213,7 @@ func (s *Monitoring) GC(ctx context.Context) (int64, error) {
 func (s *Monitoring) Clear(ctx context.Context) error {
 	_, err := s.db.Delete(schema.IPMonitoringTable).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "traffic.Clear: execute statement")
 }
 
 // ClearIP removes all data collected for IP.
@@ -221,7 +223,7 @@ func (s *Monitoring) ClearIP(ctx context.Context, ip net.IP) error {
 		Where(schema.IPMonitoringTableIPCol.Eq(ip.String())).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "traffic.ClearIP: execute statement")
 }
 
 // ListOfTop ListOfTop.
@@ -252,7 +254,7 @@ func (s *Monitoring) ListByBanProfile(
 		Limit(numberOfRecordsToScanForAutoban).
 		ScanValsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("traffic.ListByBanProfile: scan rows: %w", err)
 	}
 
 	result := make([]net.IP, 0, len(rows))
@@ -276,7 +278,7 @@ func (s *Monitoring) ExistsIP(ctx context.Context, ip net.IP) (bool, error) {
 		Limit(1).
 		ScanValContext(ctx, &exists)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("traffic.ExistsIP: scan result: %w", err)
 	}
 
 	return success && exists, nil
@@ -307,7 +309,7 @@ func (s *Monitoring) listOfTop(ctx context.Context, limit uint, excludeWhitelist
 
 	err := dataset.ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("traffic.listOfTop: scan rows: %w", err)
 	}
 
 	result := make([]ListOfTopItem, 0, len(rows))

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
@@ -165,7 +166,7 @@ func (s *Service) calcDate(
 ) (civil.Date, error) {
 	sqSelect, err := s.picturesRepository.PictureSelect(listOptions, nil, orderBy)
 	if err != nil {
-		return civil.Date{}, err
+		return civil.Date{}, fmt.Errorf("daypictures.calcDate: PictureSelect: %w", err)
 	}
 
 	sqSelect = sqSelect.Select(goqu.T(query.PictureAlias).Col(s.column)).
@@ -176,7 +177,7 @@ func (s *Service) calcDate(
 
 	success, err := sqSelect.ScanValContext(ctx, &date)
 	if err != nil {
-		return civil.Date{}, err
+		return civil.Date{}, fmt.Errorf("daypictures.calcDate: scan result: %w", err)
 	}
 
 	if success && date.Valid {
@@ -266,5 +267,7 @@ func (s *Service) dateCount(ctx context.Context, date civil.Date) (int32, error)
 		listOptions.CreatedAt = &date
 	}
 
-	return util.CountResult32(s.picturesRepository.Count(ctx, &listOptions))
+	result, err := util.CountResult32(s.picturesRepository.Count(ctx, &listOptions))
+
+	return result, errutil.Wrap(err, "daypictures.dateCount: CountResult32")
 }

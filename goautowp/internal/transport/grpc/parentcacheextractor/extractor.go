@@ -2,6 +2,7 @@ package parentcacheextractor
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -88,7 +89,7 @@ func (s *Extractor) preloadItems(
 
 	options, err := querymapper.ItemListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parentcacheextractor.preloadItems: ItemListOptionsFromProto: %w", err)
 	}
 
 	if options == nil {
@@ -106,12 +107,12 @@ func (s *Extractor) preloadItems(
 		false,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parentcacheextractor.preloadItems: List: %w", err)
 	}
 
 	extracted, err := s.extractor.ExtractRows(ctx, rows, itemFields, lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parentcacheextractor.preloadItems: ExtractRows: %w", err)
 	}
 
 	for _, item := range extracted {

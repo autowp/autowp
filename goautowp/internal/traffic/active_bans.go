@@ -17,7 +17,7 @@ func (s *Repository) SourcesTraffic(ctx context.Context) ([]SourceTraffic, error
 
 	active, err := s.Ban.ActiveRanges(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("traffic.SourcesTraffic: ActiveRanges: %w", err)
 	}
 
 	if len(active) == 0 {
@@ -64,7 +64,7 @@ func (s *Repository) NetworksTraffic(ctx context.Context, limit uint) ([]Network
 
 	active, err := s.Ban.ActiveRanges(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("traffic.NetworksTraffic: ActiveRanges: %w", err)
 	}
 
 	for i := range rows {

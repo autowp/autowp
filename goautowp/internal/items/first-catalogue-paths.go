@@ -3,6 +3,7 @@ package items
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
@@ -35,7 +36,7 @@ func (s *Repository) FirstCataloguePaths(
 			Select(schema.ItemTableIDCol, schema.ItemTableCatnameCol, schema.ItemTableItemTypeIDCol).
 			Where(schema.ItemTableIDCol.In(frontier)).ScanStructsContext(ctx, &rows)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.FirstCataloguePaths: scan rows: %w", err)
 		}
 
 		expandable := expandableCatalogueItems(nodes, rows)

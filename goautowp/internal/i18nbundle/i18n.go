@@ -3,6 +3,7 @@ package i18nbundle
 import (
 	"embed"
 	"encoding/json"
+	"fmt"
 	"sync"
 
 	"github.com/nicksnyder/go-i18n/v2/i18n"
@@ -26,13 +27,13 @@ func New() (*I18n, error) {
 
 	files, err := LocaleFS.ReadDir(".")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("i18nbundle.New: ReadDir: %w", err)
 	}
 
 	for _, file := range files {
 		_, err = bundle.LoadMessageFileFS(LocaleFS, file.Name())
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("i18nbundle.New: LoadMessageFileFS: %w", err)
 		}
 	}
 

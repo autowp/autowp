@@ -2,8 +2,10 @@ package items
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
@@ -46,7 +48,7 @@ func (s *Repository) EngineVehiclesGroupsBatch(
 			schema.ItemParentCacheTableItemIDCol.Neq(schema.ItemParentCacheTableParentIDCol)).
 		Order(schema.ItemParentCacheTableDiffCol.Desc()).ScanStructsContext(ctx, &edges)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.EngineVehiclesGroupsBatch: scan rows: %w", err)
 	}
 
 	parents := make(map[int64][]int64)
@@ -162,7 +164,7 @@ func (s *Repository) engineVehiclesForGroups(ctx context.Context, engineIDs []in
 	err := s.db.From(combined.As("batch")).Select(goqu.Star()).
 		Order(goqu.C("engine_id").Asc(), goqu.C("position").Asc()).ScanStructsContext(ctx, &result)
 
-	return result, err
+	return result, errutil.Wrap(err, "items.engineVehiclesForGroups: scan rows")
 }
 
 type engineGroupVehicle struct {

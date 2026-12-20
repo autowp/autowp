@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -44,14 +45,14 @@ func runActualValueLookups(ctx context.Context, lookups []func(context.Context) 
 	for _, lookup := range lookups {
 		group.Go(func() error {
 			if err := lookupCtx.Err(); err != nil {
-				return err
+				return fmt.Errorf("attrs.runActualValueLookups: %w", err)
 			}
 
 			return lookup(lookupCtx)
 		})
 	}
 
-	return group.Wait()
+	return errutil.Wrap(group.Wait(), "attrs.runActualValueLookups")
 }
 
 // ActualValuesText preserves typed values, SQL NULLs and list ordering.
@@ -272,14 +273,14 @@ func scanActualValueRows[T any](
 
 		err = query.ScanStructsContext(ctx, &rows)
 		if err == nil || ordered || !util.IsPgDeadlockError(err) {
-			return rows, err
+			return rows, errutil.Wrap(err, "attrs.scanActualValueRows: scan rows")
 		}
 
 		logging.Warn("Deadlock detected. Retrying")
 		time.Sleep(time.Millisecond)
 	}
 
-	return nil, err
+	return nil, errutil.Wrap(err, "attrs.scanActualValueRows: scan rows")
 }
 
 func (s *Repository) loadListValues(

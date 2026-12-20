@@ -3,6 +3,7 @@ package articles
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -33,17 +34,17 @@ func (s *Repository) List(ctx context.Context, page int32) ([]schema.ArticleRow,
 
 	sqlSelect, err := paginator.GetCurrentItems(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("articles.List: GetCurrentItems: %w", err)
 	}
 
 	rows := make([]schema.ArticleRow, 0)
 	if err := sqlSelect.ScanStructsContext(ctx, &rows); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("articles.List: scan rows: %w", err)
 	}
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("articles.List: GetPages: %w", err)
 	}
 
 	return rows, pages, nil
@@ -61,7 +62,7 @@ func (s *Repository) ByCatname(ctx context.Context, catname string) (schema.Arti
 		Where(schema.ArticleTableEnabledCol, schema.ArticleTableCatnameCol.Eq(catname)).
 		ScanStructContext(ctx, &article)
 	if err != nil {
-		return schema.ArticleRow{}, err
+		return schema.ArticleRow{}, fmt.Errorf("articles.ByCatname: scan result: %w", err)
 	}
 
 	if !found {

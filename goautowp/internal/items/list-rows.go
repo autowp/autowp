@@ -2,6 +2,7 @@ package items
 
 import (
 	"database/sql"
+	"fmt"
 	"sort"
 
 	"github.com/autowp/goautowp/internal/schema"
@@ -22,7 +23,7 @@ type itemScanRow struct {
 func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 	columnNames, err := rows.Columns()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("items.scanItemRows: Columns: %w", err)
 	}
 
 	var (
@@ -39,7 +40,7 @@ func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 
 	for rows.Next() {
 		if err = rows.Scan(destinations...); err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("items.scanItemRows: scan row: %w", err)
 		}
 
 		result = append(result, row.snapshot())
@@ -47,7 +48,7 @@ func scanItemRows(rows *sql.Rows) ([]*Item, []int64, error) {
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("items.scanItemRows: iterate rows: %w", err)
 	}
 
 	return result, groups, nil

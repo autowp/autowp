@@ -2,6 +2,7 @@ package pictures
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -25,7 +26,7 @@ func (s *Repository) AcceptedCountsByOwnerIDs(ctx context.Context, ids []int64) 
 		GroupBy(schema.PictureTableOwnerIDCol).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.AcceptedCountsByOwnerIDs: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

@@ -66,7 +66,7 @@ func validateUser(
 
 		user.Language, problems, err = languageInputFilter.IsValidString(user.GetLanguage())
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("users.validateUser: IsValidString: %w", err)
 		}
 
 		for _, fv := range problems {
@@ -90,7 +90,7 @@ func validateUser(
 
 		user.Timezone, problems, err = timezoneInputFilter.IsValidString(user.GetTimezone())
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("users.validateUser: IsValidString: %w", err)
 		}
 
 		for _, fv := range problems {

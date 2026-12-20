@@ -127,12 +127,12 @@ func (s *Service) ValidateToken(
 
 	id, err := s.repository.EnsureUserImported(ctx, claims, ip)
 	if err != nil {
-		return res, err
+		return res, fmt.Errorf("auth.ValidateToken: EnsureUserImported: %w", err)
 	}
 
 	err = s.repository.RegisterVisit(ctx, id, ip)
 	if err != nil {
-		return res, err
+		return res, fmt.Errorf("auth.ValidateToken: RegisterVisit: %w", err)
 	}
 
 	return User{

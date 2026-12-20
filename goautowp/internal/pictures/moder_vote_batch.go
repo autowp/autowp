@@ -2,7 +2,9 @@ package pictures
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -39,7 +41,7 @@ func (s *Repository) ModerVoteSummaries(
 		GroupBy(schema.PictureModerVoteTablePictureIDCol).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.ModerVoteSummaries: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -61,7 +63,7 @@ func (s *Repository) ModerVotedPictureIDs(ctx context.Context, ids []int64, user
 		Where(schema.PictureModerVoteTablePictureIDCol.In(ids), schema.PictureModerVoteTableUserIDCol.Eq(userID)).
 		ScanValsContext(ctx, &result)
 
-	return result, err
+	return result, errutil.Wrap(err, "pictures.ModerVotedPictureIDs: scan rows")
 }
 
 // PictureModerVotesBatch applies the same vote filters to all requested pictures in one query.
@@ -81,5 +83,5 @@ func (s *Repository) PictureModerVotesBatch(
 		Where(goqu.T(query.PictureModerVoteAlias).Col(schema.PictureModerVoteTablePictureIDColName).In(ids)).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.PictureModerVotesBatch: scan rows")
 }

@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"gopkg.in/gographics/imagick.v3/imagick"
 )
 
@@ -77,12 +78,12 @@ func (s Sampler) ConvertImage(
 
 		err := decomposed.SetBackgroundColor(pw)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("sampler.ConvertImage: SetBackgroundColor: %w", err)
 		}
 
 		err = decomposed.SetImageBackgroundColor(pw)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("sampler.ConvertImage: SetImageBackgroundColor: %w", err)
 		}
 	}
 
@@ -223,10 +224,10 @@ func (s Sampler) cropImage(mw *imagick.MagickWand, crop Crop, format Format) err
 func (s Sampler) crop(mw *imagick.MagickWand, width, height, left, top int) error {
 	err := mw.SetImagePage(0, 0, 0, 0)
 	if err != nil {
-		return err
+		return fmt.Errorf("sampler.crop: SetImagePage: %w", err)
 	}
 
-	return mw.CropImage(uint(width), uint(height), left, top)
+	return errutil.Wrap(mw.CropImage(uint(width), uint(height), left, top), "sampler.crop: CropImage")
 }
 
 func (s Sampler) cropToWidest(mw *imagick.MagickWand, widestRatio float64) error {
@@ -307,7 +308,7 @@ func (s Sampler) extendVertical(mw *imagick.MagickWand, format Format) error {
 		-topHeight,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("sampler.extendVertical: ExtentImage: %w", err)
 	}
 
 	if topColor != nil {
@@ -325,7 +326,7 @@ func (s Sampler) extendVertical(mw *imagick.MagickWand, format Format) error {
 
 		err = mw.DrawImage(draw)
 		if err != nil {
-			return err
+			return fmt.Errorf("sampler.extendVertical: DrawImage: %w", err)
 		}
 	}
 
@@ -344,7 +345,7 @@ func (s Sampler) extendVertical(mw *imagick.MagickWand, format Format) error {
 
 		err = mw.DrawImage(draw)
 		if err != nil {
-			return err
+			return fmt.Errorf("sampler.extendVertical: DrawImage: %w", err)
 		}
 	}
 
@@ -392,7 +393,7 @@ func (s Sampler) extendHorizontal(mw *imagick.MagickWand, format Format) error {
 			0,
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("sampler.extendHorizontal: ExtentImage: %w", err)
 		}
 
 		if leftColor != nil {
@@ -408,7 +409,7 @@ func (s Sampler) extendHorizontal(mw *imagick.MagickWand, format Format) error {
 				float64(mw.GetImageHeight()),
 			)
 
-			return mw.DrawImage(draw)
+			return errutil.Wrap(mw.DrawImage(draw), "sampler.extendHorizontal: DrawImage")
 		}
 
 		if rightColor != nil {
@@ -424,7 +425,7 @@ func (s Sampler) extendHorizontal(mw *imagick.MagickWand, format Format) error {
 				float64(mw.GetImageHeight()),
 			)
 
-			return mw.DrawImage(draw)
+			return errutil.Wrap(mw.DrawImage(draw), "sampler.extendHorizontal: DrawImage")
 		}
 	}
 
@@ -660,12 +661,12 @@ func (s Sampler) convertByOuterFit(mw *imagick.MagickWand, format Format) error 
 	borderLeft := (formatWidth - int(mw.GetImageWidth())) / 2
 	borderTop := (formatHeight - int(mw.GetImageHeight())) / 2
 
-	return mw.ExtentImage(
+	return errutil.Wrap(mw.ExtentImage(
 		uint(formatWidth),
 		uint(formatHeight),
 		-borderLeft,
 		-borderTop,
-	)
+	), "sampler.convertByOuterFit: ExtentImage")
 }
 
 func (s Sampler) convertByMaximumFit(mw *imagick.MagickWand, format Format) error {
@@ -753,7 +754,7 @@ func (s Sampler) scaleImage(mw *imagick.MagickWand, width, height int) error {
 			$i->scaleImage($width, $height, false);
 		}
 	} else {*/
-	return mw.ScaleImage(uint(width), uint(height))
+	return errutil.Wrap(mw.ScaleImage(uint(width), uint(height)), "sampler.scaleImage: ScaleImage")
 }
 
 func (s Sampler) fitImage(format Format, decomposed *imagick.MagickWand, fWidth, fHeight int) error {

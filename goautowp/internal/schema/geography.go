@@ -4,7 +4,9 @@ import (
 	"database/sql/driver"
 	"encoding/binary"
 	"errors"
+	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/twpayne/go-geom"
 	"github.com/twpayne/go-geom/encoding/ewkbhex"
 )
@@ -42,7 +44,7 @@ func (n *NullPoint) Scan(value any) error {
 	case []byte:
 		decoded, err := ewkbhex.Decode(string(bytes))
 		if err != nil {
-			return err
+			return fmt.Errorf("schema.Scan: Decode: %w", err)
 		}
 
 		point, ok := decoded.(*geom.Point)
@@ -69,5 +71,7 @@ func (n NullPoint) Value() (driver.Value, error) {
 		return nil, nil //nolint:nilnil // Invalid values map to SQL NULL.
 	}
 
-	return ewkbhex.Encode(&n.Point, binary.LittleEndian)
+	result, err := ewkbhex.Encode(&n.Point, binary.LittleEndian)
+
+	return result, errutil.Wrap(err, "schema.Value: Encode")
 }

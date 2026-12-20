@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"sync"
@@ -28,7 +29,7 @@ type fakeViewCountWriter struct {
 
 func (w *fakeViewCountWriter) addViewCounts(ctx context.Context, counts []pictureViewCount) error {
 	if err := ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("pictures.addViewCounts: %w", err)
 	}
 
 	w.mutex.Lock()

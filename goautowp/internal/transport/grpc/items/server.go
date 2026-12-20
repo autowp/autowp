@@ -22,6 +22,7 @@ import (
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/i18nbundle"
@@ -103,7 +104,7 @@ func validateItemParent(parent *pb.ItemParent) ([]*errdetails.BadRequest_FieldVi
 
 	parent.Catname, problems, err = catnameInputFilter.IsValidString(parent.GetCatname())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.validateItemParent: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -481,7 +482,9 @@ func (s *Server) Item(ctx context.Context, in *pb.ItemRequest) (*pb.Item, error)
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	return s.extractor.Extract(ctx, res, in.GetFields(), in.GetLanguage(), userCtx)
+	result, err := s.extractor.Extract(ctx, res, in.GetFields(), in.GetLanguage(), userCtx)
+
+	return result, errutil.Wrap(err, "items.Item: Extract")
 }
 
 func (s *Server) List(ctx context.Context, in *pb.ItemsRequest) (*pb.ItemList, error) {
@@ -542,7 +545,7 @@ func (s *Server) List(ctx context.Context, in *pb.ItemsRequest) (*pb.ItemList, e
 	for idx, i := range res {
 		is[idx], err = s.extractor.Extract(ctx, i, in.GetFields(), in.GetLanguage(), userCtx)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.List: Extract: %w", err)
 		}
 	}
 
@@ -755,7 +758,7 @@ func validateItemLink(link *pb.ItemLink) ([]*errdetails.BadRequest_FieldViolatio
 
 	link.Name, problems, err = nameInputFilter.IsValidString(link.GetName())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.validateItemLink: name: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -775,7 +778,7 @@ func validateItemLink(link *pb.ItemLink) ([]*errdetails.BadRequest_FieldViolatio
 
 	link.Url, problems, err = urlInputFilter.IsValidString(link.GetUrl())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.validateItemLink: URL: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -799,7 +802,7 @@ func validateItemLink(link *pb.ItemLink) ([]*errdetails.BadRequest_FieldViolatio
 
 	link.Type, problems, err = typeInputFilter.IsValidString(link.GetType())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.validateItemLink: type: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -1140,7 +1143,7 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 				TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
 			}))
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: count brands")
 		},
 		func(ctx context.Context) error {
 			var err error
@@ -1149,28 +1152,28 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 				TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDVehicle},
 			}))
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: count cars")
 		},
 		func(ctx context.Context) error {
 			var err error
 
 			totalCarAttrs, err = s.attrsRepository.TotalZoneAttrs(ctx, 1)
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: TotalZoneAttrs")
 		},
 		func(ctx context.Context) error {
 			var err error
 
 			carAttrsValues, err = s.attrsRepository.TotalValues(ctx)
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: TotalValues")
 		},
 		func(ctx context.Context) error {
 			var err error
 
 			carsWith4OrMorePictures, err = s.repository.ItemsWithPicturesCount(ctx, typicalPicturesInList)
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: ItemsWithPicturesCount")
 		},
 		func(ctx context.Context) error {
 			var err error
@@ -1179,7 +1182,7 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 				HasBeginYear: true,
 			}))
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: count dated items")
 		},
 		func(ctx context.Context) error {
 			var err error
@@ -1189,7 +1192,7 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 				HasEndYear:   true,
 			}))
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: count year ranges")
 		},
 		func(ctx context.Context) error {
 			var err error
@@ -1201,7 +1204,7 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 				HasEndMonth:   true,
 			}))
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: count month ranges")
 		},
 		func(ctx context.Context) error {
 			var err error
@@ -1211,14 +1214,14 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 				TypeID:  []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
 			}))
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: count brands with logo")
 		},
 		func(ctx context.Context) error {
 			var err error
 
 			totalPictures, err = util.CountResult32(s.picturesRepository.Count(ctx, &query.PictureListOptions{}))
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: count pictures")
 		},
 		func(ctx context.Context) error {
 			var err error
@@ -1227,7 +1230,7 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 				HasCopyrights: true,
 			}))
 
-			return err
+			return errutil.Wrap(err, "items.GetStats: count pictures with copyrights")
 		},
 	}
 
@@ -1310,7 +1313,7 @@ func validateItemLanguage(language *pb.ItemLanguage) ([]*errdetails.BadRequest_F
 
 	language.Name, problems, err = nameInputFilter.IsValidString(language.GetName())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.validateItemLanguage: name: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -1329,7 +1332,7 @@ func validateItemLanguage(language *pb.ItemLanguage) ([]*errdetails.BadRequest_F
 
 	language.Text, problems, err = textInputFilter.IsValidString(language.GetText())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.validateItemLanguage: text: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -1348,7 +1351,7 @@ func validateItemLanguage(language *pb.ItemLanguage) ([]*errdetails.BadRequest_F
 
 	language.FullText, problems, err = fullTextInputFilter.IsValidString(language.GetFullText())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.validateItemLanguage: full text: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -1380,7 +1383,7 @@ func validateItemParentLanguage(language *pb.ItemParentLanguage) ([]*errdetails.
 
 	language.Name, problems, err = nameInputFilter.IsValidString(language.GetName())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.validateItemParentLanguage: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -2145,7 +2148,9 @@ func (s *Server) GetItemParents(
 }
 
 func (s *Server) GetItemOfDay(ctx context.Context, in *pb.ItemOfDayRequest) (*pb.ItemOfDay, error) {
-	return s.itemOfDayCached.GetItemOfDay(ctx, in.GetLanguage())
+	result, err := s.itemOfDayCached.GetItemOfDay(ctx, in.GetLanguage())
+
+	return result, errutil.Wrap(err, "items.GetItemOfDay")
 }
 
 func (s *Server) GetTopSpecsContributions(
@@ -3190,7 +3195,7 @@ func (s *Server) GetBrandVehicleTypes(
 func (s *Server) GetSpecs(ctx context.Context, _ *emptypb.Empty) (*pb.SpecsItems, error) {
 	rows, err := s.catalogue.Specs(ctx, 0)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.GetSpecs: Specs: %w", err)
 	}
 
 	return &pb.SpecsItems{
@@ -3205,7 +3210,7 @@ func (s *Server) GetBrandIcons(context.Context, *emptypb.Empty) (*pb.BrandIcons,
 
 	parsedURL, err := url.Parse(s.fileStorageConfig.S3.Endpoint)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.GetBrandIcons: Parse: %w", err)
 	}
 
 	parsedURL.Path = "/" + url.PathEscape(
@@ -3249,7 +3254,9 @@ func (s *Server) formatItemNameText(row *items.Item, lang string) (string, error
 
 	nameFormatter := items.NewItemNameFormatter(s.i18n)
 
-	return nameFormatter.FormatText(s.formatterOptions(row), lang)
+	result, err := nameFormatter.FormatText(s.formatterOptions(row), lang)
+
+	return result, errutil.Wrap(err, "items.formatItemNameText: FormatText")
 }
 
 func (s *Server) formatItemNameHTML(row *items.Item, lang string) (string, error) {
@@ -3259,7 +3266,9 @@ func (s *Server) formatItemNameHTML(row *items.Item, lang string) (string, error
 
 	nameFormatter := items.NewItemNameFormatter(s.i18n)
 
-	return nameFormatter.FormatHTML(s.formatterOptions(row), lang)
+	result, err := nameFormatter.FormatHTML(s.formatterOptions(row), lang)
+
+	return result, errutil.Wrap(err, "items.formatItemNameHTML: FormatHTML")
 }
 
 func (s *Server) notifyItemParentSubscribers(
@@ -3275,7 +3284,7 @@ func (s *Server) notifyItemParentSubscribers(
 		ExcludeIDs: []int64{userID},
 	}, users.UserFields{}, users.OrderByNone)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.notifyItemParentSubscribers: Users: %w", err)
 	}
 
 	author, err := s.usersRepository.User(
@@ -3285,13 +3294,13 @@ func (s *Server) notifyItemParentSubscribers(
 		users.OrderByNone,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.notifyItemParentSubscribers: User: %w", err)
 	}
 
 	for _, subscriber := range subscribers {
 		uri, err := s.hostManager.URIByLanguage(subscriber.Language)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.notifyItemParentSubscribers: URIByLanguage: %w", err)
 		}
 
 		itemNameText, err := s.formatItemNameText(item, subscriber.Language)
@@ -3319,7 +3328,7 @@ func (s *Server) notifyItemParentSubscribers(
 			subscriber.Language,
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.notifyItemParentSubscribers: CreateMessageFromTemplate: %w", err)
 		}
 	}
 
@@ -3340,13 +3349,13 @@ func (s *Server) notifyItemSubscribers(
 		ExcludeIDs: []int64{excludeUserID},
 	}, users.UserFields{}, users.OrderByNone)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.notifyItemSubscribers: Users: %w", err)
 	}
 
 	for _, subscriber := range subscribers {
 		uri, err := s.hostManager.URIByLanguage(subscriber.Language)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.notifyItemSubscribers: URIByLanguage: %w", err)
 		}
 
 		data, err := templateData(uri, subscriber.Language)
@@ -3363,7 +3372,7 @@ func (s *Server) notifyItemSubscribers(
 			subscriber.Language,
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.notifyItemSubscribers: CreateMessageFromTemplate: %w", err)
 		}
 	}
 
@@ -3396,7 +3405,7 @@ func (s *Server) brandSections(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.brandSections: %w", err)
 	}
 
 	otherGroups, err := s.formatOtherGroups(other, brandCatname, lang)
@@ -3430,14 +3439,14 @@ func (s *Server) prepareOtherGroupLookups(brandID int64) (*brandOtherGroups, []f
 				IsConcept:               true,
 			})
 
-			return err
+			return errutil.Wrap(err, "items.prepareOtherGroupLookups: Exists")
 		},
 		func(ctx context.Context) error {
 			var err error
 
 			data.counts, err = s.picturesRepository.BrandCounts(ctx, brandID)
 
-			return err
+			return errutil.Wrap(err, "items.prepareOtherGroupLookups: BrandCounts")
 		},
 	}
 
@@ -3449,7 +3458,7 @@ func (s *Server) otherGroups(
 ) ([]*pb.BrandSection, error) {
 	data, lookups := s.prepareOtherGroupLookups(brandID)
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.otherGroups: %w", err)
 	}
 
 	return s.formatOtherGroups(data, brandCatname, lang)
@@ -3469,7 +3478,7 @@ func (s *Server) formatOtherGroups(
 			},
 		})
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.formatOtherGroups: localize message: %w", err)
 		}
 
 		groups = append(groups, &pb.BrandSection{
@@ -3498,12 +3507,12 @@ func (s *Server) formatOtherGroups(
 				},
 			})
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("items.formatOtherGroups: localize message: %w", err)
 			}
 
 			count, err := util.Count32(int64(picturesCount))
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("items.formatOtherGroups: Count32: %w", err)
 			}
 
 			groups = append(groups, &pb.BrandSection{
@@ -3522,7 +3531,7 @@ func (s *Server) carSections(
 ) ([]*pb.BrandSection, error) {
 	sections, lookups := s.prepareCarSections(lang, brandID, brandCatname)
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.carSections: %w", err)
 	}
 
 	return sections, nil
@@ -3648,9 +3657,11 @@ func (s *Server) translateBool(value bool, lang string) (string, error) {
 		msg = "moder/vehicle/changes/boolean/true"
 	}
 
-	return localizer.Localize(&i18n.LocalizeConfig{
+	result, err := localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
 	})
+
+	return result, errutil.Wrap(err, "items.translateBool: localize message")
 }
 
 func (s *Server) translateNullBool(value sql.NullBool, lang string) (string, error) {
@@ -3681,13 +3692,15 @@ func (s *Server) boolChange(
 
 	localizer := s.i18n.Localizer(lang)
 
-	return localizer.Localize(&i18n.LocalizeConfig{
+	result, err := localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
 		TemplateData: map[string]any{
 			messageChangesFromField: from,
 			messageChangesToField:   to,
 		},
 	})
+
+	return result, errutil.Wrap(err, "items.boolChange: localize message")
 }
 
 func (s *Server) nullBoolChange(
@@ -3708,13 +3721,15 @@ func (s *Server) nullBoolChange(
 
 		localizer := s.i18n.Localizer(lang)
 
-		return localizer.Localize(&i18n.LocalizeConfig{
+		result, err := localizer.Localize(&i18n.LocalizeConfig{
 			DefaultMessage: &i18n.Message{ID: msg},
 			TemplateData: map[string]any{
 				messageChangesFromField: from,
 				messageChangesToField:   to,
 			},
 		})
+
+		return result, errutil.Wrap(err, "items.nullBoolChange: localize message")
 	}
 
 	return "", nil
@@ -3733,13 +3748,15 @@ func (s *Server) nullInt16Change(
 
 	localizer := s.i18n.Localizer(lang)
 
-	return localizer.Localize(&i18n.LocalizeConfig{
+	result, err := localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
 		TemplateData: map[string]any{
 			messageChangesFromField: from,
 			messageChangesToField:   to,
 		},
 	})
+
+	return result, errutil.Wrap(err, "items.nullInt16Change: localize message")
 }
 
 func (s *Server) nullInt32Change(
@@ -3755,13 +3772,15 @@ func (s *Server) nullInt32Change(
 
 	localizer := s.i18n.Localizer(lang)
 
-	return localizer.Localize(&i18n.LocalizeConfig{
+	result, err := localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
 		TemplateData: map[string]any{
 			messageChangesFromField: from,
 			messageChangesToField:   to,
 		},
 	})
+
+	return result, errutil.Wrap(err, "items.nullInt32Change: localize message")
 }
 
 func (s *Server) nullStringChange(
@@ -3783,13 +3802,15 @@ func (s *Server) stringChange(
 
 	localizer := s.i18n.Localizer(lang)
 
-	return localizer.Localize(&i18n.LocalizeConfig{
+	result, err := localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: msg},
 		TemplateData: map[string]any{
 			messageChangesFromField: oldValue,
 			messageChangesToField:   newValue,
 		},
 	})
+
+	return result, errutil.Wrap(err, "items.stringChange: localize message")
 }
 
 func (s *Server) buildChangesMessage(
@@ -4015,7 +4036,7 @@ func (s *Server) carTreeWalk(
 	level := []*pb.TreeItem{root}
 	for len(level) > 0 {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.carTreeWalk: %w", err)
 		}
 
 		parentIDs := make(map[int64]struct{}, len(level))
@@ -4027,7 +4048,7 @@ func (s *Server) carTreeWalk(
 			ParentIDs: slices.Collect(maps.Keys(parentIDs)),
 		}, items.ItemParentFields{}, items.ItemParentOrderByAuto)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.carTreeWalk: ItemParents: %w", err)
 		}
 
 		if len(relations) == 0 {
@@ -4046,7 +4067,7 @@ func (s *Server) carTreeWalk(
 			ItemIDs: slices.Collect(maps.Keys(childIDs)),
 		}, &items.ItemFields{NameHTML: true}, items.OrderByNone, false)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.carTreeWalk: List: %w", err)
 		}
 
 		next, err := s.attachCarTreeChildren(rows, level, children, lang)

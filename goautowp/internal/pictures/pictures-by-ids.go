@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -36,5 +37,5 @@ func (s *Repository) PicturesByIDs(
 	err = selection.Where(goqu.T(query.PictureAlias).Col(schema.PictureTableIDColName).In(ids)).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.PicturesByIDs: scan rows")
 }

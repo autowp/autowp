@@ -2,8 +2,11 @@ package users
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
+
+	"github.com/autowp/goautowp/internal/errutil"
 )
 
 const visitCacheMaxEntries = 10000
@@ -28,7 +31,7 @@ func (s *visitCache) register(
 ) error {
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("users.register: %w", err)
 		}
 
 		s.mutex.Lock()
@@ -40,7 +43,7 @@ func (s *visitCache) register(
 
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return errutil.Wrap(ctx.Err(), "users.register")
 			case <-pending:
 				continue
 			}

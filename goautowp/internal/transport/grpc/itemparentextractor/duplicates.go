@@ -2,6 +2,7 @@ package itemparentextractor
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -26,7 +27,7 @@ func (s *Extractor) preloadDuplicates(
 
 	selected, err := repository.GroupedFirst(ctx, groups, itemmapper.FieldsFromProto(fields))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemparentextractor.preloadDuplicates: GroupedFirst: %w", err)
 	}
 
 	itemRows := make([]*items.Item, 0, len(rows))
@@ -42,7 +43,7 @@ func (s *Extractor) preloadDuplicates(
 
 	extracted, err := s.itemExtractor.ExtractRows(ctx, itemRows, fields, lang, user)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemparentextractor.preloadDuplicates: ExtractRows: %w", err)
 	}
 
 	result := make(map[int64]*pb.Item, len(extracted))

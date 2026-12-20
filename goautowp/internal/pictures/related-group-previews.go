@@ -3,6 +3,7 @@ package pictures
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -71,7 +72,7 @@ func (s *Repository) RelatedGroupPreviews(
 	}
 
 	if err := selection.ScanStructsContext(ctx, &rows); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.RelatedGroupPreviews: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

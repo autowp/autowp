@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/schema"
@@ -45,7 +46,7 @@ func (s *Repository) DesignInfos(ctx context.Context, ids []int64, lang string) 
 
 		err := selection.Where(schema.ItemParentCacheTableItemIDCol.In(ids), predicate).ScanStructsContext(ctx, &rows)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.DesignInfos: scan rows: %w", err)
 		}
 
 		for _, row := range rows {

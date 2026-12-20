@@ -19,6 +19,7 @@ import (
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/daypictures"
 	"github.com/autowp/goautowp/internal/duplicatefinder"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/image/sampler"
@@ -201,7 +202,7 @@ func validateModerVoteTemplate(
 
 	tpl.Message, problems, err = messageInputFilter.IsValidString(tpl.GetMessage())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.validateModerVoteTemplate: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -490,7 +491,7 @@ func validateUpdateModerVoteRequest(
 
 	request.Reason, problems, err = reasonInputFilter.IsValidString(request.GetReason())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.validateUpdateModerVoteRequest: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -528,7 +529,7 @@ func (s *Server) GetUserSummary(
 			OwnerID: userCtx.UserID,
 		}))
 
-		return err
+		return errutil.Wrap(err, "pictures.GetUserSummary: CountResult32")
 	})
 
 	group.Go(func() error {
@@ -539,7 +540,7 @@ func (s *Server) GetUserSummary(
 			OwnerID: userCtx.UserID,
 		}))
 
-		return err
+		return errutil.Wrap(err, "pictures.GetUserSummary: CountResult32")
 	})
 
 	if err := group.Wait(); err != nil {
@@ -1046,7 +1047,7 @@ func (s *Server) AcceptReplacePicture(
 			func(lang string) (map[string]any, error) {
 				uri, err := s.hostManager.URIByLanguage(lang)
 				if err != nil {
-					return nil, err
+					return nil, fmt.Errorf("pictures.AcceptReplacePicture: URIByLanguage: %w", err)
 				}
 
 				return map[string]any{
@@ -1349,7 +1350,9 @@ func (s *Server) GetPicture(
 		return nil, status.Error(codes.NotFound, sql.ErrNoRows.Error())
 	}
 
-	return s.pictureExtractor.Extract(ctx, row, in.GetFields(), in.GetLanguage(), userCtx)
+	result, err := s.pictureExtractor.Extract(ctx, row, in.GetFields(), in.GetLanguage(), userCtx)
+
+	return result, errutil.Wrap(err, "pictures.GetPicture: Extract")
 }
 
 // canViewPictureStatus reports whether a caller may see a picture that isn't yet public
@@ -1377,7 +1380,7 @@ func (s *Server) LoadLocation(timezone string) (*time.Location, error) {
 	if !ok {
 		loc, err = time.LoadLocation(timezone)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictures.LoadLocation: %w", err)
 		}
 
 		s.locations[timezone] = loc
@@ -1580,12 +1583,12 @@ func (s *Server) GetInbox(ctx context.Context, in *pb.InboxRequest) (*pb.Inbox, 
 
 		prevDate, err = service.PrevDate(dayCtx)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.GetInbox: PrevDate: %w", err)
 		}
 
 		prevCount, err = service.PrevDateCount(dayCtx)
 
-		return err
+		return errutil.Wrap(err, "pictures.GetInbox: PrevDateCount")
 	})
 
 	dayGroup.Go(func() error {
@@ -1593,12 +1596,12 @@ func (s *Server) GetInbox(ctx context.Context, in *pb.InboxRequest) (*pb.Inbox, 
 
 		nextDate, err = service.NextDate(dayCtx)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.GetInbox: NextDate: %w", err)
 		}
 
 		nextCount, err = service.NextDateCount(dayCtx)
 
-		return err
+		return errutil.Wrap(err, "pictures.GetInbox: NextDateCount")
 	})
 
 	dayGroup.Go(func() error {
@@ -1606,7 +1609,7 @@ func (s *Server) GetInbox(ctx context.Context, in *pb.InboxRequest) (*pb.Inbox, 
 
 		currentCount, err = service.CurrentDateCount(dayCtx)
 
-		return err
+		return errutil.Wrap(err, "pictures.GetInbox: CurrentDateCount")
 	})
 
 	if err = dayGroup.Wait(); err != nil {
@@ -1683,12 +1686,12 @@ func (s *Server) GetNewbox(ctx context.Context, in *pb.NewboxRequest) (*pb.Newbo
 
 		prevDate, err = service.PrevDate(dayCtx)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.GetNewbox: PrevDate: %w", err)
 		}
 
 		prevCount, err = service.PrevDateCount(dayCtx)
 
-		return err
+		return errutil.Wrap(err, "pictures.GetNewbox: PrevDateCount")
 	})
 
 	dayGroup.Go(func() error {
@@ -1696,12 +1699,12 @@ func (s *Server) GetNewbox(ctx context.Context, in *pb.NewboxRequest) (*pb.Newbo
 
 		nextDate, err = service.NextDate(dayCtx)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.GetNewbox: NextDate: %w", err)
 		}
 
 		nextCount, err = service.NextDateCount(dayCtx)
 
-		return err
+		return errutil.Wrap(err, "pictures.GetNewbox: NextDateCount")
 	})
 
 	dayGroup.Go(func() error {
@@ -1709,7 +1712,7 @@ func (s *Server) GetNewbox(ctx context.Context, in *pb.NewboxRequest) (*pb.Newbo
 
 		currentCount, err = service.CurrentDateCount(dayCtx)
 
-		return err
+		return errutil.Wrap(err, "pictures.GetNewbox: CurrentDateCount")
 	})
 
 	if err = dayGroup.Wait(); err != nil {
@@ -2001,7 +2004,7 @@ func (s *Server) GetPerspectives(
 ) (*pb.PerspectivesItems, error) {
 	res, err := s.catalogue.Perspectives(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.GetPerspectives: Perspectives: %w", err)
 	}
 
 	return &pb.PerspectivesItems{
@@ -2015,7 +2018,7 @@ func (s *Server) GetPerspectivePages(
 ) (*pb.PerspectivePagesItems, error) {
 	res, err := s.catalogue.PerspectivePages(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.GetPerspectivePages: PerspectivePages: %w", err)
 	}
 
 	return &pb.PerspectivePagesItems{
@@ -2040,7 +2043,7 @@ func (s *Server) canManagePictureItem(
 
 	ownerID, pictureStatus, found, err := s.repository.PictureOwnerAndStatus(ctx, pictureID)
 	if err != nil || !found {
-		return false, err
+		return false, errutil.Wrap(err, "pictures.canManagePictureItem: PictureOwnerAndStatus")
 	}
 
 	return ownerID == userCtx.UserID && pictureStatus == schema.PictureStatusInbox, nil
@@ -2171,16 +2174,16 @@ func recordGdprObjectionTextHitIfMatched(
 ) error {
 	objection, matched, err := complianceRepository.FindInText(ctx, text)
 	if err != nil || !matched {
-		return err
+		return errutil.Wrap(err, "pictures.recordGdprObjectionTextHitIfMatched: FindInText")
 	}
 
 	if err = complianceRepository.RecordHit(ctx, objection.ID); err != nil {
-		return err
+		return fmt.Errorf("pictures.recordGdprObjectionTextHitIfMatched: RecordHit: %w", err)
 	}
 
-	return complianceRepository.AddCleanupCandidates(
+	return errutil.Wrap(complianceRepository.AddCleanupCandidates(
 		ctx, objection.ID, schema.GdprObjectionCleanupCandidateEntityTypeCopyrightsTextPicture, []int64{pictureID},
-	)
+	), "pictures.recordGdprObjectionTextHitIfMatched: AddCleanupCandidates")
 }
 
 func (s *Server) setPicturePoint(
@@ -2462,14 +2465,14 @@ func (s *Server) restoreFromRemoving(
 		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.restoreFromRemoving: Picture: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
 
 	err = s.repository.SetStatus(ctx, pic.ID, schema.PictureStatusInbox, userID)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.restoreFromRemoving: SetStatus: %w", err)
 	}
 
 	err = s.events.Add(ctx, audit.Event{
@@ -2478,13 +2481,13 @@ func (s *Server) restoreFromRemoving(
 		Pictures: []int64{pic.ID},
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.restoreFromRemoving: Add: %w", err)
 	}
 
 	if pic.OwnerID.Valid {
 		err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.restoreFromRemoving: RefreshPicturesCount: %w", err)
 		}
 	}
 
@@ -2500,14 +2503,14 @@ func (s *Server) unaccept(ctx context.Context, pictureID, userID int64) error {
 		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.unaccept: Picture: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
 
 	err = s.repository.SetStatus(ctx, pictureID, schema.PictureStatusInbox, userID)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.unaccept: SetStatus: %w", err)
 	}
 
 	err = s.events.Add(ctx, audit.Event{
@@ -2516,13 +2519,13 @@ func (s *Server) unaccept(ctx context.Context, pictureID, userID int64) error {
 		Pictures: []int64{pictureID},
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.unaccept: Add: %w", err)
 	}
 
 	if picture.OwnerID.Valid {
 		err = s.userRepository.RefreshPicturesCount(ctx, picture.OwnerID.Int64)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.unaccept: RefreshPicturesCount: %w", err)
 		}
 	}
 
@@ -2540,7 +2543,7 @@ func (s *Server) notifyVote(
 		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.notifyVote: Picture: %w", err)
 	}
 
 	if !picture.OwnerID.Valid || picture.OwnerID.Int64 == userID {
@@ -2560,7 +2563,7 @@ func (s *Server) notifyVote(
 		func(lang string) (map[string]any, error) {
 			uri, err := s.hostManager.URIByLanguage(lang)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("pictures.notifyVote: URIByLanguage: %w", err)
 			}
 
 			return map[string]any{
@@ -2616,7 +2619,7 @@ func (s *Server) notifyCopyrightsEdited(
 ) error {
 	revUserIDs, err := s.textStorageRepository.TextUserIDs(ctx, textID)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.notifyCopyrightsEdited: TextUserIDs: %w", err)
 	}
 
 	revUserIDs = util.RemoveValueFromArray(revUserIDs, userID)
@@ -2628,7 +2631,7 @@ func (s *Server) notifyCopyrightsEdited(
 		ctx, &query.UserListOptions{IDs: revUserIDs}, users.UserFields{}, users.OrderByNone,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.notifyCopyrightsEdited: Users: %w", err)
 	}
 
 	if pictureID == 0 {
@@ -2639,14 +2642,14 @@ func (s *Server) notifyCopyrightsEdited(
 		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.notifyCopyrightsEdited: Picture: %w", err)
 	}
 
 	editorRow, err := s.userRepository.User(
 		ctx, &query.UserListOptions{ID: userID}, users.UserFields{}, users.OrderByNone,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("pictures.notifyCopyrightsEdited: User: %w", err)
 	}
 
 	for _, userRow := range userRows {
@@ -2669,7 +2672,7 @@ func (s *Server) notifyCopyrightsEdited(
 			userRow.Language,
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("pictures.notifyCopyrightsEdited: CreateMessageFromTemplate: %w", err)
 		}
 	}
 
@@ -2679,7 +2682,7 @@ func (s *Server) notifyCopyrightsEdited(
 func (s *Server) userURL(userID int64, identity *string, lang string) (string, error) {
 	userURL, err := s.hostManager.URIByLanguage(lang)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("pictures.userURL: URIByLanguage: %w", err)
 	}
 
 	userURL.Path = frontend.UserPath(userID, identity)
@@ -2690,7 +2693,7 @@ func (s *Server) userURL(userID int64, identity *string, lang string) (string, e
 func (s *Server) pictureURL(identity, lang string) (string, error) {
 	pictureURL, err := s.hostManager.URIByLanguage(lang)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("pictures.pictureURL: URIByLanguage: %w", err)
 	}
 
 	return frontend.PictureURL(pictureURL, identity), nil
@@ -2715,7 +2718,7 @@ func (s *Server) sendMessage(
 		users.OrderByNone,
 	)
 	if err != nil && !errors.Is(err, users.ErrUserNotFound) {
-		return err
+		return fmt.Errorf("pictures.sendMessage: User: %w", err)
 	}
 
 	if receiver == nil {
@@ -2727,7 +2730,10 @@ func (s *Server) sendMessage(
 		return err
 	}
 
-	return s.messagingRepository.CreateMessage(ctx, 0, receiver.ID, message)
+	return errutil.Wrap(
+		s.messagingRepository.CreateMessage(ctx, 0, receiver.ID, message),
+		"pictures.sendMessage: CreateMessage",
+	)
 }
 
 func (s *Server) sendLocalizedMessage(
@@ -2768,7 +2774,7 @@ func (s *Server) sendLocalizedMessageVia(
 		users.OrderByNone,
 	)
 	if err != nil && !errors.Is(err, users.ErrUserNotFound) {
-		return err
+		return fmt.Errorf("pictures.sendLocalizedMessageVia: User: %w", err)
 	}
 
 	if receiver == nil {
@@ -2839,7 +2845,7 @@ func (s *Server) notifyRemoving(
 		func(lang string) (map[string]any, error) {
 			deleteRequests, err := s.repository.NegativeVotes(ctx, pic.ID)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("pictures.notifyRemoving: NegativeVotes: %w", err)
 			}
 
 			reasons := make([]string, 0, len(deleteRequests))
@@ -2852,7 +2858,7 @@ func (s *Server) notifyRemoving(
 					users.OrderByNone,
 				)
 				if err != nil {
-					return nil, err
+					return nil, fmt.Errorf("pictures.notifyRemoving: User: %w", err)
 				}
 
 				userURL, err := s.userURL(user.ID, user.Identity, user.Language)
@@ -2884,7 +2890,9 @@ func (s *Server) canAccept(
 		return false, nil
 	}
 
-	return s.repository.CanAccept(ctx, picture)
+	result, err := s.repository.CanAccept(ctx, picture)
+
+	return result, errutil.Wrap(err, "pictures.canAccept: CanAccept")
 }
 
 func (s *Server) pictureCanDelete(
@@ -2892,7 +2900,7 @@ func (s *Server) pictureCanDelete(
 ) (bool, error) {
 	canDelete, err := s.repository.CanDelete(ctx, picture)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("pictures.pictureCanDelete: CanDelete: %w", err)
 	}
 
 	if !canDelete {
@@ -2902,18 +2910,18 @@ func (s *Server) pictureCanDelete(
 	if util.Contains(roles, users.RolePicturesModer) {
 		hasVote, err := s.repository.HasVote(ctx, picture.ID, userID)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("pictures.pictureCanDelete: HasVote: %w", err)
 		}
 
 		if hasVote {
 			acceptVotes, err := s.repository.PositiveVotesCount(ctx, picture.ID)
 			if err != nil {
-				return false, err
+				return false, fmt.Errorf("pictures.pictureCanDelete: PositiveVotesCount: %w", err)
 			}
 
 			deleteVotes, err := s.repository.NegativeVotesCount(ctx, picture.ID)
 			if err != nil {
-				return false, err
+				return false, fmt.Errorf("pictures.pictureCanDelete: NegativeVotesCount: %w", err)
 			}
 
 			return deleteVotes > acceptVotes, nil
@@ -2953,7 +2961,7 @@ func (s *Server) resolveTimezone(
 			users.OrderByNone,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictures.resolveTimezone: User: %w", err)
 		}
 
 		timezone = user.Timezone
@@ -2962,7 +2970,7 @@ func (s *Server) resolveTimezone(
 	if timezone == "" {
 		timezone, err = s.hostManager.TimezoneByLanguage(lang)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictures.resolveTimezone: TimezoneByLanguage: %w", err)
 		}
 	}
 
@@ -3025,7 +3033,9 @@ func restrictPictureListOptionsToModer(options *query.PictureListOptions, isMode
 }
 
 func (s *Server) inboxBrands(ctx context.Context, lang string) ([]*pb.InboxBrand, error) {
-	return s.inboxBrandsCached.Get(ctx, lang)
+	result, err := s.inboxBrandsCached.Get(ctx, lang)
+
+	return result, errutil.Wrap(err, "pictures.inboxBrands: Get")
 }
 
 func (s *Server) newboxGroups(
@@ -3095,7 +3105,7 @@ func (s *Server) newboxGroups(
 		ctx, itemGroupIDs, acceptDate, timezone,
 	)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("pictures.newboxGroups: AcceptedContentCountByItemID: %w", err)
 	}
 
 	// Extract every item group's item in one batch instead of a fetch + Extract per group:
@@ -3112,12 +3122,12 @@ func (s *Server) newboxGroups(
 			false,
 		)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("pictures.newboxGroups: List: %w", err)
 		}
 
 		extractedItems, err := s.itemExtractor.ExtractRows(ctx, itemRows, &itemFields, lang, userCtx)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("pictures.newboxGroups: ExtractRows: %w", err)
 		}
 
 		for _, item := range extractedItems {
@@ -3176,7 +3186,7 @@ func (s *Server) splitPictures(
 			TypeID:     schema.PictureItemTypeContent,
 		}, pictures.PictureItemOrderByNone, 0)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictures.splitPictures: PictureItems: %w", err)
 		}
 
 		for _, pictureItem := range pictureItems {
@@ -3290,7 +3300,7 @@ func (s *Server) getPicturePage(
 
 	rows, _, err := s.repository.Pictures(ctx, &filterCopy, nil, order, false)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pictures.getPicturePage: Pictures: %w", err)
 	}
 
 	for index, row := range rows {

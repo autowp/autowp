@@ -2,6 +2,7 @@ package donations
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -25,7 +26,7 @@ func (s *Repository) Transactions(ctx context.Context) ([]schema.TransactionRow,
 		Where(schema.TransactionTableDateCol.Gt(goqu.L("CURRENT_DATE - INTERVAL '6 months'"))).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("donations.Transactions: scan rows: %w", err)
 	}
 
 	return rows, nil

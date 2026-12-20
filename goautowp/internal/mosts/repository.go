@@ -102,7 +102,7 @@ func (s *Repository) Items(
 			&query.VehicleTypeListOptions{Catname: options.CarType},
 		)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("mosts.Repository.Items: VehicleType: %w", err)
 		}
 	}
 
@@ -144,7 +144,7 @@ func (s *Repository) Items(
 
 	data, err := rating.Adapter.Items(ctx, s.db, s.attrsRepository, &listOptions, lang)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("mosts.Repository.Items: %w", err)
 	}
 
 	res, err := s.ratingItems(ctx, fields, lang, data, listOptions.Limit)
@@ -204,7 +204,7 @@ func (s *Repository) VehicleTypes(ctx context.Context, brandID int64) ([]CarType
 
 	rows, err := s.itemsRepository.VehicleTypes(ctx, &listOptions)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.VehicleTypes: %w", err)
 	}
 
 	parentIDs := make([]int64, 0, len(rows))
@@ -216,7 +216,7 @@ func (s *Repository) VehicleTypes(ctx context.Context, brandID int64) ([]CarType
 		Childs: listOptions.Childs,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.VehicleTypes: VehicleTypesByParentIDs: %w", err)
 	}
 
 	carTypes := make([]CarTypesItem, 0, len(rows))

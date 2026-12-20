@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 )
@@ -20,7 +21,7 @@ func (s *Repository) ItemLocations(ctx context.Context, ids []int64) (map[int64]
 	err := s.db.From(schema.ItemPointTable).Select(schema.ItemPointTableItemIDCol, schema.ItemPointTablePointCol).
 		Where(schema.ItemPointTableItemIDCol.In(ids)).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ItemLocations: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

@@ -31,7 +31,7 @@ func (s *Extractor) ExtractPreviewPicturesBatch(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.ExtractPreviewPicturesBatch: %w", err)
 	}
 
 	return extractPreviewPictureGroups(ctx, selections, fields.GetPreviewPictures().GetPictures().GetFields(),

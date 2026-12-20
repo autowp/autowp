@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
@@ -57,7 +58,7 @@ func (s *Fetcher) Fetch(
 ) (*Result, error) {
 	totalPictures, err := util.CountResult32(s.totalPictures(ctx, item.ID, options))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("picturefetcher.Fetch: CountResult32: %w", err)
 	}
 
 	var (
@@ -80,7 +81,7 @@ func (s *Fetcher) Fetch(
 
 	perspectiveGroupIDs, err := s.picturesRepository.PerspectivePageGroupIDs(ctx, pPageID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("picturefetcher.Fetch: PerspectivePageGroupIDs: %w", err)
 	}
 
 	for _, groupID := range perspectiveGroupIDs {
@@ -101,7 +102,7 @@ func (s *Fetcher) Fetch(
 			pictures.OrderByPerspectivesGroupPerspectives,
 		)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
+			return nil, fmt.Errorf("picturefetcher.Fetch: Picture: %w", err)
 		}
 
 		rows = append(rows, picture)
@@ -205,10 +206,12 @@ func (s *Fetcher) totalPictures(
 		return 0, nil
 	}
 
-	return s.picturesRepository.Count(
+	result, err := s.picturesRepository.Count(
 		ctx,
 		s.pictureSelect(itemID, options.ListOptions, options.OnlyExactlyPictures, selectOptions{}),
 	)
+
+	return result, errutil.Wrap(err, "picturefetcher.totalPictures: Count")
 }
 
 func (s *Fetcher) fillEnginePictures(

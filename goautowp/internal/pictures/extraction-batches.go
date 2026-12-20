@@ -3,8 +3,10 @@ package pictures
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
@@ -64,7 +66,7 @@ func (s *Repository) RelatedAcceptedStats(ctx context.Context, ids []int64) (map
 		Where(schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted)).
 		GroupBy(sourceID).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.RelatedAcceptedStats: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -124,7 +126,7 @@ func (s *Repository) PictureSiblingIDs(ctx context.Context, ids []int64) (map[in
 		).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.PictureSiblingIDs: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -150,5 +152,5 @@ func (s *Repository) PictureAuthorSuggestionsBatch(
 		Order(schema.PictureAuthorSuggestionTableItemIDCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "pictures.PictureAuthorSuggestionsBatch: scan rows")
 }

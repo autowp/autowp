@@ -2,6 +2,7 @@ package itemparentextractor
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -24,7 +25,10 @@ func (s *Extractor) preloadChildDescendantPictures(
 
 	options, err := querymapper.PictureListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf(
+			"itemparentextractor.preloadChildDescendantPictures: PictureListOptionsFromProto: %w",
+			err,
+		)
 	}
 
 	if options == nil {
@@ -57,14 +61,14 @@ func (s *Extractor) preloadChildDescendantPictures(
 		picturemapper.OrderFromProto(request.GetOrder()),
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemparentextractor.preloadChildDescendantPictures: GroupedPictures: %w", err)
 	}
 
 	pictures := uniqueDescendantPictures(groups, selected)
 
 	extracted, err := s.pictureExtractor.ExtractRows(ctx, pictures, request.GetFields(), lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemparentextractor.preloadChildDescendantPictures: ExtractRows: %w", err)
 	}
 
 	byID := make(map[int64]*pb.Picture, len(extracted))

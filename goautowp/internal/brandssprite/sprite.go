@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/image/sampler"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/items"
@@ -58,18 +59,18 @@ func (r *Resolver) ResolveEndpoint(_ context.Context, params s3.EndpointParamete
 func downloadFile(ctx context.Context, root *os.Root, name, url string) error {
 	out, err := root.Create(name)
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.downloadFile: Create: %w", err)
 	}
 	defer util.Close(out)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.downloadFile: NewRequestWithContext: %w", err)
 	}
 
 	resp, err := http.DefaultClient.Do(req) //nolint:bodyclose // Deferred util.Close handles the body.
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.downloadFile: Do: %w", err)
 	}
 
 	defer util.Close(resp.Body)
@@ -81,7 +82,7 @@ func downloadFile(ctx context.Context, root *os.Root, name, url string) error {
 
 	_, err = io.Copy(out, resp.Body)
 
-	return err
+	return errutil.Wrap(err, "brandssprite.downloadFile: Copy")
 }
 
 func Build(
@@ -94,7 +95,7 @@ func Build(
 		Language: schema.EnglishLanguageCode,
 	}, nil, items.OrderByName, false)
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: List: %w", err)
 	}
 
 	count := len(list)
@@ -107,7 +108,7 @@ func Build(
 
 	tmpDir, err := os.MkdirTemp("", "brands-sprite")
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: MkdirTemp: %w", err)
 	}
 
 	defer func() {
@@ -118,7 +119,7 @@ func Build(
 
 	root, err := os.OpenRoot(tmpDir)
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: OpenRoot: %w", err)
 	}
 	defer util.Close(root)
 
@@ -135,7 +136,7 @@ func Build(
 
 		err = mw.SetBackgroundColor(pw)
 		if err != nil {
-			return err
+			return fmt.Errorf("brandssprite.Build: SetBackgroundColor: %w", err)
 		}
 	}
 
@@ -156,7 +157,7 @@ func Build(
 
 		img, err := imageStorage.FormattedImage(ctx, int(brand.LogoID.Int64), iconFormat)
 		if err != nil {
-			return err
+			return fmt.Errorf("brandssprite.Build: FormattedImage: %w", err)
 		}
 
 		catname := strings.ReplaceAll(brand.Catname.String, ".", "_")
@@ -173,14 +174,14 @@ func Build(
 		if err != nil {
 			mwi.Destroy()
 
-			return err
+			return fmt.Errorf("brandssprite.Build: ReadImage: %w", err)
 		}
 
 		err = mw.AddImage(mwi)
 		if err != nil {
 			mwi.Destroy()
 
-			return err
+			return fmt.Errorf("brandssprite.Build: AddImage: %w", err)
 		}
 
 		mwi.Destroy()
@@ -216,19 +217,19 @@ func Build(
 
 	err = mwr.WriteImage(destImg)
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: WriteImage: %w", err)
 	}
 
 	logging.Info("Upload results ...")
 
 	cfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(fileStorageConfig.S3.Region))
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: LoadDefaultConfig: %w", err)
 	}
 
 	endpointURL, err := url.Parse(fileStorageConfig.S3.Endpoint)
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: Parse: %w", err)
 	}
 
 	cfg.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
@@ -253,12 +254,12 @@ func Build(
 
 	imageContentType, err := sampler.ContentTypeByFilepath(ImageFilename)
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: ContentTypeByFilepath: %w", err)
 	}
 
 	handle, err := root.Open(ImageFilename)
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: Open: %w", err)
 	}
 
 	defer util.Close(handle)
@@ -271,7 +272,7 @@ func Build(
 		ContentType: &imageContentType,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: PutObject: %w", err)
 	}
 
 	_, err = client.PutObject(ctx, &s3.PutObjectInput{
@@ -282,7 +283,7 @@ func Build(
 		ContentType: &cssContentType,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("brandssprite.Build: PutObject: %w", err)
 	}
 
 	logging.Info("Brands sprite uploaded")

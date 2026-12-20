@@ -26,6 +26,7 @@ import (
 	"github.com/autowp/goautowp/internal/donations"
 	"github.com/autowp/goautowp/internal/duplicatefinder"
 	"github.com/autowp/goautowp/internal/email"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/feedback"
 	"github.com/autowp/goautowp/internal/forums"
 	"github.com/autowp/goautowp/internal/hosts"
@@ -826,7 +827,7 @@ func (s *Container) goquDBLocked(ctx context.Context) (*goqu.Database, error) {
 	for {
 		db, err = sql.Open("postgres", s.config.PostgresDSN)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("goautowp.goquDBLocked: Open: %w", err)
 		}
 
 		err = db.PingContext(ctx)
@@ -837,7 +838,7 @@ func (s *Container) goquDBLocked(ctx context.Context) (*goqu.Database, error) {
 		}
 
 		if time.Since(start) > connectionTimeout {
-			return nil, err
+			return nil, errutil.Wrap(err, "goautowp.goquDBLocked: PingContext")
 		}
 
 		logging.Info(".")
@@ -867,7 +868,7 @@ func (s *Container) banRepositoryLocked(ctx context.Context) (*ban.Repository, e
 
 		s.banRepository, err = ban.NewRepository(db)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("goautowp.banRepositoryLocked: NewRepository: %w", err)
 		}
 	}
 
@@ -901,7 +902,7 @@ func (s *Container) catalogueLocked(ctx context.Context) (*catalogue.Service, er
 
 		s.catalogue, err = catalogue.New(db, pgDB)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("goautowp.catalogueLocked: New: %w", err)
 		}
 	}
 
@@ -1040,7 +1041,7 @@ func (s *Container) duplicateFinderLocked(ctx context.Context) (*duplicatefinder
 
 		s.duplicateFinder, err = duplicatefinder.New(db, s.Config().RabbitMQ, s.Config().DuplicateFinder)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("goautowp.duplicateFinderLocked: New: %w", err)
 		}
 	}
 
@@ -1697,7 +1698,7 @@ func (s *Container) trafficLocked(ctx context.Context) (*traffic.Repository, err
 		if err != nil {
 			logging.Error(err.Error())
 
-			return nil, err
+			return nil, fmt.Errorf("goautowp.trafficLocked: NewRepository: %w", err)
 		}
 
 		s.traffic = traf
@@ -1765,7 +1766,7 @@ func (s *Container) i18nLocked() (*i18nbundle.I18n, error) {
 	if s.i18n == nil {
 		i, err := i18nbundle.New()
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("goautowp.i18nLocked: New: %w", err)
 		}
 
 		s.i18n = i
@@ -2802,7 +2803,7 @@ func (s *Container) imageStorageLocked(ctx context.Context) (*storage.Storage, e
 
 		imageStorage, err := storage.NewStorage(db, s.Config().ImageStorage)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("goautowp.imageStorageLocked: NewStorage: %w", err)
 		}
 
 		s.imageStorage = imageStorage
@@ -2815,7 +2816,7 @@ func (s *Container) redisLocked() (*redis.Client, error) {
 	if s.redis == nil {
 		opts, err := redis.ParseURL(s.Config().Redis)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("goautowp.redisLocked: ParseURL: %w", err)
 		}
 
 		s.redis = redis.NewClient(opts)
@@ -2862,7 +2863,7 @@ func (s *Container) yoomoneyHandlerLocked(ctx context.Context) (*yoomoneyhttp.Se
 
 		s.yoomoneyHandler, err = yoomoneyhttp.NewServer(cfg.Price, cfg.Secret, repository)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("goautowp.yoomoneyHandlerLocked: NewServer: %w", err)
 		}
 	}
 

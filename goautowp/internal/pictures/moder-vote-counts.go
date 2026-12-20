@@ -2,6 +2,7 @@ package pictures
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -33,7 +34,7 @@ func (s *Repository) ModerVoteCountsBatch(ctx context.Context, ids []int64) (map
 		Where(schema.PictureModerVoteTablePictureIDCol.In(ids)).
 		GroupBy(schema.PictureModerVoteTablePictureIDCol).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictures.ModerVoteCountsBatch: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

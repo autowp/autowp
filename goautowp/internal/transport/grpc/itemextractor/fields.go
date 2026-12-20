@@ -6,6 +6,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/extraction"
@@ -48,7 +49,7 @@ func (s *Extractor) preloadFields(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.preloadFields: %w", err)
 	}
 
 	return result, nil
@@ -86,7 +87,7 @@ func (s *Extractor) prepareFieldLookups(
 
 			result.allNames, err = repository.NamesBatch(ctx, ids)
 
-			return err
+			return errutil.Wrap(err, "itemextractor.prepareFieldLookups: NamesBatch")
 		})
 	}
 
@@ -96,7 +97,7 @@ func (s *Extractor) prepareFieldLookups(
 		lookups = append(lookups, func(ctx context.Context) error {
 			counts, err := repository.ChildsCountsBatch(ctx, ids)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareFieldLookups: ChildsCountsBatch: %w", err)
 			}
 
 			result.childsCounts = make(map[int64][]*pb.ChildsCount, len(ids))
@@ -118,7 +119,7 @@ func (s *Extractor) prepareFieldLookups(
 
 			result.fullText, err = repository.ItemsWithFullText(ctx, ids)
 
-			return err
+			return errutil.Wrap(err, "itemextractor.prepareFieldLookups: ItemsWithFullText")
 		})
 	}
 
@@ -128,7 +129,7 @@ func (s *Extractor) prepareFieldLookups(
 
 			result.subscriptions, err = repository.SubscribedItems(ctx, ids, userCtx.UserID)
 
-			return err
+			return errutil.Wrap(err, "itemextractor.prepareFieldLookups: SubscribedItems")
 		})
 	}
 
@@ -143,7 +144,7 @@ func (s *Extractor) prepareFieldLookups(
 
 			result.comments, err = commentsRepository.TopicStats(ctx, ids, schema.CommentMessageTypeIDItems)
 
-			return err
+			return errutil.Wrap(err, "itemextractor.prepareFieldLookups: TopicStats")
 		})
 	}
 

@@ -32,7 +32,7 @@ func (s Attr) Items(
 ) (*MostData, error) {
 	attribute, err := attrsRepository.Attribute(ctx, s.Attribute)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Attr.Items: Attribute: %w", err)
 	}
 
 	if attribute == nil {
@@ -45,7 +45,7 @@ func (s Attr) Items(
 
 	valueTable, err := attrs.ValueTableByType(attribute.TypeID.AttributeTypeID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Attr.Items: ValueTableByType: %w", err)
 	}
 
 	orderExp := valueTable.ValueCol.Desc()
@@ -58,7 +58,7 @@ func (s Attr) Items(
 
 	sqSelect, err := listOptions.Select(db, query.ItemAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Attr.Items: Select: %w", err)
 	}
 
 	var itemIDs []int64
@@ -76,7 +76,7 @@ func (s Attr) Items(
 
 	err = sqSelect.ScanValsContext(ctx, &itemIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Attr.Items: scan rows: %w", err)
 	}
 
 	result := make([]MostDataCar, 0, len(itemIDs))
@@ -84,7 +84,7 @@ func (s Attr) Items(
 	for _, itemID := range itemIDs {
 		_, valueText, err := attrsRepository.ActualValueText(ctx, attribute.ID, itemID, lang)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Attr.Items: ActualValueText: %w", err)
 		}
 
 		result = append(result, MostDataCar{

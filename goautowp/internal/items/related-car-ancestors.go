@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -27,7 +28,7 @@ func (s *Repository) relatedCarAncestors(ctx context.Context, ids []int64) (map[
 				schema.ItemTableItemTypeIDVehicle, schema.ItemTableItemTypeIDEngine,
 			})).Order(schema.ItemParentCacheTableDiffCol.Desc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.relatedCarAncestors: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

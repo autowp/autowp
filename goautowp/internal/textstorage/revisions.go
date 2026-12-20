@@ -3,6 +3,7 @@ package textstorage
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 )
@@ -17,7 +18,7 @@ func (s *Repository) LatestRevision(ctx context.Context, id int64) (int64, error
 		Where(schema.TextstorageTextTableIDCol.Eq(id)).
 		ScanValContext(ctx, &revision)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("textstorage.LatestRevision: scan result: %w", err)
 	}
 
 	if !found {
@@ -38,7 +39,7 @@ func (s *Repository) Revision(ctx context.Context, id, revision int64) (schema.T
 		).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return schema.TextstorageRevisionRow{}, err
+		return schema.TextstorageRevisionRow{}, fmt.Errorf("textstorage.Revision: scan result: %w", err)
 	}
 
 	if !found {

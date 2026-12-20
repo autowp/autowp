@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -30,7 +31,7 @@ func (s *Repository) dialogCounts(ctx context.Context, userID int64, peers []int
 			goqu.And(to.Eq(userID), from.In(peers), schema.PersonalMessageTableDeletedByToCol.IsNotTrue()),
 		)).GroupBy(peer).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("messaging.dialogCounts: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

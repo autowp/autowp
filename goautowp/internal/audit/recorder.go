@@ -46,7 +46,7 @@ func (s *Recorder) Add(ctx context.Context, event Event) error {
 		Returning(schema.LogEventTableIDColName).
 		Executor().ScanValContext(ctx, &rowID)
 	if err != nil {
-		return err
+		return fmt.Errorf("audit.Add: scan result: %w", err)
 	}
 
 	if !success {
@@ -73,7 +73,7 @@ func (s *Recorder) Add(ctx context.Context, event Event) error {
 			Executor().
 			ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("audit.Add: execute statement: %w", err)
 		}
 	}
 
@@ -90,7 +90,7 @@ func (s *Recorder) Add(ctx context.Context, event Event) error {
 
 		_, err = s.db.Insert(schema.LogEventItemTable).Rows(rows...).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("audit.Add: execute statement: %w", err)
 		}
 	}
 

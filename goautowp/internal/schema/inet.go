@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -37,7 +38,10 @@ func (n *NullInet) Scan(value any) error {
 
 	codec := pgtype.InetCodec{}
 
-	return codec.PlanScan(nil, pgtype.InetOID, pgtype.TextFormatCode, n).Scan(text, n)
+	return errutil.Wrap(
+		codec.PlanScan(nil, pgtype.InetOID, pgtype.TextFormatCode, n).Scan(text, n),
+		"schema.Scan: scan row",
+	)
 }
 
 func (n NullInet) Value() (driver.Value, error) {

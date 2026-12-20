@@ -3,7 +3,9 @@ package extraction
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -42,7 +44,7 @@ func Run(ctx context.Context, lookups []func(context.Context) error) error {
 	if ctx.Value(lookupContextKey{}) != nil {
 		for _, lookup := range lookups {
 			if err := ctx.Err(); err != nil {
-				return err
+				return fmt.Errorf("extraction.Run: %w", err)
 			}
 
 			if err := lookup(ctx); err != nil {
@@ -62,12 +64,12 @@ func Run(ctx context.Context, lookups []func(context.Context) error) error {
 	for _, lookup := range lookups {
 		group.Go(func() error {
 			if err := lookupCtx.Err(); err != nil {
-				return err
+				return fmt.Errorf("extraction.Run: %w", err)
 			}
 
 			return lookup(lookupCtx)
 		})
 	}
 
-	return group.Wait()
+	return errutil.Wrap(group.Wait(), "extraction.Run")
 }

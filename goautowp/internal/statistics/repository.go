@@ -3,8 +3,10 @@ package statistics
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
@@ -30,15 +32,23 @@ func NewRepository(db *goqu.Database) *Repository {
 }
 
 func (s *Repository) TotalUsers(ctx context.Context) (int64, error) {
-	return s.db.From(schema.UserTable).Where(schema.UserTableDeletedCol.IsFalse()).CountContext(ctx)
+	result, err := s.db.From(schema.UserTable).Where(schema.UserTableDeletedCol.IsFalse()).CountContext(ctx)
+
+	return result, errutil.Wrap(err, "statistics.TotalUsers: count rows")
 }
 
 func (s *Repository) TotalItems(ctx context.Context) (int64, error) {
-	return s.db.From(schema.ItemTable).CountContext(ctx)
+	result, err := s.db.From(schema.ItemTable).CountContext(ctx)
+
+	return result, errutil.Wrap(err, "statistics.TotalItems: count rows")
 }
 
 func (s *Repository) TotalComments(ctx context.Context) (int64, error) {
-	return s.db.From(schema.CommentMessageTable).Where(schema.CommentMessageTableDeletedCol.IsFalse()).CountContext(ctx)
+	result, err := s.db.From(schema.CommentMessageTable).
+		Where(schema.CommentMessageTableDeletedCol.IsFalse()).
+		CountContext(ctx)
+
+	return result, errutil.Wrap(err, "statistics.TotalComments: count rows")
 }
 
 func (s *Repository) PictureStats(ctx context.Context) (schema.PictureStatisticsRow, error) {
@@ -49,7 +59,7 @@ func (s *Repository) PictureStats(ctx context.Context) (schema.PictureStatistics
 		goqu.L("SUM(?) / 1024 / 1024", schema.PictureTable.Col(schema.PictureTableFilesizeColName)).As("size"),
 	).From(schema.PictureTable).ScanStructContext(ctx, &row)
 	if err != nil {
-		return schema.PictureStatisticsRow{}, err
+		return schema.PictureStatisticsRow{}, fmt.Errorf("statistics.PictureStats: scan result: %w", err)
 	}
 
 	if !found {
@@ -71,7 +81,7 @@ func (s *Repository) Contributors(ctx context.Context) ([]string, error) {
 			schema.UserTableLastOnlineCol.Gt(goqu.L("CURRENT_DATE - INTERVAL '6 MONTH'")),
 		).ScanValsContext(ctx, &contributors)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("statistics.Contributors: scan rows: %w", err)
 	}
 
 	picturesUsers := make([]string, 0)
@@ -82,7 +92,7 @@ func (s *Repository) Contributors(ctx context.Context) ([]string, error) {
 		Order(schema.UserTablePicturesTotalCol.Desc()).
 		Limit(topUploadersLimit).ScanValsContext(ctx, &picturesUsers)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("statistics.Contributors: scan rows: %w", err)
 	}
 
 	seen := make(map[string]bool, len(contributors)+len(picturesUsers))
@@ -133,7 +143,7 @@ func (s *Repository) Pulse(
 		).
 		GroupBy(schema.LogEventTableUserIDCol, goqu.C(dateAlias)).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("statistics.Pulse: scan rows: %w", err)
 	}
 
 	return rows, nil

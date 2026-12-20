@@ -131,7 +131,7 @@ func (s *ItemNameFormatter) FormatHTML(item ItemNameFormatterOptions, lang strin
 			&i18n.LocalizeConfig{MessageID: "carlist/model-years"},
 		)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("items.FormatHTML: localize message: %w", err)
 		}
 
 		modelYearsPrefix, err := s.getModelYearsPrefix(bmy, bmyf, emy, emyf, item.Today, localizer)
@@ -237,7 +237,7 @@ func (s *ItemNameFormatter) getModelYearsPrefix(
 
 	prMsg, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "present-time-abbr"})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("items.getModelYearsPrefix: localize message: %w", err)
 	}
 
 	return fmt.Sprintf("%d%s–%s", begin, beginFraction, prMsg), nil
@@ -396,7 +396,7 @@ func missedEndYearYearsSuffix(today *bool, by int32, localizer *i18n.Localizer) 
 	if today != nil && *today {
 		prMsg, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "present-time-abbr"})
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("items.missedEndYearYearsSuffix: localize message: %w", err)
 		}
 
 		return rangeDelimiter + prMsg, nil

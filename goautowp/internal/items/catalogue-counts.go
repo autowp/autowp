@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -23,7 +24,7 @@ func (s *Repository) VehicleTypeIDsBatch(
 		Where(schema.ItemVehicleTypeTableItemIDCol.In(ids),
 			schema.ItemVehicleTypeTableInheritedCol.Eq(inherited)).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.VehicleTypeIDsBatch: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -56,7 +57,7 @@ func (s *Repository) ChildsCountsBatch(ctx context.Context, ids []int64) (map[in
 		GroupBy(schema.ItemParentTableParentIDCol, schema.ItemParentTableTypeCol).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ChildsCountsBatch: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -84,7 +85,7 @@ func (s *Repository) EngineVehiclesCounts(ctx context.Context, ids []int64) (map
 		Where(schema.ItemTableEngineItemIDCol.In(ids)).GroupBy(schema.ItemTableEngineItemIDCol).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.EngineVehiclesCounts: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

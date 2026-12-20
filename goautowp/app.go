@@ -18,6 +18,7 @@ import (
 	"github.com/autowp/goautowp/internal/attrsamqp"
 	"github.com/autowp/goautowp/internal/brandssprite"
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/messaging"
@@ -67,7 +68,7 @@ func (s *Application) ServeGRPC(ctx context.Context, quit chan bool) error {
 
 	lis, err := lc.Listen(ctx, "tcp", s.container.Config().GRPC.Listen)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.ServeGRPC: Listen: %w", err)
 	}
 
 	go func() {
@@ -260,7 +261,7 @@ func (s *Application) ListenMessagingWSEvents(ctx context.Context, quit chan boo
 
 	err = messaging.Subscribe(ctx, redisClient, hub, quit)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.ListenMessagingWSEvents: Subscribe: %w", err)
 	}
 
 	logging.Info("Messaging WS listener stopped")
@@ -283,7 +284,7 @@ func (s *Application) ListenPicturesWSEvents(ctx context.Context, quit chan bool
 
 	err = pictures.Subscribe(ctx, redisClient, hub, quit)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.ListenPicturesWSEvents: Subscribe: %w", err)
 	}
 
 	logging.Info("Pictures WS listener stopped")
@@ -301,7 +302,7 @@ func (s *Application) ListenDuplicateFinderAMQP(ctx context.Context, quit chan b
 
 	err = df.ListenAMQP(ctx, quit)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.ListenDuplicateFinderAMQP: ListenAMQP: %w", err)
 	}
 
 	logging.Println("DuplicateFinder listener stopped")
@@ -329,7 +330,7 @@ func applyMigrations(config config.MigrationsConfig) error {
 	if dir == "" {
 		ex, err := os.Executable()
 		if err != nil {
-			return err
+			return fmt.Errorf("goautowp.applyMigrations: Executable: %w", err)
 		}
 
 		exPath := filepath.Dir(ex)
@@ -338,12 +339,12 @@ func applyMigrations(config config.MigrationsConfig) error {
 
 	m, err := migrate.New("file://"+dir, config.DSN)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.applyMigrations: New: %w", err)
 	}
 
 	err = m.Up()
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.applyMigrations: Up: %w", err)
 	}
 
 	logging.Info("Migrations applied")
@@ -375,21 +376,21 @@ func (s *Application) SchedulerHourly(ctx context.Context) error {
 
 	deleted, err := traffic.Monitoring.GC(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerHourly: GC: %w", err)
 	}
 
 	logging.Infof("`%v` items of monitoring deleted", deleted)
 
 	deleted, err = traffic.Ban.GC(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerHourly: GC: %w", err)
 	}
 
 	logging.Infof("`%v` items of ban deleted", deleted)
 
 	err = traffic.AutoWhitelist(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerHourly: AutoWhitelist: %w", err)
 	}
 
 	return nil
@@ -408,10 +409,10 @@ func (s *Application) SpecsVolumeBackfill(ctx context.Context) error {
 	}
 
 	if err := usersRep.InvalidateAllSpecsVolumes(ctx); err != nil {
-		return err
+		return fmt.Errorf("goautowp.SpecsVolumeBackfill: InvalidateAllSpecsVolumes: %w", err)
 	}
 
-	return usersRep.UpdateSpecsVolumes(ctx)
+	return errutil.Wrap(usersRep.UpdateSpecsVolumes(ctx), "goautowp.SpecsVolumeBackfill: UpdateSpecsVolumes")
 }
 
 func (s *Application) SchedulerDaily(ctx context.Context) error {
@@ -422,7 +423,7 @@ func (s *Application) SchedulerDaily(ctx context.Context) error {
 
 	err = usersRep.UpdateSpecsVolumes(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: UpdateSpecsVolumes: %w", err)
 	}
 
 	commentsRep, err := s.container.CommentsRepository(ctx)
@@ -432,7 +433,7 @@ func (s *Application) SchedulerDaily(ctx context.Context) error {
 
 	affected, err := commentsRep.CleanupDeleted(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: CleanupDeleted: %w", err)
 	}
 
 	logging.Infof("Comments deleted: %d", affected)
@@ -444,26 +445,26 @@ func (s *Application) SchedulerDaily(ctx context.Context) error {
 
 	purgedTopics, err := forums.PurgeDeletedTopics(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: PurgeDeletedTopics: %w", err)
 	}
 
 	logging.Infof("Deleted forum topics purged: %d", purgedTopics)
 
 	err = usersRep.DeleteUnused(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: DeleteUnused: %w", err)
 	}
 
 	anonymizedIPs, err := usersRep.AnonymizeOldContentIPs(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: AnonymizeOldContentIPs: %w", err)
 	}
 
 	logging.Infof("Content IPs anonymized: %d", anonymizedIPs)
 
 	purgedConsent, err := usersRep.PurgeOldConsentLog(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: PurgeOldConsentLog: %w", err)
 	}
 
 	logging.Infof("Consent log rows purged: %d", purgedConsent)
@@ -475,14 +476,14 @@ func (s *Application) SchedulerDaily(ctx context.Context) error {
 
 	deleted, err := messRepo.Recycle(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: Recycle: %w", err)
 	}
 
 	logging.Infof("%d messages was deleted", deleted)
 
 	deleted, err = messRepo.RecycleSystem(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: RecycleSystem: %w", err)
 	}
 
 	logging.Infof("%d messages was deleted", deleted)
@@ -521,14 +522,14 @@ func (s *Application) SchedulerDaily(ctx context.Context) error {
 
 	achievementsGranted, err := achievementsRep.RecomputeTopPicturesContributors(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: RecomputeTopPicturesContributors: %w", err)
 	}
 
 	logging.Infof("Top pictures contributor achievement newly granted to %d users", achievementsGranted)
 
 	veteransGranted, err := achievementsRep.RecomputeVeteranBadges(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerDaily: RecomputeVeteranBadges: %w", err)
 	}
 
 	logging.Infof("Veteran achievement newly granted to %d users", veteransGranted)
@@ -544,12 +545,12 @@ func (s *Application) SchedulerMidnight(ctx context.Context) error {
 
 	err = ur.RestoreVotes(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerMidnight: RestoreVotes: %w", err)
 	}
 
 	affected, err := ur.UpdateVotesLimits(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerMidnight: UpdateVotesLimits: %w", err)
 	}
 
 	logging.Infof("Updated %d users vote limits", affected)
@@ -561,7 +562,7 @@ func (s *Application) SchedulerMidnight(ctx context.Context) error {
 
 	success, err := idr.Pick(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.SchedulerMidnight: Pick: %w", err)
 	}
 
 	logging.Infof("item of day status: `%v`", success)
@@ -608,37 +609,37 @@ func (s *Application) GenerateIndexCache(ctx context.Context) error {
 	for lang := range s.container.Config().Languages {
 		err = idx.GenerateTopBrandsCache(ctx, lang)
 		if err != nil {
-			return err
+			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateTopBrandsCache: %w", err)
 		}
 
 		err = idx.GenerateBrandsCache(ctx, lang)
 		if err != nil {
-			return err
+			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateBrandsCache: %w", err)
 		}
 
 		err = idx.GenerateTwinsCache(ctx, lang)
 		if err != nil {
-			return err
+			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateTwinsCache: %w", err)
 		}
 
 		err = idx.GenerateCategoriesCache(ctx, lang)
 		if err != nil {
-			return err
+			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateCategoriesCache: %w", err)
 		}
 
 		err = idx.GeneratePersonsCache(ctx, schema.PictureItemTypeContent, lang)
 		if err != nil {
-			return err
+			return fmt.Errorf("goautowp.GenerateIndexCache: GeneratePersonsCache: %w", err)
 		}
 
 		err = idx.GeneratePersonsCache(ctx, schema.PictureItemTypeAuthor, lang)
 		if err != nil {
-			return err
+			return fmt.Errorf("goautowp.GenerateIndexCache: GeneratePersonsCache: %w", err)
 		}
 
 		err = idx.GenerateFactoriesCache(ctx, lang)
 		if err != nil {
-			return err
+			return fmt.Errorf("goautowp.GenerateIndexCache: GenerateFactoriesCache: %w", err)
 		}
 	}
 
@@ -651,7 +652,10 @@ func (s *Application) SpecsRefreshConflictFlags(ctx context.Context) error {
 		return err
 	}
 
-	return repository.RefreshConflictFlags(ctx)
+	return errutil.Wrap(
+		repository.RefreshConflictFlags(ctx),
+		"goautowp.SpecsRefreshConflictFlags: RefreshConflictFlags",
+	)
 }
 
 func (s *Application) SpecsRefreshActualValues(ctx context.Context) error {
@@ -660,7 +664,10 @@ func (s *Application) SpecsRefreshActualValues(ctx context.Context) error {
 		return err
 	}
 
-	return repository.UpdateAllActualValues(ctx)
+	return errutil.Wrap(
+		repository.UpdateAllActualValues(ctx),
+		"goautowp.SpecsRefreshActualValues: UpdateAllActualValues",
+	)
 }
 
 func (s *Application) RefreshItemParentLanguage(
@@ -671,7 +678,10 @@ func (s *Application) RefreshItemParentLanguage(
 		return err
 	}
 
-	return repository.RefreshItemParentLanguage(ctx, parentItemTypeID, limit)
+	return errutil.Wrap(
+		repository.RefreshItemParentLanguage(ctx, parentItemTypeID, limit),
+		"goautowp.RefreshItemParentLanguage",
+	)
 }
 
 func (s *Application) RefreshItemParentAllAuto(ctx context.Context) error {
@@ -680,7 +690,7 @@ func (s *Application) RefreshItemParentAllAuto(ctx context.Context) error {
 		return err
 	}
 
-	return repository.RefreshItemParentAllAuto(ctx)
+	return errutil.Wrap(repository.RefreshItemParentAllAuto(ctx), "goautowp.RefreshItemParentAllAuto")
 }
 
 func (s *Application) RebuildItemOrderCache(ctx context.Context) error {
@@ -689,7 +699,7 @@ func (s *Application) RebuildItemOrderCache(ctx context.Context) error {
 		return err
 	}
 
-	return repository.RebuildItemOrderCache(ctx)
+	return errutil.Wrap(repository.RebuildItemOrderCache(ctx), "goautowp.RebuildItemOrderCache")
 }
 
 func (s *Application) PicturesDfIndex(ctx context.Context) error {
@@ -698,7 +708,7 @@ func (s *Application) PicturesDfIndex(ctx context.Context) error {
 		return err
 	}
 
-	return repository.DfIndex(ctx)
+	return errutil.Wrap(repository.DfIndex(ctx), "goautowp.PicturesDfIndex: DfIndex")
 }
 
 func (s *Application) PicturesFixFilenames(ctx context.Context) error {
@@ -707,7 +717,7 @@ func (s *Application) PicturesFixFilenames(ctx context.Context) error {
 		return err
 	}
 
-	return repository.CorrectAllFileNames(ctx)
+	return errutil.Wrap(repository.CorrectAllFileNames(ctx), "goautowp.PicturesFixFilenames: CorrectAllFileNames")
 }
 
 func (s *Application) PicturesClearQueue(ctx context.Context) error {
@@ -716,7 +726,7 @@ func (s *Application) PicturesClearQueue(ctx context.Context) error {
 		return err
 	}
 
-	return picturesRepo.ClearQueue(ctx)
+	return errutil.Wrap(picturesRepo.ClearQueue(ctx), "goautowp.PicturesClearQueue: ClearQueue")
 }
 
 // UsersBackfillContacts fills user_contact from the legacy users.url field and user_account.link
@@ -730,7 +740,7 @@ func (s *Application) UsersBackfillContacts(ctx context.Context, dryRun bool) er
 
 	res, err := usersRepo.BackfillUserContacts(ctx, dryRun)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.UsersBackfillContacts: BackfillUserContacts: %w", err)
 	}
 
 	logging.Infof(
@@ -754,7 +764,10 @@ func (s *Application) BuildBrandsSprite(ctx context.Context) error {
 
 	cfg := s.container.Config()
 
-	return brandssprite.Build(ctx, repository, imageStorage, cfg.FileStorage)
+	return errutil.Wrap(
+		brandssprite.Build(ctx, repository, imageStorage, cfg.FileStorage),
+		"goautowp.BuildBrandsSprite: Build",
+	)
 }
 
 func (s *Application) TelegramWebhookInfo(ctx context.Context) error {
@@ -763,7 +776,7 @@ func (s *Application) TelegramWebhookInfo(ctx context.Context) error {
 		return err
 	}
 
-	return telegram.WebhookInfo()
+	return errutil.Wrap(telegram.WebhookInfo(), "goautowp.TelegramWebhookInfo: WebhookInfo")
 }
 
 func (s *Application) TelegramRegisterWebhook(ctx context.Context) error {
@@ -772,7 +785,7 @@ func (s *Application) TelegramRegisterWebhook(ctx context.Context) error {
 		return err
 	}
 
-	return telegram.RegisterWebhook()
+	return errutil.Wrap(telegram.RegisterWebhook(), "goautowp.TelegramRegisterWebhook: RegisterWebhook")
 }
 
 func (s *Application) SpecsRefreshUsersConflicts(ctx context.Context) error {
@@ -781,7 +794,10 @@ func (s *Application) SpecsRefreshUsersConflicts(ctx context.Context) error {
 		return err
 	}
 
-	return repository.RefreshUserConflictsStat(ctx, nil, true)
+	return errutil.Wrap(
+		repository.RefreshUserConflictsStat(ctx, nil, true),
+		"goautowp.SpecsRefreshUsersConflicts: RefreshUserConflictsStat",
+	)
 }
 
 func (s *Application) SpecsRefreshUserConflicts(ctx context.Context, userID int64) error {
@@ -790,7 +806,10 @@ func (s *Application) SpecsRefreshUserConflicts(ctx context.Context, userID int6
 		return err
 	}
 
-	return repository.RefreshUserConflictsStat(ctx, []int64{userID}, false)
+	return errutil.Wrap(
+		repository.RefreshUserConflictsStat(ctx, []int64{userID}, false),
+		"goautowp.SpecsRefreshUserConflicts: RefreshUserConflictsStat",
+	)
 }
 
 func (s *Application) SpecsRefreshItemConflictFlags(ctx context.Context, itemID int64) error {
@@ -799,7 +818,10 @@ func (s *Application) SpecsRefreshItemConflictFlags(ctx context.Context, itemID 
 		return err
 	}
 
-	return repository.RefreshItemConflictFlags(ctx, itemID)
+	return errutil.Wrap(
+		repository.RefreshItemConflictFlags(ctx, itemID),
+		"goautowp.SpecsRefreshItemConflictFlags: RefreshItemConflictFlags",
+	)
 }
 
 func (s *Application) ExportUsersToKeycloak(ctx context.Context) error {
@@ -808,7 +830,7 @@ func (s *Application) ExportUsersToKeycloak(ctx context.Context) error {
 		return err
 	}
 
-	return ur.ExportUsersToKeycloak(ctx)
+	return errutil.Wrap(ur.ExportUsersToKeycloak(ctx), "goautowp.ExportUsersToKeycloak")
 }
 
 func (s *Application) ListenMonitoringAMQP(ctx context.Context, quit chan bool) error {
@@ -823,7 +845,7 @@ func (s *Application) ListenMonitoringAMQP(ctx context.Context, quit chan bool) 
 
 	err = traffic.Monitoring.Listen(ctx, cfg.RabbitMQ, cfg.MonitoringQueue, quit)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.ListenMonitoringAMQP: Listen: %w", err)
 	}
 
 	logging.Info("Monitoring listener stopped")
@@ -845,7 +867,7 @@ func (s *Application) AttrsUpdateValuesAMQP(ctx context.Context, quit chan bool)
 
 	err = listener.ListenUpdateValues(ctx, cfg.RabbitMQ, cfg.Attrs.AttrsUpdateValuesQueue, quit)
 	if err != nil {
-		return err
+		return fmt.Errorf("goautowp.AttrsUpdateValuesAMQP: ListenUpdateValues: %w", err)
 	}
 
 	logging.Info("AttrsUpdateValuesAMQP listener stopped")
@@ -861,7 +883,7 @@ func (s *Application) ImageStorageGetImage(ctx context.Context, imageID int) (*p
 
 	img, err := is.Image(ctx, imageID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("goautowp.ImageStorageGetImage: Image: %w", err)
 	}
 
 	return imagemapper.FromStorage(img), nil
@@ -879,7 +901,7 @@ func (s *Application) ImageStorageGetFormattedImage(
 
 	img, err := is.FormattedImage(ctx, imageID, format)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("goautowp.ImageStorageGetFormattedImage: FormattedImage: %w", err)
 	}
 
 	return imagemapper.FromStorage(img), nil
@@ -894,7 +916,7 @@ func (s *Application) ImageStorageFlushFormattedImages(
 		return err
 	}
 
-	return is.Flush(ctx, options)
+	return errutil.Wrap(is.Flush(ctx, options), "goautowp.ImageStorageFlushFormattedImages: Flush")
 }
 
 func (s *Application) ImageStorageListBrokenImages(
@@ -907,7 +929,10 @@ func (s *Application) ImageStorageListBrokenImages(
 		return err
 	}
 
-	return is.ListBrokenImages(ctx, dir, offset, out)
+	return errutil.Wrap(
+		is.ListBrokenImages(ctx, dir, offset, out),
+		"goautowp.ImageStorageListBrokenImages: ListBrokenImages",
+	)
 }
 
 func (s *Application) ImageStorageListUnlinkedObjects(
@@ -919,5 +944,8 @@ func (s *Application) ImageStorageListUnlinkedObjects(
 		return err
 	}
 
-	return is.ListUnlinkedObjects(ctx, dir, moveToLostAndFound, offset, out)
+	return errutil.Wrap(
+		is.ListUnlinkedObjects(ctx, dir, moveToLostAndFound, offset, out),
+		"goautowp.ImageStorageListUnlinkedObjects: ListUnlinkedObjects",
+	)
 }

@@ -1,8 +1,10 @@
 package pictures
 
 import (
+	"fmt"
 	"html"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/i18nbundle"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/schema"
@@ -48,7 +50,9 @@ func (s *PictureNameFormatter) FormatText(
 			return "", err
 		}
 
-		return s.ItemNameFormatter.FormatText(item, lang)
+		result, err := s.ItemNameFormatter.FormatText(item, lang)
+
+		return result, errutil.Wrap(err, "pictures.FormatText")
 	}
 
 	if len(picture.Items) == 1 {
@@ -60,7 +64,7 @@ func (s *PictureNameFormatter) FormatText(
 
 			translated, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: item.Perspective})
 			if err != nil {
-				return "", err
+				return "", fmt.Errorf("pictures.FormatText: localize message: %w", err)
 			}
 
 			prefix = util.TitleCase(translated, s.i18nBundle.Tag(lang)) + " "
@@ -68,7 +72,7 @@ func (s *PictureNameFormatter) FormatText(
 
 		formatted, err := s.ItemNameFormatter.FormatText(item.Item, lang)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("pictures.FormatText: %w", err)
 		}
 
 		return prefix + formatted, nil
@@ -90,7 +94,9 @@ func (s *PictureNameFormatter) FormatHTML(
 			return "", err
 		}
 
-		return s.ItemNameFormatter.FormatHTML(item, lang)
+		result, err := s.ItemNameFormatter.FormatHTML(item, lang)
+
+		return result, errutil.Wrap(err, "pictures.FormatHTML")
 	}
 
 	if len(picture.Items) == 1 {
@@ -102,7 +108,7 @@ func (s *PictureNameFormatter) FormatHTML(
 
 			translated, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: item.Perspective})
 			if err != nil {
-				return "", err
+				return "", fmt.Errorf("pictures.FormatHTML: localize message: %w", err)
 			}
 
 			prefix = html.EscapeString(util.TitleCase(translated, s.i18nBundle.Tag(lang))) + " "
@@ -110,7 +116,7 @@ func (s *PictureNameFormatter) FormatHTML(
 
 		formatted, err := s.ItemNameFormatter.FormatHTML(item.Item, lang)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("pictures.FormatHTML: %w", err)
 		}
 
 		return prefix + formatted, nil

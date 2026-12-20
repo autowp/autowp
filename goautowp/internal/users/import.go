@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -64,7 +65,7 @@ func (s *userImports) ensure(
 ) (int64, error) {
 	for {
 		if err := ctx.Err(); err != nil {
-			return 0, err
+			return 0, fmt.Errorf("users.ensure: %w", err)
 		}
 
 		pending := s.group.DoChan(input.uuid, func() (any, error) {
@@ -73,7 +74,7 @@ func (s *userImports) ensure(
 
 		select {
 		case <-ctx.Done():
-			return 0, ctx.Err()
+			return 0, errutil.Wrap(ctx.Err(), "users.ensure")
 		case completed := <-pending:
 			result, ok := completed.Val.(userImportResult)
 			if !ok {
@@ -152,7 +153,7 @@ func (s *Repository) ensureUserImported(ctx context.Context, input userImportInp
 		Returning(schema.UserTableIDColName).
 		Executor().ScanValContext(ctx, &userID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("users.ensureUserImported: scan result: %w", err)
 	}
 
 	if found {
@@ -192,7 +193,7 @@ func (s *Repository) ensureUserImported(ctx context.Context, input userImportInp
 		Returning(schema.UserTableIDColName, goqu.L("xmax = 0").As("is_inserted")).
 		Executor().ScanStructContext(ctx, &st)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("users.ensureUserImported: scan result: %w", err)
 	}
 
 	if !success {
@@ -224,5 +225,5 @@ func (s *Repository) afterUserCreated(ctx context.Context, userID int64) error {
 		schema.UserTableVotesLeftColName: schema.UserTableVotesPerDayCol,
 	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "users.afterUserCreated: execute statement")
 }

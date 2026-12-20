@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/redis/go-redis/v9"
@@ -23,7 +24,10 @@ const acceptedEventPayload = "1"
 
 // PublishAccepted notifies every server instance that a picture was newly accepted.
 func PublishAccepted(ctx context.Context, redisClient *redis.Client) error {
-	return redisClient.Publish(ctx, PubSubChannel, acceptedEventPayload).Err()
+	return errutil.Wrap(
+		redisClient.Publish(ctx, PubSubChannel, acceptedEventPayload).Err(),
+		"pictures.PublishAccepted: redis command",
+	)
 }
 
 // Subscribe blocks, forwarding every published event to hub.Broadcast, until quit fires.

@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -62,12 +63,12 @@ func (s *ItemParentCacheRepository) RebuildCache(ctx context.Context, itemID int
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.RebuildCache: execute statement: %w", err)
 	}
 
 	affected, err := result.RowsAffected()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.RebuildCache: read affected row count: %w", err)
 	}
 
 	updates += affected
@@ -86,7 +87,7 @@ func (s *ItemParentCacheRepository) RebuildCache(ctx context.Context, itemID int
 		schema.ItemParentCacheTableParentIDCol.NotIn(keys),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.RebuildCache: execute statement: %w", err)
 	}
 
 	childs, err := s.getChildItemsIDs(ctx, itemID)
@@ -117,7 +118,7 @@ func (s *ItemParentCacheRepository) collectParentInfo(
 		Where(schema.ItemParentTableItemIDCol.Eq(id)).
 		ScanStructsContext(ctx, &parents)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.collectParentInfo: scan rows: %w", err)
 	}
 
 	result := make(map[int64]parentInfo, 0)
@@ -166,7 +167,7 @@ func (s *ItemParentCacheRepository) getChildItemsIDs(ctx context.Context, parent
 		Where(schema.ItemParentTableParentIDCol.Eq(parentID)).
 		Executor().ScanValsContext(ctx, &vals)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.getChildItemsIDs: scan rows: %w", err)
 	}
 
 	return vals, nil

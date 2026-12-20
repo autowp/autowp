@@ -192,7 +192,7 @@ func (v *itemValidation) validateNames(ctx context.Context) error {
 
 		item.Name, problems, err = nameInputFilter.IsValidString(item.GetName())
 		if err != nil {
-			return err
+			return fmt.Errorf("items.validateNames: IsValidString: %w", err)
 		}
 
 		v.add(nameField, problems...)
@@ -211,7 +211,7 @@ func (v *itemValidation) validateNames(ctx context.Context) error {
 
 		item.FullName, problems, err = fullNameInputFilter.IsValidString(item.GetFullName())
 		if err != nil {
-			return err
+			return fmt.Errorf("items.validateNames: IsValidString: %w", err)
 		}
 
 		v.add(fullNameField, problems...)
@@ -249,7 +249,7 @@ func (v *itemValidation) validateBodyAndSpec(ctx context.Context) error {
 
 			item.Body, problems, err = bodyInputFilter.IsValidString(item.GetBody())
 			if err != nil {
-				return err
+				return fmt.Errorf("items.validateBodyAndSpec: IsValidString: %w", err)
 			}
 
 			v.add(bodyField, problems...)
@@ -365,7 +365,7 @@ func (v *itemValidation) validateProduction() error {
 
 		item.BeginYear, problems, err = beginYearInputFilter.IsValidInt32(item.GetBeginYear())
 		if err != nil {
-			return err
+			return fmt.Errorf("items.validateProduction: begin year: %w", err)
 		}
 
 		v.add(beginYearField, problems...)
@@ -380,7 +380,7 @@ func (v *itemValidation) validateProduction() error {
 
 		item.BeginMonth, problems, err = beginMonthInputFilter.IsValidInt32(item.GetBeginMonth())
 		if err != nil {
-			return err
+			return fmt.Errorf("items.validateProduction: begin month: %w", err)
 		}
 
 		v.add(beginMonthField, problems...)
@@ -401,7 +401,7 @@ func (v *itemValidation) validateProduction() error {
 
 		item.EndYear, problems, err = endYearInputFilter.IsValidInt32(item.GetEndYear())
 		if err != nil {
-			return err
+			return fmt.Errorf("items.validateProduction: end year: %w", err)
 		}
 
 		v.add(endYearField, problems...)
@@ -416,7 +416,7 @@ func (v *itemValidation) validateProduction() error {
 
 		item.EndMonth, problems, err = endMonthInputFilter.IsValidInt32(item.GetEndMonth())
 		if err != nil {
-			return err
+			return fmt.Errorf("items.validateProduction: end month: %w", err)
 		}
 
 		v.add(endMonthField, problems...)
@@ -433,7 +433,7 @@ func (v *itemValidation) validateProduction() error {
 
 		produced, problems, err = producedInputFilter.IsValidInt32(item.GetProduced().GetValue())
 		if err != nil {
-			return err
+			return fmt.Errorf("items.validateProduction: production count: %w", err)
 		}
 
 		item.GetProduced().Value = produced

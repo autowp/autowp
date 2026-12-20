@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/i18nbundle"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -78,7 +80,9 @@ func (s *Repository) GetUserNewMessagesCount(ctx context.Context, userID int64) 
 			Where(schema.PersonalMessageTableReadenCol.IsNotTrue()),
 	}
 
-	return paginator.GetTotalItemCount(ctx)
+	result, err := paginator.GetTotalItemCount(ctx)
+
+	return result, errutil.Wrap(err, "messaging.GetUserNewMessagesCount: GetTotalItemCount")
 }
 
 func (s *Repository) GetInboxCount(ctx context.Context, userID int64) (int32, error) {
@@ -86,7 +90,9 @@ func (s *Repository) GetInboxCount(ctx context.Context, userID int64) (int32, er
 		SQLSelect: s.getInboxSelect(userID),
 	}
 
-	return paginator.GetTotalItemCount(ctx)
+	result, err := paginator.GetTotalItemCount(ctx)
+
+	return result, errutil.Wrap(err, "messaging.GetInboxCount: GetTotalItemCount")
 }
 
 func (s *Repository) GetInboxNewCount(ctx context.Context, userID int64) (int32, error) {
@@ -95,7 +101,9 @@ func (s *Repository) GetInboxNewCount(ctx context.Context, userID int64) (int32,
 			Where(schema.PersonalMessageTableReadenCol.IsNotTrue()),
 	}
 
-	return paginator.GetTotalItemCount(ctx)
+	result, err := paginator.GetTotalItemCount(ctx)
+
+	return result, errutil.Wrap(err, "messaging.GetInboxNewCount: GetTotalItemCount")
 }
 
 func (s *Repository) GetSentCount(ctx context.Context, userID int64) (int32, error) {
@@ -103,7 +111,9 @@ func (s *Repository) GetSentCount(ctx context.Context, userID int64) (int32, err
 		SQLSelect: s.getSentSelect(userID),
 	}
 
-	return paginator.GetTotalItemCount(ctx)
+	result, err := paginator.GetTotalItemCount(ctx)
+
+	return result, errutil.Wrap(err, "messaging.GetSentCount: GetTotalItemCount")
 }
 
 func (s *Repository) GetSystemCount(ctx context.Context, userID int64) (int32, error) {
@@ -111,7 +121,9 @@ func (s *Repository) GetSystemCount(ctx context.Context, userID int64) (int32, e
 		SQLSelect: s.getSystemSelect(userID),
 	}
 
-	return paginator.GetTotalItemCount(ctx)
+	result, err := paginator.GetTotalItemCount(ctx)
+
+	return result, errutil.Wrap(err, "messaging.GetSystemCount: GetTotalItemCount")
 }
 
 func (s *Repository) GetSystemNewCount(ctx context.Context, userID int64) (int32, error) {
@@ -120,7 +132,9 @@ func (s *Repository) GetSystemNewCount(ctx context.Context, userID int64) (int32
 			Where(schema.PersonalMessageTableReadenCol.IsNotTrue()),
 	}
 
-	return paginator.GetTotalItemCount(ctx)
+	result, err := paginator.GetTotalItemCount(ctx)
+
+	return result, errutil.Wrap(err, "messaging.GetSystemNewCount: GetTotalItemCount")
 }
 
 func (s *Repository) GetDialogCount(
@@ -131,7 +145,9 @@ func (s *Repository) GetDialogCount(
 		SQLSelect: s.getDialogSelect(userID, withUserID),
 	}
 
-	return paginator.GetTotalItemCount(ctx)
+	result, err := paginator.GetTotalItemCount(ctx)
+
+	return result, errutil.Wrap(err, "messaging.GetDialogCount: GetTotalItemCount")
 }
 
 func (s *Repository) DeleteMessage(ctx context.Context, userID, messageID int64) error {
@@ -145,7 +161,7 @@ func (s *Repository) DeleteMessage(ctx context.Context, userID, messageID int64)
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("messaging.DeleteMessage: execute statement: %w", err)
 	}
 
 	_, err = s.db.Update(schema.PersonalMessageTable).
@@ -156,7 +172,7 @@ func (s *Repository) DeleteMessage(ctx context.Context, userID, messageID int64)
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("messaging.DeleteMessage: execute statement: %w", err)
 	}
 
 	// Deleting only ever flips the acting user's own visibility flags, so only their
@@ -170,7 +186,7 @@ func (s *Repository) ClearSent(ctx context.Context, userID int64) error {
 		Where(schema.PersonalMessageTableFromUserIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("messaging.ClearSent: execute statement: %w", err)
 	}
 
 	return s.listChangedCallback(ctx, []int64{userID})
@@ -184,7 +200,7 @@ func (s *Repository) ClearSystem(ctx context.Context, userID int64) error {
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("messaging.ClearSystem: execute statement: %w", err)
 	}
 
 	return s.listChangedCallback(ctx, []int64{userID})
@@ -204,7 +220,7 @@ func (s *Repository) CreateMessageFromTemplate(
 		TemplateData:   templateData,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("messaging.CreateMessageFromTemplate: localize message: %w", err)
 	}
 
 	return s.CreateMessage(ctx, fromUserID, toUserID, text)
@@ -229,7 +245,7 @@ func (s *Repository) CreateModerationMessageFromTemplate(
 		DefaultMessage: &i18n.Message{ID: ModerationAppealMessageID},
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("messaging.CreateModerationMessageFromTemplate: localize message: %w", err)
 	}
 
 	if templateData == nil {
@@ -271,7 +287,7 @@ func (s *Repository) CreateMessage(
 		},
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("messaging.CreateMessage: execute statement: %w", err)
 	}
 
 	err = s.createMessageCallback(ctx, fromUserID, toUserID, text)
@@ -308,7 +324,7 @@ func (s *Repository) IsBlacklisted(
 			schema.UserUserPreferencesTableToUserIDCol.Eq(targetUserID),
 		).ScanValContext(ctx, &blacklisted)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("messaging.IsBlacklisted: scan result: %w", err)
 	}
 
 	return success && blacklisted, nil
@@ -379,10 +395,12 @@ func (s *Repository) Recycle(ctx context.Context) (int64, error) {
 		),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("messaging.Recycle: execute statement: %w", err)
 	}
 
-	return res.RowsAffected()
+	result, err := res.RowsAffected()
+
+	return result, errutil.Wrap(err, "messaging.Recycle: read affected row count")
 }
 
 func (s *Repository) RecycleSystem(ctx context.Context) (int64, error) {
@@ -393,10 +411,12 @@ func (s *Repository) RecycleSystem(ctx context.Context) (int64, error) {
 		),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("messaging.RecycleSystem: execute statement: %w", err)
 	}
 
-	return res.RowsAffected()
+	result, err := res.RowsAffected()
+
+	return result, errutil.Wrap(err, "messaging.RecycleSystem: read affected row count")
 }
 
 func (s *Repository) markReaden(ctx context.Context, ids []int64) error {
@@ -408,7 +428,7 @@ func (s *Repository) markReaden(ctx context.Context, ids []int64) error {
 			Executor().ExecContext(ctx)
 	}
 
-	return err
+	return errutil.Wrap(err, "messaging.markReaden: execute statement")
 }
 
 func (s *Repository) markReadenRows(
@@ -435,14 +455,14 @@ func (s *Repository) getBox(
 ) ([]Message, *util.Pages, error) {
 	ds, err := paginator.GetCurrentItems(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("messaging.getBox: GetCurrentItems: %w", err)
 	}
 
 	var msgs []schema.PersonalMessageRow
 
 	err = ds.ScanStructsContext(ctx, &msgs)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("messaging.getBox: scan rows: %w", err)
 	}
 
 	if userID > 0 {
@@ -454,7 +474,7 @@ func (s *Repository) getBox(
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("messaging.getBox: GetPages: %w", err)
 	}
 
 	list, err := s.prepareList(ctx, userID, msgs, options)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/email"
+	"github.com/autowp/goautowp/internal/errutil"
 )
 
 // Repository Main Object.
@@ -43,5 +44,8 @@ func (s *Repository) Create(
 		request.Message,
 	)
 
-	return s.emailSender.Send(s.config.From, s.config.To, s.config.Subject, message, request.Email)
+	return errutil.Wrap(
+		s.emailSender.Send(s.config.From, s.config.To, s.config.Subject, message, request.Email),
+		"feedback.Create: Send",
+	)
 }

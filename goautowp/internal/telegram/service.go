@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/items"
@@ -99,7 +100,7 @@ func (s *Service) NotifyMessage(
 			Where(schema.UserTableIDCol.Eq(fromID)).
 			ScanValContext(ctx, &fromName)
 		if err != nil {
-			return err
+			return fmt.Errorf("telegram.NotifyMessage: scan result: %w", err)
 		}
 
 		if !success {
@@ -117,7 +118,7 @@ func (s *Service) NotifyMessage(
 		).
 		ScanValsContext(ctx, &chatIDs)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.NotifyMessage: scan rows: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -164,7 +165,7 @@ func (s *Service) NotifyPicture(
 		},
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.NotifyPicture: IDsSelect: %w", err)
 	}
 
 	var chatIDs []int64
@@ -181,7 +182,7 @@ func (s *Service) NotifyPicture(
 		schema.TelegramBrandTableChatIDCol.IsNotNull(),
 	).ScanValsContext(ctx, &chatIDs)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.NotifyPicture: scan rows: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -209,7 +210,7 @@ func (s *Service) WebhookInfo() error {
 
 	wh, err := bot.GetWebhookInfo()
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.WebhookInfo: GetWebhookInfo: %w", err)
 	}
 
 	logging.Info("URL: " + wh.URL)
@@ -232,12 +233,12 @@ func (s *Service) RegisterWebhook() error {
 
 	wh, err := tgbotapi.NewWebhook(s.config.WebHook)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.RegisterWebhook: NewWebhook: %w", err)
 	}
 
 	res, err := bot.Request(wh)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.RegisterWebhook: Request: %w", err)
 	}
 
 	if res.Ok {
@@ -318,7 +319,7 @@ func (s *Service) NotifyInbox(ctx context.Context, pictureID int64) error {
 		},
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.NotifyInbox: IDs: %w", err)
 	}
 
 	if len(brandIDs) > 0 {
@@ -329,7 +330,7 @@ func (s *Service) NotifyInbox(ctx context.Context, pictureID int64) error {
 			pictures.OrderByNone,
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("telegram.NotifyInbox: Picture: %w", err)
 		}
 
 		var chatIDs []int64
@@ -349,7 +350,7 @@ func (s *Service) NotifyInbox(ctx context.Context, pictureID int64) error {
 
 		err = sqSelect.ScanValsContext(ctx, &chatIDs)
 		if err != nil {
-			return err
+			return fmt.Errorf("telegram.NotifyInbox: scan rows: %w", err)
 		}
 
 		for _, chatID := range chatIDs {
@@ -395,15 +396,19 @@ func (s *Service) getURIByChatID(ctx context.Context, chatID int64) (*url.URL, e
 			Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
 			ScanValContext(ctx, &language)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("telegram.getURIByChatID: scan result: %w", err)
 		}
 
 		if success && len(language) > 0 {
-			return s.hostsManager.URIByLanguage(language)
+			result, err := s.hostsManager.URIByLanguage(language)
+
+			return result, errutil.Wrap(err, "telegram.getURIByChatID: URIByLanguage")
 		}
 	}
 
-	return url.Parse("https://wheelsage.org")
+	result, err := url.Parse("https://wheelsage.org")
+
+	return result, errutil.Wrap(err, "telegram.getURIByChatID: Parse")
 }
 
 func (s *Service) sendMessage(ctx context.Context, text string, chat int64) error {
@@ -429,7 +434,7 @@ func (s *Service) sendMessage(ctx context.Context, text string, chat int64) erro
 		}
 	}
 
-	return err
+	return errutil.Wrap(err, "telegram.sendMessage: Send")
 }
 
 func (s *Service) unsubscribeChat(ctx context.Context, chatID int64) error {
@@ -437,14 +442,14 @@ func (s *Service) unsubscribeChat(ctx context.Context, chatID int64) error {
 		Where(schema.TelegramBrandTableChatIDCol.Eq(chatID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.unsubscribeChat: execute statement: %w", err)
 	}
 
 	_, err = s.db.Delete(schema.TelegramChatTable).
 		Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "telegram.unsubscribeChat: execute statement")
 }
 
 func (s *Service) replyWithMessage(update *tgbotapi.Update, text string) error {
@@ -465,7 +470,7 @@ func (s *Service) replyWithMessage(update *tgbotapi.Update, text string) error {
 		DisableWebPagePreview: false,
 	})
 
-	return err
+	return errutil.Wrap(err, "telegram.replyWithMessage: Send")
 }
 
 func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Update) error {
@@ -491,7 +496,7 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 			schema.TelegramChatTableChatIDCol.Eq(chatID),
 		).ScanValContext(ctx, &exists)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.handleInboxCommand: scan result: %w", err)
 	}
 
 	if !success || !exists {
@@ -520,7 +525,7 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 	}
 
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.handleInboxCommand: Item: %w", err)
 	}
 
 	var telegramBrandRow schema.TelegramBrandRow
@@ -533,7 +538,7 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 		).
 		ScanStructContext(ctx, &telegramBrandRow)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+		return fmt.Errorf("telegram.handleInboxCommand: scan result: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -546,7 +551,7 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 			schema.TelegramBrandTableChatIDCol.Eq(chatID),
 		).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("telegram.handleInboxCommand: execute statement: %w", err)
 		}
 
 		return s.replyWithMessage(
@@ -569,7 +574,7 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 		)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.handleInboxCommand: execute statement: %w", err)
 	}
 
 	return s.replyWithMessage(
@@ -607,7 +612,7 @@ func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update)
 			return s.replyWithMessage(update, fmt.Sprintf(`Brand "%s" not found`, args))
 		}
 
-		return err
+		return fmt.Errorf("telegram.handleNewCommand: Item: %w", err)
 	}
 
 	var telegramBrandRow schema.TelegramBrandRow
@@ -620,7 +625,7 @@ func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update)
 		).
 		ScanStructContext(ctx, &telegramBrandRow)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+		return fmt.Errorf("telegram.handleNewCommand: scan result: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -633,7 +638,7 @@ func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update)
 			schema.TelegramBrandTableChatIDCol.Eq(chatID),
 		).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("telegram.handleNewCommand: execute statement: %w", err)
 		}
 
 		return s.replyWithMessage(
@@ -656,7 +661,7 @@ func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update)
 		)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.handleNewCommand: execute statement: %w", err)
 	}
 
 	return s.replyWithMessage(
@@ -686,7 +691,7 @@ func (s *Service) handleMessagesCommand(ctx context.Context, update *tgbotapi.Up
 			schema.TelegramChatTableChatIDCol.Eq(chatID),
 		).ScanValContext(ctx, &exists)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.handleMessagesCommand: scan result: %w", err)
 	}
 
 	if !success || !exists {
@@ -709,7 +714,7 @@ func (s *Service) handleMessagesCommand(ctx context.Context, update *tgbotapi.Up
 		Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.handleMessagesCommand: execute statement: %w", err)
 	}
 
 	cmd := update.Message.Command()
@@ -773,7 +778,7 @@ func (s *Service) handleMeCommand(ctx context.Context, update *tgbotapi.Update) 
 		Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
 		ScanStructContext(ctx, &telegramChatRow)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.handleMeCommand: scan result: %w", err)
 	}
 
 	if len(args) == 0 {
@@ -796,7 +801,7 @@ func (s *Service) handleMeCommand(ctx context.Context, update *tgbotapi.Update) 
 			return s.replyWithMessage(update, fmt.Sprintf(`User "%s" not found`, args[0]))
 		}
 
-		return err
+		return fmt.Errorf("telegram.handleMeCommand: User: %w", err)
 	}
 
 	if len(args) == 1 {
@@ -823,7 +828,7 @@ func (s *Service) handleMeCommand(ctx context.Context, update *tgbotapi.Update) 
 		Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("telegram.handleMeCommand: execute statement: %w", err)
 	}
 
 	return s.replyWithMessage(update, fmt.Sprintf("Complete. Nice to see you, `%s`", userRow.Name))

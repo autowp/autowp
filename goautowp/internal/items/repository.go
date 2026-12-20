@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/filter"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/image/storage"
@@ -462,7 +463,7 @@ func (s *Repository) LanguageName(ctx context.Context, itemID int64, lang string
 		).
 		ScanValContext(ctx, &res)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("items.LanguageName: scan result: %w", err)
 	}
 
 	if !success {
@@ -484,7 +485,7 @@ func (s *Repository) IDsSelect(options query.ItemListOptions) (*goqu.SelectDatas
 
 	sqSelect, err := options.Select(s.db, alias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.IDsSelect: Select: %w", err)
 	}
 
 	return sqSelect.Select(goqu.I(alias).Col(schema.ItemTableIDColName)), nil
@@ -502,7 +503,7 @@ func (s *Repository) IDs(ctx context.Context, options query.ItemListOptions) ([]
 
 	err = sqSelect.Executor().ScanValsContext(ctx, &ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.IDs: scan rows: %w", err)
 	}
 
 	return ids, nil
@@ -513,12 +514,12 @@ func (s *Repository) Exists(ctx context.Context, options query.ItemListOptions) 
 
 	sqSelect, err := options.ExistsSelect(s.db, query.ItemAlias)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.Exists: ExistsSelect: %w", err)
 	}
 
 	success, err := sqSelect.Executor().ScanValContext(ctx, &exists)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.Exists: scan result: %w", err)
 	}
 
 	return exists && success, nil
@@ -529,12 +530,12 @@ func (s *Repository) Count(ctx context.Context, options query.ItemListOptions) (
 
 	sqSelect, err := options.CountSelect(s.db, query.ItemAlias)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.Count: CountSelect: %w", err)
 	}
 
 	success, err := sqSelect.Executor().ScanValContext(ctx, &count)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.Count: scan result: %w", err)
 	}
 
 	if !success {
@@ -552,12 +553,12 @@ func (s *Repository) CountDistinct(
 
 	sqSelect, err := options.CountDistinctSelect(s.db, query.ItemAlias)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.CountDistinct: CountDistinctSelect: %w", err)
 	}
 
 	success, err := sqSelect.Executor().ScanValContext(ctx, &count)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.CountDistinct: scan result: %w", err)
 	}
 
 	if !success {
@@ -617,7 +618,7 @@ func (s *Repository) List(
 
 	rows, err := selection.Executor().QueryContext(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("items.List: query rows: %w", err)
 	}
 	defer util.Close(rows)
 
@@ -643,14 +644,16 @@ func (s *Repository) ItemLanguageCount(
 		Executor().
 		ScanValContext(ctx, &count)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.ItemLanguageCount: scan result: %w", err)
 	}
 
 	if !success {
 		return 0, sql.ErrNoRows
 	}
 
-	return util.Count32(int64(count))
+	result, err := util.Count32(int64(count))
+
+	return result, errutil.Wrap(err, "items.ItemLanguageCount: Count32")
 }
 
 func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]ItemLanguage, error) {
@@ -668,7 +671,7 @@ func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]Item
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ItemLanguageList: query rows: %w", err)
 	}
 	defer util.Close(rows)
 
@@ -684,7 +687,7 @@ func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]Item
 
 		err = rows.Scan(&row.ItemID, &row.Language, &nullName, &nullTextID, &nullFullTextID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.ItemLanguageList: scan row: %w", err)
 		}
 
 		row.Name = ""
@@ -706,7 +709,7 @@ func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]Item
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ItemLanguageList: iterate rows: %w", err)
 	}
 
 	return result, nil
@@ -728,7 +731,7 @@ func (s *Repository) UpdateItemLanguage(
 			schema.ItemLanguageTableLanguageCol.Eq(lang),
 		).ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.UpdateItemLanguage: scan result: %w", err)
 	}
 
 	if !success {
@@ -758,21 +761,21 @@ func (s *Repository) UpdateItemLanguage(
 	if row.TextID.Valid {
 		oldText, err := s.textStorageRepository.Text(ctx, row.TextID.Int32)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.UpdateItemLanguage: Text: %w", err)
 		}
 
 		textChanged = text != oldText
 
 		err = s.textStorageRepository.SetText(ctx, row.TextID.Int32, text, userID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.UpdateItemLanguage: SetText: %w", err)
 		}
 	} else if len(text) > 0 {
 		textChanged = true
 
 		textID, err := s.textStorageRepository.CreateText(ctx, text, userID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.UpdateItemLanguage: CreateText: %w", err)
 		}
 
 		set[schema.ItemLanguageTableTextIDColName] = textID
@@ -787,21 +790,21 @@ func (s *Repository) UpdateItemLanguage(
 	if row.FullTextID.Valid {
 		oldFullText, err := s.textStorageRepository.Text(ctx, row.FullTextID.Int32)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.UpdateItemLanguage: Text: %w", err)
 		}
 
 		fullTextChanged = fullText != oldFullText
 
 		err = s.textStorageRepository.SetText(ctx, row.FullTextID.Int32, fullText, userID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.UpdateItemLanguage: SetText: %w", err)
 		}
 	} else if len(fullText) > 0 {
 		fullTextChanged = true
 
 		fullTextID, err := s.textStorageRepository.CreateText(ctx, fullText, userID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.UpdateItemLanguage: CreateText: %w", err)
 		}
 
 		set[schema.ItemLanguageTableFullTextIDColName] = fullTextID
@@ -839,7 +842,7 @@ func (s *Repository) ParentLanguageList(
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ParentLanguageList: query rows: %w", err)
 	}
 	defer util.Close(rows)
 
@@ -850,14 +853,14 @@ func (s *Repository) ParentLanguageList(
 
 		err = rows.Scan(&row.ItemID, &row.ParentID, &row.Language, &row.Name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.ParentLanguageList: scan row: %w", err)
 		}
 
 		result = append(result, row)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ParentLanguageList: iterate rows: %w", err)
 	}
 
 	return result, nil
@@ -882,10 +885,12 @@ func (s *Repository) ItemsWithPicturesCount(
 
 	result, err := sqSelect.CountContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.ItemsWithPicturesCount: count rows: %w", err)
 	}
 
-	return util.Count32(result)
+	value, err := util.Count32(result)
+
+	return value, errutil.Wrap(err, "items.ItemsWithPicturesCount: Count32")
 }
 
 func (s *Repository) CreateItemParent(
@@ -958,7 +963,7 @@ func (s *Repository) CreateItemParent(
 		schema.ItemParentTableParentIDCol.Eq(parentID),
 	).ScanValContext(ctx, &exists)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.CreateItemParent: scan result: %w", err)
 	}
 
 	if success && exists {
@@ -976,7 +981,7 @@ func (s *Repository) CreateItemParent(
 		schema.ItemParentTableTimestampColName:     goqu.Func("NOW"),
 	}).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.CreateItemParent: execute statement: %w", err)
 	}
 
 	err = s.itemParentLanguage.AfterItemParentCreated(ctx, parentRow, itemRow)
@@ -1007,7 +1012,7 @@ func (s *Repository) UpdateItemParent(
 		schema.ItemParentTableItemIDCol.Eq(itemID),
 	).ScanStructContext(ctx, &itemParentRow)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.UpdateItemParent: scan result: %w", err)
 	}
 
 	if !success {
@@ -1063,12 +1068,12 @@ func (s *Repository) UpdateItemParent(
 		schema.ItemParentTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.UpdateItemParent: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.UpdateItemParent: read affected row count: %w", err)
 	}
 
 	if affected > 0 {
@@ -1088,12 +1093,12 @@ func (s *Repository) RemoveItemParent(ctx context.Context, itemID, parentID int6
 		schema.ItemParentTableParentIDCol.Eq(parentID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.RemoveItemParent: execute statement: %w", err)
 	}
 
 	affectedItemParentRows, err := res.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("items.RemoveItemParent: read affected row count: %w", err)
 	}
 
 	res, err = s.db.Delete(schema.ItemParentLanguageTable).Where(
@@ -1101,12 +1106,12 @@ func (s *Repository) RemoveItemParent(ctx context.Context, itemID, parentID int6
 		schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.RemoveItemParent: execute statement: %w", err)
 	}
 
 	affectedItemParentLanguageRows, err := res.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("items.RemoveItemParent: read affected row count: %w", err)
 	}
 
 	if affectedItemParentRows > 0 || affectedItemParentLanguageRows > 0 {
@@ -1146,7 +1151,7 @@ func (s *Repository) UpdateInheritance(ctx context.Context, itemID int64) error 
 		Where(schema.ItemTableIDCol.Eq(itemID)).
 		ScanStructContext(ctx, &item)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.UpdateInheritance: scan result: %w", err)
 	}
 
 	if !success {
@@ -1214,12 +1219,12 @@ func (s *Repository) MoveItemParent(
 		schema.ItemParentTableParentIDCol.Eq(parentID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.MoveItemParent: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.MoveItemParent: read affected row count: %w", err)
 	}
 
 	if affected <= 0 {
@@ -1233,7 +1238,7 @@ func (s *Repository) MoveItemParent(
 		schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.MoveItemParent: execute statement: %w", err)
 	}
 
 	_, err = s.itemParentCache.RebuildCache(ctx, itemRow.ID)
@@ -1279,7 +1284,7 @@ func (s *Repository) ItemParentSelect(
 
 	sqSelect, groupBy, err := listOptions.Select(s.db, alias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ItemParentSelect: Select: %w", err)
 	}
 
 	sqSelect = sqSelect.Select(
@@ -1426,17 +1431,17 @@ func (s *Repository) ItemParents(
 	if listOptions.Limit > 0 {
 		paginator, err := util.NewPaginator(sqSelect, listOptions.Limit, listOptions.Page)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("items.ItemParents: NewPaginator: %w", err)
 		}
 
 		pages, err = paginator.GetPages(ctx)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("items.ItemParents: GetPages: %w", err)
 		}
 
 		sqSelect, err = paginator.GetCurrentItems(ctx)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("items.ItemParents: GetCurrentItems: %w", err)
 		}
 	}
 
@@ -1444,7 +1449,7 @@ func (s *Repository) ItemParents(
 
 	err = sqSelect.ScanStructsContext(ctx, &res)
 
-	return res, pages, err
+	return res, pages, errutil.Wrap(err, "items.ItemParents: scan rows")
 }
 
 func (s *Repository) ItemParent(
@@ -1459,7 +1464,7 @@ func (s *Repository) ItemParent(
 
 	success, err := sqSelect.ScanStructContext(ctx, &res)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ItemParent: scan result: %w", err)
 	}
 
 	if !success {
@@ -1477,7 +1482,7 @@ func (s *Repository) UserItemSubscribed(ctx context.Context, itemID, userID int6
 		schema.UserItemSubscribeTableItemIDCol.Eq(itemID),
 	).ScanValContext(ctx, &exists)
 
-	return success && exists, err
+	return success && exists, errutil.Wrap(err, "items.UserItemSubscribed: scan result")
 }
 
 func (s *Repository) UserItemSubscribe(ctx context.Context, itemID, userID int64) error {
@@ -1490,7 +1495,7 @@ func (s *Repository) UserItemSubscribe(ctx context.Context, itemID, userID int64
 		schema.UserItemSubscribeTableItemIDColName: itemID,
 	}).OnConflict(goqu.DoNothing()).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "items.UserItemSubscribe: execute statement")
 }
 
 func (s *Repository) UserItemUnsubscribe(ctx context.Context, itemID, userID int64) error {
@@ -1499,7 +1504,7 @@ func (s *Repository) UserItemUnsubscribe(ctx context.Context, itemID, userID int
 		schema.UserItemSubscribeTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "items.UserItemUnsubscribe: execute statement")
 }
 
 func (s *Repository) VehicleType(
@@ -1511,7 +1516,7 @@ func (s *Repository) VehicleType(
 
 	sqSelect, err := options.Select(s.db, query.VehicleTypeTableAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.VehicleType: Select: %w", err)
 	}
 
 	success, err := sqSelect.Select(
@@ -1520,7 +1525,7 @@ func (s *Repository) VehicleType(
 		aliasTable.Col(schema.VehicleTypeTableNameRpColName),
 	).Limit(1).ScanStructContext(ctx, &st)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.VehicleType: scan result: %w", err)
 	}
 
 	if !success {
@@ -1537,7 +1542,7 @@ func (s *Repository) VehicleTypes(
 
 	sqSelect, err := options.Select(s.db, query.VehicleTypeTableAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.VehicleTypes: Select: %w", err)
 	}
 
 	aliasTable := goqu.T(query.VehicleTypeTableAlias)
@@ -1551,7 +1556,7 @@ func (s *Repository) VehicleTypes(
 		Order(aliasTable.Col(schema.VehicleTypeTablePositionColName).Asc()).
 		ScanStructsContext(ctx, &sts)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.VehicleTypes: scan rows: %w", err)
 	}
 
 	return sts, nil
@@ -1570,7 +1575,7 @@ func (s *Repository) VehicleTypesByParentIDs(
 
 	sqSelect, err := options.Select(s.db, query.VehicleTypeTableAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.VehicleTypesByParentIDs: Select: %w", err)
 	}
 
 	aliasTable := goqu.T(query.VehicleTypeTableAlias)
@@ -1588,7 +1593,7 @@ func (s *Repository) VehicleTypesByParentIDs(
 		aliasTable.Col(schema.VehicleTypeTableParentIDColName),
 	).Order(aliasTable.Col(schema.VehicleTypeTablePositionColName).Asc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.VehicleTypesByParentIDs: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -1618,7 +1623,7 @@ func (s *Repository) VehicleTypeIDs(
 
 	err := sqSelect.ScanValsContext(ctx, &res)
 
-	return res, err
+	return res, errutil.Wrap(err, "items.VehicleTypeIDs: scan rows")
 }
 
 func (s *Repository) SetItemLocation(ctx context.Context, itemID int64, point *geom.Point) error {
@@ -1627,12 +1632,12 @@ func (s *Repository) SetItemLocation(ctx context.Context, itemID int64, point *g
 			Where(schema.ItemPointTableItemIDCol.Eq(itemID)).
 			Executor().ExecContext(ctx)
 
-		return err
+		return errutil.Wrap(err, "items.SetItemLocation: execute statement")
 	}
 
 	wktPoint, err := wkt.Marshal(point)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.SetItemLocation: marshal: %w", err)
 	}
 
 	_, err = s.db.Insert(schema.ItemPointTable).Rows(goqu.Record{
@@ -1645,7 +1650,7 @@ func (s *Repository) SetItemLocation(ctx context.Context, itemID int64, point *g
 		},
 	)).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "items.SetItemLocation: execute statement")
 }
 
 func (s *Repository) ItemLocation(ctx context.Context, itemID int64) (schema.NullPoint, error) {
@@ -1656,7 +1661,7 @@ func (s *Repository) ItemLocation(ctx context.Context, itemID int64) (schema.Nul
 		Where(schema.ItemPointTableItemIDCol.Eq(itemID)).
 		ScanValContext(ctx, &res)
 	if err != nil {
-		return res, err
+		return res, fmt.Errorf("items.ItemLocation: scan result: %w", err)
 	}
 
 	if !success {
@@ -1843,7 +1848,7 @@ func (s *Repository) Names(ctx context.Context, id int64) (map[string]string, er
 		).
 		ScanStructsContext(ctx, &sts)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.Names: scan rows: %w", err)
 	}
 
 	res := make(map[string]string, 0)
@@ -1900,7 +1905,7 @@ func (s *Repository) DesignInfo(ctx context.Context, id int64, lang string) (*De
 	success, err := sqSelect.Where(schema.ItemParentTableTypeCol.Eq(schema.ItemParentTypeDesign)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.DesignInfo: scan result: %w", err)
 	}
 
 	if success {
@@ -1913,7 +1918,7 @@ func (s *Repository) DesignInfo(ctx context.Context, id int64, lang string) (*De
 	success, err = sqSelect.Where(schema.ItemParentCacheTableDesignCol.IsTrue()).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.DesignInfo: scan result: %w", err)
 	}
 
 	if success {
@@ -2059,7 +2064,7 @@ func (s *Repository) ChildsCounts(ctx context.Context, id int64) ([]ChildCount, 
 		Where(schema.ItemParentTableParentIDCol.Eq(id)).
 		GroupBy(schema.ItemParentTableTypeCol).ScanStructsContext(ctx, &res)
 
-	return res, err
+	return res, errutil.Wrap(err, "items.ChildsCounts: scan rows")
 }
 
 func (s *Repository) ItemParentCacheSelect(
@@ -2070,7 +2075,7 @@ func (s *Repository) ItemParentCacheSelect(
 
 	sqSelect, err := options.Select(s.db, alias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.ItemParentCacheSelect: Select: %w", err)
 	}
 
 	return sqSelect.Select(
@@ -2091,7 +2096,7 @@ func (s *Repository) ItemParentCaches(
 
 	err = sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "items.ItemParentCaches: scan rows")
 }
 
 func (s *Repository) LinksSelect(options *query.LinkListOptions) (*goqu.SelectDataset, error) {
@@ -2099,7 +2104,7 @@ func (s *Repository) LinksSelect(options *query.LinkListOptions) (*goqu.SelectDa
 
 	sqSelect, err := options.Select(s.db, query.LinkAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.LinksSelect: Select: %w", err)
 	}
 
 	sqSelect = sqSelect.Select(
@@ -2129,19 +2134,21 @@ func (s *Repository) LinksCount(
 
 	sqSelect, err := options.CountSelect(s.db, query.LinkAlias)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.LinksCount: CountSelect: %w", err)
 	}
 
 	success, err := sqSelect.Executor().ScanValContext(ctx, &count)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.LinksCount: scan result: %w", err)
 	}
 
 	if !success {
 		return 0, sql.ErrNoRows
 	}
 
-	return util.Count32(int64(count))
+	result, err := util.Count32(int64(count))
+
+	return result, errutil.Wrap(err, "items.LinksCount: Count32")
 }
 
 func (s *Repository) Links(
@@ -2157,7 +2164,7 @@ func (s *Repository) Links(
 
 	err = sqSelect.Executor().ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.Links: scan rows: %w", err)
 	}
 
 	return rows, nil
@@ -2176,7 +2183,7 @@ func (s *Repository) Link(
 
 	success, err := sqSelect.Limit(1).Executor().ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.Link: scan result: %w", err)
 	}
 
 	if !success {
@@ -2199,7 +2206,7 @@ func (s *Repository) HasFullText(ctx context.Context, itemID int64) (bool, error
 			goqu.L(positiveValueSQL, schema.Length(schema.TextstorageTextTableTextCol)),
 		).ScanValContext(ctx, &res)
 
-	return success && res, err
+	return success && res, errutil.Wrap(err, "items.HasFullText: scan result")
 }
 
 func (s *Repository) ChildItemsID(ctx context.Context, itemID int64) ([]int64, error) {
@@ -2210,7 +2217,7 @@ func (s *Repository) ChildItemsID(ctx context.Context, itemID int64) ([]int64, e
 		Where(schema.ItemParentTableParentIDCol.Eq(itemID)).
 		ScanValsContext(ctx, &res)
 
-	return res, err
+	return res, errutil.Wrap(err, "items.ChildItemsID: scan rows")
 }
 
 func (s *Repository) AncestorsID(
@@ -2229,7 +2236,7 @@ func (s *Repository) AncestorsID(
 		Order(schema.ItemParentCacheTableDiffCol.Desc()).
 		ScanValsContext(ctx, &res)
 
-	return res, err
+	return res, errutil.Wrap(err, "items.AncestorsID: scan rows")
 }
 
 func (s *Repository) RelatedCarGroups(
@@ -2327,7 +2334,7 @@ func (s *Repository) EngineVehiclesGroups(
 		Where(schema.ItemParentCacheTableParentIDCol.Eq(engineID)).
 		ScanValsContext(ctx, &vehicleIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.EngineVehiclesGroups: scan rows: %w", err)
 	}
 
 	vectors := make([][]int64, 0, len(vehicleIDs))
@@ -2346,7 +2353,7 @@ func (s *Repository) EngineVehiclesGroups(
 			Order(schema.ItemParentCacheTableDiffCol.Desc()).
 			ScanValsContext(ctx, &parentIDs)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.EngineVehiclesGroups: scan rows: %w", err)
 		}
 
 		// remove parents
@@ -2431,7 +2438,7 @@ func (s *Repository) UpdateOrderCache(ctx context.Context, itemID int64) (bool, 
 		Where(schema.ItemTableIDCol.Eq(itemID)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.UpdateOrderCache: scan result: %w", err)
 	}
 
 	if !success {
@@ -2451,7 +2458,7 @@ func (s *Repository) UpdateOrderCache(ctx context.Context, itemID int64) (bool, 
 		schema.ItemTableEndOrderCacheColName:   end.String(),
 	}).Where(schema.ItemTableIDCol.Eq(itemID)).Executor().ExecContext(ctx)
 
-	return true, err
+	return true, errutil.Wrap(err, "items.UpdateOrderCache: execute statement")
 }
 
 func orderEndDate(row schema.ItemRow, begin civil.Date) civil.Date {
@@ -2522,7 +2529,7 @@ func (s *Repository) FirstCharacters(ctx context.Context) ([]string, error) {
 		Order(goqu.C("char").Asc()).
 		ScanValsContext(ctx, &res)
 
-	return res, err
+	return res, errutil.Wrap(err, "items.FirstCharacters: scan rows")
 }
 
 func (s *Repository) CreateItem(
@@ -2539,7 +2546,7 @@ func (s *Repository) CreateItem(
 		Executor().
 		ScanValContext(ctx, &itemID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("items.CreateItem: scan result: %w", err)
 	}
 
 	if !success {
@@ -2613,7 +2620,7 @@ func (s *Repository) DeletePersonItem(ctx context.Context, itemID int64) error {
 		Where(schema.ItemTableIDCol.Eq(itemID)).
 		ScanValContext(ctx, &itemTypeID)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.DeletePersonItem: scan result: %w", err)
 	}
 
 	if !found {
@@ -2626,7 +2633,7 @@ func (s *Repository) DeletePersonItem(ctx context.Context, itemID int64) error {
 
 	ctx = context.WithoutCancel(ctx)
 
-	return s.db.WithTx(func(tx *goqu.TxDatabase) error {
+	return errutil.Wrap(s.db.WithTx(func(tx *goqu.TxDatabase) error {
 		noActionDeletes := []struct {
 			cond  goqu.Expression
 			table exp.IdentifierExpression
@@ -2662,7 +2669,7 @@ func (s *Repository) DeletePersonItem(ctx context.Context, itemID int64) error {
 
 		for _, d := range noActionDeletes {
 			if _, err := tx.Delete(d.table).Where(d.cond).Executor().ExecContext(ctx); err != nil {
-				return err
+				return fmt.Errorf("items.DeletePersonItem: execute statement: %w", err)
 			}
 		}
 
@@ -2673,13 +2680,13 @@ func (s *Repository) DeletePersonItem(ctx context.Context, itemID int64) error {
 			Where(schema.ItemTableEngineItemIDCol.Eq(itemID)).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.DeletePersonItem: execute statement: %w", err)
 		}
 
 		_, err = tx.Delete(schema.ItemTable).Where(schema.ItemTableIDCol.Eq(itemID)).Executor().ExecContext(ctx)
 
-		return err
-	})
+		return errutil.Wrap(err, "items.DeletePersonItem: execute statement")
+	}), "items.DeletePersonItem: WithTx")
 }
 
 func (s *Repository) SpecExists(ctx context.Context, specID int32) (bool, error) {
@@ -2690,7 +2697,7 @@ func (s *Repository) SpecExists(ctx context.Context, specID int32) (bool, error)
 		Where(schema.SpecTableIDCol.Eq(specID)).
 		ScanValContext(ctx, &exists)
 
-	return success && exists, err
+	return success && exists, errutil.Wrap(err, "items.SpecExists: scan result")
 }
 
 func (s *Repository) UpdateItem(
@@ -2739,7 +2746,7 @@ func (s *Repository) UpdateItem(
 			Where(schema.ItemTableIDCol.Eq(row.ID)).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.UpdateItem: execute statement: %w", err)
 		}
 	}
 
@@ -2783,7 +2790,7 @@ func (s *Repository) Spec(ctx context.Context, id int32) (*schema.SpecRow, error
 		Where(schema.SpecTableIDCol.Eq(id)).
 		ScanStructContext(ctx, &st)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.Spec: scan result: %w", err)
 	}
 
 	if !success {
@@ -2814,7 +2821,7 @@ func (s *Repository) SetItemLogo(ctx context.Context, itemID int64, file io.Read
 		Pattern: item.Catname.String,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("items.SetItemLogo: AddImageFromReader: %w", err)
 	}
 
 	_, err = s.db.Update(schema.ItemTable).
@@ -2824,13 +2831,13 @@ func (s *Repository) SetItemLogo(ctx context.Context, itemID int64, file io.Read
 		Where(schema.ItemTableIDCol.Eq(item.ID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.SetItemLogo: execute statement: %w", err)
 	}
 
 	if oldImageID.Valid {
 		err = s.imageStorage.RemoveImage(ctx, int(oldImageID.Int64))
 		if err != nil {
-			return err
+			return fmt.Errorf("items.SetItemLogo: RemoveImage: %w", err)
 		}
 	}
 
@@ -3007,7 +3014,7 @@ func (s *Repository) orderBy(
 	for _, column := range columns {
 		expr, err := column.col.SelectExpr(alias, lang)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.orderBy: SelectExpr: %w", err)
 		}
 
 		ordExpr := expr.Desc()
@@ -3265,7 +3272,7 @@ func (s *Repository) namePreferLanguage(
 		Order(goqu.L("?", schema.ItemParentLanguageTableLanguageCol.Eq(lang)).Desc()).
 		ScanValContext(ctx, &res)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("items.namePreferLanguage: scan result: %w", err)
 	}
 
 	if !success {
@@ -3366,7 +3373,7 @@ func (s *Repository) isAllowedCatname(
 		schema.ItemParentTableItemIDCol.Neq(itemID),
 	).ScanValContext(ctx, &exists)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.isAllowedCatname: scan result: %w", err)
 	}
 
 	return !success || !exists, nil
@@ -3388,7 +3395,7 @@ func (s *Repository) collectAncestorsIDs(ctx context.Context, id int64) ([]int64
 			Where(schema.ItemParentTableItemIDCol.In(toCheck)).
 			ScanValsContext(ctx, &res)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.collectAncestorsIDs: scan rows: %w", err)
 		}
 
 		toCheck = res
@@ -3408,7 +3415,7 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 		Where(schema.ItemParentTableItemIDCol.Eq(car.ID)).
 		ScanStructsContext(ctx, &parents)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.updateItemInheritance: scan rows: %w", err)
 	}
 
 	set := goqu.Record{}
@@ -3427,7 +3434,7 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 				Where(schema.ItemTableIDCol.Eq(car.ID)).
 				Executor().ExecContext(ctx)
 			if err != nil {
-				return err
+				return fmt.Errorf("items.updateItemInheritance: execute statement: %w", err)
 			}
 		}
 
@@ -3443,7 +3450,7 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 			Where(schema.ItemParentTableParentIDCol.Eq(car.ID)).
 			ScanStructsContext(ctx, &childItems)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.updateItemInheritance: scan rows: %w", err)
 		}
 
 		for _, child := range childItems {
@@ -3552,7 +3559,7 @@ func (s *Repository) getParentRows(
 
 	err := sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "items.getParentRows: scan rows")
 }
 
 func (s *Repository) refreshAuto(ctx context.Context, parentID, itemID int64) (bool, error) {
@@ -3571,7 +3578,7 @@ func (s *Repository) refreshAuto(ctx context.Context, parentID, itemID int64) (b
 		).
 		ScanStructContext(ctx, &bvRow)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.refreshAuto: scan result: %w", err)
 	}
 
 	if !success {
@@ -3616,7 +3623,7 @@ func (s *Repository) refreshAuto(ctx context.Context, parentID, itemID int64) (b
 		schema.ItemParentTableParentIDCol.Eq(parentID),
 	).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("items.refreshAuto: execute statement: %w", err)
 	}
 
 	return true, nil
@@ -3645,7 +3652,7 @@ func (s *Repository) setItemLanguageName(
 		},
 	)).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.setItemLanguageName: execute statement: %w", err)
 	}
 
 	return s.recomputeItemLanguageCache(ctx, itemID)
@@ -3664,7 +3671,7 @@ func (s *Repository) recomputeItemLanguageCache(ctx context.Context, itemID int6
 		Where(schema.ItemLanguageTableItemIDCol.Eq(itemID)).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return err
+		return fmt.Errorf("items.recomputeItemLanguageCache: scan rows: %w", err)
 	}
 
 	names := make(map[string]string, len(rows))
@@ -3700,7 +3707,7 @@ func (s *Repository) recomputeItemLanguageCache(ctx context.Context, itemID int6
 			},
 		)).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("items.recomputeItemLanguageCache: execute statement: %w", err)
 		}
 	}
 
@@ -3716,7 +3723,7 @@ func (s *Repository) recomputeItemLanguageCache(ctx context.Context, itemID int6
 
 	_, err = deleteQuery.Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "items.recomputeItemLanguageCache: execute statement")
 }
 
 func (s *Repository) refreshLanguageNames(ctx context.Context, itemID int64) error {

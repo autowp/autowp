@@ -1,5 +1,9 @@
 package validation
 
+import (
+	"fmt"
+)
+
 const (
 	NotEmptyIsEmpty           = "Value is required and can't be empty"
 	EmailAddressInvalidFormat = "The input is not a valid email address"
@@ -54,7 +58,7 @@ func validateString(value string, validators []ValidatorInterface) ([]string, er
 	for _, validator := range validators {
 		violations, err := validator.IsValidString(value)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("validation.validateString: IsValidString: %w", err)
 		}
 
 		if len(violations) > 0 {
@@ -91,7 +95,7 @@ func validateInt32(value int32, validators []ValidatorInterface) ([]string, erro
 	for _, validator := range validators {
 		violations, err := validator.IsValidInt32(value)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("validation.validateInt32: IsValidInt32: %w", err)
 		}
 
 		if len(violations) > 0 {

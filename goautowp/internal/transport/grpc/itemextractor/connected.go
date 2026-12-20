@@ -76,7 +76,7 @@ func (s *Extractor) prepareConnectedLookups(
 
 			vehicles, err := repository.EngineVehiclesGroupsBatch(ctx, ids, engineVehiclesGroupsLimit)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareConnectedLookups: EngineVehiclesGroupsBatch: %w", err)
 			}
 
 			groups, err := engineVehicleGroups(request, vehicles)
@@ -157,7 +157,7 @@ func (s *Extractor) extractConnectedGroups(
 ) (map[int64][]*pb.Item, error) {
 	selected, err := repository.GroupedList(ctx, groups, itemmapper.FieldsFromProto(fields), order)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractConnectedGroups: GroupedList: %w", err)
 	}
 	// Keep every row: SQL-derived fields can differ between selections of the same ID.
 	rows := make([]*items.Item, 0)

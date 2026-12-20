@@ -34,12 +34,12 @@ func (s Acceleration) Items(
 ) (*MostData, error) {
 	to100kmhAttribute, err := attrsRepository.Attribute(ctx, s.To100kmhAttribute)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Acceleration.Items: Attribute: %w", err)
 	}
 
 	to60mphAttribute, err := attrsRepository.Attribute(ctx, s.To60mphAttribute)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Acceleration.Items: Attribute: %w", err)
 	}
 
 	axises := []struct {
@@ -75,12 +75,12 @@ func (s Acceleration) Items(
 
 		attrValuesTable, err := attrs.ValueTableByType(axis.Attr.TypeID.AttributeTypeID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Acceleration.Items: ValueTableByType: %w", err)
 		}
 
 		sqSelect, err := listOptions.Select(db, query.ItemAlias)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("mosts.Acceleration.Items: Select: %w", err)
 		}
 
 		valueCol := aliasTable.Col(attrValuesTable.ValueColName)
@@ -126,7 +126,7 @@ func (s Acceleration) Items(
 		Limit(uint(listOptions.Limit)).
 		ScanValsContext(ctx, &itemIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("mosts.Acceleration.Items: scan rows: %w", err)
 	}
 
 	localizer := attrsRepository.Localizer(lang)
@@ -183,7 +183,7 @@ func (s Acceleration) text(
 	for _, axis := range axises {
 		_, value, err := attrsRepository.ActualValueText(ctx, axis.Attr, itemID, lang)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("mosts.text: ActualValueText: %w", err)
 		}
 
 		if len(value) > 0 {

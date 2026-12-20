@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -168,5 +169,5 @@ func (s *Repository) addViewCounts(ctx context.Context, counts []pictureViewCoun
 			schema.PictureViewTableViewsCol, schema.Excluded(schema.PictureViewTableViewsColName)),
 	})).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "pictures.addViewCounts: execute statement")
 }

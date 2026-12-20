@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,7 +51,7 @@ func TestHTTPShutdownWaitsForLateView(t *testing.T) {
 
 			close(returned)
 
-			return err
+			return errutil.Wrap(err, "goautowp.TestHTTPShutdownWaitsForLateView: Serve")
 		})
 	}()
 

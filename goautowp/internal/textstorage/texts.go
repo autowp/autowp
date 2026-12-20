@@ -2,6 +2,7 @@ package textstorage
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 )
@@ -23,7 +24,7 @@ func (s *Repository) Texts(ctx context.Context, ids []int32) (map[int32]string, 
 		Select(schema.TextstorageTextTableIDCol, schema.TextstorageTextTableTextCol).
 		Where(schema.TextstorageTextTableIDCol.In(ids)).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("textstorage.Texts: scan rows: %w", err)
 	}
 
 	for _, row := range rows {

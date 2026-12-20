@@ -11,6 +11,7 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/contacts"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
@@ -96,7 +97,7 @@ func (s *Server) GetUser(ctx context.Context, in *pb.GetUserRequest) (*pb.User, 
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	return apiUser, err
+	return apiUser, errutil.Wrap(err, "users.GetUser: Extract")
 }
 
 func (s *Server) DeleteUser(
@@ -595,12 +596,14 @@ func (s *Server) canRemoveAccount(
 		users.OrderByNone,
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("users.canRemoveAccount: User: %w", err)
 	}
 
 	if user.EMail != nil && len(*user.EMail) > 0 {
 		return true, nil
 	}
 
-	return s.userRepository.HaveAccountsForOtherServices(ctx, userID, id)
+	result, err := s.userRepository.HaveAccountsForOtherServices(ctx, userID, id)
+
+	return result, errutil.Wrap(err, "users.canRemoveAccount: HaveAccountsForOtherServices")
 }

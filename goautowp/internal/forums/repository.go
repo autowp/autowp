@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/autowp/goautowp/internal/comments"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
@@ -54,7 +55,7 @@ func (s *Repository) GetUserSummary(ctx context.Context, userID int64) (int, err
 			schema.CommentTopicSubscribeTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
 		).CountContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("forums.GetUserSummary: count rows: %w", err)
 	}
 
 	return int(result), nil
@@ -74,7 +75,7 @@ func (s *Repository) AddTopic(
 		Where(schema.ForumsThemesTableIDCol.Eq(themeID)).
 		ScanValContext(ctx, &disableTopics)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("forums.AddTopic: scan result: %w", err)
 	}
 
 	if !success {
@@ -106,7 +107,7 @@ func (s *Repository) AddTopic(
 		Returning(schema.ForumsTopicsTableIDCol).
 		Executor().ScanValContext(ctx, &topicID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("forums.AddTopic: scan result: %w", err)
 	}
 
 	if !success {
@@ -134,7 +135,7 @@ func (s *Repository) Open(ctx context.Context, id int64) error {
 		Where(schema.ForumsTopicsTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "forums.Open: execute statement")
 }
 
 func (s *Repository) Delete(ctx context.Context, id int64) error {
@@ -145,7 +146,7 @@ func (s *Repository) Delete(ctx context.Context, id int64) error {
 		Where(schema.ForumsTopicsTableIDCol.Eq(id)).
 		ScanValContext(ctx, &themeID)
 	if err != nil {
-		return err
+		return fmt.Errorf("forums.Delete: scan result: %w", err)
 	}
 
 	if !success {
@@ -163,7 +164,7 @@ func (s *Repository) Delete(ctx context.Context, id int64) error {
 		).
 		ScanValContext(ctx, &needAttention)
 	if err != nil {
-		return err
+		return fmt.Errorf("forums.Delete: scan result: %w", err)
 	}
 
 	if success {
@@ -180,7 +181,7 @@ func (s *Repository) Delete(ctx context.Context, id int64) error {
 		Where(schema.ForumsTopicsTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("forums.Delete: execute statement: %w", err)
 	}
 
 	return s.updateThemeStat(ctx, themeID)
@@ -194,7 +195,7 @@ func (s *Repository) MoveTopic(ctx context.Context, id, themeID int64) error {
 		Where(schema.ForumsTopicsTableIDCol.Eq(id)).
 		ScanValContext(ctx, &oldThemeID)
 	if err != nil {
-		return err
+		return fmt.Errorf("forums.MoveTopic: scan result: %w", err)
 	}
 
 	if !success {
@@ -210,7 +211,7 @@ func (s *Repository) MoveTopic(ctx context.Context, id, themeID int64) error {
 		Where(schema.ForumsTopicsTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("forums.MoveTopic: execute statement: %w", err)
 	}
 
 	err = s.updateThemeStat(ctx, themeID)
@@ -241,7 +242,7 @@ func (s *Repository) Theme(ctx context.Context, themeID int64, isModerator bool)
 
 	success, err := sqSelect.ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.Theme: scan result: %w", err)
 	}
 
 	if !success {
@@ -280,7 +281,7 @@ func (s *Repository) Themes(
 
 	err := sqSelect.ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.Themes: scan rows: %w", err)
 	}
 
 	return rows, nil
@@ -299,7 +300,7 @@ func (s *Repository) Topic(
 
 	success, err := sqSelect.ScanStructContext(ctx, &topic)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.Topic: scan result: %w", err)
 	}
 
 	if !success {
@@ -332,7 +333,7 @@ func (s *Repository) LastTopic(
 
 	success, err := sqSelect.ScanStructContext(ctx, &topic)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.LastTopic: scan result: %w", err)
 	}
 
 	if !success {
@@ -394,7 +395,7 @@ func (s *Repository) LastMessage(
 
 	success, err := sqSelect.ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.LastMessage: scan result: %w", err)
 	}
 
 	if !success {
@@ -436,12 +437,12 @@ func (s *Repository) Topics(
 
 	sqSelect, err := paginator.GetCurrentItems(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("forums.Topics: GetCurrentItems: %w", err)
 	}
 
 	err = sqSelect.ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("forums.Topics: scan rows: %w", err)
 	}
 
 	if err := s.prepareTopics(ctx, rows, userID); err != nil {
@@ -450,7 +451,7 @@ func (s *Repository) Topics(
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("forums.Topics: GetPages: %w", err)
 	}
 
 	return rows, pages, nil
@@ -478,7 +479,7 @@ func (s *Repository) PurgeDeletedTopics(ctx context.Context) (int64, error) {
 		Limit(deletedTopicsPurgeBatch).
 		ScanValsContext(ctx, &ids)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("forums.PurgeDeletedTopics: scan rows: %w", err)
 	}
 
 	for _, id := range ids {
@@ -486,14 +487,14 @@ func (s *Repository) PurgeDeletedTopics(ctx context.Context) (int64, error) {
 
 		err = s.commentsRepository.DeleteTopic(ctx, schema.CommentMessageTypeIDForums, id)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("forums.PurgeDeletedTopics: DeleteTopic: %w", err)
 		}
 
 		_, err = s.db.Delete(schema.ForumsTopicsTable).
 			Where(schema.ForumsTopicsTableIDCol.Eq(id)).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("forums.PurgeDeletedTopics: execute statement: %w", err)
 		}
 	}
 
@@ -526,7 +527,7 @@ func (s *Repository) updateThemeStat(ctx context.Context, themeID int64) error {
 		Where(schema.ForumsThemesTableIDCol.Eq(themeID)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "forums.updateThemeStat: execute statement")
 }
 
 func (s *Repository) setStatus(ctx context.Context, id int64, status string) error {
@@ -535,7 +536,7 @@ func (s *Repository) setStatus(ctx context.Context, id int64, status string) err
 		Where(schema.ForumsTopicsTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "forums.setStatus: execute statement")
 }
 
 func (s *Repository) prepareTopics(ctx context.Context, topics []*schema.ForumsTopicRow, userID int64) error {
@@ -559,7 +560,7 @@ func (s *Repository) prepareTopics(ctx context.Context, topics []*schema.ForumsT
 
 			stats, err = s.commentsRepository.TopicsStatForUser(ctx, schema.CommentMessageTypeIDForums, ids, userID)
 
-			return err
+			return errutil.Wrap(err, "forums.prepareTopics: TopicsStatForUser")
 		},
 	}
 	if userID > 0 {
@@ -570,7 +571,7 @@ func (s *Repository) prepareTopics(ctx context.Context, topics []*schema.ForumsT
 				ctx, userID, schema.CommentMessageTypeIDForums, ids,
 			)
 
-			return err
+			return errutil.Wrap(err, "forums.prepareTopics: SubscribedTopics")
 		})
 	}
 
@@ -603,7 +604,7 @@ func (s *Repository) topicLookups(topic *schema.ForumsTopicRow, userID int64) []
 					ctx, schema.CommentMessageTypeIDForums, topic.ID, userID,
 				)
 				if err != nil {
-					return err
+					return fmt.Errorf("forums.topicLookups: TopicStatForUser: %w", err)
 				}
 
 				topic.Messages = stat.Messages
@@ -616,7 +617,7 @@ func (s *Repository) topicLookups(topic *schema.ForumsTopicRow, userID int64) []
 					ctx, userID, schema.CommentMessageTypeIDForums, topic.ID,
 				)
 				if err != nil {
-					return err
+					return fmt.Errorf("forums.topicLookups: IsSubscribed: %w", err)
 				}
 
 				topic.Subscription = subscription
@@ -630,7 +631,7 @@ func (s *Repository) topicLookups(topic *schema.ForumsTopicRow, userID int64) []
 		func(ctx context.Context) error {
 			messages, err := s.commentsRepository.TopicStat(ctx, schema.CommentMessageTypeIDForums, topic.ID)
 			if err != nil {
-				return err
+				return fmt.Errorf("forums.topicLookups: TopicStat: %w", err)
 			}
 
 			topic.Messages = messages
@@ -675,5 +676,5 @@ func runLookups(ctx context.Context, lookups []func(context.Context) error) erro
 		group.Go(func() error { return lookup(groupCtx) })
 	}
 
-	return group.Wait()
+	return errutil.Wrap(group.Wait(), "forums.runLookups")
 }

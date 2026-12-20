@@ -60,7 +60,7 @@ func (s *Extractor) ExtractRows(
 
 	options, err := querymapper.PictureListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("dfdistanceextractor.ExtractRows: PictureListOptionsFromProto: %w", err)
 	}
 
 	pictures, err := s.repository.PicturesByIDs(ctx, slices.Collect(maps.Keys(ids)), options,
@@ -85,7 +85,7 @@ func (s *Extractor) ExtractRows(
 
 	extracted, err := s.extractor.ExtractRows(ctx, pictures, request.GetFields(), lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("dfdistanceextractor.ExtractRows: %w", err)
 	}
 
 	byID := make(map[int64]*pb.Picture, len(extracted))

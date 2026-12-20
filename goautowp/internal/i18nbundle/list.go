@@ -1,6 +1,7 @@
 package i18nbundle
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -19,7 +20,7 @@ func (s *I18n) FormatList(values []string, lang string) (string, error) {
 
 	separator, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: "list/separator"})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("i18nbundle.FormatList: localize message: %w", err)
 	}
 
 	last := values[len(values)-1]
@@ -47,7 +48,7 @@ func (s *I18n) FormatList(values []string, lang string) (string, error) {
 
 	lastSeparator, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: messageID})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("i18nbundle.FormatList: localize message: %w", err)
 	}
 
 	return strings.Join(values[:len(values)-1], separator) + lastSeparator + last, nil

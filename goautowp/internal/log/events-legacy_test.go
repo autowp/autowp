@@ -2,6 +2,7 @@ package log_test
 
 import (
 	"context"
+	"fmt"
 
 	eventlog "github.com/autowp/goautowp/internal/log"
 	"github.com/autowp/goautowp/internal/schema"
@@ -51,19 +52,19 @@ func legacyLogEvents(
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("log_test.legacyLogEvents: GetPages: %w", err)
 	}
 
 	sqSelect, err = paginator.GetCurrentItems(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("log_test.legacyLogEvents: GetCurrentItems: %w", err)
 	}
 
 	var rows []eventlog.Event
 
 	err = sqSelect.ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("log_test.legacyLogEvents: scan rows: %w", err)
 	}
 
 	for idx, row := range rows {
@@ -72,7 +73,7 @@ func legacyLogEvents(
 			Where(schema.LogEventItemTableLogEventIDCol.Eq(row.ID)).
 			ScanValsContext(ctx, &rows[idx].Items)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("log_test.legacyLogEvents: scan rows: %w", err)
 		}
 
 		err = db.Select(schema.LogEventPictureTablePictureIDCol).
@@ -80,7 +81,7 @@ func legacyLogEvents(
 			Where(schema.LogEventPictureTableLogEventIDCol.Eq(row.ID)).
 			ScanValsContext(ctx, &rows[idx].Pictures)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("log_test.legacyLogEvents: scan rows: %w", err)
 		}
 	}
 

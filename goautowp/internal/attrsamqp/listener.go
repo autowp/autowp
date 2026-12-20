@@ -3,8 +3,10 @@ package attrsamqp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/attrs"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/util"
 )
@@ -32,12 +34,12 @@ func (s *AttrsAMQP) ListenUpdateValues(
 ) error {
 	conn, err := util.ConnectRabbitMQ(url)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrsamqp.ListenUpdateValues: ConnectRabbitMQ: %w", err)
 	}
 
 	ch, err := conn.Channel()
 	if err != nil {
-		return err
+		return fmt.Errorf("attrsamqp.ListenUpdateValues: Channel: %w", err)
 	}
 	defer util.Close(ch)
 
@@ -50,7 +52,7 @@ func (s *AttrsAMQP) ListenUpdateValues(
 		nil,   // arguments
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrsamqp.ListenUpdateValues: QueueDeclare: %w", err)
 	}
 
 	msgs, err := ch.Consume(
@@ -63,7 +65,7 @@ func (s *AttrsAMQP) ListenUpdateValues(
 		nil,      // args
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrsamqp.ListenUpdateValues: Consume: %w", err)
 	}
 
 	quit := false
@@ -111,5 +113,5 @@ func (s *AttrsAMQP) ListenUpdateValues(
 
 	logging.Info("Disconnecting RabbitMQ")
 
-	return conn.Close()
+	return errutil.Wrap(conn.Close(), "attrsamqp.ListenUpdateValues: Close")
 }

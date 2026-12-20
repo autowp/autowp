@@ -236,7 +236,7 @@ func (s *Server) extractTop(
 	for idx, item := range items {
 		count, err := util.Count32(int64(item.Count))
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("traffic.extractTop: Count32: %w", err)
 		}
 
 		resultRow := &pb.TrafficTopItem{
@@ -253,7 +253,7 @@ func (s *Server) extractTop(
 		}, func(ctx context.Context) error {
 			inWhitelist, err := s.traffic.Whitelist.Exists(ctx, item.IP)
 			if err != nil {
-				return err
+				return fmt.Errorf("traffic.extractTop: Exists: %w", err)
 			}
 
 			resultRow.InWhitelist = inWhitelist

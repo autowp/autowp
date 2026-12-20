@@ -3,6 +3,7 @@ package comments
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -26,7 +27,7 @@ func (s *Repository) UserVotes(ctx context.Context, userID int64, messageIDs []i
 		Where(schema.CommentVoteTableUserIDCol.Eq(userID), schema.CommentVoteTableCommentIDCol.In(messageIDs)).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.UserVotes: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -68,7 +69,7 @@ func (s *Repository) NewMessages(
 			schema.CommentTopicViewTableItemIDCol.In(slices.Collect(maps.Keys(items)))).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.NewMessages: scan rows: %w", err)
 	}
 	// Keep the latest timestamp in case a topic has more than one view row.
 	latest := make(map[[2]int64]sql.NullTime, len(rows))

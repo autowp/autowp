@@ -2,7 +2,9 @@ package users
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/usercontacts"
@@ -66,7 +68,7 @@ func (s *Repository) backfillCandidatesFromURL(ctx context.Context) ([]backfillC
 		Where(schema.UserTableURLCol.Neq(""), schema.UserTableDeletedCol.IsFalse()).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "users.backfillCandidatesFromURL: scan rows")
 }
 
 func (s *Repository) backfillCandidatesFromAccounts(ctx context.Context) ([]backfillCandidate, error) {
@@ -80,7 +82,7 @@ func (s *Repository) backfillCandidatesFromAccounts(ctx context.Context) ([]back
 		).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "users.backfillCandidatesFromAccounts: scan rows")
 }
 
 func (s *Repository) backfillContacts(
@@ -117,7 +119,7 @@ func (s *Repository) backfillContacts(
 			OnConflict(goqu.DoNothing()).
 			Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("users.backfillContacts: execute statement: %w", err)
 		}
 
 		if affected, _ := result.RowsAffected(); affected > 0 {

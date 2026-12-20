@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/i18nbundle"
 	"github.com/autowp/goautowp/internal/image/storage"
@@ -224,7 +225,7 @@ func (s *Repository) AttributeTypes(ctx context.Context) ([]schema.AttrsAttribut
 		From(schema.AttrsTypesTable).
 		ScanStructsContext(ctx, &r)
 
-	return r, err
+	return r, errutil.Wrap(err, "attrs.AttributeTypes: scan rows")
 }
 
 func (s *Repository) ListOptions(
@@ -243,7 +244,7 @@ func (s *Repository) ListOptions(
 	r := make([]schema.AttrsListOptionRow, 0)
 	err := sqSelect.ScanStructsContext(ctx, &r)
 
-	return r, err
+	return r, errutil.Wrap(err, "attrs.ListOptions: scan rows")
 }
 
 func (s *Repository) Unit(ctx context.Context, id int64) (*schema.AttrsUnitRow, error) {
@@ -276,7 +277,7 @@ func (s *Repository) ZoneAttributes(
 		Where(schema.AttrsZoneAttributesTableZoneIDCol.Eq(zoneID)).
 		ScanStructsContext(ctx, &attrs)
 
-	return attrs, err
+	return attrs, errutil.Wrap(err, "attrs.ZoneAttributes: scan rows")
 }
 
 func (s *Repository) Zones(ctx context.Context) ([]schema.AttrsZoneRow, error) {
@@ -285,7 +286,7 @@ func (s *Repository) Zones(ctx context.Context) ([]schema.AttrsZoneRow, error) {
 		From(schema.AttrsZonesTable).
 		ScanStructsContext(ctx, &r)
 
-	return r, err
+	return r, errutil.Wrap(err, "attrs.Zones: scan rows")
 }
 
 func (s *Repository) TotalValues(ctx context.Context) (int32, error) {
@@ -293,10 +294,12 @@ func (s *Repository) TotalValues(ctx context.Context) (int32, error) {
 
 	result, err := sqSelect.CountContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("attrs.TotalValues: count rows: %w", err)
 	}
 
-	return util.Count32(result)
+	value, err := util.Count32(result)
+
+	return value, errutil.Wrap(err, "attrs.TotalValues: Count32")
 }
 
 func (s *Repository) TotalZoneAttrs(ctx context.Context, zoneID int64) (int32, error) {
@@ -309,10 +312,12 @@ func (s *Repository) TotalZoneAttrs(ctx context.Context, zoneID int64) (int32, e
 
 	result, err := sqSelect.CountContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("attrs.TotalZoneAttrs: count rows: %w", err)
 	}
 
-	return util.Count32(result)
+	value, err := util.Count32(result)
+
+	return value, errutil.Wrap(err, "attrs.TotalZoneAttrs: Count32")
 }
 
 func (s *Repository) TopUserBrands(
@@ -330,7 +335,7 @@ func (s *Repository) TopUserBrands(
 	// items.NameOnlyColumn.
 	nameExpr, err := (items.NameOnlyColumn{DB: s.db}).SelectExpr(schema.ItemTableName, lang)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("attrs.TopUserBrands: SelectExpr: %w", err)
 	}
 
 	// goqu.COUNT below makes this an aggregate query, so item_language_cache's own primary key
@@ -362,7 +367,7 @@ func (s *Repository) TopUserBrands(
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "attrs.TopUserBrands: scan rows")
 }
 
 func (s *Repository) ValuesCount(
@@ -373,10 +378,12 @@ func (s *Repository) ValuesCount(
 
 	result, err := sqSelect.CountContext(ctx)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("attrs.ValuesCount: count rows: %w", err)
 	}
 
-	return util.Count32(result)
+	value, err := util.Count32(result)
+
+	return value, errutil.Wrap(err, "attrs.ValuesCount: Count32")
 }
 
 func (s *Repository) ValuesSelect(
@@ -414,18 +421,18 @@ func (s *Repository) ValuesPaginated(
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("attrs.ValuesPaginated: GetPages: %w", err)
 	}
 
 	sqSelect, err = paginator.GetItemsByPage(ctx, page)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("attrs.ValuesPaginated: GetItemsByPage: %w", err)
 	}
 
 	res := make([]schema.AttrsValueRow, 0)
 	err = sqSelect.ScanStructsContext(ctx, &res)
 
-	return res, pages, err
+	return res, pages, errutil.Wrap(err, "attrs.ValuesPaginated: scan rows")
 }
 
 func (s *Repository) Values(
@@ -435,7 +442,7 @@ func (s *Repository) Values(
 	res := make([]schema.AttrsValueRow, 0)
 	err := sqSelect.ScanStructsContext(ctx, &res)
 
-	return res, err
+	return res, errutil.Wrap(err, "attrs.Values: scan rows")
 }
 
 func (s *Repository) UserValueRows(
@@ -451,7 +458,7 @@ func (s *Repository) UserValueRows(
 	).
 		ScanStructsContext(ctx, &res)
 
-	return res, err
+	return res, errutil.Wrap(err, "attrs.UserValueRows: scan rows")
 }
 
 func (s *Repository) UserValueRow(
@@ -466,7 +473,7 @@ func (s *Repository) UserValueRow(
 		goqu.T(query.AttrsUserValuesAlias).Col(schema.AttrsUserValuesTableUpdateDateColName),
 	).ScanStructContext(ctx, &row)
 
-	return row, success, err
+	return row, success, errutil.Wrap(err, "attrs.UserValueRow: scan result")
 }
 
 func (s *Repository) ActualValue(
@@ -501,7 +508,7 @@ func (s *Repository) ActualValue(
 			&value,
 		)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.ActualValue: read text: %w", err)
 		}
 
 		return Value{
@@ -523,7 +530,7 @@ func (s *Repository) ActualValue(
 			&value,
 		)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.ActualValue: read integer: %w", err)
 		}
 
 		return Value{
@@ -544,7 +551,7 @@ func (s *Repository) ActualValue(
 			&value,
 		)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.ActualValue: read boolean: %w", err)
 		}
 
 		return Value{
@@ -568,7 +575,7 @@ func (s *Repository) ActualValue(
 			&value,
 		)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.ActualValue: read float: %w", err)
 		}
 
 		return Value{
@@ -589,7 +596,7 @@ func (s *Repository) ActualValue(
 			Order(schema.AttrsValuesListTableOrderingCol.Asc()).
 			ScanValsContext(ctx, &values)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.ActualValue: scan rows: %w", err)
 		}
 
 		vals := make([]int64, 0, len(values))
@@ -651,7 +658,7 @@ func (s *Repository) UserValue(
 			&value,
 		)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.UserValue: read text: %w", err)
 		}
 
 		return Value{
@@ -676,7 +683,7 @@ func (s *Repository) UserValue(
 			&value,
 		)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.UserValue: read integer: %w", err)
 		}
 
 		return Value{
@@ -700,7 +707,7 @@ func (s *Repository) UserValue(
 			&value,
 		)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.UserValue: read boolean: %w", err)
 		}
 
 		return Value{
@@ -725,7 +732,7 @@ func (s *Repository) UserValue(
 			&value,
 		)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.UserValue: read float: %w", err)
 		}
 
 		return Value{
@@ -747,7 +754,7 @@ func (s *Repository) UserValue(
 			Order(schema.AttrsUserValuesListTableOrderingCol.Asc()).
 			ScanValsContext(ctx, &values)
 		if err != nil {
-			return Value{}, err
+			return Value{}, fmt.Errorf("attrs.UserValue: scan rows: %w", err)
 		}
 
 		vals := make([]int64, 0, len(values))
@@ -818,11 +825,13 @@ func (s *Repository) ListOptionsText(
 
 	localizer := s.i18n.Localizer(lang)
 
-	return localizer.Localize(&i18n.LocalizeConfig{
+	result, err := localizer.Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{
 			ID: s.listOptions[attributeID][id],
 		},
 	})
+
+	return result, errutil.Wrap(err, "attrs.ListOptionsText: localize message")
 }
 
 func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, userID int64) error {
@@ -847,7 +856,7 @@ func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, u
 			).Executor(),
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.DeleteUserValue: delete string: %w", err)
 		}
 
 	case schema.AttrsAttributeTypeIDInteger, schema.AttrsAttributeTypeIDBoolean:
@@ -859,7 +868,7 @@ func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, u
 			).Executor(),
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.DeleteUserValue: delete integer: %w", err)
 		}
 
 	case schema.AttrsAttributeTypeIDFloat:
@@ -871,7 +880,7 @@ func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, u
 			).Executor(),
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.DeleteUserValue: delete float: %w", err)
 		}
 
 	case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
@@ -883,7 +892,7 @@ func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, u
 			).Executor(),
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.DeleteUserValue: delete list: %w", err)
 		}
 
 	case schema.AttrsAttributeTypeIDUnknown:
@@ -897,7 +906,7 @@ func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, u
 		).Executor(),
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrs.DeleteUserValue: delete value: %w", err)
 	}
 
 	err = s.updateActualValue(ctx, attributeID, itemID)
@@ -943,7 +952,7 @@ func (s *Repository) RefreshItemConflictFlags(ctx context.Context, itemID int64)
 		Where(schema.AttrsUserValuesTableItemIDCol.Eq(itemID)).
 		ScanValsContext(ctx, &ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrs.RefreshItemConflictFlags: scan rows: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -995,7 +1004,7 @@ func (s *Repository) RefreshUserConflictsStat(
 
 	_, err := util.ExecAndRetryOnDeadlock(ctx, expr.Executor())
 
-	return err
+	return errutil.Wrap(err, "attrs.RefreshUserConflictsStat: execute statement")
 }
 
 func (s *Repository) RefreshConflictFlags(ctx context.Context) error {
@@ -1007,7 +1016,7 @@ func (s *Repository) RefreshConflictFlags(ctx context.Context) error {
 		Where(schema.AttrsUserValuesTableConflictCol.Neq(0)).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrs.RefreshConflictFlags: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -1039,7 +1048,7 @@ func (s *Repository) MoveUserValues(ctx context.Context, srcItemID, destItemID i
 			schema.AttrsUserValuesTableUserIDCol.Eq(row.UserID),
 		).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.MoveUserValues: move values: %w", err)
 		}
 
 		_, err = s.db.Update(schema.AttrsUserValuesFloatTable).Set(goqu.Record{
@@ -1050,7 +1059,7 @@ func (s *Repository) MoveUserValues(ctx context.Context, srcItemID, destItemID i
 			schema.AttrsUserValuesFloatTableUserIDCol.Eq(row.UserID),
 		).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.MoveUserValues: move floats: %w", err)
 		}
 
 		_, err = s.db.Update(schema.AttrsUserValuesIntTable).Set(goqu.Record{
@@ -1061,7 +1070,7 @@ func (s *Repository) MoveUserValues(ctx context.Context, srcItemID, destItemID i
 			schema.AttrsUserValuesIntTableUserIDCol.Eq(row.UserID),
 		).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.MoveUserValues: move integers: %w", err)
 		}
 
 		_, err = s.db.Update(schema.AttrsUserValuesStringTable).Set(goqu.Record{
@@ -1072,7 +1081,7 @@ func (s *Repository) MoveUserValues(ctx context.Context, srcItemID, destItemID i
 			schema.AttrsUserValuesStringTableUserIDCol.Eq(row.UserID),
 		).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.MoveUserValues: move strings: %w", err)
 		}
 
 		_, err = s.db.Update(schema.AttrsUserValuesListTable).Set(goqu.Record{
@@ -1083,7 +1092,7 @@ func (s *Repository) MoveUserValues(ctx context.Context, srcItemID, destItemID i
 			schema.AttrsUserValuesListTableUserIDCol.Eq(row.UserID),
 		).Executor().ExecContext(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.MoveUserValues: move lists: %w", err)
 		}
 
 		err = s.updateActualValue(ctx, row.AttributeID, row.ItemID)
@@ -1112,7 +1121,7 @@ func (s *Repository) UpdateAllActualValues(ctx context.Context) error {
 		From(schema.AttrsUserValuesTable).
 		ScanValsContext(ctx, &itemIDs)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrs.UpdateAllActualValues: scan rows: %w", err)
 	}
 
 	for _, itemID := range itemIDs {
@@ -1182,7 +1191,7 @@ func (s *Repository) ChildSpecifications(
 		ParentID: itemID,
 	}, items.ItemParentFields{}, items.ItemParentOrderByAuto)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("attrs.ChildSpecifications: ItemParents: %w", err)
 	}
 
 	ids := make([]int64, 0, len(rows))
@@ -1312,7 +1321,7 @@ func (s *Repository) Specifications(
 		ItemIDs: itemIDs,
 	}, &items.ItemFields{NameText: true}, items.OrderByName, false)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("attrs.Specifications: List: %w", err)
 	}
 
 	specsZoneID, err := s.zoneByItemsList(ctx, cars)
@@ -1418,7 +1427,7 @@ func (s *Repository) Specifications(
 			},
 		})
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("attrs.Specifications: localize message: %w", err)
 		}
 
 		attributes[idx].NameTranslated = name
@@ -1544,7 +1553,7 @@ func (s *Repository) Contributors(ctx context.Context, itemID int64) ([]Contribu
 		Order(goqu.C(schema.CountAlias).Desc()).
 		ScanStructsContext(ctx, &sts)
 
-	return sts, err
+	return sts, errutil.Wrap(err, "attrs.Contributors: scan rows")
 }
 
 func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartDataset, error) {
@@ -1571,7 +1580,7 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 	for _, specID := range chartSpecs {
 		specRow, err := s.itemsRepository.Spec(ctx, specID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("attrs.ChartData: Spec: %w", err)
 		}
 
 		specIDs, err := s.specIDs(ctx, specID)
@@ -1613,7 +1622,7 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 
 			err = sqSelect.ScanStructsContext(ctx, &sts)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("attrs.ChartData: scan rows: %w", err)
 			}
 
 			for _, st := range sts {
@@ -1632,7 +1641,7 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 
 			err = sqSelect.ScanStructsContext(ctx, &sts)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("attrs.ChartData: scan rows: %w", err)
 			}
 
 			for _, st := range sts {
@@ -1687,7 +1696,7 @@ func (s *Repository) loadZoneAttributesTree(ctx context.Context, zoneID int64) e
 
 		err = sqSelect.ScanValsContext(ctx, &ids)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.loadZoneAttributesTree: scan rows: %w", err)
 		}
 
 		list := make([]*schema.AttrsAttributeRow, 0, len(ids))
@@ -1740,7 +1749,7 @@ func (s *Repository) loadAttributesTree(ctx context.Context) error {
 			Order(schema.AttrsAttributesTablePositionCol.Asc()).
 			ScanStructsContext(ctx, &rows)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.loadAttributesTree: scan rows: %w", err)
 		}
 
 		list := make(map[int64]*schema.AttrsAttributeRow, len(rows))
@@ -1830,7 +1839,7 @@ func (s *Repository) i18nUnitsMap(ctx context.Context, lang string) (map[int64]I
 				},
 			})
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("attrs.i18nUnitsMap: localize message: %w", err)
 			}
 
 			abbr, err := localizer.Localize(&i18n.LocalizeConfig{
@@ -1839,7 +1848,7 @@ func (s *Repository) i18nUnitsMap(ctx context.Context, lang string) (map[int64]I
 				},
 			})
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("attrs.i18nUnitsMap: localize message: %w", err)
 			}
 
 			i18nMap[id] = I18nUnit{
@@ -1865,7 +1874,7 @@ func (s *Repository) unitsMap(ctx context.Context) (map[int64]schema.AttrsUnitRo
 			From(schema.AttrsUnitsTable).
 			ScanStructsContext(ctx, &rows)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("attrs.unitsMap: scan rows: %w", err)
 		}
 
 		for _, row := range rows {
@@ -1943,7 +1952,7 @@ func (s *Repository) valueToText(
 			},
 		})
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("attrs.valueToText: localize message: %w", err)
 		}
 
 		return localized, nil
@@ -1988,7 +1997,7 @@ func (s *Repository) loadListOptions(ctx context.Context) error {
 		Order(schema.AttrsListOptionsTablePositionCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrs.loadListOptions: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -2188,7 +2197,7 @@ func (s *Repository) getUserValueWeight(ctx context.Context, userID int64) (floa
 		&weight,
 	)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("attrs.getUserValueWeight: scan result: %w", err)
 	}
 
 	if !success {
@@ -2213,7 +2222,7 @@ func (s *Repository) getEngineAttributeIDs(ctx context.Context) ([]int64, error)
 		Where(schema.AttrsZoneAttributesTableZoneIDCol.Eq(engineZoneID)).
 		ScanValsContext(ctx, &ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("attrs.getEngineAttributeIDs: scan rows: %w", err)
 	}
 
 	s.engineAttributes = ids
@@ -2253,7 +2262,7 @@ func (s *Repository) calcEngineValue(
 		&engineItemID,
 	)
 	if err != nil {
-		return Value{}, err
+		return Value{}, fmt.Errorf("attrs.calcEngineValue: scan result: %w", err)
 	}
 
 	if !success || !engineItemID.Valid {
@@ -2338,15 +2347,15 @@ func (s *Repository) clearStringValue(
 		).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearStringValue: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearStringValue: read affected row count: %w", err)
 	}
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "attrs.clearStringValue: read affected row count")
 }
 
 func (s *Repository) clearIntValue(ctx context.Context, attributeID, itemID int64) (bool, error) {
@@ -2357,15 +2366,15 @@ func (s *Repository) clearIntValue(ctx context.Context, attributeID, itemID int6
 		).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearIntValue: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearIntValue: read affected row count: %w", err)
 	}
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "attrs.clearIntValue: read affected row count")
 }
 
 func (s *Repository) clearFloatValue(ctx context.Context, attributeID, itemID int64) (bool, error) {
@@ -2376,15 +2385,15 @@ func (s *Repository) clearFloatValue(ctx context.Context, attributeID, itemID in
 		).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearFloatValue: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearFloatValue: read affected row count: %w", err)
 	}
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "attrs.clearFloatValue: read affected row count")
 }
 
 func (s *Repository) clearListValue(ctx context.Context, attributeID, itemID int64) (bool, error) {
@@ -2395,15 +2404,15 @@ func (s *Repository) clearListValue(ctx context.Context, attributeID, itemID int
 		).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearListValue: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearListValue: read affected row count: %w", err)
 	}
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "attrs.clearListValue: read affected row count")
 }
 
 func (s *Repository) clearValue(
@@ -2448,12 +2457,12 @@ func (s *Repository) clearValue(
 		).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearValue: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.clearValue: read affected row count: %w", err)
 	}
 
 	return somethingChanges || affected > 0, nil
@@ -2481,12 +2490,12 @@ func (s *Repository) setStringValue(
 			)).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.setStringValue: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "attrs.setStringValue: read affected row count")
 }
 
 func (s *Repository) setIntValue(
@@ -2509,12 +2518,12 @@ func (s *Repository) setIntValue(
 			)).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.setIntValue: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "attrs.setIntValue: read affected row count")
 }
 
 func (s *Repository) setFloatValue(
@@ -2537,12 +2546,12 @@ func (s *Repository) setFloatValue(
 			)).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.setFloatValue: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "attrs.setFloatValue: read affected row count")
 }
 
 func (s *Repository) setListValue(
@@ -2591,12 +2600,12 @@ func (s *Repository) setListValue(
 			)).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.setListValue: execute statement: %w", err)
 	}
 
 	inserted, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.setListValue: read affected row count: %w", err)
 	}
 
 	res, err = util.ExecAndRetryOnDeadlock(ctx,
@@ -2607,12 +2616,12 @@ func (s *Repository) setListValue(
 		).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.setListValue: execute statement: %w", err)
 	}
 
 	deleted, err := res.RowsAffected()
 
-	return inserted > 0 || deleted > 0, err
+	return inserted > 0 || deleted > 0, errutil.Wrap(err, "attrs.setListValue: read affected row count")
 }
 
 func (s *Repository) setActualValue(
@@ -2651,7 +2660,7 @@ func (s *Repository) setActualValue(
 		).Executor(),
 	)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.setActualValue: execute statement: %w", err)
 	}
 
 	// value
@@ -2766,7 +2775,7 @@ func (s *Repository) setScalarUserValue(
 	)
 	if err != nil {
 		if !util.IsPgDuplicateKeyError(err) {
-			return false, err
+			return false, fmt.Errorf("attrs.setScalarUserValue: execute statement: %w", err)
 		}
 
 		res, err = util.ExecAndRetryOnDeadlock(ctx,
@@ -2779,13 +2788,13 @@ func (s *Repository) setScalarUserValue(
 			).Executor(),
 		)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("attrs.setScalarUserValue: execute statement: %w", err)
 		}
 	}
 
 	affected, err := res.RowsAffected()
 
-	return affected > 0, err
+	return affected > 0, errutil.Wrap(err, "attrs.setScalarUserValue: read affected row count")
 }
 
 func (s *Repository) setStringUserValue(
@@ -2882,7 +2891,7 @@ func (s *Repository) setListUserValue(
 
 		affected, err = res.RowsAffected()
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("attrs.setListUserValue: count upserts: %w", err)
 		}
 	} else if len(value) > 0 {
 		sqSelect := s.db.Select(
@@ -2911,7 +2920,7 @@ func (s *Repository) setListUserValue(
 
 		affected, err = res.RowsAffected()
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("attrs.setListUserValue: count upserts: %w", err)
 		}
 	}
 
@@ -2934,10 +2943,10 @@ func (s *Repository) setListUserValue(
 
 	deleted, err = res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("attrs.setListUserValue: count deletions: %w", err)
 	}
 
-	return deleted > 0 || affected > 0, err
+	return deleted > 0 || affected > 0, errutil.Wrap(err, "attrs.setListUserValue: count deletions")
 }
 
 func (s *Repository) propagateInheritance(
@@ -2950,7 +2959,7 @@ func (s *Repository) propagateInheritance(
 		Where(schema.ItemParentTableParentIDCol.Eq(itemID)).
 		ScanValsContext(ctx, &childIDs)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrs.propagateInheritance: scan rows: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -3005,7 +3014,7 @@ func (s *Repository) haveOwnAttributeValue(
 		&exists,
 	)
 
-	return success && exists, err
+	return success && exists, errutil.Wrap(err, "attrs.haveOwnAttributeValue: scan result")
 }
 
 func (s *Repository) propagateEngine(
@@ -3032,7 +3041,7 @@ func (s *Repository) propagateEngine(
 		schema.ItemTableEngineItemIDCol.Eq(itemID),
 	).ScanValsContext(ctx, &vehicleIDs)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrs.propagateEngine: scan rows: %w", err)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -3090,7 +3099,7 @@ func (s *Repository) refreshConflictFlag(ctx context.Context, attributeID, itemI
 		).Executor(),
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("attrs.refreshConflictFlag: execute statement: %w", err)
 	}
 
 	affectedUserIDs := make([]int64, 0)
@@ -3126,12 +3135,12 @@ func (s *Repository) refreshConflictFlag(ctx context.Context, attributeID, itemI
 			).Executor(),
 		)
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.refreshConflictFlag: execute statement: %w", err)
 		}
 
 		affected, err := res.RowsAffected()
 		if err != nil {
-			return err
+			return fmt.Errorf("attrs.refreshConflictFlag: read affected row count: %w", err)
 		}
 
 		if affected > 0 {
@@ -3408,7 +3417,7 @@ func (s *Repository) zoneItemsListValuesRows(
 
 	err := sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "attrs.zoneItemsListValuesRows: scan rows")
 }
 
 func (s *Repository) zoneItemsStringValuesRows(
@@ -3436,7 +3445,7 @@ func (s *Repository) zoneItemsStringValuesRows(
 
 	err := sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "attrs.zoneItemsStringValuesRows: scan rows")
 }
 
 func (s *Repository) zoneItemsIntValuesRows(
@@ -3464,7 +3473,7 @@ func (s *Repository) zoneItemsIntValuesRows(
 
 	err := sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "attrs.zoneItemsIntValuesRows: scan rows")
 }
 
 func (s *Repository) zoneItemsFloatValuesRows(
@@ -3492,7 +3501,7 @@ func (s *Repository) zoneItemsFloatValuesRows(
 
 	err := sqSelect.ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "attrs.zoneItemsFloatValuesRows: scan rows")
 }
 
 type ValueTable struct {
@@ -3559,7 +3568,7 @@ func (s *Repository) specPicture(
 		},
 	}, nil, orderBy)
 	if err != nil {
-		return nil, "", err
+		return nil, "", fmt.Errorf("attrs.specPicture: Picture: %w", err)
 	}
 
 	var result *CarSpecTableItemImage
@@ -3632,7 +3641,7 @@ func (s *Repository) specIDs(ctx context.Context, id int32) ([]int32, error) {
 		Where(schema.SpecTableParentIDCol.Eq(id)).
 		ScanValsContext(ctx, &ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("attrs.specIDs: scan rows: %w", err)
 	}
 
 	result := []int32{id}

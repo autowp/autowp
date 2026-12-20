@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/autowp/goautowp/internal/attrs"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/comments"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/i18nbundle"
 	"github.com/autowp/goautowp/internal/image/storage"
@@ -171,7 +173,7 @@ func (s *Extractor) extractRows(
 	// their existing concurrency under the same limit and cancellation context.
 	lookups = append(lookups, fieldLookups...)
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractRows: %w", err)
 	}
 
 	plainFields := itemPlainFields(fields)
@@ -247,7 +249,7 @@ func (s *Extractor) extractRows(
 		}
 
 		if err := extraction.Run(ctx, rowLookups); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("itemextractor.extractRows: %w", err)
 		}
 	} else {
 		for index := range rows {
@@ -322,7 +324,7 @@ func (s *Extractor) preloadItemParentChilds(
 
 	options, err := querymapper.ItemParentListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.preloadItemParentChilds: ItemParentListOptionsFromProto: %w", err)
 	}
 
 	if options == nil {
@@ -348,7 +350,7 @@ func (s *Extractor) preloadItemParentChilds(
 
 	rows, _, err = itemsRepository.ItemParents(ctx, options, fields, orderBy)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.preloadItemParentChilds: ItemParents: %w", err)
 	}
 
 	itemParentExtractor := s.dependencies.ItemParentExtractor()
@@ -361,7 +363,7 @@ func (s *Extractor) preloadItemParentChilds(
 		userCtx,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.preloadItemParentChilds: ExtractRows: %w", err)
 	}
 
 	for _, row := range extractedRows {
@@ -395,7 +397,7 @@ func (s *Extractor) preloadPictureItems(
 
 	options, err := querymapper.PictureItemListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.preloadPictureItems: PictureItemListOptionsFromProto: %w", err)
 	}
 
 	if options == nil {
@@ -424,14 +426,14 @@ func (s *Extractor) preloadPictureItems(
 
 		rows, err = picturesRepository.PictureItemsBatch(ctx, optionsArr, limit)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("itemextractor.preloadPictureItems: PictureItemsBatch: %w", err)
 		}
 	} else {
 		options.ItemIDs = ids
 
 		rows, err = picturesRepository.PictureItems(ctx, options, order, 0)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("itemextractor.preloadPictureItems: PictureItems: %w", err)
 		}
 	}
 
@@ -445,7 +447,7 @@ func (s *Extractor) preloadPictureItems(
 		userCtx,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.preloadPictureItems: ExtractRows: %w", err)
 	}
 
 	for _, row := range extractedRows {
@@ -575,7 +577,7 @@ func (s *Extractor) extractPlain(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return err
+		return fmt.Errorf("itemextractor.extractPlain: %w", err)
 	}
 
 	resultRow.Logo, resultRow.Logo120, resultRow.Brandicon = logos.logo, logos.logo120, logos.brandicon
@@ -611,7 +613,7 @@ func (s *Extractor) extractSpecsContributors(
 
 	contributors, err := attrsRepository.Contributors(ctx, row.ID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractSpecsContributors: Contributors: %w", err)
 	}
 
 	res := make([]*pb.SpecsContributor, 0, len(contributors))
@@ -649,7 +651,7 @@ func (s *Extractor) extractItemOfDayPictures(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractItemOfDayPictures: %w", err)
 	}
 
 	return data.extract(carOfDay, lang)
@@ -704,7 +706,7 @@ func (s *Extractor) prepareItemOfDayPictures(
 				BreakOnFirst: true, ToBrand: false,
 			})
 
-			return err
+			return errutil.Wrap(err, "itemextractor.prepareItemOfDayPictures: CataloguePaths")
 		},
 		func(ctx context.Context) error {
 			var err error
@@ -735,7 +737,7 @@ func (s *Extractor) prepareItemOfDayPictures(
 
 			images, err := imageStorage.FormattedImages(ctx, slices.Collect(maps.Values(requests)), format)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareItemOfDayPictures: FormattedImages: %w", err)
 			}
 
 			// The outer map is immutable; each task owns one distinct inner map.
@@ -761,7 +763,7 @@ func (s *Extractor) prepareItemOfDayPictures(
 
 		data.names, err = pictureRepository.NameData(ctx, rows, pictures.NameDataOptions{Language: lang})
 
-		return err
+		return errutil.Wrap(err, "itemextractor.prepareItemOfDayPictures: NameData")
 	})
 
 	return data, lookups, nil
@@ -800,7 +802,7 @@ func (data *itemOfDayPictures) extract(carOfDay *items.Item, lang string) ([]*pb
 		if n, ok := data.names[row.ID]; ok {
 			name, err = data.formatter.FormatText(n, lang)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("itemextractor.extract: FormatText: %w", err)
 			}
 		}
 
@@ -831,7 +833,7 @@ func (s *Extractor) orientedPictureList(
 		schema.PerspectivePageFivePics,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.orientedPictureList: PerspectivePageGroupIDs: %w", err)
 	}
 
 	for _, groupID := range perspectivesGroupIDs {
@@ -856,7 +858,7 @@ func (s *Extractor) orientedPictureList(
 			pictures.OrderByVotesAndPerspectivesGroupPerspectives,
 		)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
+			return nil, fmt.Errorf("itemextractor.orientedPictureList: Picture: %w", err)
 		}
 
 		if picture != nil {
@@ -894,7 +896,7 @@ func (s *Extractor) orientedPictureList(
 			Limit: uint32(remaining),
 		}, nil, pictures.OrderByResolutionDesc, false)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("itemextractor.orientedPictureList: Pictures: %w", err)
 		}
 
 		copy(ordered[filled:], rows)
@@ -924,7 +926,7 @@ func (s *Extractor) extractRelatedGroupsPictures(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractRelatedGroupsPictures: %w", err)
 	}
 
 	return data.extract(lang)
@@ -963,7 +965,7 @@ func (s *Extractor) prepareRelatedGroupPictures(
 
 			groups, err = itemRepository.RelatedCarGroups(ctx, row.ID)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareRelatedGroupPictures: RelatedCarGroups: %w", err)
 			}
 
 			ids = slices.Collect(maps.Keys(groups))
@@ -984,7 +986,7 @@ func (s *Extractor) prepareRelatedGroupPictures(
 			cars, _, err := itemRepository.List(ctx, &query.ItemListOptions{ItemIDs: ids, Language: lang},
 				&items.ItemFields{NameText: true}, items.OrderByAge, false)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareRelatedGroupPictures: List: %w", err)
 			}
 
 			pictureRepository, err := s.dependencies.PicturesRepository(ctx)
@@ -996,7 +998,7 @@ func (s *Extractor) prepareRelatedGroupPictures(
 
 			previews, err := pictureRepository.RelatedGroupPreviews(ctx, ancestors)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareRelatedGroupPictures: RelatedGroupPreviews: %w", err)
 			}
 
 			imageIDs := previewImageIDs(previews)
@@ -1010,7 +1012,7 @@ func (s *Extractor) prepareRelatedGroupPictures(
 			if len(imageIDs) > 0 {
 				data.images, err = imageStorage.FormattedImages(ctx, imageIDs, imagemapper.ThumbLargeFormat)
 				if err != nil {
-					return err
+					return fmt.Errorf("itemextractor.prepareRelatedGroupPictures: FormattedImages: %w", err)
 				}
 			}
 
@@ -1038,7 +1040,7 @@ func (s *Extractor) prepareRelatedGroupPictures(
 
 			data.paths, err = itemRepository.FirstCataloguePaths(ctx, ids)
 
-			return err
+			return errutil.Wrap(err, "itemextractor.prepareRelatedGroupPictures: FirstCataloguePaths")
 		},
 	}
 
@@ -1096,7 +1098,7 @@ func (data *relatedGroupPictures) extract(lang string) ([]*pb.RelatedGroupPictur
 
 		formattedName, err := data.formatter.FormatHTML(formatterOptions, lang)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("itemextractor.extract: FormatHTML: %w", err)
 		}
 
 		carPictures = append(carPictures, &pb.RelatedGroupPicture{
@@ -1128,7 +1130,7 @@ func (s *Extractor) extractEngineVehicles(
 
 	ids, err := itemRepository.EngineVehiclesGroups(ctx, row.ID, engineVehiclesGroupsLimit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractEngineVehicles: EngineVehiclesGroups: %w", err)
 	}
 
 	if len(ids) == 0 {
@@ -1149,7 +1151,7 @@ func (s *Extractor) extractEngineVehicles(
 
 	repoListOptions, err := querymapper.ItemListOptionsFromProto(listOptions)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractEngineVehicles: ItemListOptionsFromProto: %w", err)
 	}
 
 	repoListOptions.ItemIDs = ids
@@ -1162,7 +1164,7 @@ func (s *Extractor) extractEngineVehicles(
 		false,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractEngineVehicles: List: %w", err)
 	}
 
 	return itemExtractor.ExtractRows(ctx, rows, itemFields, lang, userCtx)
@@ -1244,7 +1246,7 @@ func (s *Extractor) fetchPreviewPictures(
 
 	listOptions, err := querymapper.PictureListOptionsFromProto(picturesOptions)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.fetchPreviewPictures: PictureListOptionsFromProto: %w", err)
 	}
 
 	result, err := cFetcher.Fetch(ctx, row.ItemRow, picturefetcher.Options{
@@ -1253,7 +1255,7 @@ func (s *Extractor) fetchPreviewPictures(
 		PerspectivePageID:   pps.GetPerspectivePageId(),
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.fetchPreviewPictures: Fetch: %w", err)
 	}
 
 	return result, nil
@@ -1333,7 +1335,7 @@ func extractPreviewPictureBatches(
 	}
 
 	if err := group.Wait(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractPreviewPictureBatches: %w", err)
 	}
 
 	return extractedPics, nil
@@ -1374,7 +1376,9 @@ func (s *Extractor) extractIsCompilesItemOfDay(
 		return false, err
 	}
 
-	return itemOfDayRepository.IsComplies(ctx, row.ID)
+	result, err := itemOfDayRepository.IsComplies(ctx, row.ID)
+
+	return result, errutil.Wrap(err, "itemextractor.extractIsCompilesItemOfDay: IsComplies")
 }
 
 type itemLogos struct {
@@ -1392,7 +1396,7 @@ func (s *Extractor) extractLogos(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, fmt.Errorf("itemextractor.extractLogos: %w", err)
 	}
 
 	return result.logo, result.logo120, result.brandicon, nil
@@ -1439,7 +1443,7 @@ func (s *Extractor) prepareLogoLookups(
 			}
 
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareLogoLookups: FormattedImage: %w", err)
 			}
 
 			*request.target = imagemapper.FromStorage(image)
@@ -1477,7 +1481,7 @@ func (s *Extractor) extractConnectedItems(
 		false,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractConnectedItems: List: %w", err)
 	}
 
 	return s.ExtractRows(ctx, rows, request.GetFields(), lang, userCtx)
@@ -1552,7 +1556,7 @@ func (s *Extractor) extractRoutes(
 		ToBrandID:    fields.GetRouteBrandId(),
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("itemextractor.extractRoutes: CataloguePath: %w", err)
 	}
 
 	if extractRoute {
@@ -1613,7 +1617,7 @@ func (s *Extractor) extractDesignInfo(
 
 	designInfo, err := itemRepository.DesignInfo(ctx, row.ID, lang)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractDesignInfo: DesignInfo: %w", err)
 	}
 
 	if designInfo == nil {
@@ -1661,14 +1665,14 @@ func (s *Extractor) extractNames(
 	if fields.GetNameText() {
 		nameText, err = itemNameFormatter.FormatText(formatterOptions, lang)
 		if err != nil {
-			return "", "", err
+			return "", "", fmt.Errorf("itemextractor.extractNames: FormatText: %w", err)
 		}
 	}
 
 	if fields.GetNameHtml() {
 		nameHTML, err = itemNameFormatter.FormatHTML(formatterOptions, lang)
 		if err != nil {
-			return "", "", err
+			return "", "", fmt.Errorf("itemextractor.extractNames: FormatHTML: %w", err)
 		}
 	}
 
@@ -1689,7 +1693,7 @@ func (s *Extractor) extractAltNames(
 
 	langNames, err := itemRepository.Names(ctx, row.ID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractAltNames: Names: %w", err)
 	}
 
 	return formatAltNames(langNames, lang), nil
@@ -1752,7 +1756,7 @@ func (s *Extractor) extractOtherNames(
 
 	rows, err := itemRepository.Names(ctx, row.ID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractOtherNames: Names: %w", err)
 	}
 
 	return formatOtherNames(rows, row.NameOnly), nil
@@ -1787,7 +1791,7 @@ func (s *Extractor) extractLocation(
 			return nil, nil //nolint:nilnil // No item to locate.
 		}
 
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.extractLocation: ItemLocation: %w", err)
 	}
 
 	if !location.Valid {
@@ -1847,7 +1851,7 @@ func (s *Extractor) walkUpUntilBrand(
 		ItemID: id,
 	}, items.ItemParentFields{}, items.ItemParentOrderByNone)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.walkUpUntilBrand: ItemParents: %w", err)
 	}
 
 	for _, parentRow := range parentRows {
@@ -1856,7 +1860,7 @@ func (s *Extractor) walkUpUntilBrand(
 			ItemID: parentRow.ParentID,
 		}, nil)
 		if err != nil && !errors.Is(err, items.ErrItemNotFound) {
-			return nil, err
+			return nil, fmt.Errorf("itemextractor.walkUpUntilBrand: Item: %w", err)
 		}
 
 		if err == nil {

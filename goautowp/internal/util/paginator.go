@@ -3,6 +3,7 @@ package util
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 
 	"github.com/doug-martin/goqu/v9"
@@ -153,7 +154,7 @@ func (s *Paginator) calculateCount(ctx context.Context) (int32, error) {
 			ClearSelect().
 			CountContext(ctx)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("util.calculateCount: count rows: %w", err)
 		}
 	} else {
 		countQuery := s.SQLSelect.ClearOrder().
@@ -165,7 +166,7 @@ func (s *Paginator) calculateCount(ctx context.Context) (int32, error) {
 
 		_, err = countQuery.ScanValContext(ctx, &res)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("util.calculateCount: scan result: %w", err)
 		}
 	}
 

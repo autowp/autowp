@@ -3,10 +3,12 @@ package traffic
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -89,7 +91,7 @@ func matchCrawler(ctx context.Context, resolver crawlerResolver, ip net.IP) (boo
 
 func matchSource(ctx context.Context, resolver crawlerResolver, ip net.IP, sources []Source) (bool, string, error) {
 	if err := ctx.Err(); err != nil {
-		return false, "", err
+		return false, "", fmt.Errorf("traffic.matchSource: %w", err)
 	}
 
 	if ip == nil || len(sources) == 0 {
@@ -147,7 +149,7 @@ func crawlerForHost(sources []Source, host string) string {
 // The lookup's own timeout is recoverable; cancellation of the caller is not.
 func crawlerLookupError(ctx context.Context, ip net.IP, err error) error {
 	if contextErr := ctx.Err(); contextErr != nil {
-		return contextErr
+		return fmt.Errorf("traffic.crawlerLookupError: %w", contextErr)
 	}
 
 	var dnsErr *net.DNSError
@@ -178,7 +180,7 @@ func (s *Whitelist) Get(ctx context.Context, ip net.IP) (*WhitelistItem, error) 
 		Executor().
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("traffic.Get: scan result: %w", err)
 	}
 
 	if !success {
@@ -203,7 +205,7 @@ func (s *Whitelist) List(ctx context.Context, page int32) ([]*WhitelistItem, *ut
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("traffic.List: GetPages: %w", err)
 	}
 
 	if pages.TotalItemCount == 0 {
@@ -214,12 +216,12 @@ func (s *Whitelist) List(ctx context.Context, page int32) ([]*WhitelistItem, *ut
 
 	sqlSelect, err := paginator.GetCurrentItems(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("traffic.List: GetCurrentItems: %w", err)
 	}
 
 	err = sqlSelect.ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("traffic.List: scan rows: %w", err)
 	}
 
 	result := make([]*WhitelistItem, 0, len(rows))
@@ -239,7 +241,7 @@ func (s *Whitelist) Exists(ctx context.Context, ip net.IP) (bool, error) {
 		Where(schema.IPWhitelistTableIPCol.Eq(ip.String())).
 		ScanValContext(ctx, &exists)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("traffic.Exists: scan result: %w", err)
 	}
 
 	return success && exists, nil
@@ -251,7 +253,7 @@ func (s *Whitelist) Remove(ctx context.Context, ip net.IP) error {
 		Where(schema.IPWhitelistTableIPCol.Eq(ip.String())).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "traffic.Remove: execute statement")
 }
 
 func (s *Whitelist) addVerified(ctx context.Context, ip net.IP, description string) error {
@@ -286,12 +288,12 @@ func (s *Whitelist) recordSource(ctx context.Context, ip net.IP, sourceID string
 		Executor().
 		ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("traffic.recordSource: execute statement: %w", err)
 	}
 
 	rows, err := result.RowsAffected()
 
-	return rows > 0, err
+	return rows > 0, errutil.Wrap(err, "traffic.recordSource: read affected row count")
 }
 
 func (s *Whitelist) add(ctx context.Context, ip net.IP, desc string, sourceID any) error {
@@ -306,5 +308,5 @@ func (s *Whitelist) add(ctx context.Context, ip net.IP, desc string, sourceID an
 		schema.IPWhitelistTableSourceIDColName: schema.Excluded(schema.IPWhitelistTableSourceIDColName),
 	})).Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "traffic.add: execute statement")
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/gif"  // GIF support
 	_ "image/jpeg" // JPEG support
@@ -17,6 +18,7 @@ import (
 	"github.com/ajdnik/imghash/v2"
 	"github.com/ajdnik/imghash/v2/hashtype"
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
@@ -70,12 +72,12 @@ func New(
 func (s *Finder) ListenAMQP(ctx context.Context, quitChan chan bool) error {
 	rabbitMQ, err := util.ConnectRabbitMQ(s.rabbitMQ)
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.ListenAMQP: ConnectRabbitMQ: %w", err)
 	}
 
 	ch, err := rabbitMQ.Channel()
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.ListenAMQP: Channel: %w", err)
 	}
 	defer util.Close(ch)
 
@@ -88,7 +90,7 @@ func (s *Finder) ListenAMQP(ctx context.Context, quitChan chan bool) error {
 		nil,            // arguments
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.ListenAMQP: QueueDeclare: %w", err)
 	}
 
 	msgs, err := ch.Consume(
@@ -101,7 +103,7 @@ func (s *Finder) ListenAMQP(ctx context.Context, quitChan chan bool) error {
 		nil,      // args
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.ListenAMQP: Consume: %w", err)
 	}
 
 consume:
@@ -142,7 +144,7 @@ consume:
 
 	logging.Info("Disconnecting RabbitMQ")
 
-	return rabbitMQ.Close()
+	return errutil.Wrap(rabbitMQ.Close(), "duplicatefinder.ListenAMQP: Close")
 }
 
 // Index calculates and stores the picture hash and updates duplicate distances.
@@ -154,12 +156,12 @@ func (s *Finder) Index(ctx context.Context, id int64, url string) error {
 
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, url, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.Index: NewRequestWithContext: %w", err)
 	}
 
 	resp, err := http.DefaultClient.Do(req) //nolint:bodyclose // Deferred util.Close handles the body.
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.Index: Do: %w", err)
 	}
 	defer util.Close(resp.Body)
 
@@ -177,7 +179,7 @@ func (s *Finder) Index(ctx context.Context, id int64, url string) error {
 		schema.DfHashTableHashColName:      bitString(hash),
 	}).Executor().ExecContext(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.Index: execute statement: %w", err)
 	}
 
 	return s.updateDistance(ctx, id)
@@ -202,7 +204,7 @@ func (s *Finder) HideSimilar(ctx context.Context, srcPictureID, dstPictureID int
 		).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "duplicatefinder.HideSimilar: execute statement")
 }
 
 // getFileHash computes a 256-bit PDQ perceptual hash of the image.
@@ -212,17 +214,17 @@ func (s *Finder) HideSimilar(ctx context.Context, srcPictureID, dstPictureID int
 func getFileHash(reader io.Reader) ([]byte, error) {
 	img, _, err := image.Decode(reader)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("duplicatefinder.getFileHash: Decode: %w", err)
 	}
 
 	hasher, err := imghash.NewPDQ()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("duplicatefinder.getFileHash: NewPDQ: %w", err)
 	}
 
 	hash, err := hasher.Calculate(img)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("duplicatefinder.getFileHash: Calculate: %w", err)
 	}
 
 	bin, ok := hash.(hashtype.Binary)
@@ -278,7 +280,7 @@ func (s *Finder) updateDistance(ctx context.Context, id int64) error {
 		Where(schema.DfHashTablePictureIDCol.Eq(id)).
 		ScanValContext(ctx, &exists)
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.updateDistance: scan result: %w", err)
 	}
 
 	if !found {
@@ -318,7 +320,7 @@ func (s *Finder) updateDistance(ctx context.Context, id int64) error {
 			)).
 		Where(goqu.C(distanceAlias).Lte(threshold)).Executor().ScanStructsContext(ctx, &sts)
 	if err != nil {
-		return err
+		return fmt.Errorf("duplicatefinder.updateDistance: scan rows: %w", err)
 	}
 
 	if len(sts) == 0 {
@@ -351,5 +353,5 @@ func (s *Finder) updateDistance(ctx context.Context, id int64) error {
 		)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "duplicatefinder.updateDistance: execute statement")
 }

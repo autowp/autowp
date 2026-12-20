@@ -8,6 +8,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/autowp/goautowp/internal/transport/extraction"
 	"github.com/stretchr/testify/require"
@@ -54,7 +55,7 @@ func TestNestedPictureExtractionSharesItemBudget(t *testing.T) {
 				authn.User{UserID: 7},
 			)
 
-			return err
+			return errutil.Wrap(err, "pictureextractor_test.TestNestedPictureExtractionSharesItemBudget: ExtractRows")
 		})
 	}
 

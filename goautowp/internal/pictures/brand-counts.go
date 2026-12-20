@@ -3,6 +3,7 @@ package pictures
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
@@ -30,7 +31,7 @@ func (s *Repository) BrandCounts(ctx context.Context, brandID int64) (BrandPictu
 
 	selection, err := options.Select(s.db, query.PictureAlias)
 	if err != nil {
-		return counts, err
+		return counts, fmt.Errorf("pictures.BrandCounts: Select: %w", err)
 	}
 
 	pictureIDCol := goqu.T(query.PictureAlias).Col(schema.PictureTableIDColName)
@@ -47,7 +48,7 @@ func (s *Repository) BrandCounts(ctx context.Context, brandID int64) (BrandPictu
 				perspectiveIDCol.NotIn([]int32{schema.PerspectiveLogo, schema.PerspectiveMixed}))).As("other"),
 	).ScanStructContext(ctx, &counts)
 	if err != nil {
-		return counts, err
+		return counts, fmt.Errorf("pictures.BrandCounts: scan result: %w", err)
 	}
 
 	if !success {

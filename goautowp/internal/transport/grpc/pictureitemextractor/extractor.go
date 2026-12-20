@@ -3,6 +3,7 @@ package pictureitemextractor
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -138,7 +139,7 @@ func (s *Extractor) ExtractRows(
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.ExtractRows: %w", err)
 	}
 
 	result := make([]*pb.PictureItem, 0, len(rows))
@@ -207,7 +208,7 @@ func (s *Extractor) preloadPictures(
 
 	options, err := querymapper.PictureListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.preloadPictures: PictureListOptionsFromProto: %w", err)
 	}
 
 	if options == nil {
@@ -229,12 +230,12 @@ func (s *Extractor) preloadPictures(
 		false,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.preloadPictures: Pictures: %w", err)
 	}
 
 	extracted, err := s.pictureExtractor.ExtractRows(ctx, rows, fields, lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.preloadPictures: ExtractRows: %w", err)
 	}
 
 	for _, picture := range extracted {
@@ -261,7 +262,7 @@ func (s *Extractor) preloadItems(
 
 	options, err := querymapper.ItemListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.preloadItems: ItemListOptionsFromProto: %w", err)
 	}
 
 	if options == nil {
@@ -284,12 +285,12 @@ func (s *Extractor) preloadItems(
 		false,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.preloadItems: List: %w", err)
 	}
 
 	extracted, err := s.itemExtractor.ExtractRows(ctx, rows, itemFields, lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.preloadItems: ExtractRows: %w", err)
 	}
 
 	for _, item := range extracted {
@@ -318,7 +319,10 @@ func (s *Extractor) preloadItemParentCache(
 
 	options, err := querymapper.ItemParentCacheListOptionsFromProto(request.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf(
+			"pictureitemextractor.preloadItemParentCache: ItemParentCacheListOptionsFromProto: %w",
+			err,
+		)
 	}
 
 	if options == nil {
@@ -334,7 +338,7 @@ func (s *Extractor) preloadItemParentCache(
 
 	rows, err := repository.ItemParentCaches(ctx, options)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.preloadItemParentCache: ItemParentCaches: %w", err)
 	}
 
 	extractor, err := s.parentCacheExtractor(ctx)
@@ -350,7 +354,7 @@ func (s *Extractor) preloadItemParentCache(
 		userCtx,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureitemextractor.preloadItemParentCache: ExtractRows: %w", err)
 	}
 
 	for _, row := range extractedRows {

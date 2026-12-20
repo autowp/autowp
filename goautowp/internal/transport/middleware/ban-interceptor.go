@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -109,7 +110,7 @@ func (s *BanChecker) IsBanned(ctx context.Context, ip net.IP) bool {
 			}
 
 			// A failed lookup is shared with current waiters, but never cached.
-			return false, err
+			return false, fmt.Errorf("middleware.IsBanned: Exists: %w", err)
 		}
 
 		s.store(key, banned)

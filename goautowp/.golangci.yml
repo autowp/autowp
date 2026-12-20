@@ -2,7 +2,6 @@ version: "2"
 run:
   allow-parallel-runners: true
 linters:
-  # scripts/check-go-lint.sh runs wrapcheck against both revisions.
   enable:
     - arangolint
     - asasalint
@@ -112,10 +111,18 @@ linters:
     - varnamelen
     - wastedassign
     - whitespace
+    - wrapcheck
     # - wsl # superseded by wsl_v5, already enabled below
     - wsl_v5
     - zerologlint
   settings:
+    wrapcheck:
+      # These constructors already produce the final gRPC status sent to clients.
+      extra-ignore-sigs:
+        - "func google.golang.org/grpc/status.Error("
+        - "func (*google.golang.org/grpc/internal/status.Status).Err("
+        - "func github.com/autowp/goautowp/internal/transport/grpc/grpcerrors.Authentication("
+        - "func github.com/autowp/goautowp/internal/transport/grpc/grpcerrors.FieldViolations("
     depguard:
       rules:
         internal:

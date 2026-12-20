@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/schema"
@@ -26,7 +27,7 @@ func (s *Extractor) prepareDesignRouteLookups(
 		lookups = append(lookups, func(ctx context.Context) error {
 			designs, err := repository.DesignInfos(ctx, ids, lang)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareDesignRouteLookups: DesignInfos: %w", err)
 			}
 
 			result.designs = make(map[int64]*pb.Design, len(designs))
@@ -47,7 +48,7 @@ func (s *Extractor) prepareDesignRouteLookups(
 
 			result.complies, err = itemOfDay.CompliesBatch(ctx, ids)
 
-			return err
+			return errutil.Wrap(err, "itemextractor.prepareDesignRouteLookups: CompliesBatch")
 		})
 	}
 
@@ -97,7 +98,7 @@ func (s *Extractor) preloadPublicRoutes(
 
 	graph, err := repository.PublicRouteAncestors(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.preloadPublicRoutes: PublicRouteAncestors: %w", err)
 	}
 
 	for _, id := range ids {
@@ -120,7 +121,7 @@ func publicRoutesFromGraph(
 	ctx context.Context, graph *items.PublicRouteGraph, id int64, path []string, active map[int64]bool,
 ) ([]*pb.PublicRoute, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("itemextractor.publicRoutesFromGraph: %w", err)
 	}
 
 	if active[id] {

@@ -7,11 +7,13 @@ package compliance
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/textstorage"
 	"github.com/autowp/goautowp/internal/util"
@@ -152,7 +154,7 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 	if opts.SourceText != "" {
 		textID, err := s.textStorageRepository.CreateText(ctx, opts.SourceText, opts.AuthorUserID)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("compliance.Create: CreateText: %w", err)
 		}
 
 		record[schema.GdprObjectionTableSourceTextIDColName] = textID
@@ -165,7 +167,7 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 		Returning(schema.GdprObjectionTableIDCol).
 		Executor().ScanValContext(ctx, &id)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("compliance.Create: scan result: %w", err)
 	}
 
 	nameRecords := make([]any, 0, len(names))
@@ -182,7 +184,7 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 		Rows(nameRecords...).
 		Executor().
 		ExecContext(ctx); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("compliance.Create: execute statement: %w", err)
 	}
 
 	return id, nil
@@ -198,7 +200,7 @@ func (s *Repository) Names(ctx context.Context, objectionID int64) ([]string, er
 		Order(schema.GdprObjectionNameTableIDCol.Asc()).
 		ScanValsContext(ctx, &names)
 
-	return names, err
+	return names, errutil.Wrap(err, "compliance.Names: scan rows")
 }
 
 // SourceText returns the original request correspondence attached to an objection, if any.
@@ -207,7 +209,9 @@ func (s *Repository) SourceText(ctx context.Context, row schema.GdprObjectionRow
 		return "", nil
 	}
 
-	return s.textStorageRepository.Text(ctx, row.SourceTextID.Int32)
+	result, err := s.textStorageRepository.Text(ctx, row.SourceTextID.Int32)
+
+	return result, errutil.Wrap(err, "compliance.SourceText: Text")
 }
 
 // Delete removes a case, cascading to its recorded name spellings. ok is false if it did not
@@ -217,12 +221,12 @@ func (s *Repository) Delete(ctx context.Context, id int64) (bool, error) {
 		Where(schema.GdprObjectionTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("compliance.Delete: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("compliance.Delete: read affected row count: %w", err)
 	}
 
 	return affected > 0, nil
@@ -254,17 +258,17 @@ func (s *Repository) List(ctx context.Context, opts ListOptions) ([]schema.GdprO
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("compliance.List: GetPages: %w", err)
 	}
 
 	pageSelect, err := paginator.GetItemsByPage(ctx, page)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("compliance.List: GetItemsByPage: %w", err)
 	}
 
 	rows := make([]schema.GdprObjectionRow, 0)
 	if err = pageSelect.ScanStructsContext(ctx, &rows); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("compliance.List: scan rows: %w", err)
 	}
 
 	return rows, pages, nil
@@ -278,7 +282,7 @@ func (s *Repository) Get(ctx context.Context, id int64) (schema.GdprObjectionRow
 		Where(schema.GdprObjectionTableIDCol.Eq(id)).
 		ScanStructContext(ctx, &row)
 
-	return row, found, err
+	return row, found, errutil.Wrap(err, "compliance.Get: scan result")
 }
 
 // FindExact matches name against every recorded spelling of every case, regardless of word order
@@ -309,7 +313,7 @@ func (s *Repository) FindExact(ctx context.Context, name string) (schema.GdprObj
 		Limit(1).
 		ScanStructContext(ctx, &row)
 
-	return row, found, err
+	return row, found, errutil.Wrap(err, "compliance.FindExact: scan result")
 }
 
 // FindInText looks up whether any case's recorded spelling - in any word order (see
@@ -329,7 +333,7 @@ func (s *Repository) FindInText(ctx context.Context, text string) (schema.GdprOb
 		Order(schema.GdprObjectionNameTableObjectionIDCol.Asc()).
 		ScanStructsContext(ctx, &nameRows)
 	if err != nil {
-		return schema.GdprObjectionRow{}, false, err
+		return schema.GdprObjectionRow{}, false, fmt.Errorf("compliance.FindInText: scan rows: %w", err)
 	}
 
 	for _, nameRow := range nameRows {
@@ -375,7 +379,7 @@ func (s *Repository) RecordHit(ctx context.Context, id int64) error {
 		Where(schema.GdprObjectionTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "compliance.RecordHit: execute statement")
 }
 
 // Acknowledge clears the hit counter after a moderator has reviewed a match - it stops
@@ -387,7 +391,7 @@ func (s *Repository) Acknowledge(ctx context.Context, id int64) error {
 		Where(schema.GdprObjectionTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "compliance.Acknowledge: execute statement")
 }
 
 // AddCleanupCandidates records content found (by a site-wide text search) to mention a case's
@@ -418,7 +422,7 @@ func (s *Repository) AddCleanupCandidates(
 		OnConflict(goqu.DoNothing()).
 		Executor().ExecContext(ctx)
 
-	return err
+	return errutil.Wrap(err, "compliance.AddCleanupCandidates: execute statement")
 }
 
 // CleanupCandidates returns every cleanup candidate recorded for a case, oldest first.
@@ -432,7 +436,7 @@ func (s *Repository) CleanupCandidates(
 		Order(schema.GdprObjectionCleanupCandidateTableIDCol.Asc()).
 		ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "compliance.CleanupCandidates: scan rows")
 }
 
 // ResolveCleanupCandidate marks a candidate as reviewed (the moderator decided what, if anything,
@@ -447,12 +451,12 @@ func (s *Repository) ResolveCleanupCandidate(ctx context.Context, id, moderatorI
 		Where(schema.GdprObjectionCleanupCandidateTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("compliance.ResolveCleanupCandidate: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("compliance.ResolveCleanupCandidate: read affected row count: %w", err)
 	}
 
 	return affected > 0, nil

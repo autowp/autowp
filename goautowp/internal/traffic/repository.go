@@ -2,6 +2,7 @@ package traffic
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"time"
 
@@ -135,7 +136,7 @@ func (s *Repository) AutoBanByProfile(ctx context.Context, profile AutobanProfil
 
 		active, err := s.Ban.Exists(ctx, ip)
 		if err != nil {
-			return err
+			return fmt.Errorf("traffic.AutoBanByProfile: Exists: %w", err)
 		}
 
 		if active {
@@ -143,7 +144,7 @@ func (s *Repository) AutoBanByProfile(ctx context.Context, profile AutobanProfil
 		}
 
 		if err := s.Ban.Add(ctx, ip, profile.Time, banByUserID, profile.Reason); err != nil {
-			return err
+			return fmt.Errorf("traffic.AutoBanByProfile: Add: %w", err)
 		}
 
 		logging.Warnf(
@@ -217,7 +218,7 @@ func (s *Repository) AutoWhitelistIP(ctx context.Context, ip net.IP) error {
 
 	if inWhitelist {
 		if err := s.Ban.Remove(ctx, ip); err != nil {
-			return err
+			return fmt.Errorf("traffic.AutoWhitelistIP: Remove: %w", err)
 		}
 
 		return nil
@@ -237,7 +238,7 @@ func (s *Repository) AutoWhitelistIP(ctx context.Context, ip net.IP) error {
 	}
 
 	if err = s.Ban.Remove(ctx, ip); err != nil {
-		return err
+		return fmt.Errorf("traffic.AutoWhitelistIP: Remove: %w", err)
 	}
 
 	logging.Info(ipText + ": whitelisted")

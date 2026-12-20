@@ -7,6 +7,7 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/comments"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/forums"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/commentextractor"
@@ -109,7 +110,7 @@ func (s *Server) CreateTopic(
 		userCtx.IP.String(),
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.CreateTopic: AddTopic: %w", err)
 	}
 
 	_, err = s.commentsRepository.Add(ctx, comments.AddOptions{
@@ -132,13 +133,13 @@ func (s *Server) CreateTopic(
 			topicID,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("forums.CreateTopic: Subscribe: %w", err)
 		}
 	}
 
 	err = s.usersRepository.IncForumTopics(ctx, userCtx.UserID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.CreateTopic: IncForumTopics: %w", err)
 	}
 
 	return &pb.CreateTopicResponse{
@@ -172,7 +173,7 @@ func validateCreateTopicRequest(
 
 	request.Topic.Name, problems, err = nameInputFilter.IsValidString(request.GetTopic().GetName())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.validateCreateTopicRequest: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -192,7 +193,7 @@ func validateCreateTopicRequest(
 
 	request.Message, problems, err = msgInputFilter.IsValidString(request.GetMessage())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("forums.validateCreateTopicRequest: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -383,7 +384,16 @@ func (s *Server) GetLastMessage(
 		return nil, status.Error(codes.NotFound, "Message not found")
 	}
 
-	return s.messageExtractor.Extract(ctx, row, userCtx.UserID, userCtx.Roles, canViewIP, &pb.CommentMessageFields{})
+	result, err := s.messageExtractor.Extract(
+		ctx,
+		row,
+		userCtx.UserID,
+		userCtx.Roles,
+		canViewIP,
+		&pb.CommentMessageFields{},
+	)
+
+	return result, errutil.Wrap(err, "forums.GetLastMessage: Extract")
 }
 
 func (s *Server) ListTopics(

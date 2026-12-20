@@ -2,6 +2,7 @@ package itemextractor
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/items"
@@ -18,7 +19,7 @@ func (s *Extractor) prepareLocationContributorLookups(
 		lookups = append(lookups, func(ctx context.Context) error {
 			locations, err := repository.ItemLocations(ctx, ids)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareLocationContributorLookups: ItemLocations: %w", err)
 			}
 
 			result.locations = itemLocations(locations)
@@ -36,7 +37,7 @@ func (s *Extractor) prepareLocationContributorLookups(
 
 			contributors, err := attrsRepository.ContributorsBatch(ctx, ids)
 			if err != nil {
-				return err
+				return fmt.Errorf("itemextractor.prepareLocationContributorLookups: ContributorsBatch: %w", err)
 			}
 
 			result.contributors = make(map[int64][]*pb.SpecsContributor, len(ids))

@@ -3,7 +3,9 @@ package contentreport
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
@@ -47,7 +49,7 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 			).
 			ScanValContext(ctx, &existingID)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("contentreport.Create: scan result: %w", err)
 		}
 
 		if found {
@@ -78,7 +80,7 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 		Returning(schema.ContentReportTableIDCol).
 		Executor().ScanValContext(ctx, &id)
 
-	return id, err
+	return id, errutil.Wrap(err, "contentreport.Create: scan result")
 }
 
 // ListOptions filters the moderation queue.
@@ -113,17 +115,17 @@ func (s *Repository) List(
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("contentreport.List: GetPages: %w", err)
 	}
 
 	pageSelect, err := paginator.GetItemsByPage(ctx, page)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("contentreport.List: GetItemsByPage: %w", err)
 	}
 
 	rows := make([]schema.ContentReportRow, 0)
 	if err = pageSelect.ScanStructsContext(ctx, &rows); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("contentreport.List: scan rows: %w", err)
 	}
 
 	return rows, pages, nil
@@ -148,7 +150,7 @@ func (s *Repository) Resolve(
 		Where(schema.ContentReportTableIDCol.Eq(id)).
 		ScanStructContext(ctx, &row)
 	if err != nil {
-		return ResolvedReport{}, false, err
+		return ResolvedReport{}, false, fmt.Errorf("contentreport.Resolve: scan result: %w", err)
 	}
 
 	if !found || row.Status != schema.ContentReportStatusOpen {
@@ -170,7 +172,7 @@ func (s *Repository) Resolve(
 		Where(schema.ContentReportTableIDCol.Eq(id)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return ResolvedReport{}, false, err
+		return ResolvedReport{}, false, fmt.Errorf("contentreport.Resolve: execute statement: %w", err)
 	}
 
 	return ResolvedReport{

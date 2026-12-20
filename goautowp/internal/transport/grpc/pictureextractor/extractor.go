@@ -12,6 +12,7 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/comments"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/i18nbundle"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/items"
@@ -215,7 +216,7 @@ func (s *Extractor) ExtractRows(
 	}
 
 	if err = group.Wait(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.ExtractRows: %w", err)
 	}
 
 	return result, nil
@@ -246,7 +247,7 @@ func (b *pictureBatch) preload(
 			b.subscribed, err = commentsRepository.SubscribedTopics(preloadCtx, b.userCtx.UserID,
 				schema.CommentMessageTypeIDPictures, ids.pictures)
 
-			return err
+			return errutil.Wrap(err, "pictureextractor.preload: SubscribedTopics")
 		})
 	}
 
@@ -259,7 +260,7 @@ func (b *pictureBatch) preload(
 				slices.Collect(maps.Keys(ids.inbox)),
 			)
 
-			return err
+			return errutil.Wrap(err, "pictureextractor.preload: ModerVoteCountsBatch")
 		})
 	}
 
@@ -269,7 +270,7 @@ func (b *pictureBatch) preload(
 
 			b.copyrights, err = textstorageRepository.Texts(preloadCtx, slices.Collect(maps.Keys(ids.texts)))
 
-			return err
+			return errutil.Wrap(err, "pictureextractor.preload: Texts")
 		})
 	}
 
@@ -282,7 +283,7 @@ func (b *pictureBatch) preload(
 				slices.Collect(maps.Keys(ids.accepted)),
 			)
 
-			return err
+			return errutil.Wrap(err, "pictureextractor.preload: RelatedAcceptedStats")
 		})
 	}
 
@@ -312,7 +313,7 @@ func (b *pictureBatch) preload(
 				Language: b.lang,
 			})
 
-			return preloadErr
+			return errutil.Wrap(preloadErr, "pictureextractor.preload: NameData")
 		})
 	}
 
@@ -330,7 +331,7 @@ func (b *pictureBatch) preload(
 
 	preloadGroup.Go(func() error { return b.preloadImages(preloadCtx, rows) })
 
-	return preloadGroup.Wait()
+	return errutil.Wrap(preloadGroup.Wait(), "pictureextractor.preload")
 }
 
 func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *errgroup.Group, pictureIDs []int64) {
@@ -363,12 +364,12 @@ func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *
 					b.userCtx.UserID,
 				)
 
-				return preloadErr
+				return errutil.Wrap(preloadErr, "pictureextractor.queueRelations: ModerVoteSummaries")
 			}
 
 			votedIDs, preloadErr := b.picturesRepository.ModerVotedPictureIDs(preloadCtx, pictureIDs, b.userCtx.UserID)
 			if preloadErr != nil {
-				return preloadErr
+				return fmt.Errorf("pictureextractor.queueRelations: ModerVotedPictureIDs: %w", preloadErr)
 			}
 
 			b.moderVotes = make(map[int64]pictures.ModerVoteSummary, len(votedIDs))
@@ -422,7 +423,7 @@ func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *
 
 			b.votesByID, preloadErr = b.picturesRepository.GetVotesBatch(preloadCtx, pictureIDs, b.userCtx.UserID)
 
-			return preloadErr
+			return errutil.Wrap(preloadErr, "pictureextractor.queueRelations: GetVotesBatch")
 		})
 	}
 
@@ -432,7 +433,7 @@ func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *
 
 			b.viewsByID, preloadErr = b.picturesRepository.PictureViewsBatch(preloadCtx, pictureIDs)
 
-			return preloadErr
+			return errutil.Wrap(preloadErr, "pictureextractor.queueRelations: PictureViewsBatch")
 		})
 	}
 }
@@ -449,7 +450,7 @@ func (b *pictureBatch) preloadImages(preloadCtx context.Context, rows []*schema.
 
 		loadedImages, preloadErr := b.imageStorage.Images(preloadCtx, ids)
 		if preloadErr != nil {
-			return preloadErr
+			return fmt.Errorf("pictureextractor.preloadImages: Images: %w", preloadErr)
 		}
 
 		maps.Copy(b.images, loadedImages)
@@ -462,7 +463,7 @@ func (b *pictureBatch) preloadImages(preloadCtx context.Context, rows []*schema.
 	for formatName, formatIDs := range pictureImageFormatRequests(rows, b.fields, b.images) {
 		formattedImages, preloadErr := b.imageStorage.FormattedImages(preloadCtx, formatIDs, formatName)
 		if preloadErr != nil {
-			return preloadErr
+			return fmt.Errorf("pictureextractor.preloadImages: FormattedImages: %w", preloadErr)
 		}
 
 		b.formatted[formatName] = formattedImages
@@ -631,7 +632,7 @@ func (b *pictureBatch) queueReads(
 		group.Go(func() error {
 			exif, err := b.imageStorage.ImageEXIF(groupCtx, int(row.ImageID.Int64))
 			if err != nil {
-				return err
+				return fmt.Errorf("pictureextractor.queueReads: ImageEXIF: %w", err)
 			}
 
 			resultRow.Exif = exifSectionHeaders(exif)
@@ -645,7 +646,7 @@ func (b *pictureBatch) queueReads(
 		group.Go(func() error {
 			pOptions, err := querymapper.PictureListOptionsFromProto(replaceableRequest.GetOptions())
 			if err != nil {
-				return err
+				return fmt.Errorf("pictureextractor.queueReads: PictureListOptionsFromProto: %w", err)
 			}
 
 			if pOptions == nil {
@@ -658,7 +659,7 @@ func (b *pictureBatch) queueReads(
 
 			pRow, err := b.picturesRepository.Picture(groupCtx, pOptions, pFields, pictures.OrderByNone)
 			if err != nil {
-				return err
+				return fmt.Errorf("pictureextractor.queueReads: Picture: %w", err)
 			}
 
 			res, err := b.extractor.Extract(groupCtx, pRow, replaceableRequest.GetFields(), b.lang, b.userCtx)
@@ -721,7 +722,7 @@ func (s *Extractor) buildPicturesPaginator(
 
 	filter, err := querymapper.PictureListOptionsFromProto(paginatorRequest.GetOptions())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.buildPicturesPaginator: PictureListOptionsFromProto: %w", err)
 	}
 
 	if filter == nil {
@@ -734,12 +735,12 @@ func (s *Extractor) buildPicturesPaginator(
 
 	paginator, err := picturesRepository.PicturesPaginator(filter, nil, orderBy)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.buildPicturesPaginator: PicturesPaginator: %w", err)
 	}
 
 	total, err := paginator.GetTotalItemCount(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.buildPicturesPaginator: GetTotalItemCount: %w", err)
 	}
 
 	if total <= 0 || total >= maxPaginatorLength {
@@ -750,7 +751,7 @@ func (s *Extractor) buildPicturesPaginator(
 
 	paginatorPictures, _, err := picturesRepository.Pictures(ctx, filter, nil, orderBy, false)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.buildPicturesPaginator: Pictures: %w", err)
 	}
 
 	// A concurrent deletion can shorten the list between COUNT and SELECT.
@@ -772,7 +773,7 @@ func (s *Extractor) buildPicturesPaginator(
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.buildPicturesPaginator: GetPages: %w", err)
 	}
 
 	// Wider than a generic list paginator's page-link strip would be: this is the only paginator
@@ -863,7 +864,7 @@ func (s *Extractor) preloadTopicsStat(
 		userID,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadTopicsStat: TopicsStatForUser: %w", err)
 	}
 
 	return stats, nil
@@ -880,7 +881,7 @@ func (s *Extractor) preloadAuthorSuggestions(
 ) (map[int64][]*pb.PictureAuthorSuggestion, error) {
 	rows, err := picturesRepository.PictureAuthorSuggestionsBatch(ctx, pictureIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadAuthorSuggestions: PictureAuthorSuggestionsBatch: %w", err)
 	}
 
 	if len(rows) == 0 {
@@ -907,12 +908,12 @@ func (s *Extractor) preloadAuthorSuggestions(
 		false,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadAuthorSuggestions: List: %w", err)
 	}
 
 	extractedItems, err := s.dependencies.ItemExtractor().ExtractRows(ctx, itemRows, itemFields, lang, userCtx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadAuthorSuggestions: ExtractRows: %w", err)
 	}
 
 	itemByID := make(map[int64]*pb.Item, len(extractedItems))
@@ -1034,7 +1035,7 @@ func (s *Extractor) preloadPaths(
 		TypeID:     schema.PictureItemTypeContent,
 	}, pictures.PictureItemOrderByNone, 0)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pictureextractor.preloadPaths: PictureItems: %w", err)
 	}
 
 	itemIDs := make([]int64, 0, len(piRows))
@@ -1110,7 +1111,7 @@ func (s *Extractor) collectPathTree(ctx context.Context, itemIDs []int64) (*path
 			ctx, &query.ItemListOptions{ItemIDs: frontier}, nil, items.OrderByNone, false,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictureextractor.collectPathTree: List: %w", err)
 		}
 
 		expandable := graph.addItems(rows)
@@ -1126,7 +1127,7 @@ func (s *Extractor) collectPathTree(ctx context.Context, itemIDs []int64) (*path
 			items.ItemParentOrderByNone,
 		)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("pictureextractor.collectPathTree: ItemParents: %w", err)
 		}
 
 		for _, parentRow := range parentRows {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -135,7 +136,7 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 								command.Int(imageStorageImageIDFlag),
 							)
 							if err != nil {
-								return err
+								return fmt.Errorf("main.mainReturnWithCode: ImageStorageGetImage: %w", err)
 							}
 
 							logging.Printf("%v", i)
@@ -164,7 +165,7 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 								command.String(imageStorageFormatFlag),
 							)
 							if err != nil {
-								return err
+								return fmt.Errorf("main.mainReturnWithCode: ImageStorageGetFormattedImage: %w", err)
 							}
 
 							logging.Printf("%v", img)
@@ -209,7 +210,7 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 								},
 							)
 							if err != nil {
-								return err
+								return fmt.Errorf("main.mainReturnWithCode: ImageStorageFlushFormattedImages: %w", err)
 							}
 
 							return nil
@@ -304,7 +305,7 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 				Action: func(ctx context.Context, cli *cli.Command) error {
 					err := autowpApp.MigratePostgres(ctx)
 					if err != nil {
-						return err
+						return fmt.Errorf("main.mainReturnWithCode: MigratePostgres: %w", err)
 					}
 
 					quit := captureOsInterrupt()

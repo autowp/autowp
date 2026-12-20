@@ -2,6 +2,7 @@ package comments
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -23,17 +24,17 @@ func (s *Repository) Messages(ctx context.Context, request Request) ([]*schema.C
 
 	query, err := paginator.GetCurrentItems(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("comments.Messages: GetCurrentItems: %w", err)
 	}
 
 	rows := make([]*schema.CommentMessageRow, 0)
 	if err := query.ScanStructsContext(ctx, &rows); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("comments.Messages: scan rows: %w", err)
 	}
 
 	pages, err := paginator.GetPages(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("comments.Messages: GetPages: %w", err)
 	}
 
 	return rows, pages, nil

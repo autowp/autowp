@@ -9,6 +9,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/itemofday"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/pictures"
@@ -68,7 +69,7 @@ func (s *Cache) FlushItemOfDayCacheByPictureID(ctx context.Context, pictureID in
 		PictureID: pictureID,
 	}, pictures.PictureItemOrderByNone, 0)
 	if err != nil {
-		return err
+		return fmt.Errorf("itemofdaycache.FlushItemOfDayCacheByPictureID: PictureItems: %w", err)
 	}
 
 	for _, row := range rows {
@@ -87,7 +88,7 @@ func (s *Cache) FlushItemOfDayCache(ctx context.Context, itemID int64) error {
 		keys = append(keys, fmt.Sprintf(itemOfDayCacheKey, itemID, lang))
 	}
 
-	return s.redis.Del(ctx, keys...).Err()
+	return errutil.Wrap(s.redis.Del(ctx, keys...).Err(), "itemofdaycache.FlushItemOfDayCache: redis command")
 }
 
 func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, error) {

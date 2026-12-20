@@ -1,6 +1,8 @@
 package validation
 
 import (
+	"fmt"
+
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
@@ -19,7 +21,7 @@ func (s *EmailNotExists) IsValidString(value string) ([]string, error) {
 		Where(schema.UserTableEmailCol.Eq(value)).
 		ScanVal(&exists)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("validation.IsValidString: ScanVal: %w", err)
 	}
 
 	if !success {

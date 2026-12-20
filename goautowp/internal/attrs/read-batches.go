@@ -2,9 +2,11 @@ package attrs
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -41,7 +43,7 @@ func (s *Repository) ContributorsBatch(ctx context.Context, ids []int64) (map[in
 		GroupBy(schema.AttrsUserValuesTableItemIDCol, schema.AttrsUserValuesTableUserIDCol).
 		Order(goqu.C(schema.CountAlias).Desc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("attrs.ContributorsBatch: scan rows: %w", err)
 	}
 
 	for _, row := range rows {
@@ -99,5 +101,5 @@ func (s *Repository) UserValueRowsForValues(
 			source.Col(schema.AttrsUserValuesTableUpdateDateColName)).
 		Where(goqu.Or(conditions...)).ScanStructsContext(ctx, &rows)
 
-	return rows, err
+	return rows, errutil.Wrap(err, "attrs.UserValueRowsForValues: scan rows")
 }

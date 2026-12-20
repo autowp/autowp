@@ -3,10 +3,12 @@ package comments
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/comments"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/commentextractor"
 	"github.com/autowp/goautowp/internal/transport/grpc/commentmapper"
@@ -115,7 +117,7 @@ func (s *Server) Subscribe(
 		return &emptypb.Empty{}, status.Error(codes.Internal, err.Error())
 	}
 
-	return &emptypb.Empty{}, err
+	return &emptypb.Empty{}, errutil.Wrap(err, "comments.Subscribe")
 }
 
 func (s *Server) UnSubscribe(
@@ -363,7 +365,7 @@ func validateAddCommentRequest(
 
 	request.Message, problems, err = commentMessageInputFilter.IsValidString(request.GetMessage())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.validateAddCommentRequest: IsValidString: %w", err)
 	}
 
 	for _, fv := range problems {
@@ -526,7 +528,7 @@ func (s *Server) GetMessage(
 		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
-	return s.messageExtractor.Extract(
+	result, err := s.messageExtractor.Extract(
 		ctx,
 		row,
 		userCtx.UserID,
@@ -534,6 +536,8 @@ func (s *Server) GetMessage(
 		canViewIP,
 		fields,
 	)
+
+	return result, errutil.Wrap(err, "comments.GetMessage: Extract")
 }
 
 func (s *Server) GetMessages(
@@ -598,14 +602,14 @@ func (s *Server) GetMessages(
 
 	rows, pages, err := s.repository.Messages(ctx, options)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("comments.GetMessages: Messages: %w", err)
 	}
 
 	msgs := make([]*pb.CommentMessage, 0)
 	if in.GetLimit() > 0 {
 		msgs, err = s.messageExtractor.ExtractRows(ctx, rows, userCtx.UserID, userCtx.Roles, canViewIP, fields)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("comments.GetMessages: ExtractRows: %w", err)
 		}
 
 		if userCtx.UserID > 0 && in.GetItemId() > 0 && in.GetTypeId() > 0 {
@@ -617,7 +621,7 @@ func (s *Server) GetMessages(
 				false,
 			)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("comments.GetMessages: SetSubscriptionSent: %w", err)
 			}
 		}
 	}

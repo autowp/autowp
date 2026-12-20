@@ -52,7 +52,7 @@ func extractFromEXIF(
 
 	mc, err := parser.Parse(handle, int(size))
 	if err != nil {
-		return exifExtractedValues{}, err
+		return exifExtractedValues{}, fmt.Errorf("pictures.extractFromEXIF: Parse: %w", err)
 	}
 
 	rootIfd, _, err := mc.Exif()
@@ -61,7 +61,7 @@ func extractFromEXIF(
 			return exifExtractedValues{}, nil
 		}
 
-		return exifExtractedValues{}, err
+		return exifExtractedValues{}, fmt.Errorf("pictures.extractFromEXIF: Exif: %w", err)
 	}
 
 	copyrights, err := exifText(rootIfd, EXIFCopyright)

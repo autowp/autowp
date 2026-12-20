@@ -32,7 +32,7 @@ func (s DescendantsCountColumn) SelectExpr(alias, _ string) (AliaseableExpressio
 
 	sqSelect, err := options.CountSelect(s.db, query.ItemParentCacheAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: count descendants: %w", err)
 	}
 
 	return goqu.L("?", sqSelect), nil
@@ -60,7 +60,7 @@ func (s NewDescendantsCountColumn) SelectExpr(
 
 	sqSelect, err := options.CountDistinctSelect(s.db, query.ItemAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: CountDistinctSelect: %w", err)
 	}
 
 	return goqu.L("?", sqSelect), nil
@@ -91,7 +91,7 @@ func (s DescendantTwinsGroupsCountColumn) SelectExpr(
 
 	sqSelect, err := options.CountSelect(s.db, query.ItemAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: count twin groups: %w", err)
 	}
 
 	return goqu.L("?", sqSelect), nil
@@ -137,7 +137,7 @@ func (s ChildsCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, er
 
 	sqSelect, err := options.CountSelect(s.db, query.ItemParentAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: count children: %w", err)
 	}
 
 	return goqu.L("?", sqSelect), nil
@@ -158,7 +158,7 @@ func (s ParentsCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, e
 
 	sqSelect, err := options.CountSelect(s.db, query.ItemParentAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: count parents: %w", err)
 	}
 
 	return goqu.L("?", sqSelect), nil
@@ -323,7 +323,7 @@ func (s CommentsAttentionsCountColumn) SelectExpr(
 
 	sqSelect, err := opts.CountSelect(s.db, query.CommentMessageAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: count comment alerts: %w", err)
 	}
 
 	return goqu.L("?", sqSelect), nil
@@ -352,7 +352,7 @@ func (s StatusPicturesCountColumn) SelectExpr(
 
 	sqSelect, err := opts.CountSelect(s.db, query.PictureAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: count pictures by status: %w", err)
 	}
 
 	return goqu.L("?", sqSelect), nil
@@ -375,7 +375,7 @@ func (s ExactPicturesCountColumn) SelectExpr(alias, _ string) (AliaseableExpress
 
 	sqSelect, err := opts.CountSelect(s.db, query.PictureAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: count exact pictures: %w", err)
 	}
 
 	return goqu.L("?", sqSelect), nil
@@ -399,7 +399,7 @@ func (s MostsActiveColumn) SelectExpr(alias, _ string) (AliaseableExpression, er
 
 	sqSelect, err := opts.CountSelect(s.db, query.ItemParentCacheAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("items.SelectExpr: count active rankings: %w", err)
 	}
 
 	return goqu.L("? >= ?", sqSelect, s.mostsMinCarsCount), nil

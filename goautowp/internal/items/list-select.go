@@ -34,7 +34,7 @@ func (s *Repository) listSelect(
 
 	sqSelect, err := options.Select(s.db, alias)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("items.listSelect: Select: %w", err)
 	}
 
 	sqSelect = sqSelect.GroupBy(aliasTable.Col(schema.ItemTableIDColName))
@@ -84,7 +84,7 @@ func wrappedSelectExpressions(columns map[string]Column, language string) ([]any
 	for _, column := range toSortedColumns(columns) {
 		expr, err := column.col.SelectExpr(query.ItemAlias, language)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("items.wrappedSelectExpressions: SelectExpr: %w", err)
 		}
 
 		expressions = append(expressions, expr.As(column.key))
