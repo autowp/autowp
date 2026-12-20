@@ -411,102 +411,25 @@ func (s *Storage) Flush(ctx context.Context, options FlushOptions) error {
 }
 
 func (s *Storage) ChangeImageName(ctx context.Context, imageID int, options GenerateOptions) error {
-	var img schema.ImageRow
-
-	success, err := s.db.Select(schema.ImageTableIDCol, schema.ImageTableDirCol, schema.ImageTableFilepathCol).
-		From(schema.ImageTable).
-		Where(schema.ImageTableIDCol.Eq(imageID)).
-		ScanStructContext(ctx, &img)
-	if err != nil {
-		return fmt.Errorf("storage.ChangeImageName: scan result: %w", err)
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("before image rename: %w", err)
 	}
 
-	if !success {
-		return ErrImageNotFound
-	}
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
 
-	if strings.Contains(img.Filepath, "(") || strings.Contains(img.Filepath, ")") {
-		return errParenthesisNotSupported
-	}
+	var err error
 
-	dir := s.dir(img.Dir)
-	if dir == nil {
-		return fmt.Errorf(storageNameErrorFormat, errDirNotFound, img.Dir)
-	}
+	for attempt := range maxInsertAttempts {
+		options.Index = indexByAttempt(attempt)
 
-	if len(options.Extension) == 0 {
-		options.Extension = strings.TrimLeft(filepath.Ext(img.Filepath), ".")
-	}
-
-	var insertAttemptException error
-
-	s3Client, err := s.s3Client(ctx)
-	if err != nil {
-		return err
-	}
-
-	sourceURL := url.URL{Path: dir.Bucket() + "/" + img.Filepath}
-	bucket := dir.Bucket()
-
-	ctx = context.WithoutCancel(ctx)
-
-	for attemptIndex := range maxInsertAttempts {
-		options.Index = indexByAttempt(attemptIndex)
-
-		destFileName, err := s.createImagePath(ctx, img.Dir, options)
-		if err != nil {
+		err = s.renameImage(writeCtx, imageID, options)
+		if !isFilenameCollision(err) {
 			return err
 		}
-
-		if destFileName == img.Filepath {
-			// The image already sits at a name that satisfies the pattern - nothing to
-			// rename. Treat it as success: a concurrent correction (e.g. triggered by an
-			// item rename) may have already moved the file before this call ran, and with
-			// the copy&delete implementation a self-rename would copy the object onto
-			// itself and then delete it.
-			return nil
-		}
-
-		destURL := url.URL{Path: destFileName}
-		escapedDestURL := destURL.EscapedPath()
-
-		_, insertAttemptException = s.db.Update(schema.ImageTable).
-			Set(goqu.Record{schema.ImageTableFilepathColName: destFileName}).
-			Where(schema.ImageTableIDCol.Eq(img.ID)).
-			Executor().ExecContext(ctx)
-		if insertAttemptException == nil {
-			_, err = s3Client.CopyObject(ctx, &s3.CopyObjectInput{
-				Bucket:     &bucket,
-				CopySource: aws.String(sourceURL.EscapedPath()),
-				Key:        aws.String(escapedDestURL),
-				ACL:        types.ObjectCannedACLPublicRead,
-			})
-			if err != nil {
-				logging.Errorf(
-					"CopyObject from `%s` to `%s` failed: %s",
-					sourceURL.EscapedPath(),
-					escapedDestURL,
-					err.Error(),
-				)
-
-				return fmt.Errorf("storage.ChangeImageName: CopyObject: %w", err)
-			}
-
-			fpath := img.Filepath
-
-			_, err = s3Client.DeleteObject(ctx, &s3.DeleteObjectInput{
-				Bucket: &bucket,
-				Key:    &fpath,
-			})
-			if err != nil {
-				return fmt.Errorf("storage.ChangeImageName: DeleteObject: %w", err)
-			}
-
-			break
-		}
 	}
 
-	return errutil.Wrap(insertAttemptException, "storage.ChangeImageName: execute statement")
+	return fmt.Errorf("exhausted rename attempts: %w", err)
 }
 
 func (s *Storage) AddImageFromFilepath(
@@ -1246,24 +1169,6 @@ func (s *Storage) generateFormattedImage(
 	return s.saveFormattedImage(ctx, formatName, iRow, converted, format, getCropSuffix(iRow))
 }
 
-func (s *Storage) dirCounter(ctx context.Context, dirName string) (int, error) {
-	var result int
-
-	success, err := s.db.Select(schema.ImageDirTableCountCol).
-		From(schema.ImageDirTable).
-		Where(schema.ImageDirTableDirCol.Eq(dirName)).
-		ScanValContext(ctx, &result)
-	if err != nil {
-		return 0, fmt.Errorf("storage.dirCounter: scan result: %w", err)
-	}
-
-	if !success {
-		return 0, sql.ErrNoRows
-	}
-
-	return result, nil
-}
-
 func indexByAttempt(attempt int) int {
 	const powBase = 10
 
@@ -1274,32 +1179,6 @@ func indexByAttempt(attempt int) int {
 	maxVal := int(math.Pow(powBase, float) - 1)
 
 	return random.Intn(maxVal-minVal+1) + minVal
-}
-
-func (s *Storage) createImagePath(
-	ctx context.Context,
-	dirName string,
-	options GenerateOptions,
-) (string, error) {
-	dir := s.dir(dirName)
-	if dir == nil {
-		return "", fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
-	}
-
-	namingStrategy := dir.NamingStrategy()
-
-	c, err := s.dirCounter(ctx, dirName)
-	if err != nil {
-		return "", err
-	}
-
-	options.Count = c
-
-	if len(options.Extension) == 0 {
-		options.Extension = defaultExtension
-	}
-
-	return namingStrategy.Generate(options), nil
 }
 
 // doImagickOperation downloads the stored original, runs callback against it, and - only when

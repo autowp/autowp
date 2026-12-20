@@ -47,8 +47,7 @@ func (s *Storage) writeImage(ctx context.Context, upload imageUpload) (int, erro
 			return id, nil
 		}
 
-		pgErr, isPostgres := errors.AsType[*pq.Error](err)
-		if !isPostgres || !util.IsPgDuplicateKeyError(err) || pgErr.Constraint != schema.ImageUniqueFilenameConstraint {
+		if !isFilenameCollision(err) {
 			return 0, err
 		}
 	}
@@ -71,7 +70,11 @@ func (s *Storage) tryWriteImage(ctx context.Context, dir *Dir, upload imageUploa
 	// Generate the path using the next count. The unique filename constraint reserves it
 	// without locking the shared directory counter during the upload.
 	upload.options.Count = count + 1
+
 	path := dir.NamingStrategy().Generate(upload.options)
+	if err := lockImagePath(ctx, tx, upload.dirName, path); err != nil {
+		return 0, err
+	}
 
 	var id int
 
@@ -150,4 +153,22 @@ func imageDirectoryCount(ctx context.Context, tx *goqu.TxDatabase, dir string) (
 	}
 
 	return 0, nil
+}
+
+func isFilenameCollision(err error) bool {
+	pgErr, ok := errors.AsType[*pq.Error](err)
+
+	return ok && util.IsPgDuplicateKeyError(err) && pgErr.Constraint == schema.ImageUniqueFilenameConstraint
+}
+
+// Writers and post-rename cleanup must agree on who owns a reusable object key.
+func lockImagePath(ctx context.Context, tx *goqu.TxDatabase, dir, path string) error {
+	key := goqu.Func("hashtextextended", "image/"+dir+"/"+path, 0)
+
+	_, err := tx.Select(goqu.Func("pg_advisory_xact_lock", key)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("lock image path: %w", err)
+	}
+
+	return nil
 }

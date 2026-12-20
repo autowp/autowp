@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -71,8 +72,13 @@ func checkUploadCount(t *testing.T, store *Storage, dir string, expected int) {
 	images, err := store.db.From(schema.ImageTable).Where(schema.ImageTableDirCol.Eq(dir)).CountContext(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, expected, images)
-	count, err := store.dirCounter(t.Context(), dir)
+
+	var count int
+
+	found, err := store.db.Select(schema.ImageDirTableCountCol).From(schema.ImageDirTable).
+		Where(schema.ImageDirTableDirCol.Eq(dir)).ScanValContext(t.Context(), &count)
 	require.NoError(t, err)
+	require.True(t, found)
 	require.Equal(t, expected, count)
 }
 
@@ -144,4 +150,61 @@ func TestCancelDuringUpload(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Equal(t, info.Size(), size)
+}
+
+func TestFailedRenameKeepsOriginal(t *testing.T) {
+	t.Parallel()
+
+	store, dir, requests := uploadTestStorage(t, http.StatusForbidden, nil)
+	ctx := t.Context()
+
+	var id int
+
+	found, err := store.db.Insert(schema.ImageTable).Rows(goqu.Record{
+		schema.ImageTableDirColName:      dir,
+		schema.ImageTableFilepathColName: "original.jpg",
+		schema.ImageTableWidthColName:    100,
+		schema.ImageTableHeightColName:   50,
+		schema.ImageTableFilesizeColName: 123,
+	}).Returning(schema.ImageTableIDCol).Executor().ScanValContext(ctx, &id)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	err = store.ChangeImageName(ctx, id, GenerateOptions{Pattern: "new"})
+	require.ErrorContains(t, err, "CopyObject")
+	require.EqualValues(t, 1, requests.Load())
+
+	img, err := store.Image(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, "original.jpg", img.Filepath())
+	require.NoError(t, store.ChangeImageName(ctx, id, GenerateOptions{Pattern: "original"}))
+	require.EqualValues(t, 1, requests.Load())
+}
+
+func TestConcurrentRename(t *testing.T) {
+	t.Parallel()
+	store, id := newFormatTest(t)
+	ctx := t.Context()
+	results := make(chan error, 2)
+
+	for range 2 {
+		go func() {
+			results <- store.ChangeImageName(ctx, id, GenerateOptions{Pattern: uuid.NewString()})
+		}()
+	}
+
+	first, second := <-results, <-results
+	require.NoError(t, first)
+	require.NoError(t, second)
+
+	body, err := store.ImageBlob(ctx, id)
+
+	require.NoError(t, err)
+	defer func() { require.NoError(t, body.Close()) }()
+
+	actual, err := io.ReadAll(body)
+	require.NoError(t, err)
+	expected, err := os.ReadFile(TestImageFile)
+	require.NoError(t, err)
+	require.Equal(t, expected, actual)
 }
