@@ -2,6 +2,7 @@ package integration
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -63,7 +64,7 @@ func TestYoomoneyWebhookHappyPath(t *testing.T) {
 	yh, err := yoomoneyhttp.NewServer("0.99", "01234567890ABCDEF01234567890", itemOfDayRepository)
 	require.NoError(t, err)
 
-	dateStr := time.Now().Format(itemofday.YoomoneyLabelDateFormat)
+	dateStr := time.Now().UTC().Format(itemofday.YoomoneyLabelDateFormat)
 
 	// prepare test data
 	_, err = goquDB.Delete(schema.OfDayTable).
@@ -83,23 +84,20 @@ func TestYoomoneyWebhookHappyPath(t *testing.T) {
 		ProducedExactly: false,
 	})
 
-	addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{
+	pictureID := addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{
 		ItemID: itemID,
 	}, pb.PictureStatus_PICTURE_STATUS_ACCEPTED, token.AccessToken)
 
-	// check prepared item passes candidate checks
-	r := itemofday.CandidateRecord{}
-
-	sqSelect := itemOfDayRepository.CandidateQuery()
-	_, err = sqSelect.Limit(1).Executor().ScanStructContext(ctx, &r)
+	eligible, err := itemOfDayRepository.IsComplies(ctx, itemID)
 	require.NoError(t, err)
-	require.NotZero(t, itemID)
+	require.True(t, eligible)
+	require.Positive(t, pictureID)
 
 	label := fmt.Sprintf("vod/%s/%d/0", dateStr, itemID)
 
 	fields := yoomoneyhttp.Webhook{
 		NotificationType: "p2p-incoming",
-		OperationID:      "1234567",
+		OperationID:      strconv.Itoa(random.Int()),
 		Amount:           "300.00",
 		WithdrawAmount:   "1.00",
 		Currency:         "643",
@@ -113,7 +111,85 @@ func TestYoomoneyWebhookHappyPath(t *testing.T) {
 	fields.SHA1Hash, err = yh.Hash(fields)
 	require.NoError(t, err)
 
-	err = yh.Handle(ctx, fields)
+	results := make(chan error, 2)
 
+	for range 2 {
+		go func() { results <- yh.Handle(ctx, fields) }()
+	}
+
+	for range 2 {
+		require.NoError(t, <-results)
+	}
+
+	require.NoError(t, yh.Handle(ctx, fields))
+	eligible, err = itemOfDayRepository.IsComplies(ctx, itemID)
 	require.NoError(t, err)
+	require.False(t, eligible)
+}
+
+func TestVehicleOfDayConcurrentSelection(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	repo := itemofday.NewRepository(db)
+	repo.SetMinPictures(1)
+
+	items, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+	first, second := hierarchyGroup(t, "Daily A"), hierarchyGroup(t, "Daily B")
+	_, err = items.CreateItemParent(ctx, second, first, schema.ItemParentTypeDefault, "daily")
+	require.NoError(t, err)
+	pictureID := addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{ItemID: second},
+		pb.PictureStatus_PICTURE_STATUS_ACCEPTED, token.AccessToken)
+	cache, err := cnt.ItemOfDayCached(ctx)
+	require.NoError(t, err)
+	redis, err := cnt.Redis()
+	require.NoError(t, err)
+
+	key := fmt.Sprintf("API_ITEM_OF_DAY_124_%d_en", first)
+	require.NoError(t, redis.Set(ctx, key, "stale", time.Minute).Err())
+	require.NoError(t, cache.FlushItemOfDayCacheByPictureID(ctx, pictureID))
+	count, err := redis.Exists(ctx, key).Result()
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	date := time.Now().UTC().AddDate(0, 0, 4)
+	_, err = db.Delete(schema.OfDayTable).
+		Where(schema.OfDayTableDayDateCol.Eq(date.Format(time.DateOnly))).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+
+	type result struct {
+		assigned bool
+		err      error
+	}
+
+	start := make(chan struct{})
+	results := make(chan result, 2)
+
+	for _, id := range []int64{first, second} {
+		ok, err := repo.IsComplies(ctx, id)
+		require.NoError(t, err)
+		require.True(t, ok)
+
+		go func() {
+			<-start
+
+			assigned, err := repo.SetItemOfDay(ctx, date, id, 0)
+			results <- result{assigned, err}
+		}()
+	}
+
+	close(start)
+
+	a, b := <-results, <-results
+	require.NoError(t, a.err)
+	require.NoError(t, b.err)
+	require.NotEqual(t, a.assigned, b.assigned)
 }

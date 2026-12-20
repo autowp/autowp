@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"math/rand"
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/doug-martin/goqu/v9"
@@ -90,4 +91,65 @@ func TestPickItemOfDay(t *testing.T) {
 	s := createRepository(t)
 	_, err := s.Pick(t.Context())
 	require.NoError(t, err)
+}
+
+func TestCalendarUTC(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := sql.Open("postgres", config.LoadConfig("../..").PostgresDSN)
+	require.NoError(t, err)
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+
+	_, err = db.ExecContext(ctx, `CREATE TEMP TABLE of_day(day_date date primary key,item_id bigint,user_id bigint);
+ INSERT INTO of_day VALUES ('2026-12-30',1,NULL),('2026-12-31',NULL,NULL),('2027-01-01',2,NULL);
+ CREATE TEMP TABLE item(id bigint primary key);
+ INSERT INTO item VALUES (3),(4);
+ CREATE TEMP TABLE item_parent_cache(item_id bigint,parent_id bigint);
+ INSERT INTO item_parent_cache VALUES(3,3),(4,4),(3,5);
+ CREATE TEMP TABLE picture_item(item_id bigint,picture_id bigint,type int);
+ INSERT INTO picture_item VALUES (3,1,1),(3,2,2),(3,3,3),(4,4,1);
+ CREATE TEMP TABLE picture(id bigint,status text);
+ INSERT INTO picture VALUES (1,'accepted'),(2,'accepted'),(3,'accepted'),(4,'accepted');
+ CREATE TEMP TABLE yoomoney_operation(operation_id text primary key,label text);`)
+	require.NoError(t, err)
+
+	repo := NewRepository(goqu.New("postgres", db))
+	repo.now = func() time.Time { return time.Date(2027, 1, 1, 1, 0, 0, 0, time.FixedZone("MSK", 3*3600)) }
+	today := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	days, err := repo.NextDates(ctx)
+	require.NoError(t, err)
+	require.Len(t, days, 10)
+	require.Equal(t, today, days[0].Date)
+	require.True(t, days[0].Free)
+	require.False(t, days[1].Free)
+	available, err := repo.IsAvailableDate(ctx, days[1].Date)
+	require.NoError(t, err)
+	require.False(t, available)
+
+	current, err := repo.Current(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, current.ItemID)
+
+	eligible, err := repo.IsComplies(ctx, 3)
+	require.NoError(t, err)
+	require.False(t, eligible)
+
+	ids, err := repo.PictureItems(ctx, 1)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []int64{3, 5}, ids)
+	repo.SetMinPictures(1)
+	require.ErrorIs(t, repo.AssignPaid(ctx, days[1].Date, 3, 0, "operation", "order"), ErrDateNotAvailable)
+	require.NoError(t, repo.AssignPaid(ctx, today, 3, 0, "operation", "order"))
+	current, err = repo.Current(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, current.ItemID)
+
+	assigned, err := repo.SetItemOfDay(ctx, today, 4, 0)
+	require.NoError(t, err)
+	require.False(t, assigned)
+
+	repo.now = func() time.Time { return today.AddDate(0, 0, 15) }
+	require.NoError(t, repo.AssignPaid(ctx, today, 3, 0, "operation", "order"))
+	require.ErrorIs(t, repo.AssignPaid(ctx, today, 3, 0, "operation", "another"), errOperationConflict)
 }

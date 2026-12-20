@@ -1,9 +1,9 @@
 import type {OnInit} from '@angular/core';
-import type {Item, User} from '@grpc/spec.pb';
+import type {Item, User, VODDataResponse} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, formatDate} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, LOCALE_ID} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, LOCALE_ID, signal} from '@angular/core';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, ItemRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
@@ -14,7 +14,18 @@ import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
 import {timestampToDate} from '@utils/timestamp';
 import {RemarkModule} from 'ngx-remark';
-import {combineLatest, distinctUntilChanged, EMPTY, map, of, shareReplay, switchMap} from 'rxjs';
+import {
+  combineLatest,
+  distinctUntilChanged,
+  EMPTY,
+  firstValueFrom,
+  map,
+  merge,
+  of,
+  shareReplay,
+  Subject,
+  switchMap,
+} from 'rxjs';
 
 import {usdToRub} from '../../currencies';
 import {ItemOfDayCard} from '../../item-of-day/item-of-day/item-of-day-card';
@@ -66,13 +77,14 @@ export class DonateVod implements OnInit {
 
   protected readonly item$: Observable<Item | null> = this.#itemID$.pipe(
     switchMap((itemID) => {
-      if (!itemID) {
+      if (!Number.isSafeInteger(itemID) || itemID <= 0) {
         return of(null);
       }
 
       return this.#itemsClient.item(
         new ItemRequest({
           fields: new ItemFields({
+            isCompilesItemOfDay: true,
             itemOfDayPictures: true,
             nameHtml: true,
           }),
@@ -92,7 +104,11 @@ export class DonateVod implements OnInit {
 
   protected readonly userID$ = this.#user$.pipe(map((user) => (user ? user.id : null)));
 
-  protected readonly vod$ = this.#donateService.getVOD$().pipe(shareReplay({bufferSize: 1, refCount: false}));
+  readonly #updatedCalendar = new Subject<VODDataResponse>();
+  protected readonly checking = signal(false);
+  protected readonly vod$ = merge(this.#donateService.getVOD$(), this.#updatedCalendar).pipe(
+    shareReplay({bufferSize: 1, refCount: true}),
+  );
 
   protected readonly dates$ = combineLatest([this.vod$, this.date$]).pipe(
     map(([vod, currentDate]) =>
@@ -117,7 +133,12 @@ export class DonateVod implements OnInit {
     this.userID$,
   ]).pipe(
     map(([anonymous, date, vod, item, userID]) => {
-      if (!item || !date) {
+      if (
+        !item?.isCompilesItemOfDay ||
+        !date ||
+        !this.#available(vod, date) ||
+        (!anonymous && (!userID || userID === '0'))
+      ) {
         return [];
       }
 
@@ -149,9 +170,39 @@ export class DonateVod implements OnInit {
     this.#pageEnv.set({pageId: PageId.DONATE});
   }
 
-  protected submit(e: Event) {
-    if (e.defaultPrevented && e.target && e.target instanceof HTMLFormElement) {
-      e.target.submit();
+  protected async submit(e: Event, date: null | string): Promise<void> {
+    e.preventDefault();
+    const form = e.target;
+    if (this.checking() || !(form instanceof HTMLFormElement) || !date) {
+      return;
     }
+    const original = new FormData(form);
+    const label = original.get('label');
+    if (!label) {
+      return;
+    }
+
+    this.checking.set(true);
+    try {
+      const current = await firstValueFrom(this.#donateService.getVOD$());
+      this.#updatedCalendar.next(current);
+      if (
+        form.isConnected &&
+        this.#available(current, date) &&
+        original.get('sum') === current.sum.toString() &&
+        new FormData(form).get('label') === label
+      ) {
+        form.submit();
+      }
+    } finally {
+      this.checking.set(false);
+    }
+  }
+
+  #available(vod: VODDataResponse, value: string): boolean {
+    return (vod.dates ?? []).some((d) => {
+      const date = timestampToDate(d.date);
+      return d.free && date && formatDate(date, 'yyyy-MM-dd', this.locale, VOD_TIMEZONE) === value;
+    });
   }
 }

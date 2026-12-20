@@ -12,7 +12,6 @@ import (
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/itemofday"
 	"github.com/autowp/goautowp/internal/items"
-	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
 	"github.com/autowp/goautowp/internal/util"
@@ -38,25 +37,23 @@ type ItemExtractor interface {
 }
 
 type Cache struct {
-	contentLanguages   []string
-	redis              *redis.Client
-	repository         *itemofday.Repository
-	itemRepository     *items.Repository
-	picturesRepository *pictures.Repository
-	extractor          ItemExtractor
+	contentLanguages []string
+	redis            *redis.Client
+	repository       *itemofday.Repository
+	itemRepository   *items.Repository
+	extractor        ItemExtractor
 }
 
 func New(
-	repository *itemofday.Repository, itemRepository *items.Repository, picturesRepository *pictures.Repository,
+	repository *itemofday.Repository, itemRepository *items.Repository,
 	contentLanguages []string, redis *redis.Client, extractor ItemExtractor,
 ) *Cache {
 	return &Cache{
-		repository:         repository,
-		itemRepository:     itemRepository,
-		picturesRepository: picturesRepository,
-		contentLanguages:   contentLanguages,
-		redis:              redis,
-		extractor:          extractor,
+		repository:       repository,
+		itemRepository:   itemRepository,
+		contentLanguages: contentLanguages,
+		redis:            redis,
+		extractor:        extractor,
 	}
 }
 
@@ -65,30 +62,16 @@ func (s *Cache) FlushItemOfDayCacheByPictureID(ctx context.Context, pictureID in
 		return nil
 	}
 
-	rows, err := s.picturesRepository.PictureItems(ctx, &query.PictureItemListOptions{
-		PictureID: pictureID,
-	}, pictures.PictureItemOrderByNone, 0)
+	ids, err := s.repository.PictureItems(ctx, pictureID)
 	if err != nil {
-		return fmt.Errorf("itemofdaycache.FlushItemOfDayCacheByPictureID: PictureItems: %w", err)
+		return fmt.Errorf("flush featured picture: %w", err)
 	}
 
-	for _, row := range rows {
-		err = s.FlushItemOfDayCache(ctx, row.ItemID)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return s.flushItems(ctx, ids)
 }
 
 func (s *Cache) FlushItemOfDayCache(ctx context.Context, itemID int64) error {
-	keys := make([]string, 0, len(s.contentLanguages))
-	for _, lang := range s.contentLanguages {
-		keys = append(keys, fmt.Sprintf(itemOfDayCacheKey, itemID, lang))
-	}
-
-	return errutil.Wrap(s.redis.Del(ctx, keys...).Err(), "itemofdaycache.FlushItemOfDayCache: redis command")
+	return s.flushItems(ctx, []int64{itemID})
 }
 
 // FlushHierarchy also covers the current featured item when its route or categories
@@ -184,8 +167,7 @@ func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, e
 		}
 
 		itemOfDayInfo = pb.ItemOfDay{
-			Item:   extracted,
-			UserId: util.NullInt64ToScalar(itemOfDay.UserID),
+			Item: extracted,
 		}
 
 		cacheBytes, err := proto.Marshal(&itemOfDayInfo)
@@ -199,5 +181,23 @@ func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, e
 		}
 	}
 
+	// The same item can be scheduled manually for a different contributor.
+	itemOfDayInfo.UserId = util.NullInt64ToScalar(itemOfDay.UserID)
+
 	return &itemOfDayInfo, nil
+}
+
+func (s *Cache) flushItems(ctx context.Context, ids []int64) error {
+	keys := make([]string, 0, len(ids)*len(s.contentLanguages))
+	for _, id := range ids {
+		for _, lang := range s.contentLanguages {
+			keys = append(keys, fmt.Sprintf(itemOfDayCacheKey, id, lang))
+		}
+	}
+
+	if len(keys) == 0 {
+		return nil
+	}
+
+	return errutil.Wrap(s.redis.Del(ctx, keys...).Err(), "itemofdaycache.FlushItemOfDayCache: redis command")
 }

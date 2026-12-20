@@ -1,4 +1,5 @@
 @let date = date$ | async;
+@let params = formParams$ | async;
 @let item = item$ | async;
 @let anonymous = anonymous$ | async;
 
@@ -118,11 +119,11 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
   method="post"
   action="https://yoomoney.ru/quickpay/confirm"
   class="card card-body mb-4"
-  (submit)="submit($event)"
+  (submit)="submit($event, date)"
 >
-  @if (date && item) {
+  @if (params?.length) {
     <div>
-      @for (param of formParams$ | async; track param) {
+      @for (param of params; track param) {
         <input type="hidden" [name]="param.name" [value]="param.value" />
       }
       <div class="mb-3">
@@ -146,7 +147,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
       >)
     </p>
   }
-  @if (date && item) {
+  @if (params?.length) {
     <div>
       <fieldset class="btn-group mb-3" aria-label="Payment method" i18n-aria-label>
         <input type="radio" class="btn-check" name="paymentType" value="AC" autocomplete="off" checked id="btn1" />
@@ -158,11 +159,10 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
         <label class="btn btn-secondary" for="btn3" i18n>YooMoney</label>
       </fieldset>
       <div>
-        <button type="submit" class="btn btn-primary" i18n>Pay</button>
+        <button type="submit" class="btn btn-primary" i18n [disabled]="checking()">Pay</button>
       </div>
     </div>
-  }
-  @if (date === null || item === null) {
+  } @else {
     <div>
       <button type="button" class="btn btn-secondary" disabled>
         <span class="bi bi-credit-card me-1" aria-hidden="true"></span>

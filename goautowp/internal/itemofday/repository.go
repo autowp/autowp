@@ -8,14 +8,24 @@ import (
 	"math/rand"
 	"time"
 
+	"github.com/autowp/goautowp/internal/dbtx"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
 
-var errItemIDMustBeDefined = errors.New("itemID must be defined")
+var (
+	errItemIDMustBeDefined = errors.New("itemID must be defined")
+	ErrDateNotAvailable    = errors.New("date is not available")
+	errOperationConflict   = errors.New("operation already recorded with different label")
+	errInvalidOperation    = errors.New("missing payment operation ID")
+	errNotEligible         = errors.New("item does not qualify for vehicle of the day")
+)
 
 const (
+	utcDay                  = 24 * time.Hour
+	calendarDays            = 10
 	defaultMinPictures      = 3
 	YoomoneyLabelDateFormat = time.DateOnly
 
@@ -35,7 +45,7 @@ const (
 
 type Repository struct {
 	db          *goqu.Database
-	loc         *time.Location
+	now         func() time.Time
 	minPictures int
 }
 
@@ -102,7 +112,7 @@ func pickWeighted[T any](candidates []T, weight func(T) float64, rng *rand.Rand)
 func NewRepository(db *goqu.Database) *Repository {
 	return &Repository{
 		db:          db,
-		loc:         time.UTC,
+		now:         time.Now,
 		minPictures: defaultMinPictures,
 	}
 }
@@ -112,44 +122,44 @@ func (s *Repository) SetMinPictures(value int) {
 }
 
 func (s *Repository) NextDates(ctx context.Context) ([]NextDate, error) {
-	now := time.Now()
-	now = time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), now.Minute(), 0, 0, s.loc)
+	today := s.now().UTC().Truncate(utcDay)
 
-	result := make([]NextDate, 0)
+	var occupied []time.Time
 
-	for range 10 {
-		found := false
+	err := s.db.From(schema.OfDayTable).Select(schema.OfDayTableDayDateCol).Where(
+		schema.OfDayTableDayDateCol.Gte(today.Format(time.DateOnly)),
+		schema.OfDayTableDayDateCol.Lt(today.AddDate(0, 0, calendarDays).Format(time.DateOnly)),
+		schema.OfDayTableItemIDCol.IsNotNull(),
+	).ScanValsContext(ctx, &occupied)
+	if err != nil {
+		return nil, fmt.Errorf("read occupied dates: %w", err)
+	}
 
-		_, err := s.db.Select(goqu.L("1")).From(schema.OfDayTable).Where(
-			schema.OfDayTableDayDateCol.Eq(now.Format(time.DateOnly)),
-			schema.OfDayTableItemIDCol.IsNotNull(),
-		).ScanValContext(ctx, &found)
-		if err != nil {
-			return nil, fmt.Errorf("itemofday.NextDates: scan result: %w", err)
-		}
+	busy := make(map[string]bool, len(occupied))
+	for _, day := range occupied {
+		busy[day.Format(time.DateOnly)] = true
+	}
 
-		result = append(result, NextDate{
-			Date: now,
-			Free: !found,
-		})
-
-		now = now.AddDate(0, 0, 1)
+	result := make([]NextDate, calendarDays)
+	for i := range result {
+		day := today.AddDate(0, 0, i)
+		result[i] = NextDate{Date: day, Free: !busy[day.Format(time.DateOnly)]}
 	}
 
 	return result, nil
 }
 
 func (s *Repository) IsAvailableDate(ctx context.Context, date time.Time) (bool, error) {
-	dateStr := date.Format(time.DateOnly)
-
-	nextDates, err := s.NextDates(ctx)
+	days, err := s.NextDates(ctx)
 	if err != nil {
 		return false, err
 	}
 
-	for _, nextDate := range nextDates {
-		if nextDate.Date.Format(time.DateOnly) == dateStr {
-			return true, nil
+	target := date.UTC().Truncate(utcDay)
+
+	for _, day := range days {
+		if day.Date.Equal(target) {
+			return day.Free, nil
 		}
 	}
 
@@ -170,7 +180,7 @@ func (s *Repository) Pick(ctx context.Context) (bool, error) {
 
 	logging.Infof("ItemOfDay: candidate is `%d`", itemID)
 
-	return s.SetItemOfDay(ctx, time.Now(), itemID, 0)
+	return s.SetItemOfDay(ctx, s.now().UTC(), itemID, 0)
 }
 
 func (s *Repository) CandidateQuery() *goqu.SelectDataset {
@@ -184,6 +194,7 @@ func (s *Repository) CandidateQuery() *goqu.SelectDataset {
 		Join(schema.PictureTable, goqu.On(schema.PictureItemTablePictureIDCol.Eq(schema.PictureTableIDCol))).
 		Where(
 			schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted),
+			schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeContent),
 			schema.ItemTableIDCol.NotIn(
 				s.db.Select(schema.OfDayTableItemIDCol).
 					From(schema.OfDayTable).
@@ -222,59 +233,41 @@ func (s *Repository) SetItemOfDay(
 	dateTime time.Time,
 	itemID, userID int64,
 ) (bool, error) {
-	isComplies, err := s.IsComplies(ctx, itemID)
-	if err != nil {
-		return false, err
-	}
-
-	if !isComplies {
+	err := s.assign(ctx, dateTime, itemID, userID, "", "")
+	if errors.Is(err, ErrDateNotAvailable) || errors.Is(err, errNotEligible) {
 		return false, nil
 	}
 
-	dateStr := dateTime.Format(time.DateOnly)
-	dateExpr := schema.OfDayTableDayDateCol.Eq(dateStr)
+	return err == nil, err
+}
 
-	sqSelect := s.db.Select(schema.OfDayTableItemIDCol).From(schema.OfDayTable).Where(dateExpr)
-
-	var exists int64
-
-	success, err := sqSelect.ScanValContext(ctx, &exists)
-	if err != nil {
-		return false, fmt.Errorf("itemofday.SetItemOfDay: scan result: %w", err)
+// AssignPaid records the receipt and the appointment in the same transaction.
+// A retry must be recognized even after its day leaves the calendar.
+func (s *Repository) AssignPaid(
+	ctx context.Context,
+	day time.Time,
+	itemID, userID int64,
+	operationID, label string,
+) error {
+	if operationID == "" {
+		return errInvalidOperation
 	}
 
-	if success && exists > 0 {
-		return false, nil
-	}
+	return s.assign(ctx, day, itemID, userID, operationID, label)
+}
 
-	userIDVal := sql.NullInt64{
-		Int64: userID,
-		Valid: userID > 0,
-	}
+// PictureItems includes both direct associations and their catalogue ancestors.
+func (s *Repository) PictureItems(ctx context.Context, pictureID int64) ([]int64, error) {
+	direct := s.db.From(schema.PictureItemTable).Select(schema.PictureItemTableItemIDCol).
+		Where(schema.PictureItemTablePictureIDCol.Eq(pictureID))
+	ancestors := s.db.From(schema.ItemParentCacheTable).Select(schema.ItemParentCacheTableParentIDCol).
+		Where(schema.ItemParentCacheTableItemIDCol.In(direct))
 
-	if success {
-		_, err = s.db.Update(schema.OfDayTable).Set(
-			goqu.Record{
-				schema.OfDayTableItemIDColName: itemID,
-				schema.OfDayTableUserIDColName: userIDVal,
-			},
-		).
-			Where(dateExpr).Executor().ExecContext(ctx)
-	} else {
-		_, err = s.db.Insert(schema.OfDayTable).Rows(
-			goqu.Record{
-				schema.OfDayTableItemIDColName:  itemID,
-				schema.OfDayTableUserIDColName:  userIDVal,
-				schema.OfDayTableDayDateColName: dateStr,
-			},
-		).Executor().ExecContext(ctx)
-	}
+	var ids []int64
 
-	if err != nil {
-		return false, fmt.Errorf("itemofday.SetItemOfDay: execute statement: %w", err)
-	}
+	err := direct.Union(ancestors).ScanValsContext(ctx, &ids)
 
-	return true, nil
+	return ids, errutil.Wrap(err, "read featured picture items")
 }
 
 func (s *Repository) Current(ctx context.Context) (*schema.OfDayRow, error) {
@@ -282,7 +275,7 @@ func (s *Repository) Current(ctx context.Context) (*schema.OfDayRow, error) {
 
 	success, err := s.db.Select(schema.OfDayTableItemIDCol, schema.OfDayTableUserIDCol).
 		From(schema.OfDayTable).
-		Where(schema.OfDayTableDayDateCol.Lte(goqu.L("CURRENT_DATE"))).
+		Where(schema.OfDayTableDayDateCol.Lte(s.now().UTC().Format(time.DateOnly)), schema.OfDayTableItemIDCol.IsNotNull()).
 		Order(schema.OfDayTableDayDateCol.Desc()).
 		Limit(1).
 		ScanStructContext(ctx, &st)
@@ -350,4 +343,115 @@ func (s *Repository) candidate(ctx context.Context) (int64, error) {
 	}
 
 	return chosen.ItemID, nil
+}
+
+func (s *Repository) assign(ctx context.Context, day time.Time, itemID, userID int64, operationID, label string) error {
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		writer := *s
+
+		writer.db = dbtx.Database(tx)
+		if operationID != "" {
+			duplicate, err := recordOperation(ctx, tx, operationID, label)
+			if err != nil || duplicate {
+				return err
+			}
+
+			free, err := writer.IsAvailableDate(ctx, day)
+			if err != nil {
+				return err
+			}
+
+			if !free {
+				return ErrDateNotAvailable
+			}
+		}
+
+		return writer.assignCandidate(ctx, tx, day, itemID, userID)
+	})
+
+	return errutil.Wrap(err, "assign vehicle of the day")
+}
+
+func (s *Repository) assignCandidate(
+	ctx context.Context, tx *goqu.TxDatabase, day time.Time, itemID, userID int64,
+) error {
+	// Serialize the eligibility check for application writes only. Manual
+	// calendar entries can still reuse an item on other dates.
+	var locked int64
+
+	found, err := tx.From(schema.ItemTable).Select(schema.ItemTableIDCol).
+		Where(schema.ItemTableIDCol.Eq(itemID)).ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &locked)
+	if err != nil {
+		return fmt.Errorf("lock candidate: %w", err)
+	}
+
+	if !found {
+		return errNotEligible
+	}
+
+	eligible, err := s.IsComplies(ctx, itemID)
+	if err != nil {
+		return err
+	}
+
+	if !eligible {
+		return errNotEligible
+	}
+
+	return claimDay(ctx, tx, day, itemID, userID)
+}
+
+func recordOperation(ctx context.Context, tx *goqu.TxDatabase, id, label string) (bool, error) {
+	var inserted string
+
+	ok, err := tx.Insert(schema.YooMoneyOperationTable).Rows(goqu.Record{
+		schema.YooMoneyOperationIDColName: id, schema.YooMoneyOperationLabelColName: label,
+	}).OnConflict(goqu.DoNothing()).Returning(schema.YooMoneyOperationIDCol).Executor().ScanValContext(ctx, &inserted)
+	if err != nil {
+		return false, fmt.Errorf("record payment: %w", err)
+	}
+
+	if ok {
+		return false, nil
+	}
+
+	var previous string
+
+	found, err := tx.From(schema.YooMoneyOperationTable).Select(schema.YooMoneyOperationLabelCol).
+		Where(schema.YooMoneyOperationIDCol.Eq(id)).ScanValContext(ctx, &previous)
+	if err != nil {
+		return false, fmt.Errorf("read payment receipt: %w", err)
+	}
+
+	if !found || previous != label {
+		return false, errOperationConflict
+	}
+
+	return true, nil
+}
+
+func claimDay(ctx context.Context, tx *goqu.TxDatabase, day time.Time, itemID, userID int64) error {
+	user := sql.NullInt64{Int64: userID, Valid: userID > 0}
+
+	res, err := tx.Insert(schema.OfDayTable).Rows(goqu.Record{
+		schema.OfDayTableDayDateColName: day.UTC().Format(time.DateOnly),
+		schema.OfDayTableItemIDColName:  itemID,
+		schema.OfDayTableUserIDColName:  user,
+	}).OnConflict(goqu.DoUpdate(schema.OfDayTableDayDateColName, goqu.Record{
+		schema.OfDayTableItemIDColName: itemID, schema.OfDayTableUserIDColName: user,
+	}).Where(schema.OfDayTableItemIDCol.IsNull())).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("claim calendar day: %w", err)
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read calendar result: %w", err)
+	}
+
+	if n == 0 {
+		return ErrDateNotAvailable
+	}
+
+	return nil
 }

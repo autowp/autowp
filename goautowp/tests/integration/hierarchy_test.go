@@ -231,7 +231,11 @@ func TestHierarchyInvalidInput(t *testing.T) {
 	client := pb.NewItemsClient(conn)
 
 	id := hierarchyGroup(t, "Invalid request")
+
 	for _, bad := range []int64{0, -1} {
+		_, getErr := client.Item(ctx, &pb.ItemRequest{Id: bad})
+		require.Equal(t, codes.InvalidArgument, status.Code(getErr))
+
 		for _, pair := range [][2]int64{{bad, id}, {id, bad}} {
 			parent := &pb.ItemParent{ItemId: pair[0], ParentId: pair[1]}
 			_, err := client.CreateItemParent(ctx, parent)

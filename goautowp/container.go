@@ -2048,11 +2048,6 @@ func (s *Container) itemOfDayCachedLocked(ctx context.Context) (*itemofdaycache.
 			return nil, err
 		}
 
-		picturesRepo, err := s.picturesRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		redisClient, err := s.redisLocked()
 		if err != nil {
 			return nil, err
@@ -2061,7 +2056,6 @@ func (s *Container) itemOfDayCachedLocked(ctx context.Context) (*itemofdaycache.
 		s.itemOfDayCached = itemofdaycache.New(
 			itemOfDayRepo,
 			itemsRepo,
-			picturesRepo,
 			s.Config().ContentLanguages,
 			redisClient,
 			s.ItemExtractor(),

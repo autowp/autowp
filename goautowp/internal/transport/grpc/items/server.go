@@ -458,6 +458,10 @@ func requestsModeratorOnlyListFilter(inOptions *pb.ItemListOptions) bool {
 }
 
 func (s *Server) Item(ctx context.Context, in *pb.ItemRequest) (*pb.Item, error) {
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
+
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)

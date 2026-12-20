@@ -24,3 +24,14 @@ type OfDayRow struct {
 	ItemID int64         `db:"item_id"`
 	UserID sql.NullInt64 `db:"user_id"`
 }
+
+const (
+	YooMoneyOperationIDColName    = "operation_id"
+	YooMoneyOperationLabelColName = "label"
+)
+
+var (
+	YooMoneyOperationTable    = goqu.T("yoomoney_operation")
+	YooMoneyOperationIDCol    = YooMoneyOperationTable.Col(YooMoneyOperationIDColName)
+	YooMoneyOperationLabelCol = YooMoneyOperationTable.Col(YooMoneyOperationLabelColName)
+)

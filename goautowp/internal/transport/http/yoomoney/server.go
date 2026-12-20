@@ -20,9 +20,7 @@ import (
 
 var (
 	errNotificationSecretNotConfigured  = errors.New("notification secret not configured")
-	errFailedToSetItemOfDay             = errors.New("failed to set item of day")
 	errUnacceptedPayment                = errors.New("unaccepted payment")
-	errDateNotAvailable                 = errors.New("date is not available")
 	errItemIDCantBeZero                 = errors.New("item_id can't be 0")
 	errSha1NotProvided                  = errors.New("sha1_hash not provided")
 	errSha1NotMatched                   = errors.New("sha1 hash not matched")
@@ -134,15 +132,6 @@ func (s *Server) Handle(ctx context.Context, fields Webhook) error {
 		return fmt.Errorf("failed to parse date in label: %w", err)
 	}
 
-	IsAvailableDate, err := s.itemOfDay.IsAvailableDate(ctx, dateTime)
-	if err != nil {
-		return fmt.Errorf("yoomoney.Handle: IsAvailableDate: %w", err)
-	}
-
-	if !IsAvailableDate {
-		return errDateNotAvailable
-	}
-
 	itemID, err := strconv.ParseInt(matches[2], 10, 0)
 	if err != nil {
 		return fmt.Errorf("yoomoney.Handle: ParseInt: %w", err)
@@ -161,13 +150,8 @@ func (s *Server) Handle(ctx context.Context, fields Webhook) error {
 		return errUnacceptedPayment
 	}
 
-	success, err := s.itemOfDay.SetItemOfDay(ctx, dateTime, itemID, userID)
-	if err != nil {
-		return fmt.Errorf("yoomoney.Handle: SetItemOfDay: %w", err)
-	}
-
-	if !success {
-		return errFailedToSetItemOfDay
+	if err := s.itemOfDay.AssignPaid(ctx, dateTime, itemID, userID, fields.OperationID, fields.Label); err != nil {
+		return fmt.Errorf("yoomoney.Handle: assign vehicle of the day: %w", err)
 	}
 
 	return nil
