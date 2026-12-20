@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -86,31 +87,53 @@ func (s *Repository) FirstText(ctx context.Context, ids []int32) (string, error)
 }
 
 func (s *Repository) CreateText(ctx context.Context, text string, userID int64) (int32, error) {
-	ctx = context.WithoutCancel(ctx)
-
 	var id int32
 
-	success, err := s.db.Insert(schema.TextstorageTextTable).Rows(goqu.Record{
-		schema.TextstorageTextTableRevisionColName:    0,
-		schema.TextstorageTextTableTextColName:        "",
-		schema.TextstorageTextTableLastUpdatedColName: goqu.Func("NOW"),
-	}).Returning(schema.TextstorageTextTableIDCol).Executor().ScanValContext(ctx, &id)
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		success, err := tx.Insert(schema.TextstorageTextTable).Rows(goqu.Record{
+			schema.TextstorageTextTableRevisionColName:    0,
+			schema.TextstorageTextTableTextColName:        "",
+			schema.TextstorageTextTableLastUpdatedColName: goqu.Func("NOW"),
+		}).Returning(schema.TextstorageTextTableIDCol).Executor().ScanValContext(ctx, &id)
+		if err != nil {
+			return fmt.Errorf("textstorage.CreateText: scan result: %w", err)
+		}
+
+		if !success {
+			return errNoRowsReturned
+		}
+
+		return New(dbtx.Database(tx)).setText(ctx, id, text, userID)
+	})
 	if err != nil {
-		return 0, fmt.Errorf("textstorage.CreateText: scan result: %w", err)
+		return 0, errutil.Wrap(err, "create text")
 	}
 
-	if !success {
-		return 0, errNoRowsReturned
-	}
-
-	err = s.SetText(ctx, id, text, userID)
-
-	return id, err
+	return id, nil
 }
 
 func (s *Repository) SetText(ctx context.Context, textID int32, text string, userID int64) error {
-	ctx = context.WithoutCancel(ctx)
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		return New(dbtx.Database(tx)).setText(ctx, textID, text, userID)
+	})
 
+	return errutil.Wrap(err, "save text and revision")
+}
+
+func (s *Repository) TextUserIDs(ctx context.Context, textID int32) ([]int64, error) {
+	userIDs := make([]int64, 0)
+
+	err := s.db.Select(schema.TextstorageRevisionTableUserIDCol).Distinct().
+		From(schema.TextstorageRevisionTable).
+		Where(
+			schema.TextstorageRevisionTableUserIDCol.IsNotNull(),
+			schema.TextstorageRevisionTableTextIDCol.Eq(textID),
+		).ScanValsContext(ctx, &userIDs)
+
+	return userIDs, errutil.Wrap(err, "textstorage.TextUserIDs: scan rows")
+}
+
+func (s *Repository) setText(ctx context.Context, textID int32, text string, userID int64) error {
 	res, err := s.db.Update(schema.TextstorageTextTable).
 		Set(goqu.Record{
 			schema.TextstorageTextTableRevisionColName: goqu.L(
@@ -158,17 +181,4 @@ func (s *Repository) SetText(ctx context.Context, textID int32, text string, use
 	}
 
 	return nil
-}
-
-func (s *Repository) TextUserIDs(ctx context.Context, textID int32) ([]int64, error) {
-	userIDs := make([]int64, 0)
-
-	err := s.db.Select(schema.TextstorageRevisionTableUserIDCol).Distinct().
-		From(schema.TextstorageRevisionTable).
-		Where(
-			schema.TextstorageRevisionTableUserIDCol.IsNotNull(),
-			schema.TextstorageRevisionTableTextIDCol.Eq(textID),
-		).ScanValsContext(ctx, &userIDs)
-
-	return userIDs, errutil.Wrap(err, "textstorage.TextUserIDs: scan rows")
 }

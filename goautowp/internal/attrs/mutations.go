@@ -71,6 +71,27 @@ func (s *Repository) UpdateActualValuesTx(ctx context.Context, tx *goqu.TxDataba
 	return s.writer(tx).UpdateActualValues(ctx, itemID)
 }
 
+func (s *Repository) UpdateEngineValuesTx(ctx context.Context, tx *goqu.TxDatabase, itemID int64) error {
+	if err := s.loadAttributesTree(ctx); err != nil {
+		return err
+	}
+
+	writer := s.writer(tx)
+
+	ids, err := writer.getEngineAttributeIDs(ctx)
+	if err != nil {
+		return err
+	}
+
+	for _, id := range ids {
+		if err := writer.updateActualValue(ctx, id, itemID); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (s *Repository) writer(tx *goqu.TxDatabase) *Repository {
 	writer := NewRepository(dbtx.Database(tx), s.i18n, s.itemsRepository, s.picturesRepository,
 		s.imageStorage, s.afterUserValueSet, s.afterUserValueChanged)

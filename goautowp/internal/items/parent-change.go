@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/autowp/goautowp/internal/audit"
-	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -61,22 +60,11 @@ func (s *Repository) ChangeParent(
 
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(
-		ctx,
-		"LOCK TABLE "+schema.ItemParentTableName+" IN SHARE ROW EXCLUSIVE MODE",
-	); err != nil {
-		return false, fmt.Errorf("lock hierarchy: %w", err)
+	if err := lockHierarchy(ctx, tx); err != nil {
+		return false, err
 	}
 
-	db := dbtx.Database(tx)
-
-	var contentLanguages []string
-	if s.itemParentLanguage != nil {
-		contentLanguages = s.itemParentLanguage.contentLanguages
-	}
-
-	languages := NewItemParentLanguageRepository(db, contentLanguages)
-	writer := NewRepository(db, s.mostsMinCarsCount, languages, s.textStorageRepository, s.imageStorage)
+	writer := s.edit(tx).Repository
 
 	changed, err := writer.applyParentChange(ctx, change)
 	if err != nil || !changed {
@@ -95,10 +83,8 @@ func (s *Repository) ChangeParent(
 		return false, err
 	}
 
-	if refresh != nil {
-		if err := refresh(ctx, tx, change.ItemID); err != nil {
-			return false, fmt.Errorf("calculate inherited values: %w", err)
-		}
+	if err := refreshChanged(ctx, tx, refresh, append([]int64{change.ItemID}, writer.engineChanges...)); err != nil {
+		return false, err
 	}
 
 	if change.Event != nil {
@@ -376,4 +362,15 @@ func (s *Repository) moveItemParent(
 	}
 
 	return true, nil
+}
+
+func lockHierarchy(ctx context.Context, tx *goqu.TxDatabase) error {
+	if _, err := tx.ExecContext(
+		ctx,
+		"LOCK TABLE "+schema.ItemParentTableName+" IN SHARE ROW EXCLUSIVE MODE",
+	); err != nil {
+		return fmt.Errorf("lock hierarchy: %w", err)
+	}
+
+	return nil
 }

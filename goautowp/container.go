@@ -2131,11 +2131,6 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		return nil, err
 	}
 
-	events, err := s.eventsLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	usersRepository, err := s.usersRepositoryLocked(ctx)
 	if err != nil {
 		return nil, err
@@ -2166,11 +2161,6 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		return nil, err
 	}
 
-	complianceRepository, err := s.complianceRepositoryLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	s.itemsGrpcServer = itemsgrpc.NewServer(itemsgrpc.ServerDependencies{
 		Repository:            repo,
 		ItemParentLanguage:    itemParentLanguageRepository,
@@ -2182,7 +2172,6 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		AttrsRepository:       attrsRepository,
 		PicturesRepository:    picturesRepository,
 		Index:                 idx,
-		Events:                events,
 		UsersRepository:       usersRepository,
 		MessagingRepository:   messagingRepository,
 		HostManager:           s.hostsManagerLocked(),
@@ -2191,7 +2180,6 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		Catalogue:             catalogue,
 		FileStorageConfig:     s.Config().FileStorage,
 		ItemOfDayCached:       itemOfDayCached,
-		ComplianceRepository:  complianceRepository,
 	})
 
 	return s.itemsGrpcServer, nil

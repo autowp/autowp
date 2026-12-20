@@ -3,6 +3,7 @@ package validation
 import (
 	"fmt"
 	"strconv"
+	"unicode/utf8"
 )
 
 // StringLength validator.
@@ -13,7 +14,7 @@ type StringLength struct {
 
 // IsValidString IsValidString.
 func (s *StringLength) IsValidString(value string) ([]string, error) {
-	l := len(value)
+	l := utf8.RuneCountInString(value)
 	if l < s.Min {
 		return []string{fmt.Sprintf(StringLengthTooShort, s.Min)}, nil
 	}

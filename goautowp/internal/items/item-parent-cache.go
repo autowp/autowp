@@ -47,8 +47,6 @@ func (s *ItemParentCacheRepository) RebuildCache(ctx context.Context, itemID int
 		idx++
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
 	result, err := s.db.Insert(schema.ItemParentCacheTable).
 		Rows(records).
 		OnConflict(
@@ -138,12 +136,7 @@ func (s *ItemParentCacheRepository) collectParentInfo(
 		isTuning := typeID == schema.ItemParentTypeTuning
 		isSport := typeID == schema.ItemParentTypeSport
 		isDesign := typeID == schema.ItemParentTypeDesign
-		result[parentID] = parentInfo{
-			Diff:   diff,
-			Tuning: isTuning,
-			Sport:  isSport,
-			Design: isDesign,
-		}
+		mergeParent(result, parentID, parentInfo{Diff: diff, Tuning: isTuning, Sport: isSport, Design: isDesign})
 
 		parentInfos, err := s.collectParentInfo(ctx, parentID, diff+1, path)
 		if err != nil {
@@ -151,15 +144,10 @@ func (s *ItemParentCacheRepository) collectParentInfo(
 		}
 
 		for pid, info := range parentInfos {
-			val, ok := result[pid]
-
-			if !ok || info.Diff < val.Diff {
-				val = info
-				val.Tuning = result[pid].Tuning || isTuning
-				val.Sport = result[pid].Sport || isSport
-				val.Design = result[pid].Design || isDesign
-				result[pid] = val
-			}
+			info.Tuning = info.Tuning || isTuning
+			info.Sport = info.Sport || isSport
+			info.Design = info.Design || isDesign
+			mergeParent(result, pid, info)
 		}
 	}
 
@@ -178,4 +166,20 @@ func (s *ItemParentCacheRepository) getChildItemsIDs(ctx context.Context, parent
 	}
 
 	return vals, nil
+}
+
+// Keep the shortest distance and combine flags across equally short paths.
+func mergeParent(result map[int64]parentInfo, id int64, info parentInfo) {
+	current, found := result[id]
+	if found && current.Diff < info.Diff {
+		return
+	}
+
+	if found && current.Diff == info.Diff {
+		info.Tuning = info.Tuning || current.Tuning
+		info.Sport = info.Sport || current.Sport
+		info.Design = info.Design || current.Design
+	}
+
+	result[id] = info
 }

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/dbtx"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
@@ -81,6 +83,7 @@ func TestHierarchyRollbackAndVehicleTypes(t *testing.T) {
 		move,
 		func(context.Context, *goqu.TxDatabase, int64) error {
 			cancel()
+
 			return nil
 		},
 	)
@@ -92,4 +95,114 @@ func TestHierarchyRollbackAndVehicleTypes(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, changed)
 	check(39)
+}
+
+func TestItemEditRollback(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	var created int64
+
+	err = repo.WithEdit(ctx, 0, nil, func(edit *items.Edit) error {
+		var createErr error
+
+		created, createErr = edit.CreateItem(
+			ctx,
+			schema.ItemRow{ItemTypeID: schema.ItemTableItemTypeIDVehicle},
+			"Rollback",
+			0,
+		)
+		require.NoError(t, createErr)
+
+		return context.Canceled
+	})
+	require.ErrorIs(t, err, context.Canceled)
+	count, err := db.From(schema.ItemTable).Where(schema.ItemTableIDCol.Eq(created)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	id := hierarchyGroup(t, "Original")
+
+	var userID int64
+
+	found, err := db.From(schema.UserTable).Select(schema.UserTableIDCol).Limit(1).ScanValContext(ctx, &userID)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	err = repo.WithEdit(work, id, nil, func(edit *items.Edit) error {
+		require.NoError(t, edit.UpdateItem(work, schema.ItemRow{ID: id, Body: "new"}, "", []string{"body"}, userID))
+		_, updateErr := edit.UpdateItemLanguage(work, id, "en", "Changed", "short", "full", userID)
+		require.NoError(t, updateErr)
+		cancel()
+
+		return nil
+	})
+	require.ErrorIs(t, err, context.Canceled)
+
+	var body string
+
+	found, err = db.From(schema.ItemTable).
+		Select(schema.ItemTableBodyCol).
+		Where(schema.ItemTableIDCol.Eq(id)).
+		ScanValContext(ctx, &body)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Empty(t, body)
+
+	count, err = db.From(schema.ItemLanguageTable).
+		Where(schema.ItemLanguageTableItemIDCol.Eq(id), schema.ItemLanguageTableNameCol.Eq("Changed")).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
+}
+
+func TestMissingParentTranslation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	repo := items.NewItemParentLanguageRepository(db, []string{"en"})
+	parent, child := hierarchyGroup(t, "Missing"), hierarchyGroup(t, "Unrelated")
+	require.ErrorIs(t, repo.SetItemParentLanguage(ctx, parent, child, "en", "missing", false), items.ErrItemNotFound)
+}
+
+func TestParentCacheRollback(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	parent, child := hierarchyGroup(t, "Parent"), hierarchyGroup(t, "Child")
+	_, err = repo.CreateItemParent(ctx, child, parent, schema.ItemParentTypeDefault, "original")
+	require.NoError(t, err)
+
+	err = dbtx.Within(ctx, db, func(tx *goqu.TxDatabase) error {
+		_, createErr := tx.ExecContext(ctx, `CREATE TEMP TABLE item_parent_cache
+ (LIKE public.item_parent_cache INCLUDING ALL, CONSTRAINT reject_tuning CHECK (NOT tuning)) ON COMMIT DROP`)
+		require.NoError(t, createErr)
+
+		writer := items.NewRepository(dbtx.Database(tx), 0, nil, nil, nil)
+		_, updateErr := writer.UpdateItemParent(ctx, child, parent, schema.ItemParentTypeTuning, "changed", false)
+
+		return errutil.Wrap(updateErr, "update parent")
+	})
+	require.ErrorContains(t, err, "reject_tuning")
+
+	var catname string
+
+	found, err := db.From(schema.ItemParentTable).Select(schema.ItemParentTableCatnameCol).
+		Where(schema.ItemParentTableItemIDCol.Eq(child), schema.ItemParentTableParentIDCol.Eq(parent)).
+		ScanValContext(ctx, &catname)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, "original", catname)
 }

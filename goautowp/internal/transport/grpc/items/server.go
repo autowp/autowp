@@ -57,7 +57,7 @@ import (
 var errNoEndpointProvided = errors.New("no endpoints provided")
 
 const (
-	parentFollowupTimeout = 30 * time.Second
+	itemFollowupTimeout   = 30 * time.Second
 	itemLinkNameMaxLength = 255
 
 	typicalPicturesInList             = 4
@@ -130,7 +130,6 @@ type Server struct {
 	attrsRepository       *attrs.Repository
 	picturesRepository    *pictures.Repository
 	index                 *index.Cache
-	events                *audit.Recorder
 	usersRepository       *users.Repository
 	messagingRepository   *messaging.Repository
 	hostManager           *hosts.Manager
@@ -139,7 +138,6 @@ type Server struct {
 	catalogue             *catalogue.Service
 	fileStorageConfig     config.FileStorageConfig
 	itemOfDayCached       *itemofdaycache.Cache
-	complianceRepository  *compliance.Repository
 }
 
 type ServerDependencies struct {
@@ -153,7 +151,6 @@ type ServerDependencies struct {
 	AttrsRepository       *attrs.Repository
 	PicturesRepository    *pictures.Repository
 	Index                 *index.Cache
-	Events                *audit.Recorder
 	UsersRepository       *users.Repository
 	MessagingRepository   *messaging.Repository
 	HostManager           *hosts.Manager
@@ -162,7 +159,6 @@ type ServerDependencies struct {
 	Catalogue             *catalogue.Service
 	FileStorageConfig     config.FileStorageConfig
 	ItemOfDayCached       *itemofdaycache.Cache
-	ComplianceRepository  *compliance.Repository
 }
 
 func NewServer(deps ServerDependencies) *Server {
@@ -177,7 +173,6 @@ func NewServer(deps ServerDependencies) *Server {
 		attrsRepository:       deps.AttrsRepository,
 		picturesRepository:    deps.PicturesRepository,
 		index:                 deps.Index,
-		events:                deps.Events,
 		usersRepository:       deps.UsersRepository,
 		messagingRepository:   deps.MessagingRepository,
 		hostManager:           deps.HostManager,
@@ -186,7 +181,6 @@ func NewServer(deps ServerDependencies) *Server {
 		catalogue:             deps.Catalogue,
 		fileStorageConfig:     deps.FileStorageConfig,
 		itemOfDayCached:       deps.ItemOfDayCached,
-		complianceRepository:  deps.ComplianceRepository,
 	}
 }
 
@@ -1013,64 +1007,11 @@ func (s *Server) UpdateItemLanguage(
 		return nil, grpcerrors.FieldViolations(InvalidParams)
 	}
 
-	itemID := in.GetItemId()
-
-	item, err := s.repository.Item(
-		ctx, &query.ItemListOptions{ItemID: itemID, Language: audit.DefaultLanguage},
-		&items.ItemFields{NameText: true},
-	)
+	err = s.writeItem(ctx, in.GetItemId(), func(write *itemWrite) error {
+		return s.updateLanguage(ctx, write, in, userCtx.UserID)
+	})
 	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return nil, status.Error(codes.NotFound, err.Error())
-		}
-
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	changes, err := s.repository.UpdateItemLanguage(
-		ctx, itemID, in.GetLanguage(), in.GetName(), in.GetText(), in.GetFullText(), userCtx.UserID,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if len(changes) > 0 {
-		err := s.repository.UserItemSubscribe(ctx, in.GetItemId(), userCtx.UserID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.notifyLanguageChange(ctx, item, userCtx.UserID, in.GetLanguage(), changes)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.events.Add(ctx, audit.Event{
-			UserID:  userCtx.UserID,
-			Message: "Редактирование языковых названия, описания и полного описания автомобиля " + itemNameText,
-			Items:   []int64{itemID},
-		})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, itemID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if item.ItemTypeID == schema.ItemTableItemTypeIDPerson && in.GetName() != "" {
-		if err = s.complianceRepository.RecordNameHitIfMatched(ctx, in.GetName()); err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+		return nil, err
 	}
 
 	return &emptypb.Empty{}, nil
@@ -1423,13 +1364,19 @@ func (s *Server) SetItemParentLanguage(
 		in.GetName(),
 		false,
 	)
+	if errors.Is(err, items.ErrItemNotFound) {
+		return nil, status.Error(codes.NotFound, err.Error())
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, in.GetItemId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
+	defer cancel()
+
+	if err := s.itemOfDayCached.FlushItemOfDayCache(followup, in.GetItemId()); err != nil {
+		logging.Warnf("flush parent translation: %s", err)
 	}
 
 	return &emptypb.Empty{}, nil
@@ -1686,7 +1633,7 @@ func (s *Server) CreateItemParent(
 		return &emptypb.Empty{}, nil
 	}
 
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), parentFollowupTimeout)
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
 	defer cancel()
 
 	err = s.notifyItemParentSubscribers(
@@ -1809,7 +1756,7 @@ func (s *Server) DeleteItemParent(
 		return &emptypb.Empty{}, nil
 	}
 
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), parentFollowupTimeout)
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
 	defer cancel()
 
 	err = s.notifyItemParentSubscribers(
@@ -2505,62 +2452,68 @@ func (s *Server) CreateItem(ctx context.Context, in *pb.Item) (*pb.ItemID, error
 		},
 	}
 
-	ctx = context.WithoutCancel(ctx)
+	var created int64
 
-	itemID, err := s.repository.CreateItem(ctx, set, in.GetName(), userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+	err = s.writeItem(ctx, 0, func(write *itemWrite) error {
+		userID := userCtx.UserID
 
-	if location := in.GetLocation(); location != nil {
-		point, err := geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})
+		itemID, err := write.edit.CreateItem(ctx, set, in.GetName(), userID)
 		if err != nil {
-			return nil, status.Error(codes.InvalidArgument, err.Error())
+			return status.Error(codes.Internal, err.Error())
 		}
 
-		point.SetSRID(schema.SRID)
+		if location := in.GetLocation(); location != nil {
+			point, err := geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})
+			if err != nil {
+				return status.Error(codes.InvalidArgument, err.Error())
+			}
 
-		err = s.repository.SetItemLocation(ctx, itemID, point)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+			point.SetSRID(schema.SRID)
+
+			err = write.edit.SetItemLocation(ctx, itemID, point)
+			if err != nil {
+				return status.Error(codes.Internal, err.Error())
+			}
 		}
-	}
 
-	err = s.attrsRepository.UpdateInheritedValues(ctx, itemID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+		item, err := write.edit.Item(
+			ctx,
+			&query.ItemListOptions{ItemID: itemID},
+			&items.ItemFields{NameText: true},
+		)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
 
-	item, err := s.repository.Item(
-		ctx,
-		&query.ItemListOptions{ItemID: itemID},
-		&items.ItemFields{NameText: true},
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
 
-	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+		err = write.edit.Record(ctx, audit.Event{
+			UserID:  userID,
+			Message: "Создан новый автомобиль " + html.EscapeString(itemNameText),
+			Items:   []int64{itemID},
+		})
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
 
-	err = s.events.Add(ctx, audit.Event{
-		UserID:  userCtx.UserID,
-		Message: "Создан новый автомобиль " + html.EscapeString(itemNameText),
-		Items:   []int64{itemID},
+		if set.ItemTypeID == schema.ItemTableItemTypeIDPerson {
+			if err = write.edit.Compliance.RecordNameHitIfMatched(ctx, in.GetName()); err != nil {
+				return status.Error(codes.Internal, err.Error())
+			}
+		}
+
+		created = itemID
+
+		return nil
 	})
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, err
 	}
 
-	if set.ItemTypeID == schema.ItemTableItemTypeIDPerson {
-		if err = s.complianceRepository.RecordNameHitIfMatched(ctx, in.GetName()); err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	return &pb.ItemID{Id: itemID}, nil
+	return &pb.ItemID{Id: created}, nil
 }
 
 const (
@@ -2685,106 +2638,11 @@ func (s *Server) UpdateItem(
 		return nil, status.Error(codes.InvalidArgument, "id is zero")
 	}
 
-	values := in.GetItem()
-	mask := in.GetUpdateMask()
-
-	item, err := s.repository.Item(
-		ctx,
-		&query.ItemListOptions{ItemID: values.GetId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{Meta: true},
-	)
+	err = s.writeItem(ctx, in.GetItem().GetId(), func(write *itemWrite) error {
+		return s.updateMetadata(ctx, write, in, userCtx.UserID, userCtx.Roles)
+	})
 	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return nil, status.Error(codes.NotFound, err.Error())
-		}
-
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	oldName, err := s.repository.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	// The item type is immutable and may be absent from a partial update.
-	values.ItemTypeId = itemmapper.TypeToProto(item.ItemTypeID)
-
-	InvalidParams, err := validateItem(ctx, values, s.repository, mask.GetPaths(), userCtx.Roles)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if len(InvalidParams) > 0 {
-		return nil, grpcerrors.FieldViolations(InvalidParams)
-	}
-
-	set := schema.ItemRow{
-		ID: item.ID,
-	}
-	name := values.GetName()
-	notifyMeta := util.Contains(mask.GetPaths(), itemNameField)
-
-	if util.Contains(mask.GetPaths(), fullNameField) {
-		notifyMeta = true
-		set.FullName = sql.NullString{
-			String: values.GetFullName(),
-			Valid:  len(values.GetFullName()) > 0,
-		}
-	}
-
-	if util.Contains(mask.GetPaths(), bodyField) {
-		notifyMeta = true
-		set.Body = values.GetBody()
-	}
-
-	if setItemDates(values, mask, &set) {
-		notifyMeta = true
-	}
-
-	if setItemAttributes(values, mask, &set) {
-		notifyMeta = true
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.repository.UpdateItem(ctx, set, name, mask.GetPaths(), userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if item.ItemTypeID == schema.ItemTableItemTypeIDPerson &&
-		util.Contains(mask.GetPaths(), itemNameField) && name != "" {
-		if err = s.complianceRepository.RecordNameHitIfMatched(ctx, name); err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	if util.Contains(mask.GetPaths(), locationField) {
-		var point *geom.Point
-		if location := values.GetLocation(); location != nil {
-			point, err = geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})
-			if err != nil {
-				return nil, status.Error(codes.InvalidArgument, err.Error())
-			}
-
-			point.SetSRID(schema.SRID)
-		}
-
-		err = s.repository.SetItemLocation(ctx, item.ID, point)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
-	if notifyMeta {
-		if err := s.notifyItemMetadataChange(ctx, item, oldName, userCtx.UserID); err != nil {
-			return nil, err
-		}
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, item.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, err
 	}
 
 	return &emptypb.Empty{}, nil
@@ -4056,10 +3914,10 @@ func (s *Server) appendSpecChange(
 	return changes, nil
 }
 
-func (s *Server) notifyItemMetadataChange(
-	ctx context.Context, oldData *items.Item, oldName string, userID int64,
+func (s *Server) recordMetadataChange(
+	ctx context.Context, write *itemWrite, oldData *items.Item, oldName string, userID int64,
 ) error {
-	item, err := s.repository.Item(
+	item, err := write.edit.Item(
 		ctx,
 		&query.ItemListOptions{ItemID: oldData.ID, Language: audit.DefaultLanguage},
 		&items.ItemFields{NameText: true, Meta: true},
@@ -4068,12 +3926,15 @@ func (s *Server) notifyItemMetadataChange(
 		return status.Errorf(codes.Internal, "%v", err)
 	}
 
-	newName, err := s.repository.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
+	newName, err := write.edit.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
 	if err != nil {
 		return status.Errorf(codes.Internal, "%v", err)
 	}
 
-	changes, err := s.buildChangesMessage(
+	reader := *s
+	reader.repository = write.edit.Repository
+
+	changes, err := reader.buildChangesMessage(
 		ctx,
 		oldData.ItemRow,
 		item.ItemRow,
@@ -4090,7 +3951,7 @@ func (s *Server) notifyItemMetadataChange(
 		return status.Errorf(codes.Internal, "%v", err)
 	}
 
-	err = s.events.Add(ctx, audit.Event{
+	err = write.edit.Record(ctx, audit.Event{
 		UserID:  userID,
 		Message: message,
 		Items:   []int64{item.ID},
@@ -4099,6 +3960,19 @@ func (s *Server) notifyItemMetadataChange(
 		return status.Errorf(codes.Internal, "%v", err)
 	}
 
+	write.notify = func(ctx context.Context) error {
+		return s.notifyItemMetadataChange(ctx, oldData, item, oldName, newName, userID)
+	}
+
+	return nil
+}
+
+func (s *Server) notifyItemMetadataChange(
+	ctx context.Context,
+	oldData, item *items.Item,
+	oldName, newName string,
+	userID int64,
+) error {
 	user, err := s.usersRepository.User(
 		ctx,
 		&query.UserListOptions{ID: userID},
@@ -4194,4 +4068,210 @@ func (s *Server) changeParent(ctx context.Context, change items.ParentChange, ev
 	changed, err := s.repository.ChangeParent(ctx, change, s.attrsRepository.UpdateActualValuesTx)
 
 	return changed, errutil.Wrap(err, "change item parent")
+}
+
+type itemWrite struct {
+	edit   *items.Edit
+	notify func(context.Context) error
+}
+
+func (s *Server) writeItem(ctx context.Context, id int64, apply func(*itemWrite) error) error {
+	var write itemWrite
+
+	err := s.repository.WithEdit(ctx, id, s.attrsRepository.UpdateEngineValuesTx, func(edit *items.Edit) error {
+		write.edit = edit
+
+		return apply(&write)
+	})
+	if err != nil {
+		if errors.Is(err, items.ErrItemNotFound) {
+			return status.Error(codes.NotFound, err.Error())
+		}
+
+		if st, ok := status.FromError(err); ok {
+			return st.Err()
+		}
+
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if id == 0 {
+		return nil
+	}
+
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
+	defer cancel()
+
+	if err := s.itemOfDayCached.FlushItemOfDayCache(followup, id); err != nil {
+		logging.Warnf("flush updated item %d: %s", id, err)
+	}
+
+	if write.notify != nil {
+		if err := write.notify(followup); err != nil {
+			logging.Warnf("notify item change %d: %s", id, err)
+		}
+	}
+
+	return nil
+}
+
+func (s *Server) updateLanguage(ctx context.Context, write *itemWrite, in *pb.ItemLanguage, userID int64) error {
+	itemID := in.GetItemId()
+
+	item, err := write.edit.Item(
+		ctx, &query.ItemListOptions{ItemID: itemID, Language: audit.DefaultLanguage},
+		&items.ItemFields{NameText: true},
+	)
+	if err != nil {
+		if errors.Is(err, items.ErrItemNotFound) {
+			return status.Error(codes.NotFound, err.Error())
+		}
+
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	changes, err := write.edit.UpdateItemLanguage(
+		ctx, itemID, in.GetLanguage(), in.GetName(), in.GetText(), in.GetFullText(), userID,
+	)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if len(changes) > 0 {
+		err := write.edit.UserItemSubscribe(ctx, in.GetItemId(), userID)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+
+		write.notify = func(ctx context.Context) error {
+			return s.notifyLanguageChange(ctx, item, userID, in.GetLanguage(), changes)
+		}
+
+		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+
+		err = write.edit.Record(ctx, audit.Event{
+			UserID:  userID,
+			Message: "Редактирование языковых названия, описания и полного описания автомобиля " + itemNameText,
+			Items:   []int64{itemID},
+		})
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	if item.ItemTypeID == schema.ItemTableItemTypeIDPerson && in.GetName() != "" {
+		if err = write.edit.Compliance.RecordNameHitIfMatched(ctx, in.GetName()); err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	return nil
+}
+
+func (s *Server) updateMetadata(
+	ctx context.Context,
+	write *itemWrite,
+	in *pb.UpdateItemRequest,
+	userID int64,
+	roles []string,
+) error {
+	values := in.GetItem()
+	mask := in.GetUpdateMask()
+
+	item, err := write.edit.Item(
+		ctx,
+		&query.ItemListOptions{ItemID: values.GetId(), Language: audit.DefaultLanguage},
+		&items.ItemFields{Meta: true},
+	)
+	if err != nil {
+		if errors.Is(err, items.ErrItemNotFound) {
+			return status.Error(codes.NotFound, err.Error())
+		}
+
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	oldName, err := write.edit.LanguageName(ctx, item.ID, schema.DefaultLanguageCode)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	// The item type is immutable and may be absent from a partial update.
+	values.ItemTypeId = itemmapper.TypeToProto(item.ItemTypeID)
+
+	InvalidParams, err := validateItem(ctx, values, write.edit.Repository, mask.GetPaths(), roles)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if len(InvalidParams) > 0 {
+		return grpcerrors.FieldViolations(InvalidParams)
+	}
+
+	set := schema.ItemRow{
+		ID: item.ID,
+	}
+	name := values.GetName()
+	notifyMeta := util.Contains(mask.GetPaths(), itemNameField)
+
+	if util.Contains(mask.GetPaths(), fullNameField) {
+		notifyMeta = true
+		set.FullName = sql.NullString{
+			String: values.GetFullName(),
+			Valid:  len(values.GetFullName()) > 0,
+		}
+	}
+
+	if util.Contains(mask.GetPaths(), bodyField) {
+		notifyMeta = true
+		set.Body = values.GetBody()
+	}
+
+	if setItemDates(values, mask, &set) {
+		notifyMeta = true
+	}
+
+	if setItemAttributes(values, mask, &set) {
+		notifyMeta = true
+	}
+
+	err = write.edit.UpdateItem(ctx, set, name, mask.GetPaths(), userID)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if item.ItemTypeID == schema.ItemTableItemTypeIDPerson &&
+		util.Contains(mask.GetPaths(), itemNameField) && name != "" {
+		if err = write.edit.Compliance.RecordNameHitIfMatched(ctx, name); err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	if util.Contains(mask.GetPaths(), locationField) {
+		var point *geom.Point
+		if location := values.GetLocation(); location != nil {
+			point, err = geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})
+			if err != nil {
+				return status.Error(codes.InvalidArgument, err.Error())
+			}
+
+			point.SetSRID(schema.SRID)
+		}
+
+		err = write.edit.SetItemLocation(ctx, item.ID, point)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	if notifyMeta {
+		if err := s.recordMetadataChange(ctx, write, item, oldName, userID); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

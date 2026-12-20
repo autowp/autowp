@@ -1940,6 +1940,18 @@ func TestSetItemEngineInheritance(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	authorized := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken)
+	_, err = pb.NewAttrsClient(conn).SetUserValues(authorized, &pb.AttrSetUserValuesRequest{Items: []*pb.AttrUserValue{
+		{
+			ItemId:      engineID,
+			AttributeId: schema.EngineTypeAttr,
+			Value:       &pb.AttrValueValue{Valid: true, ListValue: []int64{104}},
+		},
+	}})
+	require.NoError(t, err)
+	attrsRepo, err := cnt.AttrsRepository(ctx)
+	require.NoError(t, err)
+
 	// set parent engine
 	_, err = client.UpdateItem(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
@@ -1978,6 +1990,10 @@ func TestSetItemEngineInheritance(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, engineID, res.GetEngineItemId())
 
+	value, err := attrsRepo.ActualValue(ctx, schema.EngineTypeAttr, itemID)
+	require.NoError(t, err)
+	require.Equal(t, []int64{104}, value.ListValue)
+
 	// reset parent engine
 	_, err = client.UpdateItem(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
@@ -1997,6 +2013,10 @@ func TestSetItemEngineInheritance(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Zero(t, res.GetEngineItemId())
+
+	value, err = attrsRepo.ActualValue(ctx, schema.EngineTypeAttr, itemID)
+	require.NoError(t, err)
+	require.False(t, value.Valid)
 }
 
 func TestGetBrands(t *testing.T) {

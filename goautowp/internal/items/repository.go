@@ -16,6 +16,7 @@ import (
 
 	"cloud.google.com/go/civil"
 	"github.com/autowp/goautowp/internal/audit"
+	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/filter"
 	"github.com/autowp/goautowp/internal/frontend"
@@ -209,6 +210,7 @@ const (
 
 // Repository Main Object.
 type Repository struct {
+	engineChanges                    []int64
 	db                               *goqu.Database
 	mostsMinCarsCount                int
 	descendantsCountColumn           *DescendantsCountColumn
@@ -719,112 +721,17 @@ func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]Item
 func (s *Repository) UpdateItemLanguage(
 	ctx context.Context, itemID int64, lang, name, text, fullText string, userID int64,
 ) ([]string, error) {
-	var row schema.ItemLanguageRow
+	var changes []string
 
-	success, err := s.db.Select(
-		schema.ItemLanguageTableNameCol,
-		schema.ItemLanguageTableTextIDCol,
-		schema.ItemLanguageTableFullTextIDCol,
-	).
-		From(schema.ItemLanguageTable).
-		Where(
-			schema.ItemLanguageTableItemIDCol.Eq(itemID),
-			schema.ItemLanguageTableLanguageCol.Eq(lang),
-		).ScanStructContext(ctx, &row)
+	err := s.WithEdit(ctx, itemID, nil, func(edit *Edit) error {
+		var err error
+
+		changes, err = edit.UpdateItemLanguage(ctx, itemID, lang, name, text, fullText, userID)
+
+		return err
+	})
 	if err != nil {
-		return nil, fmt.Errorf("items.UpdateItemLanguage: scan result: %w", err)
-	}
-
-	if !success {
-		row = schema.ItemLanguageRow{}
-	}
-
-	set := goqu.Record{}
-
-	changes := make([]string, 0)
-
-	oldName := ""
-	if row.Name.Valid {
-		oldName = row.Name.String
-	}
-
-	nameChanged := oldName != name
-
-	if nameChanged {
-		set[schema.ItemLanguageTableNameColName] = name
-
-		changes = append(changes, "moder/vehicle/name")
-	}
-
-	textChanged := false
-	ctx = context.WithoutCancel(ctx)
-
-	if row.TextID.Valid {
-		oldText, err := s.textStorageRepository.Text(ctx, row.TextID.Int32)
-		if err != nil {
-			return nil, fmt.Errorf("items.UpdateItemLanguage: Text: %w", err)
-		}
-
-		textChanged = text != oldText
-
-		err = s.textStorageRepository.SetText(ctx, row.TextID.Int32, text, userID)
-		if err != nil {
-			return nil, fmt.Errorf("items.UpdateItemLanguage: SetText: %w", err)
-		}
-	} else if len(text) > 0 {
-		textChanged = true
-
-		textID, err := s.textStorageRepository.CreateText(ctx, text, userID)
-		if err != nil {
-			return nil, fmt.Errorf("items.UpdateItemLanguage: CreateText: %w", err)
-		}
-
-		set[schema.ItemLanguageTableTextIDColName] = textID
-	}
-
-	if textChanged {
-		changes = append(changes, "moder/item/short-description")
-	}
-
-	fullTextChanged := false
-
-	if row.FullTextID.Valid {
-		oldFullText, err := s.textStorageRepository.Text(ctx, row.FullTextID.Int32)
-		if err != nil {
-			return nil, fmt.Errorf("items.UpdateItemLanguage: Text: %w", err)
-		}
-
-		fullTextChanged = fullText != oldFullText
-
-		err = s.textStorageRepository.SetText(ctx, row.FullTextID.Int32, fullText, userID)
-		if err != nil {
-			return nil, fmt.Errorf("items.UpdateItemLanguage: SetText: %w", err)
-		}
-	} else if len(fullText) > 0 {
-		fullTextChanged = true
-
-		fullTextID, err := s.textStorageRepository.CreateText(ctx, fullText, userID)
-		if err != nil {
-			return nil, fmt.Errorf("items.UpdateItemLanguage: CreateText: %w", err)
-		}
-
-		set[schema.ItemLanguageTableFullTextIDColName] = fullTextID
-	}
-
-	if fullTextChanged {
-		changes = append(changes, "moder/item/full-description")
-	}
-
-	if len(set) > 0 {
-		if err := s.saveItemLanguage(ctx, set, itemID, lang); err != nil {
-			return nil, err
-		}
-	}
-
-	if nameChanged {
-		if err := s.refreshLanguageNames(ctx, itemID); err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 
 	return changes, nil
@@ -901,88 +808,21 @@ func (s *Repository) UpdateItemParent(
 	catname string,
 	forceIsAuto bool,
 ) (bool, error) {
-	var itemParentRow schema.ItemParentRow
+	var changed bool
 
-	success, err := s.db.Select(
-		schema.ItemParentTableCatnameCol,
-		schema.ItemParentTableManualCatnameCol,
-	).
-		From(schema.ItemParentTable).Where(
-		schema.ItemParentTableParentIDCol.Eq(parentID),
-		schema.ItemParentTableItemIDCol.Eq(itemID),
-	).ScanStructContext(ctx, &itemParentRow)
-	if err != nil {
-		return false, fmt.Errorf("items.UpdateItemParent: scan result: %w", err)
-	}
-
-	if !success {
-		return false, nil
-	}
-
-	var isAuto bool
-
-	if forceIsAuto {
-		isAuto = true
-	} else {
-		isAuto = !itemParentRow.ManualCatname
-		if itemParentRow.Catname != catname {
-			isAuto = false
-		}
-	}
-
-	if len(catname) == 0 || catname == "_" || util.Contains(catnameBlacklist, catname) {
-		parentRow, err := s.Item(
-			ctx,
-			&query.ItemListOptions{ItemID: parentID},
-			&ItemFields{NameText: true},
-		)
-		if err != nil {
-			return false, err
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		if err := lockHierarchy(ctx, tx); err != nil {
+			return err
 		}
 
-		itemRow, err := s.Item(
-			ctx,
-			&query.ItemListOptions{ItemID: itemID},
-			&ItemFields{NameText: true},
-		)
-		if err != nil {
-			return false, err
-		}
+		var err error
 
-		catname, err = s.extractCatname(ctx, parentRow.ItemRow, itemRow.ItemRow)
-		if err != nil {
-			return false, err
-		}
+		changed, err = s.edit(tx).UpdateItemParent(ctx, itemID, parentID, typeID, catname, forceIsAuto)
 
-		isAuto = true
-	}
+		return err
+	})
 
-	ctx = context.WithoutCancel(ctx)
-
-	res, err := s.db.Update(schema.ItemParentTable).Set(goqu.Record{
-		schema.ItemParentTableTypeColName:          typeID,
-		schema.ItemParentTableCatnameColName:       catname,
-		schema.ItemParentTableManualCatnameColName: !isAuto,
-	}).Where(
-		schema.ItemParentTableParentIDCol.Eq(parentID),
-		schema.ItemParentTableItemIDCol.Eq(itemID),
-	).Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("items.UpdateItemParent: execute statement: %w", err)
-	}
-
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("items.UpdateItemParent: read affected row count: %w", err)
-	}
-
-	if affected > 0 {
-		_, err = s.itemParentCache.RebuildCache(ctx, itemID)
-
-		return true, err
-	}
-
-	return false, nil
+	return changed && err == nil, errutil.Wrap(err, "update parent")
 }
 
 func (s *Repository) UpdateInheritance(ctx context.Context, itemID int64) error {
@@ -2296,62 +2136,20 @@ func (s *Repository) CreateItem(
 	name string,
 	userID int64,
 ) (int64, error) {
-	var itemID int64
+	var id int64
 
-	success, err := s.db.Insert(schema.ItemTable).
-		Rows(row).
-		Returning(schema.ItemTableIDCol).
-		Executor().
-		ScanValContext(ctx, &itemID)
-	if err != nil {
-		return 0, fmt.Errorf("items.CreateItem: scan result: %w", err)
-	}
+	err := s.WithEdit(ctx, 0, nil, func(edit *Edit) error {
+		var err error
 
-	if !success {
-		return 0, errNoRowsReturned
-	}
+		id, err = edit.CreateItem(ctx, row, name, userID)
 
-	if len(name) > 0 {
-		err = s.setItemLanguageName(ctx, itemID, schema.DefaultLanguageCode, name)
-		if err != nil {
-			return 0, err
-		}
-	} else {
-		// setItemLanguageName (called above for a non-empty name) already recomputes the cache;
-		// for an empty name there's no item_language write to trigger that, so a freshly created
-		// item would otherwise have no item_language_cache rows at all until its first edit.
-		err = s.recomputeItemLanguageCache(ctx, itemID)
-		if err != nil {
-			return 0, err
-		}
-	}
-
-	_, err = s.UpdateOrderCache(ctx, itemID)
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
 
-	_, err = s.itemParentCache.RebuildCache(ctx, itemID)
-	if err != nil {
-		return 0, err
-	}
-
-	err = s.RefreshItemVehicleTypeInheritanceFromParents(ctx, itemID)
-	if err != nil {
-		return 0, err
-	}
-
-	err = s.UserItemSubscribe(ctx, itemID, userID)
-	if err != nil {
-		return 0, err
-	}
-
-	err = s.UpdateInheritance(ctx, itemID)
-	if err != nil {
-		return 0, err
-	}
-
-	return itemID, nil
+	return id, nil
 }
 
 // DeletePersonItemTx permanently removes a person item, as the last step of the GDPR SuppressAuthor
@@ -2461,79 +2259,7 @@ func (s *Repository) UpdateItem(
 	mask []string,
 	userID int64,
 ) error {
-	set := goqu.Record{}
-	setField := func(field, column string, value any) {
-		if util.Contains(mask, field) {
-			set[column] = value
-		}
-	}
-
-	setField("full_name", schema.ItemTableFullNameColName, row.FullName)
-	setField("body", schema.ItemTableBodyColName, row.Body)
-	setField("begin_year", schema.ItemTableBeginYearColName, row.BeginYear)
-	setField("begin_month", schema.ItemTableBeginMonthColName, row.BeginMonth)
-	setField("end_year", schema.ItemTableEndYearColName, row.EndYear)
-	setField("end_month", schema.ItemTableEndMonthColName, row.EndMonth)
-	setField("today", schema.ItemTableTodayColName, row.Today)
-	setField("begin_model_year", schema.ItemTableBeginModelYearColName, row.BeginModelYear)
-	setField("end_model_year", schema.ItemTableEndModelYearColName, row.EndModelYear)
-	setField("begin_model_year_fraction", schema.ItemTableBeginModelYearFractionColName, row.BeginModelYearFraction)
-	setField("end_model_year_fraction", schema.ItemTableEndModelYearFractionColName, row.EndModelYearFraction)
-	setField("is_concept", schema.ItemTableIsConceptColName, row.IsConcept)
-	setField("is_concept_inherit", schema.ItemTableIsConceptInheritColName, row.IsConceptInherit)
-	setField("catname", schema.ItemTableCatnameColName, row.Catname)
-	setField("produced", schema.ItemTableProducedColName, row.Produced)
-	setField("produced_exactly", schema.ItemTableProducedExactlyColName, row.ProducedExactly)
-	setField("is_group", schema.ItemTableIsGroupColName, row.IsGroup)
-	setField("spec_inherit", schema.ItemTableSpecInheritColName, row.SpecInherit)
-	setField("spec_id", schema.ItemTableSpecIDColName, row.SpecID)
-	setField("engine_inherit", schema.ItemTableEngineInheritColName, row.EngineInherit)
-	setField("engine_item_id", schema.ItemTableEngineItemIDColName, row.EngineItemID)
-
-	subscribe := len(set) > 0 || util.Contains(mask, itemNameField)
-
-	ctx = context.WithoutCancel(ctx)
-
-	if len(set) > 0 {
-		_, err := s.db.Update(schema.ItemTable).
-			Set(set).
-			Where(schema.ItemTableIDCol.Eq(row.ID)).
-			Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("items.UpdateItem: execute statement: %w", err)
-		}
-	}
-
-	if util.Contains(mask, itemNameField) {
-		err := s.setItemLanguageName(ctx, row.ID, schema.DefaultLanguageCode, name)
-		if err != nil {
-			return err
-		}
-	}
-
-	err := s.UpdateInheritance(ctx, row.ID)
-	if err != nil {
-		return err
-	}
-
-	_, err = s.UpdateOrderCache(ctx, row.ID)
-	if err != nil {
-		return err
-	}
-
-	_, err = s.RefreshAutoByVehicle(ctx, row.ID)
-	if err != nil {
-		return err
-	}
-
-	if subscribe {
-		err = s.UserItemSubscribe(ctx, row.ID, userID)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return s.WithEdit(ctx, row.ID, nil, func(edit *Edit) error { return edit.UpdateItem(ctx, row, name, mask, userID) })
 }
 
 func (s *Repository) Spec(ctx context.Context, id int32) (*schema.SpecRow, error) {
@@ -3200,7 +2926,11 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 
 	inheritSpec(car, parents, set)
 
-	if len(set) > 0 || !car.VehicleTypeInherit {
+	if _, changed := set[schema.ItemTableEngineItemIDColName]; changed && s.engineChanges != nil {
+		s.engineChanges = append(s.engineChanges, car.ID)
+	}
+
+	if len(set) > 0 || !car.VehicleTypeInherit || slices.Contains(s.engineChanges, car.ID) {
 		if len(set) > 0 {
 			_, err = s.db.Update(schema.ItemTable).Set(set).
 				Where(schema.ItemTableIDCol.Eq(car.ID)).

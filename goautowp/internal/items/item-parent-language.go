@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
@@ -97,8 +98,6 @@ func (s *ItemParentLanguageRepository) RefreshItemParentLanguage(
 		return fmt.Errorf("items.RefreshItemParentLanguage: scan rows: %w", err)
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
 	for _, row := range res {
 		err = s.RefreshItemParentLanguage2(ctx, row.ParentID, row.ItemID)
 		if err != nil {
@@ -115,21 +114,9 @@ func (s *ItemParentLanguageRepository) SetItemParentLanguages(
 	values map[string]schema.ItemParentLanguageRow,
 	forceIsAuto bool,
 ) error {
-	ctx = context.WithoutCancel(ctx)
-
-	for _, lang := range s.contentLanguages {
-		name := ""
-		if _, ok := values[lang]; ok {
-			name = values[lang].Name
-		}
-
-		err := s.SetItemParentLanguage(ctx, parentID, itemID, lang, name, forceIsAuto)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return s.withParent(ctx, parentID, itemID, false, func(writer *ItemParentLanguageRepository) error {
+		return writer.setItemParentLanguages(ctx, parentID, itemID, values, forceIsAuto)
+	})
 }
 
 func (s *ItemParentLanguageRepository) UpdateAutoNamesForParentsAndChilds(
@@ -175,72 +162,9 @@ func (s *ItemParentLanguageRepository) SetItemParentLanguage(
 	lang, newName string,
 	forceIsAuto bool,
 ) error {
-	var err error
-
-	isAuto := true
-
-	if !forceIsAuto {
-		name := ""
-
-		bvlRow := struct {
-			IsAuto bool   `db:"is_auto"`
-			Name   string `db:"name"`
-		}{}
-
-		success, err := s.db.Select(schema.ItemParentLanguageTableIsAutoCol, schema.ItemParentLanguageTableNameCol).
-			From(schema.ItemParentLanguageTable).
-			Where(
-				schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
-				schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
-				schema.ItemParentLanguageTableLanguageCol.Eq(lang),
-			).
-			ScanStructContext(ctx, &bvlRow)
-		if err != nil {
-			return fmt.Errorf("items.SetItemParentLanguage: scan result: %w", err)
-		}
-
-		if success {
-			isAuto = bvlRow.IsAuto
-			name = bvlRow.Name
-		}
-
-		if name != newName {
-			isAuto = false
-		}
-	}
-
-	if len(newName) == 0 {
-		newName, err = s.extractItemParentLanguageName(ctx, parentID, itemID, lang)
-		if err != nil {
-			return err
-		}
-
-		isAuto = true
-	} else if len(newName) > schema.ItemLanguageNameMaxLength {
-		newName = newName[:schema.ItemLanguageNameMaxLength]
-	}
-
-	_, err = s.db.Insert(schema.ItemParentLanguageTable).Rows(goqu.Record{
-		schema.ItemParentLanguageTableItemIDColName:   itemID,
-		schema.ItemParentLanguageTableParentIDColName: parentID,
-		schema.ItemParentLanguageTableLanguageColName: lang,
-		schema.ItemParentLanguageTableNameColName:     newName,
-		schema.ItemParentLanguageTableIsAutoColName:   isAuto,
-	}).OnConflict(
-		goqu.DoUpdate(
-			schema.ItemParentLanguageTableItemIDColName+","+schema.ItemParentLanguageTableParentIDColName+","+
-				schema.ItemParentLanguageTableLanguageColName,
-			goqu.Record{
-				schema.ItemParentLanguageTableNameColName: schema.Excluded(schema.ItemParentLanguageTableNameColName),
-				schema.ItemParentLanguageTableIsAutoColName: schema.Excluded(
-					schema.ItemParentLanguageTableIsAutoColName,
-				),
-			},
-		),
-	).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "items.SetItemParentLanguage: execute statement")
+	return s.withParent(ctx, parentID, itemID, false, func(writer *ItemParentLanguageRepository) error {
+		return writer.setItemParentLanguage(ctx, parentID, itemID, lang, newName, forceIsAuto)
+	})
 }
 
 func (s *ItemParentLanguageRepository) RefreshItemParentLanguage2(ctx context.Context, parentID, itemID int64) error {
@@ -421,48 +345,9 @@ func (s *ItemParentLanguageRepository) updateAutoName(
 	parentID, itemID int64,
 	lang string,
 ) error {
-	var isAuto bool
-
-	success, err := s.db.Select(schema.ItemParentLanguageTableIsAutoCol).
-		From(schema.ItemParentLanguageTable).
-		Where(
-			schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
-			schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
-			schema.ItemParentLanguageTableLanguageCol.Eq(lang),
-		).
-		ScanValContext(ctx, &isAuto)
-	if err != nil {
-		return fmt.Errorf("items.updateAutoName: scan result: %w", err)
-	}
-
-	if success && !isAuto {
-		return nil
-	}
-
-	newName, err := s.extractItemParentLanguageName(ctx, parentID, itemID, lang)
-	if err != nil {
-		return err
-	}
-
-	logging.Infof("Update automatically item_parent_language.name to `%s` (%s)", newName, lang)
-
-	_, err = s.db.Insert(schema.ItemParentLanguageTable).Rows(goqu.Record{
-		schema.ItemParentLanguageTableItemIDColName:   itemID,
-		schema.ItemParentLanguageTableParentIDColName: parentID,
-		schema.ItemParentLanguageTableLanguageColName: lang,
-		schema.ItemParentLanguageTableNameColName:     newName,
-	}).OnConflict(
-		goqu.DoUpdate(
-			schema.ItemParentLanguageTableItemIDColName+","+schema.ItemParentLanguageTableParentIDColName+","+
-				schema.ItemParentLanguageTableLanguageColName,
-			goqu.Record{
-				schema.ItemParentLanguageTableNameColName: schema.Excluded(schema.ItemParentLanguageTableNameColName),
-			},
-		),
-	).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "items.updateAutoName: execute statement")
+	return s.withParent(ctx, parentID, itemID, true, func(writer *ItemParentLanguageRepository) error {
+		return writer.writeAutoName(ctx, parentID, itemID, lang)
+	})
 }
 
 func (s *ItemParentLanguageRepository) extractItemParentLanguageName(
@@ -519,7 +404,7 @@ func (s *ItemParentLanguageRepository) extractItemParentLanguageName(
 	}
 
 	if len(newName) > schema.ItemLanguageNameMaxLength {
-		newName = newName[:schema.ItemLanguageNameMaxLength]
+		newName = truncateParentName(newName)
 	}
 
 	return newName, nil
@@ -591,4 +476,185 @@ func (s *ItemParentLanguageRepository) getName(ctx context.Context, itemID int64
 	}
 
 	return result, nil
+}
+
+func (s *ItemParentLanguageRepository) setItemParentLanguages(
+	ctx context.Context,
+	parentID, itemID int64,
+	values map[string]schema.ItemParentLanguageRow,
+	forceIsAuto bool,
+) error {
+	for _, lang := range s.contentLanguages {
+		name := ""
+		if _, ok := values[lang]; ok {
+			name = values[lang].Name
+		}
+
+		err := s.setItemParentLanguage(ctx, parentID, itemID, lang, name, forceIsAuto)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *ItemParentLanguageRepository) setItemParentLanguage(
+	ctx context.Context,
+	parentID, itemID int64,
+	lang, newName string,
+	forceIsAuto bool,
+) error {
+	var err error
+
+	isAuto := true
+
+	if !forceIsAuto {
+		name := ""
+
+		bvlRow := struct {
+			IsAuto bool   `db:"is_auto"`
+			Name   string `db:"name"`
+		}{}
+
+		success, err := s.db.Select(schema.ItemParentLanguageTableIsAutoCol, schema.ItemParentLanguageTableNameCol).
+			From(schema.ItemParentLanguageTable).
+			Where(
+				schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
+				schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
+				schema.ItemParentLanguageTableLanguageCol.Eq(lang),
+			).
+			ScanStructContext(ctx, &bvlRow)
+		if err != nil {
+			return fmt.Errorf("items.SetItemParentLanguage: scan result: %w", err)
+		}
+
+		if success {
+			isAuto = bvlRow.IsAuto
+			name = bvlRow.Name
+		}
+
+		if name != newName {
+			isAuto = false
+		}
+	}
+
+	if len(newName) == 0 {
+		newName, err = s.extractItemParentLanguageName(ctx, parentID, itemID, lang)
+		if err != nil {
+			return err
+		}
+
+		isAuto = true
+	} else if len(newName) > schema.ItemLanguageNameMaxLength {
+		newName = truncateParentName(newName)
+	}
+
+	_, err = s.db.Insert(schema.ItemParentLanguageTable).Rows(goqu.Record{
+		schema.ItemParentLanguageTableItemIDColName:   itemID,
+		schema.ItemParentLanguageTableParentIDColName: parentID,
+		schema.ItemParentLanguageTableLanguageColName: lang,
+		schema.ItemParentLanguageTableNameColName:     newName,
+		schema.ItemParentLanguageTableIsAutoColName:   isAuto,
+	}).OnConflict(
+		goqu.DoUpdate(
+			schema.ItemParentLanguageTableItemIDColName+","+schema.ItemParentLanguageTableParentIDColName+","+
+				schema.ItemParentLanguageTableLanguageColName,
+			goqu.Record{
+				schema.ItemParentLanguageTableNameColName: schema.Excluded(schema.ItemParentLanguageTableNameColName),
+				schema.ItemParentLanguageTableIsAutoColName: schema.Excluded(
+					schema.ItemParentLanguageTableIsAutoColName,
+				),
+			},
+		),
+	).
+		Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "items.SetItemParentLanguage: execute statement")
+}
+
+func (s *ItemParentLanguageRepository) writeAutoName(
+	ctx context.Context,
+	parentID, itemID int64,
+	lang string,
+) error {
+	var isAuto bool
+
+	success, err := s.db.Select(schema.ItemParentLanguageTableIsAutoCol).
+		From(schema.ItemParentLanguageTable).
+		Where(
+			schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
+			schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
+			schema.ItemParentLanguageTableLanguageCol.Eq(lang),
+		).
+		ScanValContext(ctx, &isAuto)
+	if err != nil {
+		return fmt.Errorf("items.updateAutoName: scan result: %w", err)
+	}
+
+	if success && !isAuto {
+		return nil
+	}
+
+	newName, err := s.extractItemParentLanguageName(ctx, parentID, itemID, lang)
+	if err != nil {
+		return err
+	}
+
+	logging.Infof("Update automatically item_parent_language.name to `%s` (%s)", newName, lang)
+
+	_, err = s.db.Insert(schema.ItemParentLanguageTable).Rows(goqu.Record{
+		schema.ItemParentLanguageTableItemIDColName:   itemID,
+		schema.ItemParentLanguageTableParentIDColName: parentID,
+		schema.ItemParentLanguageTableLanguageColName: lang,
+		schema.ItemParentLanguageTableNameColName:     newName,
+		schema.ItemParentLanguageTableIsAutoColName:   true,
+	}).OnConflict(
+		goqu.DoUpdate(
+			schema.ItemParentLanguageTableItemIDColName+","+schema.ItemParentLanguageTableParentIDColName+","+
+				schema.ItemParentLanguageTableLanguageColName,
+			goqu.Record{
+				schema.ItemParentLanguageTableNameColName: schema.Excluded(schema.ItemParentLanguageTableNameColName),
+			},
+		),
+	).
+		Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "items.updateAutoName: execute statement")
+}
+
+func truncateParentName(name string) string {
+	chars := []rune(name)
+
+	return string(chars[:min(len(chars), schema.ItemLanguageNameMaxLength)])
+}
+
+func (s *ItemParentLanguageRepository) withParent(
+	ctx context.Context,
+	parentID, itemID int64,
+	automatic bool,
+	apply func(*ItemParentLanguageRepository) error,
+) error {
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		var locked int64
+
+		found, err := tx.From(schema.ItemParentTable).Select(schema.ItemParentTableItemIDCol).
+			Where(schema.ItemParentTableItemIDCol.Eq(itemID), schema.ItemParentTableParentIDCol.Eq(parentID)).
+			ForUpdate(goqu.Wait).ScanValContext(ctx, &locked)
+		if err != nil {
+			return fmt.Errorf("lock parent translation: %w", err)
+		}
+
+		if !found {
+			if automatic {
+				return nil
+			}
+
+			return ErrItemNotFound
+		}
+
+		return apply(NewItemParentLanguageRepository(dbtx.Database(tx), s.contentLanguages))
+	})
+
+	return errutil.Wrap(err, "save parent translation")
 }

@@ -47,3 +47,36 @@ func TestRevisions(t *testing.T) {
 	_, err = repository.Revision(ctx, 1, 1)
 	require.ErrorIs(t, err, context.Canceled)
 }
+
+func TestRevisionFailureRollsBackText(t *testing.T) {
+	t.Parallel()
+
+	pool, err := sql.Open("postgres", config.LoadConfig("../..").PostgresDSN)
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+	ctx := t.Context()
+	_, err = pool.ExecContext(ctx, `CREATE TEMP TABLE textstorage_text (LIKE public.textstorage_text INCLUDING ALL);
+ CREATE TEMP TABLE textstorage_revision (LIKE public.textstorage_revision INCLUDING ALL,
+ CONSTRAINT fail_revision CHECK (user_id<>2));`)
+	require.NoError(t, err)
+
+	repo := New(goqu.New("postgres", pool))
+	id, err := repo.CreateText(ctx, "original", 1)
+	require.NoError(t, err)
+	require.ErrorContains(t, repo.SetText(ctx, id, "lost", 2), "fail_revision")
+	_, err = repo.CreateText(ctx, "orphan", 2)
+	require.ErrorContains(t, err, "fail_revision")
+	value, err := repo.Text(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, "original", value)
+
+	var count int
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM textstorage_text").Scan(&count))
+	require.Equal(t, 1, count)
+	require.NoError(t, repo.SetText(ctx, id, "next", 3))
+	row, err := repo.Revision(ctx, int64(id), 2)
+	require.NoError(t, err)
+	require.Equal(t, "next", row.Text)
+	require.EqualValues(t, 3, row.UserID)
+}
