@@ -135,3 +135,30 @@ func TestDeleteModeratedTopicRollsBack(t *testing.T) {
 	require.Equal(t, schema.ForumsTopicStatusNormal, status)
 	checkThemeCounts(t, db, 13, 14)
 }
+
+func TestMoveAndChangeTopicStatus(t *testing.T) {
+	t.Parallel()
+	repo, db := maintenanceForum(t)
+	ctx := t.Context()
+	theme := int64(2)
+	state := string(schema.ForumsTopicStatusClosed)
+	change := TopicUpdate{ThemeID: &theme, Status: &state}
+	require.NoError(t, repo.UpdateTopic(ctx, 14, change))
+	checkThemeCounts(t, db, 12, 14)
+	_, err := db.Update(schema.CommentMessageTable).Set(goqu.Record{
+		schema.CommentMessageTableModeratorAttentionColName: schema.CommentMessageModeratorAttentionRequired,
+	}).Where(schema.CommentMessageTableItemIDCol.Eq(14)).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+
+	theme = 1
+	state = string(schema.ForumsTopicStatusDeleted)
+
+	require.ErrorIs(t, repo.UpdateTopic(ctx, 14, change), errCantDeleteTopicWithModeratorAttention)
+	count, err := db.From(schema.ForumsTopicsTable).Where(schema.ForumsTopicsTableIDCol.Eq(14),
+		schema.ForumsTopicsTableThemeIDCol.Eq(2),
+		schema.ForumsTopicsTableStatusCol.Eq(schema.ForumsTopicStatusClosed)).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	checkThemeCounts(t, db, 12, 14)
+}

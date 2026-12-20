@@ -311,53 +311,7 @@ func (s *Repository) SetStatus(
 	return errutil.Wrap(err, "pictures.SetStatus: execute statement")
 }
 
-func (s *Repository) GetVote(ctx context.Context, id, userID int64) (*VoteSummary, error) {
-	var value int32
-	if userID > 0 {
-		success, err := s.db.Select(schema.PictureVoteTableValueCol).
-			From(schema.PictureVoteTable).
-			Where(
-				schema.PictureVoteTablePictureIDCol.Eq(id),
-				schema.PictureVoteTableUserIDCol.Eq(userID),
-			).
-			ScanValContext(ctx, &value)
-		if err != nil {
-			return nil, fmt.Errorf("pictures.GetVote: scan result: %w", err)
-		}
-
-		if !success {
-			value = 0
-		}
-	}
-
-	st := struct {
-		Positive int32 `db:"positive"`
-		Negative int32 `db:"negative"`
-	}{}
-
-	success, err := s.db.Select(schema.PictureVoteSummaryTablePositiveCol, schema.PictureVoteSummaryTableNegativeCol).
-		From(schema.PictureVoteSummaryTable).
-		Where(schema.PictureVoteSummaryTablePictureIDCol.Eq(id)).
-		ScanStructContext(ctx, &st)
-	if err != nil {
-		return nil, fmt.Errorf("pictures.GetVote: scan result: %w", err)
-	}
-
-	if !success {
-		st.Positive = 0
-		st.Negative = 0
-	}
-
-	return &VoteSummary{
-		Value:    value,
-		Positive: st.Positive,
-		Negative: st.Negative,
-	}, nil
-}
-
-// GetVotesBatch returns a vote summary for each of the given pictures in two queries (one for the
-// per-picture positive/negative totals, one for this user's own vote) instead of the pair GetVote
-// runs per picture. Every requested id gets an entry, zero-valued when there is no data.
+// GetVotesBatch loads totals and the user's votes in two queries.
 func (s *Repository) GetVotesBatch(
 	ctx context.Context, ids []int64, userID int64,
 ) (map[int64]*VoteSummary, error) {
@@ -423,15 +377,31 @@ func (s *Repository) GetVotesBatch(
 	return result, nil
 }
 
-func (s *Repository) Vote(ctx context.Context, id int64, value int32, userID int64) error {
-	normalizedValue := 1
+func (s *Repository) Vote(ctx context.Context, id int64, value int32, userID int64) (*VoteSummary, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin picture vote: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Serialize writers before counting votes in a fresh statement snapshot.
+	var locked int64
+
+	found, err := tx.Select(schema.PictureTableIDCol).From(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(id)).
+		ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &locked)
+	if err != nil {
+		return nil, fmt.Errorf("lock picture for vote: %w", err)
+	}
+
+	if !found {
+		return nil, sql.ErrNoRows
+	}
+
+	normalizedValue := int32(1)
 	if value < 0 {
 		normalizedValue = -1
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	_, err := s.db.Insert(schema.PictureVoteTable).Rows(goqu.Record{
+	_, err = tx.Insert(schema.PictureVoteTable).Rows(goqu.Record{
 		schema.PictureVoteTablePictureIDColName: id,
 		schema.PictureVoteTableUserIDColName:    userID,
 		schema.PictureVoteTableValueColName:     normalizedValue,
@@ -444,10 +414,19 @@ func (s *Repository) Vote(ctx context.Context, id int64, value int32, userID int
 		},
 	)).Executor().ExecContext(ctx)
 	if err != nil {
-		return fmt.Errorf("pictures.Vote: execute statement: %w", err)
+		return nil, fmt.Errorf("pictures.Vote: execute statement: %w", err)
 	}
 
-	return s.updatePictureSummary(ctx, id)
+	summary := &VoteSummary{Value: normalizedValue}
+	if err := updatePictureSummary(ctx, tx, id, summary); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit picture vote: %w", err)
+	}
+
+	return summary, nil
 }
 
 func (s *Repository) CreateModerVoteTemplate(
@@ -1660,84 +1639,6 @@ func (s *Repository) HasVote(ctx context.Context, pictureID, userID int64) (bool
 	return success && exists, errutil.Wrap(err, "pictures.HasVote: scan result")
 }
 
-func (s *Repository) Accept(
-	ctx context.Context,
-	pictureID, userID int64,
-) (bool, bool, error) {
-	isFirstTimeAccepted := false
-
-	if pictureID == 0 {
-		return false, false, sql.ErrNoRows
-	}
-
-	picture, err := s.Picture(ctx, &query.PictureListOptions{ID: pictureID}, nil, OrderByNone)
-	if err != nil {
-		return false, false, err
-	}
-
-	rec := goqu.Record{
-		schema.PictureTableStatusColName:             schema.PictureStatusAccepted,
-		schema.PictureTableChangeStatusUserIDColName: userID,
-	}
-
-	if !picture.AcceptDatetime.Valid {
-		rec[schema.PictureTableAcceptDatetimeColName] = schema.Now()
-		isFirstTimeAccepted = true
-	}
-
-	res, err := s.db.Update(schema.PictureTable).Set(rec).
-		Where(schema.PictureTableIDCol.Eq(pictureID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, false, fmt.Errorf("pictures.Accept: execute statement: %w", err)
-	}
-
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return isFirstTimeAccepted, false, fmt.Errorf("pictures.Accept: read affected row count: %w", err)
-	}
-
-	success := affected > 0
-
-	// Only notify the "new pictures" live-reload channel the first time a picture
-	// becomes accepted (i.e. when accept_datetime is newly set) — that's the only case
-	// where the index page's accept-datetime-ordered list actually changes.
-	if success && isFirstTimeAccepted {
-		if err := s.afterPictureAccepted(ctx); err != nil {
-			return isFirstTimeAccepted, success, err
-		}
-
-		if err := s.afterPictureAcceptedAchievements(ctx, picture.OwnerID, userID); err != nil {
-			return isFirstTimeAccepted, success, err
-		}
-	}
-
-	return isFirstTimeAccepted, success, nil
-}
-
-func (s *Repository) QueueRemove(ctx context.Context, pictureID, userID int64) (bool, error) {
-	res, err := s.db.Update(schema.PictureTable).Set(removalRecord(userID)).
-		Where(schema.PictureTableIDCol.Eq(pictureID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("pictures.QueueRemove: execute statement: %w", err)
-	}
-
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("pictures.QueueRemove: read affected row count: %w", err)
-	}
-
-	success := affected > 0
-	if success {
-		if err := s.afterPictureQueuedForRemoval(ctx, userID); err != nil {
-			return false, err
-		}
-	}
-
-	return success, nil
-}
-
 func (s *Repository) PictureItemSelect(
 	options *query.PictureItemListOptions,
 ) (*goqu.SelectDataset, error) {
@@ -2490,19 +2391,20 @@ func (s *Repository) editPicture(
 	return nil
 }
 
-func (s *Repository) updatePictureSummary(ctx context.Context, id int64) error {
-	_, err := s.db.Insert(schema.PictureVoteSummaryTable).Rows(goqu.Record{
+func updatePictureSummary(ctx context.Context, tx *goqu.TxDatabase, id int64, summary *VoteSummary) error {
+	_, err := tx.Insert(schema.PictureVoteSummaryTable).Rows(goqu.Record{
 		schema.PictureVoteSummaryTablePictureIDColName: id,
-		schema.PictureVoteSummaryTablePositiveColName: s.db.Select(goqu.COUNT(goqu.Star())).
+		schema.PictureVoteSummaryTablePositiveColName: tx.Select(goqu.COUNT(goqu.Star())).
 			From(schema.PictureVoteTable).
 			Where(schema.PictureVoteTablePictureIDCol.Eq(id), schema.PictureVoteTableValueCol.Gt(0)),
-		schema.PictureVoteSummaryTableNegativeColName: s.db.Select(goqu.COUNT(goqu.Star())).
+		schema.PictureVoteSummaryTableNegativeColName: tx.Select(goqu.COUNT(goqu.Star())).
 			From(schema.PictureVoteTable).
 			Where(schema.PictureVoteTablePictureIDCol.Eq(id), schema.PictureVoteTableValueCol.Lt(0)),
 	}).OnConflict(goqu.DoUpdate(schema.PictureVoteSummaryTablePictureIDColName, goqu.Record{
 		schema.PictureVoteSummaryTablePositiveColName: schema.Excluded(schema.PictureVoteSummaryTablePositiveColName),
 		schema.PictureVoteSummaryTableNegativeColName: schema.Excluded(schema.PictureVoteSummaryTableNegativeColName),
-	})).Executor().ExecContext(ctx)
+	})).Returning(schema.PictureVoteSummaryTablePositiveCol, schema.PictureVoteSummaryTableNegativeCol).
+		Executor().ScanStructContext(ctx, summary)
 
 	return errutil.Wrap(err, "pictures.updatePictureSummary: execute statement")
 }

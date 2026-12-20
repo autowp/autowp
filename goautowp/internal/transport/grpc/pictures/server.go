@@ -53,12 +53,12 @@ import (
 )
 
 const (
-	refreshPicturesCountErrorPrefix = "RefreshPicturesCount error: "
-	newboxPicturesPerPage           = 60
-	newboxPicturesPerLine           = 6
-	newboxGroupTypeItem             = "item"
-	newboxGroupTypePicture          = "picture"
-	newboxGroupTypePictures         = "pictures"
+	moderationTimeout       = 30 * time.Second
+	newboxPicturesPerPage   = 60
+	newboxPicturesPerLine   = 6
+	newboxGroupTypeItem     = "item"
+	newboxGroupTypePicture  = "picture"
+	newboxGroupTypePictures = "pictures"
 
 	galleryItemsPerPage = 10
 
@@ -162,12 +162,7 @@ func (s *Server) Vote(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	err = s.repository.Vote(ctx, in.GetPictureId(), in.GetValue(), userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	vote, err := s.repository.GetVote(ctx, in.GetPictureId(), userCtx.UserID)
+	vote, err := s.repository.Vote(ctx, in.GetPictureId(), in.GetValue(), userCtx.UserID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -992,8 +987,6 @@ func (s *Server) UpdatePicture(
 		return nil, status.Error(codes.InvalidArgument, "unknown license")
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
 	success, err := s.repository.UpdatePicture(
 		ctx, pictureID, values.GetSpecialName(),
 		inDate.year, inDate.month, inDate.day,
@@ -1046,9 +1039,11 @@ func (s *Server) UpdatePicture(
 		return nil, err
 	}
 
-	err = s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, pictureID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
+	defer cancel()
+
+	if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(followup, pictureID); err != nil {
+		logging.Errorf("flush updated picture %d: %s", pictureID, err)
 	}
 
 	return &emptypb.Empty{}, nil
@@ -1962,24 +1957,14 @@ func (s *Server) setPictureStatus(
 			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 
-		success, err := s.repository.QueueRemove(ctx, pic.ID, userCtx.UserID)
+		success, err := s.repository.QueueRemove(ctx, pic.ID, userCtx.UserID, pic.Status)
 		if err != nil {
-			return status.Error(codes.Internal, err.Error())
+			return moderationError(err)
 		}
 
 		if success {
-			err = s.notifyRemoving(ctx, pic, userCtx.UserID)
-			if err != nil {
-				return status.Error(codes.Internal, err.Error())
-			}
-
-			err = s.events.Add(ctx, audit.Event{
-				UserID:   userCtx.UserID,
-				Message:  fmt.Sprintf("Картинка `%d` поставлена в очередь на удаление", pic.ID),
-				Pictures: []int64{pic.ID},
-			})
-			if err != nil {
-				return status.Error(codes.Internal, err.Error())
+			if err := s.notifyRemoving(ctx, pic, userCtx.UserID); err != nil {
+				logging.Errorf("notify picture removal %d: %s", pic.ID, err)
 			}
 		}
 
@@ -2658,7 +2643,8 @@ func (s *Server) sendLocalizedMessageVia(
 func (s *Server) notifyAccepted(
 	ctx context.Context, pic *schema.PictureRow, userID int64, isFirstTimeAccepted bool,
 ) error {
-	ctx = context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
+	defer cancel()
 
 	if isFirstTimeAccepted {
 		err := s.sendLocalizedMessage(
@@ -2704,7 +2690,8 @@ func (s *Server) notifyRemoving(
 	pic *schema.PictureRow,
 	userID int64,
 ) error {
-	ctx = context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
+	defer cancel()
 
 	return s.sendLocalizedModerationMessage(
 		ctx, userID, pic.OwnerID, "pm/your-picture-%s-enqueued-to-remove-%s",
@@ -3237,38 +3224,26 @@ func (s *Server) acceptPicture(ctx context.Context, pic *schema.PictureRow, user
 		return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	isFirstTimeAccepted, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID)
+	first, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID, pic.Status)
 	if err != nil {
-		return status.Errorf(codes.Internal, "Accept error: %v", err)
+		return moderationError(err)
 	}
 
 	if success {
-		err = s.events.Add(ctx, audit.Event{
-			UserID:   userCtx.UserID,
-			Message:  fmt.Sprintf("Картинка `%d` принята", pic.ID),
-			Pictures: []int64{pic.ID},
-		})
-		if err != nil {
-			return status.Errorf(codes.Internal, "%v", err)
-		}
-
-		if pic.OwnerID.Valid {
-			err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
-			if err != nil {
-				return status.Errorf(
-					codes.Internal,
-					"%s%s", refreshPicturesCountErrorPrefix, err,
-				)
-			}
-		}
-
-		err = s.notifyAccepted(ctx, pic, userCtx.UserID, isFirstTimeAccepted)
-		if err != nil {
-			return status.Errorf(codes.Internal, "notifyAccepted error: %v", err)
+		if err := s.notifyAccepted(ctx, pic, userCtx.UserID, first); err != nil {
+			logging.Errorf("notify picture acceptance %d: %s", pic.ID, err)
 		}
 	}
 
 	return nil
+}
+
+func moderationError(err error) error {
+	if errors.Is(err, pictures.ErrStatusChanged) {
+		return status.Error(codes.Aborted, err.Error())
+	}
+
+	return status.Error(codes.Internal, err.Error())
 }
 
 func hasModeratorFilters(inOptions *pb.PictureListOptions) bool {

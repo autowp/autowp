@@ -209,28 +209,27 @@ func (s *Server) UpdateTopic(
 	values := in.GetTopic()
 	maskPaths := in.GetUpdateMask().GetPaths()
 
+	var change forums.TopicUpdate
+
 	if util.Contains(maskPaths, "theme_id") {
-		err = s.forums.MoveTopic(ctx, values.GetId(), values.GetThemeId())
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+		theme := values.GetThemeId()
+		change.ThemeID = &theme
 	}
 
 	if util.Contains(maskPaths, "status") {
-		switch values.GetStatus() {
-		case string(schema.ForumsTopicStatusClosed):
-			err = s.forums.Close(ctx, values.GetId())
-		case string(schema.ForumsTopicStatusNormal):
-			err = s.forums.Open(ctx, values.GetId())
-		case string(schema.ForumsTopicStatusDeleted):
-			err = s.forums.Delete(ctx, values.GetId())
+		state := values.GetStatus()
+		switch state {
+		case string(schema.ForumsTopicStatusClosed),
+			string(schema.ForumsTopicStatusNormal),
+			string(schema.ForumsTopicStatusDeleted):
+			change.Status = &state
 		default:
-			return nil, status.Errorf(codes.InvalidArgument, "invalid status")
+			return nil, status.Error(codes.InvalidArgument, "invalid status")
 		}
+	}
 
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	if err := s.forums.UpdateTopic(ctx, values.GetId(), change); err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &emptypb.Empty{}, nil

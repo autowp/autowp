@@ -383,4 +383,28 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 		CountContext(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+
+	reply := opts.Post
+	reply.TypeID = schema.CommentMessageTypeIDForums
+	reply.ItemID = id
+	reply.Message = "Reply"
+	replyID, err := repo.commentsRepository.Add(ctx, reply)
+	require.NoError(t, err)
+
+	check := func(expected int) {
+		t.Helper()
+
+		var messages int
+
+		found, err := db.Select(schema.ForumsThemesTableMessagesCol).
+			From(schema.ForumsThemesTable).
+			Where(schema.ForumsThemesTableIDCol.Eq(1)).
+			ScanValContext(ctx, &messages)
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Equal(t, expected, messages)
+	}
+	check(2)
+	require.NoError(t, repo.commentsRepository.DeleteMessageByAuthor(ctx, replyID, reply.UserID))
+	check(1)
 }

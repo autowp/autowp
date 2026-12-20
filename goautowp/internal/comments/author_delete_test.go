@@ -198,3 +198,25 @@ func TestReplyDuringAuthorDelete(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, count)
 }
+
+func TestEditDuringModeration(t *testing.T) {
+	t.Parallel()
+	repo, db, opts := newCommentThread(t)
+	ctx := t.Context()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.Update(schema.CommentMessageTable).Set(goqu.Record{
+		schema.CommentMessageTableModeratorAttentionColName: schema.CommentMessageModeratorAttentionRequired,
+	}).Where(schema.CommentMessageTableIDCol.Eq(opts.ParentID)).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() { done <- repo.UpdateMessage(ctx, opts.ParentID, opts.UserID, "changed") }()
+
+	waitForCommentLock(t, tx)
+	require.NoError(t, tx.Commit())
+	require.ErrorIs(t, <-done, ErrMessageLocked)
+}

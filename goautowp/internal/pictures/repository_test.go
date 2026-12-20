@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -184,7 +185,7 @@ func TestTopLikesAndTopOwnerFansExcludeDeletedUsers(t *testing.T) {
 	voter := createRandomUser(t, db)
 	pictureID := createTestPicture(t, db, sql.NullInt64{Int64: owner, Valid: true})
 
-	err := repo.Vote(ctx, pictureID, 1, voter)
+	_, err := repo.Vote(ctx, pictureID, 1, voter)
 	require.NoError(t, err)
 
 	topLikes, err := repo.TopLikes(ctx, 1000)
@@ -232,7 +233,7 @@ func TestAcceptCallsAchievementsCallback(t *testing.T) {
 	moderatorID := createRandomUser(t, db)
 	pictureID := createTestPicture(t, db, sql.NullInt64{Int64: ownerID, Valid: true})
 
-	isFirstTime, success, err := repo.Accept(ctx, pictureID, moderatorID)
+	isFirstTime, success, err := repo.Accept(ctx, pictureID, moderatorID, schema.PictureStatusRemoved)
 	require.NoError(t, err)
 	require.True(t, success)
 	require.True(t, isFirstTime)
@@ -242,9 +243,9 @@ func TestAcceptCallsAchievementsCallback(t *testing.T) {
 	require.Equal(t, moderatorID, calls[0].moderatorID)
 
 	// Re-accepting an already-accepted picture must NOT fire the callback again.
-	isFirstTime, success, err = repo.Accept(ctx, pictureID, moderatorID)
+	isFirstTime, success, err = repo.Accept(ctx, pictureID, moderatorID, schema.PictureStatusRemoved)
 	require.NoError(t, err)
-	require.True(t, success)
+	require.False(t, success)
 	require.False(t, isFirstTime)
 	require.Len(t, calls, 1)
 }
@@ -267,7 +268,7 @@ func TestQueueRemoveCallsAchievementsCallback(t *testing.T) {
 	moderatorID := createRandomUser(t, db)
 	pictureID := createTestPicture(t, db, sql.NullInt64{})
 
-	success, err := repo.QueueRemove(ctx, pictureID, moderatorID)
+	success, err := repo.QueueRemove(ctx, pictureID, moderatorID, schema.PictureStatusRemoved)
 	require.NoError(t, err)
 	require.True(t, success)
 	require.Equal(t, []int64{moderatorID}, calledWith)
@@ -419,7 +420,7 @@ func TestClearExpiredPictureRechecksStatus(t *testing.T) {
 	}
 	expire()
 
-	_, ok, err := repo.Accept(ctx, id, moderator)
+	_, ok, err := repo.Accept(ctx, id, moderator, schema.PictureStatusRemoving)
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NoError(t, repo.clearExpiredPicture(ctx, id))
@@ -584,4 +585,86 @@ func TestUploadRollsBackOnSubscriptionFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Zero(t, uploads)
+}
+
+func TestConcurrentPictureVotes(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	ctx := t.Context()
+	id := createTestPicture(t, db, sql.NullInt64{})
+	voters := []int64{createRandomUser(t, db), createRandomUser(t, db)}
+
+	type result struct {
+		summary *VoteSummary
+		err     error
+	}
+
+	results := make(chan result, len(voters))
+	for _, user := range voters {
+		go func() { summary, err := repo.Vote(ctx, id, 1, user); results <- result{summary, err} }()
+	}
+
+	totals := make([]int32, 0, len(voters))
+
+	for range voters {
+		r := <-results
+		require.NoError(t, r.err)
+		totals = append(totals, r.summary.Positive)
+	}
+
+	require.ElementsMatch(t, []int32{1, 2}, totals)
+
+	summary, err := repo.Vote(ctx, id, -1, voters[0])
+	require.NoError(t, err)
+	require.Equal(t, &VoteSummary{Value: -1, Positive: 1, Negative: 1}, summary)
+}
+
+func TestConcurrentPictureModeration(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	db, repo := repositoryWithCallbacks(t, func(context.Context, sql.NullInt64, int64) error {
+		calls.Add(1)
+
+		return context.DeadlineExceeded
+	}, func(context.Context, int64) error { return context.DeadlineExceeded })
+	ctx := t.Context()
+	id := createTestPicture(t, db, sql.NullInt64{})
+	moderator := createRandomUser(t, db)
+
+	type result struct {
+		first, changed bool
+		err            error
+	}
+
+	done := make(chan result, 2)
+
+	for range 2 {
+		go func() {
+			first, changed, err := repo.Accept(ctx, id, moderator, schema.PictureStatusRemoved)
+			done <- result{first, changed, err}
+		}()
+	}
+
+	changes := make([]bool, 0, 2)
+
+	for range 2 {
+		r := <-done
+		require.NoError(t, r.err)
+		require.Equal(t, r.changed, r.first)
+		changes = append(changes, r.changed)
+	}
+
+	require.ElementsMatch(t, []bool{true, false}, changes)
+	require.EqualValues(t, 1, calls.Load())
+
+	_, err := repo.QueueRemove(ctx, id, moderator, schema.PictureStatusRemoved)
+	require.ErrorIs(t, err, ErrStatusChanged)
+	changed, err := repo.QueueRemove(ctx, id, moderator, schema.PictureStatusAccepted)
+	require.NoError(t, err)
+	require.True(t, changed)
+	changed, err = repo.QueueRemove(ctx, id, moderator, schema.PictureStatusAccepted)
+	require.NoError(t, err)
+	require.False(t, changed)
 }

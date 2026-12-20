@@ -53,6 +53,11 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 			return nil
 		},
 	})
+	_, _, err = repo.Accept(ctx, 12, 9, schema.PictureStatusInbox)
+	require.ErrorContains(t, err, "stop_audit")
+	require.Zero(t, callbacks)
+	checkReplacement(t, db, false)
+
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
 	require.ErrorContains(t, err, "stop_audit")
 	require.Zero(t, callbacks)

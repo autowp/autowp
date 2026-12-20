@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/errutil"
+	forumstats "github.com/autowp/goautowp/internal/forums/stats"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/messaging"
@@ -339,55 +340,55 @@ func (s *Repository) RestoreMessage(ctx context.Context, commentID int64) error 
 // the comment is deleted, or a moderator has flagged it. Edits within commentEditGracePeriod of
 // posting stay silent; later ones set updated_at, which drives the "edited" marker.
 func (s *Repository) UpdateMessage(ctx context.Context, commentID, byUserID int64, message string) error {
-	var row struct {
-		AuthorID           sql.NullInt64                           `db:"author_id"`
-		Deleted            bool                                    `db:"deleted"`
-		ModeratorAttention schema.CommentMessageModeratorAttention `db:"moderator_attention"`
-		CreatedAt          time.Time                               `db:"datetime"`
-	}
+	return s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
+		var row struct {
+			AuthorID           sql.NullInt64                           `db:"author_id"`
+			Deleted            bool                                    `db:"deleted"`
+			ModeratorAttention schema.CommentMessageModeratorAttention `db:"moderator_attention"`
+			CreatedAt          time.Time                               `db:"datetime"`
+		}
 
-	found, err := s.db.Select(
-		schema.CommentMessageTableAuthorIDCol,
-		schema.CommentMessageTableDeletedCol,
-		schema.CommentMessageTableModeratorAttentionCol,
-		schema.CommentMessageTableDatetimeCol,
-	).
-		From(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-		ScanStructContext(ctx, &row)
-	if err != nil {
-		return fmt.Errorf("comments.UpdateMessage: scan result: %w", err)
-	}
+		found, err := tx.Select(
+			schema.CommentMessageTableAuthorIDCol,
+			schema.CommentMessageTableDeletedCol,
+			schema.CommentMessageTableModeratorAttentionCol,
+			schema.CommentMessageTableDatetimeCol,
+		).
+			From(schema.CommentMessageTable).
+			Where(schema.CommentMessageTableIDCol.Eq(commentID)).
+			ForUpdate(goqu.Wait).ScanStructContext(ctx, &row)
+		if err != nil {
+			return fmt.Errorf("comments.UpdateMessage: scan result: %w", err)
+		}
 
-	if !found {
-		return ErrMessageNotFound
-	}
+		if !found {
+			return ErrMessageNotFound
+		}
 
-	if !row.AuthorID.Valid || row.AuthorID.Int64 != byUserID {
-		return ErrNotMessageAuthor
-	}
+		if !row.AuthorID.Valid || row.AuthorID.Int64 != byUserID {
+			return ErrNotMessageAuthor
+		}
 
-	if row.Deleted {
-		return ErrMessageIsDeleted
-	}
+		if row.Deleted {
+			return ErrMessageIsDeleted
+		}
 
-	if row.ModeratorAttention == schema.CommentMessageModeratorAttentionRequired {
-		return ErrMessageLocked
-	}
+		if row.ModeratorAttention == schema.CommentMessageModeratorAttentionRequired {
+			return ErrMessageLocked
+		}
 
-	set := goqu.Record{schema.CommentMessageTableMessageColName: message}
-	if time.Since(row.CreatedAt) > commentEditGracePeriod {
-		set[schema.CommentMessageTableUpdatedAtColName] = schema.Now()
-	}
+		set := goqu.Record{schema.CommentMessageTableMessageColName: message}
+		if time.Since(row.CreatedAt) > commentEditGracePeriod {
+			set[schema.CommentMessageTableUpdatedAtColName] = schema.Now()
+		}
 
-	ctx = context.WithoutCancel(ctx)
+		_, err = tx.Update(schema.CommentMessageTable).
+			Set(set).
+			Where(schema.CommentMessageTableIDCol.Eq(commentID)).
+			Executor().ExecContext(ctx)
 
-	_, err = s.db.Update(schema.CommentMessageTable).
-		Set(set).
-		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "comments.UpdateMessage: execute statement")
+		return errutil.Wrap(err, "comments.UpdateMessage: execute statement")
+	})
 }
 
 // DeleteMessageByAuthor removes the author's own comment: a hard delete when nothing hangs off
@@ -572,6 +573,10 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 			if err := completeMessage(ctx, tx, opts.ParentID); err != nil {
 				return err
 			}
+		}
+
+		if err := refreshForumMessages(ctx, tx, opts.TypeID, opts.ItemID); err != nil {
+			return err
 		}
 
 		if opts.RecordActivity {
@@ -2103,7 +2108,33 @@ func deleteLeafComment(ctx context.Context, tx *goqu.TxDatabase, row schema.Comm
 		}
 	}
 
-	return refreshTopic(ctx, tx, row.TypeID, row.ItemID)
+	if err := refreshTopic(ctx, tx, row.TypeID, row.ItemID); err != nil {
+		return err
+	}
+
+	return refreshForumMessages(ctx, tx, row.TypeID, row.ItemID)
+}
+
+func refreshForumMessages(ctx context.Context, tx *goqu.TxDatabase, kind schema.CommentMessageType, id int64) error {
+	if kind != schema.CommentMessageTypeIDForums {
+		return nil
+	}
+
+	// Inserts already hold a shared topic lock. A deletion holds the message
+	// first, so avoid waiting behind a move that may need the same message.
+	var theme sql.NullInt64
+
+	found, err := tx.Select(schema.ForumsTopicsTableThemeIDCol).From(schema.ForumsTopicsTable).
+		Where(schema.ForumsTopicsTableIDCol.Eq(id)).ForShare(goqu.NoWait).ScanValContext(ctx, &theme)
+	if err != nil {
+		return fmt.Errorf("find forum theme: %w", err)
+	}
+
+	if !found || !theme.Valid {
+		return nil
+	}
+
+	return errutil.Wrap(forumstats.Refresh(ctx, tx, theme.Int64), "refresh forum message counts")
 }
 
 func (s *Repository) columns(fetchMessage, fetchVote, fetchIP bool) []any {

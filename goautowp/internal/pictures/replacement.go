@@ -9,7 +9,6 @@ import (
 	"github.com/autowp/goautowp/internal/audit"
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/errutil"
-	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
@@ -146,7 +145,7 @@ func (p *PictureReplacement) apply(ctx context.Context, tx *goqu.TxDatabase, mod
 		return fmt.Errorf("transfer discussion: %w", err)
 	}
 
-	if err := p.refreshOwners(ctx, tx); err != nil {
+	if err := refreshPictureOwners(ctx, tx, p.Incoming.OwnerID, p.Outgoing.OwnerID); err != nil {
 		return err
 	}
 
@@ -164,8 +163,8 @@ func (p *PictureReplacement) apply(ctx context.Context, tx *goqu.TxDatabase, mod
 	)
 }
 
-func (p *PictureReplacement) refreshOwners(ctx context.Context, tx *goqu.TxDatabase) error {
-	owners := schema.UserTableIDCol.In(p.Incoming.OwnerID, p.Outgoing.OwnerID)
+func refreshPictureOwners(ctx context.Context, tx *goqu.TxDatabase, ids ...sql.NullInt64) error {
+	owners := schema.UserTableIDCol.In(ids)
 
 	_, err := tx.Select(schema.UserTableIDCol).From(schema.UserTable).Where(owners).
 		Order(schema.UserTableIDCol.Asc()).ForNoKeyUpdate(goqu.Wait).Executor().ExecContext(ctx)
@@ -182,27 +181,16 @@ func (p *PictureReplacement) refreshOwners(ctx context.Context, tx *goqu.TxDatab
 		Executor().
 		ExecContext(ctx)
 
-	return errutil.Wrap(err, "refresh replacement owner counts")
+	return errutil.Wrap(err, "refresh picture owner counts")
 }
 
 func (s *Repository) afterReplacement(ctx context.Context, pair *PictureReplacement, moderator int64) {
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
-	defer cancel()
-
 	if pair.Incoming.Status != schema.PictureStatusAccepted && !pair.Incoming.AcceptDatetime.Valid {
-		if err := s.afterPictureAccepted(followup); err != nil {
-			logging.Errorf("broadcast accepted replacement %d: %s", pair.Incoming.ID, err)
-		}
-
-		if err := s.afterPictureAcceptedAchievements(followup, pair.Incoming.OwnerID, moderator); err != nil {
-			logging.Errorf("award accepted replacement %d: %s", pair.Incoming.ID, err)
-		}
+		s.afterFirstAcceptance(ctx, pair.Incoming.ID, pair.Incoming.OwnerID, moderator)
 	}
 
 	if pair.Outgoing.Status != schema.PictureStatusRemoving {
-		if err := s.afterPictureQueuedForRemoval(followup, moderator); err != nil {
-			logging.Errorf("award replaced picture removal %d: %s", pair.Outgoing.ID, err)
-		}
+		s.afterRemoval(ctx, pair.Outgoing.ID, moderator)
 	}
 }
 

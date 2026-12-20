@@ -5,9 +5,12 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
@@ -204,6 +207,23 @@ func TestUpdateTopicStatus(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NotEmpty(t, topic)
+
+	_, err = client.UpdateTopic(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
+		&pb.UpdateTopicRequest{
+			Topic:      &pb.Topic{Id: topic.GetId(), ThemeId: 1, Status: "invalid"},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"theme_id", "status"}},
+		},
+	)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	var themeID int64
+
+	found, err := goquDB.Select(schema.ForumsTopicsTableThemeIDCol).From(schema.ForumsTopicsTable).
+		Where(schema.ForumsTopicsTableIDCol.Eq(topic.GetId())).ScanValContext(ctx, &themeID)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.EqualValues(t, 2, themeID)
 
 	_, err = client.UpdateTopic(
 		metadata.AppendToOutgoingContext(
