@@ -590,6 +590,21 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 }
 
 func insertComment(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) (int64, error) {
+	if opts.TypeID == schema.CommentMessageTypeIDForums {
+		// A topic can be closed or purged after the request was validated.
+		var status schema.ForumsTopicStatus
+
+		found, err := tx.Select(schema.ForumsTopicsTableStatusCol).From(schema.ForumsTopicsTable).
+			Where(schema.ForumsTopicsTableIDCol.Eq(opts.ItemID)).ForShare(goqu.Wait).ScanValContext(ctx, &status)
+		if err != nil {
+			return 0, fmt.Errorf("lock forum topic: %w", err)
+		}
+
+		if !found || status != schema.ForumsTopicStatusNormal {
+			return 0, errForumsTopicClosed
+		}
+	}
+
 	if opts.ParentID > 0 {
 		deleted := false
 
@@ -757,7 +772,7 @@ func (s *Repository) AssertItem(
 			return sql.ErrNoRows
 		}
 
-		if topicStatus == schema.ForumsTopicStatusClosed {
+		if topicStatus != schema.ForumsTopicStatusNormal {
 			return errForumsTopicClosed
 		}
 
@@ -1684,9 +1699,14 @@ func (s *Repository) DeleteTopic(
 	typeID schema.CommentMessageType,
 	itemID int64,
 ) error {
-	ctx = context.WithoutCancel(ctx)
+	return s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
+		return DeleteTopicTx(ctx, tx, typeID, itemID)
+	})
+}
 
-	_, err := s.db.Delete(schema.CommentMessageTable).Where(
+// DeleteTopicTx removes a discussion in the same transaction as its parent object.
+func DeleteTopicTx(ctx context.Context, tx *goqu.TxDatabase, typeID schema.CommentMessageType, itemID int64) error {
+	_, err := tx.Delete(schema.CommentMessageTable).Where(
 		schema.CommentMessageTableTypeIDCol.Eq(typeID),
 		schema.CommentMessageTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
@@ -1694,7 +1714,7 @@ func (s *Repository) DeleteTopic(
 		return fmt.Errorf("comments.DeleteTopic: delete messages: %w", err)
 	}
 
-	_, err = s.db.Delete(schema.CommentTopicTable).Where(
+	_, err = tx.Delete(schema.CommentTopicTable).Where(
 		schema.CommentTopicTableTypeIDCol.Eq(typeID),
 		schema.CommentTopicTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
@@ -1702,7 +1722,7 @@ func (s *Repository) DeleteTopic(
 		return fmt.Errorf("comments.DeleteTopic: delete topic: %w", err)
 	}
 
-	_, err = s.db.Delete(schema.CommentTopicViewTable).Where(
+	_, err = tx.Delete(schema.CommentTopicViewTable).Where(
 		schema.CommentTopicViewTableTypeIDCol.Eq(typeID),
 		schema.CommentTopicViewTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
@@ -1710,7 +1730,7 @@ func (s *Repository) DeleteTopic(
 		return fmt.Errorf("comments.DeleteTopic: delete views: %w", err)
 	}
 
-	_, err = s.db.Delete(schema.CommentTopicSubscribeTable).Where(
+	_, err = tx.Delete(schema.CommentTopicSubscribeTable).Where(
 		schema.CommentTopicSubscribeTableTypeIDCol.Eq(typeID),
 		schema.CommentTopicSubscribeTableItemIDCol.Eq(itemID),
 	).Executor().ExecContext(ctx)
