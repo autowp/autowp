@@ -173,14 +173,16 @@ func (s *Server) CreateTrafficWhitelistItem(
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	ctx = context.WithoutCancel(ctx)
+	const whitelistTimeout = 30 * time.Second
 
-	err = s.traffic.Whitelist.Add(ctx, ip, "manual click")
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	ctx, cancel := context.WithTimeout(ctx, whitelistTimeout)
+	defer cancel()
+
+	err = s.traffic.Whitelist.AddAndUnban(ctx, ip)
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return nil, status.FromContextError(err).Err()
 	}
 
-	err = s.traffic.Ban.Remove(ctx, ip)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

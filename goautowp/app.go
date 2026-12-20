@@ -5,13 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
-	"sync"
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -24,7 +21,6 @@ import (
 	"github.com/autowp/goautowp/internal/messaging"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/autowp/goautowp/internal/telegram"
 	"github.com/autowp/goautowp/internal/transport/grpc/imagemapper"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // enable postgres dialect
 	"github.com/golang-migrate/migrate/v4"
@@ -72,63 +68,41 @@ func (s *Application) ServeGRPC(ctx context.Context, quit chan bool) error {
 		return fmt.Errorf("goautowp.ServeGRPC: Listen: %w", err)
 	}
 
-	go func() {
-		<-quit
+	done := make(chan struct{})
 
-		grpcServer.GracefulStop()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+
+		select {
+		case <-quit:
+			timer := time.AfterFunc(httpShutdownTimeout, grpcServer.Stop)
+			defer timer.Stop()
+
+			grpcServer.GracefulStop()
+		case <-done:
+		}
 	}()
 
 	logging.Println("gRPC listener started")
 
 	err = grpcServer.Serve(lis)
-	if err != nil {
-		// cannot panic, because this probably is an intentional close
-		logging.Printf("gRPC: Serve() error: %s", err)
-	}
 
+	close(done)
+	<-stopped
 	logging.Println("gRPC listener stopped")
 
-	return nil
+	return errutil.Wrap(err, "serve gRPC")
 }
 
-// runWorker starts fn on its own goroutine, tracked by wg. A returned error is logged; a panic is
-// recovered and logged with its stack. One failing worker must not take the whole process down
-// with it - the others keep running and graceful shutdown still works.
-func runWorker(wg *sync.WaitGroup, name string, fn func() error) {
-	const panicStackBufSize = 64 << 10
-
-	wg.Go(func() {
-		defer func() {
-			panicValue := recover()
-			if panicValue == nil {
-				return
-			}
-
-			stack := make([]byte, panicStackBufSize)
-			stack = stack[:runtime.Stack(stack, false)]
-
-			slog.Error("recovered from panic in worker",
-				"worker", name,
-				"panic", panicValue,
-				"stack", string(stack),
-			)
-		}()
-
-		if err := fn(); err != nil {
-			slog.With("worker", name).Error(err.Error())
-		}
-	})
-}
-
-func (s *Application) Serve(ctx context.Context, options ServeOptions, quit chan bool) error {
-	wg := sync.WaitGroup{}
-	background := sync.WaitGroup{}
+func (s *Application) Serve(ctx context.Context, options ServeOptions, shutdown chan bool) error {
+	workers := newServiceWorkers()
+	listen := func(name string, serve func(context.Context, chan bool) error) {
+		workers.run(&workers.listeners, name, func() error { return serve(ctx, workers.quit) })
+	}
 
 	workerCtx, stopWorkers := context.WithCancel(context.WithoutCancel(ctx))
-	defer func() {
-		stopWorkers()
-		background.Wait()
-	}()
+	defer stopWorkers()
 
 	if options.GRPC || options.Public {
 		repository, err := s.container.PicturesRepository(ctx)
@@ -144,12 +118,12 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, quit chan
 
 			worker := pictures.CleanupWorker{Pictures: repository, Comments: commentsRepo, Queue: "author-cleanup"}
 
-			runWorker(&background, "author-cleanup-publisher", func() error {
+			workers.run(&workers.background, "author-cleanup-publisher", func() error {
 				worker.Run(workerCtx, true)
 
 				return nil
 			})
-			runWorker(&background, "author-cleanup-consumer", func() error {
+			workers.run(&workers.background, "author-cleanup-consumer", func() error {
 				worker.Run(workerCtx, false)
 
 				return nil
@@ -157,7 +131,7 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, quit chan
 		}
 
 		// Flush the last views only after the HTTP/gRPC workers have drained their requests.
-		runWorker(&background, "picture-views", func() error {
+		workers.run(&workers.background, "picture-views", func() error {
 			repository.RunViewRecorder(workerCtx)
 
 			return nil
@@ -165,36 +139,34 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, quit chan
 	}
 
 	if options.DuplicateFinderAMQP {
-		runWorker(&wg, "duplicate-finder-amqp", func() error { return s.ListenDuplicateFinderAMQP(ctx, quit) })
+		listen("duplicate-finder-amqp", s.ListenDuplicateFinderAMQP)
 	}
 
 	if options.MonitoringAMQP {
-		runWorker(&wg, "monitoring-amqp", func() error { return s.ListenMonitoringAMQP(ctx, quit) })
+		listen("monitoring-amqp", s.ListenMonitoringAMQP)
 	}
 
 	if options.GRPC {
-		runWorker(&wg, "grpc", func() error { return s.ServeGRPC(ctx, quit) })
+		listen("grpc", s.ServeGRPC)
 	}
 
 	if options.Public {
-		runWorker(&wg, "public-http", func() error { return s.ServePublic(ctx, quit) })
-		runWorker(&wg, "messaging-ws-events", func() error { return s.ListenMessagingWSEvents(ctx, quit) })
-		runWorker(&wg, "pictures-ws-events", func() error { return s.ListenPicturesWSEvents(ctx, quit) })
+		listen("public-http", s.ServePublic)
+		listen("messaging-ws-events", s.ListenMessagingWSEvents)
+		listen("pictures-ws-events", s.ListenPicturesWSEvents)
 	}
 
 	if options.Autoban {
-		runWorker(&wg, "autoban", func() error { return s.Autoban(ctx, quit) })
+		listen("autoban", s.Autoban)
 	}
 
 	if options.AttrsUpdateValuesAMQP {
-		runWorker(&wg, "attrs-update-values-amqp", func() error { return s.AttrsUpdateValuesAMQP(ctx, quit) })
+		listen("attrs-update-values-amqp", s.AttrsUpdateValuesAMQP)
 	}
 
-	runWorker(&wg, "metrics-http", func() error { return s.ServeMetrics(ctx, quit) })
+	listen("metrics-http", s.ServeMetrics)
 
-	wg.Wait()
-
-	return nil
+	return workers.wait(ctx, shutdown, stopWorkers)
 }
 
 func (s *Application) ServeMetrics(ctx context.Context, quit chan bool) error {
@@ -434,118 +406,6 @@ func (s *Application) SpecsVolumeBackfill(ctx context.Context) error {
 	}
 
 	return errutil.Wrap(usersRep.UpdateSpecsVolumes(ctx), "goautowp.SpecsVolumeBackfill: UpdateSpecsVolumes")
-}
-
-func (s *Application) SchedulerDaily(ctx context.Context) error {
-	usersRep, err := s.container.UsersRepository(ctx)
-	if err != nil {
-		return err
-	}
-
-	err = usersRep.UpdateSpecsVolumes(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: UpdateSpecsVolumes: %w", err)
-	}
-
-	commentsRep, err := s.container.CommentsRepository(ctx)
-	if err != nil {
-		return err
-	}
-
-	affected, err := commentsRep.CleanupDeleted(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: CleanupDeleted: %w", err)
-	}
-
-	logging.Infof("Comments deleted: %d", affected)
-
-	forums, err := s.container.Forums(ctx)
-	if err != nil {
-		return err
-	}
-
-	purgedTopics, err := forums.PurgeDeletedTopics(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: PurgeDeletedTopics: %w", err)
-	}
-
-	logging.Infof("Deleted forum topics purged: %d", purgedTopics)
-
-	err = usersRep.DeleteUnused(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: DeleteUnused: %w", err)
-	}
-
-	anonymizedIPs, err := usersRep.AnonymizeOldContentIPs(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: AnonymizeOldContentIPs: %w", err)
-	}
-
-	logging.Infof("Content IPs anonymized: %d", anonymizedIPs)
-
-	purgedConsent, err := usersRep.PurgeOldConsentLog(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: PurgeOldConsentLog: %w", err)
-	}
-
-	logging.Infof("Consent log rows purged: %d", purgedConsent)
-
-	messRepo, err := s.container.MessagingRepository(ctx)
-	if err != nil {
-		return err
-	}
-
-	deleted, err := messRepo.Recycle(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: Recycle: %w", err)
-	}
-
-	logging.Infof("%d messages was deleted", deleted)
-
-	deleted, err = messRepo.RecycleSystem(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: RecycleSystem: %w", err)
-	}
-
-	logging.Infof("%d messages was deleted", deleted)
-
-	// affected, err = commentsRep.RefreshRepliesCount(ctx)
-	// if err != nil {
-	//	logging.Error(err.Error())
-	//
-	//	return err
-	// }
-	//
-	// logging.Infof("Replies refreshed: %d", affected)
-
-	// affected, err = commentsRep.CleanBrokenMessages(ctx)
-	// if err != nil {
-	//	logging.Error(err.Error())
-	//
-	//	return err
-	// }
-	//
-	// logging.Infof("Clean broken: %d", affected)
-
-	// affected, err = commentsRep.CleanTopics(ctx)
-	// if err != nil {
-	//	logging.Error(err.Error())
-	//
-	//	return err
-	// }
-	//
-	// logging.Infof("Clean topics: %d", affected)
-
-	if err := s.recomputeDailyAchievements(ctx); err != nil {
-		return err
-	}
-
-	db, err := s.container.GoquDB(ctx)
-	if err != nil {
-		return err
-	}
-
-	return errutil.Wrap(telegram.PurgeSubscriptionUpdates(ctx, db), "daily Telegram cleanup")
 }
 
 func (s *Application) SchedulerMidnight(ctx context.Context) error {
@@ -972,27 +832,4 @@ func (s *Application) AuditImages(ctx context.Context, dir string, out io.Writer
 	}
 
 	return errutil.Wrap(images.Audit(ctx, dir, out), "audit images")
-}
-
-func (s *Application) recomputeDailyAchievements(ctx context.Context) error {
-	achievementsRep, err := s.container.AchievementsRepository(ctx)
-	if err != nil {
-		return err
-	}
-
-	achievementsGranted, err := achievementsRep.RecomputeTopPicturesContributors(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: RecomputeTopPicturesContributors: %w", err)
-	}
-
-	logging.Infof("Top pictures contributor achievement newly granted to %d users", achievementsGranted)
-
-	veteransGranted, err := achievementsRep.RecomputeVeteranBadges(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: RecomputeVeteranBadges: %w", err)
-	}
-
-	logging.Infof("Veteran achievement newly granted to %d users", veteransGranted)
-
-	return nil
 }

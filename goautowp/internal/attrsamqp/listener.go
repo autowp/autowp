@@ -3,13 +3,16 @@ package attrsamqp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/autowp/goautowp/internal/attrs"
-	"github.com/autowp/goautowp/internal/errutil"
+	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/util"
 )
+
+var errChannelClosed = errors.New("attributes delivery channel closed")
 
 type UpdateValuesMessage struct {
 	ItemID int64  `json:"item_id"`
@@ -37,32 +40,22 @@ func (s *AttrsAMQP) ListenUpdateValues(
 		return fmt.Errorf("attrsamqp.ListenUpdateValues: ConnectRabbitMQ: %w", err)
 	}
 
-	ch, err := conn.Channel()
+	defer util.Close(conn)
+
+	ch, err := jobqueue.Open(conn, queue)
 	if err != nil {
-		return fmt.Errorf("attrsamqp.ListenUpdateValues: Channel: %w", err)
+		return fmt.Errorf("open queue %s: %w", queue, err)
 	}
 	defer util.Close(ch)
 
-	inQ, err := ch.QueueDeclare(
-		queue, // name
-		false, // durable
-		false, // delete when unused
-		false, // exclusive
-		false, // no-wait
-		nil,   // arguments
-	)
-	if err != nil {
-		return fmt.Errorf("attrsamqp.ListenUpdateValues: QueueDeclare: %w", err)
-	}
-
 	msgs, err := ch.Consume(
-		inQ.Name, // queue
-		"",       // consumer
-		true,     // auto-ack
-		false,    // exclusive
-		false,    // no-local
-		false,    // no-wait
-		nil,      // args
+		queue, // queue
+		"",    // consumer
+		true,  // auto-ack
+		false, // exclusive
+		false, // no-local
+		false, // no-wait
+		nil,   // args
 	)
 	if err != nil {
 		return fmt.Errorf("attrsamqp.ListenUpdateValues: Consume: %w", err)
@@ -71,7 +64,11 @@ func (s *AttrsAMQP) ListenUpdateValues(
 	quit := false
 	for !quit {
 		select {
-		case msg := <-msgs:
+		case msg, ok := <-msgs:
+			if !ok {
+				return errChannelClosed
+			}
+
 			if msg.ContentType != "application/json" {
 				logging.Errorf("unexpected mime `%s`", msg.ContentType)
 
@@ -113,5 +110,5 @@ func (s *AttrsAMQP) ListenUpdateValues(
 
 	logging.Info("Disconnecting RabbitMQ")
 
-	return errutil.Wrap(conn.Close(), "attrsamqp.ListenUpdateValues: Close")
+	return nil
 }

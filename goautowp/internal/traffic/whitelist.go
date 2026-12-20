@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
@@ -167,6 +168,22 @@ func crawlerLookupError(ctx context.Context, ip net.IP, err error) error {
 // Add IP to whitelist.
 func (s *Whitelist) Add(ctx context.Context, ip net.IP, desc string) error {
 	return s.add(ctx, ip, desc, nil)
+}
+
+// AddAndUnban commits the manual whitelist entry and removal of the individual ban together.
+func (s *Whitelist) AddAndUnban(ctx context.Context, ip net.IP) error {
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		writer := Whitelist{db: dbtx.Database(tx)}
+		if err := writer.Add(ctx, ip, "manual click"); err != nil {
+			return err
+		}
+
+		_, err := tx.Delete(schema.IPBanTable).Where(schema.IPBanTableIPCol.Eq(ip.String())).Executor().ExecContext(ctx)
+
+		return errutil.Wrap(err, "remove individual ban")
+	})
+
+	return errutil.Wrap(err, "whitelist address")
 }
 
 // Get whitelist item.

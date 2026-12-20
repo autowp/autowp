@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/errutil"
+	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -63,32 +64,20 @@ func (s *Monitoring) Listen(
 
 	defer util.Close(conn)
 
-	ch, err := conn.Channel()
+	ch, err := jobqueue.Open(conn, queue)
 	if err != nil {
-		return fmt.Errorf("traffic.Listen: Channel: %w", err)
+		return fmt.Errorf("open queue %s: %w", queue, err)
 	}
 	defer util.Close(ch)
 
-	inQ, err := ch.QueueDeclare(
-		queue, // name
-		false, // durable
-		false, // delete when unused
-		false, // exclusive
-		false, // no-wait
-		nil,   // arguments
-	)
-	if err != nil {
-		return fmt.Errorf("traffic.Listen: QueueDeclare: %w", err)
-	}
-
 	msgs, err := ch.Consume(
-		inQ.Name, // queue
-		"",       // consumer
-		true,     // auto-ack
-		false,    // exclusive
-		false,    // no-local
-		false,    // no-wait
-		nil,      // args
+		queue, // queue
+		"",    // consumer
+		true,  // auto-ack
+		false, // exclusive
+		false, // no-local
+		false, // no-wait
+		nil,   // args
 	)
 	if err != nil {
 		return fmt.Errorf("traffic.Listen: Consume: %w", err)
@@ -242,7 +231,7 @@ func (s *Monitoring) ListByBanProfile(
 
 	var rows []schema.NullInet
 
-	err := s.db.Select(schema.IPMonitoringTableIPCol).
+	err := s.db.Select(schema.IPMonitoringTableIPCol).Distinct().
 		From(schema.IPMonitoringTable).
 		Where(
 			schema.IPMonitoringTableDayDateCol.Eq(goqu.L(currentDateSQL)),

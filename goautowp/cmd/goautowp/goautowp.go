@@ -543,7 +543,7 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 	}
 
 	if err := app.Run(context.Background(), os.Args); err != nil {
-		logging.Fatal(err)
+		logging.Error(err)
 
 		return 1
 	}

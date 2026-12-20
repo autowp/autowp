@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres" // enable postgres migrations
@@ -89,6 +90,23 @@ func TestListByBanProfile(t *testing.T) { //nolint:paralleltest // Queries share
 	require.NotEmpty(t, ips)
 
 	require.Equal(t, "192.168.0.77", ips[0].String())
+
+	// A single IP can exceed the threshold in multiple minute buckets.
+	now := time.Now().UTC()
+
+	minute := now.Add(time.Minute)
+	if now.Minute() == 59 {
+		minute = now.Add(-time.Minute)
+	}
+
+	require.NoError(t, svc.AddCounts(ctx, []MonitoringCount{
+		{IP: "192.168.0.78", Timestamp: now, Count: 3},
+		{IP: "192.168.0.78", Timestamp: minute, Count: 3},
+	}))
+	ips, err = svc.ListByBanProfile(ctx, AutobanProfile{Limit: 2, Group: []any{schema.IPMonitoringTableMinuteCol}})
+	require.NoError(t, err)
+	require.Len(t, ips, 1)
+	require.Equal(t, "192.168.0.78", ips[0].String())
 }
 
 func TestMonitoringBatchCounts(t *testing.T) { //nolint:paralleltest // Shares the monitoring table with cleanup tests.
