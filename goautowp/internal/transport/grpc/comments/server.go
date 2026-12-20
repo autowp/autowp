@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -24,7 +25,8 @@ import (
 )
 
 const (
-	commentMessageField = "message"
+	commentMessageField        = "message"
+	commentNotificationTimeout = 30 * time.Second
 )
 
 type Server struct {
@@ -424,8 +426,6 @@ func (s *Server) Add(
 
 	moderatorAttention := in.GetModeratorAttention()
 
-	ctx = context.WithoutCancel(ctx)
-
 	messageID, err := s.repository.Add(ctx, comments.AddOptions{
 		TypeID:             commentsType,
 		ItemID:             in.GetItemId(),
@@ -442,6 +442,10 @@ func (s *Server) Add(
 	if messageID == 0 {
 		return nil, status.Errorf(codes.Internal, "Message add failed")
 	}
+
+	// The post is committed. Finish moderation, counters and notifications after a disconnect.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentNotificationTimeout)
+	defer cancel()
 
 	if util.Contains(userCtx.Roles, users.RoleModer) && in.GetParentId() > 0 && in.GetResolve() {
 		err = s.repository.CompleteMessage(ctx, in.GetParentId())

@@ -14,6 +14,12 @@ const (
 	CountAlias        = "count"
 )
 
+var (
+	PGLocksTable           = goqu.T("pg_locks")
+	PGLocksTableGrantedCol = PGLocksTable.Col("granted")
+	PGLocksTablePIDCol     = PGLocksTable.Col("pid")
+)
+
 func Excluded(i string) exp.LiteralExpression {
 	return goqu.L("EXCLUDED." + i)
 }

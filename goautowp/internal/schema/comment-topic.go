@@ -12,8 +12,8 @@ const (
 
 var (
 	CommentTopicTable              = goqu.T(CommentTopicTableName)
-	CommentTopicTableItemIDCol     = CommentTopicTable.Col("item_id")
-	CommentTopicTableTypeIDCol     = CommentTopicTable.Col("type_id")
-	CommentTopicTableLastUpdateCol = CommentTopicTable.Col("last_update")
-	CommentTopicTableMessagesCol   = CommentTopicTable.Col("messages")
+	CommentTopicTableItemIDCol     = CommentTopicTable.Col(CommentTopicTableItemIDColName)
+	CommentTopicTableTypeIDCol     = CommentTopicTable.Col(CommentTopicTableTypeIDColName)
+	CommentTopicTableLastUpdateCol = CommentTopicTable.Col(CommentTopicTableLastUpdateColName)
+	CommentTopicTableMessagesCol   = CommentTopicTable.Col(CommentTopicTableMessagesColName)
 )
