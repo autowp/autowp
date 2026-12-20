@@ -221,7 +221,7 @@ export class Jcrop {
 
     const styles = win.getComputedStyle(container, null);
     const containerWidth =
-      container.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight) || 1;
+      container.clientWidth - Number.parseFloat(styles.paddingLeft) - Number.parseFloat(styles.paddingRight) || 1;
 
     const scale = pictureWidth / containerWidth;
     return {
@@ -364,9 +364,8 @@ export class Jcrop {
   constructor() {
     // Feature-detects the window. #window can be null during SSR, but touch support is meaningless
     // there anyway, so false is a harmless fallback.
-    this.#touchSupport = this.#window
-      ? 'ontouchstart' in this.#window || this.#window.navigator.maxTouchPoints > 0
-      : false;
+    this.#touchSupport =
+      !!this.#window && ('ontouchstart' in this.#window || this.#window.navigator.maxTouchPoints > 0);
 
     // Reacts only to pictureWidth/pictureHeight (a new picture is what should reset the selection,
     // not just a new initialCrop/minSize for the current one) - everything else is read via

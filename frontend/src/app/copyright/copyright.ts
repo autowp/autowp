@@ -240,14 +240,14 @@ export class Copyright implements OnInit {
           this.appealForm().reset({captcha: '', email: '', name: '', reason: '', statementAccurate: false, url: ''});
         }
         this.captchaRequired.set(false);
-      } catch (response: unknown) {
-        if (response instanceof GrpcStatusEvent) {
-          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(response)));
+      } catch (error: unknown) {
+        if (error instanceof GrpcStatusEvent) {
+          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(error)));
           if (Object.hasOwn(this.invalidParams(), 'captcha')) {
             this.captchaRequired.set(true);
           }
         } else {
-          this.#toastService.handleError(response);
+          this.#toastService.handleError(error);
         }
       }
     };

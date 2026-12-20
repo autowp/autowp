@@ -57,9 +57,9 @@ export class DonateVodSelect implements OnDestroy, OnInit {
   }> = this.#route.queryParamMap.pipe(
     map((params) => ({
       anonymous: !!params.get('anonymous'),
-      brand_id: parseInt(params.get('brand_id') ?? '', 10),
+      brand_id: Number.parseInt(params.get('brand_id') ?? '', 10),
       date: params.get('date'),
-      page: parseInt(params.get('page') ?? '', 10),
+      page: Number.parseInt(params.get('page') ?? '', 10),
     })),
     distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
     switchMap((params) => {

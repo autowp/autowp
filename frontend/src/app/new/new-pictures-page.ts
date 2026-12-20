@@ -55,7 +55,7 @@ export class NewPicturesPage implements OnInit {
   readonly #languageService = inject(LanguageService);
 
   readonly #page$: Observable<number> = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('page') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('page') ?? '', 10)),
     distinctUntilChanged(),
   );
 

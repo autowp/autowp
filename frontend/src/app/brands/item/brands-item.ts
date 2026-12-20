@@ -37,5 +37,5 @@ export class BrandsItem {
           ),
   });
 
-  protected readonly cssClass = computed(() => this.brand().catname.replace(/\./g, '_'));
+  protected readonly cssClass = computed(() => this.brand().catname.replaceAll('.', '_'));
 }

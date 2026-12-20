@@ -331,7 +331,7 @@ export class ModerPicturesItem {
                     return throwError(() => error);
                   }),
                   map((item) => ({
-                    hasItem: item ? this.hasItem(picture.pictureItems?.items ?? [], item.id) : false,
+                    hasItem: item !== null && this.hasItem(picture.pictureItems?.items ?? [], item.id),
                     item,
                   })),
                 );

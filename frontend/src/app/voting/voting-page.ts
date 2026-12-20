@@ -37,9 +37,12 @@ export class VotingPage {
   readonly #toastService = inject(ToastsService);
   readonly #votingClient = inject(VotingsClient);
 
-  readonly #votingID = toSignal(this.#route.paramMap.pipe(map((params) => parseInt(params.get('id') ?? '', 10))), {
-    requireSync: true,
-  });
+  readonly #votingID = toSignal(
+    this.#route.paramMap.pipe(map((params) => Number.parseInt(params.get('id') ?? '', 10))),
+    {
+      requireSync: true,
+    },
+  );
 
   protected readonly votingResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.

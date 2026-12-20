@@ -56,7 +56,7 @@ export class ModerItemsNew {
 
   readonly #itemTypeID$ = this.#route.queryParamMap.pipe(
     map((params) =>
-      numericEnumValue(ItemType, parseInt(params.get('item_type_id') ?? '', 10), ItemType.ITEM_TYPE_UNKNOWN),
+      numericEnumValue(ItemType, Number.parseInt(params.get('item_type_id') ?? '', 10), ItemType.ITEM_TYPE_UNKNOWN),
     ),
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: false}),

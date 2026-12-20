@@ -118,8 +118,8 @@ export class ModerItemsItemName {
           try {
             await firstValueFrom(this.#itemsClient.updateItemLanguage(new ItemLanguage(language)));
             return true;
-          } catch (response: unknown) {
-            this.#toasts.handleError(response);
+          } catch (error: unknown) {
+            this.#toasts.handleError(error);
             return false;
           }
         }),

@@ -15,6 +15,6 @@ export class PastTimeIndicator {
 
   protected readonly past = computed(() => {
     const date = this.date();
-    return (date ? new Date(date) : new Date()).getTime() < new Date().getTime() - 86400 * 1000;
+    return (date ? new Date(date) : new Date()).getTime() < Date.now() - 86400 * 1000;
   });
 }

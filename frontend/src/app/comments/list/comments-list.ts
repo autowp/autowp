@@ -272,8 +272,8 @@ export class CommentsList implements OnInit {
           return next;
         });
         this.#cdr.markForCheck();
-      } catch (response: unknown) {
-        this.#toastService.handleError(response);
+      } catch (error: unknown) {
+        this.#toastService.handleError(error);
       }
     });
   }

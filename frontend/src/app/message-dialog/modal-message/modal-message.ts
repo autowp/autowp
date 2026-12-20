@@ -41,8 +41,8 @@ export class ModalMessage {
           this.activeModal.close();
 
           this.#toastService.success('Ok');
-        } catch (response: unknown) {
-          this.#toastService.handleError(response);
+        } catch (error: unknown) {
+          this.#toastService.handleError(error);
         }
       }
     });

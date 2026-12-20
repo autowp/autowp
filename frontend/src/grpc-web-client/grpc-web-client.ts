@@ -23,7 +23,7 @@ export const GRPC_STATUS_HEADER = 'grpc-status';
 export const GRPC_MESSAGE_HEADER = 'grpc-message';
 export const GRPC_STATUS_DETAILS_BIN_HEADER = 'grpc-status-details-bin';
 
-const EXCLUDED_RESPONSE_HEADERS = [CONTENT_TYPE_HEADER, GRPC_STATUS_HEADER, GRPC_MESSAGE_HEADER];
+const EXCLUDED_RESPONSE_HEADERS = new Set([CONTENT_TYPE_HEADER, GRPC_MESSAGE_HEADER, GRPC_STATUS_HEADER]);
 
 export interface NgGrpcWebClientRootOptions {
   settings?: NgGrpcWebClientSettings;
@@ -117,7 +117,7 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
 
     if (headers.has('deadline')) {
       const deadline = Number(headers.get('deadline')); // in ms
-      const currentTime = new Date().getTime();
+      const currentTime = Date.now();
       let timeout = Math.ceil(deadline - currentTime);
       headers = headers.delete('deadline');
       if (timeout === Infinity) {
@@ -177,7 +177,7 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
             if (value !== null) {
               const lcKey = key.toLowerCase();
               responseHeaders[lcKey] = value;
-              if (!EXCLUDED_RESPONSE_HEADERS.includes(lcKey)) {
+              if (!EXCLUDED_RESPONSE_HEADERS.has(lcKey)) {
                 initialMetadata[lcKey] = value;
               }
             }
@@ -234,14 +234,14 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
                 let result: S;
                 try {
                   result = resclss.deserializeBinary(data);
-                } catch (err) {
-                  console.error('Error when deserializing response data from ', url, ' error: ', err);
+                } catch (error) {
+                  console.error('Error when deserializing response data from ', url, ' error: ', error);
 
                   return of(
                     this.handleError_(
                       new RpcError(
                         StatusCode.INTERNAL,
-                        `Error when deserializing response data from ${url}; error: ${String(err)}`,
+                        `Error when deserializing response data from ${url}; error: ${String(error)}`,
                       ),
                     ),
                   );
@@ -253,7 +253,7 @@ class NgGrpcWebClient implements GrpcClient<NgGrpcWebClientSettings> {
                 if (message.buffer && message.buffer.length > 0) {
                   let trailerString = '';
                   for (const char of message.buffer) {
-                    trailerString += String.fromCharCode(char);
+                    trailerString += String.fromCodePoint(char);
                   }
                   const trailers = this.parseHttp1Headers_(trailerString);
                   let grpcStatusCode = StatusCode.OK;

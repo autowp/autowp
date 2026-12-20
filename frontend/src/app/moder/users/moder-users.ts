@@ -46,7 +46,7 @@ export class ModerUsers implements OnInit {
             regDate: true,
           }),
           limit: 30,
-          page: pageStr ? parseInt(pageStr) : undefined,
+          page: pageStr ? Number.parseInt(pageStr) : undefined,
         }),
       ),
   });

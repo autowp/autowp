@@ -69,7 +69,7 @@ function computeWindow(pageCount: number, current: number): PageWindow {
     lastPageInRange,
     next: current + 1 <= pageCount ? current + 1 : 0,
     pages,
-    previous: current - 1 > 0 ? current - 1 : 0,
+    previous: Math.max(current - 1, 0) || 0,
   };
 }
 

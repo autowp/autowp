@@ -271,8 +271,8 @@ export class UsersUser {
     this.userPreferencesResource.hasValue() ? this.userPreferencesResource.value().blacklist : undefined,
   );
   // The viewed user has blacklisted the signed-in user: messaging them is not possible.
-  protected readonly blockedByTargetData = computed(() =>
-    this.userPreferencesResource.hasValue() ? this.userPreferencesResource.value().blockedByTarget : false,
+  protected readonly blockedByTargetData = computed(
+    () => this.userPreferencesResource.hasValue() && this.userPreferencesResource.value().blockedByTarget,
   );
 
   protected readonly errorMessage = errorMessage;
@@ -415,8 +415,8 @@ export class UsersUser {
           ),
         );
         this.ipResource.reload();
-      } catch (response: unknown) {
-        this.#toastService.handleError(response);
+      } catch (error: unknown) {
+        this.#toastService.handleError(error);
       }
     });
   }

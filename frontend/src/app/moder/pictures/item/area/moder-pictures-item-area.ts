@@ -87,7 +87,7 @@ export class ModerPicturesItemArea implements OnDestroy, OnInit {
               item_id: params.get('item_id') ?? '',
               type: numericEnumValue(
                 PictureItemType,
-                parseInt(params.get('type') ?? '', 10),
+                Number.parseInt(params.get('type') ?? '', 10),
                 PictureItemType.PICTURE_ITEM_UNKNOWN,
               ),
             })),

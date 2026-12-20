@@ -67,7 +67,8 @@ export class ModerContentReports implements OnInit {
     transform: (value: RouteParam) =>
       numericEnumValue(
         ContentReportStatus,
-        parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || ContentReportStatus.CONTENT_REPORT_STATUS_OPEN,
+        Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) ||
+          ContentReportStatus.CONTENT_REPORT_STATUS_OPEN,
         ContentReportStatus.CONTENT_REPORT_STATUS_OPEN,
       ),
   });
@@ -78,13 +79,13 @@ export class ModerContentReports implements OnInit {
     transform: (value: RouteParam) =>
       numericEnumValue(
         ContentReportEntityType,
-        parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+        Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
         ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED,
       ),
   });
 
   readonly page = input(0, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 0,
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 0,
   });
 
   readonly #rowForms = new Map<string, FieldTree<string>>();

@@ -84,7 +84,7 @@ export class UsersUserPictures implements OnInit {
 
     return {
       id: user.id,
-      identity: user.identity ? user.identity : 'user' + user.id,
+      identity: user.identity || 'user' + user.id,
       name: user.name,
     };
   });
@@ -155,6 +155,6 @@ export class UsersUserPictures implements OnInit {
   }
 
   protected cssClass(item: Item) {
-    return item.catname.replace(/\./g, '_');
+    return item.catname.replaceAll('.', '_');
   }
 }

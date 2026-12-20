@@ -116,7 +116,7 @@ export class UserService {
   }
 
   public getByIdentity$(identity: string, fields: undefined | UserFields): Observable<null | User> {
-    const result = RegExp(/^user(\d+)$/).exec(identity);
+    const result = /^user(\d+)$/.exec(identity);
 
     if (result?.[1]) {
       return this.#usersClient.getUser(new GetUserRequest({fields, userId: result[1]}));

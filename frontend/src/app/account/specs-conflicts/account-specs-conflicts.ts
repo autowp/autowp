@@ -65,7 +65,7 @@ export class AccountSpecsConflicts implements OnInit {
   readonly #attrsService = inject(APIAttrsService);
 
   protected readonly page$ = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('page') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('page') ?? '', 10)),
     distinctUntilChanged(),
   );
 

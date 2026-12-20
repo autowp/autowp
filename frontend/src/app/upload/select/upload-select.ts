@@ -84,7 +84,7 @@ export class UploadSelect implements OnInit {
     this.#route.queryParamMap.pipe(
       map((params) => ({
         brandId: params.get('brand_id'),
-        page: parseInt(params.get('page') ?? '', 10),
+        page: Number.parseInt(params.get('page') ?? '', 10),
       })),
     ),
   ]).pipe(

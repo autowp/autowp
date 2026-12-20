@@ -9,6 +9,7 @@ import {default as eslintPluginPrettierRecommended} from 'eslint-plugin-prettier
 import regexp from 'eslint-plugin-regexp';
 import rxjsX from 'eslint-plugin-rxjs-x';
 import sonarjs from 'eslint-plugin-sonarjs';
+import unicorn from 'eslint-plugin-unicorn';
 import {defineConfig, globalIgnores} from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -79,7 +80,10 @@ export default defineConfig([
       // its named imports are type-only - that's two imports from the same source by design, not
       // an accidental duplicate.
       'no-duplicate-imports': ['error', {allowSeparateTypeImports: true}],
-      'no-restricted-globals': ['error', {globals: ['window', 'document', 'event']}],
+      'no-restricted-globals': [
+        'error',
+        {globals: ['window', 'document', 'event', {name: 'parseInt', message: 'Use Number.parseInt.'}]},
+      ],
       'no-restricted-syntax': [
         'error',
         {
@@ -237,6 +241,24 @@ export default defineConfig([
       'perfectionist/sort-classes': 'off',
       'perfectionist/sort-objects': 'off',
       'perfectionist/sort-modules': 'off',
+    },
+  },
+  {
+    files: ['**/*.ts'],
+    plugins: {unicorn},
+    rules: {
+      'unicorn/catch-error-name': 'error',
+      'unicorn/new-for-builtins': 'error',
+      'unicorn/no-typeof-undefined': 'error',
+      'unicorn/prefer-array-flat': 'error',
+      'unicorn/prefer-array-slice': 'error',
+      'unicorn/prefer-code-point': 'error',
+      'unicorn/prefer-date-now': 'error',
+      'unicorn/prefer-logical-operator-over-ternary': 'error',
+      'unicorn/prefer-math-min-max': 'error',
+      'unicorn/prefer-number-properties': ['error', {checkNaN: true}],
+      'unicorn/prefer-set-has': 'error',
+      'unicorn/prefer-string-replace-all': 'error',
     },
   },
   {

@@ -81,16 +81,16 @@ export class Feedback implements OnInit {
           ),
         );
         void this.#router.navigate(['/feedback/sent']);
-      } catch (response: unknown) {
-        if (response instanceof GrpcStatusEvent) {
-          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(response)));
+      } catch (error: unknown) {
+        if (error instanceof GrpcStatusEvent) {
+          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(error)));
           const captchaRequired = Object.hasOwn(this.invalidParams(), 'captcha');
           this.captchaRequired.set(captchaRequired);
           if (!captchaRequired) {
             this.form.captcha().value.set('');
           }
         } else {
-          this.#toastService.handleError(response);
+          this.#toastService.handleError(error);
         }
       }
     });

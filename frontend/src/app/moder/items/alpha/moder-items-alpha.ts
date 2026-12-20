@@ -32,7 +32,7 @@ export class ModerItemsAlpha implements OnInit {
     shareReplay({bufferSize: 1, refCount: false}),
   );
 
-  readonly #page$ = this.#route.queryParamMap.pipe(map((query) => parseInt(query.get('page') ?? '', 10)));
+  readonly #page$ = this.#route.queryParamMap.pipe(map((query) => Number.parseInt(query.get('page') ?? '', 10)));
 
   protected readonly items$ = combineLatest([this.char$, this.#page$]).pipe(
     switchMap(([char, page]) =>

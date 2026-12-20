@@ -90,7 +90,7 @@ export class Account {
         icon: 'bi-grid-3x2-gap-fill',
         name: $localize`My pictures`,
         pageId: PageId.ACCOUNT_PICTURES,
-        routerLink: ['/users', user.identity ? user.identity : 'user' + user.id, 'pictures'],
+        routerLink: ['/users', user.identity || 'user' + user.id, 'pictures'],
       },
       {
         count: picturesSummary?.inboxCount,

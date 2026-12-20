@@ -46,7 +46,7 @@ export class AccountInboxPictures implements OnInit {
   readonly #languageService = inject(LanguageService);
 
   readonly page = input(1, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
   });
 
   readonly #userId = computed(() => this.#auth.user()?.id);

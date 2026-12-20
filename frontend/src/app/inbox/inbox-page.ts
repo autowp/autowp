@@ -81,7 +81,7 @@ export class InboxPage implements OnInit {
 
       let brandID = '';
       if (params.brand !== ALL_BRANDS) {
-        brandID = params.brand ? params.brand : '';
+        brandID = params.brand || '';
       }
 
       this.#brandID.set(brandID);
@@ -113,15 +113,15 @@ export class InboxPage implements OnInit {
 
       const currentDateStr = formatGrpcDate(currentDate);
       if (date !== currentDateStr) {
-        void this.#router.navigate(['/inbox', brandID ? brandID : 'all', currentDateStr]);
+        void this.#router.navigate(['/inbox', brandID || 'all', currentDateStr]);
         return EMPTY;
       }
 
       return of({
-        brandCatname: brandID ? brandID : 'all',
+        brandCatname: brandID || 'all',
         inbox: inbox,
         pictures$: this.#route.queryParamMap.pipe(
-          map((params) => parseInt(params.get('page') ?? '', 10)),
+          map((params) => Number.parseInt(params.get('page') ?? '', 10)),
           distinctUntilChanged(),
           switchMap((page) =>
             this.#picturesClient.getPictures(
@@ -170,6 +170,6 @@ export class InboxPage implements OnInit {
   }
 
   protected changeBrand() {
-    void this.#router.navigate(['/inbox', this.#brandID() ? this.#brandID() : 'all']);
+    void this.#router.navigate(['/inbox', this.#brandID() || 'all']);
   }
 }

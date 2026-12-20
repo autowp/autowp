@@ -28,8 +28,8 @@ export class Forums {
   readonly #pageEnv = inject(PageEnvService);
   readonly #grpc = inject(ForumsClient);
 
-  readonly page = input(NaN, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly page = input(Number.NaN, {
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
   readonly #themeID = toSignal(this.#route.paramMap.pipe(map((params) => params.get('theme_id'))), {

@@ -124,8 +124,8 @@ export class ModerComments implements OnInit {
 
   readonly #moderatorAttention$: Observable<ModeratorAttention> = this.#route.queryParamMap.pipe(
     map((params) => {
-      const value = parseInt(params.get('moderator_attention') ?? '', 10);
-      return isNaN(value) ? ModeratorAttention.NONE : value;
+      const value = Number.parseInt(params.get('moderator_attention') ?? '', 10);
+      return Number.isNaN(value) ? ModeratorAttention.NONE : value;
     }),
     distinctUntilChanged(),
   );
@@ -136,8 +136,7 @@ export class ModerComments implements OnInit {
   );
 
   readonly #page$ = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('page') ?? '', 10)),
-    map((page) => (page ? page : 0)),
+    map((params) => Number.parseInt(params.get('page') ?? '', 10) || 0),
     distinctUntilChanged(),
   );
 

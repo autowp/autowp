@@ -27,10 +27,10 @@ import {SsrPageCache, ssrPageCacheOptionsFromEnv} from './ssr-cache';
  * os.availableParallelism(), which reports the *node's* cores and would fork dozens of workers
  * against a container limit of four.
  */
-const workers = Math.max(1, parseInt(process.env['SSR_WORKERS'] ?? '', 10) || 1);
+const workers = Math.max(1, Number.parseInt(process.env['SSR_WORKERS'] ?? '', 10) || 1);
 
 function intFromEnv(name: string, fallback: number): number {
-  const parsed = parseInt(process.env[name] ?? '', 10);
+  const parsed = Number.parseInt(process.env[name] ?? '', 10);
 
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }

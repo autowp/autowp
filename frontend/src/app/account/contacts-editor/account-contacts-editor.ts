@@ -144,11 +144,11 @@ export class AccountContactsEditor {
         );
         this.#toastService.success($localize`Data saved`);
         this.saved.emit();
-      } catch (response: unknown) {
-        if (response instanceof GrpcStatusEvent) {
-          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(response)));
+      } catch (error: unknown) {
+        if (error instanceof GrpcStatusEvent) {
+          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(error)));
         } else {
-          this.#toastService.handleError(response);
+          this.#toastService.handleError(error);
         }
       }
     });

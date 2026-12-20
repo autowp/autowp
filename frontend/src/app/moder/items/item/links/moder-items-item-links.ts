@@ -87,8 +87,8 @@ export class ModerItemsItemLinks implements OnInit {
             }
           }
           return true;
-        } catch (response: unknown) {
-          this.#toastService.handleError(response);
+        } catch (error: unknown) {
+          this.#toastService.handleError(error);
           return false;
         }
       });
@@ -109,8 +109,8 @@ export class ModerItemsItemLinks implements OnInit {
                 }));
               }
               return true;
-            } catch (response: unknown) {
-              this.#toastService.handleError(response);
+            } catch (error: unknown) {
+              this.#toastService.handleError(error);
               return false;
             }
           })(),

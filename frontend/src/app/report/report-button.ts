@@ -105,11 +105,11 @@ export class ReportButton {
         );
         this.done.set(true);
         this.open.set(false);
-      } catch (response: unknown) {
-        if (response instanceof GrpcStatusEvent) {
-          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(response)));
+      } catch (error: unknown) {
+        if (error instanceof GrpcStatusEvent) {
+          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(error)));
         } else {
-          this.#toasts.handleError(response);
+          this.#toasts.handleError(error);
         }
       }
     });

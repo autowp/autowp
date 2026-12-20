@@ -42,8 +42,8 @@ export class Persons implements OnInit {
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly page = input(NaN, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly page = input(Number.NaN, {
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
   readonly char = input<null | string, RouteParam>(null, {

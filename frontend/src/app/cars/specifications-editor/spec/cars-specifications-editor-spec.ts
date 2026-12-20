@@ -322,8 +322,8 @@ export class CarsSpecificationsEditorSpec {
           this.valuesResource.reload();
           this.userValuesResource.reload();
         }
-      } catch (response: unknown) {
-        this.#toastService.handleError(response);
+      } catch (error: unknown) {
+        this.#toastService.handleError(error);
       }
     });
   }

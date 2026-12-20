@@ -50,8 +50,8 @@ export class CatalogueMixed {
   // that changes without a fresh component instance, so requireSync is safe here.
   protected readonly data = toSignal(this.#route.data as Observable<BrandPerspectivePageData>, {requireSync: true});
 
-  readonly page = input(NaN, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly page = input(Number.NaN, {
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
   // Missing catname / empty list response are both surfaced as a NOT_FOUND resource error rather

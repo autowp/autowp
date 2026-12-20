@@ -27,10 +27,10 @@ const DEFAULT_LAT = 54.526,
   DEFAULT_LNG = 15.2551;
 
 const normalizeValue = (value: null | number | string | undefined): null | number => {
-  if (value === null || typeof value === 'undefined' || (typeof value === 'number' && isNaN(value))) {
+  if (value === null || value === undefined) {
     return null;
   }
-  value = typeof value !== 'number' ? parseFloat(value) : value;
+  value = typeof value !== 'number' ? Number.parseFloat(value) : value;
   return Number.isFinite(value) ? value : null;
 };
 
@@ -38,12 +38,7 @@ const center = (lat: null | number | string, lng: null | number | string): LatLn
   const normalizedLat = normalizeValue(lat);
   const normalizedLng = normalizeValue(lng);
 
-  if (
-    typeof normalizedLat != 'number' ||
-    typeof normalizedLng != 'number' ||
-    isNaN(normalizedLat) ||
-    isNaN(normalizedLng)
-  ) {
+  if (normalizedLat === null || normalizedLng === null) {
     return latLng(DEFAULT_LAT, DEFAULT_LNG);
   }
 

@@ -105,9 +105,8 @@ export class UserText {
           text: line.substring(0, linkPos),
           type: 'text',
         }),
+        this.processHref$(url),
       );
-
-      out.push(this.processHref$(url));
 
       line = line.substring(linkPos + matchLength);
     }
@@ -193,7 +192,7 @@ export class UserText {
 
     if (/^\d+$/.test(pictureIdentity)) {
       pictureIdentity = null;
-      pictureId = parseInt(matches[1] || '', 10);
+      pictureId = Number.parseInt(matches[1] || '', 10);
     }
 
     const fields = new PictureFields({

@@ -2,7 +2,7 @@ import {Date as GrpcDate} from '@grpc/google/type/date.pb';
 import {sprintf} from 'sprintf-js';
 
 export const parseStringToGrpcDate = (date: string): GrpcDate => {
-  const [year = 0, month = 0, day = 0] = date.split('-').map((part) => parseInt(part, 10));
+  const [year = 0, month = 0, day = 0] = date.split('-').map((part) => Number.parseInt(part, 10));
 
   return new GrpcDate({day, month, year});
 };

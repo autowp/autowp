@@ -60,7 +60,7 @@ export class CarsAttrsChangeLog {
             fields: new AttrUserValuesFields({valueText: true}),
             itemId: itemID,
             language: this.#languageService.language,
-            userId: userID ? userID : undefined,
+            userId: userID || undefined,
           }),
         )
         .pipe(map((response) => response.items ?? [])),

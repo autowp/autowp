@@ -418,7 +418,7 @@ export class ModerPictures implements OnInit {
         });
         const options = new ItemListOptions();
         if (trimmed.startsWith('#')) {
-          const id = parseInt(trimmed.substring(1), 10);
+          const id = Number.parseInt(trimmed.substring(1), 10);
           if (id) {
             options.id = '' + id;
           }
@@ -452,10 +452,11 @@ export class ModerPictures implements OnInit {
       // eslint-disable-next-line sonarjs/cognitive-complexity -- Apply query parameters to the filter form and its request together.
       map((params) => {
         this.addedFrom().value.set(params.get('added_from') ?? '');
-        this.status.set(params.get('status') ? params.get('status') : null);
+        const status = params.get('status');
+        this.status.set(status === '' ? null : status);
         this.vehicleTypeID.set(params.get('vehicle_type_id') ? (params.get('vehicle_type_id') ?? '') : null);
         const perspectiveID = params.get('perspective_id');
-        this.perspectiveID.set(perspectiveID === 'null' ? 'null' : parseInt(perspectiveID ?? '', 10) || null);
+        this.perspectiveID.set(perspectiveID === 'null' ? 'null' : Number.parseInt(perspectiveID ?? '', 10) || null);
         this.itemID.set(params.get('item_id') ? (params.get('item_id') ?? '') : '');
         if (this.itemID() && !this.itemQuery().value()) {
           this.itemQuery().value.set('#' + this.itemID());
@@ -515,7 +516,7 @@ export class ModerPictures implements OnInit {
             this.licenseFilter.set(null);
             break;
         }
-        this.requests.set(params.get('requests') ? parseInt(params.get('requests') ?? '', 10) : null);
+        this.requests.set(params.get('requests') ? Number.parseInt(params.get('requests') ?? '', 10) : null);
         this.specialName.set(!!params.get('special_name'));
         this.lost.set(!!params.get('lost'));
         this.gps.set(params.get('gps') ? true : null);
@@ -523,7 +524,7 @@ export class ModerPictures implements OnInit {
         this.order.set(
           numericEnumValue(
             PicturesRequest.Order,
-            parseInt(params.get('order') ?? '', 10),
+            Number.parseInt(params.get('order') ?? '', 10),
             PicturesRequest.Order.ORDER_CREATED_AT_DESC,
           ),
         );
@@ -608,7 +609,7 @@ export class ModerPictures implements OnInit {
             statuses: statuses,
           }),
           order: this.similar() ? PicturesRequest.Order.ORDER_DF_DISTANCE_SIMILARITY : this.order(),
-          page: parseInt(params.get('page') ?? '', 10),
+          page: Number.parseInt(params.get('page') ?? '', 10),
           paginator: true,
         });
 

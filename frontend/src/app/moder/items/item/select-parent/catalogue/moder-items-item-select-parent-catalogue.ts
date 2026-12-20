@@ -48,7 +48,7 @@ export class ModerItemsItemSelectParentCatalogue {
         : {
             itemTypeID: this.itemTypeID(),
             search: this.#query().get('search')?.trim() ?? '',
-            page: parseInt(this.#query().get('page') ?? '', 10) || 0,
+            page: Number.parseInt(this.#query().get('page') ?? '', 10) || 0,
           },
     stream: ({params}) =>
       params === null
@@ -86,7 +86,7 @@ export class ModerItemsItemSelectParentCatalogue {
     params: () => {
       const brandID = this.#query().get('brand_id');
       return brandID
-        ? {brandID, itemTypeID: this.itemTypeID(), page: parseInt(this.#query().get('page') ?? '', 10) || 0}
+        ? {brandID, itemTypeID: this.itemTypeID(), page: Number.parseInt(this.#query().get('page') ?? '', 10) || 0}
         : null;
     },
     stream: ({params}) =>

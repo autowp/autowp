@@ -150,8 +150,8 @@ export class CarsSpecsAdmin implements OnInit {
           ),
         );
         this.dataResource.reload();
-      } catch (response: unknown) {
-        this.#toastService.handleError(response);
+      } catch (error: unknown) {
+        this.#toastService.handleError(error);
       }
     });
   }

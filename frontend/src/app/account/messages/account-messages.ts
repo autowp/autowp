@@ -39,7 +39,7 @@ export class AccountMessages {
     transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? 'inbox',
   });
   readonly page = input(1, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
   });
   readonly userId = input<string | undefined, RouteParam>(undefined, {
     // eslint-disable-next-line @angular-eslint/no-input-rename -- Preserve the public query parameter name.

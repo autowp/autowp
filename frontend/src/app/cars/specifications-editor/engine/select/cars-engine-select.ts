@@ -56,7 +56,7 @@ export class CarsEngineSelect {
     transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? '',
   });
   readonly page = input(1, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
   });
   readonly #searchTerm = computed(() => this.#search().trim());
 

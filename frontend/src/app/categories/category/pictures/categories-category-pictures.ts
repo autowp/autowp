@@ -43,8 +43,8 @@ export class CategoriesCategoryPictures {
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly page = input(NaN, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly page = input(Number.NaN, {
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
   // Read once at construction time purely to scope the resources' TransferState ids below -

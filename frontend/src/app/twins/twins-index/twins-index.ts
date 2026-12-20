@@ -72,6 +72,6 @@ export class TwinsIndex implements OnInit {
   }
 
   protected cssClass(item: TwinsBrandsListItem): string {
-    return item.catname.replace(/\./g, '_');
+    return item.catname.replaceAll('.', '_');
   }
 }

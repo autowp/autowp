@@ -77,8 +77,8 @@ export class CatalogueVehicles {
     requireSync: true,
   });
 
-  readonly page = input(NaN, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly page = input(Number.NaN, {
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
   // Missing/unresolvable brand or path segments are surfaced by resolveCatalogue$ itself as a

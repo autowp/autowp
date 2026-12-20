@@ -26,8 +26,8 @@ export class GalleryArea implements AfterViewInit {
   protected readonly placement = computed<'bottom' | 'top'>(() => {
     const winHeight = this.#windowHeight();
     const styles = this.styles();
-    const nodeOffset = parseFloat(styles?.['top'] ?? '0');
-    const nodeHeight = parseFloat(styles?.['height'] ?? '0');
+    const nodeOffset = Number.parseFloat(styles?.['top'] ?? '0');
+    const nodeHeight = Number.parseFloat(styles?.['height'] ?? '0');
     const winCenter = winHeight / 2;
     const nodeCenter = nodeOffset + nodeHeight / 2;
 

@@ -41,7 +41,7 @@ export class ModerItemsItemSelectParentTwins {
   });
 
   protected readonly page = toSignal(
-    this.#route.queryParamMap.pipe(map((params) => parseInt(params.get('page') ?? '', 10) || 0)),
+    this.#route.queryParamMap.pipe(map((params) => Number.parseInt(params.get('page') ?? '', 10) || 0)),
     {requireSync: true},
   );
 

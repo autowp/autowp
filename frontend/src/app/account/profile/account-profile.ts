@@ -58,7 +58,7 @@ export class AccountProfile implements OnInit {
   private readonly input = viewChild<ElementRef<HTMLInputElement>>('input');
 
   protected readonly changeProfileUrl =
-    environment.keycloak.url.replace(/\/$/g, '') + '/realms/' + environment.keycloak.realm + '/account/#/personal-info';
+    environment.keycloak.url.replace(/\/$/, '') + '/realms/' + environment.keycloak.realm + '/account/#/personal-info';
 
   protected readonly timezones$ = this.#timezone.timezones$;
 
@@ -144,15 +144,15 @@ export class AccountProfile implements OnInit {
           ),
         );
         this.showSavedMessage();
-      } catch (response: unknown) {
-        if (response instanceof GrpcStatusEvent) {
-          const fieldViolations = extractFieldViolations(response);
+      } catch (error: unknown) {
+        if (error instanceof GrpcStatusEvent) {
+          const fieldViolations = extractFieldViolations(error);
           this.settingsInvalidParams.set(fieldViolations2InvalidParams(fieldViolations));
           if (fieldViolations.length === 0) {
-            this.#toastService.handleError(response);
+            this.#toastService.handleError(error);
           }
         } else {
-          this.#toastService.handleError(response);
+          this.#toastService.handleError(error);
         }
       }
     });

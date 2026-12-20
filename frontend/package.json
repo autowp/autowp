@@ -84,6 +84,7 @@
     "eslint-plugin-regexp": "^3.3.3",
     "eslint-plugin-rxjs-x": "^1.0.8",
     "eslint-plugin-sonarjs": "^4.2.3",
+    "eslint-plugin-unicorn": "^81.0.2",
     "globals": "^17.15.0",
     "google-protobuf": "^3.21.4",
     "knip": "^6.57.0",

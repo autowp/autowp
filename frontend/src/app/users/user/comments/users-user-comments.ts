@@ -33,8 +33,8 @@ export class UsersUserComments {
   readonly #pageEnv = inject(PageEnvService);
   readonly #commentsClient = inject(CommentsClient);
 
-  readonly page = input(NaN, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly page = input(Number.NaN, {
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
   readonly order = input('date_desc', {

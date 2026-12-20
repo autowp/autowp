@@ -109,12 +109,12 @@ export class ForumsNewTopic implements OnInit {
           ),
         );
         void this.#router.navigate(['/forums/topic', response.id]);
-      } catch (response: unknown) {
-        if (response instanceof GrpcStatusEvent && response.statusCode === 3) {
-          const fieldViolations = extractFieldViolations(response);
+      } catch (error: unknown) {
+        if (error instanceof GrpcStatusEvent && error.statusCode === 3) {
+          const fieldViolations = extractFieldViolations(error);
           this.invalidParams.set(fieldViolations2InvalidParams(fieldViolations));
         } else {
-          this.#toastService.handleError(response);
+          this.#toastService.handleError(error);
         }
       }
     });

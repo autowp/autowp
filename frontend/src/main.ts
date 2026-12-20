@@ -9,6 +9,6 @@ import {appConfig} from './app/app.config';
 bootstrapApplication(App, {
   ...appConfig,
   providers: [provideZonelessChangeDetection(), ...appConfig.providers],
-}).catch((err: unknown) => {
-  console.error(err);
+}).catch((error: unknown) => {
+  console.error(error);
 });

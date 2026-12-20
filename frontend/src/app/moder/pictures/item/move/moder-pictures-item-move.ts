@@ -87,19 +87,19 @@ export class ModerPicturesItemMove implements OnInit {
   protected readonly conceptsExpanded = signal(false);
 
   readonly #srcItemID$ = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('src_item_id') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('src_item_id') ?? '', 10)),
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: false}),
   );
 
   readonly #srcType$: Observable<PictureItemType> = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('src_type') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('src_type') ?? '', 10)),
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: false}),
   );
 
   protected readonly id$ = this.#route.paramMap.pipe(
-    map((params) => parseInt(params.get('id') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('id') ?? '', 10)),
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: false}),
   );
@@ -171,7 +171,7 @@ export class ModerPicturesItemMove implements OnInit {
   protected readonly searchAuthorControl = form(signal(''));
 
   readonly #page$ = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('page') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('page') ?? '', 10)),
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: false}),
   );
@@ -257,7 +257,7 @@ export class ModerPicturesItemMove implements OnInit {
               typeId: ItemType.ITEM_TYPE_VEHICLE,
             }),
             // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty brand_id also means no filter.
-            parentId: brandID ? brandID : undefined,
+            parentId: brandID || undefined,
           }),
           order: ItemParentsRequest.Order.NAME,
         }),
@@ -283,7 +283,7 @@ export class ModerPicturesItemMove implements OnInit {
               typeId: ItemType.ITEM_TYPE_ENGINE,
             }),
             // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty brand_id also means no filter.
-            parentId: brandID ? brandID : undefined,
+            parentId: brandID || undefined,
           }),
           order: ItemParentsRequest.Order.NAME,
         }),
@@ -305,7 +305,7 @@ export class ModerPicturesItemMove implements OnInit {
             options: new ItemListOptions({
               ancestor: new ItemParentCacheListOptions({
                 // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty brand_id also means no filter.
-                parentId: brandID ? brandID : undefined,
+                parentId: brandID || undefined,
               }),
               isConcept: true,
               typeId: ItemType.ITEM_TYPE_VEHICLE,

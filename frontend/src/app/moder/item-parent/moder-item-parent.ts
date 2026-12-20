@@ -82,7 +82,7 @@ export class ModerItemParent {
 
   readonly #itemID = toSignal(
     this.#route.paramMap.pipe(
-      map((params) => parseInt(params.get('item_id') ?? '', 10)),
+      map((params) => Number.parseInt(params.get('item_id') ?? '', 10)),
       distinctUntilChanged(),
     ),
     {requireSync: true},
@@ -90,7 +90,7 @@ export class ModerItemParent {
 
   readonly #parentID = toSignal(
     this.#route.paramMap.pipe(
-      map((params) => parseInt(params.get('parent_id') ?? '', 10)),
+      map((params) => Number.parseInt(params.get('parent_id') ?? '', 10)),
       distinctUntilChanged(),
     ),
     {requireSync: true},
@@ -214,14 +214,14 @@ export class ModerItemParent {
             ),
           );
           return true;
-        } catch (response: unknown) {
-          if (response instanceof GrpcStatusEvent) {
+        } catch (error: unknown) {
+          if (error instanceof GrpcStatusEvent) {
             editor.errors.update((errors) => ({
               ...errors,
-              [language.language]: fieldViolations2InvalidParams(extractFieldViolations(response)),
+              [language.language]: fieldViolations2InvalidParams(extractFieldViolations(error)),
             }));
           } else {
-            this.#toastService.handleError(response);
+            this.#toastService.handleError(error);
           }
           return false;
         }
@@ -240,8 +240,8 @@ export class ModerItemParent {
               ),
             );
             return true;
-          } catch (response: unknown) {
-            this.#toastService.handleError(response);
+          } catch (error: unknown) {
+            this.#toastService.handleError(error);
             return false;
           }
         })(),

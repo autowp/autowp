@@ -127,8 +127,8 @@ export class ModerPicturesItemPlace implements OnInit {
         zoom: 8,
       };
 
-      let lat = formValues.lat.trim() ? Number(formValues.lat) : NaN;
-      let lng = formValues.lng.trim() ? Number(formValues.lng) : NaN;
+      let lat = formValues.lat.trim() ? Number(formValues.lat) : Number.NaN;
+      let lng = formValues.lng.trim() ? Number(formValues.lng) : Number.NaN;
 
       const markers: Marker[] = [];
 
@@ -188,8 +188,8 @@ export class ModerPicturesItemPlace implements OnInit {
           ),
         );
         void this.#router.navigate(['/moder/pictures', picture.id]);
-      } catch (response: unknown) {
-        this.#toastService.handleError(response);
+      } catch (error: unknown) {
+        this.#toastService.handleError(error);
       }
     });
   }

@@ -47,7 +47,7 @@ export class DonateVod implements OnInit {
     ),
     this.auth.authenticated$,
   ]).pipe(
-    map(([anonymous, authenticated]) => (authenticated ? !!anonymous : true)),
+    map(([anonymous, authenticated]) => !authenticated || !!anonymous),
     shareReplay({bufferSize: 1, refCount: false}),
   );
 
@@ -58,7 +58,7 @@ export class DonateVod implements OnInit {
   );
 
   readonly #itemID$ = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('item_id') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('item_id') ?? '', 10)),
     distinctUntilChanged(),
   );
 

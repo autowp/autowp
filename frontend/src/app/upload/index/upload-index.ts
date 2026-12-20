@@ -101,12 +101,12 @@ export class UploadIndex implements OnInit {
   public readonly input = viewChild<ElementRef<HTMLInputElement>>('input');
 
   readonly #perspectiveID$ = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('perspective_id') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('perspective_id') ?? '', 10)),
     distinctUntilChanged(),
   );
 
   protected readonly replace$ = this.#route.queryParamMap.pipe(
-    map((params) => parseInt(params.get('replace') ?? '', 10)),
+    map((params) => Number.parseInt(params.get('replace') ?? '', 10)),
     distinctUntilChanged(),
   );
 
@@ -177,7 +177,7 @@ export class UploadIndex implements OnInit {
   }
 
   protected onChange(event: Event) {
-    this.files = [].slice.call((event.target as HTMLInputElement).files);
+    this.files = Array.from((event.target as HTMLInputElement).files ?? []);
     this.#cdr.markForCheck();
   }
 

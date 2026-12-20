@@ -59,10 +59,10 @@ export class AccountDelete implements OnInit {
         );
         await firstValueFrom(this.#auth.signOut$(), {defaultValue: undefined});
         void this.#router.navigate(['/account/delete/deleted']);
-      } catch (response: unknown) {
-        this.#toastService.handleError(response);
-        if (response instanceof GrpcStatusEvent && response.statusCode === 3) {
-          const fieldViolations = extractFieldViolations(response);
+      } catch (error: unknown) {
+        this.#toastService.handleError(error);
+        if (error instanceof GrpcStatusEvent && error.statusCode === 3) {
+          const fieldViolations = extractFieldViolations(error);
           this.invalidParams.set(fieldViolations2InvalidParams(fieldViolations));
         }
       }

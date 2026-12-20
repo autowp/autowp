@@ -22,7 +22,7 @@ export class ForumsSubscriptions implements OnInit {
   readonly #grpc = inject(ForumsClient);
 
   readonly page = input(0, {
-    transform: (value: RouteParam) => parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 0,
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 0,
   });
 
   protected readonly dataResource = rxResource({

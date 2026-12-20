@@ -173,11 +173,11 @@ export class ModerItems implements OnInit {
     paginator: Pages | undefined;
   }> = this.#route.queryParamMap.pipe(
     map((params) => ({
-      ancestorID: parseInt(params.get('ancestor_id') ?? '', 10) || null,
-      fromYear: parseInt(params.get('from_year') ?? '', 10) || null,
+      ancestorID: Number.parseInt(params.get('ancestor_id') ?? '', 10) || null,
+      fromYear: Number.parseInt(params.get('from_year') ?? '', 10) || null,
       itemTypeID: numericEnumValue(
         ItemType,
-        parseInt(params.get('item_type_id') ?? '', 10),
+        Number.parseInt(params.get('item_type_id') ?? '', 10),
         ItemType.ITEM_TYPE_UNKNOWN,
       ),
       listMode: !!params.get('list'),
@@ -185,13 +185,15 @@ export class ModerItems implements OnInit {
       nameExclude: (params.get('name_exclude') ?? '').trim(),
       noParent: !!params.get('no_parent'),
       order: (params.get('order') ?? defaultOrder) as ItemsRequest.Order,
-      page: parseInt(params.get('page') ?? '', 10) || 1,
-      specID: parseInt(params.get('spec_id') ?? '', 10) || null,
+      page: Number.parseInt(params.get('page') ?? '', 10) || 1,
+      specID: Number.parseInt(params.get('spec_id') ?? '', 10) || null,
       text: params.get('text') ?? '',
-      toYear: parseInt(params.get('to_year') ?? '', 10) || null,
-      vehicleChildsTypeID: parseInt(params.get('vehicle_childs_type_id') ?? '', 10) || null,
+      toYear: Number.parseInt(params.get('to_year') ?? '', 10) || null,
+      vehicleChildsTypeID: Number.parseInt(params.get('vehicle_childs_type_id') ?? '', 10) || null,
       vehicleTypeID:
-        params.get('vehicle_type_id') === 'empty' ? 'empty' : parseInt(params.get('vehicle_type_id') ?? '', 10) || null,
+        params.get('vehicle_type_id') === 'empty'
+          ? 'empty'
+          : Number.parseInt(params.get('vehicle_type_id') ?? '', 10) || null,
     })),
     distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
     tap((params) => {
@@ -274,8 +276,8 @@ export class ModerItems implements OnInit {
               noParent: params.noParent,
               noVehicleType: params.vehicleTypeID === 'empty',
               specId: params.specID ? '' + params.specID : undefined,
-              text: params.text ? params.text : undefined,
-              typeId: params.itemTypeID ? params.itemTypeID : undefined,
+              text: params.text || undefined,
+              typeId: params.itemTypeID || undefined,
             }),
             order: params.order,
             page: params.page,
@@ -453,7 +455,7 @@ export class ModerItems implements OnInit {
     void this.#router.navigate([], {
       queryParams: {
         page: null,
-        text: this.#filterModel().text ? this.#filterModel().text : null,
+        text: this.#filterModel().text || null,
       },
       queryParamsHandling: 'merge',
     });
@@ -482,7 +484,7 @@ export class ModerItems implements OnInit {
   protected onOrderChanged() {
     void this.#router.navigate([], {
       queryParams: {
-        order: this.#filterModel().order ? this.#filterModel().order : null,
+        order: this.#filterModel().order || null,
         page: null,
       },
       queryParamsHandling: 'merge',
