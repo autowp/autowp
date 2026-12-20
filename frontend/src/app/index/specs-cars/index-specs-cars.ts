@@ -29,7 +29,7 @@ export class IndexSpecsCars {
   readonly #userService = inject(UserService);
 
   readonly #rawItemsResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
+    // GetTopSpecsContributions always returns the same anonymous snapshot, even for moderators.
     id: 'index-specs-cars',
     stream: () =>
       this.#itemsClient

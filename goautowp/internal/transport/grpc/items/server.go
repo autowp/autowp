@@ -2151,14 +2151,14 @@ func (s *Server) GetItemOfDay(ctx context.Context, in *pb.ItemOfDayRequest) (*pb
 func (s *Server) GetTopSpecsContributions(
 	ctx context.Context, in *pb.TopSpecsContributionsRequest,
 ) (*pb.TopSpecsContributions, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
+	_, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
 	}
 
 	lang := in.GetLanguage()
 
-	cacheKey := "API_INDEX_SPEC_CARS_8_" + lang
+	cacheKey := "API_INDEX_SPEC_CARS_9_" + lang
 	success := false
 
 	var res pb.TopSpecsContributions
@@ -2178,6 +2178,10 @@ func (s *Server) GetTopSpecsContributions(
 	}
 
 	if !success {
+		// The homepage block is shared across users. Even a moderator must populate it anonymously.
+		anonymous := authn.User{}
+		ctx = authn.WithUser(ctx, anonymous)
+
 		fields := pb.ItemFields{
 			NameHtml:    true,
 			NameDefault: true,
@@ -2187,9 +2191,8 @@ func (s *Server) GetTopSpecsContributions(
 			EngineVehicles: &pb.ItemsRequest{
 				Fields: &pb.ItemFields{NameHtml: true, Route: true},
 			},
-			CanEditSpecs: true,
-			SpecsRoute:   true,
-			Route:        true,
+			SpecsRoute: true,
+			Route:      true,
 			Categories: &pb.ItemsRequest{
 				Fields: &pb.ItemFields{NameHtml: true},
 			},
@@ -2217,7 +2220,7 @@ func (s *Server) GetTopSpecsContributions(
 			return nil, status.Error(codes.Internal, err.Error())
 		}
 
-		extracted, err := s.extractor.ExtractRows(ctx, cars, &fields, lang, userCtx)
+		extracted, err := s.extractor.ExtractRows(ctx, cars, &fields, lang, anonymous)
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
 		}

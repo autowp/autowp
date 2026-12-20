@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/type/latlng"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -3349,12 +3350,20 @@ func TestGetTopSpecsContributions(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	res, err := client.GetTopSpecsContributions(
-		ctx,
-		&pb.TopSpecsContributionsRequest{Language: schema.RussianLanguageCode},
+	request := &pb.TopSpecsContributionsRequest{Language: schema.RussianLanguageCode}
+	signedIn, err := client.GetTopSpecsContributions(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken), request,
 	)
 	require.NoError(t, err)
-	require.NotEmpty(t, res.GetItems())
+	require.NotEmpty(t, signedIn.GetItems())
+
+	for _, item := range signedIn.GetItems() {
+		require.False(t, item.GetCanEditSpecs())
+	}
+
+	anonymous, err := client.GetTopSpecsContributions(ctx, request)
+	require.NoError(t, err)
+	require.True(t, proto.Equal(signedIn, anonymous))
 }
 
 func TestVehiclesOnEnginesMerge(t *testing.T) {
