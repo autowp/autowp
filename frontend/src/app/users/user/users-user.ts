@@ -1,9 +1,9 @@
 import type {User} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {form, FormField, maxLength, required, submit} from '@angular/forms/signals';
+import {FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   CommentMessageFields,
@@ -44,6 +44,7 @@ import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {getAchievementDescriptionTranslation, getAchievementTranslation} from '@utils/translations';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {banPeriods, createBanForm} from 'app/users/ban-form';
 import {catchError, firstValueFrom, map, of, switchMap} from 'rxjs';
 
 import {MessageDialogService} from '../../message-dialog/message-dialog.service';
@@ -76,20 +77,8 @@ export class UsersUser {
   readonly #achievementsClient = inject(AchievementsClient);
   readonly #window = browserWindow();
 
-  protected readonly banPeriods = [
-    {name: $localize`hour`, value: 1},
-    {name: $localize`2 hours`, value: 2},
-    {name: $localize`4 hours`, value: 4},
-    {name: $localize`8 hours`, value: 8},
-    {name: $localize`16 hours`, value: 16},
-    {name: $localize`day`, value: 24},
-    {name: $localize`2 days`, value: 48},
-  ];
-  readonly #banModel = signal({period: '1', reason: ''});
-  protected readonly banForm = form(this.#banModel, (path) => {
-    required(path.period);
-    maxLength(path.reason, 50);
-  });
+  protected readonly banPeriods = banPeriods;
+  protected readonly banForm = createBanForm();
   protected readonly canDeleteUser = this.#auth.hasRole(Role.ADMIN);
   protected readonly canViewIp = this.#auth.hasRole(Role.MODER);
   protected readonly canBan = this.#auth.hasRole(Role.USERS_MODER);
@@ -408,8 +397,8 @@ export class UsersUser {
             new CreateTrafficBlacklistItemRequest({
               item: {
                 ipAddress: ip,
-                period: Number(this.#banModel().period),
-                reason: this.#banModel().reason,
+                period: Number(this.banForm().value().period),
+                reason: this.banForm().value().reason,
               },
             }),
           ),

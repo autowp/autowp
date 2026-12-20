@@ -43,9 +43,10 @@ import type {CatalogueData} from '../catalogue-service';
 import {Paginator} from '../../paginator/paginator/paginator';
 import {CatalogueService, convertChildsCounts} from '../catalogue-service';
 import {CatalogueItemMenu} from '../item-menu/catalogue-item-menu';
+import {VehicleBreadcrumbs} from './vehicle-breadcrumbs';
 @Component({
   selector: 'app-catalogue-vehicles',
-  imports: [RouterLink, ItemHeading, CatalogueItemMenu, Paginator, CatalogueItemCard, RemarkModule],
+  imports: [VehicleBreadcrumbs, RouterLink, ItemHeading, CatalogueItemMenu, Paginator, CatalogueItemCard, RemarkModule],
   templateUrl: './catalogue-vehicles.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -95,13 +96,6 @@ export class CatalogueVehicles {
   protected readonly catalogueData = computed(() =>
     this.catalogueResource.hasValue() ? this.catalogueResource.value() : undefined,
   );
-
-  protected readonly brand = computed(() => this.catalogueData()?.brand);
-
-  protected readonly breadcrumbs = computed(() => {
-    const data = this.catalogueData();
-    return data ? CatalogueService.pathToBreadcrumbs(data.brand, data.path) : undefined;
-  });
 
   protected readonly routerLink = computed(() => vehicleLink(this.catalogueData()));
 

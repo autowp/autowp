@@ -71,27 +71,6 @@
         </ul>
       </div>
     }
-    <ul class="list-inline">
-      @for (category of item.categories; track category.id) {
-        <li class="list-inline-item">
-          <i class="bi bi-tag-fill me-1" aria-hidden="true"></i>
-          <a [routerLink]="['/category', category.catname]" [innerHTML]="category.nameHtml"></a>
-        </li>
-      }
-      @if (isModer(); as isModer) {
-        @if (isModer) {
-          <li class="list-inline-item">
-            <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
-            <a i18n [routerLink]="['/moder/items/item', item.id]">edit</a>
-          </li>
-        }
-      }
-      @if (item.canEditSpecs) {
-        <li class="list-inline-item">
-          <i class="bi bi-pencil-fill me-1" aria-hidden="true"></i>
-          <a routerLink="/cars/specifications-editor" i18n [queryParams]="{item_id: item.id}">edit specs</a>
-        </li>
-      }
-    </ul>
+    <app-item-links [entry]="item" [showTwins]="false" />
   </div>
 }

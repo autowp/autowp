@@ -1,28 +1,24 @@
 import type {Item} from '@grpc/spec.pb';
 
-import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {ItemType} from '@grpc/spec.pb';
-import {AuthService, Role} from '@services/auth-service';
 import {ItemHeading} from '@utils/item-header/item-heading';
+import {ItemLinks} from 'app/item/item-links';
 import {RemarkModule} from 'ngx-remark';
 @Component({
   selector: 'app-item',
-  imports: [ItemHeading, RouterLink, RemarkModule],
+  imports: [ItemLinks, ItemHeading, RouterLink, RemarkModule],
   templateUrl: './item-card.html',
   styleUrl: './item-card.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ItemCard {
-  readonly #auth = inject(AuthService);
-
   readonly item = input.required<Item>();
 
   readonly disableTitle = input(false);
   readonly disableDescription = input(false);
   readonly disableDetailsLink = input(false);
-
-  protected readonly isModer = this.#auth.hasRole(Role.MODER);
 
   protected readonly ItemType = ItemType;
 

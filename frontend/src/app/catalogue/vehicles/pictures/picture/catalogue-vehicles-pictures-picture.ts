@@ -3,7 +3,7 @@ import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {ActivatedRoute, RouterLink} from '@angular/router';
+import {ActivatedRoute} from '@angular/router';
 import {CommentsType} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
@@ -14,14 +14,15 @@ import {errorMessage} from 'app/grpc';
 import {ancestorPictures, bindPicturePage, picturePageRequest} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 
-import type {Breadcrumbs, CatalogueData} from '../../../catalogue-service';
+import type {CatalogueData} from '../../../catalogue-service';
 
 import {Comments} from '../../../../comments/comments/comments';
 import {PictureDetails} from '../../../../picture/picture-details';
 import {CatalogueService} from '../../../catalogue-service';
+import {VehicleBreadcrumbs} from '../../vehicle-breadcrumbs';
 @Component({
   selector: 'app-catalogue-vehicles-pictures-picture',
-  imports: [RouterLink, Comments, PictureDetails],
+  imports: [VehicleBreadcrumbs, Comments, PictureDetails],
   templateUrl: './catalogue-vehicles-pictures-picture.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -75,13 +76,6 @@ export class CatalogueVehiclesPicturesPicture {
   );
 
   readonly #routerLink = computed(() => vehicleLink(this.catalogueData(), this.#exact()));
-
-  protected readonly brand = computed(() => this.catalogueData()?.brand);
-
-  protected readonly breadcrumbs = computed<Breadcrumbs[] | undefined>(() => {
-    const data = this.catalogueData();
-    return data ? CatalogueService.pathToBreadcrumbs(data.brand, data.path) : undefined;
-  });
 
   protected readonly picturesRouterLink = computed(() => {
     const routerLink = this.#routerLink();

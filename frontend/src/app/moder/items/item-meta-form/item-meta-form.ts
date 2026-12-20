@@ -27,9 +27,9 @@ import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {getVehicleTypeTranslation} from '@utils/translations';
 import {map, shareReplay} from 'rxjs';
-import {sprintf} from 'sprintf-js';
 
 import {VehicleTypesModal} from '../../../components/vehicle-types-modal/vehicle-types-modal';
+import {monthOptions} from '../../month-options';
 import {MapPoint} from './map-point/map-point';
 
 type isConceptValue = 'inherited' | boolean;
@@ -268,16 +268,7 @@ export class ItemMetaForm {
   readonly #bodyMaxlength = 20;
   readonly #yearMax: number = new Date().getFullYear() + 10;
 
-  protected readonly monthOptions: {
-    name: string;
-    value: null | number;
-  }[] = [
-    {
-      name: '--',
-      value: null,
-    },
-  ];
-
+  protected readonly monthOptions = monthOptions(this.#languageService.language, null);
   protected readonly isConceptOptions = computed(() => [
     {
       name: $localize`no`,
@@ -389,21 +380,6 @@ export class ItemMetaForm {
     validate(path.items, ({value}) => (value().some((row) => row.selected) ? undefined : {kind: 'required'}));
     validate(path.pictures, ({value}) => (value().some((row) => row.selected) ? undefined : {kind: 'required'}));
   });
-
-  constructor() {
-    const date = new Date(Date.UTC(2000, 1, 1, 0, 0, 0, 0));
-    for (let i = 0; i < 12; i++) {
-      date.setMonth(i);
-      const language = this.#languageService.language;
-      if (language) {
-        const month = date.toLocaleString(language, {month: 'long'});
-        this.monthOptions.push({
-          name: sprintf('%02d - %s', i + 1, month),
-          value: i + 1,
-        });
-      }
-    }
-  }
 
   protected doSubmit(field: FieldTree<ItemMetaModel>): void {
     field().markAsTouched();

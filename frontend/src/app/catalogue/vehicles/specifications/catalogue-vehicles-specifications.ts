@@ -5,7 +5,7 @@ import type {Observable} from 'rxjs';
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {DomSanitizer} from '@angular/platform-browser';
-import {ActivatedRoute, RouterLink} from '@angular/router';
+import {ActivatedRoute} from '@angular/router';
 import {GetSpecificationsRequest, ItemFields} from '@grpc/spec.pb';
 import {AttrsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
@@ -16,13 +16,14 @@ import {vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
-import type {Breadcrumbs, CatalogueData} from '../../catalogue-service';
+import type {CatalogueData} from '../../catalogue-service';
 
 import {CatalogueService} from '../../catalogue-service';
+import {VehicleBreadcrumbs} from '../vehicle-breadcrumbs';
 
 @Component({
   selector: 'app-catalogue-vehicles-specifications',
-  imports: [RouterLink],
+  imports: [VehicleBreadcrumbs],
   templateUrl: './catalogue-vehicles-specifications.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -63,13 +64,6 @@ export class CatalogueVehiclesSpecifications {
   protected readonly catalogueData = computed(() =>
     this.catalogueResource.hasValue() ? this.catalogueResource.value() : undefined,
   );
-
-  protected readonly brand = computed(() => this.catalogueData()?.brand);
-
-  protected readonly breadcrumbs = computed<Breadcrumbs[] | undefined>(() => {
-    const data = this.catalogueData();
-    return data ? CatalogueService.pathToBreadcrumbs(data.brand, data.path) : undefined;
-  });
 
   protected readonly item = computed<Item | undefined>(() => {
     const data = this.catalogueData();
@@ -119,7 +113,7 @@ export class CatalogueVehiclesSpecifications {
         return;
       }
 
-      const brand = this.brand();
+      const brand = this.catalogueData()?.brand;
       if (!brand) {
         return;
       }

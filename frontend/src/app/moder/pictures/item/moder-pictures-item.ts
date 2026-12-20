@@ -4,7 +4,7 @@ import type {Observable} from 'rxjs';
 import {AsyncPipe, DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, maxLength, required, submit, validate} from '@angular/forms/signals';
+import {disabled, form, FormField, maxLength, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   CreatePictureItemRequest,
@@ -66,6 +66,7 @@ import {MarkdownEdit} from 'app/markdown-edit/markdown-edit/markdown-edit';
 import {PictureModerVote} from 'app/picture-moder-vote/picture-moder-vote/picture-moder-vote';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
+import {banPeriods, createBanForm} from 'app/users/ban-form';
 import {NgDatePipesModule, NgMathPipesModule} from 'ngx-pipes';
 import {RemarkModule} from 'ngx-remark';
 import {
@@ -83,6 +84,7 @@ import {
 } from 'rxjs';
 import {sprintf} from 'sprintf-js';
 
+import {monthOptions} from '../../month-options';
 import {ModerPicturesPerspectivePicker} from '../perspective-picker/moder-pictures-perspective-picker';
 @Component({
   selector: 'app-moder-pictures-item',
@@ -342,30 +344,15 @@ export class ModerPicturesItem {
     this.lastItemResource.hasValue() ? this.lastItemResource.value() : undefined,
   );
 
-  protected readonly banPeriods = [
-    {name: $localize`hour`, value: 1},
-    {name: $localize`2 hours`, value: 2},
-    {name: $localize`4 hours`, value: 4},
-    {name: $localize`8 hours`, value: 8},
-    {name: $localize`16 hours`, value: 16},
-    {name: $localize`day`, value: 24},
-    {name: $localize`2 days`, value: 48},
-  ];
-  readonly #banModel = signal({period: '1', reason: ''});
-  protected readonly banForm = form(this.#banModel, (path) => {
-    required(path.period);
-    maxLength(path.reason, 50);
-  });
+  protected readonly banPeriods = banPeriods;
+  protected readonly banForm = createBanForm();
 
   protected readonly licenseOptions: {label: string; value: PictureLicense}[] = pictureLicenseOptions.map((value) => ({
     label: getPictureLicenseTranslation(value.toString()),
     value,
   }));
 
-  protected readonly monthOptions: {
-    name: string;
-    value: null | number;
-  }[];
+  protected readonly monthOptions = monthOptions(this.#languageService.language, 0);
   protected readonly dayOptions: {
     name: string;
     value: null | number;
@@ -376,26 +363,6 @@ export class ModerPicturesItem {
   protected readonly PictureStatus = PictureStatus;
 
   constructor() {
-    this.monthOptions = [
-      {
-        name: '--',
-        value: 0,
-      },
-    ];
-
-    const date = new Date(Date.UTC(2000, 1, 1, 0, 0, 0, 0));
-    for (let i = 0; i < 12; i++) {
-      date.setMonth(i);
-      const language = this.#languageService.language;
-      if (language) {
-        const month = date.toLocaleString(language, {month: 'long'});
-        this.monthOptions.push({
-          name: sprintf('%02d - %s', i + 1, month),
-          value: i + 1,
-        });
-      }
-    }
-
     this.dayOptions = [
       {
         name: '--',
@@ -825,8 +792,8 @@ export class ModerPicturesItem {
             new CreateTrafficBlacklistItemRequest({
               item: {
                 ipAddress: ip,
-                period: Number(this.#banModel().period),
-                reason: this.#banModel().reason,
+                period: Number(this.banForm().value().period),
+                reason: this.banForm().value().reason,
               },
             }),
           ),

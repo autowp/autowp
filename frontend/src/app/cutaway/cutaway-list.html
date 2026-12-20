@@ -1,0 +1,31 @@
+<nav aria-label="breadcrumb" i18n-aria-label>
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item">
+      <a routerLink="/" i18n>Index page</a>
+    </li>
+  </ol>
+</nav>
+
+<div class="page-header">
+  <h1 i18n>Cutaway</h1>
+</div>
+
+<app-cutaway-nav [active]="list().section" />
+
+@let resource = list().resource;
+@if (resource.error(); as error) {
+  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
+} @else if (resource.isLoading()) {
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+} @else if (resource.value(); as response) {
+  @for (item of response.items; track item.id) {
+    <app-catalogue-list-item [item]="item" />
+  } @empty {
+    @if (list().section === 'brands') {
+      <p class="text-muted" i18n>Nothing found</p>
+    }
+  }
+  @if (response.paginator) {
+    <app-paginator [data]="response.paginator" />
+  }
+}

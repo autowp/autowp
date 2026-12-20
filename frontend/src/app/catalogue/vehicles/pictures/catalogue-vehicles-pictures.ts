@@ -25,16 +25,17 @@ import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage, isNotFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
-import type {Breadcrumbs, CatalogueData} from '../../catalogue-service';
+import type {CatalogueData} from '../../catalogue-service';
 
 import {chunkBy} from '../../../chunk';
 import {Paginator} from '../../../paginator/paginator/paginator';
 import {Thumbnail} from '../../../thumbnail/thumbnail/thumbnail';
 import {CatalogueService, convertChildsCounts} from '../../catalogue-service';
 import {CatalogueItemMenu} from '../../item-menu/catalogue-item-menu';
+import {VehicleBreadcrumbs} from '../vehicle-breadcrumbs';
 @Component({
   selector: 'app-catalogue-vehicles-pictures',
-  imports: [RouterLink, ItemHeading, CatalogueItemMenu, Paginator, Thumbnail],
+  imports: [VehicleBreadcrumbs, RouterLink, ItemHeading, CatalogueItemMenu, Paginator, Thumbnail],
   templateUrl: './catalogue-vehicles-pictures.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -78,13 +79,6 @@ export class CatalogueVehiclesPictures {
   protected readonly catalogueData = computed(() =>
     this.catalogueResource.hasValue() ? this.catalogueResource.value() : undefined,
   );
-
-  protected readonly brand = computed(() => this.catalogueData()?.brand);
-
-  protected readonly breadcrumbs = computed<Breadcrumbs[] | undefined>(() => {
-    const data = this.catalogueData();
-    return data ? CatalogueService.pathToBreadcrumbs(data.brand, data.path) : undefined;
-  });
 
   protected readonly routerLink = computed(() => vehicleLink(this.catalogueData()));
 

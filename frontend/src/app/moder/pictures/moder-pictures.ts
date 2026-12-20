@@ -12,7 +12,6 @@ import {
   CommentTopicListOptions,
   DfDistanceListOptions,
   DfDistanceRequest,
-  GetUserRequest,
   ItemFields,
   ItemListOptions,
   ItemParentCacheListOptions,
@@ -31,9 +30,8 @@ import {
   PicturesRequest,
   PictureStatus,
   UpdatePictureRequest,
-  UsersRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient, UsersClient} from '@grpc/spec.pbsc';
+import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbModal, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
@@ -46,6 +44,7 @@ import {getModalComponentRef} from '@utils/modal-component-ref';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getPerspectiveTranslation, getVehicleTypeTranslation} from '@utils/translations';
+import {createUserTypeahead} from 'app/users/user-typeahead';
 import {
   catchError,
   debounceTime,
@@ -151,7 +150,7 @@ export class ModerPictures implements OnInit {
   readonly #moderVoteTemplateService = inject(APIPictureModerVoteTemplateService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
-  readonly #usersClient = inject(UsersClient);
+
   readonly #picturesClient = inject(PicturesClient);
   readonly #modalService = inject(NgbModal);
 
@@ -367,35 +366,7 @@ export class ModerPictures implements OnInit {
 
   protected readonly ownerID = signal('');
   protected readonly ownerQuery = form(signal(''));
-  protected readonly ownersDataSource: (text$: Observable<string>) => Observable<User[]> = (
-    text$: Observable<string>,
-  ) =>
-    text$.pipe(
-      debounceTime(200),
-      switchMap((query) => {
-        if (query === '') {
-          return of([]);
-        }
-
-        if (query.startsWith('#')) {
-          return this.#usersClient.getUser(new GetUserRequest({userId: query.substring(1) || ''})).pipe(
-            catchError((err: unknown) => {
-              this.#toastService.handleError(err);
-              return EMPTY;
-            }),
-            map((user) => [user]),
-          );
-        }
-
-        return this.#usersClient.getUsers(new UsersRequest({limit: 10, search: query})).pipe(
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-          map((response) => response.items ?? []),
-        );
-      }),
-    );
+  protected readonly ownersDataSource = createUserTypeahead();
 
   protected readonly itemID = signal('');
   protected readonly itemQuery = form(signal(''));

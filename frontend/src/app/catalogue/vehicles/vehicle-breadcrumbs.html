@@ -1,0 +1,14 @@
+<nav aria-label="breadcrumb" i18n-aria-label>
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a routerLink="/" i18n>Index page</a></li>
+    @if (data()?.brand; as brand) {
+      <li class="breadcrumb-item"><a [routerLink]="['/', brand.catname]" [innerHTML]="brand.nameHtml"></a></li>
+    }
+    @for (node of nodes(); track node) {
+      <li class="breadcrumb-item"><a [routerLink]="node.routerLink" [innerHTML]="node.html"></a></li>
+    }
+    @if (picturesRouterLink(); as link) {
+      <li class="breadcrumb-item"><a i18n [routerLink]="link">All pictures</a></li>
+    }
+  </ol>
+</nav>

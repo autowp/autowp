@@ -1,132 +1,27 @@
 import type {OnInit} from '@angular/core';
-import type {Item} from '@grpc/spec.pb';
-import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
-import {RouterLink} from '@angular/router';
-import {
-  ItemFields,
-  ItemListOptions,
-  ItemParentCacheListOptions,
-  ItemsRequest,
-  ItemType,
-  PictureItemListOptions,
-  PictureItemType,
-  PictureListOptions,
-  PicturesRequest,
-  PictureStatus,
-  PreviewPicturesRequest,
-} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
-import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
-import {errorMessage} from 'app/grpc';
-import {map} from 'rxjs';
 
-import {Paginator} from '../../paginator/paginator/paginator';
+import {cutawayItems, CutawayList} from '../cutaway-list';
 
 @Component({
   selector: 'app-cutaway-brands',
-  imports: [RouterLink, Paginator, CatalogueItemCard],
+  imports: [CutawayList],
   templateUrl: './cutaway-brands.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CutawayBrands implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
-
   readonly page = input(Number.NaN, {
     transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
-  protected readonly queryResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'cutaway-brands',
-    params: () => this.page(),
-    stream: ({params: page}) =>
-      this.#itemsClient
-        .list(
-          new ItemsRequest({
-            fields: new ItemFields({
-              descendantPicturesCount: true,
-              description: true,
-              hasText: true,
-              nameDefault: true,
-              nameHtml: true,
-              previewPictures: new PreviewPicturesRequest({
-                pictures: new PicturesRequest({
-                  options: new PictureListOptions({
-                    pictureItem: new PictureItemListOptions({
-                      perspectiveId: 9,
-                      typeId: PictureItemType.PICTURE_ITEM_CONTENT,
-                    }),
-                    status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-                  }),
-                }),
-              }),
-            }),
-            language: this.#languageService.language,
-            limit: 12,
-            options: new ItemListOptions({
-              descendant: new ItemParentCacheListOptions({
-                pictureItemsByItemId: new PictureItemListOptions({
-                  perspectiveId: 9,
-                  pictures: new PictureListOptions({
-                    status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-                  }),
-                  typeId: PictureItemType.PICTURE_ITEM_CONTENT,
-                }),
-              }),
-              typeId: ItemType.ITEM_TYPE_BRAND,
-            }),
-            order: ItemsRequest.Order.AGE,
-            page,
-          }),
-        )
-        .pipe(
-          map((response) => ({
-            items: this.prepareItems(response.items ?? []),
-            paginator: response.paginator,
-          })),
-        ),
-  });
-
-  protected readonly errorMessage = errorMessage;
+  protected readonly list = cutawayItems('brands', this.page);
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.GALLERIES});
-  }
-
-  private prepareItems(items: Item[]): CatalogueListItem[] {
-    return items.map((item) => {
-      const itemRouterLink = ['/cutaway/brands', item.catname];
-
-      return {
-        acceptedPicturesCount: undefined,
-        canEditSpecs: item.canEditSpecs,
-        childsCounts: null,
-        description: item.description,
-        design: undefined,
-        details: {
-          count: item.descendantPicturesCount,
-          routerLink: itemRouterLink,
-        },
-        hasText: item.hasText,
-        id: item.id,
-        itemTypeId: item.itemTypeId,
-        nameDefault: item.nameDefault,
-        nameHtml: item.nameHtml,
-        picturesRouterLink: itemRouterLink,
-        previewPictures: cataloguePreviews(item.previewPictures),
-        produced: undefined,
-        producedExactly: null,
-        specsRouterLink: null,
-      };
-    });
   }
 }

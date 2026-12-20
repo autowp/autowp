@@ -1,4 +1,3 @@
-import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
@@ -23,10 +22,11 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
+import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 
+import {catalogueListItem} from '../../catalogue/catalogue-list';
 import {Paginator} from '../../paginator/paginator/paginator';
 @Component({
   selector: 'app-factory-items',
@@ -142,31 +142,7 @@ export class FactoryItems {
     }
 
     return {
-      items: (data.items ?? []).map((item): CatalogueListItem => {
-        return {
-          acceptedPicturesCount: item.acceptedPicturesCount,
-          canEditSpecs: item.canEditSpecs,
-          childsCounts: null,
-          description: item.description,
-          design: item.design,
-          details: {
-            count: item.childsCount,
-            routerLink: item.route,
-          },
-          engineVehicles: item.engineVehicles,
-          hasText: item.hasText,
-          id: item.id,
-          itemTypeId: item.itemTypeId,
-          nameDefault: item.nameDefault,
-          nameHtml: item.nameHtml,
-          picturesRouterLink: item.route.length ? item.route.concat(['pictures']) : null,
-          previewPictures: cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
-          produced: item.produced?.value,
-          producedExactly: item.producedExactly,
-          specsRouterLink:
-            (item.hasSpecs || item.hasChildSpecs) && item.route.length ? item.route.concat(['specifications']) : null,
-        };
-      }),
+      items: (data.items ?? []).map((item) => catalogueListItem(item, 'factory')),
       paginator: data.paginator,
     };
   });

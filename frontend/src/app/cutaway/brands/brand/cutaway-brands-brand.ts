@@ -25,10 +25,11 @@ import {map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../../paginator/paginator/paginator';
 import {Thumbnail} from '../../../thumbnail/thumbnail/thumbnail';
+import {CutawayNav} from '../../cutaway-nav';
 
 @Component({
   selector: 'app-cutaway',
-  imports: [RouterLink, Paginator, Thumbnail],
+  imports: [CutawayNav, RouterLink, Paginator, Thumbnail],
   templateUrl: './cutaway-brands-brand.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

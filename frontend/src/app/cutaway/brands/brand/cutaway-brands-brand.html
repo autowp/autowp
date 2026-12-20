@@ -19,17 +19,7 @@
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
-<ul class="nav nav-pills mb-4">
-  <li class="nav-item">
-    <a class="nav-link" routerLink="/cutaway/authors" i18n>Authors</a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link active" routerLink="/cutaway/brands" i18n>Brands</a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link" routerLink="/cutaway" i18n>Pictures</a>
-  </li>
-</ul>
+<app-cutaway-nav active="brands" />
 
 @if (picturesResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>

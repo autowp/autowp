@@ -16,7 +16,6 @@ import {
   ItemRequest,
   ModeratorAttention,
   PictureStatus,
-  UsersRequest,
 } from '@grpc/spec.pb';
 import {CommentsClient, ItemsClient, UsersClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
@@ -24,7 +23,8 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
-import {catchError, combineLatest, debounceTime, distinctUntilChanged, EMPTY, map, of, switchMap} from 'rxjs';
+import {createUserTypeahead} from 'app/users/user-typeahead';
+import {catchError, combineLatest, distinctUntilChanged, EMPTY, map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {ToastsService} from '../../toasts/toasts.service';
@@ -56,33 +56,7 @@ export class ModerComments implements OnInit {
   protected readonly itemsDataSource = createItemTypeahead();
 
   protected readonly userQuery = form(signal(''));
-  protected readonly usersDataSource: (text$: Observable<string>) => Observable<User[]> = (text$: Observable<string>) =>
-    text$.pipe(
-      debounceTime(200),
-      switchMap((query) => {
-        if (query === '') {
-          return of([]);
-        }
-
-        if (query.startsWith('#')) {
-          return this.#usersClient.getUser(new GetUserRequest({userId: query.substring(1) || ''})).pipe(
-            catchError((err: unknown) => {
-              this.#toastService.handleError(err);
-              return EMPTY;
-            }),
-            map((user) => [user]),
-          );
-        }
-
-        return this.#usersClient.getUsers(new UsersRequest({limit: 10, search: query})).pipe(
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-          map((response) => response.items ?? []),
-        );
-      }),
-    );
+  protected readonly usersDataSource = createUserTypeahead();
 
   protected readonly PictureStatus = PictureStatus;
 

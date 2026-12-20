@@ -1,25 +1,7 @@
 @if (catalogueResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
 } @else {
-  <nav aria-label="breadcrumb" i18n-aria-label>
-    <ol class="breadcrumb">
-      <li class="breadcrumb-item">
-        <a routerLink="/" i18n>Index page</a>
-      </li>
-      @if (brand(); as brand) {
-        <li class="breadcrumb-item">
-          <a [routerLink]="['/', brand.catname]" [innerHTML]="brand.nameHtml"></a>
-        </li>
-      }
-      @if (breadcrumbs(); as breadcrumbs) {
-        @for (node of breadcrumbs; track node) {
-          <li class="breadcrumb-item">
-            <a [routerLink]="node.routerLink" [innerHTML]="node.html"></a>
-          </li>
-        }
-      }
-    </ol>
-  </nav>
+  <app-vehicle-breadcrumbs [data]="catalogueData()" />
 
   @if (item(); as item) {
     <div class="page-header">

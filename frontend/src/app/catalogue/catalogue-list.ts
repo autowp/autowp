@@ -119,7 +119,9 @@ export function createCatalogueList(
         )
         .pipe(
           map((response) => ({
-            items: (response.items ?? []).map((item) => catalogueListItem(item, !!vehicleFilter)),
+            items: (response.items ?? []).map((item) =>
+              catalogueListItem(item, vehicleFilter ? 'vehicles' : 'engines'),
+            ),
             paginator: response.paginator,
           })),
         );
@@ -127,11 +129,14 @@ export function createCatalogueList(
   });
 }
 
-function catalogueListItem(item: Item, cars: boolean): CatalogueListItem {
+export function catalogueListItem(item: Item, mode: 'engines' | 'factory' | 'vehicles'): CatalogueListItem {
+  const cars = mode === 'vehicles';
+  const factoryRoute = mode === 'factory' && item.route.length ? [...item.route, 'specifications'] : null;
+  const specsRoute = cars ? item.specsRoute : factoryRoute;
   return {
     acceptedPicturesCount: item.acceptedPicturesCount,
     canEditSpecs: item.canEditSpecs,
-    categories: item.categories,
+    categories: mode === 'factory' ? undefined : item.categories,
     childsCounts: cars && item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
     description: item.description,
     design: item.design,
@@ -149,6 +154,6 @@ function catalogueListItem(item: Item, cars: boolean): CatalogueListItem {
     previewPictures: cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
     produced: item.produced?.value,
     producedExactly: item.producedExactly,
-    specsRouterLink: cars && (item.hasSpecs || item.hasChildSpecs) ? item.specsRoute : null,
+    specsRouterLink: item.hasSpecs || item.hasChildSpecs ? specsRoute : null,
   };
 }
