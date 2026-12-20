@@ -2785,6 +2785,7 @@ func TestGetItemParentsOrderByName(t *testing.T) {
 	zebraID := createItem(t, &pb.Item{
 		Name:       fmt.Sprintf("Zebra-%d", randomInt),
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
+		IsConcept:  true,
 		BeginYear:  1990,
 		EndYear:    1990,
 	})
@@ -2802,6 +2803,36 @@ func TestGetItemParentsOrderByName(t *testing.T) {
 
 	_, err = client.CreateItemParent(apiCtx, &pb.ItemParent{ItemId: alphaID, ParentId: parentID})
 	require.NoError(t, err)
+
+	for _, translation := range []*pb.ItemParentLanguage{
+		{ParentId: parentID, ItemId: alphaID, Language: schema.EnglishLanguageCode, Name: "Alpha"},
+		{ParentId: parentID, ItemId: zebraID, Language: schema.EnglishLanguageCode, Name: "Zebra"},
+		{ParentId: parentID, ItemId: alphaID, Language: schema.RussianLanguageCode, Name: "Зебра"},
+		{ParentId: parentID, ItemId: zebraID, Language: schema.RussianLanguageCode, Name: "Альфа"},
+	} {
+		_, err = client.SetItemParentLanguage(apiCtx, translation)
+		require.NoError(t, err)
+	}
+
+	localized, err := client.GetItemParents(ctx, &pb.ItemParentsRequest{
+		Language: schema.RussianLanguageCode,
+		Options: &pb.ItemParentListOptions{
+			ParentId: parentID,
+			Parent:   &pb.ItemListOptions{TypeId: pb.ItemType_ITEM_TYPE_BRAND},
+			Item:     &pb.ItemListOptions{TypeId: pb.ItemType_ITEM_TYPE_VEHICLE},
+		},
+		Fields: &pb.ItemParentFields{
+			Item: &pb.ItemFields{ChildsCount: true, NameHtml: true, IsCompilesItemOfDay: true},
+		},
+		Order: pb.ItemParentsRequest_NAME,
+	})
+	require.NoError(t, err)
+	require.Len(t, localized.GetItems(), 2)
+	require.Equal(t, zebraID, localized.GetItems()[0].GetItem().GetId())
+	require.True(t, localized.GetItems()[0].GetItem().GetIsConcept())
+	require.False(t, localized.GetItems()[1].GetItem().GetIsConcept())
+	require.NotEmpty(t, localized.GetItems()[0].GetItem().GetNameHtml())
+	require.Equal(t, alphaID, localized.GetItems()[1].GetItem().GetId())
 
 	nameRes, err := client.GetItemParents(ctx, &pb.ItemParentsRequest{
 		Options: &pb.ItemParentListOptions{ParentId: parentID},
@@ -3282,6 +3313,12 @@ func TestItemOfDayPicture(t *testing.T) {
 		pictureshttp.PicturePostForm{ItemID: vehicleID, PerspectiveID: schema.PerspectiveFrontStrict},
 		pb.PictureStatus_PICTURE_STATUS_ACCEPTED, adminToken.AccessToken)
 
+	secondID := addPicture(t, "../testdata/images/test.jpg",
+		pictureshttp.PicturePostForm{ItemID: vehicleID, PerspectiveID: schema.PerspectiveFrontStrict},
+		pb.PictureStatus_PICTURE_STATUS_ACCEPTED, adminToken.AccessToken)
+
+	require.Less(t, pictureID, secondID)
+
 	// Exercise perspective selection directly: the fallback by resolution could mask a missing vote summary.
 	db, err := cnt.GoquDB(ctx)
 	require.NoError(t, err)
@@ -3328,7 +3365,7 @@ func TestItemOfDayPicture(t *testing.T) {
 	_, err = db.Update(schema.PictureItemTable).Set(goqu.Record{
 		schema.PictureItemTableTypeColName: schema.PictureItemTypeAuthor,
 	}).Where(
-		schema.PictureItemTablePictureIDCol.Eq(pictureID),
+		schema.PictureItemTablePictureIDCol.In(pictureID, secondID),
 		schema.PictureItemTableItemIDCol.Eq(vehicleID),
 	).Executor().ExecContext(ctx)
 	require.NoError(t, err)

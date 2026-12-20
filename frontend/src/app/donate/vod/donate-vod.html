@@ -104,7 +104,7 @@ We will be happy if you want to [perform selfless donation](/donate) to an arbit
       class="btn btn-secondary"
       i18n
       [queryParams]="{anonymous: null}"
-      [class.active]="anonymous === null"
+      [class.active]="anonymous === false"
       [class.disabled]="(userID$ | async) === null"
       >With the name (registration required)</a
     >

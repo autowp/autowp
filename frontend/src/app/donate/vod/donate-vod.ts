@@ -22,6 +22,7 @@ import {usdToRub} from '../../currencies';
 import {ItemOfDayCard} from '../../item-of-day/item-of-day/item-of-day-card';
 import {ToastsService} from '../../toasts/toasts.service';
 import {DonateService} from '../donate.service';
+import {positiveParam} from './vod-params';
 
 const VOD_TIMEZONE = 'UTC';
 
@@ -61,15 +62,7 @@ export class DonateVod implements OnInit {
     distinctUntilChanged(),
   );
 
-  readonly #itemID = toSignal(
-    this.#route.queryParamMap.pipe(
-      map((params) => {
-        const ids = params.getAll('item_id');
-        const id = ids[0];
-        return ids.length === 1 && id && /^[1-9]\d*$/u.test(id) && Number.isSafeInteger(Number(id)) ? id : undefined;
-      }),
-    ),
-  );
+  readonly #itemID = toSignal(this.#route.queryParamMap.pipe(map((params) => positiveParam(params, 'item_id'))));
 
   protected readonly itemResource = rxResource({
     id: 'donate-vod-item-' + (this.#itemID() ?? ''),

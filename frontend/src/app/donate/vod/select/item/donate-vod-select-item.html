@@ -1,4 +1,3 @@
-<app-resource-status [resource]="itemResource" />
 @if (itemParent(); as itemParent) {
   <div>
     @if (itemParent.type === ItemParentType.ITEM_TYPE_TUNING) {
@@ -6,7 +5,7 @@
     } @else if (itemParent.type === ItemParentType.ITEM_TYPE_SPORT) {
       <span class="text-muted" i18n>Sport</span>
     }
-    @if (itemResource.hasValue() ? itemResource.value() : undefined; as item) {
+    @if (itemParent.item; as item) {
       @if (!item.childsCount) {
         @if (item.isCompilesItemOfDay) {
           <a
@@ -42,7 +41,7 @@
           <div class="mb-1 ms-4">
             <app-resource-status [resource]="childsResource" />
             @if (childsResource.hasValue() ? childsResource.value() : undefined; as childs) {
-              @for (child of childs; track child) {
+              @for (child of childs; track child.itemId) {
                 <app-donate-vod-select-item [itemParent]="child" />
               }
             }

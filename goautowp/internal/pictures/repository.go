@@ -2490,6 +2490,7 @@ func (s *Repository) orderBy(
 				goqu.COALESCE(schema.PictureVoteSummaryTablePositiveCol, 0).Desc(),
 				aliasTable.Col(schema.PictureTableWidthColName).Desc(),
 				aliasTable.Col(schema.PictureTableHeightColName).Desc(),
+				aliasTable.Col(schema.PictureTableIDColName).Asc(),
 			)
 		groupBy = true
 

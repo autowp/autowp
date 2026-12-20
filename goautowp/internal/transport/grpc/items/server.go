@@ -1797,6 +1797,7 @@ func (s *Server) GetItemParents(
 		options = &query.ItemParentListOptions{}
 	}
 
+	options.Language = in.GetLanguage()
 	options.Limit = in.GetLimit()
 	options.Page = in.GetPage()
 
