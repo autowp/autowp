@@ -21,6 +21,8 @@ func itemRelationsFixture(t *testing.T) *Repository {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 
 	_, err = db.ExecContext(t.Context(), `
+		CREATE TEMP TABLE item (id bigint PRIMARY KEY);
+		INSERT INTO item VALUES (1), (2);
 		CREATE TEMP TABLE item_link (
 			id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 			name text, url text, type text, item_id bigint
@@ -61,6 +63,12 @@ func TestLinkMutations(t *testing.T) {
 	_, err = repo.CreateLink(canceled, row)
 	require.ErrorIs(t, err, context.Canceled)
 
+	missing := row
+	missing.ItemID = 3
+	_, err = repo.CreateLink(ctx, missing)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.ErrorIs(t, repo.UpdateLink(ctx, missing), sql.ErrNoRows)
+
 	changed := row
 	changed.Name = "Canceled"
 	require.ErrorIs(t, repo.UpdateLink(canceled, changed), context.Canceled)
@@ -76,7 +84,7 @@ func TestLinkMutations(t *testing.T) {
 	require.NoError(t, repo.DeleteLink(ctx, id))
 	_, err = repo.Link(ctx, &query.LinkListOptions{ID: id})
 	require.ErrorIs(t, err, sql.ErrNoRows)
-	require.NoError(t, repo.UpdateLink(ctx, row), "updating a missing link remains a no-op")
+	require.ErrorIs(t, repo.UpdateLink(ctx, row), sql.ErrNoRows)
 	require.NoError(t, repo.DeleteLink(ctx, id), "deleting a missing link remains a no-op")
 }
 

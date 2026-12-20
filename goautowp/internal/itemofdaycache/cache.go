@@ -18,6 +18,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
 	"github.com/autowp/goautowp/internal/util"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -25,9 +26,21 @@ import (
 )
 
 const (
+	fillSuffix             = ":fill"
 	itemOfDayCacheDuration = time.Hour * 25
 	itemOfDayCacheKey      = "API_ITEM_OF_DAY_124_%d_%s"
 )
+
+// Invalidation deletes the fill token together with the value. Only a reader
+// that still owns its token may publish the snapshot it loaded from PostgreSQL.
+var publishSnapshot = redis.NewScript(`
+if redis.call("GET", KEYS[2]) ~= ARGV[1] then
+  return 0
+end
+redis.call("SET", KEYS[1], ARGV[2], "EX", ARGV[3])
+redis.call("DEL", KEYS[2])
+return 1
+`)
 
 type ItemExtractor interface {
 	Extract(
@@ -132,11 +145,6 @@ func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, e
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	var (
-		itemOfDayInfo pb.ItemOfDay
-		success       bool
-	)
-
 	if itemOfDay == nil {
 		return nil, status.Error(codes.NotFound, "Item of day not found")
 	}
@@ -147,6 +155,20 @@ func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, e
 
 	lang = s.cacheLanguage(lang)
 	key := fmt.Sprintf(itemOfDayCacheKey, itemOfDay.ItemID, lang)
+
+	itemOfDayInfo, err := s.snapshot(ctx, key, itemOfDay.ItemID, lang)
+	if err != nil {
+		return nil, err
+	}
+
+	// The same item can be scheduled manually for a different contributor.
+	itemOfDayInfo.UserId = util.NullInt64ToScalar(itemOfDay.UserID)
+
+	return itemOfDayInfo, nil
+}
+
+func (s *Cache) snapshot(ctx context.Context, key string, id int64, lang string) (*pb.ItemOfDay, error) {
+	var itemOfDayInfo pb.ItemOfDay
 
 	cacheItem, err := s.redis.Get(ctx, key).Bytes()
 	if err != nil && !errors.Is(err, redis.Nil) {
@@ -159,58 +181,78 @@ func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, e
 			return nil, status.Error(codes.Internal, err.Error())
 		}
 
-		success = true
+		return &itemOfDayInfo, nil
 	}
 
-	if !success {
-		fields := pb.ItemFields{
-			NameHtml:              true,
-			ItemOfDayPictures:     true,
-			AcceptedPicturesCount: true,
-			Twins:                 &pb.ItemsRequest{},
-			Categories: &pb.ItemsRequest{
-				Fields: &pb.ItemFields{NameHtml: true},
-			},
-			Route: true,
-		}
-		convertedFields := itemmapper.FieldsFromProto(&fields)
-
-		item, err := s.itemRepository.Item(ctx, &query.ItemListOptions{
-			ItemID:   itemOfDay.ItemID,
-			Language: lang,
-		}, convertedFields)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, status.Errorf(codes.Internal, "row %d not found", itemOfDay.ItemID)
-			}
-
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		extracted, err := s.extractor.Extract(ctx, item, &fields, lang, authn.User{})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		itemOfDayInfo = pb.ItemOfDay{
-			Item: extracted,
-		}
-
-		cacheBytes, err := proto.Marshal(&itemOfDayInfo)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.redis.Set(ctx, key, cacheBytes, itemOfDayCacheDuration).Err()
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	token, err := s.beginFill(ctx, key)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	// The same item can be scheduled manually for a different contributor.
-	itemOfDayInfo.UserId = util.NullInt64ToScalar(itemOfDay.UserID)
+	fields := pb.ItemFields{
+		NameHtml:              true,
+		ItemOfDayPictures:     true,
+		AcceptedPicturesCount: true,
+		Twins:                 &pb.ItemsRequest{},
+		Categories: &pb.ItemsRequest{
+			Fields: &pb.ItemFields{NameHtml: true},
+		},
+		Route: true,
+	}
+	convertedFields := itemmapper.FieldsFromProto(&fields)
+
+	item, err := s.itemRepository.Item(ctx, &query.ItemListOptions{
+		ItemID:   id,
+		Language: lang,
+	}, convertedFields)
+	if err != nil {
+		if errors.Is(err, items.ErrItemNotFound) {
+			return nil, status.Errorf(codes.Internal, "row %d not found", id)
+		}
+
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	extracted, err := s.extractor.Extract(ctx, item, &fields, lang, authn.User{})
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	itemOfDayInfo.Item = extracted
+	if token == "" {
+		// Another reader is already filling this entry.
+		return &itemOfDayInfo, nil
+	}
+
+	cacheBytes, err := proto.Marshal(&itemOfDayInfo)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	err = s.publish(ctx, key, token, cacheBytes)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 
 	return &itemOfDayInfo, nil
+}
+
+func (s *Cache) beginFill(ctx context.Context, key string) (string, error) {
+	token := uuid.NewString()
+
+	owned, err := s.redis.SetNX(ctx, key+fillSuffix, token, time.Minute).Result()
+	if !owned {
+		return "", errutil.Wrap(err, "begin item of day cache fill")
+	}
+
+	return token, nil
+}
+
+func (s *Cache) publish(ctx context.Context, key, token string, data []byte) error {
+	keys := []string{key, key + fillSuffix}
+	err := publishSnapshot.Run(ctx, s.redis, keys, token, data, int64(itemOfDayCacheDuration/time.Second)).Err()
+
+	return errutil.Wrap(err, "publish item of day cache")
 }
 
 func (s *Cache) cacheLanguage(lang string) string {
@@ -223,10 +265,11 @@ func (s *Cache) cacheLanguage(lang string) string {
 }
 
 func (s *Cache) flushItems(ctx context.Context, ids []int64) error {
-	keys := make([]string, 0, len(ids)*len(s.contentLanguages))
+	keys := make([]string, 0, 2*len(ids)*len(s.contentLanguages))
 	for _, id := range ids {
 		for _, lang := range s.contentLanguages {
-			keys = append(keys, fmt.Sprintf(itemOfDayCacheKey, id, lang))
+			key := fmt.Sprintf(itemOfDayCacheKey, id, lang)
+			keys = append(keys, key, key+fillSuffix)
 		}
 	}
 

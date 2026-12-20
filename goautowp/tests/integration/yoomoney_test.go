@@ -111,6 +111,18 @@ func TestYoomoneyWebhookHappyPath(t *testing.T) {
 	fields.SHA1Hash, err = yh.Hash(fields)
 	require.NoError(t, err)
 
+	test := fields
+	test.TestNotification = true
+	require.NoError(t, yh.Handle(ctx, test))
+	exists, err := goquDB.From(schema.YooMoneyOperationTable).Select(schema.YooMoneyOperationIDCol).
+		Where(schema.YooMoneyOperationIDCol.Eq(test.OperationID)).Executor().ScanValContext(ctx, new(string))
+	require.NoError(t, err)
+	require.False(t, exists)
+
+	eligible, err = itemOfDayRepository.IsComplies(ctx, itemID)
+	require.NoError(t, err)
+	require.True(t, eligible)
+
 	results := make(chan error, 2)
 
 	for range 2 {

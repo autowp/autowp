@@ -18,7 +18,9 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/type/latlng"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -980,54 +982,101 @@ func TestBrandNewItems(t *testing.T) {
 
 func TestNewItems(t *testing.T) {
 	t.Parallel()
-
-	cfg := cnt.Config()
-
-	goquDB, err := cnt.GoquDB(t.Context())
-	require.NoError(t, err)
-
-	ctx := t.Context()
-
+	ctx := hierarchyAdmin(t)
 	random := newFixtureRand()
-
-	itemID := createItem(t, &pb.Item{
-		Name:       fmt.Sprintf("category-%d", random.Int()),
-		IsGroup:    true,
-		ItemTypeId: pb.ItemType_ITEM_TYPE_CATEGORY,
-		Catname:    fmt.Sprintf("category-%d", random.Int()),
-	})
-
-	childID := createItem(t, &pb.Item{
-		Name:       fmt.Sprintf("vehicle-%d", random.Int()),
-		IsGroup:    false,
-		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
-	})
-
 	client := pb.NewItemsClient(conn)
 
-	// admin
-	_, adminToken := testutil.UserWithCleanHistory(
-		t,
-		conn,
-		cfg.Keycloak,
-		goquDB,
-		adminUsername,
-		adminPassword,
-	)
+	for _, kind := range []pb.ItemType{pb.ItemType_ITEM_TYPE_CATEGORY, pb.ItemType_ITEM_TYPE_FACTORY} {
+		name := fmt.Sprintf("new-items-%d", random.Int())
 
-	_, err = client.CreateItemParent(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.ItemParent{
+		parent := &pb.Item{Name: name, ItemTypeId: kind}
+		if kind == pb.ItemType_ITEM_TYPE_CATEGORY {
+			parent.Catname = name
+			parent.IsGroup = true
+		}
+
+		itemID := createItem(t, parent)
+		childID := createItem(
+			t,
+			&pb.Item{Name: fmt.Sprintf("vehicle-%d", random.Int()), ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE},
+		)
+		_, err := client.CreateItemParent(ctx, &pb.ItemParent{
 			ItemId: childID, ParentId: itemID, Catname: "child-item", Type: pb.ItemParentType_ITEM_TYPE_DEFAULT,
-		},
-	)
-	require.NoError(t, err)
+		})
+		require.NoError(t, err)
+		result, err := client.GetNewItems(
+			ctx,
+			&pb.NewItemsRequest{ItemId: itemID, Language: schema.EnglishLanguageCode},
+		)
+		require.NoError(t, err)
+		require.Equal(t, itemID, result.GetBrand().GetId())
+		require.Len(t, result.GetItems(), 1)
+		require.Equal(t, childID, result.GetItems()[0].GetId())
+		require.NotEmpty(t, result.GetItems()[0].GetNameHtml())
 
-	_, err = client.GetNewItems(ctx, &pb.NewItemsRequest{
-		ItemId:   itemID,
-		Language: schema.EnglishLanguageCode,
-	})
-	require.NoError(t, err)
+		if kind == pb.ItemType_ITEM_TYPE_CATEGORY {
+			for _, path := range []string{"", "child-item"} {
+				response, err := client.GetPath(
+					ctx,
+					&pb.PathRequest{Catname: name, Path: path, Language: schema.EnglishLanguageCode},
+				)
+				require.NoError(t, err)
+				require.NotEmpty(t, response.GetPath())
+				require.Equal(t, itemID, response.GetPath()[0].GetItem().GetId())
+			}
+		}
+	}
+}
+
+func TestInvalidCatalogueRequests(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	client := pb.NewItemsClient(conn)
+
+	for _, id := range []int64{0, -1} {
+		req := &pb.NewItemsRequest{ItemId: id}
+		_, err := client.GetNewItems(ctx, req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetBrandNewItems(ctx, req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	for _, req := range []*pb.PathRequest{
+		{},
+		{Catname: " "},
+		{Catname: "cars", Path: "x/"},
+		{Catname: "cars", Path: "/x"},
+		{Catname: "cars", Path: "x//y"},
+		{Catname: "cars", Path: "x/ /y"},
+	} {
+		_, err := client.GetPath(ctx, req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+}
+
+func TestInvalidItemLinks(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+
+	link := &pb.ItemLink{Type: "club", Url: "https://example.org", Name: "Test link"}
+	for _, id := range []int64{0, -1} {
+		link.ItemId = id
+		_, err := client.CreateItemLink(ctx, link)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+		link.ItemId, link.Id = 1, id
+		_, err = client.UpdateItemLink(ctx, link)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	link.Id = 999999
+	_, err := client.UpdateItemLink(ctx, link)
+	require.Equal(t, codes.NotFound, status.Code(err))
+
+	link.ItemId = 999999
+	_, err = client.CreateItemLink(ctx, link)
+	require.Equal(t, codes.NotFound, status.Code(err))
 }
 
 func TestInboxPicturesCount(t *testing.T) {

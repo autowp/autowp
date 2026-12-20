@@ -60,6 +60,10 @@ const (
 	itemFollowupTimeout   = 30 * time.Second
 	itemLinkNameMaxLength = 255
 
+	// The popover shows ten items and an "and others" suffix if an eleventh exists.
+	newItemsLimit = 11
+	newItemsDays  = 7
+
 	typicalPicturesInList             = 4
 	topSpecsContributorsCacheDuration = time.Hour
 
@@ -76,6 +80,7 @@ const (
 
 const (
 	invalidVehicleTypeIDs       = "invalid item or vehicle type ID"
+	invalidLinkID               = "invalid link ID"
 	invalidItemID               = "invalid item ID"
 	invalidHierarchyIDs         = "invalid hierarchy IDs"
 	itemNameField               = "name"
@@ -620,7 +625,7 @@ func (s *Server) GetItemLink(
 	in *pb.ItemLinksRequest,
 ) (*pb.ItemLink, error) {
 	if in.GetOptions().GetId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "invalid link ID")
+		return nil, status.Error(codes.InvalidArgument, invalidLinkID)
 	}
 
 	options, err := querymapper.LinkListOptionsFromProto(in.GetOptions())
@@ -700,6 +705,10 @@ func (s *Server) CreateItemLink(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
+
 	InvalidParams, err := validateItemLink(in)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -712,6 +721,10 @@ func (s *Server) CreateItemLink(
 	id, err := s.repository.CreateLink(ctx, schema.LinkRow{
 		Name: in.GetName(), URL: in.GetUrl(), Type: in.GetType(), ItemID: in.GetItemId(),
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -734,6 +747,14 @@ func (s *Server) UpdateItemLink(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
+
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidLinkID)
+	}
+
 	InvalidParams, err := validateItemLink(in)
 	if err != nil {
 		return nil, err
@@ -746,6 +767,10 @@ func (s *Server) UpdateItemLink(
 	err = s.repository.UpdateLink(ctx, schema.LinkRow{
 		ID: in.GetId(), Name: in.GetName(), URL: in.GetUrl(), Type: in.GetType(), ItemID: in.GetItemId(),
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -1390,13 +1415,9 @@ func (s *Server) GetBrandNewItems(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	const (
-		// The frontend popover shows at most 10 and a "and others" suffix once there's more -
-		// fetching one extra row is enough to know that without pulling a whole page of rows it
-		// will never display.
-		newItemsLimit = 11
-		daysLimit     = 7
-	)
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
 
 	lang := in.GetLanguage()
 
@@ -1432,7 +1453,7 @@ func (s *Server) GetBrandNewItems(
 				ItemID:   brand.ID,
 			},
 		},
-		CreatedInDays: daysLimit,
+		CreatedInDays: newItemsDays,
 		Limit:         newItemsLimit,
 	}, &items.ItemFields{
 		NameHTML: true,
@@ -1441,27 +1462,7 @@ func (s *Server) GetBrandNewItems(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	extractedItems := make([]*pb.Item, 0, len(carList))
-
-	for _, car := range carList {
-		extractedItem, err := s.extractor.Extract(
-			ctx,
-			car,
-			&pb.ItemFields{NameHtml: true},
-			lang,
-			userCtx,
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		extractedItems = append(extractedItems, extractedItem)
-	}
-
-	return &pb.NewItemsResponse{
-		Brand: extractedBrand,
-		Items: extractedItems,
-	}, nil
+	return s.newItemsResponse(ctx, extractedBrand, carList, lang, userCtx)
 }
 
 func (s *Server) GetNewItems(
@@ -1473,18 +1474,14 @@ func (s *Server) GetNewItems(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	const (
-		// The frontend popover shows at most 10 and a "and others" suffix once there's more -
-		// fetching one extra row is enough to know that without pulling a whole page of rows it
-		// will never display.
-		newItemsLimit = 11
-		daysLimit     = 7
-	)
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
 
 	lang := in.GetLanguage()
 
 	category, err := s.repository.Item(ctx, &query.ItemListOptions{
-		TypeID:   []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDCategory},
+		TypeID:   []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDCategory, schema.ItemTableItemTypeIDFactory},
 		ItemID:   in.GetItemId(),
 		Language: lang,
 	}, nil)
@@ -1508,7 +1505,7 @@ func (s *Server) GetNewItems(
 			schema.ItemTableItemTypeIDEngine,
 		},
 		ItemParentParent: &query.ItemParentListOptions{
-			LinkedInDays: daysLimit,
+			LinkedInDays: newItemsDays,
 			ItemParentCacheAncestorByParentID: &query.ItemParentCacheListOptions{
 				ItemsByParentID: &query.ItemListOptions{
 					TypeID: []schema.ItemTableItemTypeID{
@@ -1527,27 +1524,7 @@ func (s *Server) GetNewItems(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	extractedItems := make([]*pb.Item, 0, len(carList))
-
-	for _, car := range carList {
-		extractedItem, err := s.extractor.Extract(
-			ctx,
-			car,
-			&pb.ItemFields{NameHtml: true},
-			lang,
-			userCtx,
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		extractedItems = append(extractedItems, extractedItem)
-	}
-
-	return &pb.NewItemsResponse{
-		Brand: extractedBrand,
-		Items: extractedItems,
-	}, nil
+	return s.newItemsResponse(ctx, extractedBrand, carList, lang, userCtx)
 }
 
 func (s *Server) CreateItemParent(
@@ -1984,6 +1961,24 @@ func (s *Server) GetTopSpecsContributions(
 	return &res, nil
 }
 
+func categoryPath(category, value string) ([]string, error) {
+	if strings.TrimSpace(category) == "" {
+		return nil, status.Error(codes.InvalidArgument, "missing category")
+	}
+
+	var path []string
+	if value != "" {
+		path = strings.Split(value, "/")
+		for _, node := range path {
+			if strings.TrimSpace(node) == "" {
+				return nil, status.Error(codes.InvalidArgument, "empty path segment")
+			}
+		}
+	}
+
+	return path, nil
+}
+
 func (s *Server) GetPath(ctx context.Context, in *pb.PathRequest) (*pb.PathResponse, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
@@ -1992,9 +1987,9 @@ func (s *Server) GetPath(ctx context.Context, in *pb.PathRequest) (*pb.PathRespo
 
 	lang := in.GetLanguage()
 
-	var path []string
-	if len(in.GetPath()) > 0 {
-		path = strings.Split(in.GetPath(), "/")
+	path, err := categoryPath(in.GetCatname(), in.GetPath())
+	if err != nil {
+		return nil, err
 	}
 
 	// Only the last breadcrumb is rendered with its description (the category page prints it under
@@ -4249,4 +4244,22 @@ func (s *Server) mutateItemVehicleType(
 	}
 
 	return &emptypb.Empty{}, nil
+}
+
+func (s *Server) newItemsResponse(
+	ctx context.Context,
+	parent *pb.Item,
+	carList []*items.Item,
+	lang string,
+	userCtx authn.User,
+) (*pb.NewItemsResponse, error) {
+	extractedItems, err := s.extractor.ExtractRows(ctx, carList, &pb.ItemFields{NameHtml: true}, lang, userCtx)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &pb.NewItemsResponse{
+		Brand: parent,
+		Items: extractedItems,
+	}, nil
 }

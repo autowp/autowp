@@ -9,6 +9,8 @@ import (
 	"github.com/doug-martin/goqu/v9/exp"
 )
 
+const sqlExists = "EXISTS"
+
 type AliaseableExpression interface {
 	exp.Expression
 	exp.Aliaseable
@@ -562,7 +564,7 @@ type HasChildSpecsColumn struct {
 }
 
 func (s HasChildSpecsColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
-	return goqu.Func("EXISTS",
+	return goqu.Func(sqlExists,
 		s.db.Select(goqu.V(true)).
 			From(schema.ItemParentTable).
 			Join(schema.AttrsValuesTable, goqu.On(
@@ -582,7 +584,7 @@ type HasSpecsColumn struct {
 }
 
 func (s HasSpecsColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
-	return goqu.Func("EXISTS",
+	return goqu.Func(sqlExists,
 		s.db.Select(goqu.V(true)).
 			From(schema.AttrsValuesTable).
 			Where(schema.AttrsValuesTableItemIDCol.Eq(goqu.T(alias).Col(schema.ItemTableIDColName))).

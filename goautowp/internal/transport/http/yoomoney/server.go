@@ -109,6 +109,10 @@ func (s *Server) Handle(ctx context.Context, fields Webhook) error {
 		return errSha1NotMatched
 	}
 
+	if fields.TestNotification {
+		return nil
+	}
+
 	if fields.Currency != RUB {
 		return errOnlyRubIsSupported
 	}
