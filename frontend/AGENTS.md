@@ -21,7 +21,8 @@ For `rxResource` data that varies with authentication or permissions, include th
 signals from `params` in the SSR transfer `id`. When authentication only gates a request for
 shared public data, document why a fixed key is safe at the call site.
 
-When adding a language, keep the code and locale pair in `chart/values.yaml` in sync with
+When adding a language, keep the code and locale pair in `chart/values.yaml` and
+`chart/values.schema.json` in sync with
 all three Angular environments. The code selects a Go language in `goautowp/defaults.yaml`
 and its JSON catalog. The locale selects the Angular production build and XLF translation.
 The source locale uses `messages.xlf`. The local serve configuration can use a subset.

@@ -1,3 +1,4 @@
+{{- include "autowp.validateValues" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

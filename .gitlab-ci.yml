@@ -27,7 +27,7 @@ test-chart:
     KUBERNETES_VERSION: "1.38.0"
     KUBERNETES_SCHEMA: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json"
     CRD_SCHEMA: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
-  services:
+  services: &docker-service
     - name: docker:dind
       alias: docker
   stage: test
@@ -46,8 +46,8 @@ test-chart:
         - cache/sonar/
       when: always
   script:
-    - cd chart
-    - sonar-scanner -Dsonar.login=$SONAR_TOKEN
+    - cd chart || exit 1
+    - sonar-scanner -Dsonar.login="$SONAR_TOKEN"
     - &helm-login echo "$DOCKER_PASSWORD" | helm registry login -u="$DOCKER_USERNAME" --password-stdin docker.io
     - &helm-lock test -s Chart.lock
     - &helm-build helm dependency build --skip-refresh
@@ -94,6 +94,7 @@ test-root:
     - dclint .
     - git ls-files -z -- '*.sh' | xargs -0 shellcheck --
     - shellcheck -s sh .husky/commit-msg
+    - node scripts/check-ci-shell.mjs
     - git ls-files -z -- '*.sh' ':!**/skills/**' | xargs -0 shfmt -d
     - shfmt -ln posix -d .husky/commit-msg
     - trivy fs --no-progress --skip-dirs cache --severity CRITICAL --exit-code 1 .
@@ -117,13 +118,13 @@ test-frontend:
   script:
     - npm ci --prefix frontend --include=dev
     - ./protoc.sh
-    - cd frontend/
+    - cd frontend/ || exit 1
     - node --test scripts/grpc-optional-fields.test.mjs
     - npm run lint:rules
     - npm run lint:root
     - npm run knip
     - npm run lint:i18n
-    - sonar-scanner -Dsonar.login=$SONAR_TOKEN
+    - sonar-scanner -Dsonar.login="$SONAR_TOKEN"
     - hadolint Dockerfile
     - npx ng lint
     - npx stylelint "src/**/*.scss"
@@ -140,7 +141,7 @@ test-goautowp-lint:
       - cache/golangci-lint/
   script:
     - ./protoc.sh --go-only
-    - cd goautowp/
+    - cd goautowp/ || exit 1
     - hadolint ./build/package/Dockerfile
     - dclint .
     - go mod download
@@ -168,7 +169,7 @@ test-goautowp:
       when: always
   script:
     - ./protoc.sh --go-only
-    - cd goautowp/
+    - cd goautowp/ || exit 1
     - go mod download
     - go mod verify
 
@@ -206,11 +207,11 @@ trigger-release:
 publish-chart:
   stage: publish
   script:
-    - cd chart
+    - cd chart || exit 1
     - *helm-login
     - *helm-lock
     - *helm-build
-    - helm repo add --username helm --password "$DEPLOY_TOKEN" gitlab https://gitlab.pereslegin.ru/api/v4/projects/$CI_PROJECT_ID/packages/helm/stable
+    - helm repo add --username helm --password "$DEPLOY_TOKEN" gitlab "https://gitlab.pereslegin.ru/api/v4/projects/$CI_PROJECT_ID/packages/helm/stable"
     - helm cm-push ./ --version="$CI_COMMIT_TAG" gitlab
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d.*/
@@ -237,11 +238,11 @@ publish-frontend:
   script:
     - npm ci --prefix frontend --include=dev
     - ./protoc.sh
-    - cd frontend
+    - cd frontend || exit 1
     - "jq -n --arg release \"$CI_COMMIT_TAG\" '{release: $release}' > src/version.json"
     - NG_BUILD_OPTIMIZE_CHUNKS=1 ./node_modules/.bin/ng build --configuration production --no-progress --base-href=/
 
-    - buildah build --layers --cache-from "$IMAGE-cache" --cache-to "$IMAGE-cache" -t "$IMAGE:$CI_COMMIT_TAG" -t autowp/autowp-frontend:$CI_COMMIT_TAG .
+    - buildah build --layers --cache-from "$IMAGE-cache" --cache-to "$IMAGE-cache" -t "$IMAGE:$CI_COMMIT_TAG" -t "autowp/autowp-frontend:$CI_COMMIT_TAG" .
     # Export locally so neither scanner needs a published tag.
     - &scan-dir scan_dir=$(mktemp -d)
     - &scan-cleanup trap 'rm -rf -- "$scan_dir"' EXIT
@@ -249,7 +250,7 @@ publish-frontend:
     - &scan-trivy trivy image --no-progress --severity CRITICAL --exit-code 1 --input "$scan_dir/image.tar"
     - &scan-grype grype "docker-archive:$scan_dir/image.tar" --fail-on critical
     - buildah push "$IMAGE:$CI_COMMIT_TAG"
-    - buildah push autowp/autowp-frontend:$CI_COMMIT_TAG
+    - buildah push "autowp/autowp-frontend:$CI_COMMIT_TAG"
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d.*/
 
@@ -271,7 +272,7 @@ publish-goautowp:
     - echo "$DOCKER_PASSWORD" | buildah login -u="$DOCKER_USERNAME" --password-stdin docker.io
   script:
     - ./protoc.sh --go-only
-    - cd goautowp
+    - cd goautowp || exit 1
     - go mod download
     - go mod verify
     - CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o goautowp cmd/goautowp/goautowp.go
@@ -293,23 +294,24 @@ publish-goautowp:
       done > THIRD_PARTY_LICENSES.txt
       rm -rf licenses-raw
 
-    - buildah build --layers --cache-from "$IMAGE-cache" --cache-to "$IMAGE-cache" -f build/package/Dockerfile -t "$IMAGE:$CI_COMMIT_TAG" -t autowp/goautowp:$CI_COMMIT_TAG .
+    - buildah build --layers --cache-from "$IMAGE-cache" --cache-to "$IMAGE-cache" -f build/package/Dockerfile -t "$IMAGE:$CI_COMMIT_TAG" -t "autowp/goautowp:$CI_COMMIT_TAG" .
     - *scan-dir
     - *scan-cleanup
     - *export-image
     - *scan-trivy
     - *scan-grype
     - buildah push "$IMAGE:$CI_COMMIT_TAG"
-    - buildah push autowp/goautowp:$CI_COMMIT_TAG
+    - buildah push "autowp/goautowp:$CI_COMMIT_TAG"
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d.*/
 
 deploy:
   stage: deploy
   variables: *kubernetes-schemas
+  services: *docker-service
   cache: *config-cache
   script:
-    - cd chart
+    - cd chart || exit 1
     - *helm-login
     - *helm-lock
     - *helm-build
@@ -321,6 +323,10 @@ deploy:
     - set -o pipefail
     - yq -e -N 'select(.kind == "Secret" and .stringData."config.yaml" != null) | .stringData."config.yaml"' "$manifest" 2>/dev/null | go -C ../goautowp run ./cmd/check-config 2>/dev/null || { echo "Invalid production Go configuration" >&2; exit 1; }
     - kubeconform -strict -summary -output json -kubernetes-version "$KUBERNETES_VERSION" -schema-location "$KUBERNETES_SCHEMA" -schema-location "$CRD_SCHEMA" "$manifest" 2>/dev/null | jq -e '.summary | select(.valid > 0 and .skipped == 0)'
+    - dockerize -wait tcp://docker:2375 -timeout 30s
+    - echo "$DOCKER_PASSWORD" | docker login -u="$DOCKER_USERNAME" --password-stdin docker.io
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u="$CI_REGISTRY_USER" --password-stdin
+    - bash ../scripts/check-nginx.sh "$manifest" >/dev/null 2>&1 || { echo "Production Nginx validation failed" >&2; exit 1; }
     - helm -n autowp upgrade autowp . "${release_args[@]}" --timeout 20m
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d.*/

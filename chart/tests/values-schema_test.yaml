@@ -91,3 +91,99 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: 'languages/0.*locale.*hostname'
+  - it: rejects a locale missing from the production build
+    set:
+      languages:
+        - code: en
+          locale: missing-locale
+          hostname: en.example.org
+    asserts:
+      - failedTemplate:
+          errorPattern: 'languages/0.*locale'
+  - it: rejects a real locale paired with the wrong API language
+    set:
+      languages:
+        - code: en
+          locale: pt-BR
+          hostname: en.example.org
+    asserts:
+      - failedTemplate:
+          errorPattern: 'languages/0'
+  - it: rejects duplicate language codes
+    set:
+      languages:
+        - {code: en, locale: en-GB, hostname: en.example.org}
+        - {code: en, locale: en-GB, hostname: other.example.org}
+    asserts:
+      - failedTemplate:
+          errorPattern: 'duplicate code'
+  - it: rejects an integer price above int32
+    set:
+      yoomoney.price: 2147483648
+    asserts:
+      - failedTemplate:
+          errorPattern: 'yoomoney/price'
+  - it: rejects an overflowing decimal price even with leading zeros
+    set:
+      yoomoney.price: "002147483648"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'yoomoney/price'
+  - it: accepts the int32 limit with leading zeros
+    set:
+      yoomoney.price: "002147483647"
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: rejects more idle than open connections
+    set:
+      goautowp.postgresPool.maxOpenConns: 10
+      goautowp.postgresPool.maxIdleConns: 11
+    asserts:
+      - failedTemplate:
+          errorPattern: 'maxIdleConns cannot exceed'
+  - it: permits idle connections with an unlimited open connection count
+    set:
+      goautowp.postgresPool.maxOpenConns: 0
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: rejects unknown monitoring intervals
+    set:
+      goautowp.podMonitor.interval: oops
+    asserts:
+      - failedTemplate:
+          errorPattern: 'podMonitor/interval'
+  - it: rejects out-of-order duration components
+    set:
+      goautowp.podMonitor.scrapeTimeout: 2s1m
+    asserts:
+      - failedTemplate:
+          errorPattern: 'podMonitor/scrapeTimeout'
+  - it: rejects a zero monitoring interval
+    set:
+      goautowp.podMonitor.interval: 0s
+    asserts:
+      - failedTemplate:
+          errorPattern: 'durations must be positive'
+  - it: rejects timeouts exceeding the interval by one millisecond
+    set:
+      goautowp.podMonitor.interval: 1m30s
+      goautowp.podMonitor.scrapeTimeout: 90001ms
+    asserts:
+      - failedTemplate:
+          errorPattern: 'scrapeTimeout cannot exceed'
+  - it: accepts equal durations expressed in different units
+    set:
+      goautowp.podMonitor.interval: 1m30s
+      goautowp.podMonitor.scrapeTimeout: 90000ms
+    asserts:
+      - isKind:
+          of: Deployment
+  - it: allows inheriting the global scrape interval and timeout
+    set:
+      goautowp.podMonitor.interval: ""
+      goautowp.podMonitor.scrapeTimeout: ""
+    asserts:
+      - isKind:
+          of: Deployment

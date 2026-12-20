@@ -67,6 +67,7 @@ function languagesFixture() {
       },
     },
     languages,
+    schemaLanguages: languages.map(({code, locale}) => ({properties: {code: {const: code}, locale: {const: locale}}})),
     goCodes: ['pt-br', 'en'],
     goFiles: ['en.json', 'pt-br.json'],
     catalogs: [translation, 'src/locale/messages.xlf'],
@@ -80,6 +81,12 @@ test('compares exact language mappings independently of order and the serve subs
   const [en, pt] = data.environments['environment.prod.ts'];
   [en.locale, pt.locale] = [pt.locale, en.locale];
   assert.throws(() => checkLanguages(data), /environment.prod.ts/);
+});
+
+test('rejects Helm schema mappings that differ from the Angular build', () => {
+  const data = languagesFixture();
+  data.schemaLanguages[0].properties.locale.const = 'pt-BR';
+  assert.throws(() => checkLanguages(data), /values\.schema\.json/);
 });
 
 test('rejects missing, extra and duplicate locales and files', () => {

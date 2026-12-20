@@ -10,13 +10,13 @@ spec:
   podMetricsEndpoints:
     - port: metrics
       {{- if .Values.goautowp.podMonitor.path }}
-      path: {{ .Values.goautowp.podMonitor.path }}
+      path: {{ .Values.goautowp.podMonitor.path | quote }}
       {{- end }}
       {{- if .Values.goautowp.podMonitor.interval }}
-      interval: {{ .Values.goautowp.podMonitor.interval }}
+      interval: {{ .Values.goautowp.podMonitor.interval | quote }}
       {{- end }}
       {{- if .Values.goautowp.podMonitor.scrapeTimeout }}
-      scrapeTimeout: {{ .Values.goautowp.podMonitor.scrapeTimeout }}
+      scrapeTimeout: {{ .Values.goautowp.podMonitor.scrapeTimeout | quote }}
       {{- end }}
   selector:
     matchLabels: {{- include "cloudpirates.selectorLabels" . | nindent 6 }}

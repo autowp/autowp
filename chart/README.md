@@ -7,6 +7,21 @@ Keep `rabbitmq.auth` and `valkey.auth` settings for the respective subcharts.
 The PostgreSQL user and password come from `traffic.postgres`, and the hostname and
 port come from `postgres`.
 
+The chart accepts a subset of the Angular production locales. Each language code
+must appear only once and match the locale in the production build. Keep the
+pairs in `values.schema.json` in sync with `values.yaml` and Angular.
+
+Set `goautowp.postgresPool.maxIdleConns` at or below `maxOpenConns` unless the
+latter is zero (unlimited). The price in `yoomoney.price` must be a nonnegative
+decimal integer no greater than 2147483647, including when supplied as a string.
+PodMonitor durations accept ordered units such as `1m30s`. Leave them empty to
+inherit Prometheus settings. An explicit timeout cannot exceed an explicit interval.
+
+Before upgrading, the deploy job runs `nginx -t` in the frontend-assets and static
+images using the ConfigMaps mounted by the rendered Deployments. For a local check,
+run `bash scripts/check-nginx.sh /path/to/manifest.yaml` from the repository root
+with a complete Helm render and Docker access. Treat that file as a secret.
+
 The backend validates the YAML embedded in the Secret against its Go configuration
 before startup. Omit the obsolete `log-level`, `sentry` and `feedback.captcha` keys
 from custom backend configurations. The top-level `captcha` setting remains supported.

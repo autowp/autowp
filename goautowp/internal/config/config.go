@@ -181,8 +181,11 @@ type Config struct {
 }
 
 var (
-	errInvalidDocument = errors.New("expected a single YAML mapping")
-	errExpectedInteger = errors.New("expected an integer, got a floating-point value")
+	errInvalidDocument   = errors.New("expected a single YAML mapping")
+	errExpectedInteger   = errors.New("expected an integer, got a floating-point value")
+	errNegativePoolLimit = errors.New("postgres-pool connection limits must be nonnegative")
+	errIdleLimit         = errors.New("postgres-pool.max-idle-conns exceeds max-open-conns")
+	errNegativePrice     = errors.New("donations-vod-price must be nonnegative")
 )
 
 // Both YAML and mapstructure otherwise silently truncate fractional values.
@@ -274,6 +277,20 @@ func decodeConfig(defaults, data []byte) (Config, error) {
 	})
 	if err != nil {
 		return Config{}, fmt.Errorf("decode config: %w", err)
+	}
+
+	pool := cfg.PostgresPool
+	if pool.MaxOpenConns < 0 || pool.MaxIdleConns < 0 {
+		return Config{}, errNegativePoolLimit
+	}
+
+	// database/sql treats zero as unlimited and silently caps idle connections otherwise.
+	if pool.MaxOpenConns > 0 && pool.MaxIdleConns > pool.MaxOpenConns {
+		return Config{}, errIdleLimit
+	}
+
+	if cfg.DonationsVodPrice < 0 {
+		return Config{}, errNegativePrice
 	}
 
 	return cfg, nil

@@ -10,7 +10,7 @@ function sameList(label, actual, expected) {
   }
 }
 
-export function checkLanguages({project, languages, goCodes, goFiles, catalogs, environments}) {
+export function checkLanguages({project, languages, schemaLanguages, goCodes, goFiles, catalogs, environments}) {
   const {sourceLocale, locales} = project.i18n;
   const codes = languages.map(({code}) => code);
   const angularLocales = [sourceLocale.code, ...Object.keys(locales)];
@@ -33,6 +33,11 @@ export function checkLanguages({project, languages, goCodes, goFiles, catalogs, 
   ]);
   // The runtime selects the API language code by the exact Angular LOCALE_ID.
   const pairs = (entries) => entries.map(({code, locale}) => `${code}=${locale}`);
+  sameList(
+    'chart/values.schema.json code and locale pairs',
+    schemaLanguages.map(({properties}) => `${properties.code.const}=${properties.locale.const}`),
+    pairs(languages),
+  );
   for (const [file, entries] of Object.entries(environments)) {
     sameList(file, pairs(entries), pairs(languages));
   }
@@ -147,6 +152,7 @@ if (import.meta.main) {
   checkLanguages({
     project,
     languages: parse(read('../chart/values.yaml')).languages,
+    schemaLanguages: JSON.parse(read('../chart/values.schema.json')).properties.languages.items.oneOf,
     goCodes: Object.keys(parse(read('../goautowp/defaults.yaml')).languages),
     goFiles: readdirSync('../goautowp/internal/i18nbundle').filter((name) => name.endsWith('.json')),
     catalogs: readdirSync('src/locale')

@@ -45,10 +45,24 @@ postgres-pool:
 	require.Equal(t, 42*time.Second, config.PostgresPool.ConnMaxLifetime)
 }
 
+func TestPoolLimitsAfterMerge(t *testing.T) {
+	t.Parallel()
+
+	defaults := []byte("postgres-pool: {max-open-conns: 10, max-idle-conns: 10}")
+	_, err := decodeConfig(defaults, []byte("postgres-pool: {max-open-conns: 5}"))
+	require.ErrorIs(t, err, errIdleLimit)
+
+	_, err = decodeConfig(defaults, []byte("postgres-pool: {max-open-conns: 0}"))
+	require.NoError(t, err)
+}
+
 func TestRejectInvalidConfig(t *testing.T) {
 	t.Parallel()
 
 	for name, input := range map[string]string{
+		"negative idle limit":         "postgres-pool: {max-idle-conns: -1}",
+		"negative open limit":         "postgres-pool: {max-open-conns: -1}",
+		"negative price":              "donations-vod-price: -1",
 		"unknown":                     "log-level: debug",
 		"unknown nested key":          "feedback: {captcha: true}",
 		"unknown language key":        "languages: {en: {hostame: example.org}}",

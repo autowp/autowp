@@ -8,8 +8,8 @@ tests:
       reCaptcha.privateKey: "sample: value # literal"
       yoomoney.price: "010"
       languages:
-        - code: "no"
-          locale: nb-NO
+        - code: "en"
+          locale: en-GB
           hostname: "00123"
           aliases: ["true"]
     asserts:
@@ -27,4 +27,4 @@ tests:
           pattern: 'private-key: "sample: value # literal"'
       - matchRegex:
           path: stringData["config.yaml"]
-          pattern: '"no":\s+hostname: "00123"\s+aliases:\s+- "true"'
+          pattern: '"en":\s+hostname: "00123"\s+aliases:\s+- "true"'
