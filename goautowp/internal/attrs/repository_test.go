@@ -60,7 +60,7 @@ func createRandomUser(t *testing.T, db *goqu.Database) int64 {
 
 func createRepositoryWithCallback(
 	t *testing.T,
-	afterUserValueSet, afterUserValueChanged func(ctx context.Context, userID int64) error,
+	afterUserValueSet GrantSpec, afterUserValueChanged InvalidateVolume,
 ) (*Repository, *goqu.Database) {
 	t.Helper()
 
@@ -101,7 +101,7 @@ func createRepositoryWithCallback(
 		DuplicateFinderConfig:            cfg.DuplicateFinder,
 		AfterPictureAccepted:             func(context.Context) error { return nil },
 		AfterPictureAcceptedAchievements: func(context.Context, sql.NullInt64, int64) error { return nil },
-		AfterPictureQueuedForRemoval:     func(context.Context, int64) error { return nil },
+		AfterPictureQueuedForRemoval:     nil,
 	})
 
 	repo := NewRepository(
@@ -116,8 +116,8 @@ func createRepository(t *testing.T) *Repository {
 
 	repo, _ := createRepositoryWithCallback(
 		t,
-		func(context.Context, int64) error { return nil },
-		func(context.Context, int64) error { return nil },
+		nil,
+		nil,
 	)
 
 	return repo
@@ -145,12 +145,10 @@ func TestSetUserValueCallsCallbackOnlyOnChange(t *testing.T) {
 
 	repo, db := createRepositoryWithCallback(
 		t,
-		func(_ context.Context, userID int64) error {
-			calledWith = append(calledWith, userID)
-
-			return nil
+		func(_ context.Context, _ *goqu.TxDatabase, userID int64) (func(), error) {
+			return func() { calledWith = append(calledWith, userID) }, nil
 		},
-		func(context.Context, int64) error { return nil },
+		nil,
 	)
 
 	ctx := t.Context()
@@ -182,8 +180,8 @@ func TestUserValueChangeInvalidatesSpecsVolume(t *testing.T) {
 
 	repo, db := createRepositoryWithCallback(
 		t,
-		func(context.Context, int64) error { return nil },
-		func(_ context.Context, userID int64) error {
+		nil,
+		func(_ context.Context, _ *goqu.TxDatabase, userID int64) error {
 			calledWith = append(calledWith, userID)
 
 			return nil
@@ -248,4 +246,66 @@ func TestZones(t *testing.T) {
 
 	_, err := repo.Zones(ctx)
 	require.NoError(t, err)
+}
+
+func TestReplaceListValue(t *testing.T) {
+	t.Parallel()
+	repo, db := createRepositoryWithCallback(t, nil, nil)
+	ctx := t.Context()
+	uid := createRandomUser(t, db)
+
+	const attr, item = 98, 1
+
+	_, err := repo.SetUserValue(ctx, uid, attr, item, Value{Valid: true, IsEmpty: true})
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		input, want []int64
+		changed     bool
+	}{
+		{[]int64{36, -1, 34, 28, 34}, []int64{28, 34, 36}, true},
+		{[]int64{36, 28, 34}, []int64{28, 34, 36}, false},
+		{[]int64{34, 36}, []int64{34, 36}, true},
+	} {
+		changed, err := repo.SetUserValue(ctx, uid, attr, item, Value{Valid: true, ListValue: tc.input})
+		require.NoError(t, err)
+		require.Equal(t, tc.changed, changed)
+
+		stored, err := repo.UserValue(ctx, attr, item, uid)
+		require.NoError(t, err)
+		require.True(t, stored.Valid)
+		require.False(t, stored.IsEmpty)
+		require.Equal(t, tc.want, stored.ListValue)
+	}
+}
+
+func TestUserValueRollback(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	notified := false
+	repo, db := createRepositoryWithCallback(t, func(context.Context, *goqu.TxDatabase, int64) (func(), error) {
+		return func() { notified = true }, nil
+	}, nil)
+	uid := createRandomUser(t, db)
+	value := Value{Valid: true, IntValue: 88}
+	_, err := repo.SetUserValues(ctx, uid, []UserValueChange{
+		{AttributeID: 4, ItemID: 1, Value: value},
+		{AttributeID: -1, ItemID: 1, Value: value},
+	})
+	require.ErrorIs(t, err, errAttributeNotFound)
+	require.False(t, notified)
+
+	stored, err := repo.UserValue(ctx, 4, 1, uid)
+	require.NoError(t, err)
+	require.False(t, stored.Valid)
+
+	_, err = repo.SetUserValue(ctx, uid, 4, 1, value)
+	require.NoError(t, err)
+	require.True(t, notified)
+
+	repo.afterUserValueChanged = func(context.Context, *goqu.TxDatabase, int64) error { return context.Canceled }
+	require.ErrorIs(t, repo.DeleteUserValue(ctx, 4, 1, uid), context.Canceled)
+	stored, err = repo.UserValue(ctx, 4, 1, uid)
+	require.NoError(t, err)
+	require.Equal(t, value.IntValue, stored.IntValue)
 }

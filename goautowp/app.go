@@ -554,14 +554,9 @@ func (s *Application) SchedulerMidnight(ctx context.Context) error {
 		return err
 	}
 
-	err = ur.RestoreVotes(ctx)
+	affected, err := ur.ResetDailyVotes(ctx)
 	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerMidnight: RestoreVotes: %w", err)
-	}
-
-	affected, err := ur.UpdateVotesLimits(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerMidnight: UpdateVotesLimits: %w", err)
+		return fmt.Errorf("goautowp.SchedulerMidnight: ResetDailyVotes: %w", err)
 	}
 
 	logging.Infof("Updated %d users vote limits", affected)

@@ -1,7 +1,6 @@
 package attrs
 
 import (
-	"context"
 	"testing"
 
 	"github.com/autowp/goautowp/internal/config"
@@ -20,18 +19,8 @@ import (
 func TestSpecsVolumeStaysFreshAfterUserValueChanges(t *testing.T) {
 	t.Parallel()
 
-	var usersRepo *users.Repository
-
-	// Wire the real invalidation callback, same shape container.go uses.
-	repo, db := createRepositoryWithCallback(
-		t,
-		func(context.Context, int64) error { return nil },
-		func(ctx context.Context, userID int64) error {
-			return usersRepo.InvalidateSpecsVolume(ctx, userID)
-		},
-	)
-
-	usersRepo = users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil)
+	repo, db := createRepositoryWithCallback(t, nil, users.InvalidateSpecsVolumeTx)
+	usersRepo := users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil)
 
 	ctx := t.Context()
 	userID := createRandomUser(t, db)

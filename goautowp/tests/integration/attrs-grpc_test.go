@@ -2507,3 +2507,30 @@ func TestChart(t *testing.T) {
 	)
 	require.NoError(t, err)
 }
+
+func TestMoveValuesConflict(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	ctx = metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	client := pb.NewAttrsClient(conn)
+	src := createItem(t, &pb.Item{Name: "Move conflict source", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+	dst := createItem(t, &pb.Item{Name: "Move conflict target", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+	_, err = client.SetUserValues(ctx, &pb.AttrSetUserValuesRequest{Items: []*pb.AttrUserValue{
+		{ItemId: src, AttributeId: intAttributeID, Value: &pb.AttrValueValue{Valid: true, IntValue: 88}},
+		{ItemId: src, AttributeId: stringAttributeID, Value: &pb.AttrValueValue{Valid: true, StringValue: "original"}},
+		{ItemId: dst, AttributeId: stringAttributeID, Value: &pb.AttrValueValue{Valid: true, StringValue: "conflict"}},
+	}})
+	require.NoError(t, err)
+	_, err = client.MoveUserValues(ctx, &pb.MoveAttrUserValuesRequest{SrcItemId: src, DestItemId: dst})
+	require.Error(t, err)
+
+	for id, want := range map[int64]int{src: 2, dst: 1} {
+		values, err := client.GetValues(ctx, &pb.AttrValuesRequest{ItemId: id, Language: "en"})
+		require.NoError(t, err)
+		require.Len(t, values.GetItems(), want)
+	}
+}

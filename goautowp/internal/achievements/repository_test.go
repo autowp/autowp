@@ -168,6 +168,11 @@ func TestGrantSkipsDeletedUser(t *testing.T) {
 	granted, err := repo.Grant(ctx, userID, schema.AchievementIDVeteran)
 	require.NoError(t, err)
 	require.False(t, granted)
+	require.NoError(t, repo.GrantCommentPosted(ctx, userID))
+	progress, err := db.From(schema.UserAchievementProgressTable).
+		Where(schema.UserAchievementProgressTableUserIDCol.Eq(userID)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, progress)
 
 	count, err := db.From(schema.UserAchievementTable).Where(
 		schema.UserAchievementTableUserIDCol.Eq(userID),
@@ -397,11 +402,12 @@ func TestRecomputeVeteranBadges(t *testing.T) {
 	ctx := t.Context()
 
 	veteranUser := createRandomUser(t, db)
+	second := createRandomUser(t, db)
 	recentUser := createRandomUser(t, db)
 
 	_, err := db.Update(schema.UserTable).
 		Set(goqu.Record{schema.UserTableRegDateColName: goqu.L("NOW() - INTERVAL '11 years'")}).
-		Where(schema.UserTableIDCol.Eq(veteranUser)).
+		Where(schema.UserTableIDCol.In(veteranUser, second)).
 		Executor().ExecContext(ctx)
 	require.NoError(t, err)
 
@@ -432,6 +438,14 @@ func TestRecomputeVeteranBadges(t *testing.T) {
 	grantedAgain, err := repo.RecomputeVeteranBadges(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 0, grantedAgain)
+
+	for _, id := range []int64{veteranUser, second} {
+		messages, err := db.From(schema.PersonalMessageTable).
+			Where(schema.PersonalMessageTableToUserIDCol.Eq(id)).
+			CountContext(ctx)
+		require.NoError(t, err)
+		require.Equal(t, int64(1), messages)
+	}
 }
 
 func TestRecomputeTopPicturesContributors(t *testing.T) {
@@ -459,4 +473,55 @@ func TestRecomputeTopPicturesContributors(t *testing.T) {
 	).CountContext(ctx)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), count)
+}
+
+func TestAwardRollsBackOnMessageFailure(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo, db := createRepository(t)
+	uid := createRandomUser(t, db)
+	err := repo.withAwards(ctx, func(batch *awards) error {
+		_, err := batch.tx.ExecContext(ctx, "CREATE TEMP TABLE personal_message (bad int) ON COMMIT DROP")
+		require.NoError(t, err)
+
+		return batch.increment(
+			ctx,
+			uid,
+			MetricCommentator,
+			[]tier{{threshold: 1, achievementID: schema.AchievementIDCommentatorBronze}},
+		)
+	})
+	require.ErrorContains(t, err, "store achievement notification")
+	result, err := repo.UserAchievements(ctx, uid)
+	require.NoError(t, err)
+	require.Empty(t, result.Earned)
+	require.Empty(t, result.Progress)
+}
+
+func TestDeleteUserClearsAwardsAndProgress(t *testing.T) {
+	t.Parallel()
+	repo, db := createRepository(t)
+	ctx := t.Context()
+	uid := createRandomUser(t, db)
+	// A local account with no external identity.
+	_, err := db.Update(schema.UserTable).Set(goqu.Record{schema.UserTableUUIDColName: nil}).
+		Where(schema.UserTableIDCol.Eq(uid)).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+	granted, err := repo.Grant(ctx, uid, schema.AchievementIDVeteran)
+	require.NoError(t, err)
+	require.True(t, granted)
+	require.NoError(t, repo.GrantCommentPosted(ctx, uid))
+	deleted, err := repo.usersRepository.DeleteUser(ctx, uid)
+	require.NoError(t, err)
+	require.True(t, deleted)
+
+	earned, err := db.From(schema.UserAchievementTable).
+		Where(schema.UserAchievementTableUserIDCol.Eq(uid)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, earned)
+
+	progress, err := db.From(schema.UserAchievementProgressTable).
+		Where(schema.UserAchievementProgressTableUserIDCol.Eq(uid)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, progress)
 }

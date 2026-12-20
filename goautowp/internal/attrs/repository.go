@@ -117,8 +117,10 @@ type Repository struct {
 	i18nUnits               map[string]map[int64]I18nUnit
 	i18nUnitsMutex          sync.Mutex
 	nameFormatter           *items.ItemNameFormatter
-	afterUserValueSet       func(ctx context.Context, userID int64) error
-	afterUserValueChanged   func(ctx context.Context, userID int64) error
+	tx                      *goqu.TxDatabase
+	notifications           []func()
+	afterUserValueSet       GrantSpec
+	afterUserValueChanged   InvalidateVolume
 }
 
 // NewRepository constructor.
@@ -128,7 +130,7 @@ func NewRepository(
 	itemsRepository *items.Repository,
 	picturesRepository *pictures.Repository,
 	imageStorage *storage.Storage,
-	afterUserValueSet, afterUserValueChanged func(ctx context.Context, userID int64) error,
+	afterUserValueSet GrantSpec, afterUserValueChanged InvalidateVolume,
 ) *Repository {
 	return &Repository{
 		db:                      db,
@@ -834,98 +836,6 @@ func (s *Repository) ListOptionsText(
 	return result, errutil.Wrap(err, "attrs.ListOptionsText: localize message")
 }
 
-func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, userID int64) error {
-	attribute, err := s.Attribute(ctx, attributeID)
-	if err != nil {
-		return err
-	}
-
-	if attribute == nil {
-		return fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	switch attribute.TypeID.AttributeTypeID {
-	case schema.AttrsAttributeTypeIDString, schema.AttrsAttributeTypeIDText:
-		_, err = util.ExecAndRetryOnDeadlock(ctx,
-			s.db.Delete(schema.AttrsUserValuesStringTable).Where(
-				schema.AttrsUserValuesStringTableAttributeIDCol.Eq(attributeID),
-				schema.AttrsUserValuesStringTableItemIDCol.Eq(itemID),
-				schema.AttrsUserValuesStringTableUserIDCol.Eq(userID),
-			).Executor(),
-		)
-		if err != nil {
-			return fmt.Errorf("attrs.DeleteUserValue: delete string: %w", err)
-		}
-
-	case schema.AttrsAttributeTypeIDInteger, schema.AttrsAttributeTypeIDBoolean:
-		_, err = util.ExecAndRetryOnDeadlock(ctx,
-			s.db.Delete(schema.AttrsUserValuesIntTable).Where(
-				schema.AttrsUserValuesIntTableAttributeIDCol.Eq(attributeID),
-				schema.AttrsUserValuesIntTableItemIDCol.Eq(itemID),
-				schema.AttrsUserValuesIntTableUserIDCol.Eq(userID),
-			).Executor(),
-		)
-		if err != nil {
-			return fmt.Errorf("attrs.DeleteUserValue: delete integer: %w", err)
-		}
-
-	case schema.AttrsAttributeTypeIDFloat:
-		_, err = util.ExecAndRetryOnDeadlock(ctx,
-			s.db.Delete(schema.AttrsUserValuesFloatTable).Where(
-				schema.AttrsUserValuesFloatTableAttributeIDCol.Eq(attributeID),
-				schema.AttrsUserValuesFloatTableItemIDCol.Eq(itemID),
-				schema.AttrsUserValuesFloatTableUserIDCol.Eq(userID),
-			).Executor(),
-		)
-		if err != nil {
-			return fmt.Errorf("attrs.DeleteUserValue: delete float: %w", err)
-		}
-
-	case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
-		_, err = util.ExecAndRetryOnDeadlock(ctx,
-			s.db.Delete(schema.AttrsUserValuesListTable).Where(
-				schema.AttrsUserValuesListTableAttributeIDCol.Eq(attributeID),
-				schema.AttrsUserValuesListTableItemIDCol.Eq(itemID),
-				schema.AttrsUserValuesListTableUserIDCol.Eq(userID),
-			).Executor(),
-		)
-		if err != nil {
-			return fmt.Errorf("attrs.DeleteUserValue: delete list: %w", err)
-		}
-
-	case schema.AttrsAttributeTypeIDUnknown:
-	}
-
-	_, err = util.ExecAndRetryOnDeadlock(ctx,
-		s.db.Delete(schema.AttrsUserValuesTable).Where(
-			schema.AttrsUserValuesTableAttributeIDCol.Eq(attributeID),
-			schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
-			schema.AttrsUserValuesTableUserIDCol.Eq(userID),
-		).Executor(),
-	)
-	if err != nil {
-		return fmt.Errorf("attrs.DeleteUserValue: delete value: %w", err)
-	}
-
-	err = s.updateActualValue(ctx, attributeID, itemID)
-	if err != nil {
-		return fmt.Errorf(
-			"%w: updateActualValue(%d, %d)",
-			errAttributeNotFound,
-			attributeID,
-			itemID,
-		)
-	}
-
-	if err := s.afterUserValueChanged(ctx, userID); err != nil {
-		return err
-	}
-
-	return nil
-}
-
 func (s *Repository) UpdateActualValues(ctx context.Context, itemID int64) error {
 	err := s.loadAttributesTree(ctx)
 	if err != nil {
@@ -954,8 +864,6 @@ func (s *Repository) RefreshItemConflictFlags(ctx context.Context, itemID int64)
 	if err != nil {
 		return fmt.Errorf("attrs.RefreshItemConflictFlags: scan rows: %w", err)
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	for _, id := range ids {
 		err = s.refreshConflictFlag(ctx, id, itemID)
@@ -1021,86 +929,6 @@ func (s *Repository) RefreshConflictFlags(ctx context.Context) error {
 
 	for _, row := range rows {
 		err = s.refreshConflictFlag(ctx, row.AttributeID, row.ItemID)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (s *Repository) MoveUserValues(ctx context.Context, srcItemID, destItemID int64) error {
-	rows, err := s.UserValueRows(ctx, query.AttrsUserValueListOptions{
-		ItemID: srcItemID,
-	})
-	if err != nil {
-		return err
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	for _, row := range rows {
-		_, err = s.db.Update(schema.AttrsUserValuesTable).Set(goqu.Record{
-			schema.AttrsUserValuesTableItemIDColName: destItemID,
-		}).Where(
-			schema.AttrsUserValuesTableAttributeIDCol.Eq(row.AttributeID),
-			schema.AttrsUserValuesTableItemIDCol.Eq(row.ItemID),
-			schema.AttrsUserValuesTableUserIDCol.Eq(row.UserID),
-		).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("attrs.MoveUserValues: move values: %w", err)
-		}
-
-		_, err = s.db.Update(schema.AttrsUserValuesFloatTable).Set(goqu.Record{
-			schema.AttrsUserValuesFloatTableItemIDColName: destItemID,
-		}).Where(
-			schema.AttrsUserValuesFloatTableAttributeIDCol.Eq(row.AttributeID),
-			schema.AttrsUserValuesFloatTableItemIDCol.Eq(row.ItemID),
-			schema.AttrsUserValuesFloatTableUserIDCol.Eq(row.UserID),
-		).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("attrs.MoveUserValues: move floats: %w", err)
-		}
-
-		_, err = s.db.Update(schema.AttrsUserValuesIntTable).Set(goqu.Record{
-			schema.AttrsUserValuesIntTableItemIDColName: destItemID,
-		}).Where(
-			schema.AttrsUserValuesIntTableAttributeIDCol.Eq(row.AttributeID),
-			schema.AttrsUserValuesIntTableItemIDCol.Eq(row.ItemID),
-			schema.AttrsUserValuesIntTableUserIDCol.Eq(row.UserID),
-		).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("attrs.MoveUserValues: move integers: %w", err)
-		}
-
-		_, err = s.db.Update(schema.AttrsUserValuesStringTable).Set(goqu.Record{
-			schema.AttrsUserValuesStringTableItemIDColName: destItemID,
-		}).Where(
-			schema.AttrsUserValuesStringTableAttributeIDCol.Eq(row.AttributeID),
-			schema.AttrsUserValuesStringTableItemIDCol.Eq(row.ItemID),
-			schema.AttrsUserValuesStringTableUserIDCol.Eq(row.UserID),
-		).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("attrs.MoveUserValues: move strings: %w", err)
-		}
-
-		_, err = s.db.Update(schema.AttrsUserValuesListTable).Set(goqu.Record{
-			schema.AttrsUserValuesListTableItemIDColName: destItemID,
-		}).Where(
-			schema.AttrsUserValuesListTableAttributeIDCol.Eq(row.AttributeID),
-			schema.AttrsUserValuesListTableItemIDCol.Eq(row.ItemID),
-			schema.AttrsUserValuesListTableUserIDCol.Eq(row.UserID),
-		).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("attrs.MoveUserValues: move lists: %w", err)
-		}
-
-		err = s.updateActualValue(ctx, row.AttributeID, row.ItemID)
-		if err != nil {
-			return err
-		}
-
-		err = s.updateActualValue(ctx, row.AttributeID, destItemID)
 		if err != nil {
 			return err
 		}
@@ -1200,118 +1028,6 @@ func (s *Repository) ChildSpecifications(
 	}
 
 	return s.Specifications(ctx, ids, itemID, lang)
-}
-
-func (s *Repository) SetUserValue(
-	ctx context.Context,
-	userID, attributeID, itemID int64,
-	value Value,
-) (bool, error) {
-	attribute, err := s.Attribute(ctx, attributeID)
-	if err != nil {
-		return false, err
-	}
-
-	if attribute == nil {
-		return false, fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
-	}
-
-	if !attribute.TypeID.Valid {
-		return false, nil
-	}
-
-	value.Type = attribute.TypeID.AttributeTypeID
-
-	ctx = context.WithoutCancel(ctx)
-
-	// convert empty values to valid = false
-	value, err = s.validateUserValue(ctx, attribute, value)
-	if err != nil {
-		return false, err
-	}
-
-	if !value.Valid {
-		err = s.DeleteUserValue(ctx, attributeID, itemID, userID)
-		if err != nil {
-			return false, fmt.Errorf(
-				"DeleteUserValue(%d, %d, %d): %w",
-				attributeID,
-				itemID,
-				userID,
-				err,
-			)
-		}
-
-		return false, nil
-	}
-
-	oldValue, err := s.UserValue(ctx, attributeID, itemID, userID)
-	if err != nil {
-		return false, fmt.Errorf("UserValue(%d, %d, %d): %w", attributeID, itemID, userID, err)
-	}
-
-	if oldValue.Equals(value) {
-		return false, nil
-	}
-
-	_, err = util.ExecAndRetryOnDeadlock(ctx,
-		s.db.Insert(schema.AttrsUserValuesTable).Rows(goqu.Record{
-			schema.AttrsUserValuesTableAttributeIDColName: attribute.ID,
-			schema.AttrsUserValuesTableItemIDColName:      itemID,
-			schema.AttrsUserValuesTableUserIDColName:      userID,
-			schema.AttrsUserValuesTableCreatedAtColName:   schema.Now(),
-			schema.AttrsUserValuesTableUpdateDateColName:  schema.Now(),
-		}).Executor(),
-	)
-	if err != nil && !util.IsPgDuplicateKeyError(err) {
-		return false, fmt.Errorf("failed to insert attribute user value descriptor: %w", err)
-	}
-
-	valueChanged, err := s.storeUserValue(ctx, attribute, itemID, userID, value)
-	if err != nil {
-		return false, err
-	}
-
-	if valueChanged {
-		_, err = util.ExecAndRetryOnDeadlock(ctx,
-			s.db.Update(schema.AttrsUserValuesTable).Set(goqu.Record{
-				schema.AttrsUserValuesTableUpdateDateColName: schema.Now(),
-			}).Where(
-				schema.AttrsUserValuesTableAttributeIDCol.Eq(attribute.ID),
-				schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
-				schema.AttrsUserValuesTableUserIDCol.Eq(userID),
-			).Executor(),
-		)
-		if err != nil {
-			return false, fmt.Errorf("failed to update attribute user value descriptor: %w", err)
-		}
-	}
-
-	somethingChanged, err := s.updateAttributeActualValue(ctx, attribute, itemID)
-	if err != nil {
-		return false, fmt.Errorf(
-			"updateAttributeActualValue(%d, %d): %w",
-			attribute.ID,
-			itemID,
-			err,
-		)
-	}
-
-	// Achievement counter tracks the acting user's own contributions, so it's gated on
-	// valueChanged specifically (this user's value row was newly set/changed) — not the
-	// combined return value, which also reflects unrelated aggregate recomputation via
-	// somethingChanged.
-	if valueChanged {
-		if err := s.afterUserValueSet(ctx, userID); err != nil {
-			return false, err
-		}
-
-		if err := s.afterUserValueChanged(ctx, userID); err != nil {
-			return false, err
-		}
-	}
-
-	return somethingChanged || valueChanged, nil
 }
 
 func (s *Repository) Specifications(
@@ -2070,8 +1786,6 @@ func (s *Repository) updateAttributeActualValue(
 		}
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
 	somethingChanged, err := s.setActualValue(ctx, attribute, itemID, actualValue)
 	if err != nil {
 		return false, fmt.Errorf("setActualValue(%d, %d): %w", attribute.ID, itemID, err)
@@ -2265,7 +1979,7 @@ func (s *Repository) calcEngineValue(
 		return Value{}, fmt.Errorf("attrs.calcEngineValue: scan result: %w", err)
 	}
 
-	if !success || !engineItemID.Valid {
+	if !success || !engineItemID.Valid || engineItemID.Int64 == itemID {
 		return Value{}, nil
 	}
 
@@ -2426,8 +2140,6 @@ func (s *Repository) clearValue(
 		res              sql.Result
 	)
 
-	ctx = context.WithoutCancel(ctx)
-
 	// value
 	switch attribute.TypeID.AttributeTypeID {
 	case schema.AttrsAttributeTypeIDString, schema.AttrsAttributeTypeIDText:
@@ -2586,8 +2298,6 @@ func (s *Repository) setListValue(
 		orderings = append(orderings, index)
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
 	res, err := util.ExecAndRetryOnDeadlock(ctx,
 		s.db.Insert(schema.AttrsValuesListTable).Rows(records).OnConflict(
 			goqu.DoUpdate(
@@ -2630,8 +2340,6 @@ func (s *Repository) setActualValue(
 	if !attribute.TypeID.Valid {
 		return false, nil
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	if !actualValue.Valid {
 		res, err := s.clearValue(ctx, attribute, itemID)
@@ -2771,25 +2479,19 @@ func (s *Repository) setScalarUserValue(
 			schema.AttrsUserValuesTypeTableItemIDColName:      itemID,
 			schema.AttrsUserValuesTypeTableUserIDColName:      userID,
 			schema.AttrsUserValuesTypeTableValueColName:       sqlValue,
-		}).Executor(),
+		}).OnConflict(goqu.DoUpdate(
+			schema.AttrsUserValuesTypeTableAttributeIDColName+","+
+				schema.AttrsUserValuesTypeTableItemIDColName+","+
+				schema.AttrsUserValuesTypeTableUserIDColName,
+			goqu.Record{
+				schema.AttrsUserValuesTypeTableValueColName: schema.Excluded(
+					schema.AttrsUserValuesTypeTableValueColName,
+				),
+			},
+		)).Executor(),
 	)
 	if err != nil {
-		if !util.IsPgDuplicateKeyError(err) {
-			return false, fmt.Errorf("attrs.setScalarUserValue: execute statement: %w", err)
-		}
-
-		res, err = util.ExecAndRetryOnDeadlock(ctx,
-			s.db.Update(table).Set(goqu.Record{
-				schema.AttrsUserValuesTypeTableValueColName: sqlValue,
-			}).Where(
-				table.Col(schema.AttrsUserValuesTypeTableAttributeIDColName).Eq(attributeID),
-				table.Col(schema.AttrsUserValuesStringTableItemIDColName).Eq(itemID),
-				table.Col(schema.AttrsUserValuesStringTableUserIDColName).Eq(userID),
-			).Executor(),
-		)
-		if err != nil {
-			return false, fmt.Errorf("attrs.setScalarUserValue: execute statement: %w", err)
-		}
+		return false, fmt.Errorf("upsert scalar user value: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
@@ -2852,101 +2554,38 @@ func (s *Repository) setListUserValue(
 	value []int64,
 	isEmpty bool,
 ) (bool, error) {
-	var (
-		err      error
-		affected int64
-		res      sql.Result
-		deleted  int64
-	)
+	// The previous value was compared under the item lock. Replace the
+	// full sequence, including any old explicit-empty marker or trailing rows.
+	_, err := s.db.Delete(schema.AttrsUserValuesListTable).Where(
+		schema.AttrsUserValuesListTableAttributeIDCol.Eq(attribute.ID),
+		schema.AttrsUserValuesListTableItemIDCol.Eq(itemID),
+		schema.AttrsUserValuesListTableUserIDCol.Eq(userID),
+	).Executor().ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("clear previous list: %w", err)
+	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	insertExpr := s.db.Insert(schema.AttrsUserValuesListTable).Cols(
+	insert := s.db.Insert(schema.AttrsUserValuesListTable).Cols(
 		schema.AttrsUserValuesListTableAttributeIDColName,
 		schema.AttrsUserValuesListTableItemIDColName,
 		schema.AttrsUserValuesListTableUserIDColName,
 		schema.AttrsUserValuesListTableOrderingColName,
 		schema.AttrsUserValuesListTableValueColName,
-	).
-		OnConflict(
-			goqu.DoUpdate(
-				schema.AttrsUserValuesListTableAttributeIDColName+","+
-					schema.AttrsUserValuesListTableItemIDColName+","+
-					schema.AttrsUserValuesListTableUserIDColName+","+
-					schema.AttrsUserValuesListTableOrderingColName,
-				goqu.Record{
-					schema.AttrsUserValuesListTableValueColName: schema.Excluded(
-						schema.AttrsUserValuesListTableValueColName,
-					),
-				},
-			))
-
-	if isEmpty {
-		res, err = util.ExecAndRetryOnDeadlock(ctx,
-			insertExpr.Vals([]any{attribute.ID, itemID, userID, 0, nil}).Executor(),
-		)
-		if err != nil {
-			return false, fmt.Errorf("error inserting attrs user list value: %w", err)
-		}
-
-		affected, err = res.RowsAffected()
-		if err != nil {
-			return false, fmt.Errorf("attrs.setListUserValue: count upserts: %w", err)
-		}
-	} else if len(value) > 0 {
-		sqSelect := s.db.Select(
-			schema.AttrsListOptionsTableAttributeIDCol,
-			goqu.V(itemID),
-			goqu.V(userID),
-			goqu.L("ROW_NUMBER() OVER(ORDER BY ?)", schema.AttrsListOptionsTablePositionCol),
-			schema.AttrsListOptionsTableIDCol,
-		).
-			From(schema.AttrsListOptionsTable).
-			Where(
-				schema.AttrsListOptionsTableAttributeIDCol.Eq(attribute.ID),
-				schema.AttrsListOptionsTableIDCol.In(value),
-			)
-
-		if !attribute.Multiple {
-			sqSelect = sqSelect.Limit(1)
-		}
-
-		res, err = util.ExecAndRetryOnDeadlock(ctx,
-			insertExpr.FromQuery(sqSelect).Executor(),
-		)
-		if err != nil {
-			return false, fmt.Errorf("error inserting attrs user list value: %w", err)
-		}
-
-		affected, err = res.RowsAffected()
-		if err != nil {
-			return false, fmt.Errorf("attrs.setListUserValue: count upserts: %w", err)
-		}
-	}
-
-	deleteExpr := s.db.Delete(schema.AttrsUserValuesListTable).Where(
-		schema.AttrsUserValuesListTableAttributeIDCol.Eq(attribute.ID),
-		schema.AttrsUserValuesListTableItemIDCol.Eq(itemID),
-		schema.AttrsUserValuesListTableUserIDCol.Eq(userID),
 	)
-
 	if isEmpty {
-		deleteExpr = deleteExpr.Where(schema.AttrsUserValuesListTableValueCol.IsNotNull())
-	} else if len(value) > 0 {
-		deleteExpr = deleteExpr.Where(schema.AttrsUserValuesListTableValueCol.NotIn(value))
+		insert = insert.Vals(goqu.Vals{attribute.ID, itemID, userID, 0, nil})
+	} else {
+		for index, id := range value {
+			insert = insert.Vals(goqu.Vals{attribute.ID, itemID, userID, index + 1, id})
+		}
 	}
 
-	res, err = util.ExecAndRetryOnDeadlock(ctx, deleteExpr.Executor())
+	_, err = insert.Executor().ExecContext(ctx)
 	if err != nil {
-		return false, fmt.Errorf("error deleting attrs user list value: %w", err)
+		return false, fmt.Errorf("save list: %w", err)
 	}
 
-	deleted, err = res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("attrs.setListUserValue: count deletions: %w", err)
-	}
-
-	return deleted > 0 || affected > 0, errutil.Wrap(err, "attrs.setListUserValue: count deletions")
+	return true, nil
 }
 
 func (s *Repository) propagateInheritance(
@@ -2961,8 +2600,6 @@ func (s *Repository) propagateInheritance(
 	if err != nil {
 		return fmt.Errorf("attrs.propagateInheritance: scan rows: %w", err)
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	for _, childID := range childIDs {
 		// update only if row use inheritance
@@ -3038,22 +2675,20 @@ func (s *Repository) propagateEngine(
 	var vehicleIDs []int64
 
 	err = s.db.Select(schema.ItemTableIDCol).From(schema.ItemTable).Where(
-		schema.ItemTableEngineItemIDCol.Eq(itemID),
+		schema.ItemTableEngineItemIDCol.Eq(itemID), schema.ItemTableIDCol.Neq(itemID),
 	).ScanValsContext(ctx, &vehicleIDs)
 	if err != nil {
 		return fmt.Errorf("attrs.propagateEngine: scan rows: %w", err)
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	for _, vehicleID := range vehicleIDs {
 		_, err = s.updateAttributeActualValue(ctx, attribute, vehicleID)
 		if err != nil {
 			return fmt.Errorf(
 				"%w: updateAttributeActualValue(%d, %d)",
-				errAttributeNotFound,
+				err,
 				attribute.ID,
-				itemID,
+				vehicleID,
 			)
 		}
 	}
@@ -3087,8 +2722,6 @@ func (s *Repository) refreshConflictFlag(ctx context.Context, attributeID, itemI
 	if err != nil {
 		return err
 	}
-
-	ctx = context.WithoutCancel(ctx)
 
 	_, err = util.ExecAndRetryOnDeadlock(ctx,
 		s.db.Update(schema.AttrsValuesTable).Set(goqu.Record{
@@ -3853,13 +3486,17 @@ func (s *Repository) validateUserValue(
 					Where(
 						schema.AttrsListOptionsTableAttributeIDCol.Eq(attribute.ID),
 						schema.AttrsListOptionsTableIDCol.In(value.ListValue),
-					)
+					).Order(schema.AttrsListOptionsTablePositionCol.Asc(), schema.AttrsListOptionsTableIDCol.Asc())
 
 				if !attribute.Multiple {
 					sqSelect = sqSelect.Limit(1)
 				}
 
-				err := sqSelect.ScanValsContext(ctx, &value.ListValue)
+				var allowed []int64
+
+				err := sqSelect.ScanValsContext(ctx, &allowed)
+				value.ListValue = allowed
+
 				if err != nil {
 					return Value{}, fmt.Errorf("ScanValsContext(): %w", err)
 				}
@@ -3977,4 +3614,200 @@ func (s *Repository) storeUserValue(
 	}
 
 	return valueChanged, nil
+}
+
+func (s *Repository) deleteUserValue(ctx context.Context, attributeID, itemID, userID int64) error {
+	attribute, err := s.Attribute(ctx, attributeID)
+	if err != nil {
+		return err
+	}
+
+	if attribute == nil {
+		return fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
+	}
+
+	switch attribute.TypeID.AttributeTypeID {
+	case schema.AttrsAttributeTypeIDString, schema.AttrsAttributeTypeIDText:
+		_, err = util.ExecAndRetryOnDeadlock(ctx,
+			s.db.Delete(schema.AttrsUserValuesStringTable).Where(
+				schema.AttrsUserValuesStringTableAttributeIDCol.Eq(attributeID),
+				schema.AttrsUserValuesStringTableItemIDCol.Eq(itemID),
+				schema.AttrsUserValuesStringTableUserIDCol.Eq(userID),
+			).Executor(),
+		)
+		if err != nil {
+			return fmt.Errorf("attrs.DeleteUserValue: delete string: %w", err)
+		}
+
+	case schema.AttrsAttributeTypeIDInteger, schema.AttrsAttributeTypeIDBoolean:
+		_, err = util.ExecAndRetryOnDeadlock(ctx,
+			s.db.Delete(schema.AttrsUserValuesIntTable).Where(
+				schema.AttrsUserValuesIntTableAttributeIDCol.Eq(attributeID),
+				schema.AttrsUserValuesIntTableItemIDCol.Eq(itemID),
+				schema.AttrsUserValuesIntTableUserIDCol.Eq(userID),
+			).Executor(),
+		)
+		if err != nil {
+			return fmt.Errorf("attrs.DeleteUserValue: delete integer: %w", err)
+		}
+
+	case schema.AttrsAttributeTypeIDFloat:
+		_, err = util.ExecAndRetryOnDeadlock(ctx,
+			s.db.Delete(schema.AttrsUserValuesFloatTable).Where(
+				schema.AttrsUserValuesFloatTableAttributeIDCol.Eq(attributeID),
+				schema.AttrsUserValuesFloatTableItemIDCol.Eq(itemID),
+				schema.AttrsUserValuesFloatTableUserIDCol.Eq(userID),
+			).Executor(),
+		)
+		if err != nil {
+			return fmt.Errorf("attrs.DeleteUserValue: delete float: %w", err)
+		}
+
+	case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
+		_, err = util.ExecAndRetryOnDeadlock(ctx,
+			s.db.Delete(schema.AttrsUserValuesListTable).Where(
+				schema.AttrsUserValuesListTableAttributeIDCol.Eq(attributeID),
+				schema.AttrsUserValuesListTableItemIDCol.Eq(itemID),
+				schema.AttrsUserValuesListTableUserIDCol.Eq(userID),
+			).Executor(),
+		)
+		if err != nil {
+			return fmt.Errorf("attrs.DeleteUserValue: delete list: %w", err)
+		}
+
+	case schema.AttrsAttributeTypeIDUnknown:
+	}
+
+	_, err = util.ExecAndRetryOnDeadlock(ctx,
+		s.db.Delete(schema.AttrsUserValuesTable).Where(
+			schema.AttrsUserValuesTableAttributeIDCol.Eq(attributeID),
+			schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
+			schema.AttrsUserValuesTableUserIDCol.Eq(userID),
+		).Executor(),
+	)
+	if err != nil {
+		return fmt.Errorf("attrs.DeleteUserValue: delete value: %w", err)
+	}
+
+	err = s.updateActualValue(ctx, attributeID, itemID)
+	if err != nil {
+		return fmt.Errorf(
+			"%w: updateActualValue(%d, %d)",
+			err,
+			attributeID,
+			itemID,
+		)
+	}
+
+	if s.afterUserValueChanged != nil {
+		return s.afterUserValueChanged(ctx, s.tx, userID)
+	}
+
+	return nil
+}
+
+func (s *Repository) setUserValue(
+	ctx context.Context,
+	userID, attributeID, itemID int64,
+	value Value,
+) (bool, error) {
+	attribute, err := s.Attribute(ctx, attributeID)
+	if err != nil {
+		return false, err
+	}
+
+	if attribute == nil {
+		return false, fmt.Errorf(idErrorFormat, errAttributeNotFound, attributeID)
+	}
+
+	if !attribute.TypeID.Valid {
+		return false, nil
+	}
+
+	value.Type = attribute.TypeID.AttributeTypeID
+
+	// convert empty values to valid = false
+	value, err = s.validateUserValue(ctx, attribute, value)
+	if err != nil {
+		return false, err
+	}
+
+	if !value.Valid {
+		err = s.deleteUserValue(ctx, attributeID, itemID, userID)
+		if err != nil {
+			return false, fmt.Errorf(
+				"DeleteUserValue(%d, %d, %d): %w",
+				attributeID,
+				itemID,
+				userID,
+				err,
+			)
+		}
+
+		return false, nil
+	}
+
+	oldValue, err := s.UserValue(ctx, attributeID, itemID, userID)
+	if err != nil {
+		return false, fmt.Errorf("UserValue(%d, %d, %d): %w", attributeID, itemID, userID, err)
+	}
+
+	if oldValue.Equals(value) {
+		return false, nil
+	}
+
+	_, err = util.ExecAndRetryOnDeadlock(ctx,
+		s.db.Insert(schema.AttrsUserValuesTable).Rows(goqu.Record{
+			schema.AttrsUserValuesTableAttributeIDColName: attribute.ID,
+			schema.AttrsUserValuesTableItemIDColName:      itemID,
+			schema.AttrsUserValuesTableUserIDColName:      userID,
+			schema.AttrsUserValuesTableCreatedAtColName:   schema.Now(),
+			schema.AttrsUserValuesTableUpdateDateColName:  schema.Now(),
+		}).OnConflict(goqu.DoNothing()).Executor(),
+	)
+	if err != nil {
+		return false, fmt.Errorf("failed to insert attribute user value descriptor: %w", err)
+	}
+
+	valueChanged, err := s.storeUserValue(ctx, attribute, itemID, userID, value)
+	if err != nil {
+		return false, err
+	}
+
+	if valueChanged {
+		_, err = util.ExecAndRetryOnDeadlock(ctx,
+			s.db.Update(schema.AttrsUserValuesTable).Set(goqu.Record{
+				schema.AttrsUserValuesTableUpdateDateColName: schema.Now(),
+			}).Where(
+				schema.AttrsUserValuesTableAttributeIDCol.Eq(attribute.ID),
+				schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
+				schema.AttrsUserValuesTableUserIDCol.Eq(userID),
+			).Executor(),
+		)
+		if err != nil {
+			return false, fmt.Errorf("failed to update attribute user value descriptor: %w", err)
+		}
+	}
+
+	somethingChanged, err := s.updateAttributeActualValue(ctx, attribute, itemID)
+	if err != nil {
+		return false, fmt.Errorf(
+			"updateAttributeActualValue(%d, %d): %w",
+			attribute.ID,
+			itemID,
+			err,
+		)
+	}
+
+	// Achievement counter tracks the acting user's own contributions, so it's gated on
+	// valueChanged specifically (this user's value row was newly set/changed) — not the
+	// combined return value, which also reflects unrelated aggregate recomputation via
+	// somethingChanged.
+	if valueChanged {
+		if err := s.recordContribution(ctx, userID); err != nil {
+			return false, err
+		}
+	}
+
+	return somethingChanged || valueChanged, nil
 }

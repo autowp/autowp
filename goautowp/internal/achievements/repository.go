@@ -3,7 +3,6 @@ package achievements
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 
 	"github.com/autowp/goautowp/internal/errutil"
@@ -115,60 +114,53 @@ func NewRepository(
 	}
 }
 
-// Grant is the single idempotent, permanent grant primitive every call site funnels
-// through. Deleted users never earn or hold an achievement row — checked here, once, so
-// no individual call site (or the historical backfill migration) needs to remember this
-// rule separately. Returns granted=true only the first time this (userID, achievementID)
-// pair is inserted for a non-deleted user; false otherwise (already granted, or the user
-// is deleted/missing). Sends the congratulation message only when newly granted.
+// Grant returns true only for a newly committed award.
 func (s *Repository) Grant(ctx context.Context, userID int64, achievementID int32) (bool, error) {
-	notDeleted := false
+	var granted bool
 
-	user, err := s.usersRepository.User(
-		ctx, &query.UserListOptions{ID: userID, Deleted: &notDeleted}, users.UserFields{}, users.OrderByNone,
-	)
-	if err != nil {
-		if errors.Is(err, users.ErrUserNotFound) {
-			return false, nil // deleted or nonexistent — never grant
+	err := s.withAwards(ctx, func(batch *awards) error {
+		user, found, err := batch.activeUser(ctx, userID)
+		if err != nil || !found {
+			return err
 		}
 
-		return false, fmt.Errorf("achievements.Grant: User: %w", err)
-	}
+		granted, err = batch.grant(ctx, user, achievementID)
 
-	res, err := s.db.Insert(schema.UserAchievementTable).Rows(goqu.Record{
-		schema.UserAchievementTableUserIDColName:        userID,
-		schema.UserAchievementTableAchievementIDColName: achievementID,
-		schema.UserAchievementTableCreatedAtColName:     schema.Now(),
-	}).OnConflict(goqu.DoNothing()).Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("achievements.Grant: execute statement: %w", err)
-	}
+		return err
+	})
 
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("achievements.Grant: read affected row count: %w", err)
-	}
-
-	granted := affected > 0
-	if granted {
-		if err := s.notifyGranted(ctx, user, achievementID); err != nil {
-			return granted, err
-		}
-	}
-
-	return granted, nil
+	return granted && err == nil, err
 }
 
 // GrantPictureAccepted runs once per picture that newly transitions to accepted status —
 // call only when isFirstTimeAccepted is true, so re-accepting a picture never double-counts.
 func (s *Repository) GrantPictureAccepted(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error {
-	if ownerID.Valid {
-		if _, err := s.Grant(ctx, ownerID.Int64, schema.AchievementIDPicturesContributor); err != nil {
-			return err
+	return s.withAwards(ctx, func(batch *awards) error {
+		if ownerID.Valid {
+			user, found, err := batch.activeUser(ctx, ownerID.Int64)
+			if err != nil {
+				return err
+			}
+
+			if found {
+				if _, err := batch.grant(ctx, user, schema.AchievementIDPicturesContributor); err != nil {
+					return err
+				}
+			}
 		}
+
+		return batch.increment(ctx, moderatorID, MetricPictureInspector, pictureInspectorTiers)
+	})
+}
+
+// GrantSpecValueSetTx participates in the attribute write transaction.
+func (s *Repository) GrantSpecValueSetTx(ctx context.Context, tx *goqu.TxDatabase, userID int64) (func(), error) {
+	batch := &awards{repo: s, tx: tx}
+	if err := batch.increment(ctx, userID, MetricSpecMaster, specMasterTiers); err != nil {
+		return nil, err
 	}
 
-	return s.incrementAndGrant(ctx, moderatorID, MetricPictureInspector, pictureInspectorTiers)
+	return batch.notify, nil
 }
 
 // GrantPictureQueuedForRemoval is called from pictures.Repository on every successful
@@ -224,33 +216,54 @@ func (s *Repository) RecomputeTopPicturesContributors(ctx context.Context) (int,
 // achievement (10+ years since registration) — like the leaderboard, this can't be
 // event-triggered since nothing "happens" at the 10-year mark.
 func (s *Repository) RecomputeVeteranBadges(ctx context.Context) (int, error) {
-	falseRef := false
+	const batchSize = 200
 
-	var userIDs []int64
+	var (
+		total  int
+		lastID int64
+	)
 
-	err := s.db.Select(schema.UserTableIDCol).From(schema.UserTable).Where(
-		schema.UserTableDeletedCol.Eq(falseRef),
-		schema.UserTableRegDateCol.IsNotNull(),
-		schema.UserTableRegDateCol.Lte(goqu.L("NOW() - INTERVAL '10 years'")),
-	).ScanValsContext(ctx, &userIDs)
-	if err != nil {
-		return 0, fmt.Errorf("achievements.RecomputeVeteranBadges: scan rows: %w", err)
-	}
+	for {
+		var granted int
 
-	grantedCount := 0
+		done := false
 
-	for _, userID := range userIDs {
-		granted, err := s.Grant(ctx, userID, schema.AchievementIDVeteran)
+		err := s.withAwards(ctx, func(batch *awards) error {
+			already := batch.tx.From(schema.UserAchievementTable).Select(schema.UserAchievementTableUserIDCol).
+				Where(schema.UserAchievementTableAchievementIDCol.Eq(schema.AchievementIDVeteran))
+
+			var recipients []schema.UsersRow
+
+			err := batch.tx.From(schema.UserTable).
+				Select(schema.UserTableIDCol, schema.UserTableLanguageCol, schema.UserTableIdentityCol).
+				Where(schema.UserTableIDCol.Gt(lastID), schema.UserTableIDCol.NotIn(already),
+					schema.UserTableDeletedCol.IsFalse(),
+					schema.UserTableRegDateCol.Lte(goqu.L("NOW() - INTERVAL '10 years'"))).
+				Order(schema.UserTableIDCol.Asc()).
+				Limit(batchSize).ForShare(goqu.Wait).ScanStructsContext(ctx, &recipients)
+			if err != nil {
+				return fmt.Errorf("select veterans: %w", err)
+			}
+
+			done = len(recipients) < batchSize
+			if len(recipients) == 0 {
+				return nil
+			}
+
+			lastID = recipients[len(recipients)-1].ID
+			granted, err = batch.grantBatch(ctx, recipients, schema.AchievementIDVeteran)
+
+			return err
+		})
 		if err != nil {
-			return grantedCount, err
+			return total, err
 		}
 
-		if granted {
-			grantedCount++
+		total += granted
+		if done {
+			return total, nil
 		}
 	}
-
-	return grantedCount, nil
 }
 
 // SeriesProgress reports how far a user has gotten toward the next tier they haven't
@@ -279,7 +292,8 @@ func (s *Repository) Progress(
 
 	err := s.db.Select(schema.UserAchievementProgressTableMetricCol, schema.UserAchievementProgressTableCountCol).
 		From(schema.UserAchievementProgressTable).
-		Where(schema.UserAchievementProgressTableUserIDCol.Eq(userID)).
+		Join(schema.UserTable, goqu.On(schema.UserAchievementProgressTableUserIDCol.Eq(schema.UserTableIDCol))).
+		Where(schema.UserTableDeletedCol.IsFalse(), schema.UserAchievementProgressTableUserIDCol.Eq(userID)).
 		ScanStructsContext(ctx, &counters)
 	if err != nil {
 		return nil, fmt.Errorf("achievements.Progress: scan rows: %w", err)
@@ -328,7 +342,8 @@ func (s *Repository) UserAchievements(ctx context.Context, userID int64) (*UserA
 	err := s.db.Select(schema.AchievementTableCodeCol, schema.UserAchievementTableCreatedAtCol).
 		From(schema.UserAchievementTable).
 		Join(schema.AchievementTable, goqu.On(schema.UserAchievementTableAchievementIDCol.Eq(schema.AchievementTableIDCol))).
-		Where(schema.UserAchievementTableUserIDCol.Eq(userID)).
+		Join(schema.UserTable, goqu.On(schema.UserAchievementTableUserIDCol.Eq(schema.UserTableIDCol))).
+		Where(schema.UserTableDeletedCol.IsFalse(), schema.UserAchievementTableUserIDCol.Eq(userID)).
 		Order(schema.AchievementTableIDCol.Asc()).
 		ScanStructsContext(ctx, &earned)
 	if err != nil {
@@ -388,12 +403,14 @@ func (s *Repository) AchievementCounts(ctx context.Context) ([]schema.Achievemen
 
 	err := s.db.Select(
 		schema.AchievementTableCodeCol,
-		goqu.COUNT(schema.UserAchievementTableUserIDCol).As("count"),
+		goqu.COUNT(schema.UserTableIDCol).As("count"),
 	).
 		From(schema.AchievementTable).
 		LeftJoin(schema.UserAchievementTable, goqu.On(
 			schema.AchievementTableIDCol.Eq(schema.UserAchievementTableAchievementIDCol),
 		)).
+		LeftJoin(schema.UserTable, goqu.On(schema.UserAchievementTableUserIDCol.Eq(schema.UserTableIDCol),
+			schema.UserTableDeletedCol.IsFalse())).
 		GroupBy(schema.AchievementTableIDCol).
 		Order(schema.AchievementTableIDCol.Asc()).
 		ScanStructsContext(ctx, &rows)
@@ -401,70 +418,151 @@ func (s *Repository) AchievementCounts(ctx context.Context) ([]schema.Achievemen
 	return rows, errutil.Wrap(err, "achievements.AchievementCounts: scan rows")
 }
 
-// notifyGranted takes the already-fetched user (Grant just looked it up to check
-// Deleted) rather than re-querying.
-func (s *Repository) notifyGranted(ctx context.Context, user *schema.UsersRow, achievementID int32) error {
-	uri, err := s.hostManager.URIByLanguage(user.Language)
+type awards struct {
+	repo          *Repository
+	tx            *goqu.TxDatabase
+	notifications []func()
+}
+
+func (s *Repository) withAwards(ctx context.Context, apply func(*awards) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("achievements.notifyGranted: URIByLanguage: %w", err)
+		return fmt.Errorf("begin awards: %w", err)
 	}
+	defer func() { _ = tx.Rollback() }()
 
-	profileURL := frontend.UserURL(uri, user.ID, user.Identity) + "#achievements"
-
-	name, err := s.achievementName(ctx, achievementID, user.Language)
-	if err != nil {
+	batch := &awards{repo: s, tx: tx}
+	if err := apply(batch); err != nil {
 		return err
 	}
 
-	return errutil.Wrap(s.messagingRepository.CreateMessageFromTemplate(
-		ctx, 0, user.ID, achievementGrantedMessageID,
-		map[string]any{
-			achievementMessageProfileURLKey: profileURL,
-			achievementMessageNameKey:       name,
-		},
-		user.Language,
-	), "achievements.notifyGranted: CreateMessageFromTemplate")
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit awards: %w", err)
+	}
+
+	batch.notify()
+
+	return nil
 }
 
-// achievementName is the achievement's localized display name - the same wording the frontend's
-// getAchievementTranslation shows on the profile - falling back to the achievement table's
-// (English) label for a code the i18n bundle has no message for.
-func (s *Repository) achievementName(ctx context.Context, achievementID int32, lang string) (string, error) {
+func (s *Repository) incrementAndGrant(ctx context.Context, userID int64, metric Metric, tiers []tier) error {
+	return s.withAwards(ctx, func(batch *awards) error { return batch.increment(ctx, userID, metric, tiers) })
+}
+
+func (s *awards) notify() {
+	for _, notify := range s.notifications {
+		notify()
+	}
+}
+
+func (s *awards) activeUser(ctx context.Context, id int64) (*schema.UsersRow, bool, error) {
+	var user schema.UsersRow
+
+	found, err := s.tx.Select(schema.UserTableIDCol, schema.UserTableLanguageCol, schema.UserTableIdentityCol).
+		From(schema.UserTable).
+		Where(schema.UserTableIDCol.Eq(id), schema.UserTableDeletedCol.IsFalse()).
+		ForShare(goqu.Wait).
+		ScanStructContext(ctx, &user)
+	if err != nil {
+		return nil, false, fmt.Errorf("lock award recipient: %w", err)
+	}
+
+	return &user, found, nil
+}
+
+func (s *awards) grant(ctx context.Context, user *schema.UsersRow, achievementID int32) (bool, error) {
+	count, err := s.grantBatch(ctx, []schema.UsersRow{*user}, achievementID)
+
+	return count > 0, err
+}
+
+func (s *awards) grantBatch(ctx context.Context, recipients []schema.UsersRow, achievementID int32) (int, error) {
+	records := make([]goqu.Record, 0, len(recipients))
+
+	byID := make(map[int64]schema.UsersRow, len(recipients))
+	for _, user := range recipients {
+		byID[user.ID] = user
+		records = append(records, goqu.Record{
+			schema.UserAchievementTableUserIDColName:        user.ID,
+			schema.UserAchievementTableAchievementIDColName: achievementID,
+			schema.UserAchievementTableCreatedAtColName:     schema.Now(),
+		})
+	}
+
+	var granted []int64
+
+	err := s.tx.Insert(schema.UserAchievementTable).Rows(records).OnConflict(goqu.DoNothing()).
+		Returning(schema.UserAchievementTableUserIDCol).Executor().ScanValsContext(ctx, &granted)
+	if err != nil {
+		return 0, fmt.Errorf("grant achievement: %w", err)
+	}
+
+	if len(granted) == 0 {
+		return 0, nil
+	}
+
 	var row schema.AchievementRow
 
-	success, err := s.db.Select(schema.AchievementTableCodeCol, schema.AchievementTableLabelCol).
-		From(schema.AchievementTable).
-		Where(schema.AchievementTableIDCol.Eq(achievementID)).
-		ScanStructContext(ctx, &row)
+	found, err := s.tx.Select(schema.AchievementTableCodeCol, schema.AchievementTableLabelCol).
+		From(schema.AchievementTable).Where(schema.AchievementTableIDCol.Eq(achievementID)).ScanStructContext(ctx, &row)
 	if err != nil {
-		return "", fmt.Errorf("achievements.achievementName: scan result: %w", err)
+		return 0, fmt.Errorf("read achievement: %w", err)
 	}
 
-	if !success {
-		return "", sql.ErrNoRows
+	if !found {
+		return 0, sql.ErrNoRows
 	}
 
-	name, err := s.i18n.Localizer(lang).Localize(&i18n.LocalizeConfig{
+	messages := make([]messaging.SystemMessage, 0, len(granted))
+	for _, id := range granted {
+		user := byID[id]
+
+		uri, err := s.repo.hostManager.URIByLanguage(user.Language)
+		if err != nil {
+			return 0, fmt.Errorf("achievement profile URL: %w", err)
+		}
+
+		messages = append(messages, messaging.SystemMessage{
+			ToID: id, Language: user.Language, Message: i18n.LocalizeConfig{
+				DefaultMessage: &i18n.Message{ID: achievementGrantedMessageID},
+				TemplateData: map[string]any{
+					achievementMessageProfileURLKey: frontend.UserURL(uri, id, user.Identity) + "#achievements",
+					achievementMessageNameKey:       s.achievementName(row, user.Language),
+				},
+			},
+		})
+	}
+
+	notify, err := s.repo.messagingRepository.SystemMessagesTx(ctx, s.tx, messages)
+	if err != nil {
+		return 0, fmt.Errorf("store achievement notification: %w", err)
+	}
+
+	s.notifications = append(s.notifications, notify)
+
+	return len(granted), nil
+}
+
+func (s *awards) achievementName(row schema.AchievementRow, lang string) string {
+	name, err := s.repo.i18n.Localizer(lang).Localize(&i18n.LocalizeConfig{
 		DefaultMessage: &i18n.Message{ID: achievementNameMessageIDPrefix + row.Code},
 	})
 	if err != nil {
-		return row.Label, nil //nolint:nilerr // untranslated code: the English label is still meaningful
+		return row.Label
 	}
 
-	return name, nil
+	return name
 }
 
-// incrementAndGrant atomically bumps the persisted user_achievement_progress counter for
-// (userID, metric) by 1 and Grants every tier the new total has reached. Chosen over a
-// live COUNT(*) against each series' source table on every action: it's O(1) instead of
-// a table/log scan per action, it doesn't depend on the source row's later state (e.g.
-// picture.status moving on from 'removing'), and it durably persists per-user progress
-// for a future rating/leaderboard feature to query directly. The counter only ever
-// increases — never recomputed from source tables after the migration-26 backfill seed.
-func (s *Repository) incrementAndGrant(ctx context.Context, userID int64, metric Metric, tiers []tier) error {
+func (s *awards) increment(ctx context.Context, userID int64, metric Metric, tiers []tier) error {
+	user, found, err := s.activeUser(ctx, userID)
+	if err != nil || !found {
+		return err
+	}
+
 	var count int64
 
-	_, err := s.db.Insert(schema.UserAchievementProgressTable).Rows(goqu.Record{
+	_, err = s.tx.Insert(schema.UserAchievementProgressTable).Rows(goqu.Record{
 		schema.UserAchievementProgressTableUserIDColName:    userID,
 		schema.UserAchievementProgressTableMetricColName:    string(metric),
 		schema.UserAchievementProgressTableCountColName:     1,
@@ -487,7 +585,7 @@ func (s *Repository) incrementAndGrant(ctx context.Context, userID int64, metric
 			break // ascending; below one rung means below every higher rung too
 		}
 
-		if _, err := s.Grant(ctx, userID, rung.achievementID); err != nil {
+		if _, err = s.grant(ctx, user, rung.achievementID); err != nil {
 			return err
 		}
 	}

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net"
 	"slices"
 	"strings"
@@ -271,7 +270,10 @@ func (s *Repository) Users(
 	switch orderBy {
 	case OrderByNone:
 	case OrderByPicturesTotalDesc:
-		sqSelect = sqSelect.Order(aliasTable.Col(schema.UserTablePicturesTotalColName).Desc())
+		sqSelect = sqSelect.Order(
+			aliasTable.Col(schema.UserTablePicturesTotalColName).Desc(),
+			aliasTable.Col(schema.UserTableIDColName).Asc(),
+		)
 	case OrderBySpecsVolumeDesc:
 		sqSelect = sqSelect.Order(aliasTable.Col(schema.UserTableSpecsVolumeColName).Desc())
 	case OrderByDeletedName:
@@ -333,70 +335,6 @@ func (s *Repository) Users(
 	return result, pages, nil
 }
 
-func (s *Repository) UpdateUserVoteLimit(ctx context.Context, userID int64) error {
-	var age int
-
-	success, err := s.db.Select(goqu.L("EXTRACT(YEAR FROM AGE(?))", schema.UserTableRegDateCol)).
-		From(schema.UserTable).
-		Where(schema.UserTableIDCol.Eq(userID)).
-		ScanValContext(ctx, &age)
-	if err != nil {
-		return fmt.Errorf("users.UpdateUserVoteLimit: scan result: %w", err)
-	}
-
-	if !success {
-		return sql.ErrNoRows
-	}
-
-	avgVote, err := s.UserAvgVote(ctx, userID)
-	if err != nil {
-		return err
-	}
-
-	picturesExists, err := s.db.From(schema.PictureTable).Where(
-		schema.PictureTableOwnerIDCol.Eq(userID),
-		schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted),
-	).CountContext(ctx)
-	if err != nil {
-		return fmt.Errorf("users.UpdateUserVoteLimit: count rows: %w", err)
-	}
-
-	value := math.Round(avgVote + float64(baseDailyVotes+age) + float64(picturesExists)/100)
-	if value < 0 {
-		value = 0
-	}
-
-	_, err = s.db.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableVotesPerDayColName: value,
-	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("users.UpdateUserVoteLimit: execute statement: %w", err)
-	}
-
-	return nil
-}
-
-func (s *Repository) UserAvgVote(ctx context.Context, userID int64) (float64, error) {
-	var result float64
-
-	success, err := s.db.Select(goqu.COALESCE(goqu.AVG(schema.CommentMessageTableVoteCol), 0)).
-		From(schema.CommentMessageTable).
-		Where(
-			schema.CommentMessageTableAuthorIDCol.Eq(userID),
-			schema.CommentMessageTableVoteCol.Neq(0),
-		).
-		ScanValContext(ctx, &result)
-	if err != nil {
-		return 0, fmt.Errorf("users.UserAvgVote: scan result: %w", err)
-	}
-
-	if !success {
-		return 0, sql.ErrNoRows
-	}
-
-	return result, nil
-}
-
 func (s *Repository) PasswordMatch(
 	ctx context.Context,
 	userID int64,
@@ -419,56 +357,41 @@ func (s *Repository) PasswordMatch(
 	return succcess && exists, nil
 }
 
-func (s *Repository) RestoreVotes(ctx context.Context) error {
-	_, err := s.db.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableVotesLeftColName: schema.UserTableVotesPerDayCol,
-	}).Where(
-		schema.UserTableVotesLeftCol.Lt(schema.UserTableVotesPerDayCol),
-		schema.UserTableDeletedCol.IsFalse(),
-	).Executor().ExecContext(ctx)
+// ResetDailyVotes computes and applies both values in one statement. Inactive
+// users keep their current daily limit, but receive the same refill as before.
+func (s *Repository) ResetDailyVotes(ctx context.Context) (int64, error) {
+	avg := s.db.Select(goqu.COALESCE(goqu.AVG(schema.CommentMessageTableVoteCol), 0)).
+		From(schema.CommentMessageTable).
+		Where(schema.CommentMessageTableAuthorIDCol.Eq(schema.UserTableIDCol), schema.CommentMessageTableVoteCol.Neq(0))
 
-	return errutil.Wrap(err, "users.RestoreVotes: execute statement")
+	const limitsAlias, dailyAlias = "limits", "daily"
+
+	pictures := s.db.Select(goqu.COUNT(goqu.Star())).From(schema.PictureTable).
+		Where(schema.PictureTableOwnerIDCol.Eq(schema.UserTableIDCol),
+			schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted))
+	active := schema.UserTableLastOnlineCol.Gt(goqu.L("NOW() - INTERVAL '3 MONTH'"))
+	limit := goqu.L("GREATEST(0, ROUND(? + COALESCE(EXTRACT(YEAR FROM AGE(?)), 0) + (?) + (?) / 100.0))",
+		baseDailyVotes, schema.UserTableRegDateCol, avg, pictures)
+	daily := goqu.Case().When(active, limit).Else(schema.UserTableVotesPerDayCol)
+	limits := s.db.From(schema.UserTable).Select(schema.UserTableIDCol, daily.As(dailyAlias)).
+		Where(schema.UserTableDeletedCol.IsFalse(),
+			goqu.Or(active, schema.UserTableVotesLeftCol.Neq(schema.UserTableVotesPerDayCol))).
+		As(limitsAlias)
+	source := goqu.T(limitsAlias)
+
+	return execRowsAffected(ctx, s.db.Update(schema.UserTable).From(limits).
+		Set(goqu.Record{
+			schema.UserTableVotesLeftColName:   source.Col(dailyAlias),
+			schema.UserTableVotesPerDayColName: source.Col(dailyAlias),
+		}).Where(schema.UserTableDeletedCol.IsFalse(), schema.UserTableIDCol.Eq(source.Col(schema.UserTableIDColName))),
+	)
 }
 
-func (s *Repository) UpdateVotesLimits(ctx context.Context) (int, error) {
-	var ids []int64
+func InvalidateSpecsVolumeTx(ctx context.Context, tx *goqu.TxDatabase, userID int64) error {
+	_, err := tx.Update(schema.UserTable).Set(goqu.Record{schema.UserTableSpecsVolumeValidColName: false}).
+		Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 
-	ctx = context.WithoutCancel(ctx)
-
-	err := s.db.Select(schema.UserTableIDCol).
-		From(schema.UserTable).
-		Where(
-			schema.UserTableDeletedCol.IsFalse(),
-			schema.UserTableLastOnlineCol.Gt(goqu.L("NOW() - INTERVAL '3 MONTH'")),
-		).
-		ScanValsContext(ctx, &ids)
-	if err != nil {
-		return 0, fmt.Errorf("users.UpdateVotesLimits: scan rows: %w", err)
-	}
-
-	affected := 0
-
-	for _, userID := range ids {
-		err = s.UpdateUserVoteLimit(ctx, userID)
-		if err != nil {
-			return 0, err
-		}
-
-		affected++
-	}
-
-	return affected, nil
-}
-
-// InvalidateSpecsVolume marks a user's specs_volume as stale so the next
-// UpdateSpecsVolumes run (scheduler-daily) recomputes it. Call whenever a
-// user's attrs_user_values rows change (set or delete).
-func (s *Repository) InvalidateSpecsVolume(ctx context.Context, userID int64) error {
-	_, err := s.db.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableSpecsVolumeValidColName: false,
-	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "users.InvalidateSpecsVolume: execute statement")
+	return errutil.Wrap(err, "invalidate specs volume")
 }
 
 // InvalidateAllSpecsVolumes marks every non-deleted user's specs_volume as
@@ -485,37 +408,19 @@ func (s *Repository) InvalidateAllSpecsVolumes(ctx context.Context) error {
 }
 
 func (s *Repository) UpdateSpecsVolumes(ctx context.Context) error {
-	var sts []struct {
-		UserID int64 `db:"id"`
-		Count  int64 `db:"count"`
-	}
-
-	err := s.db.Select(schema.UserTableIDCol, goqu.COUNT(schema.AttrsUserValuesTableUserIDCol).As("count")).
-		From(schema.UserTable).
-		LeftJoin(schema.AttrsUserValuesTable, goqu.On(schema.UserTableIDCol.Eq(schema.AttrsUserValuesTableUserIDCol))).
-		Where(
-			schema.UserTableSpecsVolumeValidCol.IsFalse(),
-			schema.UserTableDeletedCol.IsFalse(),
-		).
-		GroupBy(schema.UserTableIDCol).
-		ScanStructsContext(ctx, &sts)
-	if err != nil {
-		return fmt.Errorf("users.UpdateSpecsVolumes: scan rows: %w", err)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	for _, st := range sts {
-		_, err = s.db.Update(schema.UserTable).Set(goqu.Record{
-			schema.UserTableSpecsVolumeColName:      st.Count,
-			schema.UserTableSpecsVolumeValidColName: true,
-		}).Where(schema.UserTableIDCol.Eq(st.UserID)).Executor().ExecContext(ctx)
+	var lastID int64
+	for {
+		next, err := s.updateVolumeBatch(ctx, lastID)
 		if err != nil {
-			return fmt.Errorf("users.UpdateSpecsVolumes: execute statement: %w", err)
+			return err
 		}
-	}
 
-	return nil
+		if next == lastID {
+			return nil
+		}
+
+		lastID = next
+	}
 }
 
 func (s *Repository) ExportUsersToKeycloak(ctx context.Context) error {
@@ -1178,4 +1083,42 @@ func (s *Repository) deletePhotoIfCurrent(ctx context.Context, userID int64, ima
 	}
 
 	return true, errutil.Wrap(s.imageStorage.RemoveDetached(ctx, imageID), "delete avatar")
+}
+
+func (s *Repository) updateVolumeBatch(ctx context.Context, lastID int64) (int64, error) {
+	const batchSize = 250
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin specs volume batch: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback() }()
+
+	var ids []int64
+
+	err = tx.From(schema.UserTable).Select(schema.UserTableIDCol).
+		Where(schema.UserTableIDCol.Gt(lastID), schema.UserTableSpecsVolumeValidCol.IsFalse(),
+			schema.UserTableDeletedCol.IsFalse()).
+		Order(schema.UserTableIDCol.Asc()).Limit(batchSize).ForNoKeyUpdate(goqu.Wait).ScanValsContext(ctx, &ids)
+	if err != nil {
+		return 0, fmt.Errorf("lock stale volumes: %w", err)
+	}
+
+	if len(ids) == 0 {
+		return lastID, nil
+	}
+	// Count after the locks are held. Concurrent writes either become visible
+	// here or invalidate the volume after this transaction commits.
+	count := tx.From(schema.AttrsUserValuesTable).Select(goqu.COUNT(goqu.Star())).
+		Where(schema.AttrsUserValuesTableUserIDCol.Eq(schema.UserTableIDCol))
+
+	_, err = tx.Update(schema.UserTable).Set(goqu.Record{
+		schema.UserTableSpecsVolumeColName: count, schema.UserTableSpecsVolumeValidColName: true,
+	}).Where(schema.UserTableIDCol.In(ids)).Executor().ExecContext(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("update specs volumes: %w", err)
+	}
+
+	return ids[len(ids)-1], errutil.Wrap(tx.Commit(), "commit specs volume batch")
 }

@@ -994,24 +994,19 @@ func (s *Container) attrsRepositoryLocked(ctx context.Context) (*attrs.Repositor
 			return nil, err
 		}
 
+		awards, err := s.achievementsRepositoryLocked(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		s.attrsRepository = attrs.NewRepository(
-			db, i18n, itemsRepository, picturesRepository, is,
-			func(ctx context.Context, userID int64) error {
-				achievementsRepository, err := s.achievementsRepositoryLocked(ctx)
-				if err != nil {
-					return err
-				}
-
-				return achievementsRepository.GrantSpecValueSet(ctx, userID)
-			},
-			func(ctx context.Context, userID int64) error {
-				usersRepository, err := s.usersRepositoryLocked(ctx)
-				if err != nil {
-					return err
-				}
-
-				return usersRepository.InvalidateSpecsVolume(ctx, userID)
-			},
+			db,
+			i18n,
+			itemsRepository,
+			picturesRepository,
+			is,
+			awards.GrantSpecValueSetTx,
+			users.InvalidateSpecsVolumeTx,
 		)
 	}
 

@@ -448,15 +448,12 @@ func (s *Server) SetUserValues(
 		)
 	}
 
+	changes := make([]attrs.UserValueChange, 0, len(in.GetItems()))
 	for _, item := range in.GetItems() {
 		protoValue := item.GetValue()
-
-		_, err = s.repository.SetUserValue(
-			ctx,
-			userCtx.UserID,
-			item.GetAttributeId(),
-			item.GetItemId(),
-			attrs.Value{
+		changes = append(changes, attrs.UserValueChange{
+			AttributeID: item.GetAttributeId(), ItemID: item.GetItemId(),
+			Value: attrs.Value{
 				Valid:       protoValue.GetValid(),
 				FloatValue:  protoValue.GetFloatValue(),
 				IntValue:    protoValue.GetIntValue(),
@@ -465,10 +462,11 @@ func (s *Server) SetUserValues(
 				StringValue: protoValue.GetStringValue(),
 				IsEmpty:     protoValue.GetIsEmpty(),
 			},
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+		})
+	}
+
+	if _, err := s.repository.SetUserValues(ctx, userCtx.UserID, changes); err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &emptypb.Empty{}, nil

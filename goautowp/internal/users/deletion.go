@@ -161,6 +161,8 @@ func removeUserLinks(ctx context.Context, tx *goqu.TxDatabase, userID int64) err
 		Where(schema.TelegramChatTableUserIDCol.Eq(userID))
 
 	deletes := []*goqu.DeleteDataset{
+		tx.Delete(schema.UserAchievementTable).Where(schema.UserAchievementTableUserIDCol.Eq(userID)),
+		tx.Delete(schema.UserAchievementProgressTable).Where(schema.UserAchievementProgressTableUserIDCol.Eq(userID)),
 		tx.Delete(schema.UserContactTable).Where(schema.UserContactTableUserIDCol.Eq(userID)),
 		tx.Delete(schema.ContactTable).
 			Where(goqu.Or(schema.ContactTableUserIDCol.Eq(userID), schema.ContactTableContactUserIDCol.Eq(userID))),

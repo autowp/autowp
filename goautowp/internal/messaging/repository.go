@@ -210,6 +210,52 @@ func (s *Repository) CreateMessageFromTemplate(
 	return err
 }
 
+type SystemMessage struct {
+	ToID     int64
+	Language string
+	Message  i18n.LocalizeConfig
+}
+
+// SystemMessagesTx stores messages for recipients locked by the caller.
+// Invoke the returned function only after committing the transaction.
+func (s *Repository) SystemMessagesTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	messages []SystemMessage,
+) (func(), error) {
+	rows := make([]goqu.Record, 0, len(messages))
+
+	texts := make([]string, len(messages))
+	for i, msg := range messages {
+		text, err := s.i18n.Localizer(msg.Language).Localize(&msg.Message)
+		if err != nil {
+			return nil, fmt.Errorf("localize system message: %w", err)
+		}
+
+		text = strings.TrimSpace(text)
+		if text == "" {
+			return nil, errMessageIsEmpty
+		}
+
+		if utf8.RuneCountInString(text) > MaxText {
+			return nil, errTooLongMessage
+		}
+
+		texts[i] = text
+		rows = append(rows, messageRecord(0, msg.ToID, text))
+	}
+
+	if err := insertMessages(ctx, tx, rows); err != nil {
+		return nil, err
+	}
+
+	return func() {
+		for i, msg := range messages {
+			s.notifyCreated(ctx, 0, msg.ToID, texts[i])
+		}
+	}, nil
+}
+
 // ModerationAppealMessageID is the standard "a moderator did this, here is how to contest it"
 // line. Templates for takedowns / restrictions / bans reference it as {{.Appeal}}, and
 // CreateModerationMessageFromTemplate fills it in.
@@ -364,8 +410,6 @@ func (s *Repository) send(ctx context.Context, fromUserID, toUserID int64, text 
 		return errTooLongMessage
 	}
 
-	nullableFromUserID := sql.NullInt64{Int64: fromUserID, Valid: fromUserID != 0}
-
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("before sending message: %w", err)
 	}
@@ -391,17 +435,8 @@ func (s *Repository) send(ctx context.Context, fromUserID, toUserID int64, text 
 		}
 	}
 
-	_, err = tx.Insert(schema.PersonalMessageTable).Rows(
-		goqu.Record{
-			schema.PersonalMessageTableFromUserIDColName: nullableFromUserID,
-			schema.PersonalMessageTableToUserIDColName:   toUserID,
-			schema.PersonalMessageTableContentsColName:   text,
-			schema.PersonalMessageTableCreatedAtColName:  goqu.Func("NOW"),
-			schema.PersonalMessageTableReadenColName:     false,
-		},
-	).Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("messaging.CreateMessage: execute statement: %w", err)
+	if err := insertMessages(ctx, tx, []goqu.Record{messageRecord(fromUserID, toUserID, text)}); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -680,4 +715,25 @@ func dialogPartnerID(userID int64, msg schema.PersonalMessageRow) int64 {
 	}
 
 	return dialogWithUserID
+}
+
+func messageRecord(fromUserID, toUserID int64, text string) goqu.Record {
+	nullableFromUserID := sql.NullInt64{Int64: fromUserID, Valid: fromUserID != 0}
+
+	return goqu.Record{
+		schema.PersonalMessageTableFromUserIDColName: nullableFromUserID,
+		schema.PersonalMessageTableToUserIDColName:   toUserID,
+		schema.PersonalMessageTableContentsColName:   text,
+		schema.PersonalMessageTableCreatedAtColName:  goqu.Func("NOW"),
+		schema.PersonalMessageTableReadenColName:     false,
+	}
+}
+
+func insertMessages(ctx context.Context, tx *goqu.TxDatabase, rows []goqu.Record) error {
+	_, err := tx.Insert(schema.PersonalMessageTable).Rows(rows).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("messaging.CreateMessage: execute statement: %w", err)
+	}
+
+	return nil
 }
