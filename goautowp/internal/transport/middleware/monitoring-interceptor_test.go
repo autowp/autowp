@@ -10,6 +10,7 @@ import (
 
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/gin-gonic/gin"
+	grpcmiddleware "github.com/grpc-ecosystem/go-grpc-middleware/v2"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/realip"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -173,4 +174,33 @@ func TestMonitoringModeratorExemption(t *testing.T) {
 			require.Equal(t, tc.counted, len(restRecorder.ips) > 0)
 		})
 	}
+}
+
+func TestMonitoringStreamContext(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	stream := &grpcmiddleware.WrappedServerStream{WrappedContext: ctx}
+	user := authn.User{UserID: 123}
+	intercept := MonitoringStreamInterceptor(&fakeRequestRecorder{}, &fakeMonitoringAuth{user: user})
+
+	var received grpc.ServerStream
+
+	err := intercept(nil, stream, &grpc.StreamServerInfo{}, func(_ any, wrapped grpc.ServerStream) error {
+		received = wrapped
+
+		return nil
+	})
+	require.NoError(t, err)
+	require.NotNil(t, received)
+	require.Same(t, ctx, stream.Context())
+
+	cached, ok := authn.FromContext(received.Context())
+	require.True(t, ok)
+	require.Equal(t, user, cached)
+
+	cancel()
+	require.ErrorIs(t, received.Context().Err(), context.Canceled)
 }

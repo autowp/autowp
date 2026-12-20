@@ -9,6 +9,7 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/gin-gonic/gin"
+	grpcmiddleware "github.com/grpc-ecosystem/go-grpc-middleware/v2"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/realip"
 	"google.golang.org/grpc"
 )
@@ -33,14 +34,6 @@ func isMonitoringExempt(user authn.User) bool {
 	return user.UserID > 0 &&
 		(slices.Contains(user.Roles, users.RoleModer) || slices.Contains(user.Roles, users.RoleAdmin))
 }
-
-type monitoringServerStream struct {
-	grpc.ServerStream
-
-	ctx context.Context //nolint:containedctx // Adapts the context exposed by grpc.ServerStream.
-}
-
-func (stream *monitoringServerStream) Context() context.Context { return stream.ctx }
 
 func MonitoringUnaryInterceptor(recorder requestRecorder, auth monitoringAuth) grpc.UnaryServerInterceptor {
 	return func(
@@ -71,7 +64,7 @@ func MonitoringStreamInterceptor(recorder requestRecorder, auth monitoringAuth) 
 			}
 		}
 
-		return handler(srv, &monitoringServerStream{ServerStream: stream, ctx: ctx})
+		return handler(srv, &grpcmiddleware.WrappedServerStream{ServerStream: stream, WrappedContext: ctx})
 	}
 }
 
