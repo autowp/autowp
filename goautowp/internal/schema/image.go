@@ -2,6 +2,8 @@ package schema
 
 import "github.com/doug-martin/goqu/v9"
 
+const ImageUniqueFilenameConstraint = "image_unique_filename"
+
 const (
 	ImageTableName              = "image"
 	ImageTableIDColName         = "id"

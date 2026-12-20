@@ -67,7 +67,6 @@ var (
 	errFailedToFormatImage     = errors.New("failed to format image")
 	errFailedToGetImageSize    = errors.New("failed to get image size")
 	errInvalidImageID          = errors.New("invalid image id provided")
-	errFileSizeDetectionFailed = errors.New("failed to determine file size")
 	errParenthesisNotSupported = errors.New("change image name for keys with parenthesis is not supported")
 	errNoRowsReturned          = errors.New("no rows returned")
 )
@@ -551,85 +550,22 @@ func (s *Storage) AddImageFromReader(
 		}
 	}
 
-	dir := s.dir(dirName)
-	if dir == nil {
-		return 0, fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	var filesize int64
-
-	id, err := s.generateLockWrite(
-		ctx,
-		dirName,
-		options,
-		imageInfo.Width,
-		imageInfo.Height,
-		func(fileName string) error {
-			bucket := dir.Bucket()
-
-			contentType, err := sampler.ExtensionContentType(options.Extension)
-			if err != nil {
-				return fmt.Errorf("storage.AddImageFromReader: ExtensionContentType: %w", err)
-			}
-
-			_, err = handle.Seek(0, 0)
-			if err != nil {
-				return fmt.Errorf("storage.AddImageFromReader: Seek: %w", err)
-			}
-
-			s3Client, err := s.s3Client(ctx)
-			if err != nil {
-				return err
-			}
-
-			_, err = s3Client.PutObject(ctx, &s3.PutObjectInput{
-				Key:         &fileName,
-				Body:        handle,
-				Bucket:      &bucket,
-				ACL:         types.ObjectCannedACLPublicRead,
-				ContentType: &contentType,
-			})
-			if err != nil {
-				return fmt.Errorf("storage.AddImageFromReader: PutObject: %w", err)
-			}
-
-			res, err := s3Client.HeadObject(ctx, &s3.HeadObjectInput{
-				Key:    &fileName,
-				Bucket: &bucket,
-			})
-			if err != nil {
-				return fmt.Errorf("storage.AddImageFromReader: HeadObject: %w", err)
-			}
-
-			if res.ContentLength == nil {
-				return errFileSizeDetectionFailed
-			}
-
-			filesize = *res.ContentLength
-
-			return nil
-		},
-	)
+	contentType, err := sampler.ExtensionContentType(options.Extension)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("resolve image content type: %w", err)
 	}
 
-	/*$exif = $this->extractEXIF($id);
-	  if ($exif) {
-	  	$exif = json_encode($exif, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
-	  }*/
-
-	_, err = s.db.Update(schema.ImageTable).
-		Set(goqu.Record{schema.ImageTableFilesizeColName: filesize}).
-		Where(schema.ImageTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("storage.AddImageFromReader: execute statement: %w", err)
+	if err := ctx.Err(); err != nil {
+		return 0, fmt.Errorf("before image write: %w", err)
 	}
 
-	return id, nil
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
+	defer cancel()
+
+	return s.writeImage(writeCtx, imageUpload{
+		dirName: dirName, options: options, width: imageInfo.Width, height: imageInfo.Height,
+		body: handle, contentType: contentType,
+	})
 }
 
 func (s *Storage) AddImageFromBlob(
@@ -1310,98 +1246,6 @@ func (s *Storage) generateFormattedImage(
 	return s.saveFormattedImage(ctx, formatName, iRow, converted, format, getCropSuffix(iRow))
 }
 
-func (s *Storage) generateLockWrite(
-	ctx context.Context,
-	dirName string,
-	options GenerateOptions,
-	width, height int,
-	callback func(string) error,
-) (int, error) {
-	var (
-		insertAttemptException error
-		imageID                = 0
-	)
-
-	for attemptIndex := range maxInsertAttempts {
-		insertAttemptException = s.incDirCounter(ctx, dirName)
-		if insertAttemptException == nil {
-			opt := options
-			opt.Index = indexByAttempt(attemptIndex)
-
-			var destFileName string
-
-			destFileName, insertAttemptException = s.createImagePath(ctx, dirName, opt)
-			if insertAttemptException == nil {
-				var (
-					id      int64
-					success bool
-				)
-
-				// store to db
-				success, insertAttemptException = s.db.Insert(schema.ImageTable).Rows(goqu.Record{
-					schema.ImageTableWidthColName:      width,
-					schema.ImageTableHeightColName:     height,
-					schema.ImageTableDirColName:        dirName,
-					schema.ImageTableFilesizeColName:   0,
-					schema.ImageTableFilepathColName:   destFileName,
-					schema.ImageTableDateAddColName:    goqu.Func("NOW"),
-					schema.ImageTableCropLeftColName:   0,
-					schema.ImageTableCropTopColName:    0,
-					schema.ImageTableCropWidthColName:  0,
-					schema.ImageTableCropHeightColName: 0,
-					schema.ImageTableS3ColName:         true,
-				}).
-					Returning(schema.ImageTableIDCol).
-					Executor().ScanValContext(ctx, &id)
-				if insertAttemptException == nil {
-					if success {
-						insertAttemptException = callback(destFileName)
-
-						imageID = int(id)
-					} else {
-						insertAttemptException = errNoRowsReturned
-					}
-				}
-			}
-		}
-
-		if insertAttemptException == nil {
-			break
-		}
-	}
-
-	return imageID, insertAttemptException
-}
-
-func (s *Storage) incDirCounter(ctx context.Context, dirName string) error {
-	res, err := s.db.Update(schema.ImageDirTable).
-		Set(goqu.Record{
-			schema.ImageDirTableCountColName: goqu.L("? + 1", schema.ImageDirTableCountCol),
-		}).
-		Where(schema.ImageDirTableDirCol.Eq(dirName)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("storage.incDirCounter: execute statement: %w", err)
-	}
-
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("storage.incDirCounter: read affected row count: %w", err)
-	}
-
-	if affected <= 0 {
-		_, err = s.db.Insert(schema.ImageDirTable).Rows(goqu.Record{
-			schema.ImageDirTableDirColName:   dirName,
-			schema.ImageDirTableCountColName: 1,
-		}).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("storage.incDirCounter: execute statement: %w", err)
-		}
-	}
-
-	return nil
-}
-
 func (s *Storage) dirCounter(ctx context.Context, dirName string) (int, error) {
 	var result int
 
@@ -1801,9 +1645,9 @@ func (s *Storage) addImageFromImagick(
 		return 0, fmt.Errorf("storage.AddImageFromImagick: ImagickFormatExtension: %w", err)
 	}
 
-	dir := s.dir(dirName)
-	if dir == nil {
-		return 0, fmt.Errorf(storageNameErrorFormat, errDirNotFound, dirName)
+	contentType, err := sampler.ImagickFormatContentType(format)
+	if err != nil {
+		return 0, fmt.Errorf("resolve Imagick content type: %w", err)
 	}
 
 	blob, err := mw.GetImagesBlob()
@@ -1811,52 +1655,10 @@ func (s *Storage) addImageFromImagick(
 		return 0, fmt.Errorf("storage.AddImageFromImagick: GetImagesBlob: %w", err)
 	}
 
-	id, err := s.generateLockWrite(
-		ctx,
-		dirName,
-		options,
-		width,
-		height,
-		func(fileName string) error {
-			s3Client, err := s.s3Client(ctx)
-			if err != nil {
-				return err
-			}
-
-			blobReader := bytes.NewReader(blob)
-			bucket := dir.Bucket()
-
-			contentType, err := sampler.ImagickFormatContentType(mw.GetImageFormat())
-			if err != nil {
-				return fmt.Errorf("storage.AddImageFromImagick: ImagickFormatContentType: %w", err)
-			}
-
-			_, err = s3Client.PutObject(ctx, &s3.PutObjectInput{
-				Key:         &fileName,
-				Body:        blobReader,
-				Bucket:      &bucket,
-				ACL:         types.ObjectCannedACLPublicRead,
-				ContentType: &contentType,
-			})
-
-			return errutil.Wrap(err, "storage.AddImageFromImagick: PutObject")
-		},
-	)
-	if err != nil {
-		return 0, err
-	}
-
-	filesize := len(blob)
-
-	_, err = s.db.Update(schema.ImageTable).
-		Set(goqu.Record{schema.ImageTableFilesizeColName: filesize}).
-		Where(schema.ImageTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("storage.AddImageFromImagick: execute statement: %w", err)
-	}
-
-	return id, nil
+	return s.writeImage(ctx, imageUpload{
+		dirName: dirName, options: options, width: width, height: height,
+		body: bytes.NewReader(blob), contentType: contentType,
+	})
 }
 
 func (s *Storage) saveFormattedImage(
