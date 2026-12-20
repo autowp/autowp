@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"math/rand"
 	"net"
+	"net/url"
 	"strconv"
 	"testing"
 	"time"
@@ -359,10 +360,75 @@ func TestTopAuthorsAndAuthorsFansExcludeDeletedUsers(t *testing.T) {
 func TestCleanBrokenMessages(t *testing.T) {
 	t.Parallel()
 
-	repo, _ := createRepository(t)
-
-	_, err := repo.CleanBrokenMessages(t.Context())
+	ctx := t.Context()
+	cfg := config.LoadConfig("../..")
+	// A reconnect must never fall back to cleaning permanent tables.
+	dsn, err := url.Parse(cfg.PostgresDSN)
 	require.NoError(t, err)
+
+	query := dsn.Query()
+	query.Set("search_path", "pg_temp")
+	dsn.RawQuery = query.Encode()
+
+	pool, err := sql.Open("postgres", dsn.String())
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	db := goqu.New("postgres", pool)
+	repo := &Repository{db: db}
+
+	// Parent IDs overlap across types and deliberately differ from message IDs.
+	_, err = pool.ExecContext(ctx, `
+		CREATE TEMP TABLE article (id integer PRIMARY KEY);
+		CREATE TEMP TABLE voting (id integer PRIMARY KEY);
+		CREATE TEMP TABLE picture (id integer PRIMARY KEY);
+		CREATE TEMP TABLE item (id integer PRIMARY KEY);
+		CREATE TEMP TABLE forums_topics (id integer PRIMARY KEY);
+		CREATE TEMP TABLE comment_message (id integer PRIMARY KEY, type_id integer, item_id integer);
+		CREATE TEMP TABLE comment_topic (type_id integer, item_id integer, PRIMARY KEY (type_id, item_id));
+		INSERT INTO article VALUES (11);
+		INSERT INTO voting VALUES (22);
+		INSERT INTO picture VALUES (11);
+		INSERT INTO item VALUES (11);
+		INSERT INTO forums_topics VALUES (11);
+		INSERT INTO comment_message (id, type_id, item_id) VALUES
+			(101, 4, 11), (102, 3, 11), (103, 3, 22), (104, 4, 22), (105, 3, 11),
+			(106, 1, 11), (107, 1, 22), (108, 2, 11), (109, 2, 22), (110, 5, 11), (111, 5, 22);
+		INSERT INTO comment_topic SELECT DISTINCT type_id, item_id FROM comment_message;
+		CREATE TEMP TABLE protected_topic (type_id integer, item_id integer,
+			FOREIGN KEY (type_id, item_id) REFERENCES comment_topic(type_id, item_id));
+		INSERT INTO protected_topic VALUES (3, 11);`)
+	require.NoError(t, err)
+
+	// A failed topic deletion must roll back message deletions as well.
+	_, err = repo.CleanBrokenMessages(ctx)
+	require.Error(t, err)
+	_, err = pool.ExecContext(ctx, "DROP TABLE pg_temp.protected_topic")
+	require.NoError(t, err)
+
+	affected, err := repo.CleanBrokenMessages(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 6, affected)
+
+	var ids []int64
+
+	err = db.Select("id").
+		From(schema.CommentMessageTable).
+		Order(schema.CommentMessageTableIDCol.Asc()).
+		ScanValsContext(ctx, &ids)
+	require.NoError(t, err)
+	require.Equal(t, []int64{101, 103, 106, 108, 110}, ids)
+
+	var topics []string
+
+	err = db.Select(goqu.L("type_id || ':' || item_id")).From(schema.CommentTopicTable).ScanValsContext(ctx, &topics)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"1:11", "2:11", "3:22", "4:11", "5:11"}, topics)
+
+	affected, err = repo.CleanBrokenMessages(ctx)
+	require.NoError(t, err)
+	require.Zero(t, affected)
 }
 
 func TestCleanTopics(t *testing.T) {

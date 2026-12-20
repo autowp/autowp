@@ -23,7 +23,10 @@ import (
 	"github.com/doug-martin/goqu/v9/exp"
 )
 
-const idErrorFormat = "%w: `%v`"
+const (
+	idErrorFormat = "%w: `%v`"
+	notExistsSQL  = "NOT EXISTS (?)"
+)
 
 var (
 	errUnknownTypeID                          = errors.New("unknown type_id")
@@ -1146,126 +1149,36 @@ func (s *Repository) NeedWait(ctx context.Context, userID int64) (bool, error) {
 }
 
 func (s *Repository) CleanBrokenMessages(ctx context.Context) (int64, error) {
-	var (
-		affected int64
-		ids      []int64
-	)
+	// IDs overlap across tables. Match each type only against its own parent table.
+	missing := func(kind schema.CommentMessageType, table, id exp.IdentifierExpression) exp.Expression {
+		parent := s.db.Select(goqu.V(true)).From(table).Where(id.Eq(schema.CommentMessageTableItemIDCol))
 
-	// pictures
-	err := s.db.Select(schema.CommentMessageTableIDCol).
-		From(schema.CommentMessageTable).
-		LeftJoin(
-			schema.PictureTable,
-			goqu.On(schema.CommentMessageTableItemIDCol.Eq(schema.PictureTableIDCol)),
-		).
-		Where(
-			schema.PictureTableIDCol.IsNull(),
-			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDPictures),
-		).ScanValsContext(ctx, &ids)
+		return goqu.And(schema.CommentMessageTableTypeIDCol.Eq(kind), goqu.L(notExistsSQL, parent))
+	}
+
+	deleted := s.db.Delete(schema.CommentMessageTable).Where(goqu.Or(
+		missing(schema.CommentMessageTypeIDPictures, schema.PictureTable, schema.PictureTableIDCol),
+		missing(schema.CommentMessageTypeIDItems, schema.ItemTable, schema.ItemTableIDCol),
+		missing(schema.CommentMessageTypeIDVotings, schema.VotingTable, schema.VotingTableIDCol),
+		missing(schema.CommentMessageTypeIDArticles, schema.ArticleTable, schema.ArticleTableIDCol),
+		missing(schema.CommentMessageTypeIDForums, schema.ForumsTopicsTable, schema.ForumsTopicsTableIDCol),
+	)).Returning(schema.CommentMessageTableTypeIDCol, schema.CommentMessageTableItemIDCol)
+
+	// Every message of an orphaned topic is removed. Delete its statistics in the same statement.
+	removed := goqu.T("removed")
+	topics := s.db.Delete(schema.CommentTopicTable).Where(goqu.L("EXISTS (?)",
+		s.db.Select(goqu.V(true)).From(removed).Where(
+			removed.Col(schema.CommentMessageTableTypeIDColName).Eq(schema.CommentTopicTableTypeIDCol),
+			removed.Col(schema.CommentMessageTableItemIDColName).Eq(schema.CommentTopicTableItemIDCol),
+		),
+	))
+
+	var affected int64
+
+	_, err := s.db.Select(goqu.COUNT(goqu.Star())).From(removed).
+		With("removed", deleted).With("removed_topics", topics).ScanValContext(ctx, &affected)
 	if err != nil {
-		return 0, fmt.Errorf("comments.CleanBrokenMessages: check pictures: %w", err)
-	}
-
-	for _, id := range ids {
-		a, err := s.deleteMessage(ctx, id)
-		if err != nil {
-			return 0, err
-		}
-
-		affected += a
-	}
-
-	// item
-	err = s.db.Select(schema.CommentMessageTableIDCol).
-		From(schema.CommentMessageTable).
-		LeftJoin(
-			schema.ItemTable,
-			goqu.On(schema.CommentMessageTableItemIDCol.Eq(schema.ItemTableIDCol)),
-		).
-		Where(
-			schema.ItemTableIDCol.IsNull(),
-			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDItems),
-		).ScanValsContext(ctx, &ids)
-	if err != nil {
-		return 0, fmt.Errorf("comments.CleanBrokenMessages: check items: %w", err)
-	}
-
-	for _, id := range ids {
-		a, err := s.deleteMessage(ctx, id)
-		if err != nil {
-			return 0, err
-		}
-
-		affected += a
-	}
-
-	// votings
-	err = s.db.Select(schema.CommentMessageTableIDCol).
-		From(schema.CommentMessageTable).
-		LeftJoin(
-			schema.VotingTable,
-			goqu.On(schema.CommentMessageTableItemIDCol.Eq(schema.VotingTableIDCol)),
-		).
-		Where(
-			schema.VotingTableIDCol.IsNull(),
-			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDArticles),
-		).ScanValsContext(ctx, &ids)
-	if err != nil {
-		return 0, fmt.Errorf("comments.CleanBrokenMessages: check votings: %w", err)
-	}
-
-	for _, id := range ids {
-		a, err := s.deleteMessage(ctx, id)
-		if err != nil {
-			return 0, err
-		}
-
-		affected += a
-	}
-
-	// articles
-	err = s.db.Select(schema.CommentMessageTableIDCol).
-		From(schema.CommentMessageTable).
-		LeftJoin(schema.ArticleTable, goqu.On(schema.CommentMessageTableItemIDCol.Eq(schema.ArticleTableIDCol))).
-		Where(
-			schema.ArticleTableIDCol.IsNull(),
-			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDArticles),
-		).ScanValsContext(ctx, &ids)
-	if err != nil {
-		return 0, fmt.Errorf("comments.CleanBrokenMessages: check articles: %w", err)
-	}
-
-	for _, id := range ids {
-		a, err := s.deleteMessage(ctx, id)
-		if err != nil {
-			return 0, err
-		}
-
-		affected += a
-	}
-
-	// forums
-	err = s.db.Select(schema.CommentMessageTableIDCol).
-		From(schema.CommentMessageTable).
-		LeftJoin(
-			schema.ForumsTopicsTable,
-			goqu.On(schema.CommentMessageTableItemIDCol.Eq(schema.ForumsTopicsTableIDCol)),
-		).
-		Where(
-			schema.ForumsTopicsTableIDCol.IsNull(),
-			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
-		).ScanValsContext(ctx, &ids)
-	if err != nil {
-		return 0, fmt.Errorf("comments.CleanBrokenMessages: check forums: %w", err)
-	}
-
-	for _, id := range ids {
-		a, err := s.deleteMessage(ctx, id)
-		if err != nil {
-			return 0, err
-		}
-
-		affected += a
+		return 0, fmt.Errorf("clean orphaned comments and topics: %w", err)
 	}
 
 	return affected, nil
@@ -1276,7 +1189,7 @@ func (s *Repository) CleanTopics(ctx context.Context) (int64, error) {
 
 	res, err := s.db.Delete(schema.CommentTopicViewTable).Where(
 		goqu.L(
-			"NOT EXISTS (?)",
+			notExistsSQL,
 			s.db.Select(goqu.V(true)).
 				From(schema.CommentMessageTable).
 				Where(
@@ -1296,7 +1209,7 @@ func (s *Repository) CleanTopics(ctx context.Context) (int64, error) {
 
 	res, err = s.db.Delete(schema.CommentTopicTable).Where(
 		goqu.L(
-			"NOT EXISTS (?)",
+			notExistsSQL,
 			s.db.Select(goqu.V(true)).
 				From(schema.CommentMessageTable).
 				Where(
