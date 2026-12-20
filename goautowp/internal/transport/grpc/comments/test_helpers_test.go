@@ -113,18 +113,7 @@ func newTestServer(
 	require.NoError(t, err)
 
 	repository := comments.NewRepository(db, nil, nil, nil, nil)
-	picturesRepository := pictures.NewRepository(
-		db,
-		nil,
-		nil,
-		nil,
-		nil,
-		"", config.DuplicateFinderConfig{},
-		nil,
-		nil,
-		nil,
-		nil,
-	)
+	picturesRepository := pictures.NewRepository(pictures.RepositoryDependencies{DB: db})
 	server := NewServer(nil, repository, nil, commentextractor.New(repository, picturesRepository), nil)
 
 	db.Logger(nil)

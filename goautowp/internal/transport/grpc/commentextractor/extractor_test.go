@@ -9,7 +9,6 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/comments"
-	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
@@ -48,7 +47,7 @@ func newTestExtractor(
 
 	server := New(
 		comments.NewRepository(db, nil, nil, nil, nil),
-		pictures.NewRepository(db, nil, nil, nil, nil, "", config.DuplicateFinderConfig{}, nil, nil, nil, nil),
+		pictures.NewRepository(pictures.RepositoryDependencies{DB: db}),
 	)
 	row, err := server.repository.Message(t.Context(), 1, true, true, true)
 	require.NoError(t, err)

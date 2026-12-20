@@ -93,47 +93,49 @@ type Server struct {
 	complianceRepository  *compliance.Repository
 }
 
-func NewServer(
-	repository *pictures.Repository,
-	auth *authn.Service,
-	events *audit.Recorder,
-	hostManager *hosts.Manager,
-	messagingRepository *messaging.Repository,
-	userRepository *users.Repository,
-	duplicateFinder *duplicatefinder.Finder,
-	textStorageRepository *textstorage.Repository,
-	telegramService *telegram.Service,
-	itemRepository *items.Repository,
-	commentRepository *comments.Repository,
-	pictureExtractor *pictureextractor.Extractor,
-	pictureItemExtractor *pictureitemextractor.Extractor,
-	itemExtractor *itemextractor.Extractor,
-	catalogue *catalogue.Service,
-	itemOfDayCached *itemofdaycache.Cache,
-	inboxBrandsCached *inboxbrands.Cache,
-	complianceRepository *compliance.Repository,
-) *Server {
+type ServerDependencies struct {
+	Repository            *pictures.Repository
+	Auth                  *authn.Service
+	Events                *audit.Recorder
+	HostManager           *hosts.Manager
+	MessagingRepository   *messaging.Repository
+	UserRepository        *users.Repository
+	DuplicateFinder       *duplicatefinder.Finder
+	TextStorageRepository *textstorage.Repository
+	TelegramService       *telegram.Service
+	ItemRepository        *items.Repository
+	CommentRepository     *comments.Repository
+	PictureExtractor      *pictureextractor.Extractor
+	PictureItemExtractor  *pictureitemextractor.Extractor
+	ItemExtractor         *itemextractor.Extractor
+	Catalogue             *catalogue.Service
+	ItemOfDayCached       *itemofdaycache.Cache
+	InboxBrandsCached     *inboxbrands.Cache
+	ComplianceRepository  *compliance.Repository
+}
+
+func NewServer(deps ServerDependencies) *Server {
 	return &Server{
-		repository:            repository,
-		auth:                  auth,
-		events:                events,
-		hostManager:           hostManager,
-		messagingRepository:   messagingRepository,
-		userRepository:        userRepository,
-		duplicateFinder:       duplicateFinder,
-		textStorageRepository: textStorageRepository,
-		telegramService:       telegramService,
-		itemRepository:        itemRepository,
-		commentRepository:     commentRepository,
+		repository:            deps.Repository,
+		auth:                  deps.Auth,
+		events:                deps.Events,
+		hostManager:           deps.HostManager,
+		messagingRepository:   deps.MessagingRepository,
+		userRepository:        deps.UserRepository,
+		duplicateFinder:       deps.DuplicateFinder,
+		textStorageRepository: deps.TextStorageRepository,
+		telegramService:       deps.TelegramService,
+		itemRepository:        deps.ItemRepository,
+		commentRepository:     deps.CommentRepository,
 		locations:             make(map[string]*time.Location),
 		locationsMutex:        sync.Mutex{},
-		pictureExtractor:      pictureExtractor,
-		pictureItemExtractor:  pictureItemExtractor,
-		itemExtractor:         itemExtractor,
-		catalogue:             catalogue,
-		itemOfDayCached:       itemOfDayCached,
-		inboxBrandsCached:     inboxBrandsCached,
-		complianceRepository:  complianceRepository,
+		pictureExtractor:      deps.PictureExtractor,
+		pictureItemExtractor:  deps.PictureItemExtractor,
+		itemExtractor:         deps.ItemExtractor,
+		catalogue:             deps.Catalogue,
+		itemOfDayCached:       deps.ItemOfDayCached,
+		inboxBrandsCached:     deps.InboxBrandsCached,
+		complianceRepository:  deps.ComplianceRepository,
 	}
 }
 

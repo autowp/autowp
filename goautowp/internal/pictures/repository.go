@@ -190,34 +190,36 @@ const (
 	authorSuggestionRawValueMaxLen = 255
 )
 
-func NewRepository(
-	db *goqu.Database,
-	imageStorage *storage.Storage,
-	textStorageRepository *textstorage.Repository,
-	itemsRepository *items.Repository,
-	complianceRepository *compliance.Repository,
-	rabbitMQ string,
-	dfConfig config.DuplicateFinderConfig,
-	beforePictureDeleted func(id int64) error,
-	afterPictureAccepted func(ctx context.Context) error,
-	afterPictureAcceptedAchievements func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error,
-	afterPictureQueuedForRemoval func(ctx context.Context, moderatorID int64) error,
-) *Repository {
+type RepositoryDependencies struct {
+	DB                               *goqu.Database
+	ImageStorage                     *storage.Storage
+	TextStorageRepository            *textstorage.Repository
+	ItemsRepository                  *items.Repository
+	ComplianceRepository             *compliance.Repository
+	RabbitMQ                         string
+	DuplicateFinderConfig            config.DuplicateFinderConfig
+	BeforePictureDeleted             func(id int64) error
+	AfterPictureAccepted             func(ctx context.Context) error
+	AfterPictureAcceptedAchievements func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error
+	AfterPictureQueuedForRemoval     func(ctx context.Context, moderatorID int64) error
+}
+
+func NewRepository(deps RepositoryDependencies) *Repository {
 	repository := &Repository{
-		db:                    db,
-		imageStorage:          imageStorage,
-		textStorageRepository: textStorageRepository,
-		itemsRepository:       itemsRepository,
-		complianceRepository:  complianceRepository,
+		db:                    deps.DB,
+		imageStorage:          deps.ImageStorage,
+		textStorageRepository: deps.TextStorageRepository,
+		itemsRepository:       deps.ItemsRepository,
+		complianceRepository:  deps.ComplianceRepository,
 		perspectiveCache:      make(map[int32][]int32),
 		perspectiveCacheMutex: sync.Mutex{},
-		rabbitMQ:              rabbitMQ,
-		dfConfig:              dfConfig,
-		beforePictureDeleted:  beforePictureDeleted,
-		afterPictureAccepted:  afterPictureAccepted,
+		rabbitMQ:              deps.RabbitMQ,
+		dfConfig:              deps.DuplicateFinderConfig,
+		beforePictureDeleted:  deps.BeforePictureDeleted,
+		afterPictureAccepted:  deps.AfterPictureAccepted,
 
-		afterPictureAcceptedAchievements: afterPictureAcceptedAchievements,
-		afterPictureQueuedForRemoval:     afterPictureQueuedForRemoval,
+		afterPictureAcceptedAchievements: deps.AfterPictureAcceptedAchievements,
+		afterPictureQueuedForRemoval:     deps.AfterPictureQueuedForRemoval,
 	}
 	repository.viewRecorder = newViewRecorder(repository)
 
@@ -2412,16 +2414,21 @@ func newPictureRow(params pictureInsertParams) goqu.Record {
 	}
 }
 
+type UploadOptions struct {
+	UserID           int64
+	RemoteAddr       string
+	ItemID           int64
+	PerspectiveID    int32
+	ReplacePictureID int64
+	AuthorID         int64
+	License          schema.PictureLicense
+	SourceURL        string
+}
+
 func (s *Repository) AddPictureFromReader(
 	ctx context.Context,
 	handle io.ReadSeeker,
-	userID int64,
-	remoteAddr string,
-	itemID int64,
-	perspectiveID int32,
-	replacePictureID, authorID int64,
-	license schema.PictureLicense,
-	sourceURL string,
+	opts UploadOptions,
 ) (int64, error) {
 	imageConfig, imageType, fileSize, err := readPictureInfo(handle)
 	if err != nil {
@@ -2462,11 +2469,11 @@ func (s *Repository) AddPictureFromReader(
 			height:           imageConfig.Height,
 			identity:         identity,
 			imageID:          imageID,
-			license:          license,
-			remoteAddr:       remoteAddr,
-			replacePictureID: replacePictureID,
-			sourceURL:        sourceURL,
-			userID:           userID,
+			license:          opts.License,
+			remoteAddr:       opts.RemoteAddr,
+			replacePictureID: opts.ReplacePictureID,
+			sourceURL:        opts.SourceURL,
+			userID:           opts.UserID,
 			width:            imageConfig.Width,
 		})).
 		Returning(schema.PictureTableIDCol).Executor().ScanValContext(ctx, &pictureID)
@@ -2478,15 +2485,7 @@ func (s *Repository) AddPictureFromReader(
 		return 0, errNoRowsReturned
 	}
 
-	if err := s.attachPictureItems(
-		ctx,
-		pictureID,
-		itemID,
-		perspectiveID,
-		replacePictureID,
-		authorID,
-		userID,
-	); err != nil {
+	if err := s.attachPictureItems(ctx, pictureID, opts); err != nil {
 		return 0, err
 	}
 
@@ -2508,7 +2507,7 @@ func (s *Repository) AddPictureFromReader(
 		return 0, err
 	}
 
-	err = s.processEXIF(ctx, pictureID, imageType, handle, fileSize, userID, authorID > 0)
+	err = s.processEXIF(ctx, pictureID, imageType, handle, fileSize, opts.UserID, opts.AuthorID > 0)
 	if err != nil {
 		return 0, err
 	}
@@ -3403,47 +3402,42 @@ func (s *Repository) collectNameIDs(
 	return nil
 }
 
-func (s *Repository) attachPictureItems(
-	ctx context.Context,
-	pictureID, itemID int64,
-	perspectiveID int32,
-	replacePictureID, authorID, userID int64,
-) error {
-	if itemID > 0 {
+func (s *Repository) attachPictureItems(ctx context.Context, pictureID int64, opts UploadOptions) error {
+	if opts.ItemID > 0 {
 		_, err := s.CreatePictureItem(
 			ctx,
 			pictureID,
-			itemID,
+			opts.ItemID,
 			schema.PictureItemTypeContent,
-			perspectiveID,
-			userID,
+			opts.PerspectiveID,
+			opts.UserID,
 		)
 		if err != nil {
 			return err
 		}
-	} else if replacePictureID > 0 {
+	} else if opts.ReplacePictureID > 0 {
 		itemsData, err := s.PictureItems(ctx, &query.PictureItemListOptions{
-			PictureID: replacePictureID,
+			PictureID: opts.ReplacePictureID,
 		}, PictureItemOrderByNone, 0)
 		if err != nil {
 			return err
 		}
 
 		for _, item := range itemsData {
-			perspectiveID = 0
+			var perspectiveID int32
 			if item.PerspectiveID.Valid {
 				perspectiveID = item.PerspectiveID.Int32
 			}
 
-			_, err := s.CreatePictureItem(ctx, pictureID, item.ItemID, item.Type, perspectiveID, userID)
+			_, err := s.CreatePictureItem(ctx, pictureID, item.ItemID, item.Type, perspectiveID, opts.UserID)
 			if err != nil {
 				return err
 			}
 		}
 	}
 
-	if authorID > 0 {
-		_, err := s.CreatePictureItem(ctx, pictureID, authorID, schema.PictureItemTypeAuthor, 0, userID)
+	if opts.AuthorID > 0 {
+		_, err := s.CreatePictureItem(ctx, pictureID, opts.AuthorID, schema.PictureItemTypeAuthor, 0, opts.UserID)
 		if err != nil {
 			return err
 		}

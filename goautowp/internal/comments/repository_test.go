@@ -178,7 +178,13 @@ func TestAdd(t *testing.T) {
 		itemID      int64 = 1
 	)
 
-	_, err := repo.Add(ctx, commentType, itemID, 0, userID, "Test message", "127.0.0.1", false)
+	_, err := repo.Add(ctx, AddOptions{
+		TypeID:     commentType,
+		ItemID:     itemID,
+		UserID:     userID,
+		Message:    "Test message",
+		RemoteAddr: "127.0.0.1",
+	})
 	require.NoError(t, err)
 }
 
@@ -200,11 +206,23 @@ func TestAddCallsAfterCommentAdded(t *testing.T) {
 		itemID      int64 = 1
 	)
 
-	_, err := repo.Add(ctx, commentType, itemID, 0, userID, "Test message", "127.0.0.1", false)
+	_, err := repo.Add(ctx, AddOptions{
+		TypeID:     commentType,
+		ItemID:     itemID,
+		UserID:     userID,
+		Message:    "Test message",
+		RemoteAddr: "127.0.0.1",
+	})
 	require.NoError(t, err)
 	require.Equal(t, []int64{userID}, calledWith)
 
-	_, err = repo.Add(ctx, commentType, itemID, 0, userID, "Second message", "127.0.0.1", false)
+	_, err = repo.Add(ctx, AddOptions{
+		TypeID:     commentType,
+		ItemID:     itemID,
+		UserID:     userID,
+		Message:    "Second message",
+		RemoteAddr: "127.0.0.1",
+	})
 	require.NoError(t, err)
 	require.Equal(t, []int64{userID, userID}, calledWith)
 }
@@ -305,7 +323,13 @@ func TestTopAuthorsAndAuthorsFansExcludeDeletedUsers(t *testing.T) {
 	commentType := schema.CommentMessageTypeIDPictures
 	itemID := createTestPicture(t, db)
 
-	commentID, err := repo.Add(ctx, commentType, itemID, 0, author, "Test message", "127.0.0.1", false)
+	commentID, err := repo.Add(ctx, AddOptions{
+		TypeID:     commentType,
+		ItemID:     itemID,
+		UserID:     author,
+		Message:    "Test message",
+		RemoteAddr: "127.0.0.1",
+	})
 	require.NoError(t, err)
 
 	_, err = repo.VoteComment(ctx, voter, commentID, 1)

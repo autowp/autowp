@@ -68,14 +68,7 @@ func (s *ItemNameFormatter) FormatText(item ItemNameFormatterOptions, lang strin
 	bmyf := item.BeginModelYearFraction
 	emyf := item.EndModelYearFraction
 
-	bs := by / hundred
-	es := ey / hundred
-
 	useModelYear := bmy > 0 || emy > 0
-
-	equalS := bs > 0 && es > 0 && (bs == es)
-	equalY := equalS && by > 0 && ey > 0 && (by == ey)
-	equalM := equalY && bm > 0 && em > 0 && (bm == em)
 
 	localizer := s.i18nBundle.Localizer(lang)
 
@@ -89,17 +82,7 @@ func (s *ItemNameFormatter) FormatText(item ItemNameFormatterOptions, lang strin
 	}
 
 	if by > 0 || ey > 0 {
-		renderedYears, err := s.renderYears(
-			item.Today,
-			by,
-			bm,
-			ey,
-			em,
-			equalS,
-			equalY,
-			equalM,
-			localizer,
-		)
+		renderedYears, err := renderYears(item.Today, by, bm, ey, em, localizer)
 		if err != nil {
 			return "", err
 		}
@@ -260,22 +243,33 @@ func (s *ItemNameFormatter) getModelYearsPrefix(
 	return fmt.Sprintf("%d%s–%s", begin, beginFraction, prMsg), nil
 }
 
-func (s *ItemNameFormatter) renderYears(
+func matchingYearParts(by int32, bm int16, ey int32, em int16) (bool, bool, bool) {
+	bs := by / hundred
+	es := ey / hundred
+	sameCentury := bs > 0 && es > 0 && (bs == es)
+	sameYear := sameCentury && by > 0 && ey > 0 && (by == ey)
+	sameMonth := sameYear && bm > 0 && em > 0 && (bm == em)
+
+	return sameCentury, sameYear, sameMonth
+}
+
+func renderYears(
 	today *bool,
 	by int32,
 	bm int16,
 	ey int32,
 	em int16,
-	equalS, equalY, equalM bool,
 	localizer *i18n.Localizer,
 ) (string, error) {
 	var err error
 
-	if equalM {
+	sameCentury, sameYear, sameMonth := matchingYearParts(by, bm, ey, em)
+
+	if sameMonth {
 		return fmt.Sprintf(textMonthFormat+"%d", bm, by), nil
 	}
 
-	if equalY {
+	if sameYear {
 		if bm > 0 && em > 0 {
 			return monthsRange(bm, em) + "." + strconv.Itoa(int(by)), nil
 		}
@@ -283,7 +277,7 @@ func (s *ItemNameFormatter) renderYears(
 		return strconv.Itoa(int(by)), nil
 	}
 
-	if equalS {
+	if sameCentury {
 		return sameCenturyYears(by, bm, ey, em, textMonthFormat), nil
 	}
 
@@ -339,17 +333,13 @@ func RenderYearsHTML(
 ) (string, error) {
 	var err error
 
-	bs := by / hundred
-	es := ey / hundred
-	equalS := bs > 0 && es > 0 && (bs == es)
-	equalY := equalS && by > 0 && ey > 0 && (by == ey)
-	equalM := equalY && bm > 0 && em > 0 && (bm == em)
+	sameCentury, sameYear, sameMonth := matchingYearParts(by, bm, ey, em)
 
-	if equalM {
+	if sameMonth {
 		return fmt.Sprintf(textMonthFormat+"%d", bm, by), nil
 	}
 
-	if equalY {
+	if sameYear {
 		if bm > 0 && em > 0 {
 			return `<small class="month">` + monthsRange(
 				bm,
@@ -362,7 +352,7 @@ func RenderYearsHTML(
 		return strconv.Itoa(int(by)), nil
 	}
 
-	if equalS {
+	if sameCentury {
 		return sameCenturyYears(by, bm, ey, em, htmlMonthFormat), nil
 	}
 

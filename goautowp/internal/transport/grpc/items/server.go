@@ -142,51 +142,53 @@ type Server struct {
 	commentsRepository    *comments.Repository
 }
 
-func NewServer(
-	repository *items.Repository,
-	itemParentLanguage *items.ItemParentLanguageRepository,
-	auth *authn.Service,
-	contentLanguages []string,
-	textstorageRepository *textstorage.Repository,
-	extractor *itemextractor.Extractor,
-	i18n *i18nbundle.I18n,
-	attrsRepository *attrs.Repository,
-	picturesRepository *pictures.Repository,
-	index *index.Cache,
-	events *audit.Recorder,
-	usersRepository *users.Repository,
-	messagingRepository *messaging.Repository,
-	hostManager *hosts.Manager,
-	itemParentExtractor *itemparentextractor.Extractor,
-	redis *redis.Client,
-	catalogue *catalogue.Service,
-	fileStorageConfig config.FileStorageConfig,
-	itemOfDayCached *itemofdaycache.Cache,
-	complianceRepository *compliance.Repository,
-	commentsRepository *comments.Repository,
-) *Server {
+type ServerDependencies struct {
+	Repository            *items.Repository
+	ItemParentLanguage    *items.ItemParentLanguageRepository
+	Auth                  *authn.Service
+	ContentLanguages      []string
+	TextStorageRepository *textstorage.Repository
+	Extractor             *itemextractor.Extractor
+	I18n                  *i18nbundle.I18n
+	AttrsRepository       *attrs.Repository
+	PicturesRepository    *pictures.Repository
+	Index                 *index.Cache
+	Events                *audit.Recorder
+	UsersRepository       *users.Repository
+	MessagingRepository   *messaging.Repository
+	HostManager           *hosts.Manager
+	ItemParentExtractor   *itemparentextractor.Extractor
+	Redis                 *redis.Client
+	Catalogue             *catalogue.Service
+	FileStorageConfig     config.FileStorageConfig
+	ItemOfDayCached       *itemofdaycache.Cache
+	ComplianceRepository  *compliance.Repository
+	CommentsRepository    *comments.Repository
+}
+
+func NewServer(deps ServerDependencies) *Server {
 	return &Server{
-		repository:            repository,
-		itemParentLanguage:    itemParentLanguage,
-		auth:                  auth,
-		contentLanguages:      contentLanguages,
-		textstorageRepository: textstorageRepository,
-		extractor:             extractor,
-		i18n:                  i18n,
-		attrsRepository:       attrsRepository,
-		picturesRepository:    picturesRepository,
-		index:                 index,
-		events:                events,
-		usersRepository:       usersRepository,
-		messagingRepository:   messagingRepository,
-		hostManager:           hostManager,
-		itemParentExtractor:   itemParentExtractor,
-		redis:                 redis,
-		catalogue:             catalogue,
-		fileStorageConfig:     fileStorageConfig,
-		itemOfDayCached:       itemOfDayCached,
-		complianceRepository:  complianceRepository,
-		commentsRepository:    commentsRepository,
+		repository:            deps.Repository,
+		itemParentLanguage:    deps.ItemParentLanguage,
+		auth:                  deps.Auth,
+		contentLanguages:      deps.ContentLanguages,
+		textstorageRepository: deps.TextStorageRepository,
+		extractor:             deps.Extractor,
+		i18n:                  deps.I18n,
+		attrsRepository:       deps.AttrsRepository,
+		picturesRepository:    deps.PicturesRepository,
+		index:                 deps.Index,
+		events:                deps.Events,
+		usersRepository:       deps.UsersRepository,
+		messagingRepository:   deps.MessagingRepository,
+		hostManager:           deps.HostManager,
+		itemParentExtractor:   deps.ItemParentExtractor,
+		redis:                 deps.Redis,
+		catalogue:             deps.Catalogue,
+		fileStorageConfig:     deps.FileStorageConfig,
+		itemOfDayCached:       deps.ItemOfDayCached,
+		complianceRepository:  deps.ComplianceRepository,
+		commentsRepository:    deps.CommentsRepository,
 	}
 }
 

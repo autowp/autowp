@@ -90,19 +90,19 @@ func repositoryWithCallbacks(
 
 	complianceRepo := compliance.NewRepository(goquDB, textStorage)
 
-	return goquDB, NewRepository(
-		goquDB,
-		imageStorage,
-		textStorage,
-		itemsRepo,
-		complianceRepo,
-		cfg.RabbitMQ,
-		cfg.DuplicateFinder,
-		func(int64) error { return nil },
-		func(context.Context) error { return nil },
-		afterPictureAcceptedAchievements,
-		afterPictureQueuedForRemoval,
-	)
+	return goquDB, NewRepository(RepositoryDependencies{
+		DB:                               goquDB,
+		ImageStorage:                     imageStorage,
+		TextStorageRepository:            textStorage,
+		ItemsRepository:                  itemsRepo,
+		ComplianceRepository:             complianceRepo,
+		RabbitMQ:                         cfg.RabbitMQ,
+		DuplicateFinderConfig:            cfg.DuplicateFinder,
+		BeforePictureDeleted:             func(int64) error { return nil },
+		AfterPictureAccepted:             func(context.Context) error { return nil },
+		AfterPictureAcceptedAchievements: afterPictureAcceptedAchievements,
+		AfterPictureQueuedForRemoval:     afterPictureQueuedForRemoval,
+	})
 }
 
 func repository(t *testing.T) (*goqu.Database, *Repository) {
@@ -288,7 +288,10 @@ func TestImageExif(t *testing.T) {
 
 	defer util.Close(handle)
 
-	pictureID, err := repo.AddPictureFromReader(ctx, handle, userID, "127.0.0.1", 0, 0, 0, 0, 0, "")
+	pictureID, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
+		UserID:     userID,
+		RemoteAddr: "127.0.0.1",
+	})
 	require.NoError(t, err)
 
 	picture, err := repo.Picture(
@@ -324,7 +327,10 @@ func TestImageExifGPS(t *testing.T) {
 
 	defer util.Close(handle)
 
-	pictureID, err := repo.AddPictureFromReader(ctx, handle, userID, "127.0.0.1", 0, 0, 0, 0, 0, "")
+	pictureID, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
+		UserID:     userID,
+		RemoteAddr: "127.0.0.1",
+	})
 	require.NoError(t, err)
 
 	picture, err := repo.Picture(
@@ -356,7 +362,10 @@ func TestImageBlackEdgeCrop(t *testing.T) {
 
 	defer util.Close(handle)
 
-	pictureID, err := repo.AddPictureFromReader(ctx, handle, userID, "127.0.0.1", 0, 0, 0, 0, 0, "")
+	pictureID, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
+		UserID:     userID,
+		RemoteAddr: "127.0.0.1",
+	})
 	require.NoError(t, err)
 
 	cfg := config.LoadConfig("../..")

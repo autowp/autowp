@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/i18nbundle"
 	"github.com/autowp/goautowp/internal/items"
@@ -43,10 +42,9 @@ func newBrandCountsTestServer(t *testing.T) (*Server, *itemBatchQueryLogger) {
 	require.NoError(t, err)
 
 	return &Server{
-		repository: items.NewRepository(db, 0, nil, nil, nil),
-		picturesRepository: pictures.NewRepository(db, nil, nil, nil, nil,
-			"", config.DuplicateFinderConfig{}, nil, nil, nil, nil),
-		i18n: i18nBundle,
+		repository:         items.NewRepository(db, 0, nil, nil, nil),
+		picturesRepository: pictures.NewRepository(pictures.RepositoryDependencies{DB: db}),
+		i18n:               i18nBundle,
 	}, logger
 }
 

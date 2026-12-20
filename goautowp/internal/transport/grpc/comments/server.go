@@ -424,16 +424,15 @@ func (s *Server) Add(
 
 	ctx = context.WithoutCancel(ctx)
 
-	messageID, err := s.repository.Add(
-		ctx,
-		commentsType,
-		in.GetItemId(),
-		in.GetParentId(),
-		userCtx.UserID,
-		in.GetMessage(),
-		userCtx.IP.String(),
-		moderatorAttention,
-	)
+	messageID, err := s.repository.Add(ctx, comments.AddOptions{
+		TypeID:             commentsType,
+		ItemID:             in.GetItemId(),
+		ParentID:           in.GetParentId(),
+		UserID:             userCtx.UserID,
+		Message:            in.GetMessage(),
+		RemoteAddr:         userCtx.IP.String(),
+		ModeratorAttention: moderatorAttention,
+	})
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

@@ -54,7 +54,7 @@ func legacyPictureExtraFields(t *testing.T, extractor *pictureFieldFixture, rows
 			result[index].Copyrights = value
 		}
 
-		setLegacyRights(ctx, t, pictures, userCtx, fields, row, result, index)
+		setLegacyRights(ctx, t, pictures, userCtx, fields, row, result[index])
 	}
 
 	return result
@@ -67,8 +67,7 @@ func setLegacyRights(
 	userCtx authn.User,
 	fields *pb.PictureFields,
 	row *schema.PictureRow,
-	result []*pb.Picture,
-	index int,
+	result *pb.Picture,
 ) {
 	t.Helper()
 
@@ -79,7 +78,7 @@ func setLegacyRights(
 		require.NoError(t, err)
 
 		moder := util.Contains(userCtx.Roles, users.RolePicturesModer)
-		result[index].Rights = &pb.PictureRights{
+		result.Rights = &pb.PictureRights{
 			Move:     moder,
 			Unaccept: row.Status == schema.PictureStatusAccepted && moder,
 			Accept:   accept && moder,

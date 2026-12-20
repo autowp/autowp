@@ -39,8 +39,7 @@ func TestPictureItemsBatchGroupingAndFilters(t *testing.T) {
 		schema.PerspectiveBack, schema.PerspectiveFront)
 	require.NoError(t, err)
 
-	repository := pictures.NewRepository(goqu.New("postgres", db), nil, nil, nil, nil,
-		"", config.DuplicateFinderConfig{}, nil, nil, nil, nil)
+	repository := pictures.NewRepository(pictures.RepositoryDependencies{DB: goqu.New("postgres", db)})
 	extractor := New(Dependencies{
 		PicturesRepository: func(_ context.Context) (*pictures.Repository, error) { return repository, nil },
 		PictureItemExtractor: func() *pictureitemextractor.Extractor {

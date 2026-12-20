@@ -608,22 +608,26 @@ func (s *Repository) CompleteMessage(ctx context.Context, id int64) error {
 	return err
 }
 
-func (s *Repository) Add(
-	ctx context.Context,
-	typeID schema.CommentMessageType,
-	itemID, parentID, userID int64,
-	message, addr string,
-	attention bool,
-) (int64, error) {
-	if parentID > 0 {
+type AddOptions struct {
+	TypeID             schema.CommentMessageType
+	ItemID             int64
+	ParentID           int64
+	UserID             int64
+	Message            string
+	RemoteAddr         string
+	ModeratorAttention bool
+}
+
+func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
+	if opts.ParentID > 0 {
 		deleted := false
 
 		success, err := s.db.Select(schema.CommentMessageTableDeletedCol).
 			From(schema.CommentMessageTable).
 			Where(
-				schema.CommentMessageTableTypeIDCol.Eq(typeID),
-				schema.CommentMessageTableItemIDCol.Eq(itemID),
-				schema.CommentMessageTableIDCol.Eq(parentID),
+				schema.CommentMessageTableTypeIDCol.Eq(opts.TypeID),
+				schema.CommentMessageTableItemIDCol.Eq(opts.ItemID),
+				schema.CommentMessageTableIDCol.Eq(opts.ParentID),
 			).
 			ScanValContext(ctx, &deleted)
 		if err != nil {
@@ -640,7 +644,7 @@ func (s *Repository) Add(
 	}
 
 	ma := schema.CommentMessageModeratorAttentionNone
-	if attention {
+	if opts.ModeratorAttention {
 		ma = schema.CommentMessageModeratorAttentionRequired
 	}
 
@@ -655,15 +659,15 @@ func (s *Repository) Add(
 			schema.CommentMessageTableIPColName, schema.CommentMessageTableModeratorAttentionColName).
 		Vals(goqu.Vals{
 			schema.Now(),
-			typeID,
-			itemID,
+			opts.TypeID,
+			opts.ItemID,
 			sql.NullInt64{
-				Int64: parentID,
-				Valid: parentID > 0,
+				Int64: opts.ParentID,
+				Valid: opts.ParentID > 0,
 			},
-			userID,
-			message,
-			goqu.Func("INET", addr),
+			opts.UserID,
+			opts.Message,
+			goqu.Func("INET", opts.RemoteAddr),
 			ma,
 		}).
 		Returning(schema.CommentMessageTableIDCol).
@@ -676,24 +680,24 @@ func (s *Repository) Add(
 		return 0, errNoRowsReturned
 	}
 
-	if parentID > 0 {
-		err = s.UpdateMessageRepliesCount(ctx, parentID)
+	if opts.ParentID > 0 {
+		err = s.UpdateMessageRepliesCount(ctx, opts.ParentID)
 		if err != nil {
 			return 0, err
 		}
 	}
 
-	err = s.updateTopicStat(ctx, typeID, itemID)
+	err = s.updateTopicStat(ctx, opts.TypeID, opts.ItemID)
 	if err != nil {
 		return 0, err
 	}
 
-	err = s.UpdateTopicView(ctx, typeID, itemID, userID)
+	err = s.UpdateTopicView(ctx, opts.TypeID, opts.ItemID, opts.UserID)
 	if err != nil {
 		return 0, err
 	}
 
-	if err := s.afterCommentAdded(ctx, userID); err != nil {
+	if err := s.afterCommentAdded(ctx, opts.UserID); err != nil {
 		return 0, err
 	}
 

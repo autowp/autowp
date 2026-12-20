@@ -67,8 +67,14 @@ func newTestExtractor(t *testing.T, db *goqu.Database) *testExtractor {
 	texts := textstorage.New(db)
 	itemRepository := items.NewRepository(db, cfg.MostsMinCarsCount,
 		items.NewItemParentLanguageRepository(db, cfg.ContentLanguages), texts, images)
-	pictureRepository := pictures.NewRepository(db, images, texts, itemRepository, nil,
-		cfg.RabbitMQ, cfg.DuplicateFinder, nil, nil, nil, nil)
+	pictureRepository := pictures.NewRepository(pictures.RepositoryDependencies{
+		DB:                    db,
+		ImageStorage:          images,
+		TextStorageRepository: texts,
+		ItemsRepository:       itemRepository,
+		RabbitMQ:              cfg.RabbitMQ,
+		DuplicateFinderConfig: cfg.DuplicateFinder,
+	})
 	attributes := attrs.NewRepository(db, bundle, itemRepository, pictureRepository, images, nil, nil)
 	commentRepository := comments.NewRepository(db, nil, nil, nil, nil)
 	dayRepository := itemofday.NewRepository(db)

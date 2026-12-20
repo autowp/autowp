@@ -105,19 +105,13 @@ func newTestServer(t *testing.T, db *goqu.Database) *Server {
 	return &Server{
 		repository: repository,
 		i18n:       bundle,
-		picturesRepository: pictures.NewRepository(
-			db,
-			nil,
-			texts,
-			repository,
-			nil,
-			cfg.RabbitMQ,
-			cfg.DuplicateFinder,
-			nil,
-			nil,
-			nil,
-			nil,
-		),
+		picturesRepository: pictures.NewRepository(pictures.RepositoryDependencies{
+			DB:                    db,
+			TextStorageRepository: texts,
+			ItemsRepository:       repository,
+			RabbitMQ:              cfg.RabbitMQ,
+			DuplicateFinderConfig: cfg.DuplicateFinder,
+		}),
 	}
 }
 

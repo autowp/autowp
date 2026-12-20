@@ -43,29 +43,31 @@ type Server struct {
 	captchaEnabled       bool
 }
 
-func NewServer(
-	auth *authn.Service,
-	reCaptchaConfig config.RecaptchaConfig,
-	comments *comments.Repository,
-	ipExtractor *ipextractor.Extractor,
-	feedback *feedback.Repository,
-	contentReports *contentreport.Repository,
-	complianceRepository *compliance.Repository,
-	picturesRepository *pictures.Repository,
-	events *audit.Recorder,
-	captchaEnabled bool,
-) *Server {
+type ServerDependencies struct {
+	Auth                 *authn.Service
+	RecaptchaConfig      config.RecaptchaConfig
+	Comments             *comments.Repository
+	IPExtractor          *ipextractor.Extractor
+	Feedback             *feedback.Repository
+	ContentReports       *contentreport.Repository
+	ComplianceRepository *compliance.Repository
+	PicturesRepository   *pictures.Repository
+	Events               *audit.Recorder
+	CaptchaEnabled       bool
+}
+
+func NewServer(deps ServerDependencies) *Server {
 	return &Server{
-		auth:                 auth,
-		reCaptchaConfig:      reCaptchaConfig,
-		comments:             comments,
-		ipExtractor:          ipExtractor,
-		feedback:             feedback,
-		contentReports:       contentReports,
-		complianceRepository: complianceRepository,
-		picturesRepository:   picturesRepository,
-		events:               events,
-		captchaEnabled:       captchaEnabled,
+		auth:                 deps.Auth,
+		reCaptchaConfig:      deps.RecaptchaConfig,
+		comments:             deps.Comments,
+		ipExtractor:          deps.IPExtractor,
+		feedback:             deps.Feedback,
+		contentReports:       deps.ContentReports,
+		complianceRepository: deps.ComplianceRepository,
+		picturesRepository:   deps.PicturesRepository,
+		events:               deps.Events,
+		captchaEnabled:       deps.CaptchaEnabled,
 	}
 }
 

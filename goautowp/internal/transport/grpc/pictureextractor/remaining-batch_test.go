@@ -123,17 +123,16 @@ func legacyRemainingPictureFields(t *testing.T, extractor *pictureFieldFixture, 
 			result[index].IsLast = !exists
 		}
 
-		legacyAuthorSuggestions(t, extractor, fields, lang, user, result[index], repository, row)
+		extractor.legacyAuthorSuggestions(t, fields, lang, user, result[index], repository, row)
 
-		legacyPictureSiblings(t, extractor, fields, lang, user, result[index], repository, row)
+		extractor.legacyPictureSiblings(t, fields, lang, user, result[index], repository, row)
 	}
 
 	return result
 }
 
-func legacyPictureSiblings(
+func (extractor *pictureFieldFixture) legacyPictureSiblings(
 	t *testing.T,
-	extractor *pictureFieldFixture,
 	fields *pb.PictureFields,
 	lang string,
 	user authn.User,
@@ -189,9 +188,8 @@ func legacyPictureSiblings(
 	}
 }
 
-func legacyAuthorSuggestions(
+func (extractor *pictureFieldFixture) legacyAuthorSuggestions(
 	t *testing.T,
-	extractor *pictureFieldFixture,
 	fields *pb.PictureFields,
 	lang string,
 	user authn.User,

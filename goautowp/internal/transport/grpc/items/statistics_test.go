@@ -10,7 +10,6 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/attrs"
 	authn "github.com/autowp/goautowp/internal/auth"
-	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
@@ -54,11 +53,10 @@ func newItemsStatsTestServer(t *testing.T) (*Server, *sql.DB, *itemBatchQueryLog
 	require.NoError(t, err)
 
 	return &Server{
-		auth:            &authn.Service{},
-		repository:      items.NewRepository(db, 0, nil, nil, nil),
-		attrsRepository: attrs.NewRepository(db, nil, nil, nil, nil, nil, nil),
-		picturesRepository: pictures.NewRepository(db, nil, nil, nil, nil,
-			"", config.DuplicateFinderConfig{}, nil, nil, nil, nil),
+		auth:               &authn.Service{},
+		repository:         items.NewRepository(db, 0, nil, nil, nil),
+		attrsRepository:    attrs.NewRepository(db, nil, nil, nil, nil, nil, nil),
+		picturesRepository: pictures.NewRepository(pictures.RepositoryDependencies{DB: db}),
 	}, pool, logger
 }
 

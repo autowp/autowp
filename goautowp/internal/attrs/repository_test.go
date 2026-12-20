@@ -91,19 +91,19 @@ func createRepositoryWithCallback(
 
 	complianceRepository := compliance.NewRepository(goquDB, textstorageRepository)
 
-	picturesRepository := pictures.NewRepository(
-		goquDB,
-		imageStorage,
-		textstorageRepository,
-		itemsRepository,
-		complianceRepository,
-		cfg.RabbitMQ,
-		cfg.DuplicateFinder,
-		func(int64) error { return nil },
-		func(context.Context) error { return nil },
-		func(context.Context, sql.NullInt64, int64) error { return nil },
-		func(context.Context, int64) error { return nil },
-	)
+	picturesRepository := pictures.NewRepository(pictures.RepositoryDependencies{
+		DB:                               goquDB,
+		ImageStorage:                     imageStorage,
+		TextStorageRepository:            textstorageRepository,
+		ItemsRepository:                  itemsRepository,
+		ComplianceRepository:             complianceRepository,
+		RabbitMQ:                         cfg.RabbitMQ,
+		DuplicateFinderConfig:            cfg.DuplicateFinder,
+		BeforePictureDeleted:             func(int64) error { return nil },
+		AfterPictureAccepted:             func(context.Context) error { return nil },
+		AfterPictureAcceptedAchievements: func(context.Context, sql.NullInt64, int64) error { return nil },
+		AfterPictureQueuedForRemoval:     func(context.Context, int64) error { return nil },
+	})
 
 	repo := NewRepository(
 		goquDB, i18n, itemsRepository, picturesRepository, imageStorage, afterUserValueSet, afterUserValueChanged,

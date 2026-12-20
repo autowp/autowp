@@ -1160,15 +1160,15 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 			return nil, err
 		}
 
-		s.picturesRepository = pictures.NewRepository(
-			db,
-			is,
-			textStorageRepository,
-			itemsRepository,
-			complianceRepository,
-			cfg.RabbitMQ,
-			cfg.DuplicateFinder,
-			func(id int64) error {
+		s.picturesRepository = pictures.NewRepository(pictures.RepositoryDependencies{
+			DB:                    db,
+			ImageStorage:          is,
+			TextStorageRepository: textStorageRepository,
+			ItemsRepository:       itemsRepository,
+			ComplianceRepository:  complianceRepository,
+			RabbitMQ:              cfg.RabbitMQ,
+			DuplicateFinderConfig: cfg.DuplicateFinder,
+			BeforePictureDeleted: func(id int64) error {
 				commentsRepository, err := s.commentsRepositoryLocked(ctx)
 				if err != nil {
 					return err
@@ -1176,7 +1176,7 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 
 				return commentsRepository.DeleteTopic(ctx, schema.CommentMessageTypeIDPictures, id)
 			},
-			func(ctx context.Context) error {
+			AfterPictureAccepted: func(ctx context.Context) error {
 				// Best-effort: a missed live-reload ping isn't worth failing the accept.
 				if err := pictures.PublishAccepted(ctx, redisClient); err != nil {
 					logging.Error(err.Error())
@@ -1184,7 +1184,7 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 
 				return nil
 			},
-			func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error {
+			AfterPictureAcceptedAchievements: func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error {
 				achievementsRepository, err := s.achievementsRepositoryLocked(ctx)
 				if err != nil {
 					return err
@@ -1192,7 +1192,7 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 
 				return achievementsRepository.GrantPictureAccepted(ctx, ownerID, moderatorID)
 			},
-			func(ctx context.Context, moderatorID int64) error {
+			AfterPictureQueuedForRemoval: func(ctx context.Context, moderatorID int64) error {
 				achievementsRepository, err := s.achievementsRepositoryLocked(ctx)
 				if err != nil {
 					return err
@@ -1200,7 +1200,7 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 
 				return achievementsRepository.GrantPictureQueuedForRemoval(ctx, moderatorID)
 			},
-		)
+		})
 	}
 
 	return s.picturesRepository, nil
@@ -1335,20 +1335,20 @@ func (s *Container) picturesRESTLocked(ctx context.Context) (*pictureshttp.Serve
 		return nil, err
 	}
 
-	return pictureshttp.NewServer(
-		auth,
-		picturesRepo,
-		pictureNameFormatter,
-		s.hostsManagerLocked(),
-		imageStorage,
-		itemOfDayRepo,
-		itemsRepo,
-		usersRepo,
-		commentsRepo,
-		ts,
-		itemOfDayCached,
-		inboxBrandsCached,
-	), nil
+	return pictureshttp.NewServer(pictureshttp.ServerDependencies{
+		Auth:                 auth,
+		PicturesRepository:   picturesRepo,
+		PictureNameFormatter: pictureNameFormatter,
+		HostManager:          s.hostsManagerLocked(),
+		ImageStorage:         imageStorage,
+		ItemOfDay:            itemOfDayRepo,
+		ItemsRepository:      itemsRepo,
+		UsersRepository:      usersRepo,
+		CommentsRepository:   commentsRepo,
+		TelegramService:      ts,
+		ItemOfDayCached:      itemOfDayCached,
+		InboxBrandsCached:    inboxBrandsCached,
+	}), nil
 }
 
 func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, error) {
@@ -1887,18 +1887,18 @@ func (s *Container) grpcServerLocked(ctx context.Context) (*autowpgrpc.Server, e
 			return nil, err
 		}
 
-		s.grpcServer = autowpgrpc.NewServer(
-			auth,
-			cfg.Recaptcha,
-			commentsRepository,
-			ipExtractor,
-			fb,
-			contentReports,
-			complianceRepository,
-			picturesRepository,
-			events,
-			cfg.Captcha,
-		)
+		s.grpcServer = autowpgrpc.NewServer(autowpgrpc.ServerDependencies{
+			Auth:                 auth,
+			RecaptchaConfig:      cfg.Recaptcha,
+			Comments:             commentsRepository,
+			IPExtractor:          ipExtractor,
+			Feedback:             fb,
+			ContentReports:       contentReports,
+			ComplianceRepository: complianceRepository,
+			PicturesRepository:   picturesRepository,
+			Events:               events,
+			CaptchaEnabled:       cfg.Captcha,
+		})
 	}
 
 	return s.grpcServer, nil
@@ -2213,29 +2213,29 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 			return nil, err
 		}
 
-		s.itemsGrpcServer = itemsgrpc.NewServer(
-			repo,
-			itemParentLanguageRepository,
-			auth,
-			s.Config().ContentLanguages,
-			textStorageRepository,
-			extractor,
-			i18n,
-			attrsRepository,
-			picturesRepository,
-			idx,
-			events,
-			usersRepository,
-			messagingRepository,
-			s.hostsManagerLocked(),
-			s.ItemParentExtractor(),
-			redisClient,
-			catalogue,
-			s.Config().FileStorage,
-			itemOfDayCached,
-			complianceRepository,
-			commentsRepository,
-		)
+		s.itemsGrpcServer = itemsgrpc.NewServer(itemsgrpc.ServerDependencies{
+			Repository:            repo,
+			ItemParentLanguage:    itemParentLanguageRepository,
+			Auth:                  auth,
+			ContentLanguages:      s.Config().ContentLanguages,
+			TextStorageRepository: textStorageRepository,
+			Extractor:             extractor,
+			I18n:                  i18n,
+			AttrsRepository:       attrsRepository,
+			PicturesRepository:    picturesRepository,
+			Index:                 idx,
+			Events:                events,
+			UsersRepository:       usersRepository,
+			MessagingRepository:   messagingRepository,
+			HostManager:           s.hostsManagerLocked(),
+			ItemParentExtractor:   s.ItemParentExtractor(),
+			Redis:                 redisClient,
+			Catalogue:             catalogue,
+			FileStorageConfig:     s.Config().FileStorage,
+			ItemOfDayCached:       itemOfDayCached,
+			ComplianceRepository:  complianceRepository,
+			CommentsRepository:    commentsRepository,
+		})
 	}
 
 	return s.itemsGrpcServer, nil
@@ -2469,26 +2469,26 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 			return nil, err
 		}
 
-		s.picturesGrpcServer = picturesgrpc.NewServer(
-			repository,
-			auth,
-			events,
-			s.hostsManagerLocked(),
-			messagingRepository,
-			userRepository,
-			duplicateFinder,
-			textStorageRepository,
-			tg,
-			itemRepository,
-			commentsRepository,
-			s.PictureExtractor(),
-			s.PictureItemExtractor(),
-			s.ItemExtractor(),
-			catalogue,
-			itemOfDayCached,
-			inboxBrandsCached,
-			complianceRepository,
-		)
+		s.picturesGrpcServer = picturesgrpc.NewServer(picturesgrpc.ServerDependencies{
+			Repository:            repository,
+			Auth:                  auth,
+			Events:                events,
+			HostManager:           s.hostsManagerLocked(),
+			MessagingRepository:   messagingRepository,
+			UserRepository:        userRepository,
+			DuplicateFinder:       duplicateFinder,
+			TextStorageRepository: textStorageRepository,
+			TelegramService:       tg,
+			ItemRepository:        itemRepository,
+			CommentRepository:     commentsRepository,
+			PictureExtractor:      s.PictureExtractor(),
+			PictureItemExtractor:  s.PictureItemExtractor(),
+			ItemExtractor:         s.ItemExtractor(),
+			Catalogue:             catalogue,
+			ItemOfDayCached:       itemOfDayCached,
+			InboxBrandsCached:     inboxBrandsCached,
+			ComplianceRepository:  complianceRepository,
+		})
 	}
 
 	return s.picturesGrpcServer, nil

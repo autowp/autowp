@@ -2,6 +2,7 @@ package forums
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -111,18 +112,16 @@ func (s *Server) CreateTopic(
 		return nil, err
 	}
 
-	_, err = s.commentsRepository.Add(
-		ctx,
-		schema.CommentMessageTypeIDForums,
-		topicID,
-		0,
-		userCtx.UserID,
-		in.GetMessage(),
-		userCtx.IP.String(),
-		in.GetModeratorAttention(),
-	)
+	_, err = s.commentsRepository.Add(ctx, comments.AddOptions{
+		TypeID:             schema.CommentMessageTypeIDForums,
+		ItemID:             topicID,
+		UserID:             userCtx.UserID,
+		Message:            in.GetMessage(),
+		RemoteAddr:         userCtx.IP.String(),
+		ModeratorAttention: in.GetModeratorAttention(),
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("add first message to forum topic: %w", err)
 	}
 
 	if in.GetTopic().GetSubscription() {

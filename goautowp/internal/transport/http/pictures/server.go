@@ -68,33 +68,35 @@ type Server struct {
 	inboxBrandsCached    InboxBrandsCache
 }
 
-func NewServer(
-	auth *authn.Service,
-	picturesRepository *pictures.Repository,
-	pictureNameFormatter *pictures.PictureNameFormatter,
-	hostManager *hosts.Manager,
-	imageStorage *storage.Storage,
-	itemOfDay *itemofday.Repository,
-	itemsRepository *items.Repository,
-	usersRepository *users.Repository,
-	commentsRepository *comments.Repository,
-	telegramService *telegram.Service,
-	itemOfDayCached ItemOfDayCache,
-	inboxBrandsCached InboxBrandsCache,
-) *Server {
+type ServerDependencies struct {
+	Auth                 *authn.Service
+	PicturesRepository   *pictures.Repository
+	PictureNameFormatter *pictures.PictureNameFormatter
+	HostManager          *hosts.Manager
+	ImageStorage         *storage.Storage
+	ItemOfDay            *itemofday.Repository
+	ItemsRepository      *items.Repository
+	UsersRepository      *users.Repository
+	CommentsRepository   *comments.Repository
+	TelegramService      *telegram.Service
+	ItemOfDayCached      ItemOfDayCache
+	InboxBrandsCached    InboxBrandsCache
+}
+
+func NewServer(deps ServerDependencies) *Server {
 	return &Server{
-		auth:                 auth,
-		picturesRepository:   picturesRepository,
-		pictureNameFormatter: pictureNameFormatter,
-		hostManager:          hostManager,
-		imageStorage:         imageStorage,
-		itemOfDay:            itemOfDay,
-		itemsRepository:      itemsRepository,
-		usersRepository:      usersRepository,
-		commentsRepository:   commentsRepository,
-		telegramService:      telegramService,
-		itemOfDayCached:      itemOfDayCached,
-		inboxBrandsCached:    inboxBrandsCached,
+		auth:                 deps.Auth,
+		picturesRepository:   deps.PicturesRepository,
+		pictureNameFormatter: deps.PictureNameFormatter,
+		hostManager:          deps.HostManager,
+		imageStorage:         deps.ImageStorage,
+		itemOfDay:            deps.ItemOfDay,
+		itemsRepository:      deps.ItemsRepository,
+		usersRepository:      deps.UsersRepository,
+		commentsRepository:   deps.CommentsRepository,
+		telegramService:      deps.TelegramService,
+		itemOfDayCached:      deps.ItemOfDayCached,
+		inboxBrandsCached:    deps.InboxBrandsCached,
 	}
 }
 
@@ -290,18 +292,16 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 
 	license := picturemapper.LicenseFromProto(pb.PictureLicense(values.LicenseID))
 
-	pictureID, err := s.picturesRepository.AddPictureFromReader(
-		ctxWithoutCancel,
-		handle,
-		userCtx.UserID,
-		ctx.ClientIP(),
-		values.ItemID,
-		values.PerspectiveID,
-		values.ReplacePictureID,
-		values.AuthorID,
-		license,
-		values.SourceURL,
-	)
+	pictureID, err := s.picturesRepository.AddPictureFromReader(ctxWithoutCancel, handle, pictures.UploadOptions{
+		UserID:           userCtx.UserID,
+		RemoteAddr:       ctx.ClientIP(),
+		ItemID:           values.ItemID,
+		PerspectiveID:    values.PerspectiveID,
+		ReplacePictureID: values.ReplacePictureID,
+		AuthorID:         values.AuthorID,
+		License:          license,
+		SourceURL:        values.SourceURL,
+	})
 	if err != nil {
 		if errors.Is(err, pictures.ErrInvalidImage) {
 			ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{
@@ -328,16 +328,13 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 
 	// add comment
 	if len(values.Comment) > 0 {
-		_, err = s.commentsRepository.Add(
-			ctx,
-			schema.CommentMessageTypeIDPictures,
-			pictureID,
-			0,
-			userCtx.UserID,
-			values.Comment,
-			ctx.ClientIP(),
-			false,
-		)
+		_, err = s.commentsRepository.Add(ctx, comments.AddOptions{
+			TypeID:     schema.CommentMessageTypeIDPictures,
+			ItemID:     pictureID,
+			UserID:     userCtx.UserID,
+			Message:    values.Comment,
+			RemoteAddr: ctx.ClientIP(),
+		})
 		if err != nil {
 			ctx.String(http.StatusInternalServerError, err.Error())
 

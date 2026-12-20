@@ -40,8 +40,14 @@ func newPictureFieldBatchExtractor(
 
 	texts := textstorage.New(db)
 	itemRepository := items.NewRepository(db, cfg.MostsMinCarsCount, nil, texts, images)
-	pictureRepository := pictures.NewRepository(db, images, texts, itemRepository, nil,
-		cfg.RabbitMQ, cfg.DuplicateFinder, nil, nil, nil, nil)
+	pictureRepository := pictures.NewRepository(pictures.RepositoryDependencies{
+		DB:                    db,
+		ImageStorage:          images,
+		TextStorageRepository: texts,
+		ItemsRepository:       itemRepository,
+		RabbitMQ:              cfg.RabbitMQ,
+		DuplicateFinderConfig: cfg.DuplicateFinder,
+	})
 	commentRepository := comments.NewRepository(db, nil, nil, nil, nil)
 	bundle, err := i18nbundle.New()
 	require.NoError(t, err)
