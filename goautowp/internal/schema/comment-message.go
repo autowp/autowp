@@ -80,6 +80,7 @@ var (
 	CommentMessageTableMessageCol      = CommentMessageTable.Col(CommentMessageTableMessageColName)
 	CommentMessageTableIPCol           = CommentMessageTable.Col(CommentMessageTableIPColName)
 	CommentMessageTableRepliesCountCol = CommentMessageTable.Col(CommentMessageTableRepliesCountColName)
+	CommentMessageTableDeleteDateCol   = CommentMessageTable.Col(CommentMessageTableDeleteDateColName)
 	CommentMessageTableDeletedCol      = CommentMessageTable.Col(
 		CommentMessageTableDeletedColName,
 	)

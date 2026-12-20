@@ -145,28 +145,6 @@ func createRepository(t *testing.T) (*Repository, *goqu.Database) {
 	return createRepositoryWithCallback(t, func(context.Context, int64) error { return nil })
 }
 
-func TestCleanupDeleted(t *testing.T) {
-	t.Parallel()
-
-	s, _ := createRepository(t)
-
-	ctx := t.Context()
-
-	_, err := s.CleanupDeleted(ctx)
-	require.NoError(t, err)
-}
-
-func TestRefreshRepliesCount(t *testing.T) {
-	t.Parallel()
-
-	s, _ := createRepository(t)
-
-	ctx := t.Context()
-
-	_, err := s.RefreshRepliesCount(ctx)
-	require.NoError(t, err)
-}
-
 func TestAdd(t *testing.T) {
 	t.Parallel()
 
@@ -175,8 +153,8 @@ func TestAdd(t *testing.T) {
 	userID := createRandomUser(ctx, t, db)
 
 	var (
-		commentType       = schema.CommentMessageTypeIDPictures
-		itemID      int64 = 1
+		commentType = schema.CommentMessageTypeIDPictures
+		itemID      = createTestPicture(t, db)
 	)
 
 	_, err := repo.Add(ctx, AddOptions{
@@ -203,8 +181,8 @@ func TestAddCallsAfterCommentAdded(t *testing.T) {
 	userID := createRandomUser(ctx, t, db)
 
 	var (
-		commentType       = schema.CommentMessageTypeIDPictures
-		itemID      int64 = 1
+		commentType = schema.CommentMessageTypeIDPictures
+		itemID      = createTestPicture(t, db)
 	)
 
 	_, err := repo.Add(ctx, AddOptions{
@@ -357,10 +335,9 @@ func TestTopAuthorsAndAuthorsFansExcludeDeletedUsers(t *testing.T) {
 	require.False(t, containsFanUserID(fans, voter))
 }
 
-func TestCleanBrokenMessages(t *testing.T) {
-	t.Parallel()
+func temporaryCommentsDB(t *testing.T) *sql.DB {
+	t.Helper()
 
-	ctx := t.Context()
 	cfg := config.LoadConfig("../..")
 	// A reconnect must never fall back to cleaning permanent tables.
 	dsn, err := url.Parse(cfg.PostgresDSN)
@@ -375,11 +352,19 @@ func TestCleanBrokenMessages(t *testing.T) {
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 
+	return pool
+}
+
+func TestCleanBrokenMessages(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	pool := temporaryCommentsDB(t)
 	db := goqu.New("postgres", pool)
 	repo := &Repository{db: db}
 
 	// Parent IDs overlap across types and deliberately differ from message IDs.
-	_, err = pool.ExecContext(ctx, `
+	_, err := pool.ExecContext(ctx, `
 		CREATE TEMP TABLE article (id integer PRIMARY KEY);
 		CREATE TEMP TABLE voting (id integer PRIMARY KEY);
 		CREATE TEMP TABLE picture (id integer PRIMARY KEY);

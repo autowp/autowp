@@ -976,102 +976,76 @@ func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) err
 }
 
 func (s *Repository) CleanupDeleted(ctx context.Context) (int64, error) {
-	cm1 := schema.CommentMessageTable.As("cm1")
-	cm2 := schema.CommentMessageTable.As("cm2")
-	cm1ID := cm1.Col(schema.CommentMessageTableIDColName)
-	cm2ParentID := cm2.Col(schema.CommentMessageTableParentIDColName)
+	// Materialize just the IDs before opening transactions, so a single connection suffices.
+	replies := schema.CommentMessageTable.As("replies")
+	child := s.db.Select(goqu.V(true)).From(replies).
+		Where(replies.Col(schema.CommentMessageTableParentIDColName).Eq(schema.CommentMessageTableIDCol))
 
-	ctx = context.WithoutCancel(ctx)
+	var ids []int64
 
-	rows, err := s.db.Select(
-		cm1ID,
-		cm1.Col(schema.CommentMessageTableItemIDColName),
-		cm1.Col(schema.CommentMessageTableTypeIDColName),
-	).
-		From(cm1).
-		LeftJoin(cm2, goqu.On(cm1ID.Eq(cm2ParentID))).
-		Where(
-			cm2.Col(schema.CommentMessageTableParentIDColName).IsNull(),
-			cm2.Col(schema.CommentMessageTableDeleteDateColName).Lt(
-				goqu.L("NOW() - INTERVAL ?", fmt.Sprintf("%d day", deleteTTLDays)),
-			),
-		).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
+	err := s.db.Select(schema.CommentMessageTableIDCol).From(schema.CommentMessageTable).
+		Where(expiredComment(), goqu.L(notExistsSQL, child)).
+		Order(schema.CommentMessageTableIDCol.Asc()).ScanValsContext(ctx, &ids)
 	if err != nil {
-		return 0, fmt.Errorf("comments.CleanupDeleted: query rows: %w", err)
+		return 0, fmt.Errorf("list expired comments: %w", err)
 	}
-
-	defer util.Close(rows)
 
 	var affected int64
 
-	for rows.Next() {
-		var (
-			id     int64
-			itemID int64
-			typeID schema.CommentMessageType
-		)
+	for _, id := range ids {
+		var removed bool
 
-		err = rows.Scan(&id, &itemID, &typeID)
+		err := s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
+			var err error
+
+			removed, err = removeExpiredComment(ctx, tx, id)
+
+			return err
+		})
 		if err != nil {
-			return 0, fmt.Errorf("comments.CleanupDeleted: scan row: %w", err)
+			return affected, fmt.Errorf("clean expired comment %d: %w", id, err)
 		}
 
-		res, err := s.db.Delete(schema.CommentMessageTable).
-			Where(schema.CommentMessageTableIDCol.Eq(id)).
-			Executor().ExecContext(ctx)
-		if err != nil {
-			return 0, fmt.Errorf("comments.CleanupDeleted: execute statement: %w", err)
+		if removed {
+			affected++
 		}
-
-		a, err := res.RowsAffected()
-		if err != nil {
-			return 0, fmt.Errorf("comments.CleanupDeleted: read affected row count: %w", err)
-		}
-
-		affected += a
-
-		err = s.updateTopicStat(ctx, typeID, itemID)
-		if err != nil {
-			return 0, err
-		}
-	}
-
-	if err = rows.Err(); err != nil {
-		return 0, fmt.Errorf("comments.CleanupDeleted: iterate rows: %w", err)
 	}
 
 	return affected, nil
 }
 
 func (s *Repository) RefreshRepliesCount(ctx context.Context) (int64, error) {
-	_, err := s.db.ExecContext(ctx, `
-		create temporary table __cms AS
-		select type_id, item_id, parent_id as id, count(1) as count
-		from `+schema.CommentMessageTableName+`
-		where parent_id is not null
-		group by type_id, item_id, parent_id
-    `)
-	if err != nil {
-		return 0, fmt.Errorf("comments.RefreshRepliesCount: execute statement: %w", err)
-	}
+	parent := schema.CommentMessageTable.As("parent")
+	child := schema.CommentMessageTable.As("child")
+	parentID := parent.Col(schema.CommentMessageTableIDColName)
+	previous := parent.Col(schema.CommentMessageTableRepliesCountColName)
+	query := s.db.Select(
+		parentID, previous, goqu.COUNT(child.Col(schema.CommentMessageTableIDColName)).As(schema.CountAlias),
+	).From(parent).
+		LeftJoin(child, goqu.On(
+			child.Col(schema.CommentMessageTableParentIDColName).Eq(parentID),
+			child.Col(schema.CommentMessageTableTypeIDColName).Eq(parent.Col(schema.CommentMessageTableTypeIDColName)),
+			child.Col(schema.CommentMessageTableItemIDColName).Eq(parent.Col(schema.CommentMessageTableItemIDColName)),
+		)).GroupBy(parentID, previous).As("counts")
 
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE `+schema.CommentMessageTableName+` AS t
-        SET replies_count = __cms.count
-        FROM __cms
-		WHERE __cms.type_id=t.type_id AND __cms.item_id=t.item_id AND __cms.id=t.id
-    `)
+	// Do not overwrite a count updated by a concurrent reply or deletion since the scan.
+	counts := query.GetAs()
+	count := counts.Col(schema.CountAlias)
+
+	res, err := s.db.Update(schema.CommentMessageTable).From(query).
+		Set(goqu.Record{schema.CommentMessageTableRepliesCountColName: count}).
+		Where(
+			schema.CommentMessageTableIDCol.Eq(counts.Col(schema.CommentMessageTableIDColName)),
+			schema.CommentMessageTableRepliesCountCol.Eq(counts.Col(schema.CommentMessageTableRepliesCountColName)),
+			schema.CommentMessageTableRepliesCountCol.Neq(count),
+		).Executor().ExecContext(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("comments.RefreshRepliesCount: execute statement: %w", err)
+		return 0, fmt.Errorf("refresh comment reply counts: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("comments.RefreshRepliesCount: read affected row count: %w", err)
-	}
 
-	return affected, nil
+	return affected, errutil.Wrap(err, "read refreshed reply count")
 }
 
 func (s *Repository) SetSubscriptionSent(
@@ -2067,17 +2041,10 @@ func (s *Repository) withCommentTx(ctx context.Context, mutate func(*goqu.TxData
 }
 
 func deleteByAuthor(ctx context.Context, tx *goqu.TxDatabase, commentID, byUserID int64) error {
-	var row struct {
-		AuthorID           sql.NullInt64                           `db:"author_id"`
-		Deleted            bool                                    `db:"deleted"`
-		ModeratorAttention schema.CommentMessageModeratorAttention `db:"moderator_attention"`
-		TypeID             schema.CommentMessageType               `db:"type_id"`
-		ItemID             int64                                   `db:"item_id"`
-		ParentID           sql.NullInt64                           `db:"parent_id"`
-	}
+	var row schema.CommentMessageRow
 
 	found, err := tx.Select(
-		schema.CommentMessageTableAuthorIDCol,
+		schema.CommentMessageTableIDCol, schema.CommentMessageTableAuthorIDCol,
 		schema.CommentMessageTableDeletedCol,
 		schema.CommentMessageTableModeratorAttentionCol,
 		schema.CommentMessageTableTypeIDCol, schema.CommentMessageTableItemIDCol,
@@ -2107,12 +2074,9 @@ func deleteByAuthor(ctx context.Context, tx *goqu.TxDatabase, commentID, byUserI
 	}
 
 	// Inspect actual replies after acquiring the same lock used when posting a reply.
-	var replyID int64
-
-	hasReplies, err := tx.Select(schema.CommentMessageTableIDCol).From(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableParentIDCol.Eq(commentID)).Limit(1).ScanValContext(ctx, &replyID)
+	hasReplies, err := commentHasReplies(ctx, tx, commentID)
 	if err != nil {
-		return fmt.Errorf("check comment replies: %w", err)
+		return err
 	}
 
 	if hasReplies {
@@ -2128,10 +2092,55 @@ func deleteByAuthor(ctx context.Context, tx *goqu.TxDatabase, commentID, byUserI
 		return errutil.Wrap(err, "comments.DeleteMessageByAuthor: execute statement")
 	}
 
-	_, err = tx.Delete(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableIDCol.Eq(commentID)).Executor().ExecContext(ctx)
+	return deleteLeafComment(ctx, tx, row)
+}
+
+func expiredComment() exp.Expression {
+	return goqu.And(schema.CommentMessageTableDeletedCol.IsTrue(),
+		schema.CommentMessageTableDeleteDateCol.Lt(goqu.L("? - ? * interval '1 day'", schema.Now(), deleteTTLDays)))
+}
+
+func removeExpiredComment(ctx context.Context, tx *goqu.TxDatabase, id int64) (bool, error) {
+	// A moderator may have restored or re-deleted this comment after the initial scan.
+	var row schema.CommentMessageRow
+
+	found, err := tx.Select(schema.CommentMessageTableIDCol, schema.CommentMessageTableTypeIDCol,
+		schema.CommentMessageTableItemIDCol, schema.CommentMessageTableParentIDCol).
+		From(schema.CommentMessageTable).Where(schema.CommentMessageTableIDCol.Eq(id), expiredComment()).
+		ForUpdate(goqu.Wait).ScanStructContext(ctx, &row)
 	if err != nil {
-		return fmt.Errorf("delete author's comment: %w", err)
+		return false, fmt.Errorf("lock expired comment: %w", err)
+	}
+
+	if !found {
+		return false, nil
+	}
+
+	hasReplies, err := commentHasReplies(ctx, tx, id)
+	if err != nil || hasReplies {
+		return false, err
+	}
+
+	return true, deleteLeafComment(ctx, tx, row)
+}
+
+func commentHasReplies(ctx context.Context, tx *goqu.TxDatabase, commentID int64) (bool, error) {
+	var replyID int64
+
+	hasReplies, err := tx.Select(schema.CommentMessageTableIDCol).From(schema.CommentMessageTable).
+		Where(schema.CommentMessageTableParentIDCol.Eq(commentID)).Limit(1).ScanValContext(ctx, &replyID)
+	if err != nil {
+		return false, fmt.Errorf("check comment replies: %w", err)
+	}
+
+	return hasReplies, nil
+}
+
+func deleteLeafComment(ctx context.Context, tx *goqu.TxDatabase, row schema.CommentMessageRow) error {
+	_, err := tx.Delete(schema.CommentMessageTable).
+		Where(schema.CommentMessageTableIDCol.Eq(row.ID)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("delete leaf comment: %w", err)
 	}
 
 	if row.ParentID.Valid {
