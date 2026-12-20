@@ -349,3 +349,21 @@ func TestCleanTopics(t *testing.T) {
 	_, err := repo.CleanTopics(t.Context())
 	require.NoError(t, err)
 }
+
+func TestItemMessageRoute(t *testing.T) {
+	t.Parallel()
+
+	route, err := itemMessageRoute(1, schema.ItemTableItemTypeIDTwins)
+	require.NoError(t, err)
+	require.Equal(t, []string{"/twins", "group", "1"}, route)
+
+	route, err = itemMessageRoute(1, schema.ItemTableItemTypeIDMuseum)
+	require.NoError(t, err)
+	require.Equal(t, []string{"/museums", "1"}, route)
+
+	for _, itemType := range []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDVehicle, 0} {
+		route, err = itemMessageRoute(1, itemType)
+		require.ErrorIs(t, err, errFailedToBuildURL)
+		require.Nil(t, route)
+	}
+}

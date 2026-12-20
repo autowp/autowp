@@ -233,7 +233,7 @@ func (s *Server) UpdateTopic(
 
 	forumAdmin := util.Contains(userCtx.Roles, users.RoleForumsModer)
 	if !forumAdmin {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	values := in.GetTopic()

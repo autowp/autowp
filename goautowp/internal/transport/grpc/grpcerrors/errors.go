@@ -9,6 +9,12 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const (
+	PermissionDeniedMessage = "permission denied"
+	InvalidArgumentMessage  = "invalid argument"
+	NotFoundMessage         = "not found"
+)
+
 // Authentication distinguishes invalid credentials from failures while resolving the user.
 func Authentication(err error) error {
 	if errors.Is(err, auth.ErrMissingMetadata) || errors.Is(err, auth.ErrInvalidToken) {

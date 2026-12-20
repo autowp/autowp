@@ -89,7 +89,7 @@ func (s *Server) authorizeSources(ctx context.Context) error {
 	}
 
 	if !util.Contains(user.Roles, users.RoleModer) {
-		return status.Error(codes.PermissionDenied, "permission denied")
+		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	return nil

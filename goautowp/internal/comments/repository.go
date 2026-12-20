@@ -1637,6 +1637,25 @@ func (s *Repository) IsNewMessage(
 	return !success, nil
 }
 
+func itemMessageRoute(itemID int64, itemTypeID schema.ItemTableItemTypeID) ([]string, error) {
+	switch itemTypeID {
+	case schema.ItemTableItemTypeIDTwins:
+		return frontend.TwinsGroupRoute(itemID), nil
+	case schema.ItemTableItemTypeIDMuseum:
+		return frontend.MuseumRoute(itemID), nil
+	case schema.ItemTableItemTypeIDVehicle,
+		schema.ItemTableItemTypeIDEngine,
+		schema.ItemTableItemTypeIDCategory,
+		schema.ItemTableItemTypeIDBrand,
+		schema.ItemTableItemTypeIDFactory,
+		schema.ItemTableItemTypeIDPerson,
+		schema.ItemTableItemTypeIDCopyright:
+		// These types have no comment route. Unknown types use the same error.
+	}
+
+	return nil, fmt.Errorf("%w: for message `%v` item_type `%v`", errFailedToBuildURL, itemID, itemTypeID)
+}
+
 func (s *Repository) MessageRowRoute(
 	ctx context.Context, typeID schema.CommentMessageType, itemID, messageID int64,
 ) ([]string, error) {
@@ -1674,32 +1693,7 @@ func (s *Repository) MessageRowRoute(
 			return nil, fmt.Errorf("%w: `%v`", errItemNotFound, itemID)
 		}
 
-		switch itemTypeID {
-		case schema.ItemTableItemTypeIDTwins:
-			result = frontend.TwinsGroupRoute(itemID)
-		case schema.ItemTableItemTypeIDMuseum:
-			result = frontend.MuseumRoute(itemID)
-		case schema.ItemTableItemTypeIDVehicle,
-			schema.ItemTableItemTypeIDEngine,
-			schema.ItemTableItemTypeIDCategory,
-			schema.ItemTableItemTypeIDBrand,
-			schema.ItemTableItemTypeIDFactory,
-			schema.ItemTableItemTypeIDPerson,
-			schema.ItemTableItemTypeIDCopyright:
-			return nil, fmt.Errorf(
-				"%w: for message `%v` item_type `%v`",
-				errFailedToBuildURL,
-				itemID,
-				itemTypeID,
-			)
-		default:
-			return nil, fmt.Errorf(
-				"%w: for message `%v` item_type `%v`",
-				errFailedToBuildURL,
-				itemID,
-				itemTypeID,
-			)
-		}
+		return itemMessageRoute(itemID, itemTypeID)
 
 	case schema.CommentMessageTypeIDVotings:
 		result = frontend.VotingRoute(itemID)
@@ -2157,32 +2151,7 @@ func (s *Repository) messageRowRoute(
 			return nil, sql.ErrNoRows
 		}
 
-		switch itemTypeID {
-		case schema.ItemTableItemTypeIDTwins:
-			return frontend.TwinsGroupRoute(itemID), nil
-		case schema.ItemTableItemTypeIDMuseum:
-			return frontend.MuseumRoute(itemID), nil
-		case schema.ItemTableItemTypeIDVehicle,
-			schema.ItemTableItemTypeIDEngine,
-			schema.ItemTableItemTypeIDCategory,
-			schema.ItemTableItemTypeIDBrand,
-			schema.ItemTableItemTypeIDFactory,
-			schema.ItemTableItemTypeIDPerson,
-			schema.ItemTableItemTypeIDCopyright:
-			return nil, fmt.Errorf(
-				"%w: for message `%v` item_type `%v`",
-				errFailedToBuildURL,
-				itemID,
-				itemTypeID,
-			)
-		default:
-			return nil, fmt.Errorf(
-				"%w: for message `%v` item_type `%v`",
-				errFailedToBuildURL,
-				itemID,
-				itemTypeID,
-			)
-		}
+		return itemMessageRoute(itemID, itemTypeID)
 
 	case schema.CommentMessageTypeIDVotings:
 		return frontend.VotingRoute(itemID), nil

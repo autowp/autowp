@@ -7,6 +7,7 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/articles"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -48,7 +49,7 @@ func (s *Server) GetList(ctx context.Context, in *pb.ArticlesRequest) (*pb.Artic
 func (s *Server) GetItemByCatname(ctx context.Context, in *pb.ArticleByCatnameRequest) (*pb.Article, error) {
 	article, err := s.repository.ByCatname(ctx, in.GetCatname())
 	if errors.Is(err, articles.ErrNotFound) {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	if err != nil {

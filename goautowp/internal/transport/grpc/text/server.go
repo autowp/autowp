@@ -43,7 +43,7 @@ func (s *Server) GetText(ctx context.Context, in *pb.GetTextRequest) (*pb.GetTex
 	}
 
 	if currentRevision != lastRevision && !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	current, err := s.repository.Revision(ctx, in.GetId(), currentRevision)
@@ -79,7 +79,7 @@ func (s *Server) GetText(ctx context.Context, in *pb.GetTextRequest) (*pb.GetTex
 
 func textError(err error) error {
 	if errors.Is(err, textstorage.ErrTextNotFound) || errors.Is(err, textstorage.ErrRevisionNotFound) {
-		return status.Error(codes.NotFound, "not found")
+		return status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	return status.Error(codes.Internal, err.Error())

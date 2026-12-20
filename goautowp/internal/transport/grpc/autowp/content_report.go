@@ -151,7 +151,7 @@ func (s *Server) GetContentReports(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	var statusFilter schema.ContentReportStatus
@@ -201,11 +201,11 @@ func (s *Server) ResolveContentReport(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 {
-		return nil, status.Error(codes.InvalidArgument, "invalid id")
+		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
 	_, ok, err := s.contentReports.Resolve(

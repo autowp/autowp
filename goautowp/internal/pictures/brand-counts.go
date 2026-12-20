@@ -19,6 +19,8 @@ type BrandPictureCounts struct {
 // A picture can belong to multiple groups through different links; a missing
 // perspective belongs to Other, matching ExcludePerspectiveID in the list filter.
 func (s *Repository) BrandCounts(ctx context.Context, brandID int64) (BrandPictureCounts, error) {
+	const countDistinctWhere = "COUNT(DISTINCT ?) FILTER (WHERE ?)"
+
 	var counts BrandPictureCounts
 
 	options := &query.PictureListOptions{
@@ -36,11 +38,11 @@ func (s *Repository) BrandCounts(ctx context.Context, brandID int64) (BrandPictu
 		Col(schema.PictureItemTablePerspectiveIDColName)
 
 	success, err := selection.Select(
-		goqu.L("COUNT(DISTINCT ?) FILTER (WHERE ?)", pictureIDCol,
+		goqu.L(countDistinctWhere, pictureIDCol,
 			perspectiveIDCol.Eq(schema.PerspectiveLogo)).As("logotypes"),
-		goqu.L("COUNT(DISTINCT ?) FILTER (WHERE ?)", pictureIDCol,
+		goqu.L(countDistinctWhere, pictureIDCol,
 			perspectiveIDCol.Eq(schema.PerspectiveMixed)).As("mixed"),
-		goqu.L("COUNT(DISTINCT ?) FILTER (WHERE ?)", pictureIDCol,
+		goqu.L(countDistinctWhere, pictureIDCol,
 			goqu.Or(perspectiveIDCol.IsNull(),
 				perspectiveIDCol.NotIn([]int32{schema.PerspectiveLogo, schema.PerspectiveMixed}))).As("other"),
 	).ScanStructContext(ctx, &counts)

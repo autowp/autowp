@@ -48,13 +48,13 @@ func (s *Server) CreateContact(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	contact := in.GetContact()
 
 	if contact.GetContactUserId() == userCtx.UserID {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	deleted := false
@@ -70,7 +70,7 @@ func (s *Server) CreateContact(
 	}
 
 	if user == nil {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	err = s.contactsRepository.Create(ctx, userCtx.UserID, contact.GetContactUserId())
@@ -91,7 +91,7 @@ func (s *Server) DeleteContact(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	err = s.contactsRepository.Delete(ctx, userCtx.UserID, in.GetUserId())
@@ -112,11 +112,11 @@ func (s *Server) GetContact(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetUserId() == userCtx.UserID {
-		return nil, status.Error(codes.InvalidArgument, "invalid argument")
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	exists, err := s.contactsRepository.Exists(ctx, userCtx.UserID, in.GetUserId())
@@ -125,7 +125,7 @@ func (s *Server) GetContact(
 	}
 
 	if !exists {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	return &pb.Contact{
@@ -143,7 +143,7 @@ func (s *Server) GetContacts(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	userRows, _, err := s.userRepository.Users(ctx, &query.UserListOptions{

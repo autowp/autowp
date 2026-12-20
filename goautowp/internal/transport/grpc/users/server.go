@@ -170,7 +170,7 @@ func (s *Server) DisableUserCommentsNotifications(
 	}
 
 	if in.GetUserId() == userCtx.UserID {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	err = s.userRepository.SetDisableUserCommentsNotifications(
@@ -200,7 +200,7 @@ func (s *Server) EnableUserCommentsNotifications(
 	}
 
 	if in.GetUserId() == userCtx.UserID {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	err = s.userRepository.SetDisableUserCommentsNotifications(
@@ -230,7 +230,7 @@ func (s *Server) GetUserPreferences(
 	}
 
 	if in.GetUserId() == userCtx.UserID {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	prefs, err := s.userRepository.UserPreferences(ctx, userCtx.UserID, in.GetUserId())
@@ -397,7 +397,7 @@ func (s *Server) DeleteUserAccount(
 	}
 
 	if !canRemove {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	err = s.userRepository.RemoveUserAccount(ctx, in.GetId())
@@ -418,7 +418,7 @@ func (s *Server) DeleteUserPhoto(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleUsersModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 {
@@ -501,7 +501,7 @@ func (s *Server) UpdateUser(
 	}
 
 	if userCtx.UserID != values.GetId() {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	maskPaths := in.GetUpdateMask().GetPaths()
@@ -573,7 +573,7 @@ func (s *Server) setUserBlacklist(
 	}
 
 	if in.GetUserId() == userCtx.UserID {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	err = s.userRepository.SetUserBlacklist(ctx, userCtx.UserID, in.GetUserId(), blacklisted)

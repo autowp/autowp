@@ -89,7 +89,7 @@ func (s *Server) GetIP(ctx context.Context, in *pb.GetIPRequest) (*pb.IP, error)
 	}
 
 	if ip == nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	m := make(map[string]bool)

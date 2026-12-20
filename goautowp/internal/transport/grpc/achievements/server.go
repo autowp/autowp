@@ -5,6 +5,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/achievements"
+	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -28,7 +29,7 @@ func (s *Server) GetUserAchievements(
 ) (*pb.UserAchievementsList, error) {
 	userID := in.GetUserId()
 	if userID == 0 {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	result, err := s.repository.UserAchievements(ctx, userID)

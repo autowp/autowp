@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	invalidIDMessage                = "invalid id"
 	gdprObjectionNameMaxLength      = 255
 	gdprObjectionReferenceMaxLength = 255
 	gdprObjectionNoteMaxLength      = 4000
@@ -46,7 +47,7 @@ func (s *Server) CreateGdprObjection(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	fv := make([]*errdetails.BadRequest_FieldViolation, 0)
@@ -153,7 +154,7 @@ func (s *Server) GetGdprObjections(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, pages, err := s.complianceRepository.List(ctx, compliance.ListOptions{
@@ -194,11 +195,11 @@ func (s *Server) DeleteGdprObjection(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 {
-		return nil, status.Error(codes.InvalidArgument, "invalid id")
+		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
 	row, found, err := s.complianceRepository.Get(ctx, in.GetId())
@@ -207,7 +208,7 @@ func (s *Server) DeleteGdprObjection(
 	}
 
 	if !found {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	names, err := s.complianceRepository.Names(ctx, in.GetId())
@@ -221,7 +222,7 @@ func (s *Server) DeleteGdprObjection(
 	}
 
 	if !ok {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	err = s.events.Add(ctx, audit.Event{
@@ -246,11 +247,11 @@ func (s *Server) AcknowledgeGdprObjectionHit(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 {
-		return nil, status.Error(codes.InvalidArgument, "invalid id")
+		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
 	row, found, err := s.complianceRepository.Get(ctx, in.GetId())
@@ -259,7 +260,7 @@ func (s *Server) AcknowledgeGdprObjectionHit(
 	}
 
 	if !found {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	names, err := s.complianceRepository.Names(ctx, in.GetId())
@@ -294,11 +295,11 @@ func (s *Server) GetGdprObjectionSourceText(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 {
-		return nil, status.Error(codes.InvalidArgument, "invalid id")
+		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
 	row, found, err := s.complianceRepository.Get(ctx, in.GetId())
@@ -307,7 +308,7 @@ func (s *Server) GetGdprObjectionSourceText(
 	}
 
 	if !found {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	text, err := s.complianceRepository.SourceText(ctx, row)
@@ -327,11 +328,11 @@ func (s *Server) GetGdprObjectionAffectedPictures(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 {
-		return nil, status.Error(codes.InvalidArgument, "invalid id")
+		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
 	pictureIDs, pictureIdentities, err := s.picturesRepository.PicturesSuppressedByObjection(ctx, in.GetId())
@@ -354,7 +355,7 @@ func (s *Server) GetGdprObjectionCleanupCandidates(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetObjectionId() == 0 {
@@ -383,11 +384,11 @@ func (s *Server) ResolveGdprObjectionCleanupCandidate(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 {
-		return nil, status.Error(codes.InvalidArgument, "invalid id")
+		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
 	ok, err := s.complianceRepository.ResolveCleanupCandidate(ctx, in.GetId(), userCtx.UserID)
@@ -396,7 +397,7 @@ func (s *Server) ResolveGdprObjectionCleanupCandidate(
 	}
 
 	if !ok {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	return &emptypb.Empty{}, nil
@@ -416,7 +417,7 @@ func (s *Server) AddGdprObjectionCleanupCandidate(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetObjectionId() == 0 {

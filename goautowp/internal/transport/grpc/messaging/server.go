@@ -156,7 +156,7 @@ func (s *Server) ClearFolder(
 			return nil, status.Error(codes.Internal, err.Error())
 		}
 	default:
-		return nil, status.Error(codes.InvalidArgument, "invalid argument")
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	return &emptypb.Empty{}, nil

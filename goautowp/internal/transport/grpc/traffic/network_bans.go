@@ -71,7 +71,7 @@ func (s *Server) networkBanUser(ctx context.Context) (int64, error) {
 	}
 
 	if !util.Contains(user.Roles, users.RoleUsersModer) {
-		return 0, status.Error(codes.PermissionDenied, "permission denied")
+		return 0, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	return user.UserID, nil

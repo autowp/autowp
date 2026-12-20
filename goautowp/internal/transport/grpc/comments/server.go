@@ -66,7 +66,7 @@ func (s *Server) GetCommentVotes(
 	}
 
 	if votes == nil {
-		return nil, status.Errorf(codes.NotFound, "not found")
+		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	rows := make([]schema.UsersRow, 0, len(votes.PositiveVotes)+len(votes.NegativeVotes))
@@ -172,7 +172,7 @@ func (s *Server) SetDeleted(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	isModer := util.Contains(userCtx.Roles, users.RoleCommentsModer)
@@ -187,7 +187,7 @@ func (s *Server) SetDeleted(
 		}
 	} else {
 		if !isModer {
-			return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+			return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 
 		err = s.repository.RestoreMessage(ctx, in.GetCommentId())
@@ -210,7 +210,7 @@ func (s *Server) UpdateComment(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	comment := in.GetComment()
@@ -271,11 +271,11 @@ func (s *Server) MoveComment(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleForumsModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	commentType, err := s.repository.GetCommentType(ctx, in.GetCommentId())
@@ -284,7 +284,7 @@ func (s *Server) MoveComment(
 	}
 
 	if commentType != schema.CommentMessageTypeIDForums {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	commentsType, err := commentmapper.TypeFromProto(in.GetTypeId())
@@ -310,7 +310,7 @@ func (s *Server) VoteComment(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	votesLeft, err := s.usersRepository.GetVotesLeft(ctx, userCtx.UserID)
@@ -398,7 +398,7 @@ func (s *Server) Add(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	InvalidParams, err := validateAddCommentRequest(ctx, in, s.repository, userCtx.UserID)
@@ -524,7 +524,7 @@ func (s *Server) GetMessage(
 	}
 
 	if row == nil {
-		return nil, status.Errorf(codes.NotFound, "not found")
+		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	return s.messageExtractor.Extract(
@@ -604,7 +604,7 @@ func (s *Server) GetMessages(
 			options.PicturesOfItemID = in.GetPicturesOfItemId()
 		}
 	} else if in.GetItemId() == 0 && in.GetUserId() == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetLimit() <= 0 {

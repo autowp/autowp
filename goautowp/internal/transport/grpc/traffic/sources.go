@@ -21,7 +21,7 @@ func (s *Server) GetTrafficSources(ctx context.Context, _ *emptypb.Empty) (*pb.T
 	}
 
 	if !util.Contains(user.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.traffic.SourcesTraffic(ctx)
@@ -56,7 +56,7 @@ func (s *Server) GetTrafficSourceIPs(
 	}
 
 	if !util.Contains(user.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.traffic.Monitoring.ListSourceIPs(ctx, request.GetSourceId(), trafficTopLimit)

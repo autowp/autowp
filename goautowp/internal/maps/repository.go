@@ -17,6 +17,7 @@ type Repository struct{ db *goqu.Database }
 func NewRepository(db *goqu.Database) *Repository { return &Repository{db: db} }
 
 const (
+	geometryCast = "?::geometry"
 	minLongitude = -180.0
 	maxLongitude = 180.0
 	worldWidth   = 360.0
@@ -249,7 +250,7 @@ func (s *Repository) itemPointsSelect(lngLo, latLo, lngHi, latHi float64) *goqu.
 	for _, lngRange := range normalizedLongitudeRanges(lngLo, lngHi) {
 		rangeExprs = append(rangeExprs, goqu.Func(
 			"ST_Intersects",
-			goqu.L("?::geometry", schema.ItemPointTablePointCol),
+			goqu.L(geometryCast, schema.ItemPointTablePointCol),
 			goqu.Func("ST_MakeEnvelope", lngRange[0], latLo, lngRange[1], latHi, schema.SRID),
 		))
 	}
@@ -274,7 +275,7 @@ func (s *Repository) pictureIDsInRange(
 			schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted),
 			goqu.Func(
 				"ST_Intersects",
-				goqu.L("?::geometry", schema.PictureTablePointCol),
+				goqu.L(geometryCast, schema.PictureTablePointCol),
 				goqu.Func("ST_MakeEnvelope", lngLo, latLo, lngHi, latHi, schema.SRID),
 			),
 		).
@@ -321,7 +322,7 @@ func (s *Repository) pictureCellsInRange(
 			schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted),
 			goqu.Func(
 				"ST_Intersects",
-				goqu.L("?::geometry", schema.PictureTablePointCol),
+				goqu.L(geometryCast, schema.PictureTablePointCol),
 				goqu.Func("ST_MakeEnvelope", lngLo, latLo, lngHi, latHi, schema.SRID),
 			),
 		).

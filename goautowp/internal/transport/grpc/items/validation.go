@@ -11,6 +11,7 @@ import (
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
@@ -140,7 +141,7 @@ func (v *itemValidation) validateTypeAndEngine(ctx context.Context, roles []stri
 		} else {
 			changesRestrictedEngineInherit := item.GetId() > 0 || (item.GetId() == 0 && item.GetEngineInherit())
 			if changesRestrictedEngineInherit && !canEditEngine {
-				v.add(engineInheritField, "permission denied")
+				v.add(engineInheritField, grpcerrors.PermissionDeniedMessage)
 			}
 		}
 	}
@@ -154,7 +155,7 @@ func (v *itemValidation) validateTypeAndEngine(ctx context.Context, roles []stri
 				v.add(engineItemIDField, "engine_item_id can be used only for vehicle")
 			}
 		case changesRestrictedEngineItemID && !canEditEngine:
-			v.add(engineItemIDField, "permission denied")
+			v.add(engineItemIDField, grpcerrors.PermissionDeniedMessage)
 		default:
 			if item.GetEngineItemId() > 0 {
 				_, err := v.repository.Item(ctx, &query.ItemListOptions{

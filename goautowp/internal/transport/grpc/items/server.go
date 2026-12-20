@@ -463,7 +463,7 @@ func (s *Server) Item(ctx context.Context, in *pb.ItemRequest) (*pb.Item, error)
 	fields := itemmapper.FieldsFromProto(in.GetFields())
 
 	if requestsModeratorOnlyFields(fields) && !isModer {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	res, err := s.repository.Item(ctx, &query.ItemListOptions{
@@ -491,13 +491,13 @@ func (s *Server) List(ctx context.Context, in *pb.ItemsRequest) (*pb.ItemList, e
 
 	fields := itemmapper.FieldsFromProto(in.GetFields())
 	if requestsModeratorOnlyFields(fields) && !isModer {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	inOptions := in.GetOptions()
 
 	if requestsModeratorOnlyListFilter(inOptions) && !isModer {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	options, err := querymapper.ItemListOptionsFromProto(inOptions)
@@ -572,7 +572,7 @@ func (s *Server) GetItemsFirstChars(
 	inOptions := in.GetOptions()
 
 	if requestsModeratorOnlyListFilter(inOptions) && !isModer {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	options, err := querymapper.ItemListOptionsFromProto(inOptions)
@@ -656,7 +656,7 @@ func (s *Server) DeleteItemLink(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	err = s.repository.DeleteLink(ctx, in.GetId())
@@ -677,7 +677,7 @@ func (s *Server) CreateItemLink(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	InvalidParams, err := validateItemLink(in)
@@ -711,7 +711,7 @@ func (s *Server) UpdateItemLink(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	InvalidParams, err := validateItemLink(in)
@@ -819,11 +819,11 @@ func (s *Server) GetItemVehicleTypes(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetItemId() == 0 && in.GetVehicleTypeId() == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.repository.ItemVehicleTypes(ctx, in.GetItemId(), in.GetVehicleTypeId())
@@ -851,16 +851,16 @@ func (s *Server) GetItemVehicleType(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetItemId() == 0 && in.GetVehicleTypeId() == 0 {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	row, err := s.repository.ItemVehicleType(ctx, in.GetItemId(), in.GetVehicleTypeId())
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	if err != nil {
@@ -883,7 +883,7 @@ func (s *Server) CreateItemVehicleType(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	count, err := s.repository.Count(ctx, query.ItemListOptions{
@@ -918,7 +918,7 @@ func (s *Server) DeleteItemVehicleType(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	err = s.repository.RemoveItemVehicleType(ctx, in.GetItemId(), in.GetVehicleTypeId())
@@ -938,7 +938,7 @@ func (s *Server) GetItemLanguages(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.repository.ItemLanguageList(ctx, in.GetItemId())
@@ -998,7 +998,7 @@ func (s *Server) UpdateItemLanguage(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	InvalidParams, err := validateItemLanguage(in)
@@ -1145,7 +1145,7 @@ func (s *Server) GetItemParentLanguages(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.repository.ParentLanguageList(ctx, in.GetItemId(), in.GetParentId())
@@ -1175,7 +1175,7 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	var (
@@ -1463,7 +1463,7 @@ func (s *Server) SetItemParentLanguage(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	InvalidParams, err := validateItemParentLanguage(in)
@@ -1674,7 +1674,7 @@ func (s *Server) CreateItemParent(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	InvalidParams, err := validateItemParent(in)
@@ -1786,7 +1786,7 @@ func (s *Server) UpdateItemParent(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	InvalidParams, err := validateItemParent(in)
@@ -1823,7 +1823,7 @@ func (s *Server) DeleteItemParent(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	item, err := s.repository.Item(
@@ -1909,7 +1909,7 @@ func (s *Server) MoveItemParent(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -2002,7 +2002,7 @@ func (s *Server) RefreshInheritance(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleAdmin) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -2029,7 +2029,7 @@ func (s *Server) SetUserItemSubscription(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetSubscribed() {
@@ -2089,7 +2089,7 @@ func (s *Server) GetItemParent(
 
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 	if !isModer {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	inOptions := in.GetOptions()
@@ -2144,7 +2144,7 @@ func (s *Server) GetItemParents(
 	inOptions := in.GetOptions()
 
 	if inOptions.GetItemId() == 0 && inOptions.GetParentId() == 0 && !isModer {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	options, err := querymapper.ItemParentListOptionsFromProto(inOptions)
@@ -2453,7 +2453,7 @@ func (s *Server) GetAlpha(ctx context.Context, _ *emptypb.Empty) (*pb.AlphaRespo
 
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 	if !isModer {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	chars, err := s.repository.FirstCharacters(ctx)
@@ -2507,7 +2507,7 @@ func (s *Server) CreateItem(ctx context.Context, in *pb.Item) (*pb.ItemID, error
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	in.Id = 0
@@ -2670,7 +2670,7 @@ func (s *Server) SuppressAuthor( //nolint:maintidx // Coordinate author suppress
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetItemId() == 0 {
@@ -2907,7 +2907,7 @@ func (s *Server) UpdateItem( //nolint:maintidx // Apply all masked item fields i
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetItem().GetId() == 0 {
@@ -3242,7 +3242,7 @@ func (s *Server) GetTree(ctx context.Context, in *pb.GetTreeRequest) (*pb.TreeIt
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 {
@@ -3276,7 +3276,7 @@ func (s *Server) GetVehicleTypes(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.catalogue.VehicleTypesTree(ctx, 0)

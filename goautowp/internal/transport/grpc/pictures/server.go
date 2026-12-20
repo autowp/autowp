@@ -52,11 +52,12 @@ import (
 )
 
 const (
-	newboxPicturesPerPage   = 60
-	newboxPicturesPerLine   = 6
-	newboxGroupTypeItem     = "item"
-	newboxGroupTypePicture  = "picture"
-	newboxGroupTypePictures = "pictures"
+	refreshPicturesCountErrorPrefix = "RefreshPicturesCount error: "
+	newboxPicturesPerPage           = 60
+	newboxPicturesPerLine           = 6
+	newboxGroupTypeItem             = "item"
+	newboxGroupTypePicture          = "picture"
+	newboxGroupTypePictures         = "pictures"
 
 	galleryItemsPerPage = 10
 
@@ -225,7 +226,7 @@ func (s *Server) CreateModerVoteTemplate(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	fvs, err := validateModerVoteTemplate(in)
@@ -270,7 +271,7 @@ func (s *Server) DeleteModerVoteTemplate(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	err = s.repository.DeleteModerVoteTemplate(ctx, in.GetId(), userCtx.UserID)
@@ -295,7 +296,7 @@ func (s *Server) GetModerVoteTemplates(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.repository.GetModerVoteTemplates(ctx, userCtx.UserID)
@@ -327,7 +328,7 @@ func (s *Server) DeleteModerVote(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	pictureID := in.GetPictureId()
@@ -367,7 +368,7 @@ func (s *Server) UpdateModerVote(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RolePicturesModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	InvalidParams, err := validateUpdateModerVoteRequest(in)
@@ -623,11 +624,11 @@ func (s *Server) DeleteSimilar(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if in.GetId() == 0 || in.GetSimilarPictureId() == 0 {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -662,7 +663,7 @@ func (s *Server) Repair(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	err = s.repository.Repair(ctx, in.GetId())
@@ -725,7 +726,7 @@ func (s *Server) SetPictureItemItemID(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RolePicturesModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
@@ -782,7 +783,7 @@ func (s *Server) DeletePictureItem(
 	}
 
 	if !allowed {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
@@ -799,7 +800,7 @@ func (s *Server) DeletePictureItem(
 	}
 
 	if !success {
-		return nil, status.Errorf(codes.NotFound, "not found")
+		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	err = s.events.Add(ctx, audit.Event{
@@ -838,7 +839,7 @@ func (s *Server) CreatePictureItem(
 	}
 
 	if !allowed {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
@@ -917,7 +918,7 @@ func (s *Server) ClearReplacePicture(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RolePicturesModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -955,12 +956,12 @@ func (s *Server) AcceptReplacePicture(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	pictureID := in.GetId()
 	if pictureID == 0 {
-		return nil, status.Errorf(codes.NotFound, "not found")
+		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	pic, err := s.repository.Picture(
@@ -971,7 +972,7 @@ func (s *Server) AcceptReplacePicture(
 	}
 
 	if !pic.ReplacePictureID.Valid {
-		return nil, status.Errorf(codes.NotFound, "not found")
+		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	replacePicture, err := s.repository.Picture(
@@ -982,7 +983,7 @@ func (s *Server) AcceptReplacePicture(
 	}
 
 	if !s.canReplace(pic, replacePicture, userCtx.Roles) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -1012,7 +1013,7 @@ func (s *Server) AcceptReplacePicture(
 		if success && pic.OwnerID.Valid {
 			err = s.userRepository.RefreshPicturesCount(ctx, pic.OwnerID.Int64)
 			if err != nil {
-				return nil, status.Error(codes.Internal, "RefreshPicturesCount error: "+err.Error())
+				return nil, status.Error(codes.Internal, refreshPicturesCountErrorPrefix+err.Error())
 			}
 		}
 	}
@@ -1027,7 +1028,7 @@ func (s *Server) AcceptReplacePicture(
 		if success && replacePicture.OwnerID.Valid {
 			err = s.userRepository.RefreshPicturesCount(ctx, replacePicture.OwnerID.Int64)
 			if err != nil {
-				return nil, status.Error(codes.Internal, "RefreshPicturesCount error: "+err.Error())
+				return nil, status.Error(codes.Internal, refreshPicturesCountErrorPrefix+err.Error())
 			}
 		}
 	}
@@ -1134,7 +1135,7 @@ func (s *Server) UpdatePicture(
 	if !isModer {
 		for _, field := range moderOnlyUpdatePictureFields {
 			if util.Contains(maskPaths, field) {
-				return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+				return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 			}
 		}
 	}
@@ -1263,7 +1264,7 @@ func (s *Server) GetPictureItem(
 
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 	if !isModer {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	options, err := querymapper.PictureItemListOptionsFromProto(in.GetOptions())
@@ -1302,7 +1303,7 @@ func (s *Server) GetPictureItems(
 	inOptions := in.GetOptions()
 
 	if inOptions.GetPictureId() == 0 && inOptions.GetItemId() == 0 {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	options, err := querymapper.PictureItemListOptionsFromProto(inOptions)
@@ -1785,7 +1786,7 @@ func (s *Server) GetCanonicalRoute(
 ) (*pb.CanonicalRoute, error) {
 	identity := in.GetIdentity()
 	if identity == "" {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	userCtx, err := s.auth.ValidateGRPC(ctx)
@@ -1901,12 +1902,12 @@ func (s *Server) CorrectFileNames(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	id := in.GetId()
 	if id == 0 {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	err = s.repository.CorrectFileNames(ctx, id)
@@ -1975,7 +1976,7 @@ func (s *Server) GetGallery(
 		row, err := s.repository.Picture(ctx, &filterCopy, nil, pictures.OrderByNone)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return nil, status.Errorf(codes.NotFound, "not found")
+				return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 			}
 
 			return nil, status.Error(codes.Internal, err.Error())
@@ -2087,7 +2088,7 @@ func (s *Server) setPictureStatus(
 		}
 
 		if !canAccept {
-			return status.Errorf(codes.PermissionDenied, "permission denied")
+			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 
 		isFirstTimeAccepted, success, err := s.repository.Accept(ctx, pic.ID, userCtx.UserID)
@@ -2110,7 +2111,7 @@ func (s *Server) setPictureStatus(
 				if err != nil {
 					return status.Error(
 						codes.Internal,
-						"RefreshPicturesCount error: "+err.Error(),
+						refreshPicturesCountErrorPrefix+err.Error(),
 					)
 				}
 			}
@@ -2125,7 +2126,7 @@ func (s *Server) setPictureStatus(
 		case schema.PictureStatusRemoving:
 			canRestore := util.Contains(userCtx.Roles, users.RoleAdmin)
 			if !canRestore {
-				return status.Errorf(codes.PermissionDenied, "permission denied")
+				return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 			}
 
 			err = s.restoreFromRemoving(ctx, pic.ID, userCtx.UserID)
@@ -2135,7 +2136,7 @@ func (s *Server) setPictureStatus(
 		case schema.PictureStatusAccepted:
 			canUnaccept := util.Contains(userCtx.Roles, users.RolePicturesModer)
 			if !canUnaccept {
-				return status.Errorf(codes.PermissionDenied, "permission denied")
+				return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 			}
 
 			err = s.unaccept(ctx, pic.ID, userCtx.UserID)
@@ -2151,7 +2152,7 @@ func (s *Server) setPictureStatus(
 		}
 
 		if !canDelete {
-			return status.Errorf(codes.PermissionDenied, "permission denied")
+			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 
 		success, err := s.repository.QueueRemove(ctx, pic.ID, userCtx.UserID)
@@ -2176,10 +2177,10 @@ func (s *Server) setPictureStatus(
 		}
 
 	case pb.PictureStatus_PICTURE_STATUS_REMOVED:
-		return status.Errorf(codes.PermissionDenied, "permission denied")
+		return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 
 	case pb.PictureStatus_PICTURE_STATUS_UNKNOWN:
-		return status.Errorf(codes.InvalidArgument, "invalid argument")
+		return status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	return nil
@@ -2191,7 +2192,7 @@ func (s *Server) setPictureCopyrights(
 	success, textID, err := s.repository.SetPictureCopyrights(ctx, pictureID, copyrights, userCtx.UserID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return status.Errorf(codes.NotFound, "not found")
+			return status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 		}
 
 		return status.Error(codes.Internal, err.Error())
@@ -2289,7 +2290,7 @@ func (s *Server) requirePictureOwnerOrModer(
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, status.Errorf(codes.NotFound, "not found")
+			return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 		}
 
 		return nil, status.Error(codes.Internal, err.Error())
@@ -2301,7 +2302,7 @@ func (s *Server) requirePictureOwnerOrModer(
 			(allowAcceptedIfEmpty && pic.Status == schema.PictureStatusAccepted)
 
 		if !isOwner || !statusOK {
-			return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+			return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 	}
 
@@ -2429,7 +2430,7 @@ func (s *Server) setPictureItemArea(
 	ctx context.Context, values *pb.PictureItem, userCtx authn.User,
 ) error {
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return status.Errorf(codes.PermissionDenied, "permission denied")
+		return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	pictureItemType := picturemapper.ItemTypeFromProto(values.GetType())
@@ -2468,7 +2469,7 @@ func (s *Server) setPictureItemPerspective(
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
 		pictureID := values.GetPictureId()
 		if pictureID == 0 {
-			return status.Error(codes.NotFound, "not found")
+			return status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 		}
 
 		pic, err := s.repository.Picture(
@@ -2480,7 +2481,7 @@ func (s *Server) setPictureItemPerspective(
 
 		if !pic.OwnerID.Valid || pic.OwnerID.Int64 != userCtx.UserID ||
 			pic.Status != schema.PictureStatusInbox {
-			return status.Errorf(codes.PermissionDenied, "permission denied")
+			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 	}
 
@@ -2636,7 +2637,7 @@ func (s *Server) enforcePictureImageOperation(
 	pictureID int64,
 ) (int64, error) {
 	if pictureID == 0 {
-		return 0, status.Error(codes.NotFound, "not found")
+		return 0, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	userCtx, err := s.auth.ValidateGRPC(ctx)
@@ -2649,7 +2650,7 @@ func (s *Server) enforcePictureImageOperation(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return 0, status.Errorf(codes.PermissionDenied, "permission denied")
+		return 0, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	pic, err := s.repository.Picture(
@@ -2660,13 +2661,13 @@ func (s *Server) enforcePictureImageOperation(
 	}
 
 	if pic == nil {
-		return 0, status.Errorf(codes.NotFound, "not found")
+		return 0, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	canNormalize := pic.Status == schema.PictureStatusInbox &&
 		util.Contains(userCtx.Roles, users.RolePicturesModer)
 	if !canNormalize {
-		return 0, status.Errorf(codes.PermissionDenied, "permission denied")
+		return 0, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	return userCtx.UserID, nil
@@ -3066,13 +3067,13 @@ func (s *Server) isRestricted(in *pb.PicturesRequest, isModer bool, userID int64
 		inOptions.GetAddedFrom() != nil || inOptions.GetPictureItem().GetExcludeAncestorOrSelfId() != 0 ||
 		len(inOptions.GetLicenses()) > 0)
 	if restricted {
-		return status.Error(codes.PermissionDenied, "permission denied")
+		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	restricted = !isModer && (fields.GetAcceptedCount() || fields.GetExif() || fields.GetIsLast() ||
 		fields.GetSpecialName() || fields.GetSiblings() != nil)
 	if restricted {
-		return status.Error(codes.PermissionDenied, "permission denied")
+		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	return nil

@@ -21,7 +21,7 @@ func (s *Server) GetTrafficNetworks(ctx context.Context, _ *emptypb.Empty) (*pb.
 	}
 
 	if !util.Contains(user.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.traffic.NetworksTraffic(ctx, trafficTopLimit)
@@ -61,7 +61,7 @@ func (s *Server) GetTrafficNetworkIPs(
 	}
 
 	if !util.Contains(user.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	prefix, err := netip.ParsePrefix(request.GetNetwork())

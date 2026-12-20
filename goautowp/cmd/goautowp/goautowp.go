@@ -5,7 +5,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	_ "time/tzdata"
+	_ "time/tzdata" // Embed time zone data for deployments without a system zoneinfo database.
 
 	"github.com/autowp/goautowp"
 	"github.com/autowp/goautowp/internal/config"

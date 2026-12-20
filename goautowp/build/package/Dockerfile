@@ -20,9 +20,10 @@ RUN apt-get update -qqy && \
     apt-get -qqy --no-install-recommends install \
         adduser \
         ca-certificates \
-        libaom3 \
         imagemagick-7.q16 \
         imagemagick-7.q16hdri \
+        libaom3 \
+        libde265-0 \
         libheif-plugin-aomdec \
         libheif-plugin-aomenc \
         libheif-plugin-dav1d \
@@ -38,7 +39,6 @@ RUN apt-get update -qqy && \
         libheif-plugin-x265 \
         libheif1 \
         libltdl7 \
-        libde265-0 \
         pkg-config \
         tzdata \
     && \

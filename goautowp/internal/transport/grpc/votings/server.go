@@ -16,6 +16,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+const votingNotFoundMessage = "Voting not found"
+
 type Server struct {
 	pb.UnimplementedVotingsServer
 
@@ -44,7 +46,7 @@ func (s *Server) GetVoting(ctx context.Context, in *pb.VotingRequest) (*pb.Votin
 	voting, variants, err := s.repository.Voting(ctx, id, userCtx.UserID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, status.Error(codes.NotFound, "Voting not found")
+			return nil, status.Error(codes.NotFound, votingNotFoundMessage)
 		}
 
 		return nil, status.Error(codes.Internal, err.Error())
@@ -100,14 +102,14 @@ func (s *Server) Vote(ctx context.Context, in *pb.CreateVoteRequest) (*emptypb.E
 	success, err := s.repository.Vote(ctx, id, vote.GetVotingVariantVoteIds(), userCtx.UserID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, status.Error(codes.NotFound, "Voting not found")
+			return nil, status.Error(codes.NotFound, votingNotFoundMessage)
 		}
 
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	if !success {
-		return nil, status.Error(codes.NotFound, "Voting not found")
+		return nil, status.Error(codes.NotFound, votingNotFoundMessage)
 	}
 
 	return &emptypb.Empty{}, nil

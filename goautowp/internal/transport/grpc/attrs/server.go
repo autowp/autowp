@@ -16,6 +16,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+const specificationsEditRequiredMessage = "PermissionDenied: specifications.edit is required"
+
 type Server struct {
 	pb.UnimplementedAttrsServer
 
@@ -40,7 +42,7 @@ func (s *Server) GetAttribute(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	row, err := s.repository.Attribute(ctx, in.GetId())
@@ -49,7 +51,7 @@ func (s *Server) GetAttribute(
 	}
 
 	if row == nil {
-		return nil, status.Error(codes.NotFound, "not found")
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
 	return convertAttribute(row), nil
@@ -64,7 +66,7 @@ func (s *Server) ListAttributes(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.repository.Attributes(
@@ -116,7 +118,7 @@ func (s *Server) GetListOptions(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	rows, err := s.repository.ListOptions(ctx, in.GetAttributeId())
@@ -223,7 +225,7 @@ func (s *Server) GetValues(
 	if userCtx.UserID == 0 {
 		return nil, status.Errorf(
 			codes.PermissionDenied,
-			"PermissionDenied: specifications.edit is required",
+			specificationsEditRequiredMessage,
 		)
 	}
 
@@ -264,7 +266,7 @@ func (s *Server) GetUserValues(
 	if userCtx.UserID == 0 {
 		return nil, status.Errorf(
 			codes.PermissionDenied,
-			"PermissionDenied: specifications.edit is required",
+			specificationsEditRequiredMessage,
 		)
 	}
 
@@ -317,7 +319,7 @@ func (s *Server) GetConflicts(
 	}
 
 	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	const conflictsPerPage = 30
@@ -430,7 +432,7 @@ func (s *Server) SetUserValues(
 	if userCtx.UserID == 0 {
 		return nil, status.Errorf(
 			codes.PermissionDenied,
-			"PermissionDenied: specifications.edit is required",
+			specificationsEditRequiredMessage,
 		)
 	}
 

@@ -35,7 +35,7 @@ func (s *Server) GetEvents(ctx context.Context, in *pb.LogEventsRequest) (*pb.Lo
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Error(codes.PermissionDenied, "permission denied")
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	res, pages, err := s.repository.Events(ctx, log.ListOptions{

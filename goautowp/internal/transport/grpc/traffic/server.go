@@ -59,7 +59,7 @@ func (s *Server) GetTrafficTop(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	items, err := s.traffic.Monitoring.ListOfTop(ctx, trafficTopLimit)
@@ -80,12 +80,12 @@ func (s *Server) DeleteTrafficBlacklistItem(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleUsersModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	ip := net.ParseIP(in.GetIpAddress())
 	if ip == nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	err = s.traffic.Ban.Remove(ctx, ip)
@@ -106,12 +106,12 @@ func (s *Server) DeleteTrafficWhitelistItem(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	ip := net.ParseIP(in.GetIpAddress())
 	if ip == nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	err = s.traffic.Whitelist.Remove(ctx, ip)
@@ -132,14 +132,14 @@ func (s *Server) CreateTrafficBlacklistItem(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleUsersModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	item := in.GetItem()
 
 	ip := net.ParseIP(item.GetIpAddress())
 	if ip == nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	duration := time.Hour * time.Duration(item.GetPeriod())
@@ -162,14 +162,14 @@ func (s *Server) CreateTrafficWhitelistItem(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	item := in.GetItem()
 
 	ip := net.ParseIP(item.GetIpAddress())
 	if ip == nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid argument")
+		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -197,7 +197,7 @@ func (s *Server) GetTrafficWhitelistItems(
 	}
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
-		return nil, status.Errorf(codes.PermissionDenied, "permission denied")
+		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	list, pages, err := s.traffic.Whitelist.List(ctx, in.GetPage())
