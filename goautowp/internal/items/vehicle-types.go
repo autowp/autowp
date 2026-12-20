@@ -5,14 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
-	"time"
 
+	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
-
-const vehicleTypeUpdateTimeout = 5 * time.Minute
 
 func (s *Repository) ItemVehicleTypes(
 	ctx context.Context,
@@ -100,84 +98,68 @@ func (s *Repository) RefreshItemVehicleTypeInheritanceFromParents(ctx context.Co
 	return s.updateItemVehicleTypes(ctx, itemID, nil)
 }
 
-// Once a mutation starts, finish its inheritance propagation even if the caller disconnects.
-// Recursive updates share this bounded context, and acquire only one item lock at a time.
 func (s *Repository) updateItemVehicleTypes(
 	ctx context.Context,
 	itemID int64,
 	mutate func(context.Context, *goqu.TxDatabase) (bool, error),
 ) error {
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("items.updateItemVehicleTypes: %w", err)
-	}
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		if err := lockHierarchy(ctx, tx); err != nil {
+			return err
+		}
 
-	updateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), vehicleTypeUpdateTimeout)
-	defer cancel()
+		return mutateVehicleSubtree(ctx, tx, itemID, mutate)
+	})
 
-	return s.updateItemVehicleTypesLocked(updateCtx, itemID, mutate)
+	return errutil.Wrap(err, "update vehicle types")
 }
 
-func (s *Repository) updateItemVehicleTypesLocked(
+func refreshVehicleSubtree(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
+	return mutateVehicleSubtree(ctx, tx, id, nil)
+}
+
+func mutateVehicleSubtree(
 	ctx context.Context,
-	itemID int64,
+	tx *goqu.TxDatabase,
+	id int64,
 	mutate func(context.Context, *goqu.TxDatabase) (bool, error),
 ) error {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	var locked int64
+
+	found, err := tx.From(schema.ItemTable).Select(schema.ItemTableIDCol).Where(schema.ItemTableIDCol.Eq(id)).
+		ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &locked)
 	if err != nil {
-		return fmt.Errorf("items.updateItemVehicleTypesLocked: BeginTx: %w", err)
-	}
-
-	// Rollback also covers panics; after a successful commit it is a harmless no-op.
-	defer func() { _ = tx.Rollback() }()
-
-	var lockedID int64
-
-	found, err := tx.Select(schema.ItemTableIDCol).From(schema.ItemTable).
-		Where(schema.ItemTableIDCol.Eq(itemID)).ForUpdate(goqu.Wait).
-		ScanValContext(ctx, &lockedID)
-	if err != nil {
-		return fmt.Errorf("items.updateItemVehicleTypesLocked: scan result: %w", err)
+		return fmt.Errorf("lock vehicle: %w", err)
 	}
 
 	if !found {
 		return ErrItemNotFound
 	}
 
-	changed := false
+	var ownChanged bool
 	if mutate != nil {
-		changed, err = mutate(ctx, tx)
+		ownChanged, err = mutate(ctx, tx)
 		if err != nil {
 			return err
 		}
 	}
 
-	inheritedChanged, err := refreshItemVehicleTypes(ctx, tx, itemID)
-	if err != nil {
+	changed, err := refreshItemVehicleTypes(ctx, tx, id)
+	if err != nil || (!changed && !ownChanged) {
 		return err
 	}
 
-	changed = changed || inheritedChanged
+	var children []int64
 
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("items.updateItemVehicleTypesLocked: Commit: %w", err)
-	}
-
-	if !changed {
-		return nil
-	}
-
-	// Commit before visiting descendants: a child must see the committed parent values,
-	// and overlapping updates must never hold parent and child locks in opposite order.
-	ids := []int64{}
-
-	err = s.db.Select(schema.ItemParentTableItemIDCol).From(schema.ItemParentTable).
-		Where(schema.ItemParentTableParentIDCol.Eq(itemID)).ScanValsContext(ctx, &ids)
+	err = tx.From(schema.ItemParentTable).Select(schema.ItemParentTableItemIDCol).
+		Where(schema.ItemParentTableParentIDCol.Eq(id)).
+		Order(schema.ItemParentTableItemIDCol.Asc()).ScanValsContext(ctx, &children)
 	if err != nil {
-		return fmt.Errorf("items.updateItemVehicleTypesLocked: scan rows: %w", err)
+		return fmt.Errorf("read vehicle children: %w", err)
 	}
 
-	for _, childID := range ids {
-		if err := s.updateItemVehicleTypesLocked(ctx, childID, nil); err != nil {
+	for _, child := range children {
+		if err := refreshVehicleSubtree(ctx, tx, child); err != nil {
 			return err
 		}
 	}

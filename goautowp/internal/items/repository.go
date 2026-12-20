@@ -825,31 +825,26 @@ func (s *Repository) UpdateItemParent(
 	return changed && err == nil, errutil.Wrap(err, "update parent")
 }
 
-func (s *Repository) UpdateInheritance(ctx context.Context, itemID int64) error {
-	var item schema.ItemRow
+// RefreshInheritance repairs the full subtree, including branches with an unchanged root.
+func (s *Repository) RefreshInheritance(
+	ctx context.Context,
+	itemID int64,
+	refresh func(context.Context, *goqu.TxDatabase, int64) error,
+) error {
+	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		if err := lockHierarchy(ctx, tx); err != nil {
+			return err
+		}
 
-	success, err := s.db.Select(
-		schema.ItemTableIDCol,
-		schema.ItemTableIsConceptCol,
-		schema.ItemTableIsConceptInheritCol,
-		schema.ItemTableEngineInheritCol,
-		schema.ItemTableVehicleTypeInheritCol,
-		schema.ItemTableSpecInheritCol,
-		schema.ItemTableSpecIDCol,
-		schema.ItemTableEngineItemIDCol,
-	).
-		From(schema.ItemTable).
-		Where(schema.ItemTableIDCol.Eq(itemID)).
-		ScanStructContext(ctx, &item)
-	if err != nil {
-		return fmt.Errorf("items.UpdateInheritance: scan result: %w", err)
-	}
+		writer := s.edit(tx).Repository
+		if err := writer.updateInheritance(ctx, itemID, nil, make(map[int64]bool)); err != nil {
+			return err
+		}
 
-	if !success {
-		return ErrItemNotFound
-	}
+		return refreshChanged(ctx, tx, refresh, append([]int64{itemID}, writer.engineChanges...))
+	})
 
-	return s.updateItemInheritance(ctx, item)
+	return errutil.Wrap(err, "refresh item inheritance")
 }
 
 func (s *Repository) RefreshAutoByVehicle(ctx context.Context, itemID int64) (bool, error) {
@@ -2792,27 +2787,29 @@ func (s *Repository) extractCatname(
 		}
 	}
 
-	catnameTemplate := filter.SanitizeFilename(diffName)
+	return s.availableCatname(ctx, vehicleRow.ID, brandRow.ID, filter.SanitizeFilename(diffName))
+}
 
-	i := 0
-	allowed := false
-	catname := ""
+func (s *Repository) availableCatname(ctx context.Context, itemID, parentID int64, base string) (string, error) {
+	chars := []rune(base)
 
-	for !allowed {
-		catname = catnameTemplate
+	for i := 0; ; i++ {
+		suffix := ""
 		if i > 0 {
-			catname = catname + "_" + strconv.Itoa(i)
+			suffix = "_" + strconv.Itoa(i)
 		}
 
-		allowed, err = s.isAllowedCatname(ctx, vehicleRow.ID, brandRow.ID, catname)
+		candidate := string(chars[:min(len(chars), schema.ItemParentMaxCatname-len(suffix))]) + suffix
+
+		allowed, err := s.isAllowedCatname(ctx, itemID, parentID, candidate)
 		if err != nil {
 			return "", err
 		}
 
-		i++
+		if allowed {
+			return candidate, nil
+		}
 	}
-
-	return catname, nil
 }
 
 type sortedColumnMapItem struct {
@@ -2904,7 +2901,63 @@ func (s *Repository) collectAncestorsIDs(ctx context.Context, id int64) ([]int64
 	return ids, nil
 }
 
-func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemRow) error {
+func (s *Repository) updateInheritance(
+	ctx context.Context,
+	id int64,
+	previous *schema.ItemRow,
+	visited map[int64]bool,
+) error {
+	var car schema.ItemRow
+
+	found, err := s.db.From(schema.ItemTable).Select(
+		schema.ItemTableIDCol, schema.ItemTableIsConceptCol, schema.ItemTableIsConceptInheritCol,
+		schema.ItemTableEngineInheritCol, schema.ItemTableEngineItemIDCol,
+		schema.ItemTableSpecInheritCol, schema.ItemTableSpecIDCol,
+	).Where(schema.ItemTableIDCol.Eq(id)).ForNoKeyUpdate(goqu.Wait).ScanStructContext(ctx, &car)
+	if err != nil {
+		return fmt.Errorf("read inheritance: %w", err)
+	}
+
+	if !found {
+		return ErrItemNotFound
+	}
+
+	if previous == nil {
+		previous = &car
+	}
+
+	changed, err := s.updateItemInheritance(ctx, car, *previous)
+	if err != nil {
+		return err
+	}
+	// A shared descendant must be revisited if a second parent changes later.
+	if !changed && (visited == nil || visited[id]) {
+		return nil
+	}
+
+	if visited != nil {
+		visited[id] = true
+	}
+
+	var children []int64
+
+	err = s.db.From(schema.ItemParentTable).Select(schema.ItemParentTableItemIDCol).
+		Where(schema.ItemParentTableParentIDCol.Eq(id)).
+		Order(schema.ItemParentTableItemIDCol.Asc()).ScanValsContext(ctx, &children)
+	if err != nil {
+		return fmt.Errorf("read inheritance children: %w", err)
+	}
+
+	for _, child := range children {
+		if err := s.updateInheritance(ctx, child, nil, visited); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *Repository) updateItemInheritance(ctx context.Context, car, previous schema.ItemRow) (bool, error) {
 	var parents []schema.ItemRow
 
 	err := s.db.Select(
@@ -2915,7 +2968,7 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 		Where(schema.ItemParentTableItemIDCol.Eq(car.ID)).
 		ScanStructsContext(ctx, &parents)
 	if err != nil {
-		return fmt.Errorf("items.updateItemInheritance: scan rows: %w", err)
+		return false, fmt.Errorf("items.updateItemInheritance: scan rows: %w", err)
 	}
 
 	set := goqu.Record{}
@@ -2926,44 +2979,21 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 
 	inheritSpec(car, parents, set)
 
-	if _, changed := set[schema.ItemTableEngineItemIDColName]; changed && s.engineChanges != nil {
-		s.engineChanges = append(s.engineChanges, car.ID)
-	}
-
-	if len(set) > 0 || !car.VehicleTypeInherit || slices.Contains(s.engineChanges, car.ID) {
-		if len(set) > 0 {
-			_, err = s.db.Update(schema.ItemTable).Set(set).
-				Where(schema.ItemTableIDCol.Eq(car.ID)).
-				Executor().ExecContext(ctx)
-			if err != nil {
-				return fmt.Errorf("items.updateItemInheritance: execute statement: %w", err)
-			}
-		}
-
-		var childItems []schema.ItemRow
-
-		err = s.db.Select(
-			schema.ItemTableIDCol, schema.ItemTableIsConceptCol, schema.ItemTableIsConceptInheritCol,
-			schema.ItemTableEngineInheritCol, schema.ItemTableEngineItemIDCol, schema.ItemTableVehicleTypeInheritCol,
-			schema.ItemTableSpecInheritCol, schema.ItemTableSpecIDCol,
-		).
-			From(schema.ItemTable).
-			Join(schema.ItemParentTable, goqu.On(schema.ItemTableIDCol.Eq(schema.ItemParentTableItemIDCol))).
-			Where(schema.ItemParentTableParentIDCol.Eq(car.ID)).
-			ScanStructsContext(ctx, &childItems)
+	if len(set) > 0 {
+		_, err = s.db.Update(schema.ItemTable).Set(set).Where(schema.ItemTableIDCol.Eq(car.ID)).
+			Returning(schema.ItemTableEngineItemIDCol, schema.ItemTableSpecIDCol, schema.ItemTableIsConceptCol).
+			Executor().ScanStructContext(ctx, &car)
 		if err != nil {
-			return fmt.Errorf("items.updateItemInheritance: scan rows: %w", err)
-		}
-
-		for _, child := range childItems {
-			err = s.updateItemInheritance(ctx, child)
-			if err != nil {
-				return err
-			}
+			return false, fmt.Errorf("write inherited fields: %w", err)
 		}
 	}
 
-	return nil
+	engineChanged := car.EngineItemID != previous.EngineItemID
+	if engineChanged {
+		s.engineChanges = append(s.engineChanges, previous.ID)
+	}
+
+	return engineChanged || car.SpecID != previous.SpecID || car.IsConcept != previous.IsConcept, nil
 }
 
 func inheritSpec(car schema.ItemRow, parents []schema.ItemRow, set goqu.Record) {

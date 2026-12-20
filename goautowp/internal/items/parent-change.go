@@ -13,7 +13,7 @@ import (
 
 // ParentChange uses a zero From for creation and a zero To for removal.
 type ParentChange struct {
-	Event            *audit.Event
+	BuildEvent       func(*Repository) (audit.Event, error)
 	ItemID, From, To int64
 	Type             schema.ItemParentType
 	Catname          string
@@ -75,7 +75,7 @@ func (s *Repository) ChangeParent(
 		return false, err
 	}
 
-	if err := writer.UpdateInheritance(ctx, change.ItemID); err != nil {
+	if err := writer.updateInheritance(ctx, change.ItemID, nil, nil); err != nil {
 		return false, err
 	}
 
@@ -87,8 +87,13 @@ func (s *Repository) ChangeParent(
 		return false, err
 	}
 
-	if change.Event != nil {
-		if err := audit.AddTx(ctx, tx, *change.Event); err != nil {
+	if change.BuildEvent != nil {
+		event, err := change.BuildEvent(writer)
+		if err != nil {
+			return false, fmt.Errorf("build hierarchy event: %w", err)
+		}
+
+		if err := audit.AddTx(ctx, tx, event); err != nil {
 			return false, fmt.Errorf("record hierarchy change: %w", err)
 		}
 	}
@@ -113,42 +118,6 @@ func (s *Repository) applyParentChange(ctx context.Context, change ParentChange)
 	default:
 		return s.moveItemParent(ctx, change.ItemID, change.From, change.To)
 	}
-}
-
-func refreshVehicleSubtree(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
-	var locked int64
-
-	found, err := tx.From(schema.ItemTable).Select(schema.ItemTableIDCol).Where(schema.ItemTableIDCol.Eq(id)).
-		ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &locked)
-	if err != nil {
-		return fmt.Errorf("lock vehicle: %w", err)
-	}
-
-	if !found {
-		return ErrItemNotFound
-	}
-
-	changed, err := refreshItemVehicleTypes(ctx, tx, id)
-	if err != nil || !changed {
-		return err
-	}
-
-	var children []int64
-
-	err = tx.From(schema.ItemParentTable).Select(schema.ItemParentTableItemIDCol).
-		Where(schema.ItemParentTableParentIDCol.Eq(id)).
-		Order(schema.ItemParentTableItemIDCol.Asc()).ScanValsContext(ctx, &children)
-	if err != nil {
-		return fmt.Errorf("read vehicle children: %w", err)
-	}
-
-	for _, child := range children {
-		if err := refreshVehicleSubtree(ctx, tx, child); err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 func (s *Repository) createItemParent(
@@ -327,7 +296,30 @@ func (s *Repository) moveItemParent(
 		return false, errItemParentCycle
 	}
 
+	return s.moveParentRows(ctx, itemID, parentID, newParentID)
+}
+
+func (s *Repository) moveParentRows(ctx context.Context, itemID, parentID, newParentID int64) (bool, error) {
+	var oldCatname string
+
+	found, err := s.db.From(schema.ItemParentTable).Select(schema.ItemParentTableCatnameCol).
+		Where(schema.ItemParentTableItemIDCol.Eq(itemID), schema.ItemParentTableParentIDCol.Eq(parentID)).
+		ScanValContext(ctx, &oldCatname)
+	if err != nil {
+		return false, fmt.Errorf("read old parent path: %w", err)
+	}
+
+	if !found {
+		return false, nil
+	}
+
+	catname, err := s.availableCatname(ctx, itemID, newParentID, oldCatname)
+	if err != nil {
+		return false, err
+	}
+
 	res, err := s.db.Update(schema.ItemParentTable).Set(goqu.Record{
+		schema.ItemParentTableCatnameColName:  catname,
 		schema.ItemParentTableParentIDColName: newParentID,
 	}).Where(
 		schema.ItemParentTableItemIDCol.Eq(itemID),

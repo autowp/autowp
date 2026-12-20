@@ -91,6 +91,29 @@ func (s *Cache) FlushItemOfDayCache(ctx context.Context, itemID int64) error {
 	return errutil.Wrap(s.redis.Del(ctx, keys...).Err(), "itemofdaycache.FlushItemOfDayCache: redis command")
 }
 
+// FlushHierarchy also covers the current featured item when its route or categories
+// depend on an edited ancestor.
+func (s *Cache) FlushHierarchy(ctx context.Context, id int64) error {
+	if err := s.FlushItemOfDayCache(ctx, id); err != nil {
+		return err
+	}
+
+	current, err := s.repository.Current(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("current item of day: %w", err)
+	}
+
+	if current.ItemID == id {
+		return nil
+	}
+
+	return s.FlushItemOfDayCache(ctx, current.ItemID)
+}
+
 func (s *Cache) GetItemOfDay(ctx context.Context, lang string) (*pb.ItemOfDay, error) {
 	itemOfDay, err := s.repository.Current(ctx)
 	if err != nil {

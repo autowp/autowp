@@ -631,7 +631,9 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 
 func (s *Repository) AwardCommentTx(ctx context.Context, tx *goqu.TxDatabase, id int64) (func(), error) {
 	if s.awardComment == nil {
-		return func() {}, nil
+		return func() {
+			// Without an award provider there is no notification to send after commit.
+		}, nil
 	}
 
 	notify, err := s.awardComment(ctx, tx, id)

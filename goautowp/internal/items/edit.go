@@ -18,6 +18,7 @@ import (
 type Edit struct {
 	*Repository
 
+	previous   schema.ItemRow
 	tx         *goqu.TxDatabase
 	Compliance *compliance.Repository
 }
@@ -31,6 +32,7 @@ func (s *Repository) WithEdit(
 	apply func(*Edit) error,
 ) error {
 	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		edit := s.edit(tx)
 		if id != 0 {
 			// Take the table lock before the item lock in the same order as ChangeParent.
 			if _, err := tx.ExecContext(
@@ -40,10 +42,14 @@ func (s *Repository) WithEdit(
 				return fmt.Errorf("prepare item edit: %w", err)
 			}
 
-			var locked int64
-
-			found, err := tx.From(schema.ItemTable).Select(schema.ItemTableIDCol).Where(schema.ItemTableIDCol.Eq(id)).
-				ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &locked)
+			found, err := tx.From(schema.ItemTable).
+				Select(
+					schema.ItemTableIDCol, schema.ItemTableIsConceptCol,
+					schema.ItemTableSpecIDCol, schema.ItemTableEngineItemIDCol,
+				).
+				Where(schema.ItemTableIDCol.Eq(id)).
+				ForNoKeyUpdate(goqu.Wait).
+				ScanStructContext(ctx, &edit.previous)
 			if err != nil {
 				return fmt.Errorf("lock item: %w", err)
 			}
@@ -53,7 +59,6 @@ func (s *Repository) WithEdit(
 			}
 		}
 
-		edit := s.edit(tx)
 		if err := apply(edit); err != nil {
 			return err
 		}
@@ -124,8 +129,7 @@ func (s *Edit) CreateItem(
 		return 0, err
 	}
 
-	err = s.UpdateInheritance(ctx, itemID)
-	if err != nil {
+	if err := s.updateInheritance(ctx, itemID, nil, nil); err != nil {
 		return 0, err
 	}
 
@@ -191,16 +195,13 @@ func (s *Edit) UpdateItem(
 		}
 	}
 
-	if util.Contains(mask, "engine_item_id") || util.Contains(mask, "engine_inherit") {
-		s.engineChanges = append(s.engineChanges, row.ID)
+	if affectsInheritance(mask) {
+		if err := s.updateInheritance(ctx, row.ID, &s.previous, nil); err != nil {
+			return err
+		}
 	}
 
-	err := s.UpdateInheritance(ctx, row.ID)
-	if err != nil {
-		return err
-	}
-
-	_, err = s.UpdateOrderCache(ctx, row.ID)
+	_, err := s.UpdateOrderCache(ctx, row.ID)
 	if err != nil {
 		return err
 	}
@@ -460,4 +461,15 @@ func refreshChanged(
 	}
 
 	return nil
+}
+
+func affectsInheritance(mask []string) bool {
+	for _, field := range mask {
+		switch field {
+		case "engine_item_id", "engine_inherit", "is_concept", "is_concept_inherit", "spec_id", "spec_inherit":
+			return true
+		}
+	}
+
+	return false
 }

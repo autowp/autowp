@@ -177,12 +177,24 @@ func TestVehicleTypesCancellation(t *testing.T) {
 
 		return true, errutil.Wrap(err, "items.TestVehicleTypesCancellation: execute statement")
 	})
-	require.NoError(t, err)
-	requireVehicleTypes(t, db, 2, false, 20)
-	requireVehicleTypes(t, db, 3, true, 20)
+	require.ErrorIs(t, err, context.Canceled)
+	requireVehicleTypes(t, db, 2, false)
+	requireVehicleTypes(t, db, 3, true)
 
 	require.ErrorIs(t, repo.AddItemVehicleType(ctx, 2, 30), context.Canceled)
 	require.ErrorIs(t, repo.RemoveItemVehicleType(ctx, 2, 20), context.Canceled)
 	require.ErrorIs(t, repo.RefreshItemVehicleTypeInheritanceFromParents(ctx, 2), context.Canceled)
-	requireVehicleTypes(t, db, 2, false, 20)
+	requireVehicleTypes(t, db, 2, false)
+}
+
+func TestVehicleTypeDescendantFailure(t *testing.T) {
+	t.Parallel()
+	repo, db := vehicleTypesFixture(t)
+	ctx := t.Context()
+	_, err := db.ExecContext(ctx, "ALTER TABLE item_vehicle_type ADD CONSTRAINT reject_leaf CHECK (item_id <> 3)")
+	require.NoError(t, err)
+	require.ErrorContains(t, repo.AddItemVehicleType(ctx, 1, 20), "reject_leaf")
+	requireVehicleTypes(t, db, 1, false, 10)
+	requireVehicleTypes(t, db, 2, true)
+	requireVehicleTypes(t, db, 3, true)
 }

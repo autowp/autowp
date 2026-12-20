@@ -75,6 +75,8 @@ const (
 )
 
 const (
+	invalidItemID               = "invalid item ID"
+	invalidHierarchyIDs         = "invalid hierarchy IDs"
 	itemNameField               = "name"
 	itemParentNameField         = "name"
 	itemLinkNameField           = "name"
@@ -84,6 +86,14 @@ const (
 )
 
 func validateItemParent(parent *pb.ItemParent) ([]*errdetails.BadRequest_FieldViolation, error) {
+	if parent.GetItemId() <= 0 {
+		return []*errdetails.BadRequest_FieldViolation{{Field: "item_id", Description: invalidItemID}}, nil
+	}
+
+	if parent.GetParentId() <= 0 {
+		return []*errdetails.BadRequest_FieldViolation{{Field: "parent_id", Description: "invalid parent ID"}}, nil
+	}
+
 	var (
 		result   = make([]*errdetails.BadRequest_FieldViolation, 0)
 		problems []string
@@ -998,7 +1008,11 @@ func (s *Server) UpdateItemLanguage(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	InvalidParams, err := validateItemLanguage(in)
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
+
+	InvalidParams, err := validateItemLanguage(in, s.contentLanguages)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -1222,17 +1236,19 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 	}, nil
 }
 
-func validateItemLanguage(language *pb.ItemLanguage) ([]*errdetails.BadRequest_FieldViolation, error) {
+func validateItemLanguage(
+	language *pb.ItemLanguage,
+	languages []string,
+) ([]*errdetails.BadRequest_FieldViolation, error) {
 	var (
 		result   = make([]*errdetails.BadRequest_FieldViolation, 0)
 		problems []string
 		err      error
 	)
 
-	// language='xx' is the non-language-specific name that lives in item.name (see
-	// items.Repository.setItemLanguageName, called only by CreateItem/UpdateItem alongside the
-	// item.name write) - editing it here would desync the two without anything else noticing.
-	if language.GetLanguage() == schema.DefaultLanguageCode {
+	// The default name is maintained by CreateItem and UpdateItem.
+	if language.GetLanguage() == schema.DefaultLanguageCode ||
+		!slices.Contains(languages, language.GetLanguage()) {
 		result = append(result, &errdetails.BadRequest_FieldViolation{
 			Field:       itemLanguageLanguageField,
 			Description: "invalid language",
@@ -1345,6 +1361,18 @@ func (s *Server) SetItemParentLanguage(
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	if in.GetItemId() <= 0 || in.GetParentId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidHierarchyIDs)
+	}
+
+	if !slices.Contains(s.contentLanguages, in.GetLanguage()) {
+		return nil, grpcerrors.FieldViolations(
+			[]*errdetails.BadRequest_FieldViolation{
+				{Field: itemLanguageLanguageField, Description: "invalid language"},
+			},
+		)
 	}
 
 	InvalidParams, err := validateItemParentLanguage(in)
@@ -1573,86 +1601,16 @@ func (s *Server) CreateItemParent(
 		return nil, grpcerrors.FieldViolations(InvalidParams)
 	}
 
-	item, err := s.repository.Item(
-		ctx, &query.ItemListOptions{ItemID: in.GetItemId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{NameText: true},
-	)
-	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return nil, status.Error(codes.NotFound, err.Error())
-		}
-
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	parentItem, err := s.repository.Item(
-		ctx, &query.ItemListOptions{ItemID: in.GetParentId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{NameText: true},
-	)
-	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return nil, status.Error(codes.NotFound, err.Error())
-		}
-
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	parentNameText, err := s.formatItemNameText(parentItem, audit.DefaultLanguage)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	changed, err := s.changeParent(
+	return s.changeParent(
 		ctx,
 		items.ParentChange{
-			ItemID:  item.ID,
-			To:      parentItem.ID,
+			ItemID:  in.GetItemId(),
+			To:      in.GetParentId(),
 			Type:    itemmapper.ParentTypeFromProto(in.GetType()),
 			Catname: in.GetCatname(),
 		},
-		audit.Event{
-			UserID: userCtx.UserID,
-			Message: fmt.Sprintf(
-				"%s выбран как родительский для %s",
-				parentNameText,
-				itemNameText,
-			),
-			Items: []int64{item.ID, parentItem.ID},
-		},
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if !changed {
-		return &emptypb.Empty{}, nil
-	}
-
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
-	defer cancel()
-
-	err = s.notifyItemParentSubscribers(
-		followup,
-		item,
-		parentItem,
 		userCtx.UserID,
-		"pm/user-%s-adds-item-%s-%s-to-item-%s-%s",
 	)
-	if err != nil {
-		logging.Warnf("notify parent addition for item %d: %s", item.ID, err)
-	}
-
-	err = s.itemOfDayCached.FlushItemOfDayCache(followup, item.ID)
-	if err != nil {
-		logging.Warnf("flush item of day for item %d: %s", item.ID, err)
-	}
-
-	return &emptypb.Empty{}, nil
 }
 
 func (s *Server) UpdateItemParent(
@@ -1677,7 +1635,7 @@ func (s *Server) UpdateItemParent(
 		return nil, grpcerrors.FieldViolations(InvalidParams)
 	}
 
-	_, err = s.repository.UpdateItemParent(
+	changed, err := s.repository.UpdateItemParent(
 		ctx,
 		in.GetItemId(),
 		in.GetParentId(),
@@ -1687,6 +1645,10 @@ func (s *Server) UpdateItemParent(
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	if changed {
+		s.flushHierarchy(ctx, in.GetItemId())
 	}
 
 	return &emptypb.Empty{}, nil
@@ -1705,72 +1667,11 @@ func (s *Server) DeleteItemParent(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	item, err := s.repository.Item(
-		ctx, &query.ItemListOptions{ItemID: in.GetItemId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{NameText: true},
-	)
-	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return nil, status.Error(codes.NotFound, err.Error())
-		}
-
-		return nil, status.Error(codes.Internal, err.Error())
+	if in.GetItemId() <= 0 || in.GetParentId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidHierarchyIDs)
 	}
 
-	parent, err := s.repository.Item(
-		ctx, &query.ItemListOptions{ItemID: in.GetParentId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{NameText: true},
-	)
-	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return nil, status.Error(codes.NotFound, err.Error())
-		}
-
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	parentNameText, err := s.formatItemNameText(parent, audit.DefaultLanguage)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	changed, err := s.changeParent(ctx, items.ParentChange{ItemID: item.ID, From: parent.ID}, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"%s перестал быть родительским автомобилем для %s",
-			parentNameText,
-			itemNameText,
-		),
-		Items: []int64{item.ID, parent.ID},
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if !changed {
-		return &emptypb.Empty{}, nil
-	}
-
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
-	defer cancel()
-
-	err = s.notifyItemParentSubscribers(
-		followup,
-		item,
-		parent,
-		userCtx.UserID,
-		"pm/user-%s-removed-item-%s-%s-from-item-%s-%s",
-	)
-	if err != nil {
-		logging.Warnf("notify parent removal for item %d: %s", item.ID, err)
-	}
-
-	return &emptypb.Empty{}, nil
+	return s.changeParent(ctx, items.ParentChange{ItemID: in.GetItemId(), From: in.GetParentId()}, userCtx.UserID)
 }
 
 func (s *Server) MoveItemParent(
@@ -1787,64 +1688,14 @@ func (s *Server) MoveItemParent(
 	}
 
 	if in.GetItemId() <= 0 || in.GetParentId() <= 0 || in.GetDestParentId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "invalid hierarchy IDs")
+		return nil, status.Error(codes.InvalidArgument, invalidHierarchyIDs)
 	}
 
-	item, err := s.repository.Item(
-		ctx, &query.ItemListOptions{ItemID: in.GetItemId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{NameText: true},
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	oldParent, err := s.repository.Item(
-		ctx, &query.ItemListOptions{ItemID: in.GetParentId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{NameText: true},
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	oldParentNameText, err := s.formatItemNameText(oldParent, audit.DefaultLanguage)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	newParent, err := s.repository.Item(
+	return s.changeParent(
 		ctx,
-		&query.ItemListOptions{ItemID: in.GetDestParentId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{NameText: true},
+		items.ParentChange{ItemID: in.GetItemId(), From: in.GetParentId(), To: in.GetDestParentId()},
+		userCtx.UserID,
 	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	newParentNameText, err := s.formatItemNameText(newParent, audit.DefaultLanguage)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	_, err = s.changeParent(ctx, items.ParentChange{ItemID: item.ID, From: oldParent.ID, To: newParent.ID}, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"%s перемещен из %s в %s",
-			itemNameText,
-			oldParentNameText,
-			newParentNameText,
-		),
-		Items: []int64{item.ID, oldParent.ID, newParent.ID},
-	})
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
 }
 
 func (s *Server) RefreshInheritance(
@@ -1859,17 +1710,16 @@ func (s *Server) RefreshInheritance(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.repository.UpdateInheritance(ctx, in.GetItemId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
 	}
 
-	err = s.attrsRepository.UpdateActualValues(ctx, in.GetItemId())
+	err = s.repository.RefreshInheritance(ctx, in.GetItemId(), s.attrsRepository.UpdateActualValuesTx)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, hierarchyError(err)
 	}
+
+	s.flushHierarchy(ctx, in.GetItemId())
 
 	return &emptypb.Empty{}, nil
 }
@@ -4063,11 +3913,129 @@ func (s *Server) notifyLanguageChange(
 	)
 }
 
-func (s *Server) changeParent(ctx context.Context, change items.ParentChange, event audit.Event) (bool, error) {
-	change.Event = &event
-	changed, err := s.repository.ChangeParent(ctx, change, s.attrsRepository.UpdateActualValuesTx)
+func hierarchyError(err error) error {
+	if errors.Is(err, items.ErrItemNotFound) {
+		return status.Error(codes.NotFound, err.Error())
+	}
 
-	return changed, errutil.Wrap(err, "change item parent")
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return status.FromContextError(err).Err()
+	}
+
+	return status.Error(codes.Internal, err.Error())
+}
+
+func (s *Server) flushHierarchy(ctx context.Context, id int64) {
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
+	defer cancel()
+
+	if err := s.itemOfDayCached.FlushHierarchy(followup, id); err != nil {
+		logging.Warnf("flush hierarchy for item %d: %s", id, err)
+	}
+}
+
+func (s *Server) changeParent(ctx context.Context, change items.ParentChange, userID int64) (*emptypb.Empty, error) {
+	rows := make(map[int64]*items.Item)
+	change.BuildEvent = func(repo *items.Repository) (audit.Event, error) {
+		return s.hierarchyEvent(ctx, repo, change, userID, rows)
+	}
+
+	changed, err := s.repository.ChangeParent(ctx, change, s.attrsRepository.UpdateActualValuesTx)
+	if err != nil {
+		return nil, hierarchyError(err)
+	}
+
+	if changed {
+		s.flushHierarchy(ctx, change.ItemID)
+		s.notifyHierarchy(ctx, change, userID, rows)
+	}
+
+	return &emptypb.Empty{}, nil
+}
+
+func (s *Server) hierarchyEvent(
+	ctx context.Context, repo *items.Repository, change items.ParentChange, userID int64, rows map[int64]*items.Item,
+) (audit.Event, error) {
+	event := audit.Event{UserID: userID}
+	names := make(map[int64]string)
+
+	for _, id := range []int64{change.ItemID, change.From, change.To} {
+		if id == 0 {
+			continue
+		}
+
+		row, err := repo.Item(
+			ctx,
+			&query.ItemListOptions{ItemID: id, Language: audit.DefaultLanguage},
+			&items.ItemFields{NameText: true},
+		)
+		if err != nil {
+			return audit.Event{}, fmt.Errorf("read hierarchy item: %w", err)
+		}
+
+		name, err := s.formatItemNameText(row, audit.DefaultLanguage)
+		if err != nil {
+			return audit.Event{}, err
+		}
+
+		event.Items = append(event.Items, id)
+		names[id] = name
+		rows[id] = row
+	}
+
+	switch {
+	case change.From == 0:
+		event.Message = fmt.Sprintf("%s выбран как родительский для %s", names[change.To], names[change.ItemID])
+	case change.To == 0:
+		event.Message = fmt.Sprintf(
+			"%s перестал быть родительским автомобилем для %s",
+			names[change.From],
+			names[change.ItemID],
+		)
+	default:
+		event.Message = fmt.Sprintf(
+			"%s перемещен из %s в %s",
+			names[change.ItemID],
+			names[change.From],
+			names[change.To],
+		)
+	}
+
+	return event, nil
+}
+
+func (s *Server) notifyHierarchy(
+	ctx context.Context,
+	change items.ParentChange,
+	userID int64,
+	rows map[int64]*items.Item,
+) {
+	var (
+		parentID int64
+		message  string
+	)
+
+	switch {
+	case change.From == 0:
+		parentID, message = change.To, "pm/user-%s-adds-item-%s-%s-to-item-%s-%s"
+	case change.To == 0:
+		parentID, message = change.From, "pm/user-%s-removed-item-%s-%s-from-item-%s-%s"
+	default:
+		return
+	}
+
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
+	defer cancel()
+
+	if err := s.notifyItemParentSubscribers(
+		followup,
+		rows[change.ItemID],
+		rows[parentID],
+		userID,
+		message,
+	); err != nil {
+		logging.Warnf("notify hierarchy change for item %d: %s", change.ItemID, err)
+	}
 }
 
 type itemWrite struct {

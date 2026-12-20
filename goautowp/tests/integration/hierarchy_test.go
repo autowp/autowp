@@ -2,15 +2,23 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
+	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/dbtx"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/items"
+	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 func hierarchyGroup(t *testing.T, name string) int64 {
@@ -205,4 +213,149 @@ func TestParentCacheRollback(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Equal(t, "original", catname)
+}
+
+func hierarchyAdmin(t *testing.T) context.Context {
+	t.Helper()
+	ctx := t.Context()
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+	_, token := testutil.UserWithCleanHistory(t, conn, cnt.Config().Keycloak, db, adminUsername, adminPassword)
+
+	return metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token)
+}
+
+func TestHierarchyInvalidInput(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+
+	id := hierarchyGroup(t, "Invalid request")
+	for _, bad := range []int64{0, -1} {
+		for _, pair := range [][2]int64{{bad, id}, {id, bad}} {
+			parent := &pb.ItemParent{ItemId: pair[0], ParentId: pair[1]}
+			_, err := client.CreateItemParent(ctx, parent)
+			require.Equal(t, codes.InvalidArgument, status.Code(err))
+			_, err = client.UpdateItemParent(ctx, parent)
+			require.Equal(t, codes.InvalidArgument, status.Code(err))
+			_, err = client.DeleteItemParent(ctx, &pb.DeleteItemParentRequest{ItemId: pair[0], ParentId: pair[1]})
+			require.Equal(t, codes.InvalidArgument, status.Code(err))
+		}
+	}
+
+	for _, lang := range []string{"", "zz", "xx"} {
+		_, err := client.UpdateItemLanguage(ctx, &pb.ItemLanguage{ItemId: id, Language: lang, Name: "test"})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.SetItemParentLanguage(
+			ctx,
+			&pb.ItemParentLanguage{ItemId: id, ParentId: id, Language: lang, Name: "test"},
+		)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+}
+
+func TestHierarchyMoveConflict(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	source, target := hierarchyGroup(t, "Source"), hierarchyGroup(t, "Target")
+	child, sibling := hierarchyGroup(t, "Moved"), hierarchyGroup(t, "Sibling")
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	_, err = repo.CreateItemParent(ctx, child, source, schema.ItemParentTypeDefault, "shared")
+	require.NoError(t, err)
+	_, err = repo.CreateItemParent(ctx, sibling, target, schema.ItemParentTypeDefault, "shared")
+	require.NoError(t, err)
+	cache, err := cnt.Redis()
+	require.NoError(t, err)
+
+	key := fmt.Sprintf("API_ITEM_OF_DAY_124_%d_en", child)
+	prime := func() {
+		t.Helper()
+		require.NoError(t, cache.Set(ctx, key, "stale", time.Minute).Err())
+	}
+	check := func() {
+		t.Helper()
+
+		n, err := cache.Exists(ctx, key).Result()
+		require.NoError(t, err)
+		require.Zero(t, n)
+	}
+
+	prime()
+
+	_, err = client.MoveItemParent(
+		ctx,
+		&pb.MoveItemParentRequest{ItemId: child, ParentId: source, DestParentId: target},
+	)
+	require.NoError(t, err)
+	check()
+
+	row, err := repo.ItemParent(
+		ctx,
+		&query.ItemParentListOptions{ItemID: child, ParentID: target},
+		items.ItemParentFields{},
+	)
+	require.NoError(t, err)
+	require.Equal(t, "shared_1", row.Catname)
+	require.True(t, row.ManualCatname)
+	prime()
+
+	_, err = client.UpdateItemParent(ctx, &pb.ItemParent{ItemId: child, ParentId: target, Catname: "renamed"})
+	require.NoError(t, err)
+	check()
+	prime()
+
+	_, err = client.DeleteItemParent(ctx, &pb.DeleteItemParentRequest{ItemId: child, ParentId: target})
+	require.NoError(t, err)
+	check()
+}
+
+func TestHierarchyRefreshRollback(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+	parent, child := hierarchyGroup(t, "Concept"), hierarchyGroup(t, "Variant")
+	_, err = repo.CreateItemParent(ctx, child, parent, schema.ItemParentTypeDefault, "child")
+	require.NoError(t, err)
+	_, err = db.Update(schema.ItemTable).
+		Set(goqu.Record{schema.ItemTableIsConceptInheritColName: true, schema.ItemTableIsConceptColName: true}).
+		Where(schema.ItemTableIDCol.Eq(child)).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+
+	check := func(want bool) {
+		t.Helper()
+
+		var actual bool
+
+		found, err := db.From(schema.ItemTable).
+			Select(schema.ItemTableIsConceptCol).
+			Where(schema.ItemTableIDCol.Eq(child)).
+			ScanValContext(ctx, &actual)
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Equal(t, want, actual)
+	}
+
+	require.NoError(t, repo.UpdateItem(ctx, schema.ItemRow{ID: parent, Body: "new"}, "", []string{"body"}, 0))
+	check(true)
+
+	err = repo.RefreshInheritance(
+		ctx,
+		parent,
+		func(context.Context, *goqu.TxDatabase, int64) error { return context.Canceled },
+	)
+	require.ErrorIs(t, err, context.Canceled)
+	check(true)
+
+	_, err = pb.NewItemsClient(conn).RefreshInheritance(ctx, &pb.RefreshInheritanceRequest{ItemId: parent})
+	require.NoError(t, err)
+	check(false)
+	require.NoError(t, repo.UpdateItem(ctx, schema.ItemRow{ID: parent, IsConcept: true}, "", []string{"is_concept"}, 0))
+	check(true)
 }
