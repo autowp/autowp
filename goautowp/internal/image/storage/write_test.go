@@ -291,13 +291,33 @@ func TestLostReservationDoesNotUpload(t *testing.T) {
 	ctx := t.Context()
 	_, err := store.db.ExecContext(ctx, "CREATE TEMP TABLE image_formatted (LIKE public.image_formatted INCLUDING ALL)")
 	require.NoError(t, err)
-	reservation, acquired, err := store.reserveFormat(ctx, 1, "icon")
+
+	var sourceID int
+
+	found, err := store.db.Insert(schema.ImageTable).Rows(goqu.Record{
+		schema.ImageTableDirColName: dir, schema.ImageTableFilepathColName: "current.jpg",
+		schema.ImageTableWidthColName: 100, schema.ImageTableHeightColName: 50, schema.ImageTableFilesizeColName: 123,
+	}).Returning(schema.ImageTableIDCol).Executor().ScanValContext(ctx, &sourceID)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	reservation, acquired, err := store.reserveFormat(ctx, sourceID, "icon")
 	require.NoError(t, err)
 	require.True(t, acquired)
-	require.NoError(t, store.Flush(ctx, FlushOptions{Image: 1}))
+
+	reservation.sourcePath = "previous.jpg"
+	_, err = store.AddImageFromFilepath(ctx, ".", TestImageFile, dir, GenerateOptions{Attach: reservation.attach})
+	require.ErrorIs(t, err, errFailedToFormatImage)
+
+	reservation.sourcePath = "current.jpg"
+
+	require.NoError(t, store.Flush(ctx, FlushOptions{Image: sourceID}))
 	_, err = store.AddImageFromFilepath(ctx, ".", TestImageFile, dir, GenerateOptions{Attach: reservation.attach})
 	require.ErrorIs(t, err, errFailedToFormatImage)
 	require.Zero(t, puts.Load())
+
+	_, err = store.db.Delete(schema.ImageTable).Where(schema.ImageTableIDCol.Eq(sourceID)).Executor().ExecContext(ctx)
+	require.NoError(t, err)
 	checkUploadCount(t, store, dir, 0)
 }
 
@@ -374,4 +394,62 @@ func TestDatabaseFailureAfterPutRemovesObject(t *testing.T) {
 	require.ErrorContains(t, err, "increment image directory count")
 	require.EqualValues(t, 1, puts.Load())
 	require.EqualValues(t, 1, deletes.Load())
+}
+
+func TestFailedEditCommitKeepsOriginal(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, dir, _ := uploadTestStorage(t, http.StatusOK, nil)
+	data, err := os.ReadFile(TestImageFile)
+	require.NoError(t, err)
+
+	var put, deleted atomic.Value
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.Method {
+		case http.MethodGet:
+			_, _ = writer.Write(data)
+		case http.MethodPut:
+			put.Store(request.URL.Path)
+		case http.MethodDelete:
+			deleted.Store(request.URL.Path)
+		default:
+			http.Error(writer, "unexpected method", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	store.config.S3.Endpoint = server.URL
+
+	var id int
+
+	found, err := store.db.Insert(schema.ImageTable).Rows(goqu.Record{
+		schema.ImageTableDirColName:      dir,
+		schema.ImageTableFilepathColName: "original.jpg",
+		schema.ImageTableWidthColName:    100,
+		schema.ImageTableHeightColName:   50,
+		schema.ImageTableFilesizeColName: 123,
+	}).Returning(schema.ImageTableIDCol).Executor().ScanValContext(ctx, &id)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	_, err = store.db.ExecContext(ctx, `
+ CREATE TEMP TABLE allowed_edit (id int primary key);
+ CREATE TEMP TABLE pending_edit (id int references allowed_edit(id) DEFERRABLE INITIALLY DEFERRED);`)
+	require.NoError(t, err)
+	err = store.Flop(ctx, id, func(ctx context.Context, tx *goqu.TxDatabase) error {
+		_, insertErr := tx.ExecContext(ctx, "INSERT INTO pending_edit VALUES (1)")
+		require.NoError(t, insertErr)
+
+		return nil
+	})
+	require.ErrorContains(t, err, "commit image edit")
+	require.NotNil(t, put.Load())
+	require.NotContains(t, put.Load(), "original.jpg")
+	require.Equal(t, put.Load(), deleted.Load())
+
+	img, err := store.Image(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, "original.jpg", img.Filepath())
+	require.EqualValues(t, 123, img.FileSize())
 }

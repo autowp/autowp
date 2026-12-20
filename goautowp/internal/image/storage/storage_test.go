@@ -260,14 +260,32 @@ func TestFlopNormalizeAndMultipleRequest(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, imageID1)
 
-	err = mw.Flop(ctx, imageID1)
+	defer func() { require.NoError(t, mw.RemoveImage(ctx, imageID1)) }()
+
+	original, err := mw.Image(ctx, imageID1)
+	require.NoError(t, err)
+	_, err = mw.FormattedImage(ctx, imageID1, "test")
+	require.NoError(t, err)
+	err = mw.Flop(ctx, imageID1, nil)
 	require.NoError(t, err)
 
 	imageID2, err := mw.AddImageFromFilepath(ctx, ".", TestImageFile2, "brand", GenerateOptions{})
 	require.NoError(t, err)
 	require.NotEmpty(t, imageID2)
 
-	err = mw.Normalize(ctx, imageID2)
+	defer func() { require.NoError(t, mw.RemoveImage(ctx, imageID2)) }()
+
+	count, err := goquDB.From(schema.ImageFormattedTable).
+		Where(schema.ImageFormattedTableImageIDCol.Eq(imageID1)).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	edited, err := mw.Image(ctx, imageID1)
+	require.NoError(t, err)
+	require.NotEqual(t, original.Filepath(), edited.Filepath())
+
+	err = mw.Normalize(ctx, imageID2, nil)
 	require.NoError(t, err)
 
 	images, err := mw.images(ctx, []int{imageID1, imageID2})

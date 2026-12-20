@@ -34,8 +34,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/gen2brain/avif" // AVIF support
-	_ "golang.org/x/image/bmp"    // BMP support
-	_ "golang.org/x/image/webp"   // WEBP support
+	"github.com/google/uuid"
+	_ "golang.org/x/image/bmp"  // BMP support
+	_ "golang.org/x/image/webp" // WEBP support
 	"gopkg.in/gographics/imagick.v3/imagick"
 )
 
@@ -477,14 +478,17 @@ func (s *Storage) AddImageFromBlob(
 	return id, nil
 }
 
-func (s *Storage) Flop(ctx context.Context, imageID int) error {
-	return s.doImagickOperation(ctx, imageID, false, func(mw *imagick.MagickWand) (bool, error) {
+// EditHook writes related records before the edited original becomes visible.
+type EditHook func(context.Context, *goqu.TxDatabase) error
+
+func (s *Storage) Flop(ctx context.Context, imageID int, hook EditHook) error {
+	return s.doImagickOperation(ctx, imageID, false, hook, func(mw *imagick.MagickWand) (bool, error) {
 		return true, mw.FlopImage()
 	})
 }
 
-func (s *Storage) Normalize(ctx context.Context, imageID int) error {
-	return s.doImagickOperation(ctx, imageID, false, func(mw *imagick.MagickWand) (bool, error) {
+func (s *Storage) Normalize(ctx context.Context, imageID int, hook EditHook) error {
+	return s.doImagickOperation(ctx, imageID, false, hook, func(mw *imagick.MagickWand) (bool, error) {
 		return true, mw.NormalizeImage()
 	})
 }
@@ -515,7 +519,7 @@ func (s *Storage) StripEXIFIfContains(ctx context.Context, imageID int, needles 
 
 	matched := false
 
-	err := s.doImagickOperation(ctx, imageID, true, func(mw *imagick.MagickWand) (bool, error) {
+	err := s.doImagickOperation(ctx, imageID, true, nil, func(mw *imagick.MagickWand) (bool, error) {
 		matched = hasMatchingProperty(mw, lowered)
 
 		if !matched {
@@ -1054,6 +1058,8 @@ func (s *Storage) doFormatImage(
 		return s.waitForFormattedImage(ctx, imageID, formatName)
 	}
 
+	reservation.sourcePath = iRow.Filepath
+
 	formattedImageID, err := s.generateFormattedImage(writeCtx, iRow, reservation, format)
 	if err == nil {
 		return formattedImageID, nil
@@ -1143,14 +1149,13 @@ func indexByAttempt(attempt int) int {
 	return random.Intn(maxVal-minVal+1) + minVal
 }
 
-// doImagickOperation downloads the stored original, runs callback against it, and - only when
-// callback reports changed=true - re-uploads the result in place and flushes cached formatted
-// variants. A callback that decides not to modify the image (e.g. StripEXIFIfContains finding no
-// match) returns changed=false to skip the write entirely.
+// Publish a new object only when the callback changes the image. Keep the
+// current path readable until the transaction commits.
 func (s *Storage) doImagickOperation(
 	ctx context.Context,
 	imageID int,
 	stripMetadata bool,
+	hook EditHook,
 	callback func(*imagick.MagickWand) (bool, error),
 ) error {
 	if err := ctx.Err(); err != nil {
@@ -1231,35 +1236,80 @@ func (s *Storage) doImagickOperation(
 		return fmt.Errorf("storage.doImagickOperation: GetImagesBlob: %w", err)
 	}
 
-	blobReader := bytes.NewReader(blob)
-
 	contentType, err := sampler.ImagickFormatContentType(mw.GetImageFormat())
 	if err != nil {
 		return fmt.Errorf("storage.doImagickOperation: ImagickFormatContentType: %w", err)
 	}
 
-	if err := recordEdit(ctx, tx, imageID, len(blob), stripMetadata); err != nil {
+	edit := imageEdit{
+		original: img, id: imageID, stripMetadata: stripMetadata, hook: hook,
+		blob: blob, contentType: contentType,
+	}
+
+	return s.publishEdit(ctx, tx, dir, edit)
+}
+
+type imageEdit struct {
+	original      schema.ImageRow
+	id            int
+	stripMetadata bool
+	hook          EditHook
+	blob          []byte
+	contentType   string
+}
+
+func (s *Storage) publishEdit(ctx context.Context, tx *goqu.TxDatabase, dir *Dir, edit imageEdit) error {
+	img := edit.original
+
+	path := filepath.Join(filepath.Dir(img.Filepath), uuid.NewString()+filepath.Ext(img.Filepath))
+	if err := reserveFinalPath(ctx, tx, edit.id, img.Dir, path); err != nil {
 		return err
 	}
 
-	_, err = s3Client.PutObject(ctx, &s3.PutObjectInput{
-		Key:         &fpath,
-		Body:        blobReader,
-		Bucket:      &bucket,
-		ACL:         types.ObjectCannedACLPublicRead,
-		ContentType: &contentType,
-	})
+	if err := recordEdit(ctx, tx, edit.id, len(edit.blob), edit.stripMetadata); err != nil {
+		return err
+	}
+
+	if edit.hook != nil {
+		if err := edit.hook(ctx, tx); err != nil {
+			return err
+		}
+	}
+	// Drop processing reservations too. A worker holding an old token can no
+	// longer attach a thumbnail generated from the previous original.
+	var variants []schema.ImageFormattedRow
+
+	err := tx.Delete(schema.ImageFormattedTable).Where(schema.ImageFormattedTableImageIDCol.Eq(edit.id)).
+		Returning(schema.ImageFormattedTableImageFormattedIDCol).Executor().ScanStructsContext(ctx, &variants)
 	if err != nil {
-		return fmt.Errorf("storage.doImagickOperation: PutObject: %w", err)
+		return fmt.Errorf("detach outdated thumbnails: %w", err)
+	}
+
+	upload := imageUpload{body: bytes.NewReader(edit.blob), contentType: edit.contentType, dirName: img.Dir}
+	if err := s.putUpload(ctx, dir, upload, path, int64(len(edit.blob))); err != nil {
+		_ = tx.Rollback()
+
+		return errors.Join(err, s.discardUpload(ctx, dir, img.Dir, path))
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit image edit: %w", err)
+		return errors.Join(fmt.Errorf("commit image edit: %w", err), s.discardUpload(ctx, dir, img.Dir, path))
 	}
 
-	return s.Flush(ctx, FlushOptions{
-		Image: imageID,
-	})
+	if err := s.discardUpload(ctx, dir, img.Dir, img.Filepath); err != nil {
+		logging.Errorf("remove old image %s/%s: %s", img.Dir, img.Filepath, err)
+	}
+
+	for _, variant := range variants {
+		if variant.ImageFormattedID.Valid {
+			id := int(variant.ImageFormattedID.Int32)
+			if err := s.RemoveDetached(ctx, id); err != nil {
+				logging.Errorf("remove old thumbnail %d: %s", id, err)
+			}
+		}
+	}
+
+	return nil
 }
 
 // Invalidate before publishing the replacement. If queueing later fails, df-index

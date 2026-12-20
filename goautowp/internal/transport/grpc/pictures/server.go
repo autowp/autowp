@@ -564,19 +564,7 @@ func (s *Server) Normalize(
 		return nil, err
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.repository.Normalize(ctx, pictureID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID:   userID,
-		Message:  fmt.Sprintf("К картинке %d применён normalize", pictureID),
-		Pictures: []int64{pictureID},
-	})
-	if err != nil {
+	if err := s.repository.Normalize(ctx, pictureID, userID); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
@@ -594,19 +582,7 @@ func (s *Server) Flop(
 		return nil, err
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.repository.Flop(ctx, pictureID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.events.Add(ctx, audit.Event{
-		UserID:   userID,
-		Message:  fmt.Sprintf("К картинке %d применён flop", pictureID),
-		Pictures: []int64{pictureID},
-	})
-	if err != nil {
+	if err := s.repository.Flop(ctx, pictureID, userID); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 

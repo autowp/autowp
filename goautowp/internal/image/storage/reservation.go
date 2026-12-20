@@ -15,9 +15,10 @@ import (
 const formatRetryDelay = time.Minute
 
 type formatReservation struct {
-	imageID int
-	format  string
-	token   uuid.UUID
+	imageID    int
+	sourcePath string
+	format     string
+	token      uuid.UUID
 }
 
 // Reserve before reading S3. Only one caller can reclaim an expired attempt.
@@ -61,6 +62,20 @@ func retryAfter(delay time.Duration) exp.LiteralExpression {
 
 // An expired worker must not overwrite a newer attempt, even after a flush.
 func (r formatReservation) attach(ctx context.Context, tx *goqu.TxDatabase, id int) (string, error) {
+	// An edit may have committed between reading the source and claiming
+	// the format. Serialize with publication before attaching old pixels.
+	var path string
+
+	found, err := tx.Select(schema.ImageTableFilepathCol).From(schema.ImageTable).
+		Where(schema.ImageTableIDCol.Eq(r.imageID)).ForShare(goqu.Wait).ScanValContext(ctx, &path)
+	if err != nil {
+		return "", fmt.Errorf("lock thumbnail source: %w", err)
+	}
+
+	if !found || path != r.sourcePath {
+		return "", errFailedToFormatImage
+	}
+
 	return "", r.complete(ctx, tx, id)
 }
 

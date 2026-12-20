@@ -25,7 +25,7 @@ func (s *queryLogger) Printf(_ string, _ ...any) {
 	}
 }
 
-func newTestDB(t *testing.T) (*goqu.Database, *sql.DB, *queryLogger) {
+func newTestDB(t *testing.T) (*goqu.Database, *sql.DB) {
 	t.Helper()
 
 	pool, err := sql.Open("postgres", config.LoadConfig("../..").PostgresDSN)
@@ -33,11 +33,7 @@ func newTestDB(t *testing.T) (*goqu.Database, *sql.DB, *queryLogger) {
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 
-	logger := &queryLogger{}
-	db := goqu.New("postgres", pool)
-	db.Logger(logger)
-
-	return db, pool, logger
+	return goqu.New("postgres", pool), pool
 }
 
 // Block before SQL acquisition so one-connection fixtures can verify concurrent reads.

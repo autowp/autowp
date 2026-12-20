@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/autowp/goautowp/internal/audit"
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
@@ -880,26 +881,12 @@ func (s *Repository) Picture(
 	return rows[0], nil
 }
 
-func (s *Repository) Normalize(ctx context.Context, id int64) error {
-	if id == 0 {
-		return sql.ErrNoRows
-	}
+func (s *Repository) Normalize(ctx context.Context, id, userID int64) error {
+	return s.editPicture(ctx, id, userID, "normalize", s.imageStorage.Normalize)
+}
 
-	pic, err := s.Picture(ctx, &query.PictureListOptions{ID: id}, nil, OrderByNone)
-	if err != nil {
-		return err
-	}
-
-	if !pic.ImageID.Valid {
-		return nil
-	}
-
-	imageID := int(pic.ImageID.Int64)
-	if err := s.imageStorage.Normalize(ctx, imageID); err != nil {
-		return fmt.Errorf("edit picture: %w", err)
-	}
-
-	return s.queueCommittedImage(ctx, id, imageID)
+func (s *Repository) Flop(ctx context.Context, id, userID int64) error {
+	return s.editPicture(ctx, id, userID, "flop", s.imageStorage.Flop)
 }
 
 // StripAuthorEXIF removes EXIF metadata (Artist/Copyright, and everything else) from the stored
@@ -962,28 +949,6 @@ func (s *Repository) StripAuthorEXIF(ctx context.Context, pictureIDs []int64, au
 	)
 
 	return nil
-}
-
-func (s *Repository) Flop(ctx context.Context, id int64) error {
-	if id == 0 {
-		return sql.ErrNoRows
-	}
-
-	pic, err := s.Picture(ctx, &query.PictureListOptions{ID: id}, nil, OrderByNone)
-	if err != nil {
-		return err
-	}
-
-	if !pic.ImageID.Valid {
-		return nil
-	}
-
-	imageID := int(pic.ImageID.Int64)
-	if err := s.imageStorage.Flop(ctx, imageID); err != nil {
-		return fmt.Errorf("edit picture: %w", err)
-	}
-
-	return s.queueCommittedImage(ctx, id, imageID)
 }
 
 func (s *Repository) Repair(ctx context.Context, id int64) error {
@@ -2481,6 +2446,52 @@ func readPictureInfo(handle io.ReadSeeker) (image.Config, string, int64, error) 
 	}
 
 	return imageConfig, imageType, fileSize, nil
+}
+
+func (s *Repository) editPicture(
+	ctx context.Context,
+	id, userID int64,
+	operation string,
+	apply func(context.Context, int, storage.EditHook) error,
+) error {
+	if id == 0 {
+		return sql.ErrNoRows
+	}
+
+	pic, err := s.Picture(ctx, &query.PictureListOptions{ID: id}, nil, OrderByNone)
+	if err != nil {
+		return err
+	}
+
+	if !pic.ImageID.Valid {
+		return nil
+	}
+
+	imageID := int(pic.ImageID.Int64)
+
+	hook := func(ctx context.Context, tx *goqu.TxDatabase) error {
+		return errutil.Wrap(
+			audit.AddTx(
+				ctx,
+				tx,
+				audit.Event{
+					UserID:   userID,
+					Message:  fmt.Sprintf("К картинке %d применён %s", id, operation),
+					Pictures: []int64{id},
+				},
+			),
+			"record picture edit",
+		)
+	}
+	if err := apply(ctx, imageID, hook); err != nil {
+		return fmt.Errorf("edit picture: %w", err)
+	}
+
+	if err := s.queueCommittedImage(ctx, id, imageID); err != nil {
+		logging.Errorf("queue edited picture %d: %s", id, err)
+	}
+
+	return nil
 }
 
 func (s *Repository) updatePictureSummary(ctx context.Context, id int64) error {

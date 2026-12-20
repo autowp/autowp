@@ -368,32 +368,6 @@ func (s *Repository) SetUserContacts(
 	return errutil.Wrap(err, "users.SetUserContacts: execute statement")
 }
 
-func (s *Repository) GetVotesLeft(ctx context.Context, userID int64) (int, error) {
-	var votesLeft int
-
-	success, err := s.db.Select(schema.UserTableVotesLeftCol).
-		From(schema.UserTable).
-		Where(schema.UserTableIDCol.Eq(userID)).
-		ScanValContext(ctx, &votesLeft)
-	if err != nil {
-		return 0, fmt.Errorf("users.GetVotesLeft: scan result: %w", err)
-	}
-
-	if !success {
-		return 0, sql.ErrNoRows
-	}
-
-	return votesLeft, nil
-}
-
-func (s *Repository) DecVotes(ctx context.Context, userID int64) error {
-	_, err := s.db.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableVotesLeftColName: goqu.L(schema.UserTableVotesLeftColName + " - 1"),
-	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "users.DecVotes: execute statement")
-}
-
 func (s *Repository) AfterUserCreated(ctx context.Context, userID int64) error {
 	return s.afterUserCreated(context.WithoutCancel(ctx), userID)
 }
@@ -874,9 +848,9 @@ func (s *Repository) IsBlacklisted(
 	return success && blacklisted, nil
 }
 
-func (s *Repository) IncForumTopics(ctx context.Context, userID int64) error {
-	_, err := s.db.Update(schema.UserTable).
-		Set(s.incForumTopicsRecord()).
+func IncForumTopicsTx(ctx context.Context, tx *goqu.TxDatabase, userID int64) error {
+	_, err := tx.Update(schema.UserTable).
+		Set(incForumTopicsRecord()).
 		Where(schema.UserTableIDCol.Eq(userID)).
 		Executor().ExecContext(ctx)
 
@@ -1376,7 +1350,7 @@ func (s *Repository) ensureUserExportedToKeycloak(
 	return st.GUID, errutil.Wrap(err, "users.ensureUserExportedToKeycloak: execute statement")
 }
 
-func (s *Repository) incForumTopicsRecord() goqu.Record {
+func incForumTopicsRecord() goqu.Record {
 	r := incForumMessagesRecord()
 	r[schema.UserTableForumsTopicsColName] = goqu.L(schema.UserTableForumsTopicsColName + " + 1")
 

@@ -17,7 +17,7 @@ import (
 func newForumsParallelTestServer(t *testing.T) (*Repository, *goqu.Database, *sql.DB) {
 	t.Helper()
 
-	db, pool, _ := newTestDB(t)
+	db, pool := newTestDB(t)
 	_, err := pool.ExecContext(t.Context(), `
   CREATE TEMP TABLE forums_themes (id bigint, is_moderator boolean);
   CREATE TEMP TABLE forums_topics (
@@ -324,4 +324,63 @@ func TestForumsTopicStatisticsCapturedTimestamp(t *testing.T) {
 		[]int64{12}, 7)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, result[12].NewMessages, "use the timestamp read before the concurrent update")
+}
+
+func TestCreateTopicRollbackAndRetry(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, pool := newTestDB(t)
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE forums_themes (id integer primary key,disable_topics boolean,topics integer,messages integer);
+ CREATE TEMP TABLE forums_theme_parent (forum_theme_id integer,parent_id integer);
+ CREATE TEMP TABLE forums_topics (LIKE public.forums_topics INCLUDING ALL);
+ CREATE TEMP TABLE comment_message (LIKE public.comment_message INCLUDING ALL);
+ CREATE TEMP TABLE comment_topic (LIKE public.comment_topic INCLUDING ALL);
+ CREATE TEMP TABLE comment_topic_view (LIKE public.comment_topic_view INCLUDING ALL);
+ CREATE TEMP TABLE comment_topic_subscribe (LIKE public.comment_topic_subscribe INCLUDING ALL);
+ CREATE TEMP TABLE users(id integer,forums_topics integer,forums_messages integer,last_message_time timestamptz,
+ CONSTRAINT force_failure CHECK(forums_topics=0));
+ INSERT INTO users VALUES(7,0,0,NULL);
+ INSERT INTO forums_themes VALUES(1,false,0,0);
+ INSERT INTO forums_theme_parent VALUES(1,1);`)
+	require.NoError(t, err)
+
+	callbacks := 0
+	repo := NewRepository(db, comments.NewRepository(db, nil, nil, nil, func(context.Context, int64) error {
+		callbacks++
+
+		return nil
+	}))
+	opts := NewTopic{
+		ThemeID:   1,
+		Name:      "Topic",
+		Subscribe: true,
+		Post:      comments.AddOptions{UserID: 7, Message: "First", RemoteAddr: "127.0.0.1"},
+	}
+	id, err := repo.AddTopic(ctx, opts)
+	require.ErrorContains(t, err, "force_failure")
+	require.Zero(t, id)
+	require.Zero(t, callbacks)
+
+	_, err = pool.ExecContext(ctx, "ALTER TABLE users DROP CONSTRAINT force_failure")
+	require.NoError(t, err)
+	id, err = repo.AddTopic(ctx, opts)
+	require.NoError(t, err)
+	require.Positive(t, id)
+	require.Equal(t, 1, callbacks)
+
+	for _, table := range []string{
+		schema.ForumsTopicsTableName, schema.CommentMessageTableName, schema.CommentTopicTableName,
+		schema.CommentTopicViewTableName, schema.CommentTopicSubscribeTableName,
+	} {
+		count, err := db.From(goqu.T(table)).CountContext(ctx)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, count, table)
+	}
+
+	count, err := db.From(schema.ForumsThemesTable).
+		Where(schema.ForumsThemesTableTopicsCol.Eq(1), schema.ForumsThemesTableMessagesCol.Eq(1)).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 }

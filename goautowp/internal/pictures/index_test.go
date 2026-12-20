@@ -100,7 +100,8 @@ func TestEditInvalidatesIndexAndQueuesCurrentImage(t *testing.T) {
 		Executor().
 		ExecContext(ctx)
 	require.NoError(t, err)
-	require.NoError(t, repo.Flop(ctx, id))
+	userID := createRandomUser(t, db)
+	require.NoError(t, repo.Flop(ctx, id, userID))
 	n, err := db.From(schema.DfHashTable).Where(schema.DfHashTablePictureIDCol.Eq(id)).CountContext(ctx)
 	require.NoError(t, err)
 	require.Zero(t, n)
@@ -133,6 +134,20 @@ func TestEditInvalidatesIndexAndQueuesCurrentImage(t *testing.T) {
 	var job DuplicateFinderInputMessage
 	require.NoError(t, json.Unmarshal(msg.Body, &job))
 	require.Equal(t, id, job.PictureID)
+	require.Equal(t, current.Src(), job.URL)
+
+	repo.dfConfig.Queue = "amq." + queue
+	require.NoError(t, repo.Normalize(ctx, id, userID))
+	edited, err := repo.imageStorage.Image(ctx, imageID)
+	require.NoError(t, err)
+	require.NotEqual(t, current.Src(), edited.Src())
+
+	count, err := db.From(schema.LogEventPictureTable).
+		Where(schema.LogEventPictureTablePictureIDCol.Eq(id)).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, count)
+
 	_, err = db.Delete(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(id)).Executor().ExecContext(ctx)
 	require.NoError(t, err)
 	require.NoError(t, repo.imageStorage.RemoveImage(ctx, imageID))

@@ -49,6 +49,7 @@ func createRandomUser(ctx context.Context, t *testing.T, db *goqu.Database) int6
 			schema.UserTableTimezoneColName:       "Europe/Moscow",
 			schema.UserTableLastIPColName:         goqu.Func("INET", "127.0.0.1"),
 			schema.UserTableLanguageColName:       schema.EnglishLanguageCode,
+			schema.UserTableVotesLeftColName:      1,
 			schema.UserTableUUIDColName:           uuid.New().String(),
 		}).
 		Returning(schema.UserTableIDCol).

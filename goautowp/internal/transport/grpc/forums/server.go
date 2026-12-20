@@ -35,7 +35,6 @@ type Server struct {
 	auth               *authn.Service
 	forums             *forums.Repository
 	commentsRepository *comments.Repository
-	usersRepository    *users.Repository
 	messageExtractor   *commentextractor.Extractor
 }
 
@@ -43,14 +42,12 @@ func NewServer(
 	auth *authn.Service,
 	forums *forums.Repository,
 	commentsRepository *comments.Repository,
-	usersRepository *users.Repository,
 	messageExtractor *commentextractor.Extractor,
 ) *Server {
 	return &Server{
 		auth:               auth,
 		forums:             forums,
 		commentsRepository: commentsRepository,
-		usersRepository:    usersRepository,
 		messageExtractor:   messageExtractor,
 	}
 }
@@ -100,46 +97,19 @@ func (s *Server) CreateTopic(
 		return nil, grpcerrors.FieldViolations(InvalidParams)
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	topicID, err := s.forums.AddTopic(
-		ctx,
-		in.GetTopic().GetThemeId(),
-		in.GetTopic().GetName(),
-		userCtx.UserID,
-		userCtx.IP.String(),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("forums.CreateTopic: AddTopic: %w", err)
-	}
-
-	_, err = s.commentsRepository.Add(ctx, comments.AddOptions{
-		TypeID:             schema.CommentMessageTypeIDForums,
-		ItemID:             topicID,
-		UserID:             userCtx.UserID,
-		Message:            in.GetMessage(),
-		RemoteAddr:         userCtx.IP.String(),
-		ModeratorAttention: in.GetModeratorAttention(),
+	topicID, err := s.forums.AddTopic(ctx, forums.NewTopic{
+		ThemeID:   in.GetTopic().GetThemeId(),
+		Name:      in.GetTopic().GetName(),
+		Subscribe: in.GetTopic().GetSubscription(),
+		Post: comments.AddOptions{
+			UserID:             userCtx.UserID,
+			Message:            in.GetMessage(),
+			RemoteAddr:         userCtx.IP.String(),
+			ModeratorAttention: in.GetModeratorAttention(),
+		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("add first message to forum topic: %w", err)
-	}
-
-	if in.GetTopic().GetSubscription() {
-		err = s.commentsRepository.Subscribe(
-			ctx,
-			userCtx.UserID,
-			schema.CommentMessageTypeIDForums,
-			topicID,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("forums.CreateTopic: Subscribe: %w", err)
-		}
-	}
-
-	err = s.usersRepository.IncForumTopics(ctx, userCtx.UserID)
-	if err != nil {
-		return nil, fmt.Errorf("forums.CreateTopic: IncForumTopics: %w", err)
+		return nil, fmt.Errorf("create forum topic: %w", err)
 	}
 
 	return &pb.CreateTopicResponse{

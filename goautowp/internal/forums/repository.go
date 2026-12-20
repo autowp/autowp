@@ -8,7 +8,9 @@ import (
 
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/errutil"
+	forumstats "github.com/autowp/goautowp/internal/forums/stats"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
@@ -62,19 +64,56 @@ func (s *Repository) GetUserSummary(ctx context.Context, userID int64) (int, err
 	return int(result), nil
 }
 
-func (s *Repository) AddTopic(
-	ctx context.Context,
-	themeID int64,
-	name string,
-	userID int64,
-	remoteAddr string,
-) (int64, error) {
+type NewTopic struct {
+	ThemeID   int64
+	Name      string
+	Subscribe bool
+	Post      comments.AddOptions
+}
+
+func (s *Repository) AddTopic(ctx context.Context, opts NewTopic) (int64, error) {
+	var topicID int64
+
+	err := s.withTopicTx(ctx, func(tx *goqu.TxDatabase) error {
+		themes, err := forumstats.LockThemes(ctx, tx, opts.ThemeID)
+		if err != nil {
+			return fmt.Errorf("prepare new forum topic: %w", err)
+		}
+
+		topicID, err = insertTopic(ctx, tx, opts)
+		if err != nil {
+			return err
+		}
+
+		opts.Post.TypeID = schema.CommentMessageTypeIDForums
+		opts.Post.ItemID = topicID
+
+		if err := comments.AddFirstPostTx(ctx, tx, opts.Post, opts.Subscribe); err != nil {
+			return fmt.Errorf("save first forum post: %w", err)
+		}
+
+		if err := users.IncForumTopicsTx(ctx, tx, opts.Post.UserID); err != nil {
+			return fmt.Errorf("count forum topic: %w", err)
+		}
+
+		return errutil.Wrap(themes.Refresh(ctx, tx), "refresh themes after creating topic")
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	s.commentsRepository.AfterCommentAdded(ctx, opts.Post.UserID)
+
+	return topicID, nil
+}
+
+func insertTopic(ctx context.Context, tx *goqu.TxDatabase, opts NewTopic) (int64, error) {
 	var disableTopics bool
 
-	success, err := s.db.Select(schema.ForumsThemesTableDisableTopicsCol).
+	success, err := tx.Select(schema.ForumsThemesTableDisableTopicsCol).
 		From(schema.ForumsThemesTable).
-		Where(schema.ForumsThemesTableIDCol.Eq(themeID)).
-		ScanValContext(ctx, &disableTopics)
+		Where(schema.ForumsThemesTableIDCol.Eq(opts.ThemeID)).
+		ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &disableTopics)
 	if err != nil {
 		return 0, fmt.Errorf("forums.AddTopic: scan result: %w", err)
 	}
@@ -87,20 +126,18 @@ func (s *Repository) AddTopic(
 		return 0, errTopicsInThemeDisabled
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
 	var topicID int64
 
-	success, err = s.db.Insert(schema.ForumsTopicsTable).
+	success, err = tx.Insert(schema.ForumsTopicsTable).
 		Cols(schema.ForumsTopicsTableThemeIDColName, schema.ForumsTopicsTableNameColName,
 			schema.ForumsTopicsTableAuthorIDColName, schema.ForumsTopicsTableAuthorIPColName,
 			schema.ForumsTopicsTableCreatedAtColName, schema.ForumsTopicsTableViewsColName,
 			schema.ForumsTopicsTableStatusColName).
 		Vals(goqu.Vals{
-			themeID,
-			name,
-			userID,
-			goqu.Func("INET", remoteAddr),
+			opts.ThemeID,
+			opts.Name,
+			opts.Post.UserID,
+			goqu.Func("INET", opts.Post.RemoteAddr),
 			goqu.Func("NOW"),
 			0,
 			schema.ForumsTopicStatusNormal,
@@ -113,11 +150,6 @@ func (s *Repository) AddTopic(
 
 	if !success {
 		return 0, errNoRowsReturned
-	}
-
-	err = s.updateThemeStat(ctx, themeID)
-	if err != nil {
-		return 0, err
 	}
 
 	return topicID, nil
@@ -485,49 +517,8 @@ func (s *Repository) withTopicTx(ctx context.Context, fn func(*goqu.TxDatabase) 
 
 func (s *Repository) updateThemeStat(ctx context.Context, themeID int64) error {
 	return s.withTopicTx(ctx, func(tx *goqu.TxDatabase) error {
-		return refreshThemes(ctx, tx, themeID)
+		return forumstats.Refresh(ctx, tx, themeID)
 	})
-}
-
-func refreshThemes(ctx context.Context, tx *goqu.TxDatabase, themeID int64) error {
-	ancestors := tx.Select(schema.ForumsThemeParentTableParentIDCol).From(schema.ForumsThemeParentTable).
-		Where(schema.ForumsThemeParentTableForumThemeIDCol.Eq(themeID))
-
-	var ids []int64
-	// Lock overlapping theme hierarchies in a stable order before counting.
-	err := tx.Select(schema.ForumsThemesTableIDCol).From(schema.ForumsThemesTable).
-		Where(schema.ForumsThemesTableIDCol.In(ancestors)).Order(schema.ForumsThemesTableIDCol.Asc()).
-		ForUpdate(goqu.Wait).ScanValsContext(ctx, &ids)
-	if err != nil {
-		return fmt.Errorf("lock forum themes: %w", err)
-	}
-
-	topicsSelect := tx.Select(goqu.COUNT(goqu.Star())).
-		From(schema.ForumsTopicsTable).
-		Join(
-			schema.ForumsThemeParentTable,
-			goqu.On(schema.ForumsTopicsTableThemeIDCol.Eq(schema.ForumsThemeParentTableForumThemeIDCol)),
-		).
-		Where(
-			schema.ForumsThemeParentTableParentIDCol.Eq(schema.ForumsThemesTableIDCol),
-			schema.ForumsTopicsTableStatusCol.In(visibleTopicStatuses),
-		)
-
-	messagesSelect := topicsSelect.
-		Join(
-			schema.CommentMessageTable,
-			goqu.On(schema.ForumsTopicsTableIDCol.Eq(schema.CommentMessageTableItemIDCol)),
-		).
-		Where(schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums))
-
-	_, err = tx.Update(schema.ForumsThemesTable).Set(goqu.Record{
-		schema.ForumsThemesTableTopicsColName:   topicsSelect,
-		schema.ForumsThemesTableMessagesColName: messagesSelect,
-	}).
-		Where(schema.ForumsThemesTableIDCol.In(ids)).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "forums.updateThemeStat: execute statement")
 }
 
 func (s *Repository) setStatus(ctx context.Context, id int64, status string) error {
@@ -570,7 +561,7 @@ func (s *Repository) setStatus(ctx context.Context, id int64, status string) err
 			}
 		}
 
-		return refreshThemes(ctx, tx, themeID)
+		return forumstats.Refresh(ctx, tx, themeID)
 	})
 }
 

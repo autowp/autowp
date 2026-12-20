@@ -319,23 +319,11 @@ func (s *Server) VoteComment(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	votesLeft, err := s.usersRepository.GetVotesLeft(ctx, userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if votesLeft <= 0 {
-		return nil, status.Error(codes.PermissionDenied, "today vote limit reached")
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
 	votes, err := s.repository.VoteComment(ctx, userCtx.UserID, in.GetCommentId(), in.GetVote())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	if errors.Is(err, comments.ErrVoteLimit) {
+		return nil, status.Error(codes.PermissionDenied, err.Error())
 	}
 
-	err = s.usersRepository.DecVotes(ctx, userCtx.UserID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
