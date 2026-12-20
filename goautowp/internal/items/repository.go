@@ -894,107 +894,6 @@ func (s *Repository) ItemsWithPicturesCount(
 	return value, errutil.Wrap(err, "items.ItemsWithPicturesCount: Count32")
 }
 
-func (s *Repository) CreateItemParent(
-	ctx context.Context, itemID, parentID int64, typeID schema.ItemParentType, catname string,
-) (bool, error) {
-	if itemID == parentID {
-		return false, errSelfParent
-	}
-
-	parentRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: parentID}, nil)
-	if err != nil {
-		return false, err
-	}
-
-	itemRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: itemID}, nil)
-	if err != nil {
-		return false, err
-	}
-
-	if !parentRow.IsGroup {
-		return false, errGroupRequired
-	}
-
-	if !s.isAllowedCombination(itemRow.ItemTypeID, parentRow.ItemTypeID) {
-		return false, fmt.Errorf(
-			"%w: %d/%d",
-			errInvalidItemParentCombination,
-			itemRow.ItemTypeID,
-			parentRow.ItemTypeID,
-		)
-	}
-
-	if len(catname) > 0 {
-		allowed, err := s.isAllowedCatname(ctx, itemID, parentID, catname)
-		if err != nil {
-			return false, err
-		}
-
-		if !allowed {
-			catname = ""
-		}
-	}
-
-	manualCatname := len(catname) > 0 && catname != "_"
-
-	if !manualCatname {
-		catname, err = s.extractCatname(ctx, parentRow.ItemRow, itemRow.ItemRow)
-		if err != nil {
-			return false, err
-		}
-
-		if len(catname) == 0 {
-			return false, errFailedToCreateItemParentCatname
-		}
-	}
-
-	parentIDs, err := s.collectAncestorsIDs(ctx, parentID)
-	if err != nil {
-		return false, err
-	}
-
-	if util.Contains(parentIDs, itemID) {
-		return false, errItemParentCycle
-	}
-
-	exists := false
-
-	success, err := s.db.Select(goqu.V(true)).From(schema.ItemParentTable).Where(
-		schema.ItemParentTableItemIDCol.Eq(itemID),
-		schema.ItemParentTableParentIDCol.Eq(parentID),
-	).ScanValContext(ctx, &exists)
-	if err != nil {
-		return false, fmt.Errorf("items.CreateItemParent: scan result: %w", err)
-	}
-
-	if success && exists {
-		return false, nil
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	_, err = s.db.Insert(schema.ItemParentTable).Rows(goqu.Record{
-		schema.ItemParentTableParentIDColName:      parentID,
-		schema.ItemParentTableItemIDColName:        itemID,
-		schema.ItemParentTableTypeColName:          typeID,
-		schema.ItemParentTableCatnameColName:       catname,
-		schema.ItemParentTableManualCatnameColName: manualCatname,
-		schema.ItemParentTableTimestampColName:     goqu.Func("NOW"),
-	}).Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("items.CreateItemParent: execute statement: %w", err)
-	}
-
-	err = s.itemParentLanguage.AfterItemParentCreated(ctx, parentRow, itemRow)
-	if err != nil {
-		return false, err
-	}
-
-	_, err = s.itemParentCache.RebuildCache(ctx, itemID)
-
-	return err == nil, err
-}
-
 func (s *Repository) UpdateItemParent(
 	ctx context.Context,
 	itemID, parentID int64,
@@ -1086,55 +985,6 @@ func (s *Repository) UpdateItemParent(
 	return false, nil
 }
 
-func (s *Repository) RemoveItemParent(ctx context.Context, itemID, parentID int64) error {
-	ctx = context.WithoutCancel(ctx)
-
-	res, err := s.db.Delete(schema.ItemParentTable).Where(
-		schema.ItemParentTableItemIDCol.Eq(itemID),
-		schema.ItemParentTableParentIDCol.Eq(parentID),
-	).Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("items.RemoveItemParent: execute statement: %w", err)
-	}
-
-	affectedItemParentRows, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("items.RemoveItemParent: read affected row count: %w", err)
-	}
-
-	res, err = s.db.Delete(schema.ItemParentLanguageTable).Where(
-		schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
-		schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
-	).Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("items.RemoveItemParent: execute statement: %w", err)
-	}
-
-	affectedItemParentLanguageRows, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("items.RemoveItemParent: read affected row count: %w", err)
-	}
-
-	if affectedItemParentRows > 0 || affectedItemParentLanguageRows > 0 {
-		_, err = s.itemParentCache.RebuildCache(ctx, itemID)
-		if err != nil {
-			return err
-		}
-
-		err = s.UpdateInheritance(ctx, itemID)
-		if err != nil {
-			return err
-		}
-
-		err = s.RefreshItemVehicleTypeInheritanceFromParents(ctx, itemID)
-		if err != nil {
-			return err
-		}
-	}
-
-	return err
-}
-
 func (s *Repository) UpdateInheritance(ctx context.Context, itemID int64) error {
 	var item schema.ItemRow
 
@@ -1160,99 +1010,6 @@ func (s *Repository) UpdateInheritance(ctx context.Context, itemID int64) error 
 	}
 
 	return s.updateItemInheritance(ctx, item)
-}
-
-func (s *Repository) MoveItemParent(
-	ctx context.Context,
-	itemID, parentID, newParentID int64,
-) (bool, error) {
-	oldParentRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: parentID}, nil)
-	if err != nil {
-		return false, err
-	}
-
-	itemRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: itemID}, nil)
-	if err != nil {
-		return false, err
-	}
-
-	newParentRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: newParentID}, nil)
-	if err != nil {
-		return false, err
-	}
-
-	if oldParentRow.ID == newParentRow.ID {
-		return false, nil
-	}
-
-	if !oldParentRow.IsGroup {
-		return false, errGroupRequired
-	}
-
-	if !newParentRow.IsGroup {
-		return false, errGroupRequired
-	}
-
-	if !s.isAllowedCombination(itemRow.ItemTypeID, newParentRow.ItemTypeID) {
-		return false, fmt.Errorf(
-			"%w: %d/%d",
-			errInvalidItemParentCombination,
-			itemRow.ItemTypeID,
-			newParentRow.ItemTypeID,
-		)
-	}
-
-	parentIDs, err := s.collectAncestorsIDs(ctx, newParentRow.ID)
-	if err != nil {
-		return false, err
-	}
-
-	if util.Contains(parentIDs, itemID) {
-		return false, errItemParentCycle
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	res, err := s.db.Update(schema.ItemParentTable).Set(goqu.Record{
-		schema.ItemParentTableParentIDColName: newParentID,
-	}).Where(
-		schema.ItemParentTableItemIDCol.Eq(itemID),
-		schema.ItemParentTableParentIDCol.Eq(parentID),
-	).Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("items.MoveItemParent: execute statement: %w", err)
-	}
-
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("items.MoveItemParent: read affected row count: %w", err)
-	}
-
-	if affected <= 0 {
-		return false, nil
-	}
-
-	_, err = s.db.Update(schema.ItemParentLanguageTable).Set(goqu.Record{
-		schema.ItemParentLanguageTableParentIDColName: newParentID,
-	}).Where(
-		schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
-		schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
-	).Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("items.MoveItemParent: execute statement: %w", err)
-	}
-
-	_, err = s.itemParentCache.RebuildCache(ctx, itemRow.ID)
-	if err != nil {
-		return false, err
-	}
-
-	_, err = s.refreshAuto(ctx, newParentID, itemID)
-	if err != nil {
-		return false, err
-	}
-
-	return true, nil
 }
 
 func (s *Repository) RefreshAutoByVehicle(ctx context.Context, itemID int64) (bool, error) {
@@ -3390,6 +3147,7 @@ func (s *Repository) isAllowedCatname(
 
 func (s *Repository) collectAncestorsIDs(ctx context.Context, id int64) ([]int64, error) {
 	var (
+		seen    = map[int64]bool{id: true}
 		toCheck = []int64{id}
 		ids     []int64
 	)
@@ -3407,10 +3165,17 @@ func (s *Repository) collectAncestorsIDs(ctx context.Context, id int64) ([]int64
 			return nil, fmt.Errorf("items.collectAncestorsIDs: scan rows: %w", err)
 		}
 
-		toCheck = res
+		toCheck = toCheck[:0]
+
+		for _, parent := range res {
+			if !seen[parent] {
+				seen[parent] = true
+				toCheck = append(toCheck, parent)
+			}
+		}
 	}
 
-	return util.RemoveDuplicate(ids), nil
+	return ids, nil
 }
 
 func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemRow) error {
@@ -3436,8 +3201,6 @@ func (s *Repository) updateItemInheritance(ctx context.Context, car schema.ItemR
 	inheritSpec(car, parents, set)
 
 	if len(set) > 0 || !car.VehicleTypeInherit {
-		ctx = context.WithoutCancel(ctx)
-
 		if len(set) > 0 {
 			_, err = s.db.Update(schema.ItemTable).Set(set).
 				Where(schema.ItemTableIDCol.Eq(car.ID)).

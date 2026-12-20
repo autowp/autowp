@@ -36,6 +36,7 @@ func createRandomUser(t *testing.T, db *goqu.Database) int64 {
 
 	success, err := db.Insert(schema.UserTable).
 		Rows(goqu.Record{
+			schema.UserTableSpecsWeightColName:    1.5,
 			schema.UserTableLoginColName:          nil,
 			schema.UserTableEmailColName:          emailAddr,
 			schema.UserTablePasswordColName:       nil,
@@ -92,16 +93,14 @@ func createRepositoryWithCallback(
 	complianceRepository := compliance.NewRepository(goquDB, textstorageRepository)
 
 	picturesRepository := pictures.NewRepository(pictures.RepositoryDependencies{
-		DB:                               goquDB,
-		ImageStorage:                     imageStorage,
-		TextStorageRepository:            textstorageRepository,
-		ItemsRepository:                  itemsRepository,
-		ComplianceRepository:             complianceRepository,
-		RabbitMQ:                         cfg.RabbitMQ,
-		DuplicateFinderConfig:            cfg.DuplicateFinder,
-		AfterPictureAccepted:             func(context.Context) error { return nil },
-		AfterPictureAcceptedAchievements: func(context.Context, sql.NullInt64, int64) error { return nil },
-		AfterPictureQueuedForRemoval:     nil,
+		DB:                    goquDB,
+		ImageStorage:          imageStorage,
+		TextStorageRepository: textstorageRepository,
+		ItemsRepository:       itemsRepository,
+		ComplianceRepository:  complianceRepository,
+		RabbitMQ:              cfg.RabbitMQ,
+		DuplicateFinderConfig: cfg.DuplicateFinder,
+		AfterPictureAccepted:  func(context.Context) error { return nil },
 	})
 
 	repo := NewRepository(
@@ -308,4 +307,65 @@ func TestUserValueRollback(t *testing.T) {
 	stored, err = repo.UserValue(ctx, 4, 1, uid)
 	require.NoError(t, err)
 	require.Equal(t, value.IntValue, stored.IntValue)
+}
+
+func TestBatchContributorWeights(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo, db := createRepositoryWithCallback(t, nil, nil)
+	uid := createRandomUser(t, db)
+	item, err := repo.itemsRepository.CreateItem(
+		ctx,
+		schema.ItemRow{ItemTypeID: schema.ItemTableItemTypeIDVehicle},
+		"Example",
+		uid,
+	)
+	require.NoError(t, err)
+
+	const attr = 4
+
+	for _, id := range []int64{uid, createRandomUser(t, db), createRandomUser(t, db)} {
+		v := int32(12)
+		if id == uid {
+			v = 99
+		}
+
+		_, err = repo.SetUserValue(ctx, id, attr, item, Value{Valid: true, IntValue: v})
+		require.NoError(t, err)
+	}
+
+	attribute, err := repo.Attribute(ctx, attr)
+	require.NoError(t, err)
+
+	logger := &zoneBatchLogger{}
+	db.Logger(logger)
+
+	value, err := repo.calcAvgUserValue(ctx, attribute, item)
+	require.NoError(t, err)
+	require.EqualValues(t, 12, value.IntValue)
+	require.EqualValues(t, 3, logger.count.Load())
+
+	weight := func() float64 {
+		var result float64
+
+		_, err := db.From(schema.UserTable).Select(schema.UserTableSpecsWeightCol).
+			Where(schema.UserTableIDCol.Eq(uid)).ScanValContext(ctx, &result)
+		require.NoError(t, err)
+
+		return result
+	}
+	require.Less(t, weight(), 1.5)
+	require.NoError(t, repo.DeleteUserValue(ctx, attr, item, uid))
+	require.InDelta(t, 1.5, weight(), 0.0001)
+}
+
+func TestValueTiesKeepFirst(t *testing.T) {
+	t.Parallel()
+
+	values := []ValueText{
+		{Value: Value{Valid: true, Type: schema.AttrsAttributeTypeIDInteger, IntValue: 2}},
+		{Value: Value{Valid: true, Type: schema.AttrsAttributeTypeIDInteger, IntValue: 1}},
+	}
+	require.Equal(t, values[0].Value, topValue(values, nil))
+	require.Equal(t, values[0].Value, topValue(values, []float64{2, 2}))
 }

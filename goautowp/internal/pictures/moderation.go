@@ -62,7 +62,12 @@ func (s *Edit) Accept(
 
 	first := !prior.AcceptDatetime.Valid
 	if first {
-		s.AfterCommit(func(ctx context.Context) { s.original.afterFirstAcceptance(ctx, id, prior.OwnerID, moderator) })
+		notify, err := s.original.acceptanceTx(ctx, s.tx, id, prior.OwnerID, moderator)
+		if err != nil {
+			return false, false, err
+		}
+
+		s.AfterCommit(func(context.Context) { notify() })
 	}
 
 	return first, true, nil
@@ -78,7 +83,14 @@ func (s *Edit) QueueRemove(
 		return false, err
 	}
 
-	s.AfterCommit(func(ctx context.Context) { s.original.afterRemoval(ctx, id, moderator) })
+	if s.original.awardRemoval != nil {
+		notify, err := s.original.awardRemoval(ctx, s.tx, moderator)
+		if err != nil {
+			return false, fmt.Errorf("award picture removal: %w", err)
+		}
+
+		s.AfterCommit(func(context.Context) { notify() })
+	}
 
 	return true, nil
 }
@@ -152,24 +164,34 @@ func (s *Edit) moderate(
 	return &prior, true, nil
 }
 
-func (s *Repository) afterFirstAcceptance(ctx context.Context, id int64, owner sql.NullInt64, moderator int64) {
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
-	defer cancel()
+func (s *Repository) acceptanceTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	id int64,
+	owner sql.NullInt64,
+	moderator int64,
+) (func(), error) {
+	var notify func()
 
-	if err := s.afterPictureAccepted(followup); err != nil {
-		logging.Errorf("broadcast accepted picture %d: %s", id, err)
+	if s.awardAcceptance != nil {
+		var err error
+
+		notify, err = s.awardAcceptance(ctx, tx, owner, moderator)
+		if err != nil {
+			return nil, fmt.Errorf("award picture acceptance: %w", err)
+		}
 	}
 
-	if err := s.afterPictureAcceptedAchievements(followup, owner, moderator); err != nil {
-		logging.Errorf("award accepted picture %d: %s", id, err)
-	}
-}
+	return func() {
+		followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
+		defer cancel()
 
-func (s *Repository) afterRemoval(ctx context.Context, id, moderator int64) {
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
-	defer cancel()
+		if err := s.afterPictureAccepted(followup); err != nil {
+			logging.Errorf("broadcast accepted picture %d: %s", id, err)
+		}
 
-	if err := s.afterPictureQueuedForRemoval(followup, moderator); err != nil {
-		logging.Errorf("award removal of picture %d: %s", id, err)
-	}
+		if notify != nil {
+			notify()
+		}
+	}, nil
 }

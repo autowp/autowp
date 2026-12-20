@@ -72,7 +72,10 @@ type NewTopic struct {
 }
 
 func (s *Repository) AddTopic(ctx context.Context, opts NewTopic) (int64, error) {
-	var topicID int64
+	var (
+		topicID int64
+		notify  func()
+	)
 
 	err := s.withTopicTx(ctx, func(tx *goqu.TxDatabase) error {
 		themes, err := forumstats.LockThemes(ctx, tx, opts.ThemeID)
@@ -96,13 +99,21 @@ func (s *Repository) AddTopic(ctx context.Context, opts NewTopic) (int64, error)
 			return fmt.Errorf("count forum topic: %w", err)
 		}
 
-		return errutil.Wrap(themes.Refresh(ctx, tx), "refresh themes after creating topic")
+		if err := themes.Refresh(ctx, tx); err != nil {
+			return fmt.Errorf("refresh themes after creating topic: %w", err)
+		}
+
+		notify, err = s.commentsRepository.AwardCommentTx(ctx, tx, opts.Post.UserID)
+
+		return errutil.Wrap(err, "award first post")
 	})
 	if err != nil {
 		return 0, err
 	}
 
-	s.commentsRepository.AfterCommentAdded(ctx, opts.Post.UserID)
+	if notify != nil {
+		notify()
+	}
 
 	return topicID, nil
 }

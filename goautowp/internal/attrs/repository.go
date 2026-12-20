@@ -1,6 +1,7 @@
 package attrs
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -1811,114 +1812,80 @@ func (s *Repository) updateAttributeActualValue(
 	return somethingChanged, nil
 }
 
-type valueItem struct {
-	Value Value
-	Row   schema.AttrsUserValueRow
-}
-
-func (s *Repository) topValue(ctx context.Context, data []valueItem) (Value, error) {
-	if len(data) == 0 {
-		return Value{}, nil
+// Values arrive in ascending contributor or parent ID order. Keep the first
+// candidate when totals tie, including ties between explicitly empty values.
+func topValue(values []ValueText, weights []float64) Value {
+	type candidate struct {
+		value  Value
+		weight float64
 	}
 
-	idx := 0
-	registry := make(map[int]Value, 0)
-	ratios := make(map[int]float32)
-
-	for _, valueRow := range data {
-		// look for same value
-		matchRegIdx := -1
-
-		for regIdx, regVal := range registry {
-			if regVal.Equals(valueRow.Value) {
-				matchRegIdx = regIdx
-
-				break
-			}
+	groups := make([]candidate, 0, len(values))
+	for i, entry := range values {
+		weight := 1.0
+		if weights != nil {
+			weight = weights[i]
 		}
 
-		if matchRegIdx == -1 {
-			registry[idx] = valueRow.Value
-			matchRegIdx = idx
-			idx++
-		}
-
-		weight, err := s.getUserValueWeight(ctx, valueRow.Row.UserID)
-		if err != nil {
-			return Value{}, err
-		}
-
-		ratios[matchRegIdx] += weight
-	}
-
-	// select max
-	var (
-		maxValueRatio float32
-		maxValueIdx   = -1
-	)
-
-	for idx, ratio := range ratios {
-		if maxValueIdx == -1 || maxValueRatio <= ratio {
-			maxValueIdx = idx
-			maxValueRatio = ratio
+		index := slices.IndexFunc(groups, func(c candidate) bool { return c.value.Equals(entry.Value) })
+		if index < 0 {
+			groups = append(groups, candidate{entry.Value, weight})
+		} else {
+			groups[index].weight += weight
 		}
 	}
 
-	actualValue := registry[maxValueIdx]
+	var best candidate
+	for i, c := range groups {
+		if i == 0 || c.weight > best.weight {
+			best = c
+		}
+	}
 
-	return actualValue, nil
+	return best.value
 }
 
 func (s *Repository) calcAvgUserValue(
-	ctx context.Context, attribute *schema.AttrsAttributeRow, itemID int64,
+	ctx context.Context,
+	attribute *schema.AttrsAttributeRow,
+	itemID int64,
 ) (Value, error) {
-	userValueRows, err := s.UserValueRows(ctx, query.AttrsUserValueListOptions{
-		AttributeID: attribute.ID,
-		ItemID:      itemID,
-	})
+	rows, err := s.UserValueRows(ctx, query.AttrsUserValueListOptions{AttributeID: attribute.ID, ItemID: itemID})
+	if err != nil || len(rows) == 0 {
+		return Value{}, err
+	}
+
+	slices.SortFunc(rows, func(a, b schema.AttrsUserValueRow) int { return cmp.Compare(a.UserID, b.UserID) })
+
+	values, err := s.UserValues(ctx, rows, "", false)
 	if err != nil {
 		return Value{}, err
 	}
 
-	// group by users
-	data := make([]valueItem, 0, len(userValueRows))
-
-	for _, userValueRow := range userValueRows {
-		uid := userValueRow.UserID
-
-		value, err := s.UserValue(ctx, userValueRow.AttributeID, userValueRow.ItemID, uid)
-		if err != nil {
-			return Value{}, err
-		}
-
-		data = append(data, valueItem{
-			Value: value,
-			Row:   userValueRow,
-		})
+	ids := make([]int64, len(rows))
+	for i, row := range rows {
+		ids[i] = row.UserID
 	}
 
-	return s.topValue(ctx, data)
-}
+	var users []schema.UsersRow
 
-func (s *Repository) getUserValueWeight(ctx context.Context, userID int64) (float32, error) {
-	var weight float32
-
-	success, err := util.ScanValContextAndRetryOnDeadlock(
-		ctx,
-		s.db.Select(schema.UserTableSpecsWeightCol).
-			From(schema.UserTable).
-			Where(schema.UserTableIDCol.Eq(userID)),
-		&weight,
-	)
+	err = s.db.From(schema.UserTable).Select(schema.UserTableIDCol, schema.UserTableSpecsWeightCol).
+		Where(schema.UserTableIDCol.In(ids)).ScanStructsContext(ctx, &users)
 	if err != nil {
-		return 0, fmt.Errorf("attrs.getUserValueWeight: scan result: %w", err)
+		return Value{}, fmt.Errorf("read contributor weights: %w", err)
 	}
 
-	if !success {
-		return 0, nil
+	byID := make(map[int64]float64, len(users))
+	for _, user := range users {
+		byID[user.ID] = user.SpecsWeight
 	}
 
-	return weight, nil
+	weights := make([]float64, len(ids))
+	for i, id := range ids {
+		weights[i] = byID[id]
+	}
+
+	return topValue(values, weights), nil
 }
 
 func (s *Repository) getEngineAttributeIDs(ctx context.Context) ([]int64, error) {
@@ -1998,56 +1965,19 @@ func (s *Repository) calcInheritedValue(
 		return Value{}, err
 	}
 
-	idx := 0
-	registry := make(map[int]Value)
-	ratios := make(map[int]int)
+	slices.SortFunc(valueRows, func(a, b schema.AttrsValueRow) int { return cmp.Compare(a.ItemID, b.ItemID) })
 
-	for _, valueRow := range valueRows {
-		value, err := s.ActualValue(ctx, valueRow.AttributeID, valueRow.ItemID)
-		if err != nil {
-			return Value{}, err
-		}
-
-		// look for same value
-		matchRegIdx := -1
-
-		for regIdx, regVal := range registry {
-			if regVal.Equals(value) {
-				matchRegIdx = regIdx
-
-				break
-			}
-		}
-
-		if matchRegIdx == -1 {
-			registry[idx] = value
-			matchRegIdx = idx
-			idx++
-		}
-
-		if _, ok := ratios[matchRegIdx]; !ok {
-			ratios[matchRegIdx] = 0
-		}
-
-		ratios[matchRegIdx]++
+	rows := make([]schema.AttrsUserValueRow, len(valueRows))
+	for i, row := range valueRows {
+		rows[i] = schema.AttrsUserValueRow{ItemID: row.ItemID, AttributeID: row.AttributeID}
 	}
 
-	// select max
-	maxValueRatio := 0
-	maxValueIdx := -1
-
-	for idx, ratio := range ratios {
-		if maxValueIdx == -1 || maxValueRatio <= ratio {
-			maxValueIdx = idx
-			maxValueRatio = ratio
-		}
+	values, err := s.valuesText(ctx, rows, "", false, false)
+	if err != nil {
+		return Value{}, err
 	}
 
-	if maxValueIdx != -1 {
-		return registry[maxValueIdx], nil
-	}
-
-	return Value{}, nil
+	return topValue(values, nil), nil
 }
 
 func (s *Repository) clearStringValue(
@@ -2609,26 +2539,8 @@ func (s *Repository) propagateInheritance(
 		}
 
 		if !haveValue {
-			value, err := s.calcInheritedValue(ctx, attribute.ID, childID)
-			if err != nil {
+			if _, err := s.updateAttributeActualValue(ctx, attribute, childID); err != nil {
 				return err
-			}
-
-			changed, err := s.setActualValue(ctx, attribute, childID, value)
-			if err != nil {
-				return err
-			}
-
-			if changed {
-				err = s.propagateInheritance(ctx, attribute, childID)
-				if err != nil {
-					return err
-				}
-
-				err = s.propagateEngine(ctx, attribute, childID)
-				if err != nil {
-					return err
-				}
 			}
 		}
 	}
@@ -2718,7 +2630,7 @@ func (s *Repository) refreshConflictFlag(ctx context.Context, attributeID, itemI
 		return err
 	}
 
-	userValues, hasConflict, err := s.conflictingUserValues(ctx, itemID, attribute, userValueRows)
+	userValues, hasConflict, err := s.conflictingUserValues(ctx, userValueRows)
 	if err != nil {
 		return err
 	}
@@ -3299,82 +3211,58 @@ func (s *Repository) updateConflictingVotes(
 	minDate time.Time,
 	actualValueVoters int,
 ) ([]int64, error) {
-	affectedUserIDs := make([]int64, 0)
+	ids := make([]int64, 0, len(userValues))
+	conflict := goqu.Case()
+	weights := goqu.Case()
 
-	for userID, userValue := range userValues {
-		matchActual := userValue.Value.Equals(actualValue)
+	for id, uv := range userValues {
+		ids = append(ids, id)
+		matches := uv.Value.Equals(actualValue)
 
-		conflict := -1
-		if matchActual {
-			conflict = 1
+		flag := -1
+		if matches {
+			flag = 1
 		}
 
-		weight := conflictWeight(userValue, matchActual, actualValueVoters, minDate)
-
-		res, err := util.ExecAndRetryOnDeadlock(ctx,
-			s.db.Update(schema.AttrsUserValuesTable).Set(goqu.Record{
-				schema.AttrsUserValuesTableConflictColName: conflict,
-				schema.AttrsUserValuesTableWeightColName:   weight,
-			}).Where(
-				schema.AttrsUserValuesTableUserIDCol.Eq(userID),
-				schema.AttrsUserValuesTableAttributeIDCol.Eq(attributeID),
-				schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
-			).Executor(),
-		)
-		if err != nil {
-			return nil, fmt.Errorf("save conflicting vote: %w", err)
-		}
-
-		affected, err := res.RowsAffected()
-		if err != nil {
-			return nil, fmt.Errorf("count updated votes: %w", err)
-		}
-
-		if affected > 0 {
-			affectedUserIDs = append(affectedUserIDs, userID)
-		}
+		predicate := schema.AttrsUserValuesTableUserIDCol.Eq(id)
+		conflict = conflict.When(predicate, flag)
+		weights = weights.When(predicate, conflictWeight(uv, matches, actualValueVoters, minDate))
 	}
 
-	return affectedUserIDs, nil
+	_, err := s.db.Update(schema.AttrsUserValuesTable).Set(goqu.Record{
+		schema.AttrsUserValuesTableConflictColName: conflict,
+		schema.AttrsUserValuesTableWeightColName:   weights,
+	}).Where(schema.AttrsUserValuesTableAttributeIDCol.Eq(attributeID),
+		schema.AttrsUserValuesTableItemIDCol.Eq(itemID),
+		schema.AttrsUserValuesTableUserIDCol.In(ids)).
+		Executor().ExecContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("update conflicting votes: %w", err)
+	}
+
+	return ids, nil
 }
 
 func (s *Repository) conflictingUserValues(
 	ctx context.Context,
-	itemID int64,
-	attribute *schema.AttrsAttributeRow,
-	userValueRows []schema.AttrsUserValueRow,
+	rows []schema.AttrsUserValueRow,
 ) (map[int64]userValueItem, bool, error) {
-	userValues := make(map[int64]userValueItem)
-	hasConflict := false
+	values, err := s.UserValues(ctx, rows, "", false)
+	if err != nil {
+		return nil, false, err
+	}
 
-	for _, userValueRow := range userValueRows {
-		val, err := s.UserValue(
-			ctx,
-			attribute.ID,
-			itemID,
-			userValueRow.UserID,
-		)
-		if err != nil {
-			return nil, false, err
-		}
+	result := make(map[int64]userValueItem, len(rows))
+	conflict := false
 
-		userValues[userValueRow.UserID] = userValueItem{
-			Value: val,
-			Row:   userValueRow,
-		}
-
-		if !hasConflict {
-			for _, uv := range userValues {
-				if !uv.Value.Equals(val) {
-					hasConflict = true
-
-					break
-				}
-			}
+	for i, row := range rows {
+		result[row.UserID] = userValueItem{Value: values[i].Value, Row: row}
+		if i > 0 && !values[0].Value.Equals(values[i].Value) {
+			conflict = true
 		}
 	}
 
-	return userValues, hasConflict, nil
+	return result, conflict, nil
 }
 
 func (s *Repository) specificationName(
@@ -3697,6 +3585,10 @@ func (s *Repository) deleteUserValue(ctx context.Context, attributeID, itemID, u
 			attributeID,
 			itemID,
 		)
+	}
+
+	if err := s.RefreshUserConflictsStat(ctx, []int64{userID}, false); err != nil {
+		return err
 	}
 
 	if s.afterUserValueChanged != nil {

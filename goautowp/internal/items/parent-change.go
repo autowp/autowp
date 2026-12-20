@@ -1,0 +1,379 @@
+package items
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/autowp/goautowp/internal/audit"
+	"github.com/autowp/goautowp/internal/dbtx"
+	"github.com/autowp/goautowp/internal/query"
+	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/util"
+	"github.com/doug-martin/goqu/v9"
+)
+
+// ParentChange uses a zero From for creation and a zero To for removal.
+type ParentChange struct {
+	Event            *audit.Event
+	ItemID, From, To int64
+	Type             schema.ItemParentType
+	Catname          string
+}
+
+func (s *Repository) CreateItemParent(
+	ctx context.Context,
+	itemID, parentID int64,
+	typeID schema.ItemParentType,
+	catname string,
+) (bool, error) {
+	return s.ChangeParent(ctx, ParentChange{ItemID: itemID, To: parentID, Type: typeID, Catname: catname}, nil)
+}
+
+func (s *Repository) RemoveItemParent(ctx context.Context, itemID, parentID int64) error {
+	_, err := s.ChangeParent(ctx, ParentChange{ItemID: itemID, From: parentID}, nil)
+
+	return err
+}
+
+func (s *Repository) MoveItemParent(ctx context.Context, itemID, parentID, newParentID int64) (bool, error) {
+	if newParentID <= 0 || parentID <= 0 {
+		return false, ErrItemNotFound
+	}
+
+	return s.ChangeParent(ctx, ParentChange{ItemID: itemID, From: parentID, To: newParentID}, nil)
+}
+
+// ChangeParent serializes graph writes before reading ancestors. Locking only
+// the two endpoints would miss cycles created by simultaneous disjoint edits.
+func (s *Repository) ChangeParent(
+	ctx context.Context,
+	change ParentChange,
+	refresh func(context.Context, *goqu.TxDatabase, int64) error,
+) (bool, error) {
+	if change.ItemID <= 0 || change.From < 0 || change.To < 0 || change.From == 0 && change.To == 0 {
+		return false, ErrItemNotFound
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin hierarchy change: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(
+		ctx,
+		"LOCK TABLE "+schema.ItemParentTableName+" IN SHARE ROW EXCLUSIVE MODE",
+	); err != nil {
+		return false, fmt.Errorf("lock hierarchy: %w", err)
+	}
+
+	db := dbtx.Database(tx)
+
+	var contentLanguages []string
+	if s.itemParentLanguage != nil {
+		contentLanguages = s.itemParentLanguage.contentLanguages
+	}
+
+	languages := NewItemParentLanguageRepository(db, contentLanguages)
+	writer := NewRepository(db, s.mostsMinCarsCount, languages, s.textStorageRepository, s.imageStorage)
+
+	changed, err := writer.applyParentChange(ctx, change)
+	if err != nil || !changed {
+		return false, err
+	}
+
+	if _, err := writer.itemParentCache.RebuildCache(ctx, change.ItemID); err != nil {
+		return false, err
+	}
+
+	if err := writer.UpdateInheritance(ctx, change.ItemID); err != nil {
+		return false, err
+	}
+
+	if err := refreshVehicleSubtree(ctx, tx, change.ItemID); err != nil {
+		return false, err
+	}
+
+	if refresh != nil {
+		if err := refresh(ctx, tx, change.ItemID); err != nil {
+			return false, fmt.Errorf("calculate inherited values: %w", err)
+		}
+	}
+
+	if change.Event != nil {
+		if err := audit.AddTx(ctx, tx, *change.Event); err != nil {
+			return false, fmt.Errorf("record hierarchy change: %w", err)
+		}
+	}
+
+	if err := ctx.Err(); err != nil {
+		return false, fmt.Errorf("before hierarchy commit: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit hierarchy change: %w", err)
+	}
+
+	return true, nil
+}
+
+func (s *Repository) applyParentChange(ctx context.Context, change ParentChange) (bool, error) {
+	switch {
+	case change.From == 0:
+		return s.createItemParent(ctx, change.ItemID, change.To, change.Type, change.Catname)
+	case change.To == 0:
+		return s.removeItemParent(ctx, change.ItemID, change.From)
+	default:
+		return s.moveItemParent(ctx, change.ItemID, change.From, change.To)
+	}
+}
+
+func refreshVehicleSubtree(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
+	var locked int64
+
+	found, err := tx.From(schema.ItemTable).Select(schema.ItemTableIDCol).Where(schema.ItemTableIDCol.Eq(id)).
+		ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &locked)
+	if err != nil {
+		return fmt.Errorf("lock vehicle: %w", err)
+	}
+
+	if !found {
+		return ErrItemNotFound
+	}
+
+	changed, err := refreshItemVehicleTypes(ctx, tx, id)
+	if err != nil || !changed {
+		return err
+	}
+
+	var children []int64
+
+	err = tx.From(schema.ItemParentTable).Select(schema.ItemParentTableItemIDCol).
+		Where(schema.ItemParentTableParentIDCol.Eq(id)).
+		Order(schema.ItemParentTableItemIDCol.Asc()).ScanValsContext(ctx, &children)
+	if err != nil {
+		return fmt.Errorf("read vehicle children: %w", err)
+	}
+
+	for _, child := range children {
+		if err := refreshVehicleSubtree(ctx, tx, child); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *Repository) createItemParent(
+	ctx context.Context, itemID, parentID int64, typeID schema.ItemParentType, catname string,
+) (bool, error) {
+	if itemID == parentID {
+		return false, errSelfParent
+	}
+
+	parentRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: parentID}, nil)
+	if err != nil {
+		return false, err
+	}
+
+	itemRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: itemID}, nil)
+	if err != nil {
+		return false, err
+	}
+
+	if !parentRow.IsGroup {
+		return false, errGroupRequired
+	}
+
+	if !s.isAllowedCombination(itemRow.ItemTypeID, parentRow.ItemTypeID) {
+		return false, fmt.Errorf(
+			"%w: %d/%d",
+			errInvalidItemParentCombination,
+			itemRow.ItemTypeID,
+			parentRow.ItemTypeID,
+		)
+	}
+
+	if len(catname) > 0 {
+		allowed, err := s.isAllowedCatname(ctx, itemID, parentID, catname)
+		if err != nil {
+			return false, err
+		}
+
+		if !allowed {
+			catname = ""
+		}
+	}
+
+	manualCatname := len(catname) > 0 && catname != "_"
+
+	if !manualCatname {
+		catname, err = s.extractCatname(ctx, parentRow.ItemRow, itemRow.ItemRow)
+		if err != nil {
+			return false, err
+		}
+
+		if len(catname) == 0 {
+			return false, errFailedToCreateItemParentCatname
+		}
+	}
+
+	parentIDs, err := s.collectAncestorsIDs(ctx, parentID)
+	if err != nil {
+		return false, err
+	}
+
+	if util.Contains(parentIDs, itemID) {
+		return false, errItemParentCycle
+	}
+
+	exists := false
+
+	success, err := s.db.Select(goqu.V(true)).From(schema.ItemParentTable).Where(
+		schema.ItemParentTableItemIDCol.Eq(itemID),
+		schema.ItemParentTableParentIDCol.Eq(parentID),
+	).ScanValContext(ctx, &exists)
+	if err != nil {
+		return false, fmt.Errorf("items.CreateItemParent: scan result: %w", err)
+	}
+
+	if success && exists {
+		return false, nil
+	}
+
+	_, err = s.db.Insert(schema.ItemParentTable).Rows(goqu.Record{
+		schema.ItemParentTableParentIDColName:      parentID,
+		schema.ItemParentTableItemIDColName:        itemID,
+		schema.ItemParentTableTypeColName:          typeID,
+		schema.ItemParentTableCatnameColName:       catname,
+		schema.ItemParentTableManualCatnameColName: manualCatname,
+		schema.ItemParentTableTimestampColName:     goqu.Func("NOW"),
+	}).Executor().ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("items.CreateItemParent: execute statement: %w", err)
+	}
+
+	err = s.itemParentLanguage.AfterItemParentCreated(ctx, parentRow, itemRow)
+	if err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+func (s *Repository) removeItemParent(ctx context.Context, itemID, parentID int64) (bool, error) {
+	res, err := s.db.Delete(schema.ItemParentTable).Where(
+		schema.ItemParentTableItemIDCol.Eq(itemID),
+		schema.ItemParentTableParentIDCol.Eq(parentID),
+	).Executor().ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("items.RemoveItemParent: execute statement: %w", err)
+	}
+
+	affectedItemParentRows, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("items.RemoveItemParent: read affected row count: %w", err)
+	}
+
+	res, err = s.db.Delete(schema.ItemParentLanguageTable).Where(
+		schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
+		schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
+	).Executor().ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("items.RemoveItemParent: execute statement: %w", err)
+	}
+
+	affectedItemParentLanguageRows, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("items.RemoveItemParent: read affected row count: %w", err)
+	}
+
+	return affectedItemParentRows > 0 || affectedItemParentLanguageRows > 0, nil
+}
+
+func (s *Repository) moveItemParent(
+	ctx context.Context,
+	itemID, parentID, newParentID int64,
+) (bool, error) {
+	oldParentRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: parentID}, nil)
+	if err != nil {
+		return false, err
+	}
+
+	itemRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: itemID}, nil)
+	if err != nil {
+		return false, err
+	}
+
+	newParentRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: newParentID}, nil)
+	if err != nil {
+		return false, err
+	}
+
+	if oldParentRow.ID == newParentRow.ID {
+		return false, nil
+	}
+
+	if !oldParentRow.IsGroup {
+		return false, errGroupRequired
+	}
+
+	if !newParentRow.IsGroup {
+		return false, errGroupRequired
+	}
+
+	if !s.isAllowedCombination(itemRow.ItemTypeID, newParentRow.ItemTypeID) {
+		return false, fmt.Errorf(
+			"%w: %d/%d",
+			errInvalidItemParentCombination,
+			itemRow.ItemTypeID,
+			newParentRow.ItemTypeID,
+		)
+	}
+
+	parentIDs, err := s.collectAncestorsIDs(ctx, newParentRow.ID)
+	if err != nil {
+		return false, err
+	}
+
+	if util.Contains(parentIDs, itemID) {
+		return false, errItemParentCycle
+	}
+
+	res, err := s.db.Update(schema.ItemParentTable).Set(goqu.Record{
+		schema.ItemParentTableParentIDColName: newParentID,
+	}).Where(
+		schema.ItemParentTableItemIDCol.Eq(itemID),
+		schema.ItemParentTableParentIDCol.Eq(parentID),
+	).Executor().ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("items.MoveItemParent: execute statement: %w", err)
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("items.MoveItemParent: read affected row count: %w", err)
+	}
+
+	if affected <= 0 {
+		return false, nil
+	}
+
+	_, err = s.db.Update(schema.ItemParentLanguageTable).Set(goqu.Record{
+		schema.ItemParentLanguageTableParentIDColName: newParentID,
+	}).Where(
+		schema.ItemParentLanguageTableItemIDCol.Eq(itemID),
+		schema.ItemParentLanguageTableParentIDCol.Eq(parentID),
+	).Executor().ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("items.MoveItemParent: execute statement: %w", err)
+	}
+
+	_, err = s.refreshAuto(ctx, newParentID, itemID)
+	if err != nil {
+		return false, err
+	}
+
+	return true, nil
+}

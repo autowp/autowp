@@ -128,8 +128,9 @@ type Repository struct {
 	dfConfig              config.DuplicateFinderConfig
 	afterPictureAccepted  func(ctx context.Context) error
 
-	afterPictureAcceptedAchievements func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error
-	afterPictureQueuedForRemoval     func(ctx context.Context, moderatorID int64) error
+	awardAcceptance func(context.Context, *goqu.TxDatabase, sql.NullInt64, int64) (func(), error)
+	awardRemoval    func(context.Context, *goqu.TxDatabase, int64) (func(), error)
+	awardComment    comments.AwardComment
 }
 
 type PictureFields struct {
@@ -194,16 +195,17 @@ const (
 )
 
 type RepositoryDependencies struct {
-	DB                               *goqu.Database
-	ImageStorage                     *storage.Storage
-	TextStorageRepository            *textstorage.Repository
-	ItemsRepository                  *items.Repository
-	ComplianceRepository             *compliance.Repository
-	RabbitMQ                         string
-	DuplicateFinderConfig            config.DuplicateFinderConfig
-	AfterPictureAccepted             func(ctx context.Context) error
-	AfterPictureAcceptedAchievements func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error
-	AfterPictureQueuedForRemoval     func(ctx context.Context, moderatorID int64) error
+	DB                    *goqu.Database
+	ImageStorage          *storage.Storage
+	TextStorageRepository *textstorage.Repository
+	ItemsRepository       *items.Repository
+	ComplianceRepository  *compliance.Repository
+	RabbitMQ              string
+	DuplicateFinderConfig config.DuplicateFinderConfig
+	AfterPictureAccepted  func(ctx context.Context) error
+	AwardAcceptance       func(context.Context, *goqu.TxDatabase, sql.NullInt64, int64) (func(), error)
+	AwardRemoval          func(context.Context, *goqu.TxDatabase, int64) (func(), error)
+	AwardComment          comments.AwardComment
 }
 
 func NewRepository(deps RepositoryDependencies) *Repository {
@@ -219,8 +221,9 @@ func NewRepository(deps RepositoryDependencies) *Repository {
 		dfConfig:              deps.DuplicateFinderConfig,
 		afterPictureAccepted:  deps.AfterPictureAccepted,
 
-		afterPictureAcceptedAchievements: deps.AfterPictureAcceptedAchievements,
-		afterPictureQueuedForRemoval:     deps.AfterPictureQueuedForRemoval,
+		awardAcceptance: deps.AwardAcceptance,
+		awardRemoval:    deps.AwardRemoval,
+		awardComment:    deps.AwardComment,
 	}
 	repository.viewRecorder = newViewRecorder(repository)
 
@@ -2217,7 +2220,14 @@ func (s *Repository) AddPictureFromReader(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
 	defer cancel()
 
-	upload := pictureUpload{dims: imageConfig, kind: imageType, handle: handle, size: fileSize, opts: opts}
+	upload := pictureUpload{
+		award:  s.awardComment,
+		dims:   imageConfig,
+		kind:   imageType,
+		handle: handle,
+		size:   fileSize,
+		opts:   opts,
+	}
 
 	imageID, err := s.imageStorage.AddImageFromReader(ctx, handle, "picture", storage.GenerateOptions{
 		Extension: imageType,
@@ -2230,6 +2240,10 @@ func (s *Repository) AddPictureFromReader(
 
 	// The picture is committed. A failed enqueue is recoverable via df-index,
 	// and thumbnails are generated on demand. Do not invite a second upload.
+	if upload.notify != nil {
+		upload.notify()
+	}
+
 	if err := s.queueCommittedImage(ctx, upload.id, imageID); err != nil {
 		logging.Errorf("queue uploaded picture %d: %s", upload.id, err)
 	}

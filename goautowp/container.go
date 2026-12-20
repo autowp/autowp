@@ -925,19 +925,17 @@ func (s *Container) commentsRepositoryLocked(ctx context.Context) (*comments.Rep
 			return nil, err
 		}
 
+		awards, err := s.achievementsRepositoryLocked(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		s.commentsRepository = comments.NewRepository(
 			db,
 			usersRepository,
 			messagingRepository,
 			s.hostsManagerLocked(),
-			func(ctx context.Context, authorID int64) error {
-				achievementsRepository, err := s.achievementsRepositoryLocked(ctx)
-				if err != nil {
-					return err
-				}
-
-				return achievementsRepository.GrantCommentPosted(ctx, authorID)
-			},
+			awards.GrantCommentPostedTx,
 		)
 	}
 
@@ -1165,6 +1163,11 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 			return nil, err
 		}
 
+		awards, err := s.achievementsRepositoryLocked(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		s.picturesRepository = pictures.NewRepository(pictures.RepositoryDependencies{
 			DB:                    db,
 			ImageStorage:          is,
@@ -1181,22 +1184,9 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 
 				return nil
 			},
-			AfterPictureAcceptedAchievements: func(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error {
-				achievementsRepository, err := s.achievementsRepositoryLocked(ctx)
-				if err != nil {
-					return err
-				}
-
-				return achievementsRepository.GrantPictureAccepted(ctx, ownerID, moderatorID)
-			},
-			AfterPictureQueuedForRemoval: func(ctx context.Context, moderatorID int64) error {
-				achievementsRepository, err := s.achievementsRepositoryLocked(ctx)
-				if err != nil {
-					return err
-				}
-
-				return achievementsRepository.GrantPictureQueuedForRemoval(ctx, moderatorID)
-			},
+			AwardAcceptance: awards.GrantPictureAcceptedTx,
+			AwardRemoval:    awards.GrantPictureQueuedForRemovalTx,
+			AwardComment:    awards.GrantCommentPostedTx,
 		})
 	}
 
@@ -1297,11 +1287,6 @@ func (s *Container) picturesRESTLocked(ctx context.Context) (*pictureshttp.Serve
 		return nil, err
 	}
 
-	commentsRepo, err := s.commentsRepositoryLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	ts, err := s.telegramServiceLocked(ctx)
 	if err != nil {
 		return nil, err
@@ -1330,10 +1315,10 @@ func (s *Container) picturesRESTLocked(ctx context.Context) (*pictureshttp.Serve
 		ImageStorage:         imageStorage,
 		ItemOfDay:            itemOfDayRepo,
 		ItemsRepository:      itemsRepo,
-		CommentsRepository:   commentsRepo,
-		TelegramService:      ts,
-		ItemOfDayCached:      itemOfDayCached,
-		InboxBrandsCached:    inboxBrandsCached,
+
+		TelegramService:   ts,
+		ItemOfDayCached:   itemOfDayCached,
+		InboxBrandsCached: inboxBrandsCached,
 	}), nil
 }
 

@@ -89,16 +89,14 @@ func TestInboxCommand(t *testing.T) {
 	complianceRepo := compliance.NewRepository(goquDB, textStorageRepo)
 
 	picturesRepo := pictures.NewRepository(pictures.RepositoryDependencies{
-		DB:                               goquDB,
-		ImageStorage:                     imageStorage,
-		TextStorageRepository:            textStorageRepo,
-		ItemsRepository:                  itemRepo,
-		ComplianceRepository:             complianceRepo,
-		RabbitMQ:                         cfg.RabbitMQ,
-		DuplicateFinderConfig:            cfg.DuplicateFinder,
-		AfterPictureAccepted:             func(context.Context) error { return nil },
-		AfterPictureAcceptedAchievements: func(context.Context, sql.NullInt64, int64) error { return nil },
-		AfterPictureQueuedForRemoval:     func(context.Context, int64) error { return nil },
+		DB:                    goquDB,
+		ImageStorage:          imageStorage,
+		TextStorageRepository: textStorageRepo,
+		ItemsRepository:       itemRepo,
+		ComplianceRepository:  complianceRepo,
+		RabbitMQ:              cfg.RabbitMQ,
+		DuplicateFinderConfig: cfg.DuplicateFinder,
+		AfterPictureAccepted:  func(context.Context) error { return nil },
 	})
 
 	userID := createRandomUser(ctx, t, goquDB)

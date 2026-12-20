@@ -25,6 +25,8 @@ func transactionRepository(tx *goqu.TxDatabase) *Repository {
 }
 
 type pictureUpload struct {
+	award  comments.AwardComment
+	notify func()
 	dims   image.Config
 	kind   string
 	handle io.ReadSeeker
@@ -75,6 +77,13 @@ func (u *pictureUpload) attach(ctx context.Context, tx *goqu.TxDatabase, imageID
 		)
 		if err != nil {
 			return "", fmt.Errorf("save upload discussion: %w", err)
+		}
+
+		if submission.Comment != "" && u.award != nil {
+			u.notify, err = u.award(ctx, tx, u.opts.UserID)
+			if err != nil {
+				return "", fmt.Errorf("award upload comment: %w", err)
+			}
 		}
 	}
 

@@ -17,7 +17,7 @@ func NewItemParentCacheRepository(db *goqu.Database) *ItemParentCacheRepository 
 }
 
 func (s *ItemParentCacheRepository) RebuildCache(ctx context.Context, itemID int64) (int64, error) {
-	parentInfos, err := s.collectParentInfo(ctx, itemID, 1)
+	parentInfos, err := s.collectParentInfo(ctx, itemID, 1, make(map[int64]bool))
 	if err != nil {
 		return 0, err
 	}
@@ -109,8 +109,15 @@ func (s *ItemParentCacheRepository) RebuildCache(ctx context.Context, itemID int
 
 func (s *ItemParentCacheRepository) collectParentInfo(
 	ctx context.Context,
-	id, diff int64,
+	id, diff int64, path map[int64]bool,
 ) (map[int64]parentInfo, error) {
+	if path[id] {
+		return nil, errItemParentCycle
+	}
+
+	path[id] = true
+	defer delete(path, id)
+
 	parents := make([]schema.ItemParentRow, 0)
 
 	err := s.db.Select(schema.ItemParentTableParentIDCol, schema.ItemParentTableTypeCol).
@@ -138,7 +145,7 @@ func (s *ItemParentCacheRepository) collectParentInfo(
 			Design: isDesign,
 		}
 
-		parentInfos, err := s.collectParentInfo(ctx, parentID, diff+1)
+		parentInfos, err := s.collectParentInfo(ctx, parentID, diff+1, path)
 		if err != nil {
 			return nil, err
 		}

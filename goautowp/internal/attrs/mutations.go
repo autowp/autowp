@@ -63,6 +63,24 @@ func (s *Repository) MoveUserValues(ctx context.Context, srcItemID, destItemID i
 	})
 }
 
+func (s *Repository) UpdateActualValuesTx(ctx context.Context, tx *goqu.TxDatabase, itemID int64) error {
+	if err := s.loadAttributesTree(ctx); err != nil {
+		return err
+	}
+
+	return s.writer(tx).UpdateActualValues(ctx, itemID)
+}
+
+func (s *Repository) writer(tx *goqu.TxDatabase) *Repository {
+	writer := NewRepository(dbtx.Database(tx), s.i18n, s.itemsRepository, s.picturesRepository,
+		s.imageStorage, s.afterUserValueSet, s.afterUserValueChanged)
+	writer.tx = tx
+	writer.attributes = s.attributes
+	writer.attributesTree = s.attributesTree
+
+	return writer
+}
+
 func (s *Repository) mutate(ctx context.Context, ids []int64, apply func(*Repository) error) error {
 	if len(ids) == 0 {
 		return nil
@@ -98,12 +116,7 @@ func (s *Repository) mutate(ctx context.Context, ids []int64, apply func(*Reposi
 		return errInvalidItemID
 	}
 
-	writer := NewRepository(dbtx.Database(tx), s.i18n, s.itemsRepository, s.picturesRepository,
-		s.imageStorage, s.afterUserValueSet, s.afterUserValueChanged)
-	writer.tx = tx
-	writer.attributes = s.attributes
-
-	writer.attributesTree = s.attributesTree
+	writer := s.writer(tx)
 	if err := apply(writer); err != nil {
 		return err
 	}

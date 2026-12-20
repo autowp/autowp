@@ -92,16 +92,20 @@ func repositoryWithCallbacks(
 	complianceRepo := compliance.NewRepository(goquDB, textStorage)
 
 	return goquDB, NewRepository(RepositoryDependencies{
-		DB:                               goquDB,
-		ImageStorage:                     imageStorage,
-		TextStorageRepository:            textStorage,
-		ItemsRepository:                  itemsRepo,
-		ComplianceRepository:             complianceRepo,
-		RabbitMQ:                         cfg.RabbitMQ,
-		DuplicateFinderConfig:            cfg.DuplicateFinder,
-		AfterPictureAccepted:             func(context.Context) error { return nil },
-		AfterPictureAcceptedAchievements: afterPictureAcceptedAchievements,
-		AfterPictureQueuedForRemoval:     afterPictureQueuedForRemoval,
+		DB:                    goquDB,
+		ImageStorage:          imageStorage,
+		TextStorageRepository: textStorage,
+		ItemsRepository:       itemsRepo,
+		ComplianceRepository:  complianceRepo,
+		RabbitMQ:              cfg.RabbitMQ,
+		DuplicateFinderConfig: cfg.DuplicateFinder,
+		AfterPictureAccepted:  func(context.Context) error { return nil },
+		AwardAcceptance: func(ctx context.Context, _ *goqu.TxDatabase, owner sql.NullInt64, id int64) (func(), error) {
+			return func() { require.NoError(t, afterPictureAcceptedAchievements(ctx, owner, id)) }, nil
+		},
+		AwardRemoval: func(ctx context.Context, _ *goqu.TxDatabase, id int64) (func(), error) {
+			return func() { require.NoError(t, afterPictureQueuedForRemoval(ctx, id)) }, nil
+		},
 	})
 }
 
@@ -627,8 +631,8 @@ func TestConcurrentPictureModeration(t *testing.T) {
 	db, repo := repositoryWithCallbacks(t, func(context.Context, sql.NullInt64, int64) error {
 		calls.Add(1)
 
-		return context.DeadlineExceeded
-	}, func(context.Context, int64) error { return context.DeadlineExceeded })
+		return nil
+	}, func(context.Context, int64) error { return nil })
 	ctx := t.Context()
 	id := createTestPicture(t, db, sql.NullInt64{})
 	moderator := createRandomUser(t, db)
@@ -694,4 +698,23 @@ func TestCancelPictureEditAfterVote(t *testing.T) {
 	voted, err := repo.HasVote(t.Context(), id, moderator)
 	require.NoError(t, err)
 	require.False(t, voted)
+}
+
+func TestAcceptanceRollsBackOnAwardFailure(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	id := createTestPicture(t, db, sql.NullInt64{})
+	moderator := createRandomUser(t, db)
+	award := repo.awardAcceptance
+	repo.awardAcceptance = func(context.Context, *goqu.TxDatabase, sql.NullInt64, int64) (func(), error) {
+		return nil, context.Canceled
+	}
+	_, changed, err := repo.Accept(t.Context(), id, moderator, schema.PictureStatusRemoved)
+	require.ErrorIs(t, err, context.Canceled)
+	require.False(t, changed)
+
+	repo.awardAcceptance = award
+	first, changed, err := repo.Accept(t.Context(), id, moderator, schema.PictureStatusRemoved)
+	require.NoError(t, err)
+	require.True(t, first && changed)
 }

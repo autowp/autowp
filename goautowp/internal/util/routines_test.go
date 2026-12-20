@@ -254,6 +254,7 @@ func TestKeyOfMapMaxValue(t *testing.T) {
 	require.Equal(t, 2, result)
 
 	require.Equal(t, 0, KeyOfMapMaxValue(map[int]int{}))
+	require.Equal(t, 2, KeyOfMapMaxValue(map[int]int{4: 5, 2: 5, 1: 3}))
 }
 
 func TestRemoveDuplicate(t *testing.T) {

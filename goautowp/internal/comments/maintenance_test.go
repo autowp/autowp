@@ -1,7 +1,6 @@
 package comments
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -21,9 +20,7 @@ func maintenanceThread(t *testing.T) (*Repository, AddOptions) {
 		require.NoError(t, err)
 	}
 
-	repo := &Repository{db: goqu.New("postgres", pool), afterCommentAdded: func(context.Context, int64) error {
-		return nil
-	}}
+	repo := &Repository{db: goqu.New("postgres", pool)}
 	opts := AddOptions{
 		TypeID: schema.CommentMessageTypeIDArticles, ItemID: 47, UserID: 3,
 		RemoteAddr: "127.0.0.1", Message: "Root",

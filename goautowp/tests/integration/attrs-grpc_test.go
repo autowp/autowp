@@ -769,6 +769,22 @@ func TestEngineValuesApplied(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	// A later edit to the parent must not override the vehicle's own engine.
+	parent := hierarchyGroup(t, "Different engine")
+	authorized := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	_, err = pb.NewItemsClient(conn).CreateItemParent(authorized, &pb.ItemParent{
+		ItemId: itemID, ParentId: parent, Catname: "with-engine", Type: pb.ItemParentType_ITEM_TYPE_DEFAULT,
+	})
+	require.NoError(t, err)
+	_, err = client.SetUserValues(authorized, &pb.AttrSetUserValuesRequest{Items: []*pb.AttrUserValue{
+		{
+			ItemId:      parent,
+			AttributeId: schema.EngineTypeAttr,
+			Value:       &pb.AttrValueValue{Valid: true, ListValue: []int64{105}},
+		},
+	}})
+	require.NoError(t, err)
+
 	// check values
 	for _, currentItemID := range []int64{itemID, engineItemID} {
 		values, err := client.GetValues(

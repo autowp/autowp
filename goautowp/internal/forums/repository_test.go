@@ -346,11 +346,12 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 	require.NoError(t, err)
 
 	callbacks := 0
-	repo := NewRepository(db, comments.NewRepository(db, nil, nil, nil, func(context.Context, int64) error {
-		callbacks++
-
-		return nil
-	}))
+	repo := NewRepository(
+		db,
+		comments.NewRepository(db, nil, nil, nil, func(context.Context, *goqu.TxDatabase, int64) (func(), error) {
+			return func() { callbacks++ }, nil
+		}),
+	)
 	opts := NewTopic{
 		ThemeID:   1,
 		Name:      "Topic",

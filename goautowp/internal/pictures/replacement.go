@@ -38,11 +38,18 @@ func (s *Repository) AcceptReplacement(ctx context.Context, id, moderator int64)
 		return nil, err
 	}
 
+	notify, err := s.replacementAwards(ctx, tx, pair, moderator)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit picture replacement: %w", err)
 	}
 
-	s.afterReplacement(ctx, pair, moderator)
+	for _, run := range notify {
+		run()
+	}
 
 	return pair, nil
 }
@@ -186,14 +193,33 @@ func refreshPictureOwners(ctx context.Context, tx *goqu.TxDatabase, ids ...sql.N
 	return errutil.Wrap(err, "refresh picture owner counts")
 }
 
-func (s *Repository) afterReplacement(ctx context.Context, pair *PictureReplacement, moderator int64) {
+func (s *Repository) replacementAwards(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	pair *PictureReplacement,
+	moderator int64,
+) ([]func(), error) {
+	var notifications []func()
+
 	if pair.Incoming.Status != schema.PictureStatusAccepted && !pair.Incoming.AcceptDatetime.Valid {
-		s.afterFirstAcceptance(ctx, pair.Incoming.ID, pair.Incoming.OwnerID, moderator)
+		run, err := s.acceptanceTx(ctx, tx, pair.Incoming.ID, pair.Incoming.OwnerID, moderator)
+		if err != nil {
+			return nil, err
+		}
+
+		notifications = append(notifications, run)
 	}
 
-	if pair.Outgoing.Status != schema.PictureStatusRemoving {
-		s.afterRemoval(ctx, pair.Outgoing.ID, moderator)
+	if pair.Outgoing.Status != schema.PictureStatusRemoving && s.awardRemoval != nil {
+		run, err := s.awardRemoval(ctx, tx, moderator)
+		if err != nil {
+			return nil, fmt.Errorf("award replaced picture removal: %w", err)
+		}
+
+		notifications = append(notifications, run)
 	}
+
+	return notifications, nil
 }
 
 func removalRecord(userID int64) goqu.Record {

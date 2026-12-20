@@ -62,7 +62,6 @@ type Server struct {
 	imageStorage         *storage.Storage
 	itemOfDay            *itemofday.Repository
 	itemsRepository      *items.Repository
-	commentsRepository   *comments.Repository
 	notifyInbox          func(context.Context, int64) error
 	itemOfDayCached      ItemOfDayCache
 	inboxBrandsCached    InboxBrandsCache
@@ -76,7 +75,6 @@ type ServerDependencies struct {
 	ImageStorage         *storage.Storage
 	ItemOfDay            *itemofday.Repository
 	ItemsRepository      *items.Repository
-	CommentsRepository   *comments.Repository
 	TelegramService      *telegram.Service
 	ItemOfDayCached      ItemOfDayCache
 	InboxBrandsCached    InboxBrandsCache
@@ -91,7 +89,6 @@ func NewServer(deps ServerDependencies) *Server {
 		imageStorage:         deps.ImageStorage,
 		itemOfDay:            deps.ItemOfDay,
 		itemsRepository:      deps.ItemsRepository,
-		commentsRepository:   deps.CommentsRepository,
 		notifyInbox:          deps.TelegramService.NotifyInbox,
 		itemOfDayCached:      deps.ItemOfDayCached,
 		inboxBrandsCached:    deps.InboxBrandsCached,
@@ -315,10 +312,6 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 		ctx.String(http.StatusInternalServerError, err.Error())
 
 		return
-	}
-
-	if values.Comment != "" {
-		s.commentsRepository.AfterCommentAdded(requestCtx, userCtx.UserID)
 	}
 
 	s.afterUpload(requestCtx, pictureID)

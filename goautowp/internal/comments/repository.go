@@ -91,13 +91,15 @@ type RatingUser struct {
 	Volume   int64 `db:"volume"`
 }
 
-// Repository Main Object.
+// AwardComment records progress and returns a notification to run after commit.
+type AwardComment func(context.Context, *goqu.TxDatabase, int64) (func(), error)
+
 type Repository struct {
 	db                *goqu.Database
 	userRepository    *users.Repository
 	messageRepository *messaging.Repository
 	hostManager       *hosts.Manager
-	afterCommentAdded func(ctx context.Context, authorID int64) error
+	awardComment      AwardComment
 }
 
 // NewRepository constructor.
@@ -106,14 +108,14 @@ func NewRepository(
 	userRepository *users.Repository,
 	messageRepository *messaging.Repository,
 	hostManager *hosts.Manager,
-	afterCommentAdded func(ctx context.Context, authorID int64) error,
+	awardComment AwardComment,
 ) *Repository {
 	return &Repository{
 		db:                db,
 		userRepository:    userRepository,
 		messageRepository: messageRepository,
 		hostManager:       hostManager,
-		afterCommentAdded: afterCommentAdded,
+		awardComment:      awardComment,
 	}
 }
 
@@ -578,7 +580,10 @@ type AddOptions struct {
 }
 
 func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
-	var messageID int64
+	var (
+		messageID int64
+		notify    func()
+	)
 
 	err := s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
 		var err error
@@ -599,28 +604,42 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 		}
 
 		if opts.RecordActivity {
-			return users.RecordMessageTx(ctx, tx, opts.UserID, opts.TypeID == schema.CommentMessageTypeIDForums)
+			if err := users.RecordMessageTx(
+				ctx,
+				tx,
+				opts.UserID,
+				opts.TypeID == schema.CommentMessageTypeIDForums,
+			); err != nil {
+				return fmt.Errorf("record comment activity: %w", err)
+			}
 		}
 
-		return nil
+		notify, err = s.AwardCommentTx(ctx, tx, opts.UserID)
+
+		return err
 	})
 	if err != nil {
 		return 0, err
 	}
 
-	s.AfterCommentAdded(ctx, opts.UserID)
+	if notify != nil {
+		notify()
+	}
 
 	return messageID, nil
 }
 
-// AfterCommentAdded runs only once the transaction containing the comment has committed.
-func (s *Repository) AfterCommentAdded(ctx context.Context, userID int64) {
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentFollowupTimeout)
-	defer cancel()
-
-	if err := s.afterCommentAdded(followup, userID); err != nil {
-		slog.ErrorContext(followup, "comment achievement failed", "user_id", userID, "error", err)
+func (s *Repository) AwardCommentTx(ctx context.Context, tx *goqu.TxDatabase, id int64) (func(), error) {
+	if s.awardComment == nil {
+		return func() {}, nil
 	}
+
+	notify, err := s.awardComment(ctx, tx, id)
+	if err != nil {
+		return nil, fmt.Errorf("award comment: %w", err)
+	}
+
+	return notify, nil
 }
 
 func AddFirstPostTx(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions, subscribeAuthor bool) error {

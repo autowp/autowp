@@ -57,6 +57,7 @@ import (
 var errNoEndpointProvided = errors.New("no endpoints provided")
 
 const (
+	parentFollowupTimeout = 30 * time.Second
 	itemLinkNameMaxLength = 255
 
 	typicalPicturesInList             = 4
@@ -1649,30 +1650,6 @@ func (s *Server) CreateItemParent(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	_, err = s.repository.CreateItemParent(
-		ctx, item.ID, parentItem.ID, itemmapper.ParentTypeFromProto(in.GetType()), in.GetCatname(),
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.repository.UpdateInheritance(ctx, item.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.repository.RefreshItemVehicleTypeInheritanceFromParents(ctx, item.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.attrsRepository.UpdateActualValues(ctx, item.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
 	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -1683,33 +1660,49 @@ func (s *Server) CreateItemParent(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.events.Add(ctx, audit.Event{
-		UserID: userCtx.UserID,
-		Message: fmt.Sprintf(
-			"%s выбран как родительский для %s",
-			parentNameText,
-			itemNameText,
-		),
-		Items: []int64{item.ID, parentItem.ID},
-	})
+	changed, err := s.changeParent(
+		ctx,
+		items.ParentChange{
+			ItemID:  item.ID,
+			To:      parentItem.ID,
+			Type:    itemmapper.ParentTypeFromProto(in.GetType()),
+			Catname: in.GetCatname(),
+		},
+		audit.Event{
+			UserID: userCtx.UserID,
+			Message: fmt.Sprintf(
+				"%s выбран как родительский для %s",
+				parentNameText,
+				itemNameText,
+			),
+			Items: []int64{item.ID, parentItem.ID},
+		},
+	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	if !changed {
+		return &emptypb.Empty{}, nil
+	}
+
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), parentFollowupTimeout)
+	defer cancel()
+
 	err = s.notifyItemParentSubscribers(
-		ctx,
+		followup,
 		item,
 		parentItem,
 		userCtx.UserID,
 		"pm/user-%s-adds-item-%s-%s-to-item-%s-%s",
 	)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		logging.Warnf("notify parent addition for item %d: %s", item.ID, err)
 	}
 
-	err = s.itemOfDayCached.FlushItemOfDayCache(ctx, item.ID)
+	err = s.itemOfDayCached.FlushItemOfDayCache(followup, item.ID)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		logging.Warnf("flush item of day for item %d: %s", item.ID, err)
 	}
 
 	return &emptypb.Empty{}, nil
@@ -1789,18 +1782,6 @@ func (s *Server) DeleteItemParent(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	err = s.repository.RemoveItemParent(ctx, item.ID, parent.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.attrsRepository.UpdateActualValues(ctx, item.ID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
 	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -1811,7 +1792,7 @@ func (s *Server) DeleteItemParent(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.events.Add(ctx, audit.Event{
+	changed, err := s.changeParent(ctx, items.ParentChange{ItemID: item.ID, From: parent.ID}, audit.Event{
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
 			"%s перестал быть родительским автомобилем для %s",
@@ -1824,15 +1805,22 @@ func (s *Server) DeleteItemParent(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	if !changed {
+		return &emptypb.Empty{}, nil
+	}
+
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), parentFollowupTimeout)
+	defer cancel()
+
 	err = s.notifyItemParentSubscribers(
-		ctx,
+		followup,
 		item,
 		parent,
 		userCtx.UserID,
 		"pm/user-%s-removed-item-%s-%s-from-item-%s-%s",
 	)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		logging.Warnf("notify parent removal for item %d: %s", item.ID, err)
 	}
 
 	return &emptypb.Empty{}, nil
@@ -1851,82 +1839,62 @@ func (s *Server) MoveItemParent(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	ctx = context.WithoutCancel(ctx)
+	if in.GetItemId() <= 0 || in.GetParentId() <= 0 || in.GetDestParentId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid hierarchy IDs")
+	}
 
-	success, err := s.repository.MoveItemParent(
-		ctx,
-		in.GetItemId(),
-		in.GetParentId(),
-		in.GetDestParentId(),
+	item, err := s.repository.Item(
+		ctx, &query.ItemListOptions{ItemID: in.GetItemId(), Language: audit.DefaultLanguage},
+		&items.ItemFields{NameText: true},
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	if success {
-		item, err := s.repository.Item(
-			ctx, &query.ItemListOptions{ItemID: in.GetItemId(), Language: audit.DefaultLanguage},
-			&items.ItemFields{NameText: true},
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 
-		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	oldParent, err := s.repository.Item(
+		ctx, &query.ItemListOptions{ItemID: in.GetParentId(), Language: audit.DefaultLanguage},
+		&items.ItemFields{NameText: true},
+	)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 
-		oldParent, err := s.repository.Item(
-			ctx, &query.ItemListOptions{ItemID: in.GetParentId(), Language: audit.DefaultLanguage},
-			&items.ItemFields{NameText: true},
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	oldParentNameText, err := s.formatItemNameText(oldParent, audit.DefaultLanguage)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 
-		oldParentNameText, err := s.formatItemNameText(oldParent, audit.DefaultLanguage)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	newParent, err := s.repository.Item(
+		ctx,
+		&query.ItemListOptions{ItemID: in.GetDestParentId(), Language: audit.DefaultLanguage},
+		&items.ItemFields{NameText: true},
+	)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 
-		newParent, err := s.repository.Item(
-			ctx,
-			&query.ItemListOptions{ItemID: in.GetDestParentId(), Language: audit.DefaultLanguage},
-			&items.ItemFields{NameText: true},
-		)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	newParentNameText, err := s.formatItemNameText(newParent, audit.DefaultLanguage)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 
-		newParentNameText, err := s.formatItemNameText(newParent, audit.DefaultLanguage)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.events.Add(ctx, audit.Event{
-			UserID: userCtx.UserID,
-			Message: fmt.Sprintf(
-				"%s перемещен из %s в %s",
-				oldParentNameText,
-				itemNameText,
-				newParentNameText,
-			),
-			Items: []int64{item.ID, oldParent.ID, newParent.ID},
-		})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.repository.UpdateInheritance(ctx, item.ID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.attrsRepository.UpdateActualValues(ctx, item.ID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	_, err = s.changeParent(ctx, items.ParentChange{ItemID: item.ID, From: oldParent.ID, To: newParent.ID}, audit.Event{
+		UserID: userCtx.UserID,
+		Message: fmt.Sprintf(
+			"%s перемещен из %s в %s",
+			itemNameText,
+			oldParentNameText,
+			newParentNameText,
+		),
+		Items: []int64{item.ID, oldParent.ID, newParent.ID},
+	})
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &emptypb.Empty{}, nil
@@ -4219,4 +4187,11 @@ func (s *Server) notifyLanguageChange(
 			}, nil
 		},
 	)
+}
+
+func (s *Server) changeParent(ctx context.Context, change items.ParentChange, event audit.Event) (bool, error) {
+	change.Event = &event
+	changed, err := s.repository.ChangeParent(ctx, change, s.attrsRepository.UpdateActualValuesTx)
+
+	return changed, errutil.Wrap(err, "change item parent")
 }

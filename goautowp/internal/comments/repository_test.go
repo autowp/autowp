@@ -91,7 +91,7 @@ func createTestPicture(t *testing.T, db *goqu.Database) int64 {
 }
 
 func createRepositoryWithCallback(
-	t *testing.T, afterCommentAdded func(ctx context.Context, authorID int64) error,
+	t *testing.T, afterCommentAdded AwardComment,
 ) (*Repository, *goqu.Database) {
 	t.Helper()
 
@@ -143,7 +143,7 @@ func createRepositoryWithCallback(
 func createRepository(t *testing.T) (*Repository, *goqu.Database) {
 	t.Helper()
 
-	return createRepositoryWithCallback(t, func(context.Context, int64) error { return nil })
+	return createRepositoryWithCallback(t, nil)
 }
 
 func TestAdd(t *testing.T) {
@@ -173,11 +173,12 @@ func TestAddCallsAfterCommentAdded(t *testing.T) {
 
 	var calledWith []int64
 
-	repo, db := createRepositoryWithCallback(t, func(_ context.Context, authorID int64) error {
-		calledWith = append(calledWith, authorID)
-
-		return nil
-	})
+	repo, db := createRepositoryWithCallback(
+		t,
+		func(_ context.Context, _ *goqu.TxDatabase, authorID int64) (func(), error) {
+			return func() { calledWith = append(calledWith, authorID) }, nil
+		},
+	)
 	ctx := t.Context()
 	userID := createRandomUser(ctx, t, db)
 
@@ -444,24 +445,25 @@ func TestItemMessageRoute(t *testing.T) {
 	}
 }
 
-func TestCommentSurvivesFailedAchievement(t *testing.T) {
+func TestCommentRollbackOnFailedAchievement(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	repo, db := createRepositoryWithCallback(t, func(ctx context.Context, _ int64) error {
-		_, bounded := ctx.Deadline()
-		require.True(t, bounded)
-
-		return context.DeadlineExceeded
+	repo, db := createRepositoryWithCallback(t, func(context.Context, *goqu.TxDatabase, int64) (func(), error) {
+		return nil, context.DeadlineExceeded
 	})
+	uid := createRandomUser(ctx, t, db)
 	id, err := repo.Add(ctx, AddOptions{
 		TypeID: schema.CommentMessageTypeIDPictures, ItemID: createTestPicture(t, db),
-		UserID: createRandomUser(ctx, t, db), Message: "Committed", RemoteAddr: "127.0.0.1", RecordActivity: true,
+		UserID: uid, Message: "Rollback", RemoteAddr: "127.0.0.1", RecordActivity: true,
 	})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Zero(t, id)
+
+	count, err := db.From(schema.CommentMessageTable).
+		Where(schema.CommentMessageTableAuthorIDCol.Eq(uid)).
+		CountContext(ctx)
 	require.NoError(t, err)
-	require.Positive(t, id)
-	count, err := db.From(schema.CommentMessageTable).Where(schema.CommentMessageTableIDCol.Eq(id)).CountContext(ctx)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, count)
+	require.Zero(t, count)
 }
 
 func TestAddDuringPictureRemoval(t *testing.T) {

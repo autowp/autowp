@@ -331,12 +331,14 @@ func ExecAndRetryOnDeadlock(ctx context.Context, executor exec.QueryExecutor) (s
 
 func KeyOfMapMaxValue[T constraints.Integer](values map[T]int) T {
 	var (
-		maxCount   = 0
+		maxCount   int
+		found      bool
 		selectedID T
 	)
 
 	for id, count := range values {
-		if maxCount == 0 || (count > maxCount) {
+		if !found || count > maxCount || (count == maxCount && id < selectedID) {
+			found = true
 			maxCount = count
 			selectedID = id
 		}

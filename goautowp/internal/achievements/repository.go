@@ -132,44 +132,48 @@ func (s *Repository) Grant(ctx context.Context, userID int64, achievementID int3
 	return granted && err == nil, err
 }
 
-// GrantPictureAccepted runs once per picture that newly transitions to accepted status —
-// call only when isFirstTimeAccepted is true, so re-accepting a picture never double-counts.
-func (s *Repository) GrantPictureAccepted(ctx context.Context, ownerID sql.NullInt64, moderatorID int64) error {
-	return s.withAwards(ctx, func(batch *awards) error {
-		if ownerID.Valid {
-			user, found, err := batch.activeUser(ctx, ownerID.Int64)
-			if err != nil {
-				return err
-			}
-
-			if found {
-				if _, err := batch.grant(ctx, user, schema.AchievementIDPicturesContributor); err != nil {
-					return err
-				}
-			}
+func (s *Repository) GrantPictureAcceptedTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	ownerID sql.NullInt64,
+	moderatorID int64,
+) (func(), error) {
+	batch := &awards{repo: s, tx: tx}
+	if ownerID.Valid {
+		user, found, err := batch.activeUser(ctx, ownerID.Int64)
+		if err != nil {
+			return nil, err
 		}
 
-		return batch.increment(ctx, moderatorID, MetricPictureInspector, pictureInspectorTiers)
-	})
-}
+		if found {
+			if _, err := batch.grant(ctx, user, schema.AchievementIDPicturesContributor); err != nil {
+				return nil, err
+			}
+		}
+	}
 
-// GrantSpecValueSetTx participates in the attribute write transaction.
-func (s *Repository) GrantSpecValueSetTx(ctx context.Context, tx *goqu.TxDatabase, userID int64) (func(), error) {
-	batch := &awards{repo: s, tx: tx}
-	if err := batch.increment(ctx, userID, MetricSpecMaster, specMasterTiers); err != nil {
+	if err := batch.increment(ctx, moderatorID, MetricPictureInspector, pictureInspectorTiers); err != nil {
 		return nil, err
 	}
 
 	return batch.notify, nil
 }
 
-// GrantPictureQueuedForRemoval is called from pictures.Repository on every successful
-// QueueRemove call, including the incidental one inside AcceptReplacePicture — broader
-// in scope than what the migration-26 historical backfill can approximate from log_event
-// (that can only identify the direct-queue action). Accepted trade-off, see
-// openspec/changes/add-achievements/design.md.
-func (s *Repository) GrantPictureQueuedForRemoval(ctx context.Context, moderatorID int64) error {
-	return s.incrementAndGrant(ctx, moderatorID, MetricPictureBuster, pictureBusterTiers)
+func (s *Repository) GrantCommentPostedTx(ctx context.Context, tx *goqu.TxDatabase, id int64) (func(), error) {
+	return s.incrementTx(ctx, tx, id, MetricCommentator, commentatorTiers)
+}
+
+func (s *Repository) GrantPictureQueuedForRemovalTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	id int64,
+) (func(), error) {
+	return s.incrementTx(ctx, tx, id, MetricPictureBuster, pictureBusterTiers)
+}
+
+// GrantSpecValueSetTx participates in the attribute write transaction.
+func (s *Repository) GrantSpecValueSetTx(ctx context.Context, tx *goqu.TxDatabase, userID int64) (func(), error) {
+	return s.incrementTx(ctx, tx, userID, MetricSpecMaster, specMasterTiers)
 }
 
 // GrantSpecValueSet is called from attrs.Repository once per successful SetUserValue
@@ -591,4 +595,19 @@ func (s *awards) increment(ctx context.Context, userID int64, metric Metric, tie
 	}
 
 	return nil
+}
+
+func (s *Repository) incrementTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	id int64,
+	metric Metric,
+	tiers []tier,
+) (func(), error) {
+	batch := &awards{repo: s, tx: tx}
+	if err := batch.increment(ctx, id, metric, tiers); err != nil {
+		return nil, err
+	}
+
+	return batch.notify, nil
 }

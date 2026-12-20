@@ -49,16 +49,10 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 
 			return context.DeadlineExceeded
 		},
-		AfterPictureAcceptedAchievements: func(context.Context, sql.NullInt64, int64) error {
-			callbacks++
-
-			return nil
+		AwardAcceptance: func(context.Context, *goqu.TxDatabase, sql.NullInt64, int64) (func(), error) {
+			return func() { callbacks++ }, nil
 		},
-		AfterPictureQueuedForRemoval: func(context.Context, int64) error {
-			callbacks++
-
-			return nil
-		},
+		AwardRemoval: func(context.Context, *goqu.TxDatabase, int64) (func(), error) { return func() { callbacks++ }, nil },
 	})
 	err = repo.WithEdit(ctx, 12, func(edit *pictures.Edit) error {
 		return edit.ClearReplacePicture(ctx, 12, 9)
