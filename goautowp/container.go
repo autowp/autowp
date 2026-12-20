@@ -1966,11 +1966,6 @@ func (s *Container) usersGRPCServerLocked(ctx context.Context) (*usersgrpc.Serve
 	if s.usersGrpcServer == nil {
 		cfg := s.Config()
 
-		contactsRepository, err := s.contactsRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		userRepository, err := s.usersRepositoryLocked(ctx)
 		if err != nil {
 			return nil, err
@@ -1993,7 +1988,6 @@ func (s *Container) usersGRPCServerLocked(ctx context.Context) (*usersgrpc.Serve
 
 		s.usersGrpcServer = usersgrpc.NewServer(
 			auth,
-			contactsRepository,
 			userRepository,
 			events,
 			cfg.Languages,

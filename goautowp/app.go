@@ -24,6 +24,7 @@ import (
 	"github.com/autowp/goautowp/internal/messaging"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/telegram"
 	"github.com/autowp/goautowp/internal/transport/grpc/imagemapper"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // enable postgres dialect
 	"github.com/golang-migrate/migrate/v4"
@@ -535,26 +536,16 @@ func (s *Application) SchedulerDaily(ctx context.Context) error {
 	//
 	// logging.Infof("Clean topics: %d", affected)
 
-	achievementsRep, err := s.container.AchievementsRepository(ctx)
+	if err := s.recomputeDailyAchievements(ctx); err != nil {
+		return err
+	}
+
+	db, err := s.container.GoquDB(ctx)
 	if err != nil {
 		return err
 	}
 
-	achievementsGranted, err := achievementsRep.RecomputeTopPicturesContributors(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: RecomputeTopPicturesContributors: %w", err)
-	}
-
-	logging.Infof("Top pictures contributor achievement newly granted to %d users", achievementsGranted)
-
-	veteransGranted, err := achievementsRep.RecomputeVeteranBadges(ctx)
-	if err != nil {
-		return fmt.Errorf("goautowp.SchedulerDaily: RecomputeVeteranBadges: %w", err)
-	}
-
-	logging.Infof("Veteran achievement newly granted to %d users", veteransGranted)
-
-	return nil
+	return errutil.Wrap(telegram.PurgeSubscriptionUpdates(ctx, db), "daily Telegram cleanup")
 }
 
 func (s *Application) SchedulerMidnight(ctx context.Context) error {
@@ -986,4 +977,27 @@ func (s *Application) AuditImages(ctx context.Context, dir string, out io.Writer
 	}
 
 	return errutil.Wrap(images.Audit(ctx, dir, out), "audit images")
+}
+
+func (s *Application) recomputeDailyAchievements(ctx context.Context) error {
+	achievementsRep, err := s.container.AchievementsRepository(ctx)
+	if err != nil {
+		return err
+	}
+
+	achievementsGranted, err := achievementsRep.RecomputeTopPicturesContributors(ctx)
+	if err != nil {
+		return fmt.Errorf("goautowp.SchedulerDaily: RecomputeTopPicturesContributors: %w", err)
+	}
+
+	logging.Infof("Top pictures contributor achievement newly granted to %d users", achievementsGranted)
+
+	veteransGranted, err := achievementsRep.RecomputeVeteranBadges(ctx)
+	if err != nil {
+		return fmt.Errorf("goautowp.SchedulerDaily: RecomputeVeteranBadges: %w", err)
+	}
+
+	logging.Infof("Veteran achievement newly granted to %d users", veteransGranted)
+
+	return nil
 }

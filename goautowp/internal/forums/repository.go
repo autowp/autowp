@@ -173,6 +173,17 @@ type TopicUpdate struct {
 }
 
 func (s *Repository) UpdateTopic(ctx context.Context, id int64, change TopicUpdate) error {
+	rec, deleting := change.record()
+	if len(rec) == 0 {
+		return nil
+	}
+
+	return s.withTopicTx(ctx, func(tx *goqu.TxDatabase) error {
+		return updateTopicTx(ctx, tx, id, rec, deleting)
+	})
+}
+
+func (change TopicUpdate) record() (goqu.Record, bool) {
 	rec := goqu.Record{}
 	if change.ThemeID != nil {
 		rec[schema.ForumsTopicsTableThemeIDColName] = *change.ThemeID
@@ -188,63 +199,69 @@ func (s *Repository) UpdateTopic(ctx context.Context, id int64, change TopicUpda
 		}
 	}
 
-	if len(rec) == 0 {
+	return rec, deleting
+}
+
+func updateTopicTx(ctx context.Context, tx *goqu.TxDatabase, id int64, rec goqu.Record, deleting bool) error {
+	var oldTheme sql.NullInt64
+
+	found, err := tx.Select(schema.ForumsTopicsTableThemeIDCol).From(schema.ForumsTopicsTable).
+		Where(schema.ForumsTopicsTableIDCol.Eq(id)).ForUpdate(goqu.Wait).ScanValContext(ctx, &oldTheme)
+	if err != nil {
+		return fmt.Errorf("lock forum topic: %w", err)
+	}
+
+	if !found {
+		return sql.ErrNoRows
+	}
+
+	var themeID sql.NullInt64
+
+	_, err = tx.Update(schema.ForumsTopicsTable).Set(rec).Where(schema.ForumsTopicsTableIDCol.Eq(id)).
+		Returning(schema.ForumsTopicsTableThemeIDCol).Executor().ScanValContext(ctx, &themeID)
+	if err != nil {
+		return fmt.Errorf("update forum topic: %w", err)
+	}
+
+	// The status update holds the topic lock, so a new reply cannot slip past this check.
+	if deleting {
+		if err := checkTopicDeletion(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+
+	var themes []int64
+
+	for _, theme := range []sql.NullInt64{oldTheme, themeID} {
+		if theme.Valid {
+			themes = append(themes, theme.Int64)
+		}
+	}
+
+	if len(themes) == 0 {
 		return nil
 	}
 
-	return s.withTopicTx(ctx, func(tx *goqu.TxDatabase) error {
-		var oldTheme sql.NullInt64
+	return errutil.Wrap(forumstats.Refresh(ctx, tx, themes...), "refresh updated forum topic statistics")
+}
 
-		found, err := tx.Select(schema.ForumsTopicsTableThemeIDCol).From(schema.ForumsTopicsTable).
-			Where(schema.ForumsTopicsTableIDCol.Eq(id)).ForUpdate(goqu.Wait).ScanValContext(ctx, &oldTheme)
-		if err != nil {
-			return fmt.Errorf("lock forum topic: %w", err)
-		}
+func checkTopicDeletion(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
+	var message int64
 
-		if !found {
-			return sql.ErrNoRows
-		}
+	attention, err := tx.Select(goqu.V(1)).From(schema.CommentMessageTable).Where(
+		schema.CommentMessageTableItemIDCol.Eq(id),
+		schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
+		schema.CommentMessageTableModeratorAttentionCol.Eq(schema.CommentMessageModeratorAttentionRequired),
+	).ScanValContext(ctx, &message)
+	if err != nil {
+		return fmt.Errorf("check forum topic moderation: %w", err)
+	}
 
-		var themeID sql.NullInt64
+	if attention {
+		return errCantDeleteTopicWithModeratorAttention
+	}
 
-		_, err = tx.Update(schema.ForumsTopicsTable).Set(rec).Where(schema.ForumsTopicsTableIDCol.Eq(id)).
-			Returning(schema.ForumsTopicsTableThemeIDCol).Executor().ScanValContext(ctx, &themeID)
-		if err != nil {
-			return fmt.Errorf("update forum topic: %w", err)
-		}
-
-		// The status update holds the topic lock, so a new reply cannot slip past this check.
-		if deleting {
-			var message int64
-
-			attention, err := tx.Select(goqu.V(1)).From(schema.CommentMessageTable).Where(
-				schema.CommentMessageTableItemIDCol.Eq(id),
-				schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
-				schema.CommentMessageTableModeratorAttentionCol.Eq(schema.CommentMessageModeratorAttentionRequired),
-			).ScanValContext(ctx, &message)
-			if err != nil {
-				return fmt.Errorf("check forum topic moderation: %w", err)
-			}
-
-			if attention {
-				return errCantDeleteTopicWithModeratorAttention
-			}
-		}
-
-		var themes []int64
-
-		for _, theme := range []sql.NullInt64{oldTheme, themeID} {
-			if theme.Valid {
-				themes = append(themes, theme.Int64)
-			}
-		}
-
-		if len(themes) == 0 {
-			return nil
-		}
-
-		return forumstats.Refresh(ctx, tx, themes...)
-	})
+	return nil
 }
 
 func (s *Repository) Theme(ctx context.Context, themeID int64, isModerator bool) (*schema.ForumsThemeRow, error) {

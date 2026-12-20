@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,7 +11,6 @@ import (
 	"github.com/autowp/goautowp/internal/audit"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/config"
-	"github.com/autowp/goautowp/internal/contacts"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
@@ -27,18 +27,16 @@ import (
 type Server struct {
 	pb.UnimplementedUsersServer
 
-	auth               *authn.Service
-	contactsRepository *contacts.Repository
-	userRepository     *users.Repository
-	events             *audit.Recorder
-	languages          map[string]config.LanguageConfig
-	captcha            bool
-	userExtractor      *userextractor.Extractor
+	auth           *authn.Service
+	userRepository *users.Repository
+	events         *audit.Recorder
+	languages      map[string]config.LanguageConfig
+	captcha        bool
+	userExtractor  *userextractor.Extractor
 }
 
 func NewServer(
 	auth *authn.Service,
-	contactsRepository *contacts.Repository,
 	userRepository *users.Repository,
 	events *audit.Recorder,
 	languages map[string]config.LanguageConfig,
@@ -46,13 +44,12 @@ func NewServer(
 	userExtractor *userextractor.Extractor,
 ) *Server {
 	return &Server{
-		auth:               auth,
-		contactsRepository: contactsRepository,
-		userRepository:     userRepository,
-		events:             events,
-		languages:          languages,
-		captcha:            captcha,
-		userExtractor:      userExtractor,
+		auth:           auth,
+		userRepository: userRepository,
+		events:         events,
+		languages:      languages,
+		captcha:        captcha,
+		userExtractor:  userExtractor,
 	}
 }
 
@@ -131,27 +128,8 @@ func (s *Server) DeleteUser(
 		}
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	success, err := s.userRepository.DeleteUser(ctx, in.GetUserId())
-	if err != nil {
+	if _, err = s.userRepository.DeleteUserBy(ctx, in.GetUserId(), userCtx.UserID); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if success {
-		err = s.contactsRepository.DeleteUserEverywhere(ctx, in.GetUserId())
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		err = s.events.Add(ctx, audit.Event{
-			UserID:  userCtx.UserID,
-			Message: fmt.Sprintf("Удаление пользователя №%d", in.GetUserId()),
-			Users:   []int64{in.GetUserId()},
-		})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
 	}
 
 	return &emptypb.Empty{}, nil
@@ -351,15 +329,21 @@ func (s *Server) GetAccounts(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
+	user, err := s.userRepository.User(
+		ctx,
+		&query.UserListOptions{ID: userCtx.UserID},
+		users.UserFields{},
+		users.OrderByNone,
+	)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
 	accounts := make([]*pb.AccountsAccount, 0, len(rows))
 
 	for _, row := range rows {
-		if row.ServiceID != "keycloak" {
-			canRemove, err := s.canRemoveAccount(ctx, userCtx.UserID, row.ID)
-			if err != nil {
-				return nil, status.Error(codes.Internal, err.Error())
-			}
-
+		if row.ServiceID != users.KeycloakExternalAccountID {
+			canRemove := users.CanRemoveAccount(user.EMail, rows, row)
 			accounts = append(accounts, &pb.AccountsAccount{
 				Icon: "fa fa-" + strings.ReplaceAll(
 					row.ServiceID,
@@ -392,17 +376,13 @@ func (s *Server) DeleteUserAccount(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	canRemove, err := s.canRemoveAccount(ctx, userCtx.UserID, in.GetId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if !canRemove {
-		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
-	err = s.userRepository.RemoveUserAccount(ctx, in.GetId())
-	if err != nil {
+	err = s.userRepository.RemoveUserAccount(ctx, userCtx.UserID, in.GetId())
+	switch {
+	case errors.Is(err, users.ErrAccountRequired):
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	case errors.Is(err, sql.ErrNoRows), errors.Is(err, users.ErrUserNotFound):
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	case err != nil:
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
@@ -545,15 +525,13 @@ func (s *Server) UpdateUser(
 		set.ContactsPublic = values.GetContactsPublic()
 	}
 
-	err = s.userRepository.UpdateUser(ctx, set, maskPaths)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	err = s.userRepository.UpdateUser(ctx, set, maskPaths, contacts)
+	if errors.Is(err, users.ErrUserNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
-	if util.Contains(maskPaths, "contacts") {
-		if err = s.userRepository.SetUserContacts(ctx, userCtx.UserID, contacts); err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &emptypb.Empty{}, nil
@@ -583,27 +561,4 @@ func (s *Server) setUserBlacklist(
 	}
 
 	return &emptypb.Empty{}, nil
-}
-
-func (s *Server) canRemoveAccount(
-	ctx context.Context,
-	userID, id int64,
-) (bool, error) {
-	user, err := s.userRepository.User(
-		ctx,
-		&query.UserListOptions{ID: userID},
-		users.UserFields{},
-		users.OrderByNone,
-	)
-	if err != nil {
-		return false, fmt.Errorf("users.canRemoveAccount: User: %w", err)
-	}
-
-	if user.EMail != nil && len(*user.EMail) > 0 {
-		return true, nil
-	}
-
-	result, err := s.userRepository.HaveAccountsForOtherServices(ctx, userID, id)
-
-	return result, errutil.Wrap(err, "users.canRemoveAccount: HaveAccountsForOtherServices")
 }

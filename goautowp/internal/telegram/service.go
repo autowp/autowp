@@ -547,59 +547,7 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 		return fmt.Errorf("telegram.handleInboxCommand: Item: %w", err)
 	}
 
-	var telegramBrandRow schema.TelegramBrandRow
-
-	success, err = s.db.Select(schema.TelegramBrandTableInboxCol).
-		From(schema.TelegramBrandTable).
-		Where(
-			schema.TelegramBrandTableItemIDCol.Eq(brandRow.ID),
-			schema.TelegramBrandTableChatIDCol.Eq(chatID),
-		).
-		ScanStructContext(ctx, &telegramBrandRow)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("telegram.handleInboxCommand: scan result: %w", err)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	if success && telegramBrandRow.Inbox {
-		_, err = s.db.Update(schema.TelegramBrandTable).Set(goqu.Record{
-			schema.TelegramBrandTableInboxColName: false,
-		}).Where(
-			schema.TelegramBrandTableItemIDCol.Eq(brandRow.ID),
-			schema.TelegramBrandTableChatIDCol.Eq(chatID),
-		).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("telegram.handleInboxCommand: execute statement: %w", err)
-		}
-
-		return s.replyWithMessage(
-			update,
-			fmt.Sprintf("Successful unsubscribed from `%s`", brandRow.NameOnly),
-		)
-	}
-
-	_, err = s.db.Insert(schema.TelegramBrandTable).
-		Rows(goqu.Record{
-			schema.TelegramBrandTableInboxColName:  true,
-			schema.TelegramBrandTableItemIDColName: brandRow.ID,
-			schema.TelegramBrandTableChatIDColName: chatID,
-		}).
-		OnConflict(goqu.DoUpdate(
-			schema.TelegramBrandTableItemIDColName+","+schema.TelegramBrandTableChatIDColName,
-			goqu.Record{
-				schema.TelegramBrandTableInboxColName: schema.Excluded(schema.TelegramBrandTableInboxColName),
-			},
-		)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("telegram.handleInboxCommand: execute statement: %w", err)
-	}
-
-	return s.replyWithMessage(
-		update,
-		fmt.Sprintf("Successful subscribed to `%s`", brandRow.NameOnly),
-	)
+	return s.changeBrandSubscription(ctx, update, brandRow.ID, brandRow.NameOnly, schema.TelegramBrandTableInboxColName)
 }
 
 func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update) error {
@@ -613,7 +561,6 @@ func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update)
 
 	args := strings.TrimSpace(update.Message.CommandArguments())
 	cmd := update.Message.Command()
-	chatID := update.Message.Chat.ID
 
 	if len(args) == 0 {
 		return s.replyWithMessage(
@@ -634,59 +581,7 @@ func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update)
 		return fmt.Errorf("telegram.handleNewCommand: Item: %w", err)
 	}
 
-	var telegramBrandRow schema.TelegramBrandRow
-
-	success, err := s.db.Select(schema.TelegramBrandTableNewCol).
-		From(schema.TelegramBrandTable).
-		Where(
-			schema.TelegramBrandTableItemIDCol.Eq(brandRow.ID),
-			schema.TelegramBrandTableChatIDCol.Eq(chatID),
-		).
-		ScanStructContext(ctx, &telegramBrandRow)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("telegram.handleNewCommand: scan result: %w", err)
-	}
-
-	ctx = context.WithoutCancel(ctx)
-
-	if success && telegramBrandRow.New {
-		_, err = s.db.Update(schema.TelegramBrandTable).Set(goqu.Record{
-			schema.TelegramBrandTableNewColName: false,
-		}).Where(
-			schema.TelegramBrandTableItemIDCol.Eq(brandRow.ID),
-			schema.TelegramBrandTableChatIDCol.Eq(chatID),
-		).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("telegram.handleNewCommand: execute statement: %w", err)
-		}
-
-		return s.replyWithMessage(
-			update,
-			fmt.Sprintf("Successful unsubscribed from `%s`", brandRow.NameOnly),
-		)
-	}
-
-	_, err = s.db.Insert(schema.TelegramBrandTable).
-		Rows(goqu.Record{
-			schema.TelegramBrandTableNewColName:    true,
-			schema.TelegramBrandTableItemIDColName: brandRow.ID,
-			schema.TelegramBrandTableChatIDColName: chatID,
-		}).
-		OnConflict(goqu.DoUpdate(
-			schema.TelegramBrandTableItemIDColName+","+schema.TelegramBrandTableChatIDColName,
-			goqu.Record{
-				schema.TelegramBrandTableNewColName: schema.Excluded(schema.TelegramBrandTableNewColName),
-			},
-		)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("telegram.handleNewCommand: execute statement: %w", err)
-	}
-
-	return s.replyWithMessage(
-		update,
-		fmt.Sprintf("Successful subscribed to `%s`", brandRow.NameOnly),
-	)
+	return s.changeBrandSubscription(ctx, update, brandRow.ID, brandRow.NameOnly, schema.TelegramBrandTableNewColName)
 }
 
 func (s *Service) handleMessagesCommand(ctx context.Context, update *tgbotapi.Update) error {

@@ -56,20 +56,3 @@ func (s *Repository) Delete(ctx context.Context, id, contactID int64) error {
 
 	return nil
 }
-
-func (s *Repository) DeleteUserEverywhere(ctx context.Context, id int64) error {
-	ctx = context.WithoutCancel(ctx)
-
-	_, err := s.autowpDB.Delete(schema.ContactTable).
-		Where(schema.ContactTableUserIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("contacts.DeleteUserEverywhere: execute statement: %w", err)
-	}
-
-	_, err = s.autowpDB.Delete(schema.ContactTable).
-		Where(schema.ContactTableContactUserIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "contacts.DeleteUserEverywhere: execute statement")
-}

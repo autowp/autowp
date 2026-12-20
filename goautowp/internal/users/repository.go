@@ -331,43 +331,6 @@ func (s *Repository) Users(
 	return result, pages, nil
 }
 
-// SetUserContacts replaces the whole set of a user's contacts with the given rows (already
-// validated and normalised). Rows with an empty username are dropped.
-func (s *Repository) SetUserContacts(
-	ctx context.Context, userID int64, contacts []schema.UserContactRow,
-) error {
-	ctx = context.WithoutCancel(ctx)
-
-	_, err := s.db.Delete(schema.UserContactTable).
-		Where(schema.UserContactTableUserIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("users.SetUserContacts: execute statement: %w", err)
-	}
-
-	records := make([]any, 0, len(contacts))
-
-	for _, contact := range contacts {
-		if contact.Username == "" {
-			continue
-		}
-
-		records = append(records, goqu.Record{
-			schema.UserContactTableUserIDColName:   userID,
-			schema.UserContactTablePlatformColName: contact.Platform,
-			schema.UserContactTableUsernameColName: contact.Username,
-		})
-	}
-
-	if len(records) == 0 {
-		return nil
-	}
-
-	_, err = s.db.Insert(schema.UserContactTable).Rows(records...).Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "users.SetUserContacts: execute statement")
-}
-
 func (s *Repository) AfterUserCreated(ctx context.Context, userID int64) error {
 	return s.afterUserCreated(context.WithoutCancel(ctx), userID)
 }
@@ -488,145 +451,6 @@ func (s *Repository) PasswordMatch(
 	}
 
 	return succcess && exists, nil
-}
-
-func (s *Repository) DeleteUser(ctx context.Context, userID int64) (bool, error) {
-	if userID == 0 {
-		return false, nil
-	}
-
-	falseRef := false
-
-	user, err := s.User(ctx, &query.UserListOptions{
-		ID:      userID,
-		Deleted: &falseRef,
-	}, UserFields{}, OrderByNone)
-	if err != nil {
-		if errors.Is(err, ErrUserNotFound) {
-			return false, nil
-		}
-
-		return false, err
-	}
-
-	var importedUUID string
-
-	if user.UUID.Valid {
-		token, err := s.keycloak.LoginClient(
-			ctx,
-			s.keycloakConfig.ClientID,
-			s.keycloakConfig.ClientSecret,
-			s.keycloakConfig.Realm,
-		)
-		if err != nil {
-			return false, fmt.Errorf("users.DeleteUser: LoginClient: %w", err)
-		}
-
-		ctx = context.WithoutCancel(ctx)
-
-		userGUID := user.UUID.UUID
-		importedUUID = userGUID.String()
-
-		logging.Infof("attempt to disable user `%s` in keycloak", userGUID.String())
-
-		err = s.keycloak.DeleteUser(
-			ctx,
-			token.AccessToken,
-			s.keycloakConfig.Realm,
-			userGUID.String(),
-		)
-		if err != nil {
-			return false, fmt.Errorf("users.DeleteUser: %w", err)
-		}
-	}
-
-	oldImageID, err := s.anonymizeUser(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-
-	// Invalidate immediately after anonymization, before any fallible cleanup.
-	s.imports.invalidate(userID, importedUUID)
-
-	if oldImageID != nil {
-		err = s.imageStorage.RemoveDetached(ctx, *oldImageID)
-		if err != nil {
-			return false, fmt.Errorf("users.DeleteUser: RemoveImage: %w", err)
-		}
-	}
-
-	// external-profile links the user added
-	_, err = s.db.Delete(schema.UserContactTable).
-		Where(schema.UserContactTableUserIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: remove contacts: %w", err)
-	}
-
-	_, err = s.db.Delete(schema.TelegramChatTable).
-		Where(schema.TelegramChatTableUserIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: remove Telegram chats: %w", err)
-	}
-
-	// delete linked profiles
-	_, err = s.db.Delete(schema.UserAccountTable).
-		Where(
-			schema.UserAccountTableUserIDCol.Eq(userID),
-			schema.UserAccountTableServiceIDCol.Eq(KeycloakExternalAccountID),
-		).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: remove Keycloak account: %w", err)
-	}
-
-	// unsubscribe from items
-	_, err = s.db.Delete(schema.UserItemSubscribeTable).
-		Where(schema.UserItemSubscribeTableUserIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: remove subscriptions: %w", err)
-	}
-
-	// De-identify messages this user sent: the recipient keeps the conversation, but a NULL
-	// from_user_id reads as a system message (see messaging.Repository) rather than naming the
-	// gone account.
-	_, err = s.db.Update(schema.PersonalMessageTable).Set(goqu.Record{
-		schema.PersonalMessageTableFromUserIDColName: nil,
-	}).Where(schema.PersonalMessageTableFromUserIDCol.Eq(userID)).Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: anonymize personal messages: %w", err)
-	}
-
-	// Drop the poster's IP from everything this user contributed. The content stays; only the
-	// address recorded for moderation goes. AnonymizeOldContentIPs clears these on a 6-month
-	// timer anyway (see SchedulerDaily); this just does it immediately for a deleted account.
-	_, err = s.db.Update(schema.CommentMessageTable).
-		Set(goqu.Record{schema.CommentMessageTableIPColName: nil}).
-		Where(schema.CommentMessageTableAuthorIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: anonymize comments: %w", err)
-	}
-
-	_, err = s.db.Update(schema.PictureTable).
-		Set(goqu.Record{schema.PictureTableIPColName: nil}).
-		Where(schema.PictureTableOwnerIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: clear picture owner: %w", err)
-	}
-
-	_, err = s.db.Update(schema.ForumsTopicsTable).
-		Set(goqu.Record{schema.ForumsTopicsTableAuthorIPColName: nil}).
-		Where(schema.ForumsTopicsTableAuthorIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("users.DeleteUser: clear forum author: %w", err)
-	}
-
-	return true, nil
 }
 
 func (s *Repository) RestoreVotes(ctx context.Context) error {
@@ -966,31 +790,6 @@ func (s *Repository) UserAccounts(
 	return rows, errutil.Wrap(err, "users.UserAccounts: scan rows")
 }
 
-func (s *Repository) HaveAccountsForOtherServices(
-	ctx context.Context,
-	userID, id int64,
-) (bool, error) {
-	var found bool
-
-	success, err := s.db.Select(goqu.V(true)).
-		From(schema.UserAccountTable).
-		Where(
-			schema.UserAccountTableIDCol.Neq(id),
-			schema.UserAccountTableUserIDCol.Eq(userID),
-		).
-		ScanValContext(ctx, &found)
-
-	return success && found, errutil.Wrap(err, "users.HaveAccountsForOtherServices: scan result")
-}
-
-func (s *Repository) RemoveUserAccount(ctx context.Context, id int64) error {
-	_, err := s.db.Delete(schema.UserAccountTable).
-		Where(schema.UserAccountTableIDCol.Eq(id)).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "users.RemoveUserAccount: execute statement")
-}
-
 func (s *Repository) DeletePhoto(ctx context.Context, userID int64) (bool, error) {
 	row, err := s.User(ctx, &query.UserListOptions{ID: userID}, UserFields{}, OrderByNone)
 	if err != nil {
@@ -1002,34 +801,6 @@ func (s *Repository) DeletePhoto(ctx context.Context, userID int64) (bool, error
 	}
 
 	return s.deletePhotoIfCurrent(ctx, userID, *row.Img)
-}
-
-func (s *Repository) UpdateUser(ctx context.Context, row schema.UsersRow, mask []string) error {
-	set := goqu.Record{}
-
-	if util.Contains(mask, "language") {
-		set[schema.UserTableLanguageColName] = row.Language
-	}
-
-	if util.Contains(mask, "timezone") {
-		set[schema.UserTableTimezoneColName] = row.Timezone
-	}
-
-	if util.Contains(mask, "contacts_public") {
-		set[schema.UserTableContactsPublicColName] = row.ContactsPublic
-	}
-
-	if len(set) > 0 {
-		_, err := s.db.Update(schema.UserTable).
-			Set(set).
-			Where(schema.UserTableIDCol.Eq(row.ID)).
-			Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("users.UpdateUser: execute statement: %w", err)
-		}
-	}
-
-	return nil
 }
 
 func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.ReadSeeker) error {
@@ -1480,55 +1251,6 @@ func (s *Repository) registerVisit(ctx context.Context, userID int64, ip net.IP)
 	}
 
 	return until, nil
-}
-
-func (s *Repository) anonymizeUser(ctx context.Context, userID int64) (*int, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin user anonymization: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var row schema.UsersRow
-
-	found, err := tx.Select(schema.UserTableImgCol).
-		From(schema.UserTable).
-		Where(schema.UserTableIDCol.Eq(userID)).
-		ForUpdate(goqu.Wait).
-		ScanStructContext(ctx, &row)
-	if err != nil {
-		return nil, fmt.Errorf("lock user for anonymization: %w", err)
-	}
-
-	if !found {
-		return nil, ErrUserNotFound
-	}
-	// Anonymise the row, don't just flag it deleted: the account's public contributions
-	// (comments, pictures, catalogue edits) stay, but nothing left on this row identifies who
-	// made them. Keycloak holds the authoritative credentials and is deleted above; name and
-	// timezone are NOT NULL so they are reset rather than nulled.
-	_, err = tx.Update(schema.UserTable).Set(goqu.Record{
-		schema.UserTableDeletedColName:         true,
-		schema.UserTableUUIDColName:            nil,
-		schema.UserTableImgColName:             nil,
-		schema.UserTableEmailColName:           nil,
-		schema.UserTableEmailToCheckColName:    nil,
-		schema.UserTableEmailCheckCodeColName:  nil,
-		schema.UserTablePasswordColName:        nil,
-		schema.UserTableLoginColName:           nil,
-		schema.UserTableIdentityColName:        nil,
-		schema.UserTableLastIPColName:          nil,
-		schema.UserTableNameColName:            "",
-		schema.UserTableTimezoneColName:        "UTC",
-		schema.UserTableURLColName:             "",
-		schema.UserTableTermsAcceptedAtColName: nil,
-		schema.UserTableContactsPublicColName:  false,
-	}).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("users.DeleteUser: anonymize user: %w", err)
-	}
-
-	return row.Img, errutil.Wrap(tx.Commit(), "commit user anonymization")
 }
 
 func (s *Repository) deletePhotoIfCurrent(ctx context.Context, userID int64, imageID int) (bool, error) {

@@ -1,6 +1,7 @@
 package users_test
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,9 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 
 			newUUID := uuid.NewString()
 
+			deletionCtx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
 			keycloakServer := httptest.NewServer(
 				http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 					switch {
@@ -36,7 +40,9 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 							t.Error(err)
 						}
 					case request.Method == http.MethodDelete:
-						writer.WriteHeader(http.StatusNoContent)
+						// A retry after remote deletion must finish even if the caller disconnects.
+						cancel()
+						writer.WriteHeader(http.StatusNotFound)
 					case request.Method == http.MethodPost && strings.HasSuffix(request.URL.Path, "/users"):
 						writer.Header().Set("Location", "http://"+request.Host+request.URL.Path+"/"+newUUID)
 						writer.WriteHeader(http.StatusCreated)
@@ -77,8 +83,7 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 			require.Zero(t, logger.queries.Load())
 
 			if mutation == "delete_with_cleanup_error" {
-				// Make cleanup fail after anonymization commits, to ensure cache
-				// invalidation is not postponed until the whole deletion succeeds.
+				// A local cleanup failure must roll back before touching Keycloak.
 				_, err = database.ExecContext(t.Context(), "CREATE TEMP TABLE user_contact (unexpected integer)")
 				require.NoError(t, err)
 				_, err = repository.DeleteUser(t.Context(), id)
@@ -89,7 +94,14 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 				err = database.QueryRowContext(t.Context(), "SELECT deleted AND uuid IS NULL FROM users WHERE id = $1", id).
 					Scan(&deleted)
 				require.NoError(t, err)
-				require.True(t, deleted)
+				require.False(t, deleted)
+				require.NoError(t, deletionCtx.Err())
+				_, err = database.ExecContext(t.Context(), "DROP TABLE pg_temp.user_contact")
+				require.NoError(t, err)
+				success, err := repository.DeleteUser(deletionCtx, id)
+				require.ErrorIs(t, deletionCtx.Err(), context.Canceled)
+				require.NoError(t, err)
+				require.True(t, success)
 			} else {
 				_, err = database.ExecContext(t.Context(), "UPDATE users SET uuid = NULL WHERE id = $1", id)
 				require.NoError(t, err)

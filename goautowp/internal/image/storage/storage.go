@@ -625,13 +625,7 @@ func (s *Storage) SetImageCropTx(
 	}
 
 	return func(ctx context.Context) {
-		for _, row := range obsolete {
-			if id := row.ImageFormattedID; id.Valid && id.Int32 > 0 {
-				if err := s.RemoveImage(ctx, int(id.Int32)); err != nil {
-					logging.Errorf("remove obsolete cropped image %d: %s", id.Int32, err)
-				}
-			}
-		}
+		s.removeObsoleteCrops(ctx, obsolete)
 	}, nil
 }
 
@@ -1915,4 +1909,17 @@ func (s *Storage) deleteImageRow(ctx context.Context, imageID int) (schema.Image
 	}
 
 	return row, errutil.Wrap(tx.Commit(), "commit image removal")
+}
+
+func (s *Storage) removeObsoleteCrops(ctx context.Context, obsolete []schema.ImageFormattedRow) {
+	for _, row := range obsolete {
+		id := row.ImageFormattedID
+		if !id.Valid || id.Int32 <= 0 {
+			continue
+		}
+
+		if err := s.RemoveImage(ctx, int(id.Int32)); err != nil {
+			logging.Errorf("remove obsolete cropped image %d: %s", id.Int32, err)
+		}
+	}
 }

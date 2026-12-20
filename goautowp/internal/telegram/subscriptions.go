@@ -1,0 +1,108 @@
+package telegram
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/autowp/goautowp/internal/errutil"
+	"github.com/autowp/goautowp/internal/schema"
+	"github.com/doug-martin/goqu/v9"
+	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+)
+
+func (s *Service) changeBrandSubscription(
+	ctx context.Context,
+	update *tgbotapi.Update,
+	itemID int64,
+	name, column string,
+) error {
+	enabled, err := s.toggleSubscription(ctx, update.UpdateID, update.Message.Chat.ID, itemID, column)
+	if err != nil {
+		return err
+	}
+
+	if enabled {
+		return s.replyWithMessage(update, fmt.Sprintf("Successful subscribed to `%s`", name))
+	}
+
+	return s.replyWithMessage(update, fmt.Sprintf("Successful unsubscribed from `%s`", name))
+}
+
+// Persist the outcome before replying. A retried webhook can resend the reply
+// without toggling the subscription a second time.
+func (s *Service) toggleSubscription(
+	ctx context.Context,
+	updateID int,
+	chatID, itemID int64,
+	column string,
+) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin Telegram subscription: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var enabled bool
+
+	fresh, err := tx.Insert(schema.TelegramSubscriptionUpdateTable).Rows(goqu.Record{
+		schema.TelegramSubscriptionUpdateIDColName:      updateID,
+		schema.TelegramSubscriptionUpdateEnabledColName: false,
+	}).
+		OnConflict(goqu.DoNothing()).
+		Returning(schema.TelegramSubscriptionUpdateEnabledCol).
+		Executor().
+		ScanValContext(ctx, &enabled)
+	if err != nil {
+		return false, fmt.Errorf("claim subscription update: %w", err)
+	}
+
+	if !fresh {
+		_, err = tx.Select(schema.TelegramSubscriptionUpdateEnabledCol).
+			From(schema.TelegramSubscriptionUpdateTable).
+			Where(schema.TelegramSubscriptionUpdateIDCol.Eq(updateID)).
+			ScanValContext(ctx, &enabled)
+
+		return enabled, errutil.Wrap(err, "read previous subscription result")
+	}
+
+	field := schema.TelegramBrandTable.Col(column)
+
+	_, err = tx.Insert(schema.TelegramBrandTable).Rows(goqu.Record{
+		schema.TelegramBrandTableItemIDColName: itemID,
+		schema.TelegramBrandTableChatIDColName: chatID,
+		column:                                 true,
+	}).
+		OnConflict(goqu.DoUpdate(
+			schema.TelegramBrandTableItemIDColName+","+schema.TelegramBrandTableChatIDColName,
+			goqu.Record{column: goqu.L("NOT ?", field)},
+		)).
+		Returning(field).
+		Executor().
+		ScanValContext(ctx, &enabled)
+	if err != nil {
+		return false, fmt.Errorf("toggle brand subscription: %w", err)
+	}
+
+	_, err = tx.Update(schema.TelegramSubscriptionUpdateTable).
+		Set(goqu.Record{schema.TelegramSubscriptionUpdateEnabledColName: enabled}).
+		Where(schema.TelegramSubscriptionUpdateIDCol.Eq(updateID)).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("record subscription result: %w", err)
+	}
+
+	return enabled, errutil.Wrap(tx.Commit(), "commit Telegram subscription")
+}
+
+func PurgeSubscriptionUpdates(ctx context.Context, db *goqu.Database) error {
+	const retention = 7 * 24 * time.Hour
+
+	_, err := db.Delete(schema.TelegramSubscriptionUpdateTable).
+		Where(schema.TelegramSubscriptionUpdateCreatedAtCol.Lt(time.Now().Add(-retention))).
+		Executor().
+		ExecContext(ctx)
+
+	return errutil.Wrap(err, "purge Telegram subscription updates")
+}
