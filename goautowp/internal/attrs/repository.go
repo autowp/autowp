@@ -95,6 +95,12 @@ type I18nUnit struct {
 	Abbr string
 }
 
+// Published collections are immutable. The list preserves the database ordering.
+type attributeCollection struct {
+	list     []*schema.AttrsAttributeRow
+	children map[int64][]*schema.AttrsAttributeRow
+}
+
 // Repository Main Object.
 type Repository struct {
 	db                      *goqu.Database
@@ -104,10 +110,9 @@ type Repository struct {
 	listOptionsChilds       map[int64]map[int64][]int64
 	attributes              map[int64]*schema.AttrsAttributeRow
 	attributesTreeMutex     sync.Mutex
-	attributesTree          map[int64][]*schema.AttrsAttributeRow
+	attributesTree          attributeCollection
 	zoneAttributesTreeMutex sync.Mutex
-	zoneAttributes          map[int64][]*schema.AttrsAttributeRow
-	zoneAttributesTree      map[int64]map[int64][]*schema.AttrsAttributeRow
+	zoneAttributes          map[int64]attributeCollection
 	engineAttributesMutex   sync.Mutex
 	engineAttributes        []int64
 	itemsRepository         *items.Repository
@@ -150,10 +155,8 @@ func NewRepository(
 		i18nUnitsMutex:          sync.Mutex{},
 		attributes:              nil,
 		attributesTreeMutex:     sync.Mutex{},
-		attributesTree:          nil,
 		zoneAttributesTreeMutex: sync.Mutex{},
-		zoneAttributes:          make(map[int64][]*schema.AttrsAttributeRow),
-		zoneAttributesTree:      make(map[int64]map[int64][]*schema.AttrsAttributeRow),
+		zoneAttributes:          make(map[int64]attributeCollection),
 		nameFormatter:           items.NewItemNameFormatter(i18n),
 		afterUserValueSet:       afterUserValueSet,
 		afterUserValueChanged:   afterUserValueChanged,
@@ -181,30 +184,14 @@ func (s *Repository) Attributes(
 		options = &query.AttrsListOptions{}
 	}
 
-	var rows []*schema.AttrsAttributeRow
+	collection, err := s.attributeCollection(ctx, options.ZoneID)
+	if err != nil {
+		return nil, err
+	}
 
-	if options.ZoneID > 0 {
-		err := s.loadZoneAttributesTree(ctx, options.ZoneID)
-		if err != nil {
-			return nil, err
-		}
-
-		if options.ParentID > 0 {
-			rows = s.zoneAttributesTree[options.ZoneID][options.ParentID]
-		} else {
-			rows = s.zoneAttributes[options.ZoneID]
-		}
-	} else {
-		err := s.loadAttributesTree(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		if options.ParentID > 0 {
-			rows = s.attributesTree[options.ParentID]
-		} else {
-			rows = slices.Collect(maps.Values(s.attributes))
-		}
+	rows := collection.list
+	if options.ParentID > 0 {
+		rows = collection.children[options.ParentID]
 	}
 
 	if len(options.IDs) > 0 {
@@ -216,10 +203,10 @@ func (s *Repository) Attributes(
 			}
 		}
 
-		rows = res
+		return res, nil
 	}
 
-	return rows, nil
+	return slices.Clone(rows), nil
 }
 
 func (s *Repository) AttributeTypes(ctx context.Context) ([]schema.AttrsAttributeTypeRow, error) {
@@ -267,7 +254,9 @@ func (s *Repository) Units(ctx context.Context) ([]schema.AttrsUnitRow, error) {
 		return nil, err
 	}
 
-	return slices.Collect(maps.Values(units)), nil
+	return slices.SortedFunc(maps.Values(units), func(a, b schema.AttrsUnitRow) int {
+		return cmp.Compare(a.ID, b.ID)
+	}), nil
 }
 
 func (s *Repository) ZoneAttributes(
@@ -522,7 +511,7 @@ func (s *Repository) ActualValue(
 			Valid:       success,
 			StringValue: value.String,
 			Type:        attribute.TypeID.AttributeTypeID,
-			IsEmpty:     !value.Valid,
+			IsEmpty:     success && !value.Valid,
 		}, nil
 
 	case schema.AttrsAttributeTypeIDInteger:
@@ -544,7 +533,7 @@ func (s *Repository) ActualValue(
 			Valid:    success,
 			IntValue: value.Int32,
 			Type:     attribute.TypeID.AttributeTypeID,
-			IsEmpty:  !value.Valid,
+			IsEmpty:  success && !value.Valid,
 		}, nil
 	case schema.AttrsAttributeTypeIDBoolean:
 		var value sql.NullBool
@@ -565,7 +554,7 @@ func (s *Repository) ActualValue(
 			Valid:     success,
 			BoolValue: value.Bool,
 			Type:      attribute.TypeID.AttributeTypeID,
-			IsEmpty:   !value.Valid,
+			IsEmpty:   success && !value.Valid,
 		}, nil
 
 	case schema.AttrsAttributeTypeIDFloat:
@@ -589,7 +578,7 @@ func (s *Repository) ActualValue(
 			Valid:      success,
 			FloatValue: value.Float64,
 			Type:       attribute.TypeID.AttributeTypeID,
-			IsEmpty:    !value.Valid,
+			IsEmpty:    success && !value.Valid,
 		}, nil
 	case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
 		var values []sql.NullInt64
@@ -672,7 +661,7 @@ func (s *Repository) UserValue(
 			Valid:       success,
 			StringValue: value.String,
 			Type:        attribute.TypeID.AttributeTypeID,
-			IsEmpty:     !value.Valid,
+			IsEmpty:     success && !value.Valid,
 		}, nil
 
 	case schema.AttrsAttributeTypeIDInteger:
@@ -697,7 +686,7 @@ func (s *Repository) UserValue(
 			Valid:    success,
 			IntValue: value.Int32,
 			Type:     attribute.TypeID.AttributeTypeID,
-			IsEmpty:  !value.Valid,
+			IsEmpty:  success && !value.Valid,
 		}, nil
 	case schema.AttrsAttributeTypeIDBoolean:
 		var value sql.NullBool
@@ -721,7 +710,7 @@ func (s *Repository) UserValue(
 			Valid:     success,
 			BoolValue: value.Bool,
 			Type:      attribute.TypeID.AttributeTypeID,
-			IsEmpty:   !value.Valid,
+			IsEmpty:   success && !value.Valid,
 		}, nil
 
 	case schema.AttrsAttributeTypeIDFloat:
@@ -746,7 +735,7 @@ func (s *Repository) UserValue(
 			Valid:      success,
 			FloatValue: value.Float64,
 			Type:       attribute.TypeID.AttributeTypeID,
-			IsEmpty:    !value.Valid,
+			IsEmpty:    success && !value.Valid,
 		}, nil
 	case schema.AttrsAttributeTypeIDList, schema.AttrsAttributeTypeIDTree:
 		var values []sql.NullInt64
@@ -1131,13 +1120,13 @@ func (s *Repository) Specifications(
 		})
 	}
 
-	attributes, err := s.attributesRecursive(ctx, specsZoneID, 0, 0)
+	collection, err := s.attributeCollection(ctx, specsZoneID)
 	if err != nil {
-		return nil, fmt.Errorf("attributesRecursive(): %w", err)
+		return nil, fmt.Errorf("load specification attributes: %w", err)
 	}
 
 	// remove empty attributes
-	attributes = s.removeEmpty(attributes, result)
+	attributes := s.removeEmpty(collection.recursive(0, 0), result)
 
 	attributes = s.flatternAttributes(attributes)
 
@@ -1396,64 +1385,57 @@ func (s *Repository) Localizer(lang string) *i18n.Localizer {
 	return s.i18n.Localizer(lang)
 }
 
-func (s *Repository) loadZoneAttributesTree(ctx context.Context, zoneID int64) error {
+func (s *Repository) attributeCollection(ctx context.Context, zoneID int64) (attributeCollection, error) {
 	err := s.loadAttributesTree(ctx)
 	if err != nil {
-		return err
+		return attributeCollection{}, err
+	}
+
+	if zoneID <= 0 {
+		return s.attributesTree, nil
 	}
 
 	s.zoneAttributesTreeMutex.Lock()
 	defer s.zoneAttributesTreeMutex.Unlock()
 
-	if _, ok := s.zoneAttributesTree[zoneID]; !ok {
-		tree := make(map[int64][]*schema.AttrsAttributeRow)
-
-		sqSelect := s.db.Select(schema.AttrsZoneAttributesTableAttributeIDCol).
-			From(schema.AttrsZoneAttributesTable).
-			Where(schema.AttrsZoneAttributesTableZoneIDCol.Eq(zoneID)).
-			Order(schema.AttrsZoneAttributesTablePositionCol.Asc())
-
-		ids := make([]int64, 0)
-
-		err = sqSelect.ScanValsContext(ctx, &ids)
-		if err != nil {
-			return fmt.Errorf("attrs.loadZoneAttributesTree: scan rows: %w", err)
-		}
-
-		list := make([]*schema.AttrsAttributeRow, 0, len(ids))
-
-		for _, id := range ids {
-			attr, ok := s.attributes[id]
-			if !ok || attr == nil {
-				return errAttributeNotFound
-			}
-
-			list = append(list, attr)
-
-			var parentID int64
-			if attr.ParentID.Valid {
-				parentID = attr.ParentID.Int64
-			}
-
-			if _, ok := tree[parentID]; !ok {
-				tree[parentID] = make([]*schema.AttrsAttributeRow, 0, 1)
-			}
-
-			tree[parentID] = append(tree[parentID], attr)
-		}
-
-		s.zoneAttributes[zoneID] = list
-		s.zoneAttributesTree[zoneID] = tree
+	if cached, ok := s.zoneAttributes[zoneID]; ok {
+		return cached, nil
 	}
 
-	return nil
+	sqSelect := s.db.Select(schema.AttrsZoneAttributesTableAttributeIDCol).
+		From(schema.AttrsZoneAttributesTable).
+		Where(schema.AttrsZoneAttributesTableZoneIDCol.Eq(zoneID)).
+		Order(schema.AttrsZoneAttributesTablePositionCol.Asc(), schema.AttrsZoneAttributesTableAttributeIDCol.Asc())
+
+	ids := make([]int64, 0)
+
+	err = sqSelect.ScanValsContext(ctx, &ids)
+	if err != nil {
+		return attributeCollection{}, fmt.Errorf("load zone attributes: %w", err)
+	}
+
+	list := make([]*schema.AttrsAttributeRow, 0, len(ids))
+
+	for _, id := range ids {
+		attr, ok := s.attributes[id]
+		if !ok || attr == nil {
+			return attributeCollection{}, errAttributeNotFound
+		}
+
+		list = append(list, attr)
+	}
+
+	collection := newAttributeCollection(list)
+	s.zoneAttributes[zoneID] = collection
+
+	return collection, nil
 }
 
 func (s *Repository) loadAttributesTree(ctx context.Context) error {
 	s.attributesTreeMutex.Lock()
 	defer s.attributesTreeMutex.Unlock()
 
-	if s.attributesTree == nil {
+	if s.attributesTree.children == nil {
 		rows := make([]schema.AttrsAttributeRow, 0)
 
 		err := s.db.Select(
@@ -1467,76 +1449,57 @@ func (s *Repository) loadAttributesTree(ctx context.Context) error {
 			schema.AttrsAttributesTableParentIDCol,
 		).
 			From(schema.AttrsAttributesTable).
-			Order(schema.AttrsAttributesTablePositionCol.Asc()).
+			Order(schema.AttrsAttributesTablePositionCol.Asc(), schema.AttrsAttributesTableIDCol.Asc()).
 			ScanStructsContext(ctx, &rows)
 		if err != nil {
 			return fmt.Errorf("attrs.loadAttributesTree: scan rows: %w", err)
 		}
 
-		list := make(map[int64]*schema.AttrsAttributeRow, len(rows))
-		tree := make(map[int64][]*schema.AttrsAttributeRow)
+		ordered := make([]*schema.AttrsAttributeRow, 0, len(rows))
 
-		for _, row := range rows {
-			list[row.ID] = &row
-
-			var parentID int64
-			if row.ParentID.Valid {
-				parentID = row.ParentID.Int64
-			}
-
-			if _, ok := tree[parentID]; !ok {
-				tree[parentID] = make([]*schema.AttrsAttributeRow, 0, 1)
-			}
-
-			tree[parentID] = append(tree[parentID], &row)
+		byID := make(map[int64]*schema.AttrsAttributeRow, len(rows))
+		for i := range rows {
+			row := &rows[i]
+			byID[row.ID] = row
+			ordered = append(ordered, row)
 		}
 
-		s.attributes = list
-		s.attributesTree = tree
+		s.attributes = byID
+		s.attributesTree = newAttributeCollection(ordered)
 	}
 
 	return nil
 }
 
-func (s *Repository) attributesRecursive(
-	ctx context.Context, zoneID, parentID int64, deep int,
-) ([]*AttributeRow, error) {
-	var tree map[int64][]*schema.AttrsAttributeRow
+func newAttributeCollection(rows []*schema.AttrsAttributeRow) attributeCollection {
+	children := make(map[int64][]*schema.AttrsAttributeRow)
 
-	if zoneID > 0 {
-		err := s.loadZoneAttributesTree(ctx, zoneID)
-		if err != nil {
-			return nil, err
+	for _, row := range rows {
+		var parentID int64
+		if row.ParentID.Valid {
+			parentID = row.ParentID.Int64
 		}
 
-		tree = s.zoneAttributesTree[zoneID]
-	} else {
-		err := s.loadAttributesTree(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		tree = s.attributesTree
+		children[parentID] = append(children[parentID], row)
 	}
 
-	rows := tree[parentID]
+	return attributeCollection{list: rows, children: children}
+}
+
+func (c attributeCollection) recursive(parentID int64, deep int) []*AttributeRow {
+	rows := c.children[parentID]
 
 	result := make([]*AttributeRow, 0, len(rows))
 
 	for _, row := range rows {
-		childs, err := s.attributesRecursive(ctx, zoneID, row.ID, deep+1)
-		if err != nil {
-			return nil, err
-		}
-
 		result = append(result, &AttributeRow{
 			AttrsAttributeRow: *row,
-			Childs:            childs,
+			Childs:            c.recursive(row.ID, deep+1),
 			Deep:              deep,
 		})
 	}
 
-	return result, nil
+	return result
 }
 
 func (s *Repository) i18nUnitsMap(ctx context.Context, lang string) (map[int64]I18nUnit, error) {

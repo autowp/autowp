@@ -3,6 +3,7 @@ package attrs
 import (
 	"context"
 	"database/sql"
+	"math"
 	"math/rand"
 	"strconv"
 	"testing"
@@ -232,8 +233,12 @@ func TestUnits(t *testing.T) {
 
 	ctx := t.Context()
 
-	_, err := repo.Units(ctx)
+	units, err := repo.Units(ctx)
 	require.NoError(t, err)
+
+	for i := 1; i < len(units); i++ {
+		require.Less(t, units[i-1].ID, units[i].ID)
+	}
 }
 
 func TestZones(t *testing.T) {
@@ -421,4 +426,78 @@ func TestValuesPaginatedWithEqualUpdateDates(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []schema.AttrsValueRow{{ItemID: 1, AttributeID: 2}, {ItemID: 1, AttributeID: 3}}, first)
 	require.Equal(t, []schema.AttrsValueRow{{ItemID: 2, AttributeID: 1}, {ItemID: 2, AttributeID: 2}}, second)
+}
+
+func TestAttributeCollectionOrder(t *testing.T) {
+	t.Parallel()
+	repo, db := createRepositoryWithCallback(t, nil, nil)
+
+	var want []int64
+
+	err := db.From(schema.AttrsAttributesTable).Select(schema.AttrsAttributesTableIDCol).
+		Order(schema.AttrsAttributesTablePositionCol.Asc(), schema.AttrsAttributesTableIDCol.Asc()).
+		ScanValsContext(t.Context(), &want)
+	require.NoError(t, err)
+	require.NotEmpty(t, want)
+	rows, err := repo.Attributes(t.Context(), nil)
+	require.NoError(t, err)
+	require.Len(t, rows, len(want))
+
+	for i, row := range rows {
+		require.Equal(t, want[i], row.ID)
+	}
+}
+
+func TestConcurrentZoneAttributes(t *testing.T) {
+	t.Parallel()
+
+	repo := createRepository(t)
+	for zoneID := int64(1); zoneID <= 16; zoneID++ {
+		t.Run(strconv.FormatInt(zoneID, 10), func(t *testing.T) {
+			t.Parallel()
+
+			for range 20 {
+				rows, err := repo.Attributes(t.Context(), &query.AttrsListOptions{ZoneID: zoneID})
+				require.NoError(t, err)
+				collection, err := repo.attributeCollection(t.Context(), zoneID)
+				require.NoError(t, err)
+				require.Len(t, rows, len(collection.list))
+				_ = collection.recursive(0, 0)
+			}
+		})
+	}
+}
+
+func TestMissingScalarValues(t *testing.T) {
+	t.Parallel()
+	repo := createRepository(t)
+
+	const missingID = int64(math.MaxInt64)
+
+	ids := []int64{
+		schema.LengthAttr,
+		schema.TurningDiameterAttr,
+		schema.FrontSuspensionTypeAttr,
+		schema.SpeedLimiterAttr,
+	}
+
+	for _, id := range ids {
+		value, err := repo.ActualValue(t.Context(), id, missingID)
+		require.NoError(t, err)
+		require.False(t, value.Valid)
+		require.False(t, value.IsEmpty)
+
+		value, err = repo.UserValue(t.Context(), id, missingID, missingID)
+		require.NoError(t, err)
+		require.False(t, value.Valid)
+		require.False(t, value.IsEmpty)
+
+		values, err := repo.UserValues(t.Context(), []schema.AttrsUserValueRow{
+			{AttributeID: id, ItemID: missingID, UserID: missingID},
+		}, "en", false)
+		require.NoError(t, err)
+		require.Len(t, values, 1)
+		require.False(t, values[0].Value.Valid)
+		require.False(t, values[0].Value.IsEmpty)
+	}
 }

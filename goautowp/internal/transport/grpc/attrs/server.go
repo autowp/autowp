@@ -232,6 +232,10 @@ func (s *Server) GetValues(
 		)
 	}
 
+	if in.GetItemId() == 0 && in.GetZoneId() == 0 {
+		return nil, status.Error(codes.InvalidArgument, "item_id or zone_id is required")
+	}
+
 	rows, err := s.repository.Values(ctx, query.AttrsValueListOptions{
 		ZoneID: in.GetZoneId(),
 		ItemID: in.GetItemId(),
@@ -325,17 +329,31 @@ func (s *Server) GetConflicts(
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	userValues := &query.AttrsUserValueListOptions{UserID: userCtx.UserID}
+	options := query.AttrsValueListOptions{UserValues: userValues}
+
+	switch in.GetFilter() {
+	case pb.AttrConflictsRequest_ALL:
+		options.Conflict = true
+	case pb.AttrConflictsRequest_MINUS_WEIGHT:
+		userValues.WeightLtZero = true
+	case pb.AttrConflictsRequest_I_DISAGREE:
+		userValues.ConflictLtZero = true
+	case pb.AttrConflictsRequest_DO_NOT_AGREE_WITH_ME:
+		userValues.ConflictGtZero = true
+	default:
+		return nil, status.Error(codes.InvalidArgument, "unknown conflict filter")
+	}
+
 	const conflictsPerPage = 30
 
-	data, pages, err := s.repository.ValuesPaginated(ctx, query.AttrsValueListOptions{
-		Conflict: in.GetFilter() == pb.AttrConflictsRequest_ALL,
-		UserValues: &query.AttrsUserValueListOptions{
-			UserID:         userCtx.UserID,
-			WeightLtZero:   in.GetFilter() == pb.AttrConflictsRequest_MINUS_WEIGHT,
-			ConflictLtZero: in.GetFilter() == pb.AttrConflictsRequest_I_DISAGREE,
-			ConflictGtZero: in.GetFilter() == pb.AttrConflictsRequest_DO_NOT_AGREE_WITH_ME,
-		},
-	}, attrs.ValuesOrderByUpdateDate, in.GetPage(), conflictsPerPage)
+	data, pages, err := s.repository.ValuesPaginated(
+		ctx,
+		options,
+		attrs.ValuesOrderByUpdateDate,
+		in.GetPage(),
+		conflictsPerPage,
+	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

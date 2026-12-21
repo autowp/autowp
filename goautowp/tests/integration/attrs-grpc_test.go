@@ -264,6 +264,13 @@ func TestGetValues(t *testing.T) {
 
 	client := pb.NewAttrsClient(conn)
 
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	_, err = client.GetValues(authCtx, &pb.AttrValuesRequest{})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = client.GetValues(authCtx, &pb.AttrValuesRequest{ZoneId: math.MaxInt64})
+	require.NoError(t, err)
+
 	itemID := createItem(t, &pb.Item{
 		ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
 		Name:       "TestGetValues",
@@ -564,6 +571,12 @@ func TestConflicts(t *testing.T) {
 	require.NotNil(t, adminToken)
 
 	client := pb.NewAttrsClient(conn)
+
+	_, err = client.GetConflicts(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
+		&pb.AttrConflictsRequest{Filter: pb.AttrConflictsRequest_Filter(-1)},
+	)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 
 	_, err = client.GetConflicts(
 		metadata.AppendToOutgoingContext(

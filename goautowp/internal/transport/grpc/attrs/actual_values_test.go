@@ -161,9 +161,9 @@ func TestAttrsGetValuesBatchMatchesIndividualReads(t *testing.T) {
 	ctx := authn.WithUser(t.Context(), authn.User{UserID: 7})
 
 	for _, lang := range []string{"en", "ru"} {
-		for _, zoneID := range []int64{0, 1} {
+		for _, scope := range []query.AttrsValueListOptions{{ItemID: 10}, {ZoneID: 1}} {
 			rows, err := server.repository.Values(
-				ctx, query.AttrsValueListOptions{ZoneID: zoneID}, attrs.ValuesOrderByNone,
+				ctx, scope, attrs.ValuesOrderByNone,
 			)
 			require.NoError(t, err)
 
@@ -181,12 +181,15 @@ func TestAttrsGetValuesBatchMatchesIndividualReads(t *testing.T) {
 			logger := &queryLogger{}
 			db.Logger(logger)
 
-			actual, err := server.GetValues(ctx, &pb.AttrValuesRequest{Language: lang, ZoneId: zoneID})
+			actual, err := server.GetValues(
+				ctx,
+				&pb.AttrValuesRequest{Language: lang, ZoneId: scope.ZoneID, ItemId: scope.ItemID},
+			)
 			require.NoError(t, err)
 			db.Logger(nil)
 
 			wantQueries := 5
-			if zoneID == 1 {
+			if scope.ZoneID == 1 {
 				wantQueries = 4
 			}
 

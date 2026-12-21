@@ -179,7 +179,7 @@ func (s *Repository) loadActualValueGroup(
 		for _, request := range requests {
 			value, found := values[[3]int64{request.itemID, request.attributeID, request.userID}]
 			result[request.index].Value = Value{
-				Valid: found, Type: request.typeID, IsEmpty: !value.Valid, StringValue: value.String,
+				Valid: found, Type: request.typeID, IsEmpty: found && !value.Valid, StringValue: value.String,
 			}
 		}
 	case schema.AttrsValuesFloatTableName, schema.AttrsUserValuesFloatTableName:
@@ -197,7 +197,7 @@ func (s *Repository) loadActualValueGroup(
 		for _, request := range requests {
 			value, found := values[[3]int64{request.itemID, request.attributeID, request.userID}]
 			result[request.index].Value = Value{
-				Valid: found, Type: request.typeID, IsEmpty: !value.Valid, FloatValue: value.Float64,
+				Valid: found, Type: request.typeID, IsEmpty: found && !value.Valid, FloatValue: value.Float64,
 			}
 		}
 	case schema.AttrsValuesIntTableName, schema.AttrsUserValuesIntTableName:
@@ -342,7 +342,7 @@ func (s *Repository) loadIntegerValues(
 	for _, request := range requests {
 		value, found := values[[3]int64{request.itemID, request.attributeID, request.userID}]
 
-		extracted := Value{Valid: found, Type: request.typeID, IsEmpty: !value.Valid}
+		extracted := Value{Valid: found, Type: request.typeID, IsEmpty: found && !value.Valid}
 		if request.typeID == schema.AttrsAttributeTypeIDBoolean {
 			var boolean sql.NullBool
 			if value.Valid {
