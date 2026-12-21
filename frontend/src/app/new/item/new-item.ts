@@ -19,6 +19,7 @@ import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {picturePage} from '@services/picture-day';
 import {parseStringToGrpcDate} from '@services/utils';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
@@ -48,9 +49,7 @@ export class NewItem {
     transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? null,
   });
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly #page = picturePage();
 
   protected readonly itemResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
@@ -76,7 +75,7 @@ export class NewItem {
   protected readonly picturesResource = rxResource({
     id: `new-item-detail-pictures-${this.#itemID()}${this.#authenticated() ? '-auth' : ''}`,
     params: () =>
-      authenticatedParams(this.#authenticated(), {date: this.date(), itemID: this.#itemID(), page: this.page()}),
+      authenticatedParams(this.#authenticated(), {date: this.date(), itemID: this.#itemID(), page: this.#page()}),
     stream: ({params: {date, itemID, page}}) =>
       this.#picturesClient.getPictures(
         new PicturesRequest({

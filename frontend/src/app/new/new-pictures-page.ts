@@ -11,9 +11,10 @@ import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {formatDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
+import {PictureDayNavigation, picturePage} from '@services/picture-day';
+import {formatDate, formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {map} from 'rxjs';
+import {map, of} from 'rxjs';
 
 import {chunkBy} from '../chunk';
 import {Paginator} from '../paginator/paginator/paginator';
@@ -55,9 +56,7 @@ export class NewPicturesPage implements OnInit {
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => Number(params.get('page')) || 1)), {
-    requireSync: true,
-  });
+  readonly #page = picturePage();
   protected readonly date = toSignal(this.#route.paramMap.pipe(map((params) => params.get('date') ?? '')), {
     requireSync: true,
   });
@@ -65,14 +64,18 @@ export class NewPicturesPage implements OnInit {
   protected readonly newboxResource = rxResource({
     id: `newbox-${this.date()}-${this.#page()}-${this.#auth.authenticated() ? 'auth' : 'anon'}`,
     params: () => authenticatedParams(this.#auth.authenticated(), {date: this.date(), page: this.#page()}),
-    stream: ({params: {date, page}}) =>
-      this.#picturesClient.getNewbox(
+    stream: ({params: {date, page, authenticated}}) => {
+      const previous = PictureDayNavigation.take(this.#router, date);
+      if (previous?.kind === 'new' && previous.page === page && previous.authenticated === authenticated)
+        return of(previous.response);
+      return this.#picturesClient.getNewbox(
         new NewboxRequest({
           date: date ? parseStringToGrpcDate(date) : undefined,
           language: this.#languageService.language,
           page,
         }),
-      ),
+      );
+    },
   });
 
   protected readonly data = computed<Data | undefined>(() => {
@@ -119,9 +122,17 @@ export class NewPicturesPage implements OnInit {
 
   constructor() {
     effect(() => {
-      const current = this.data()?.current.date;
-      if (current && formatDate(current) !== this.date()) {
-        void this.#router.navigate(['/new', formatDate(current)]);
+      if (!this.newboxResource.hasValue()) return;
+      const response = this.newboxResource.value();
+      const authenticated = this.#auth.authenticated();
+      if (authenticated === undefined || !response.currentDate) return;
+      const current = formatGrpcDate(response.currentDate);
+      if (current !== this.date()) {
+        void this.#router.navigate(['/new', current], {
+          replaceUrl: true,
+          queryParamsHandling: 'preserve',
+          info: new PictureDayNavigation({kind: 'new', response, page: this.#page(), authenticated}),
+        });
       }
     });
   }

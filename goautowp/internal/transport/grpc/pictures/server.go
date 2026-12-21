@@ -1008,7 +1008,7 @@ func (s *Server) GetPictureItem(
 
 	options, err := querymapper.PictureItemListOptionsFromProto(in.GetOptions())
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	if options == nil || options.PictureID <= 0 || options.ItemID <= 0 || options.TypeID == 0 {
@@ -1055,7 +1055,7 @@ func (s *Server) GetPictureItems(
 
 	options, err := querymapper.PictureItemListOptionsFromProto(inOptions)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	order := picturemapper.ItemsOrderFromProto(in.GetOrder())
@@ -1090,27 +1090,12 @@ func (s *Server) GetPicture(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	isModer := util.Contains(userCtx.Roles, users.RoleModer)
-
-	err = s.isRestricted(in, isModer, userCtx.UserID)
+	options, err := s.pictureOptions(ctx, in, userCtx, "")
 	if err != nil {
 		return nil, err
 	}
 
-	options, err := querymapper.PictureListOptionsFromProto(in.GetOptions())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if options == nil {
-		options = &query.PictureListOptions{}
-	}
-
-	restrictPictureListOptionsToModer(options, isModer)
-
-	options.Limit = in.GetLimit()
-	options.Page = in.GetPage()
-
+	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 	fields := picturemapper.FieldsFromProto(in.GetFields())
 
 	row, err := s.repository.Picture(ctx, options, fields, picturemapper.OrderFromProto(in.GetOrder()))
@@ -1174,37 +1159,13 @@ func (s *Server) GetPictures(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	inOptions := in.GetOptions()
-	order := picturemapper.OrderFromProto(in.GetOrder())
-
-	isModer := util.Contains(userCtx.Roles, users.RoleModer)
-	// && options.ExactItemID == 0 && options.Status == "" && !options.identity
-	err = s.isRestricted(in, isModer, userCtx.UserID)
+	options, err := s.pictureOptions(ctx, in, userCtx, "")
 	if err != nil {
 		return nil, err
 	}
 
-	options, err := querymapper.PictureListOptionsFromProto(inOptions)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if options == nil {
-		options = &query.PictureListOptions{}
-	}
-
-	restrictPictureListOptionsToModer(options, isModer)
-
-	options.Limit = in.GetLimit()
-	options.Page = in.GetPage()
-
-	if options.CreatedAt != nil || options.AcceptDate != nil || options.AddedFrom != nil {
-		options.Timezone, err = s.resolveTimezone(ctx, userCtx.UserID, in.GetLanguage())
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-	}
-
+	isModer := util.Contains(userCtx.Roles, users.RoleModer)
+	order := picturemapper.OrderFromProto(in.GetOrder())
 	fields := picturemapper.FieldsFromProto(in.GetFields())
 
 	rows, pages, err := s.repository.Pictures(ctx, options, fields, order, in.GetPaginator())
@@ -1251,33 +1212,9 @@ func (s *Server) GetPicturesPaginator(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	inOptions := in.GetOptions()
-	isModer := util.Contains(userCtx.Roles, users.RoleModer)
-
-	err = s.isRestricted(in, isModer, userCtx.UserID)
+	options, err := s.pictureOptions(ctx, in, userCtx, "")
 	if err != nil {
 		return nil, err
-	}
-
-	options, err := querymapper.PictureListOptionsFromProto(inOptions)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if options == nil {
-		options = &query.PictureListOptions{}
-	}
-
-	restrictPictureListOptionsToModer(options, isModer)
-
-	options.Limit = in.GetLimit()
-	options.Page = in.GetPage()
-
-	if options.CreatedAt != nil || options.AcceptDate != nil || options.AddedFrom != nil {
-		options.Timezone, err = s.resolveTimezone(ctx, userCtx.UserID, in.GetLanguage())
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
 	}
 
 	paginator, err := s.repository.PicturesPaginator(options, nil, pictures.OrderByNone)
@@ -1298,13 +1235,13 @@ func (s *Server) GetPicturesPaginator(
 }
 
 func pictureDay(value *date.Date) (civil.Date, error) {
-	day := util.GrpcDateToDate(value)
-	if day == nil {
-		return civil.Date{}, nil
+	day, err := querymapper.PictureDate(value)
+	if err != nil {
+		return civil.Date{}, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	if day.Year < 1 || day.Year > 9999 || !day.IsValid() {
-		return civil.Date{}, status.Error(codes.InvalidArgument, "invalid calendar date")
+	if day == nil {
+		return civil.Date{}, nil
 	}
 
 	return *day, nil
@@ -1693,32 +1630,16 @@ func (s *Server) GetGallery(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 	pictureIdentity := in.GetPictureIdentity()
 	request := in.GetRequest()
-
-	if len(pictureIdentity) == 0 {
-		err = s.isRestricted(request, isModer, userCtx.UserID)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	options := request.GetOptions()
 
-	repoOptions, err := querymapper.PictureListOptionsFromProto(options)
+	repoOptions, err := s.pictureOptions(ctx, request, userCtx, pictureIdentity)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, err
 	}
-
-	if repoOptions == nil {
-		repoOptions = &query.PictureListOptions{}
-	}
-
-	restrictPictureListOptionsToModer(repoOptions, isModer)
 
 	repoOptions.Limit = galleryItemsPerPage
-	repoOptions.Page = request.GetPage()
 	order := picturemapper.OrderFromProto(request.GetOrder())
 
 	itemSpecified := options.GetPictureItem().GetItemParentCacheAncestor().GetParentId() != 0 ||
@@ -2703,6 +2624,42 @@ func (s *Server) resolveTimezone(
 	return loc, nil
 }
 
+func (s *Server) pictureOptions(
+	ctx context.Context,
+	in *pb.PicturesRequest,
+	userCtx authn.User,
+	galleryIdentity string,
+) (*query.PictureListOptions, error) {
+	options, err := querymapper.PictureListOptionsFromProto(in.GetOptions())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	isModer := util.Contains(userCtx.Roles, users.RoleModer)
+	if galleryIdentity == "" {
+		if err = s.isRestricted(in, isModer, userCtx.UserID); err != nil {
+			return nil, err
+		}
+	}
+
+	if options == nil {
+		options = &query.PictureListOptions{}
+	}
+
+	restrictPictureListOptionsToModer(options, isModer)
+	options.Limit = in.GetLimit()
+	options.Page = in.GetPage()
+
+	if options.CreatedAt != nil || options.AcceptDate != nil || options.AddedFrom != nil {
+		options.Timezone, err = s.resolveTimezone(ctx, userCtx.UserID, in.GetLanguage())
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	return options, nil
+}
+
 func (s *Server) isRestricted(in *pb.PicturesRequest, isModer bool, userID int64) error {
 	if isModer {
 		return nil
@@ -2722,7 +2679,7 @@ func (s *Server) isRestricted(in *pb.PicturesRequest, isModer bool, userID int64
 		inOptions.GetPictureItem().GetItemParentCacheAncestor().GetParentId() == 0 &&
 		inOptions.GetPictureItem().GetPerspectiveId() == 0 &&
 		inOptions.GetOwnerId() == 0 && inOptions.GetAcceptedInDays() < acceptedInDaysMax &&
-		inOptions.GetCreateDate() == nil && inOptions.GetId() == 0 && inOptions.GetIdentity() == ""
+		inOptions.GetCreateDate().GetYear() == 0 && inOptions.GetId() == 0 && inOptions.GetIdentity() == ""
 	if restricted {
 		return status.Error(
 			codes.PermissionDenied,

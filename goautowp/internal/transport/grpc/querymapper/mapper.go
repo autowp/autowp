@@ -1,7 +1,7 @@
 package querymapper
 
 import (
-	"time"
+	"errors"
 
 	"cloud.google.com/go/civil"
 	"github.com/autowp/goautowp/api/pb"
@@ -9,6 +9,8 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
 	"github.com/autowp/goautowp/internal/transport/grpc/picturemapper"
+	"github.com/autowp/goautowp/internal/util"
+	"google.golang.org/genproto/googleapis/type/date"
 )
 
 func PictureItemListOptionsFromProto(
@@ -138,6 +140,22 @@ func ItemVehicleTypeListOptionsFromProto(
 	return &result
 }
 
+var errInvalidPictureDate = errors.New("invalid calendar date")
+
+// PictureDate treats an empty protobuf date from older clients as an omitted filter.
+func PictureDate(value *date.Date) (*civil.Date, error) {
+	day := util.GrpcDateToDate(value)
+	if day == nil || day.IsZero() {
+		return nil, nil //nolint:nilnil // An omitted date leaves the query unfiltered.
+	}
+
+	if day.Year < 1 || day.Year > 9999 || !day.IsValid() {
+		return nil, errInvalidPictureDate
+	}
+
+	return day, nil
+}
+
 func PictureListOptionsFromProto(in *pb.PictureListOptions) (*query.PictureListOptions, error) {
 	if in == nil {
 		return nil, nil //nolint:nilnil // Preserve omitted query options.
@@ -190,31 +208,19 @@ func PictureListOptionsFromProto(in *pb.PictureListOptions) (*query.PictureListO
 		result.Licenses = licenses
 	}
 
-	createDate := in.GetCreateDate()
-	if createDate != nil {
-		result.CreatedAt = &civil.Date{
-			Year:  int(createDate.GetYear()),
-			Month: time.Month(createDate.GetMonth()),
-			Day:   int(createDate.GetDay()),
-		}
+	result.CreatedAt, err = PictureDate(in.GetCreateDate())
+	if err != nil {
+		return nil, err
 	}
 
-	acceptDate := in.GetAcceptDate()
-	if acceptDate != nil {
-		result.AcceptDate = &civil.Date{
-			Year:  int(acceptDate.GetYear()),
-			Month: time.Month(acceptDate.GetMonth()),
-			Day:   int(acceptDate.GetDay()),
-		}
+	result.AcceptDate, err = PictureDate(in.GetAcceptDate())
+	if err != nil {
+		return nil, err
 	}
 
-	addedFrom := in.GetAddedFrom()
-	if addedFrom != nil {
-		result.AddedFrom = &civil.Date{
-			Year:  int(addedFrom.GetYear()),
-			Month: time.Month(addedFrom.GetMonth()),
-			Day:   int(addedFrom.GetDay()),
-		}
+	result.AddedFrom, err = PictureDate(in.GetAddedFrom())
+	if err != nil {
+		return nil, err
 	}
 
 	result.PictureItem, err = PictureItemListOptionsFromProto(in.GetPictureItem())

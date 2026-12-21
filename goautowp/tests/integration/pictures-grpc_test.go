@@ -2363,6 +2363,34 @@ func TestGetPictureIP(t *testing.T) {
 	}
 }
 
+func TestInvalidPictureDateFilters(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewPicturesClient(conn)
+	ctx := t.Context()
+
+	invalid := &date.Date{Year: 2026, Month: 2, Day: 29}
+	for _, options := range []*pb.PictureListOptions{
+		{CreateDate: invalid},
+		{AcceptDate: invalid},
+		{AddedFrom: invalid},
+		{ReplacePicture: &pb.PictureListOptions{CreateDate: invalid}},
+	} {
+		request := &pb.PicturesRequest{Options: options}
+		_, err := client.GetPictures(ctx, request)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetPicturesPaginator(ctx, request)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetPicture(ctx, request)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetGallery(ctx, &pb.GalleryRequest{Request: request})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	_, err := client.GetPictures(ctx, &pb.PicturesRequest{Options: &pb.PictureListOptions{CreateDate: &date.Date{}}})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+}
+
 func TestInbox(t *testing.T) {
 	t.Parallel()
 
@@ -2426,7 +2454,10 @@ func TestInbox(t *testing.T) {
 	client := pb.NewPicturesClient(conn)
 
 	for _, invalid := range []*date.Date{
-		{}, {Year: 2026, Month: 2, Day: 29}, {Year: 2024, Month: 13, Day: 1}, {Year: 10000, Month: 1, Day: 1},
+		{Year: 2026, Month: 2},
+		{Year: 2026, Month: 2, Day: 29},
+		{Year: 2024, Month: 13, Day: 1},
+		{Year: 10000, Month: 1, Day: 1},
 	} {
 		_, err = client.GetInbox(authCtx, &pb.InboxRequest{Date: invalid})
 		require.Equal(t, codes.InvalidArgument, status.Code(err))
@@ -2444,6 +2475,10 @@ func TestInbox(t *testing.T) {
 	require.EqualValues(t, now.Day(), resp.GetCurrentDate().GetDay())
 	require.EqualValues(t, now.Month(), resp.GetCurrentDate().GetMonth())
 	require.EqualValues(t, now.Year(), resp.GetCurrentDate().GetYear())
+
+	legacy, err := client.GetInbox(authCtx, &pb.InboxRequest{Language: "en", Date: &date.Date{}})
+	require.NoError(t, err)
+	require.Equal(t, resp.GetCurrentDate().String(), legacy.GetCurrentDate().String())
 
 	resp, err = client.GetInbox(
 		authCtx,
@@ -2537,6 +2572,12 @@ func TestNewbox(t *testing.T) {
 		},
 	)
 	require.NoError(t, err)
+	legacy, err := client.GetNewbox(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
+		&pb.NewboxRequest{Language: "en", Date: &date.Date{}},
+	)
+	require.NoError(t, err)
+	require.Equal(t, newbox.GetCurrentDate().String(), legacy.GetCurrentDate().String())
 	require.Positive(t, newbox.GetCurrentCount())
 	require.Equal(t, newbox.GetPaginator().GetTotalItemCount(), newbox.GetCurrentCount())
 }

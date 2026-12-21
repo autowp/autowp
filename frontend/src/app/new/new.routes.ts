@@ -10,21 +10,9 @@ export const routes: Routes = [
     title: $localize`New pictures`,
   },
   {
-    loadComponent: () => import('./new-pictures-page').then((m) => m.NewPicturesPage),
-    canActivate: [pictureDateGuard],
-    path: ':date/:page',
-    title: $localize`New pictures`,
-  },
-  {
     loadComponent: () => import('./item/new-item').then((m) => m.NewItem),
     canActivate: [pictureDateGuard],
     path: ':date/item/:item_id',
-    title: $localize`New pictures`,
-  },
-  {
-    loadComponent: () => import('./item/new-item').then((m) => m.NewItem),
-    canActivate: [pictureDateGuard],
-    path: ':date/item/:item_id/:page',
     title: $localize`New pictures`,
   },
   {

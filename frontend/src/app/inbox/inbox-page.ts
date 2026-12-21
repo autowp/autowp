@@ -19,11 +19,12 @@ import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PictureDayNavigation, picturePage} from '@services/picture-day';
 import {formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import Keycloak from 'keycloak-js';
-import {map} from 'rxjs';
+import {of} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
 import {Thumbnail} from '../thumbnail/thumbnail/thumbnail';
@@ -49,9 +50,7 @@ export class InboxPage implements OnInit {
   readonly #params = toSignal(this.#route.paramMap, {requireSync: true});
   protected readonly brand = computed(() => this.#params().get('brand') ?? '');
   readonly #date = computed(() => this.#params().get('date') ?? '');
-  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => Number(params.get('page')) || 1)), {
-    requireSync: true,
-  });
+  readonly #page = picturePage();
   readonly #brandID = linkedSignal(() => (this.brand() === ALL_BRANDS ? '' : this.brand()));
   protected readonly inboxResource = rxResource({
     id: `inbox-${this.brand()}-${this.#date()}-${this.#auth.authenticated() ? 'auth' : 'anon'}`,
@@ -59,14 +58,17 @@ export class InboxPage implements OnInit {
       const brand = this.brand();
       return brand && this.#auth.authenticated() ? {brand, date: this.#date()} : undefined;
     },
-    stream: ({params: {brand, date}}) =>
-      this.#picturesClient.getInbox(
+    stream: ({params: {brand, date}}) => {
+      const previous = PictureDayNavigation.take(this.#router, date);
+      if (previous?.kind === 'inbox' && previous.brand === brand) return of(previous.response);
+      return this.#picturesClient.getInbox(
         new InboxRequest({
           brandId: brand === ALL_BRANDS ? '' : brand,
           date: date ? parseStringToGrpcDate(date) : undefined,
           language: this.#languageService.language,
         }),
-      ),
+      );
+    },
   });
 
   protected readonly picturesResource = rxResource({
@@ -97,9 +99,11 @@ export class InboxPage implements OnInit {
           limit: 48,
           options: new PictureListOptions({
             createDate: currentDate,
-            pictureItem: new PictureItemListOptions({
-              itemParentCacheAncestor: brandID ? new ItemParentCacheListOptions({parentId: brandID}) : undefined,
-            }),
+            pictureItem: brandID
+              ? new PictureItemListOptions({
+                  itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: brandID}),
+                })
+              : undefined,
             status: PictureStatus.PICTURE_STATUS_INBOX,
           }),
           order: PicturesRequest.Order.ORDER_CREATED_AT_DESC,
@@ -124,12 +128,18 @@ export class InboxPage implements OnInit {
       if (!this.#auth.authenticated()) return;
       const brand = this.brand();
       if (!brand) {
-        void this.#router.navigate(['/inbox', ALL_BRANDS]);
+        void this.#router.navigate(['/inbox', ALL_BRANDS], {replaceUrl: true, queryParamsHandling: 'preserve'});
         return;
       }
-      const current = this.inboxResource.hasValue() ? this.inboxResource.value().currentDate : undefined;
+      if (!this.inboxResource.hasValue()) return;
+      const response = this.inboxResource.value();
+      const current = response.currentDate;
       if (current && formatGrpcDate(current) !== this.#date()) {
-        void this.#router.navigate(['/inbox', brand, formatGrpcDate(current)]);
+        void this.#router.navigate(['/inbox', brand, formatGrpcDate(current)], {
+          replaceUrl: true,
+          queryParamsHandling: 'preserve',
+          info: new PictureDayNavigation({kind: 'inbox', brand, response}),
+        });
       }
     });
   }
