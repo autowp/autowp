@@ -595,6 +595,10 @@ func (s *Server) GetChartData(
 	in *pb.ChartDataRequest,
 ) (*pb.ChartData, error) {
 	datasets, err := s.repository.ChartData(ctx, in.GetId())
+	if errors.Is(err, attrs.ErrUnsupportedChartParameter) {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

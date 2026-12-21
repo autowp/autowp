@@ -5,7 +5,6 @@ import (
 	"html/template"
 	"strings"
 
-	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 )
 
@@ -43,24 +42,22 @@ func (s BootVolume) Render(
 	values map[int64]string,
 	units map[int64]I18nUnit,
 ) template.HTML {
-	minValue, minValueOk := values[s.Min]
-	maxValue, maxValueOk := values[s.Max]
+	minValue, maxValue := values[s.Min], values[s.Max]
 
-	var res template.HTML
+	var volume template.HTML
 
-	if minValueOk && len(minValue) > 0 {
-		if maxValueOk && len(maxValue) > 0 && minValue != maxValue {
-			res = util.HTMLEscapeString(minValue) + "&ndash;" + util.HTMLEscapeString(maxValue)
-		} else {
-			res = util.HTMLEscapeString(minValue)
-		}
+	switch {
+	case minValue == "" && maxValue == "":
+		return ""
+	case minValue == "":
+		volume = "≤ " + util.HTMLEscapeString(maxValue)
+	case maxValue == "" || minValue == maxValue:
+		volume = util.HTMLEscapeString(minValue)
+	default:
+		volume = util.HTMLEscapeString(minValue) + "&ndash;" + util.HTMLEscapeString(maxValue)
 	}
 
-	if len(res) > 0 {
-		res += renderUnitSuffix(attribute, units)
-	}
-
-	return res
+	return volume + renderUnitSuffix(attribute, units)
 }
 
 type DefaultValue struct{}
@@ -70,12 +67,8 @@ func (s DefaultValue) Render(
 	values map[int64]string,
 	units map[int64]I18nUnit,
 ) template.HTML {
-	value, ok := values[attribute.ID]
-	if !ok {
-		return ""
-	}
-
-	if value == "—" {
+	value := values[attribute.ID]
+	if value == "" {
 		return ""
 	}
 
@@ -152,30 +145,31 @@ type FuelTank struct {
 }
 
 func (s FuelTank) Render(
-	_ *AttributeRow,
+	attribute *AttributeRow,
 	values map[int64]string,
 	units map[int64]I18nUnit,
 ) template.HTML {
-	primary, primaryOk := values[s.Primary]
-	secondary, secondaryOk := values[s.Secondary]
+	var volumes []string
 
-	var res template.HTML
-
-	if primaryOk && len(primary) > 0 {
-		res = util.HTMLEscapeString(primary)
-	}
-
-	if secondaryOk && len(secondary) > 0 {
-		res += "+" + util.HTMLEscapeString(secondary)
-	}
-
-	if len(res) > 0 {
-		if unit, ok := units[schema.FuelTankPrimaryAttr]; ok {
-			res += unitSuffixHTML(unit.Name, unit.Abbr)
+	for _, id := range []int64{s.Primary, s.Secondary} {
+		if value := values[id]; value != "" {
+			volumes = append(volumes, value)
 		}
 	}
 
-	return res
+	if len(volumes) == 0 {
+		return ""
+	}
+
+	result := util.HTMLEscapeString(strings.Join(volumes, "+"))
+
+	for _, child := range attribute.Childs {
+		if (child.ID == s.Primary || child.ID == s.Secondary) && values[child.ID] != "" {
+			return result + renderUnitSuffix(child, units)
+		}
+	}
+
+	return result
 }
 
 type Gearbox struct {
@@ -256,6 +250,14 @@ func (s Wheel) Render(
 			util.StringDefault(tyreSeries, "??"),
 			util.StringDefault(radius, "??"),
 		)
+	}
+
+	if diskName == "" {
+		return util.HTMLEscapeString(tyreName)
+	}
+
+	if tyreName == "" {
+		return util.HTMLEscapeString(diskName)
 	}
 
 	return util.HTMLEscapeString(diskName) + "<br />" + util.HTMLEscapeString(tyreName)

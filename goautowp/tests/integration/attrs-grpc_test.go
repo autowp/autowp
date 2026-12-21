@@ -2583,6 +2583,11 @@ func TestChart(t *testing.T) {
 		&pb.ChartDataRequest{Id: schema.LengthAttr},
 	)
 	require.NoError(t, err)
+
+	for _, id := range []int64{0, schema.BootVolumeAttr} {
+		_, err = client.GetChartData(ctx, &pb.ChartDataRequest{Id: id})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
 }
 
 func TestMoveValuesInvalidIDs(t *testing.T) {

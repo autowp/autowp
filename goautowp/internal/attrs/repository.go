@@ -38,6 +38,7 @@ const (
 type ValuesOrderBy int
 
 var (
+	ErrUnsupportedChartParameter = errors.New("unsupported chart parameter")
 	errAttributeNotFound         = errors.New("attribute not found")
 	errListOptionFound           = errors.New("listOption not found")
 	errInvalidItemID             = errors.New("invalid itemID provided")
@@ -1273,7 +1274,7 @@ func (s *Repository) Contributors(ctx context.Context, itemID int64) ([]Contribu
 
 func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartDataset, error) {
 	if !util.Contains(ChartParameters, attributeID) {
-		return nil, errAttributeNotFound
+		return nil, ErrUnsupportedChartParameter
 	}
 
 	attrRow, err := s.Attribute(ctx, attributeID)
@@ -1298,11 +1299,6 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 			return nil, fmt.Errorf("attrs.ChartData: Spec: %w", err)
 		}
 
-		specIDs, err := s.specIDs(ctx, specID)
-		if err != nil {
-			return nil, err
-		}
-
 		pairs := make(map[int]Value)
 
 		carTypes := s.db.From(schema.ItemVehicleTypeTable).Select(goqu.L("1")).
@@ -1325,7 +1321,7 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 				goqu.L("EXISTS (?)", carTypes),
 				schema.ItemTableBeginOrderCacheCol.IsNotNull(),
 				schema.ItemTableBeginOrderCacheCol.Lt("2100-01-01 00:00:00"),
-				schema.ItemTableSpecIDCol.In(specIDs),
+				schema.ItemTableSpecIDCol.In(s.chartSpecIDs(specID)),
 				valueTable.ValueCol.IsNotNull(),
 			).
 			GroupBy(goqu.C(yearAlias)).
@@ -2761,6 +2757,12 @@ func (s *Repository) actualValuesToText(
 	for itemID, itemActualValues := range actualValues {
 		itemValuesMap := make(map[int64]string)
 		for attributeID, value := range itemActualValues {
+			if !value.Valid || value.IsEmpty {
+				itemValuesMap[attributeID] = ""
+
+				continue
+			}
+
 			itemValuesMap[attributeID], err = s.valueToText(ctx, attributeID, value, lang)
 			if err != nil {
 				return nil, fmt.Errorf("valueToText(): %w", err)
@@ -3126,7 +3128,7 @@ func (s *Repository) removeEmpty(
 		if !haveValue {
 			id := attribute.ID
 			for _, car := range cars {
-				if _, ok := car.Values[id]; ok {
+				if car.Values[id] != "" {
 					haveValue = true
 
 					break
@@ -3153,29 +3155,15 @@ func (s *Repository) flatternAttributes(attributes []*AttributeRow) []*Attribute
 	return result
 }
 
-func (s *Repository) specIDs(ctx context.Context, id int32) ([]int32, error) {
-	var ids []int32 //nolint:prealloc // ScanValsContext determines the initial size.
+func (s *Repository) chartSpecIDs(id int32) *goqu.SelectDataset {
+	const hierarchy = "chart_specs"
 
-	err := s.db.Select(schema.SpecTableIDCol).
-		From(schema.SpecTable).
-		Where(schema.SpecTableParentIDCol.Eq(id)).
-		ScanValsContext(ctx, &ids)
-	if err != nil {
-		return nil, fmt.Errorf("attrs.specIDs: scan rows: %w", err)
-	}
+	branch := goqu.T(hierarchy)
+	specs := s.db.From(schema.SpecTable).Select(schema.SpecTableIDCol)
+	children := specs.Join(branch, goqu.On(schema.SpecTableParentIDCol.Eq(branch.Col(schema.SpecTableIDColName))))
+	tree := specs.Where(schema.SpecTableIDCol.Eq(id)).Union(children)
 
-	result := []int32{id}
-
-	for _, pid := range ids {
-		cids, err := s.specIDs(ctx, pid)
-		if err != nil {
-			return nil, err
-		}
-
-		result = append(result, cids...)
-	}
-
-	return append(ids, result...), nil
+	return s.db.From(branch).WithRecursive(hierarchy, tree).Select(branch.Col(schema.SpecTableIDColName))
 }
 
 func (s *Repository) updateConflictingVotes(

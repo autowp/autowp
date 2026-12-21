@@ -521,12 +521,14 @@ func TestChartAveragesEachCarOnce(t *testing.T) {
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 	ctx := t.Context()
-	_, err = pool.ExecContext(ctx, `CREATE TEMP TABLE item (id bigint, begin_order_cache date, spec_id int);
+	_, err = pool.ExecContext(ctx, `CREATE TEMP TABLE spec (id int, parent_id int, name text, short_name text);
+ INSERT INTO spec VALUES (1,NULL,'NA','NA'),(29,NULL,'World','W'),(30,1,'Child','C'),(31,30,'Grandchild','G');
+ CREATE TEMP TABLE item (id bigint, begin_order_cache date, spec_id int);
  CREATE TEMP TABLE item_vehicle_type (item_id bigint, vehicle_type_id bigint);
  CREATE TEMP TABLE vehicle_type_parent (id bigint, parent_id bigint);
  CREATE TEMP TABLE attrs_values_int (item_id bigint, attribute_id bigint, value int);
  INSERT INTO item_vehicle_type VALUES (1, 41), (1, 42), (2, 41), (3, 43);
- INSERT INTO item SELECT id, DATE '2001-01-01', 1 FROM generate_series(1,3) id;
+ INSERT INTO item VALUES (1,'2001-01-01',1),(2,'2001-01-01',31),(3,'2001-01-01',30);
  `)
 	require.NoError(t, err)
 	_, err = pool.ExecContext(ctx, "INSERT INTO vehicle_type_parent VALUES (41,$1),(42,$1)", schema.VehicleTypeCarID)
