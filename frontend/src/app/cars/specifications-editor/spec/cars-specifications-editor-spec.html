@@ -5,7 +5,7 @@
   @if (formResource.hasValue() ? formResource.value() : undefined; as editor) {
     @if (editor.form().value().itemId === item.id) {
       @let form = editor.form;
-      <form class="spec-editor-form" (submit)="saveSpecs(form); $event.preventDefault()">
+      <form class="spec-editor-form" (submit)="saveSpecs(editor); $event.preventDefault()">
         <table class="table table-condensed">
           <caption>
             <ng-container i18n>Attributes</ng-container>

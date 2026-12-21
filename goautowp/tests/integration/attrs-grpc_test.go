@@ -13,7 +13,9 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
@@ -2522,6 +2524,28 @@ func TestChart(t *testing.T) {
 		&pb.ChartDataRequest{Id: schema.LengthAttr},
 	)
 	require.NoError(t, err)
+}
+
+func TestMoveValuesInvalidIDs(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	ctx = metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	client := pb.NewAttrsClient(conn)
+
+	for _, invalidID := range []int64{0, -1} {
+		for _, req := range []*pb.MoveAttrUserValuesRequest{
+			{SrcItemId: invalidID, DestItemId: 1},
+			{SrcItemId: 1, DestItemId: invalidID},
+		} {
+			_, err := client.MoveUserValues(ctx, req)
+			require.Equal(t, codes.InvalidArgument, status.Code(err))
+		}
+	}
 }
 
 func TestMoveValuesConflict(t *testing.T) {

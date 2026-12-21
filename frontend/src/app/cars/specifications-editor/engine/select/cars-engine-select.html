@@ -35,13 +35,15 @@
 } @else {
   <div class="mb-3">
     <input
+      #brandSearch
       aria-label="Brand"
       i18n-aria-label
       type="text"
       class="form-control"
       placeholder="Type to search …"
       i18n-placeholder
-      [formField]="search"
+      [value]="search()"
+      (input)="searchBrands(brandSearch.value)"
     />
   </div>
 

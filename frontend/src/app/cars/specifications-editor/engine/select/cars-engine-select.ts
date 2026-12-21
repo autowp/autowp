@@ -2,7 +2,6 @@ import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {form, FormField} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {
   Item,
@@ -30,7 +29,7 @@ import {CarsSelectEngineTreeItem} from './tree-item/cars-select-engine-tree-item
 
 @Component({
   selector: 'app-cars-engine-select',
-  imports: [RouterLink, CarsSelectEngineTreeItem, FormField, Paginator, ResourceStatus],
+  imports: [RouterLink, CarsSelectEngineTreeItem, Paginator, ResourceStatus],
   templateUrl: './cars-engine-select.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -44,8 +43,9 @@ export class CarsEngineSelect {
   readonly #languageService = inject(LanguageService);
 
   protected readonly saving = signal(false);
-  readonly #search = signal('');
-  protected readonly search = form(this.#search);
+  readonly search = input('', {
+    transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? '',
+  });
   readonly itemID = input('', {
     // eslint-disable-next-line @angular-eslint/no-input-rename -- Preserve the public query parameter name.
     alias: 'item_id',
@@ -59,7 +59,7 @@ export class CarsEngineSelect {
   readonly page = input(1, {
     transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
   });
-  readonly #searchTerm = computed(() => this.#search().trim());
+  readonly #searchTerm = computed(() => this.search().trim());
 
   protected readonly itemResource = rxResource({
     params: () => this.itemID() || null,
@@ -121,6 +121,14 @@ export class CarsEngineSelect {
       const item = this.item();
       if (item)
         this.#pageEnv.set({pageId: PageId.SPECIFICATIONS_EDITOR, title: $localize`Specs editor of ${item.nameText}`});
+    });
+  }
+
+  protected searchBrands(search: string): void {
+    void this.#router.navigate([], {
+      queryParams: {search: search || null, page: null},
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
     });
   }
 

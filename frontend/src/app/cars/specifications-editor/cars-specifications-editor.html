@@ -141,7 +141,13 @@ All values entered here are displayed on the site, in the specifications, are us
             <a routerLink="/cars/specs-admin" i18n [queryParams]="{item_id: item.id}">Admin</a>
           </p>
           <div>
-            <button type="button" class="btn btn-secondary" i18n (click)="refreshInheritance(item)">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              i18n
+              [disabled]="refreshing()"
+              (click)="refreshInheritance(item)"
+            >
               Refresh inheritance
             </button>
           </div>

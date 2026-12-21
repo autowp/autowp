@@ -5,7 +5,7 @@ import type {Observable} from 'rxjs';
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {form, FormField, required, submit} from '@angular/forms/signals';
+import {form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute} from '@angular/router';
 import {
   AttrUserValuesFields,
@@ -56,6 +56,10 @@ export class CarsSpecsAdmin implements OnInit {
   readonly #moveModel = signal({itemId: ''});
   protected readonly moveForm = form(this.#moveModel, (path) => {
     required(path.itemId);
+    validate(path.itemId, ({value}) => {
+      const id = value();
+      return /^[1-9]\d{0,18}$/u.test(id) && BigInt(id) <= 9223372036854775807n ? undefined : {kind: 'itemId'};
+    });
   });
 
   protected readonly itemID = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('item_id') ?? '')), {

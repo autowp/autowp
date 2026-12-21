@@ -1,9 +1,9 @@
 import type {Item} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 
-import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {Router, RouterLink} from '@angular/router';
+import {RouterLink} from '@angular/router';
 import {ItemFields, ItemRequest, ItemType, RefreshInheritanceRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
@@ -14,7 +14,7 @@ import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {isNotFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
-import {tap} from 'rxjs';
+import {finalize, tap} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
 import {CarsSpecificationsEditorEngine} from './engine/cars-specifications-editor-engine';
@@ -34,7 +34,7 @@ import {CarsSpecificationsEditorSpec} from './spec/cars-specifications-editor-sp
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CarsSpecificationsEditor {
-  readonly #router = inject(Router);
+  readonly #destroyRef = inject(DestroyRef);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
@@ -42,6 +42,7 @@ export class CarsSpecificationsEditor {
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
+  protected readonly refreshing = signal(false);
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
   protected readonly isSpecsAdmin = this.#auth.hasRole(Role.ADMIN);
   readonly tab = input('info', {
@@ -88,18 +89,22 @@ export class CarsSpecificationsEditor {
   }
 
   protected refreshInheritance(item: Item) {
-    this.#itemsClient.refreshInheritance(new RefreshInheritanceRequest({itemId: item.id})).subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
-      },
-      next: () => {
-        void this.#router.navigate(['/cars/specifications-editor'], {
-          queryParams: {
-            item_id: item.id,
-            tab: 'admin',
-          },
-        });
-      },
-    });
+    if (this.refreshing()) return;
+    this.refreshing.set(true);
+    this.#itemsClient
+      .refreshInheritance(new RefreshInheritanceRequest({itemId: item.id}))
+      .pipe(
+        finalize(() => {
+          this.refreshing.set(false);
+        }),
+      )
+      .subscribe({
+        error: (response: unknown) => {
+          this.#toastService.handleError(response);
+        },
+        next: () => {
+          if (!this.#destroyRef.destroyed && this.itemId() === item.id) this.dataResource.reload();
+        },
+      });
   }
 }

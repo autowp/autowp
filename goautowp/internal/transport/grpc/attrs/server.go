@@ -491,11 +491,12 @@ func (s *Server) MoveUserValues(
 	srcItemID := in.GetSrcItemId()
 	dstItemID := in.GetDestItemId()
 
-	if srcItemID > 0 && dstItemID > 0 {
-		err = s.repository.MoveUserValues(ctx, srcItemID, dstItemID)
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
+	if srcItemID <= 0 || dstItemID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "source and destination item IDs must be positive")
+	}
+
+	if err := s.repository.MoveUserValues(ctx, srcItemID, dstItemID); err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &emptypb.Empty{}, nil

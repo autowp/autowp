@@ -86,6 +86,7 @@ interface SpecFormValue {
 interface SpecEditor {
   attributes: APIAttrAttributeInSpecEditor[];
   form: FieldTree<SpecFormValue>;
+  initialRows: SpecFormValue['rows'];
 }
 
 @Component({
@@ -202,7 +203,7 @@ export class CarsSpecificationsEditorSpec {
               },
               {injector: this.#injector},
             );
-            return {attributes, form: field};
+            return {attributes, form: field, initialRows: rows};
           }),
         );
     },
@@ -279,11 +280,23 @@ export class CarsSpecificationsEditorSpec {
     }
   }
 
-  protected saveSpecs(field: FieldTree<SpecFormValue>): void {
+  protected saveSpecs({form: field, initialRows}: SpecEditor): void {
     if (field().value().itemId !== this.item().id) return;
     void submit(field, async () => {
       const model = field().value();
-      const items = model.rows.map((row) => {
+      // Rows keep their attribute order for the lifetime of this form.
+      const changes = model.rows.filter((row, index) => {
+        const original = initialRows[index];
+        if (row.notApplicable !== original?.notApplicable) return true;
+        if (row.notApplicable) return false;
+        return (
+          row.value !== original.value ||
+          row.list.length !== original.list.length ||
+          row.list.some((id, i) => id !== original.list[i])
+        );
+      });
+      if (!changes.length) return;
+      const items = changes.map((row) => {
         const value = new AttrValueValue({type: row.type, isEmpty: row.notApplicable});
         if (row.notApplicable) {
           value.valid = true;
