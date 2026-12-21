@@ -2,7 +2,7 @@ import type {OnInit, ResourceRef} from '@angular/core';
 import type {GalleryResponse, Picture} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
-import {ChangeDetectionStrategy, Component, effect, inject, Injector, input, output} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, effect, inject, Injector, input, output} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {Router, RouterLink} from '@angular/router';
 import {
@@ -22,8 +22,9 @@ import {
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
-import {isNotFoundError, notFoundError} from 'app/grpc';
-import {catchError, EMPTY, of, switchMap} from 'rxjs';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {catchError, EMPTY, finalize, of, Subscription, switchMap, throwError} from 'rxjs';
 
 import {ToastsService} from '../toasts/toasts.service';
 import {CarouselItem} from './carousel-item';
@@ -143,7 +144,7 @@ function galleryPageNumberByIndex(index: number): number {
 
 @Component({
   selector: 'app-gallery',
-  imports: [CarouselItem, RouterLink],
+  imports: [CarouselItem, ResourceStatus, RouterLink],
   templateUrl: './gallery.html',
   styleUrl: './gallery.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -174,6 +175,8 @@ export class Gallery implements OnInit {
   // the prefetched item from this same instance). A new instance is only created when the filter
   // itself actually changes.
   #state?: GalleryState;
+  #pending: undefined | {index: number; page: number; state: GalleryState; subscription: Subscription};
+  protected readonly isNotFoundError = isNotFoundError;
 
   // Memoized so an inline object-literal input binding (e.g. [filter]="{}") re-evaluating to a new
   // reference on every change-detection cycle doesn't look like a param change and re-trigger the
@@ -191,10 +194,7 @@ export class Gallery implements OnInit {
   // 200 before the NOT_FOUND report below had even fired. See the constructor effect(), the
   // single place that reports not-found off this resource's error() signal.
   //
-  // Non-NOT_FOUND errors are toasted and resolved with the unchanged state rather than left as a
-  // resource error - this mirrors the previous behavior of leaving the last-good gallery on screen
-  // through a background refresh failure, and keeps this resource's error() meaning exclusively
-  // "not found" for the effect() below.
+  // Initial failures offer a retry. Keep the last gallery visible if a refresh fails.
   //
   // Constructed in ngOnInit() (with an explicit injector, since ngOnInit isn't an injection
   // context), not as a field initializer: filter/current are *required* inputs, and Angular's
@@ -203,6 +203,9 @@ export class Gallery implements OnInit {
   protected galleryResource!: ResourceRef<GalleryState | undefined>;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.cancelPending();
+    });
     // NOT_FOUND is reported to NotFoundService (App renders <app-page-not-found> in place
     // of the outlet) rather than via Router.navigate(['/error-404']): SSR doesn't honour an
     // imperative navigation fired mid-render - whenStable() can serialize a blank outlet before it
@@ -234,6 +237,7 @@ export class Gallery implements OnInit {
         return this.#lastParams;
       },
       stream: ({params: {filter, identity}}): Observable<GalleryState> => {
+        this.cancelPending();
         if (!this.#state || JSON.stringify(this.#state.filter) !== JSON.stringify(filter)) {
           this.#state = {current: 0, filter, items: [], status: PictureStatus.PICTURE_STATUS_UNKNOWN};
         }
@@ -258,6 +262,9 @@ export class Gallery implements OnInit {
             catchError((response: unknown) => {
               if (isNotFoundError(response)) {
                 return notFoundError();
+              }
+              if (!state.items.length) {
+                return throwError(() => new Error(errorMessage(response), {cause: response}));
               }
               this.#toastService.handleError(response);
               return of(state);
@@ -285,6 +292,7 @@ export class Gallery implements OnInit {
   onKeydownHandler() {
     const identity = this.current();
     if (identity) {
+      this.cancelPending();
       void this.#router.navigate(this.picturePrefix().concat([identity]));
     }
   }
@@ -333,19 +341,43 @@ export class Gallery implements OnInit {
     );
   }
 
+  protected cancelPending(): void {
+    this.#pending?.subscription.unsubscribe();
+    this.#pending = undefined;
+  }
+
   protected navigateToIndex(index: number, state: GalleryState): void {
     const item = galleryItemByIndex(state, index);
     if (item) {
+      this.cancelPending();
       void this.#router.navigate(this.galleryPrefix().concat([item.identity]));
       return;
     }
 
     const page = galleryPageNumberByIndex(index);
-    this.loadPage$(page, state).subscribe(() => {
-      const sitem = galleryItemByIndex(state, index);
-      if (sitem) {
-        void this.#router.navigate(this.galleryPrefix().concat([sitem.identity]));
-      }
-    });
+    if (this.#pending?.page === page && this.#pending.state === state) {
+      this.#pending.index = index;
+      return;
+    }
+
+    this.cancelPending();
+    const pending = {index, page, state, subscription: new Subscription()};
+    this.#pending = pending;
+    pending.subscription.add(
+      this.loadPage$(page, state)
+        .pipe(
+          finalize(() => {
+            if (this.#pending === pending) {
+              this.#pending = undefined;
+            }
+          }),
+        )
+        .subscribe(() => {
+          const target = galleryItemByIndex(state, pending.index);
+          if (target) {
+            void this.#router.navigate(this.galleryPrefix().concat([target.identity]));
+          }
+        }),
+    );
   }
 }

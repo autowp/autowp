@@ -2459,6 +2459,7 @@ func (s *Repository) orderBy(
 		dfDistanceAlias := query.AppendDfDistanceAlias(alias)
 		sqSelect = sqSelect.Order(
 			goqu.MIN(goqu.T(dfDistanceAlias).Col(schema.DfDistanceTableDistanceColName)).Asc(),
+			aliasTable.Col(schema.PictureTableIDColName).Asc(),
 		)
 	case OrderByVotesAndPerspectivesGroupPerspectives:
 		if options.PictureItem == nil || options.PictureItem.ItemParentCacheAncestor == nil ||
@@ -2650,6 +2651,7 @@ func orderByGroupPerspectives(
 	exps = append(exps,
 		aliasTable.Col(schema.PictureTableWidthColName).Desc(),
 		aliasTable.Col(schema.PictureTableHeightColName).Desc(),
+		aliasTable.Col(schema.PictureTableIDColName).Asc(),
 	)
 
 	sqSelect = sqSelect.Order(exps...)
@@ -2768,7 +2770,7 @@ func (s *Repository) perspectivePageGroupIDs(
 	err := s.db.Select(schema.PerspectiveGroupTableIDCol).
 		From(schema.PerspectiveGroupTable).
 		Where(schema.PerspectiveGroupTablePageIDCol.Eq(pageID)).
-		Order(schema.PerspectiveGroupTablePositionCol.Asc()).
+		Order(schema.PerspectiveGroupTablePositionCol.Asc(), schema.PerspectiveGroupTableIDCol.Asc()).
 		ScanValsContext(ctx, &ids)
 
 	return ids, errutil.Wrap(err, "pictures.perspectivePageGroupIDs: scan rows")
@@ -3183,18 +3185,28 @@ func orderByPictureColumns(sqSelect *goqu.SelectDataset, order OrderBy) *goqu.Se
 		sqSelect = sqSelect.Order(
 			aliasTable.Col(schema.PictureTableWidthColName).Asc(),
 			aliasTable.Col(schema.PictureTableHeightColName).Asc(),
+			aliasTable.Col(schema.PictureTableIDColName).Asc(),
 		)
 	case OrderByFilesizeDesc:
-		sqSelect = sqSelect.Order(aliasTable.Col(schema.PictureTableFilesizeColName).Desc())
+		sqSelect = sqSelect.Order(
+			aliasTable.Col(schema.PictureTableFilesizeColName).Desc(),
+			aliasTable.Col(schema.PictureTableIDColName).Desc(),
+		)
 	case OrderByFilesizeAsc:
-		sqSelect = sqSelect.Order(aliasTable.Col(schema.PictureTableFilesizeColName).Asc())
+		sqSelect = sqSelect.Order(
+			aliasTable.Col(schema.PictureTableFilesizeColName).Asc(),
+			aliasTable.Col(schema.PictureTableIDColName).Asc(),
+		)
 	case OrderByRemovingDate:
 		sqSelect = sqSelect.Order(
 			aliasTable.Col(schema.PictureTableRemovingDateColName).Desc().NullsLast(),
 			aliasTable.Col(schema.PictureTableIDColName).Asc(),
 		)
 	case OrderByStatus:
-		sqSelect = sqSelect.Order(aliasTable.Col(schema.PictureTableStatusColName).Asc())
+		sqSelect = sqSelect.Order(
+			aliasTable.Col(schema.PictureTableStatusColName).Asc(),
+			aliasTable.Col(schema.PictureTableIDColName).Asc(),
+		)
 	case OrderByAcceptDatetimeStrictAsc:
 		sqSelect = sqSelect.Order(aliasTable.Col(schema.PictureTableAcceptDatetimeColName).Asc().NullsLast())
 	case OrderByAcceptDatetimeStrictDesc:

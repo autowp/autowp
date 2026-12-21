@@ -28,16 +28,8 @@ func (s *Repository) GroupedPictures(
 			return nil, fmt.Errorf(pictureSelectErrorFormat, err)
 		}
 
-		var orderColumns []any
-
-		if selection.GetClauses().HasOrder() {
-			for _, column := range selection.GetClauses().Order().Columns() {
-				orderColumns = append(orderColumns, column)
-			}
-		}
-
 		selection = selection.SelectAppend(goqu.V(id).As("batch_group"),
-			goqu.ROW_NUMBER().Over(goqu.W().OrderBy(orderColumns...)).As("batch_position"))
+			goqu.ROW_NUMBER().Over(goqu.W().OrderBy(windowOrder(selection)...)).As("batch_position"))
 		if options.Limit > 0 {
 			selection = selection.Limit(uint(options.Limit))
 		}
@@ -73,4 +65,77 @@ func (s *Repository) GroupedPictures(
 	}
 
 	return result, nil
+}
+
+// PerspectiveCandidates ranks each group independently, preserving the same
+// ordering as a single-group lookup. The caller picks in page order.
+func (s *Repository) PerspectiveCandidates(
+	ctx context.Context,
+	options *query.PictureListOptions,
+	groups []int32,
+) (map[int32][]*schema.PictureRow, error) {
+	result := make(map[int32][]*schema.PictureRow, len(groups))
+	if len(groups) == 0 {
+		return result, nil
+	}
+
+	if options == nil || options.PictureItem == nil {
+		return nil, errJoinNeededToSortByPerspective
+	}
+
+	filter := options.Clone()
+	filter.PictureItem.PerspectiveGroupPerspective = &query.PerspectiveGroupPerspectiveListOptions{}
+
+	selection, err := s.PictureSelect(filter, nil, OrderByPerspectivesGroupPerspectives)
+	if err != nil {
+		return nil, fmt.Errorf(pictureSelectErrorFormat, err)
+	}
+
+	alias := query.AppendPerspectiveGroupPerspectiveAlias(filter.PictureItemAlias(query.PictureAlias, 0))
+	group := goqu.T(alias).Col(schema.PerspectiveGroupPerspectiveTableGroupIDColName)
+
+	selection = selection.Where(group.In(groups))
+	if !filter.IsIDUnique() {
+		selection = selection.GroupByAppend(group)
+	}
+
+	const (
+		groupAlias = "batch_group"
+		rankAlias  = "batch_position"
+	)
+
+	ranked := selection.ClearOrder().SelectAppend(group.As(groupAlias),
+		goqu.ROW_NUMBER().Over(goqu.W().PartitionBy(group).OrderBy(windowOrder(selection)...)).As(rankAlias))
+
+	var rows []struct {
+		schema.PictureRow
+
+		GroupID  int32 `db:"batch_group"`
+		Position int64 `db:"batch_position"`
+	}
+	// At most N-1 photos can already have been taken by earlier groups.
+	err = s.db.From(ranked.As("ranked")).Select(goqu.Star()).
+		Where(goqu.C(rankAlias).Lte(len(groups))).Order(goqu.C(rankAlias).Asc()).ScanStructsContext(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("rank perspective candidates: %w", err)
+	}
+
+	for i := range rows {
+		row := &rows[i]
+		result[row.GroupID] = append(result[row.GroupID], &row.PictureRow)
+	}
+
+	return result, nil
+}
+
+func windowOrder(selection *goqu.SelectDataset) []any {
+	var order []any
+
+	if selection.GetClauses().HasOrder() {
+		for _, column := range selection.GetClauses().Order().Columns() {
+			order = append(order, column)
+		}
+	}
+
+	return order
 }

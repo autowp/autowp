@@ -1,5 +1,6 @@
 <div class="gallery">
-  @if (galleryResource.value(); as gallery) {
+  @if (galleryResource.hasValue()) {
+    @let gallery = galleryResource.value();
     <div class="carousel slide">
       @if (useCircleIndicator(gallery)) {
         <div class="carousel-indicators">
@@ -56,17 +57,22 @@
           <i class="bi bi-chevron-right glyphicon glyphicon-chevron-right fs-1" aria-hidden="true"></i>
         </button>
       }
-      @if (current(); as identity) {
-        <button
-          type="button"
-          class="carousel-control-close"
-          aria-label="Close"
-          i18n-aria-label
-          [routerLink]="picturePrefix().concat([identity])"
-        >
-          <i class="bi bi-x fs-1" aria-hidden="true"></i>
-        </button>
-      }
     </div>
+  } @else if (!isNotFoundError(galleryResource.error())) {
+    <div class="d-flex h-100 align-items-center justify-content-center text-white">
+      <app-resource-status [resource]="galleryResource" />
+    </div>
+  }
+  @if (current(); as identity) {
+    <button
+      type="button"
+      class="carousel-control-close"
+      aria-label="Close"
+      i18n-aria-label
+      [routerLink]="picturePrefix().concat([identity])"
+      (click)="cancelPending()"
+    >
+      <i class="bi bi-x fs-1" aria-hidden="true"></i>
+    </button>
   }
 </div>

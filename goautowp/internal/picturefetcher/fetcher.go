@@ -2,10 +2,9 @@ package picturefetcher
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/pictures"
@@ -32,17 +31,27 @@ type Picture struct {
 }
 
 type Options struct {
-	ListOptions       *query.PictureListOptions
-	PerspectivePageID int32
-	// PerspectiveID         int32
-	// PictureItemTypeID     schema.PictureItemType
-	// ContainsPerspectiveID int32
+	ListOptions         *query.PictureListOptions
+	PerspectivePageID   int32
 	OnlyExactlyPictures bool
 }
 
-type selectOptions struct {
-	perspectiveGroup int32
-	exclude          []int64
+func selectPerspectives(groups []int32, candidates map[int32][]*schema.PictureRow) ([]*schema.PictureRow, []int64) {
+	rows := make([]*schema.PictureRow, len(groups))
+
+	used := make([]int64, 0, len(groups))
+	for i, group := range groups {
+		for _, row := range candidates[group] {
+			if !slices.Contains(used, row.ID) {
+				rows[i] = row
+				used = append(used, row.ID)
+
+				break
+			}
+		}
+	}
+
+	return rows, used
 }
 
 func New(
@@ -62,8 +71,6 @@ func (s *Fetcher) Fetch(
 	}
 
 	var (
-		rows           = make([]*schema.PictureRow, 0)
-		usedIDs        = make([]int64, 0)
 		useLargeFormat bool
 		pPageID        int32
 	)
@@ -84,34 +91,16 @@ func (s *Fetcher) Fetch(
 		return nil, fmt.Errorf("picturefetcher.Fetch: PerspectivePageGroupIDs: %w", err)
 	}
 
-	for _, groupID := range perspectiveGroupIDs {
-		sqSelect := s.pictureSelect(
-			item.ID,
-			options.ListOptions,
-			options.OnlyExactlyPictures,
-			selectOptions{
-				perspectiveGroup: groupID,
-				exclude:          usedIDs,
-			},
-		)
+	selection := s.pictureSelect(item.ID, options.ListOptions, options.OnlyExactlyPictures, nil)
 
-		picture, err := s.picturesRepository.Picture(
-			ctx,
-			sqSelect,
-			nil,
-			pictures.OrderByPerspectivesGroupPerspectives,
-		)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("picturefetcher.Fetch: Picture: %w", err)
-		}
-
-		rows = append(rows, picture)
-		if picture != nil {
-			usedIDs = append(usedIDs, picture.ID)
-		}
+	candidates, err := s.picturesRepository.PerspectiveCandidates(ctx, selection, perspectiveGroupIDs)
+	if err != nil {
+		return nil, fmt.Errorf("fetch preview perspectives: %w", err)
 	}
 
-	if err := s.fillMissingPerspectives(ctx, item, options, rows, usedIDs, perspectiveGroupIDs); err != nil {
+	rows, usedIDs := selectPerspectives(perspectiveGroupIDs, candidates)
+
+	if err := s.fillMissingPerspectives(ctx, item, options, rows, usedIDs); err != nil {
 		return nil, err
 	}
 
@@ -145,7 +134,7 @@ func (s *Fetcher) pictureSelect(
 	itemID int64,
 	listOptions *query.PictureListOptions,
 	onlyExactlyPictures bool,
-	options2 selectOptions,
+	exclude []int64,
 ) *query.PictureListOptions {
 	sqSelect := query.PictureListOptions{}
 	if listOptions != nil {
@@ -155,25 +144,6 @@ func (s *Fetcher) pictureSelect(
 	if sqSelect.PictureItem == nil {
 		sqSelect.PictureItem = &query.PictureItemListOptions{}
 	}
-
-	sqSelect.Limit = 1
-
-	// sqSelect = sqSelect.columns(x{
-	//	"id",
-	//	"name",
-	//	"image_id",
-	//	"width",
-	//	"height",
-	//	"identity",
-	//	"status",
-	//	"owner_id",
-	//	"filesize",
-	//	"created_at",
-	//	"dpi_x",
-	//	"dpi_y",
-	//	"point",
-	//	"change_status_user_id",
-	// })
 
 	if onlyExactlyPictures {
 		sqSelect.PictureItem.ItemID = itemID
@@ -186,15 +156,7 @@ func (s *Fetcher) pictureSelect(
 		sqSelect.PictureItem.ItemParentCacheAncestor.ItemsByItemID = &query.ItemListOptions{} // to order by is_concept
 	}
 
-	if options2.perspectiveGroup != 0 {
-		sqSelect.PictureItem.PerspectiveGroupPerspective = &query.PerspectiveGroupPerspectiveListOptions{
-			GroupID: options2.perspectiveGroup,
-		}
-	}
-
-	if len(options2.exclude) > 0 {
-		sqSelect.ExcludeIDs = options2.exclude
-	}
+	sqSelect.ExcludeIDs = slices.Concat(sqSelect.ExcludeIDs, exclude)
 
 	return &sqSelect
 }
@@ -208,7 +170,7 @@ func (s *Fetcher) totalPictures(
 
 	result, err := s.picturesRepository.Count(
 		ctx,
-		s.pictureSelect(itemID, options.ListOptions, options.OnlyExactlyPictures, selectOptions{}),
+		s.pictureSelect(itemID, options.ListOptions, options.OnlyExactlyPictures, nil),
 	)
 
 	return result, errutil.Wrap(err, "picturefetcher.totalPictures: Count")
@@ -221,6 +183,13 @@ func (s *Fetcher) fillEnginePictures(
 	emptyPictures uint32,
 ) error {
 	if emptyPictures > 0 && (item.ItemTypeID == schema.ItemTableItemTypeIDEngine) {
+		exclude := make([]int64, 0, len(result))
+		for _, picture := range result {
+			if picture != nil {
+				exclude = append(exclude, picture.Row.ID)
+			}
+		}
+
 		pictureRows, _, err := s.picturesRepository.Pictures(ctx, &query.PictureListOptions{
 			Status: schema.PictureStatusAccepted,
 			PictureItem: &query.PictureItemListOptions{
@@ -233,8 +202,9 @@ func (s *Fetcher) fillEnginePictures(
 					},
 				},
 			},
-			Limit: emptyPictures,
-		}, nil, pictures.OrderByNone, false)
+			Limit:      emptyPictures,
+			ExcludeIDs: exclude,
+		}, nil, pictures.OrderByResolutionDesc, false)
 		if err != nil {
 			return fmt.Errorf("load engine pictures: %w", err)
 		}
@@ -268,9 +238,8 @@ func (s *Fetcher) fillMissingPerspectives(
 	options Options,
 	rows []*schema.PictureRow,
 	usedIDs []int64,
-	perspectiveGroupIDs []int32,
 ) error {
-	needMore := len(perspectiveGroupIDs) - len(usedIDs)
+	needMore := len(rows) - len(usedIDs)
 
 	if needMore > math.MaxInt32 {
 		return util.ErrInvalidPagination
@@ -281,9 +250,7 @@ func (s *Fetcher) fillMissingPerspectives(
 			item.ID,
 			options.ListOptions,
 			options.OnlyExactlyPictures,
-			selectOptions{
-				exclude: usedIDs,
-			},
+			usedIDs,
 		)
 
 		sqSelect.Limit = uint32(needMore)
