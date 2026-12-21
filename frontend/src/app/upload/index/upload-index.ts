@@ -1,13 +1,13 @@
 import type {ElementRef, OnInit} from '@angular/core';
-import type {Item, Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {PersonSearchSelection} from '@utils/person-search/person-search';
 import type {InboxPicture} from 'app/inbox-pictures-grid/inbox-pictures-grid';
 import type {Observable} from 'rxjs';
 
-import {AsyncPipe} from '@angular/common';
 import {HttpClient, HttpErrorResponse, HttpEventType} from '@angular/common/http';
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, signal, viewChild} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
@@ -31,24 +31,12 @@ import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {PersonSearch} from '@utils/person-search/person-search';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {inboxCropTitle, InboxPicturesGrid, inboxSuggestionKey} from 'app/inbox-pictures-grid/inbox-pictures-grid';
 import {ToastsService} from 'app/toasts/toasts.service';
 import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
-import {
-  catchError,
-  combineLatest,
-  concat,
-  distinctUntilChanged,
-  EMPTY,
-  finalize,
-  map,
-  of,
-  switchMap,
-  take,
-  tap,
-  throwError,
-} from 'rxjs';
+import {catchError, concat, EMPTY, finalize, map, of, switchMap, tap, throwError} from 'rxjs';
 interface UploadProgress {
   failed: boolean;
   filename: string;
@@ -63,7 +51,7 @@ interface UploadProgress {
     FormField,
     RouterLink,
     NgbProgressbar,
-    AsyncPipe,
+    ResourceStatus,
     InvalidParamsPipe,
     RemarkModule,
     PersonSearch,
@@ -101,70 +89,42 @@ export class UploadIndex implements OnInit {
 
   public readonly input = viewChild<ElementRef<HTMLInputElement>>('input');
 
-  readonly #perspectiveID$ = this.#route.queryParamMap.pipe(
-    map((params) => Number.parseInt(params.get('perspective_id') ?? '', 10)),
-    distinctUntilChanged(),
-  );
-
-  protected readonly replace$ = this.#route.queryParamMap.pipe(
-    map((params) => Number.parseInt(params.get('replace') ?? '', 10)),
-    distinctUntilChanged(),
-  );
-
-  readonly #replacePicture$: Observable<null | Picture> = this.replace$.pipe(
-    switchMap((replace) => {
-      return replace
-        ? this.#picturesClient
-            .getPicture(
-              new PicturesRequest({
-                fields: new PictureFields({nameHtml: true}),
-                language: this.#languageService.language,
-                options: new PictureListOptions({id: '' + replace}),
-              }),
-            )
-            .pipe(
-              catchError((response: unknown) => {
-                this.#toastService.handleError(response);
-                return EMPTY;
-              }),
-            )
-        : of(null);
-    }),
-  );
-
-  protected readonly itemID$: Observable<string> = this.#route.queryParamMap.pipe(
-    map((params) => params.get('item_id') ?? ''),
-    distinctUntilChanged(),
-  );
-
-  readonly #item$: Observable<Item | null> = this.itemID$.pipe(
-    switchMap((id) => {
-      if (!id) {
-        return of(null);
+  readonly #params = toSignal(this.#route.queryParamMap, {requireSync: true});
+  protected readonly selectionResource = rxResource({
+    id: `upload-selection-${this.#params().get('replace') ?? ''}-${this.#params().get('item_id') ?? ''}-${this.authenticated() ? 'auth' : 'anon'}`,
+    params: () =>
+      this.authenticated()
+        ? {
+            replace: this.#params().get('replace'),
+            itemId: this.#params().get('item_id'),
+          }
+        : undefined,
+    stream: ({params: {replace, itemId}}) => {
+      if (replace && replace !== '0') {
+        return this.#picturesClient
+          .getPicture(
+            new PicturesRequest({
+              fields: new PictureFields({nameHtml: true}),
+              language: this.#languageService.language,
+              options: new PictureListOptions({id: replace}),
+            }),
+          )
+          .pipe(map((picture) => ({name: picture.nameHtml, selected: true, replacement: true})));
       }
-      return this.#itemsClient
-        .item(
-          new ItemRequest({
-            fields: new ItemFields({nameHtml: true}),
-            id,
-            language: this.#languageService.language,
-          }),
-        )
-        .pipe(
-          catchError((response: unknown) => {
-            this.#toastService.handleError(response);
-            return of(null);
-          }),
-        );
-    }),
-  );
-
-  protected readonly selection$ = combineLatest([this.#replacePicture$, this.#item$]).pipe(
-    map(([replace, item]) => ({
-      name: replace?.nameHtml ?? item?.nameHtml ?? '',
-      selected: !!(replace ?? item),
-    })),
-  );
+      if (itemId) {
+        return this.#itemsClient
+          .item(
+            new ItemRequest({
+              fields: new ItemFields({nameHtml: true}),
+              id: itemId,
+              language: this.#languageService.language,
+            }),
+          )
+          .pipe(map((item) => ({name: item.nameHtml, selected: true, replacement: false})));
+      }
+      return of({name: '', selected: false, replacement: false});
+    },
+  });
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.UPLOAD});
@@ -223,12 +183,11 @@ export class UploadIndex implements OnInit {
     this.progress.push(progress);
     this.#cdr.markForCheck();
 
-    return combineLatest([
-      this.itemID$.pipe(take(1)),
-      this.replace$.pipe(take(1)),
-      this.#perspectiveID$.pipe(take(1)),
-    ]).pipe(
-      map(([itemID, replace, perspectiveID]) => {
+    return of(this.#params()).pipe(
+      map((params) => {
+        const itemID = params.get('item_id');
+        const replace = params.get('replace');
+        const perspectiveID = Number.parseInt(params.get('perspective_id') ?? '', 10);
         const formData: FormData = new FormData();
         formData.append('file', file);
         if (this.#note()) {
@@ -238,8 +197,8 @@ export class UploadIndex implements OnInit {
         if (itemID) {
           formData.append('item_id', itemID);
         }
-        if (replace) {
-          formData.append('replace_picture_id', replace + '');
+        if (replace && replace !== '0') {
+          formData.append('replace_picture_id', replace);
         }
         if (perspectiveID) {
           formData.append('perspective_id', perspectiveID + '');

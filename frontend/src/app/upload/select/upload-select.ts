@@ -7,16 +7,7 @@ import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {
-  ItemFields,
-  ItemListOptions,
-  ItemParentFields,
-  ItemParentListOptions,
-  ItemParentsRequest,
-  ItemRequest,
-  ItemsRequest,
-  ItemType,
-} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemRequest, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -43,6 +34,7 @@ import {
 import {chunk} from '../../chunk';
 import {Paginator} from '../../paginator/paginator/paginator';
 import {UploadSelectTreeItem} from './tree-item/upload-select-tree-item';
+import {UploadChildren} from './upload-children';
 
 @Component({
   selector: 'app-upload-select',
@@ -54,6 +46,7 @@ export class UploadSelect implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
+  readonly #children = inject(UploadChildren);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
@@ -167,31 +160,9 @@ export class UploadSelect implements OnInit {
   private brandItemsObservable(item: Item) {
     return forkJoin([
       of(item),
-      this.brandChildren(item.id, new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_VEHICLE})),
-      this.brandChildren(item.id, new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_ENGINE})),
-      this.brandChildren(item.id, new ItemListOptions({isConcept: true})),
+      this.#children.list(item.id, new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_VEHICLE})),
+      this.#children.list(item.id, new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_ENGINE})),
+      this.#children.list(item.id, new ItemListOptions({isConcept: true})),
     ]);
-  }
-
-  private brandChildren(parentId: string, filter: ItemListOptions) {
-    return this.#itemsClient
-      .getItemParents(
-        new ItemParentsRequest({
-          fields: new ItemParentFields({
-            item: new ItemFields({
-              childsCount: true,
-              nameHtml: true,
-            }),
-          }),
-          language: this.#languageService.language,
-          limit: 500,
-          options: new ItemParentListOptions({
-            item: filter,
-            parentId,
-          }),
-          order: ItemParentsRequest.Order.AUTO,
-        }),
-      )
-      .pipe(map((response) => response.items ?? []));
   }
 }

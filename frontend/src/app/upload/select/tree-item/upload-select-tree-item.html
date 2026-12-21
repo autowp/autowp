@@ -1,8 +1,8 @@
 @if (item(); as item) {
   @if ((item.item?.childsCount || 0) > 0) {
     <div>
-      <button type="button" class="btn btn-link toggle" (click)="open = !open">
-        @if (!open) {
+      <button type="button" class="btn btn-link toggle" [attr.aria-expanded]="!!expanded()" (click)="toggle()">
+        @if (!expanded()) {
           <i class="bi bi-folder2 me-1" aria-hidden="true"></i>
         } @else {
           <i class="bi bi-folder2-open me-1" aria-hidden="true"></i>
@@ -16,20 +16,12 @@
         }
         <span [innerHTML]="item.item?.nameHtml"></span>
       </button>
-      @if (open) {
+      @if (expanded()) {
         <ul class="list-unstyled">
-          @if (childsResource.error(); as error) {
-            <li class="ms-4">
-              <span class="alert alert-danger" role="alert">{{ errorMessage(error) }}</span>
-            </li>
-          } @else if (childsResource.isLoading()) {
-            <li class="ms-4">
-              <span>
-                <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-              </span>
-            </li>
-          } @else if (childsResource.value(); as response) {
-            @for (child of response.items || []; track child) {
+          @if (childsResource.error() || childsResource.isLoading()) {
+            <li class="ms-4"><app-resource-status [resource]="childsResource" /></li>
+          } @else if (childsResource.value(); as children) {
+            @for (child of children; track child.itemId) {
               <li class="ms-4">
                 <app-upload-select-tree-item [item]="child" />
               </li>

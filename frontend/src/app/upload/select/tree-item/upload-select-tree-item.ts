@@ -1,47 +1,34 @@
 import type {ItemParent} from '@grpc/spec.pb';
 
-import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, input, linkedSignal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemFields, ItemParentFields, ItemParentListOptions, ItemParentsRequest, ItemParentType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
-import {LanguageService} from '@services/language';
-import {errorMessage} from 'app/grpc';
+import {ItemParentType} from '@grpc/spec.pb';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+
+import {UploadChildren} from '../upload-children';
 
 @Component({
   selector: 'app-upload-select-tree-item',
-  imports: [RouterLink],
+  imports: [RouterLink, ResourceStatus],
   templateUrl: './upload-select-tree-item.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UploadSelectTreeItem {
-  readonly #itemsClient = inject(ItemsClient);
-  readonly #languageService = inject(LanguageService);
-
+  readonly #children = inject(UploadChildren);
   readonly item = input.required<ItemParent>();
 
-  protected open = false;
-
+  protected readonly expanded = linkedSignal({
+    source: () => this.item().itemId,
+    computation: (): boolean | undefined => undefined, // First expansion starts the request.
+  });
   protected readonly childsResource = rxResource({
-    params: () => this.item().itemId,
-    stream: ({params: parentId}) =>
-      this.#itemsClient.getItemParents(
-        new ItemParentsRequest({
-          fields: new ItemParentFields({
-            item: new ItemFields({
-              childsCount: true,
-              nameHtml: true,
-            }),
-          }),
-          language: this.#languageService.language,
-          limit: 500,
-          options: new ItemParentListOptions({
-            parentId,
-          }),
-          order: ItemParentsRequest.Order.AUTO,
-        }),
-      ),
+    params: () => (this.expanded() !== undefined && this.item().item?.childsCount ? this.item().itemId : undefined),
+    stream: ({params: parentId}) => this.#children.list(parentId),
   });
   protected readonly ItemParentType = ItemParentType;
-  protected readonly errorMessage = errorMessage;
+
+  protected toggle(): void {
+    this.expanded.update((open) => !open);
+  }
 }

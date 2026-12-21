@@ -920,6 +920,8 @@ func (s *Repository) ItemParentSelect(
 			nameExpr.Asc(),
 			itemOrderAliasTable.Col(schema.ItemTableBodyColName).Asc(),
 			itemOrderAliasTable.Col(schema.ItemTableSpecIDColName).Asc(),
+			aliasTable.Col(schema.ItemParentTableItemIDColName).Asc(),
+			aliasTable.Col(schema.ItemParentTableParentIDColName).Asc(),
 		)
 		if groupBy {
 			sqSelect = sqSelect.GroupByAppend(

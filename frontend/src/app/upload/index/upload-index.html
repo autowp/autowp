@@ -4,7 +4,9 @@
 
 @if (authenticated()) {
   <div>
-    @if (selection$ | async; as selection) {
+    @if (selectionResource.error() || selectionResource.isLoading()) {
+      <app-resource-status [resource]="selectionResource" />
+    } @else if (selectionResource.value(); as selection) {
       @if (selection.selected) {
         <div>
           <div class="card card-body mb-4">
@@ -50,7 +52,7 @@ Please note that image submissions are moderated. This means that all images wil
                         name="file"
                         class="form-control"
                         accept="image/*"
-                        [multiple]="(replace$ | async) ? null : true"
+                        [multiple]="selection.replacement ? null : true"
                         (change)="onChange($event)"
                       />
                       @if (files) {
