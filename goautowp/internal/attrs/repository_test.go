@@ -501,3 +501,47 @@ func TestMissingScalarValues(t *testing.T) {
 		require.False(t, values[0].Value.IsEmpty)
 	}
 }
+
+func TestSpecificationsEmptySelection(t *testing.T) {
+	t.Parallel()
+
+	// An empty selection must render without consulting any repository.
+	table, err := (&Repository{}).Specifications(t.Context(), []int64{}, 1, "en")
+	require.NoError(t, err)
+	require.Empty(t, table.Items)
+	_, err = table.Render()
+	require.NoError(t, err)
+}
+
+func TestChartAveragesEachCarOnce(t *testing.T) {
+	t.Parallel()
+
+	pool, err := sql.Open("postgres", config.LoadConfig("../..").PostgresDSN)
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+	ctx := t.Context()
+	_, err = pool.ExecContext(ctx, `CREATE TEMP TABLE item (id bigint, begin_order_cache date, spec_id int);
+ CREATE TEMP TABLE item_vehicle_type (item_id bigint, vehicle_type_id bigint);
+ CREATE TEMP TABLE vehicle_type_parent (id bigint, parent_id bigint);
+ CREATE TEMP TABLE attrs_values_int (item_id bigint, attribute_id bigint, value int);
+ INSERT INTO item_vehicle_type VALUES (1, 41), (1, 42), (2, 41), (3, 43);
+ INSERT INTO item SELECT id, DATE '2001-01-01', 1 FROM generate_series(1,3) id;
+ `)
+	require.NoError(t, err)
+	_, err = pool.ExecContext(ctx, "INSERT INTO vehicle_type_parent VALUES (41,$1),(42,$1)", schema.VehicleTypeCarID)
+	require.NoError(t, err)
+	_, err = pool.ExecContext(
+		ctx,
+		"INSERT INTO attrs_values_int VALUES (1,$1,100),(2,$1,200),(3,$1,900)",
+		schema.LengthAttr,
+	)
+	require.NoError(t, err)
+
+	db := goqu.New("postgres", pool)
+	repo := &Repository{db: db, itemsRepository: items.NewRepository(db, 0, nil, nil, nil)}
+	data, err := repo.ChartData(ctx, schema.LengthAttr)
+	require.NoError(t, err)
+	require.NotEmpty(t, data)
+	require.EqualValues(t, 150, data[0].Pairs[2001].IntValue)
+}

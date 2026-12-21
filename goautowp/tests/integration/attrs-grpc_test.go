@@ -2125,6 +2125,50 @@ func TestSpecifications(t *testing.T) {
 	require.Contains(t, res.GetHtml(), engineName)
 }
 
+func TestSpecificationLanguage(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	ctx = metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	id := createItem(t, &pb.Item{ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE, Name: "Specification car"})
+	client := pb.NewAttrsClient(conn)
+
+	names := map[string]string{"en": "Specification car", "ru": "Тестовый автомобиль"}
+	for lang, name := range names {
+		_, err := pb.NewItemsClient(conn).UpdateItemLanguage(ctx, &pb.ItemLanguage{
+			ItemId: id, Language: lang, Name: name,
+		})
+		require.NoError(t, err)
+	}
+
+	for lang, name := range names {
+		response, err := client.GetSpecifications(ctx, &pb.GetSpecificationsRequest{ItemId: id, Language: lang})
+		require.NoError(t, err)
+		require.Contains(t, response.GetHtml(), name)
+	}
+}
+
+func TestChildSpecificationsWithoutChildren(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewAttrsClient(conn)
+	for _, id := range []int64{0, -1} {
+		_, err := client.GetChildSpecifications(t.Context(), &pb.GetSpecificationsRequest{ItemId: id})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	id := createItem(t, &pb.Item{ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE, Name: "Leaf"})
+	response, err := client.GetChildSpecifications(
+		t.Context(),
+		&pb.GetSpecificationsRequest{ItemId: id, Language: "en"},
+	)
+	require.NoError(t, err)
+	require.NotContains(t, response.GetHtml(), `<th class="text-center">`)
+}
+
 func TestChildSpecifications(t *testing.T) { //nolint:maintidx // Keep the full inheritance scenario together.
 	t.Parallel()
 

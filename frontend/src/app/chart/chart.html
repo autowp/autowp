@@ -11,24 +11,25 @@
 </div>
 
 <div>
-  @if (parametersResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (parametersResource.isLoading()) {
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-  } @else if (parametersResource.value(); as parameters) {
+  <app-resource-status [resource]="parametersResource" />
+  @if (parametersResource.hasValue()) {
     <div class="nav nav-pills">
-      @for (param of parameters; track param.id) {
-        <a
+      @for (param of parametersResource.value(); track param.id) {
+        <button
+          type="button"
           class="nav-link"
-          href="#"
-          [class.active]="$index === activeParameter()"
-          (click)="selectParam(parameters, $index)"
-          >{{ param.name }}</a
+          [class.active]="param.id === activeParameter()"
+          [attr.aria-pressed]="param.id === activeParameter()"
+          (click)="activeParameter.set(param.id)"
         >
+          {{ param.name }}
+        </button>
       }
     </div>
   }
-  @if (chart.data.length) {
+  <app-resource-status [resource]="chartResource" />
+  @if (chartResource.hasValue() && chartResource.value().data.length) {
+    @let chart = chartResource.value();
     <canvas
       baseChart
       width="400"

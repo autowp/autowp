@@ -1027,8 +1027,13 @@ func (s *Repository) ChildSpecifications(
 func (s *Repository) Specifications(
 	ctx context.Context, itemIDs []int64, contextItemID int64, lang string,
 ) (*CarSpecTable, error) {
+	if len(itemIDs) == 0 {
+		return &CarSpecTable{}, nil
+	}
+
 	cars, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
-		ItemIDs: itemIDs,
+		ItemIDs:  itemIDs,
+		Language: lang,
 	}, &items.ItemFields{NameText: true}, items.OrderByName, false)
 	if err != nil {
 		return nil, fmt.Errorf("attrs.Specifications: List: %w", err)
@@ -1300,21 +1305,24 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 
 		pairs := make(map[int]Value)
 
+		carTypes := s.db.From(schema.ItemVehicleTypeTable).Select(goqu.L("1")).
+			Join(schema.VehicleTypeParentTable, goqu.On(
+				schema.ItemVehicleTypeTableVehicleTypeIDCol.Eq(schema.VehicleTypeParentTableIDCol),
+			)).
+			Where(
+				schema.ItemVehicleTypeTableItemIDCol.Eq(schema.ItemTableIDCol),
+				schema.VehicleTypeParentTableParentIDCol.Eq(schema.VehicleTypeCarID),
+			)
+
 		sqSelect := s.db.Select(
 			goqu.L("EXTRACT(YEAR FROM ?)", schema.ItemTableBeginOrderCacheCol).As(yearAlias),
 			goqu.Func("ROUND", goqu.Func("AVG", valueTable.ValueCol)).As("value"),
 		).
 			From(valueTable.Table).
 			Join(schema.ItemTable, goqu.On(valueTable.ItemIDCol.Eq(schema.ItemTableIDCol))).
-			Join(schema.ItemVehicleTypeTable, goqu.On(
-				schema.ItemTableIDCol.Eq(schema.ItemVehicleTypeTableItemIDCol),
-			)).
-			Join(schema.VehicleTypeParentTable, goqu.On(
-				schema.ItemVehicleTypeTableVehicleTypeIDCol.Eq(schema.VehicleTypeParentTableIDCol),
-			)).
 			Where(
 				valueTable.AttributeIDCol.Eq(attributeID),
-				schema.VehicleTypeParentTableParentIDCol.Eq(schema.VehicleTypeCarID),
+				goqu.L("EXISTS (?)", carTypes),
 				schema.ItemTableBeginOrderCacheCol.IsNotNull(),
 				schema.ItemTableBeginOrderCacheCol.Lt("2100-01-01 00:00:00"),
 				schema.ItemTableSpecIDCol.In(specIDs),
@@ -3244,6 +3252,7 @@ func (s *Repository) specificationName(
 		itemParentRow, err := s.itemsRepository.ItemParent(ctx, &query.ItemParentListOptions{
 			ItemID:   car.ID,
 			ParentID: contextItemID,
+			Language: lang,
 		}, items.ItemParentFields{Name: true})
 		if err != nil && !errors.Is(err, items.ErrItemNotFound) {
 			return "", fmt.Errorf("ItemParent(): %w", err)

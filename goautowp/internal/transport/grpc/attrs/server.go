@@ -547,6 +547,10 @@ func (s *Server) GetSpecifications(
 func (s *Server) GetChildSpecifications(
 	ctx context.Context, in *pb.GetSpecificationsRequest,
 ) (*pb.GetSpecificationsResponse, error) {
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "item_id must be positive")
+	}
+
 	table, err := s.repository.ChildSpecifications(ctx, in.GetItemId(), in.GetLanguage())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
