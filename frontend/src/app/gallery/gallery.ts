@@ -98,7 +98,7 @@ function galleryFilterParams(state: GalleryState, language: string): PicturesReq
           })
         : undefined,
       perspectiveId: state.filter.perspectiveID,
-      typeId: state.filter.exactItemLinkType,
+      typeId: state.filter.exactItemLinkType ?? PictureItemType.PICTURE_ITEM_CONTENT,
     });
   }
 
@@ -282,8 +282,8 @@ export class Gallery implements OnInit {
     return state;
   }
 
-  protected isNearby(index: number, current: number): boolean {
-    return Math.abs(index - current) <= 1;
+  protected slideIndices(current: number): number[] {
+    return [current - 1, current, current + 1];
   }
 
   protected useCircleIndicator(state: GalleryState): boolean {

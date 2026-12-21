@@ -5,14 +5,7 @@ import type {Observable} from 'rxjs';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {
-  ItemParentCacheListOptions,
-  PictureFields,
-  PictureItemListOptions,
-  PictureListOptions,
-  PicturesRequest,
-  PictureStatus,
-} from '@grpc/spec.pb';
+import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
@@ -23,6 +16,7 @@ import {ItemHeading} from '@utils/item-header/item-heading';
 import {getItemTypeTranslation} from '@utils/translations';
 import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage, isNotFoundError} from 'app/grpc';
+import {itemContentPictures} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 
 import type {CatalogueData} from '../../catalogue-service';
@@ -123,10 +117,7 @@ export class CatalogueVehiclesPictures {
             language: this.#languageService.language,
             limit: 20,
             options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
-                itemId: exact ? item.id : undefined,
-                itemParentCacheAncestor: exact ? undefined : new ItemParentCacheListOptions({parentId: item.id}),
-              }),
+              pictureItem: itemContentPictures(item.id, exact).pictureItem,
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
             order: PicturesRequest.Order.ORDER_PERSPECTIVES,

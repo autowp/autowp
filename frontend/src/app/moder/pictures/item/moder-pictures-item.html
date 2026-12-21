@@ -155,10 +155,7 @@
               </td>
               <td>
                 @if (item.type === PictureItemType.PICTURE_ITEM_CONTENT) {
-                  <app-moder-pictures-perspective-picker
-                    [perspectiveID]="item.perspectiveId"
-                    (perspectiveChanged)="savePerspective($event, item)"
-                  />
+                  <app-moder-pictures-perspective-picker [item]="item" />
                   @if (item.perspectiveUserId && item.perspectiveUserId !== '0') {
                     <div class="small">
                       @if (getUser$(item.perspectiveUserId) | async; as perspectiveUser) {

@@ -21,14 +21,14 @@
         </div>
       }
       <div class="carousel-inner">
-        @for (item of gallery.items; track $index) {
-          @if (item && isNearby($index, gallery.current)) {
+        @for (index of slideIndices(gallery.current); track index) {
+          @if (gallery.items[index]; as item) {
             <app-gallery-carousel-item
               class="carousel-item"
               [class.active]="current() === item.identity"
               [inert]="current() !== item.identity"
-              [class.previous]="gallery.current > $index"
-              [class.next]="$index > gallery.current"
+              [class.previous]="index < gallery.current"
+              [class.next]="index > gallery.current"
               [item]="item"
               [prefix]="picturePrefix()"
             />

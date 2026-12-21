@@ -1,4 +1,4 @@
-import type {DfDistance, Item, User} from '@grpc/spec.pb';
+import type {DfDistance, Item, PictureItem, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, DatePipe} from '@angular/common';
@@ -25,7 +25,6 @@ import {
   Picture,
   PictureFields,
   PictureIDRequest,
-  PictureItem,
   PictureItemFields,
   PictureItemsRequest,
   PictureItemType,
@@ -35,7 +34,6 @@ import {
   PicturesRequest,
   PictureStatus,
   SetPictureItemItemIDRequest,
-  UpdatePictureItemRequest,
   UpdatePictureRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient, TrafficClient} from '@grpc/spec.pbsc';
@@ -379,28 +377,6 @@ export class ModerPicturesItem {
 
   protected getUser$(id: string): Observable<null | User> {
     return this.#userService.getUser$(id, {authenticated: true});
-  }
-
-  protected savePerspective(perspectiveId: null | number, item: PictureItem) {
-    this.#picturesClient
-      .updatePictureItem(
-        new UpdatePictureItemRequest({
-          pictureItem: new PictureItem({
-            itemId: item.itemId,
-            perspectiveId: perspectiveId ?? undefined,
-            pictureId: item.pictureId,
-            type: item.type,
-          }),
-          updateMask: new FieldMask({paths: ['perspective_id']}),
-        }),
-      )
-      .pipe(
-        catchError((error: unknown) => {
-          this.#toastService.handleError(error);
-          return EMPTY;
-        }),
-      )
-      .subscribe();
   }
 
   protected pictureVoted() {

@@ -25,11 +25,12 @@ interface PictureScope {
   pictureItem: PictureItemListOptions;
 }
 
-export function ancestorPictures(parentId: string): PictureScope {
+export function itemContentPictures(itemId: string, exact = false): PictureScope {
   return {
     order: PicturesRequest.Order.ORDER_PERSPECTIVES,
     pictureItem: new PictureItemListOptions({
-      itemParentCacheAncestor: new ItemParentCacheListOptions({parentId}),
+      itemId: exact ? itemId : undefined,
+      itemParentCacheAncestor: exact ? undefined : new ItemParentCacheListOptions({parentId: itemId}),
       typeId: PictureItemType.PICTURE_ITEM_CONTENT,
     }),
   };

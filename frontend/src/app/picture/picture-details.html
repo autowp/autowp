@@ -73,7 +73,12 @@
           @if (picture.votes; as votes) {
             <div class="picture-vote">
               @if (authenticated()) {
-                <button type="button" class="btn btn-link position-relative p-0 me-3" (click)="vote(picture, 1)">
+                <button
+                  type="button"
+                  class="btn btn-link position-relative p-0 me-3"
+                  [disabled]="voting()"
+                  (click)="vote(picture, 1)"
+                >
                   <i
                     class="bi fs-1 vote-up"
                     aria-hidden="true"
@@ -99,7 +104,12 @@
                 </button>
               }
               @if (authenticated()) {
-                <button type="button" class="btn btn-link position-relative p-0" (click)="vote(picture, -1)">
+                <button
+                  type="button"
+                  class="btn btn-link position-relative p-0"
+                  [disabled]="voting()"
+                  (click)="vote(picture, -1)"
+                >
                   <i
                     class="bi fs-1 vote-down"
                     aria-hidden="true"
@@ -527,10 +537,7 @@
                 @for (item of items; track item.itemId) {
                   <div>
                     <span [innerHTML]="item.item?.nameHtml"></span>
-                    <app-moder-pictures-perspective-picker
-                      [perspectiveID]="item.perspectiveId"
-                      (perspectiveChanged)="savePerspective($event, item)"
-                    />
+                    <app-moder-pictures-perspective-picker [item]="item" />
                   </div>
                 }
               </div>

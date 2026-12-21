@@ -4,14 +4,7 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {
-  ItemParentCacheListOptions,
-  PictureFields,
-  PictureItemListOptions,
-  PictureListOptions,
-  PicturesRequest,
-  PictureStatus,
-} from '@grpc/spec.pb';
+import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
@@ -21,6 +14,7 @@ import {requireRouteParent} from '@utils/require-route-parent';
 import {chunkBy} from 'app/chunk';
 import {errorMessage} from 'app/grpc';
 import {Paginator} from 'app/paginator/paginator/paginator';
+import {itemContentPictures} from 'app/picture/picture-page-support';
 import {Thumbnail} from 'app/thumbnail/thumbnail/thumbnail';
 import {map, of} from 'rxjs';
 
@@ -106,9 +100,7 @@ export class CategoriesCategoryPictures {
             language: this.#languageService.language,
             limit: 20,
             options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
-                itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: current.id}),
-              }),
+              pictureItem: itemContentPictures(current.id).pictureItem,
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
             order: PicturesRequest.Order.ORDER_PERSPECTIVES,

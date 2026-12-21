@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {Item, ItemLink, User} from '@grpc/spec.pb';
+import type {Item, ItemLink, PictureItem, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {DatePipe, DecimalPipe} from '@angular/common';
@@ -33,7 +33,6 @@ import {
   ItemsRequest,
   ItemType,
   Picture,
-  PictureItem,
   PictureItemFields,
   PictureItemListOptions,
   PictureItemsRequest,
@@ -42,7 +41,6 @@ import {
   PictureStatus,
   PicturesViewRequest,
   PicturesVoteRequest,
-  UpdatePictureItemRequest,
   UpdatePictureRequest,
 } from '@grpc/spec.pb';
 import {CommentsClient, ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
@@ -123,6 +121,7 @@ export class PictureDetails implements OnInit {
   readonly h2 = input(false);
   readonly changed = output<boolean>();
 
+  protected readonly voting = signal(false);
   readonly picture = input.required<Picture>();
 
   // Uses timestampToDate() rather than picture().createTime?.toDate() directly in the template:
@@ -473,28 +472,6 @@ export class PictureDetails implements OnInit {
     });
   }
 
-  protected savePerspective(perspectiveID: null | number, item: PictureItem) {
-    this.#picturesClient
-      .updatePictureItem(
-        new UpdatePictureItemRequest({
-          pictureItem: new PictureItem({
-            itemId: item.itemId,
-            perspectiveId: perspectiveID ?? undefined,
-            pictureId: item.pictureId,
-            type: item.type,
-          }),
-          updateMask: new FieldMask({paths: ['perspective_id']}),
-        }),
-      )
-      .pipe(
-        catchError((error: unknown) => {
-          this.#toastService.handleError(error);
-          return EMPTY;
-        }),
-      )
-      .subscribe();
-  }
-
   protected pictureVoted() {
     this.changed.emit(true);
   }
@@ -532,6 +509,8 @@ export class PictureDetails implements OnInit {
   }
 
   protected vote(picture: Picture, value: number) {
+    if (this.voting()) return;
+    this.voting.set(true);
     this.#picturesClient
       .vote(
         new PicturesVoteRequest({
@@ -544,12 +523,14 @@ export class PictureDetails implements OnInit {
           this.#toastService.handleError(error);
           return EMPTY;
         }),
+        finalize(() => {
+          this.voting.set(false);
+        }),
       )
       .subscribe((votes) => {
         picture.votes = votes;
         this.#cdr.markForCheck();
       });
-    return false;
   }
 
   protected openSource(picture: Picture) {

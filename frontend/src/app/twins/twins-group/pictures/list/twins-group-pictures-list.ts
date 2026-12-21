@@ -5,10 +5,8 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {
   ItemFields,
-  ItemParentCacheListOptions,
   ItemRequest,
   PictureFields,
-  PictureItemListOptions,
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
@@ -21,6 +19,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {requireRouteParent} from '@utils/require-route-parent';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {itemContentPictures} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 
 import {Paginator} from '../../../../paginator/paginator/paginator';
@@ -89,9 +88,7 @@ export class TwinsGroupPicturesList {
           language: this.#languageService.language,
           limit: 24,
           options: new PictureListOptions({
-            pictureItem: new PictureItemListOptions({
-              itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: id}),
-            }),
+            pictureItem: itemContentPictures(id).pictureItem,
             status: PictureStatus.PICTURE_STATUS_ACCEPTED,
           }),
           order: PicturesRequest.Order.ORDER_PERSPECTIVES,

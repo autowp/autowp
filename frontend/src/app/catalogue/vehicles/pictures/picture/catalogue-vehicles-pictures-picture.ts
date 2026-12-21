@@ -11,7 +11,7 @@ import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
 import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage} from 'app/grpc';
-import {ancestorPictures, bindPicturePage, picturePageRequest} from 'app/picture/picture-page-support';
+import {bindPicturePage, itemContentPictures, picturePageRequest} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 
 import type {CatalogueData} from '../../../catalogue-service';
@@ -99,17 +99,19 @@ export class CatalogueVehiclesPicturesPicture {
   // the caller's own vote). A server-side render is anonymous; without this the client would keep
   // that anonymous snapshot after auth resolves. See CatalogueIndex.
   protected readonly pictureResource = rxResource({
-    id: `catalogue-vehicles-pictures-picture-${this.#vehicleRoute.key()}-${this.identity() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
+    id: `catalogue-vehicles-pictures-picture-${this.#vehicleRoute.key()}-${this.#exact() ? 'exact' : ''}-${this.identity() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
     params: () => {
       if (this.#authenticated() === undefined) return undefined;
       const data = this.catalogueData();
       const identity = this.identity();
       const itemID = data?.path.at(-1)?.itemId;
-      return itemID && identity ? {authenticated: !!this.#authenticated(), identity, itemID} : undefined;
+      return itemID && identity
+        ? {authenticated: !!this.#authenticated(), identity, itemID, exact: this.#exact()}
+        : undefined;
     },
-    stream: ({params: {identity, itemID}}): Observable<Picture> =>
+    stream: ({params: {identity, itemID, exact}}): Observable<Picture> =>
       this.#picturesClient.getPicture(
-        picturePageRequest(this.#languageService.language, identity, ancestorPictures(itemID)),
+        picturePageRequest(this.#languageService.language, identity, itemContentPictures(itemID, exact)),
       ),
   });
 

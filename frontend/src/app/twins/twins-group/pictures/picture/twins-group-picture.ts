@@ -8,7 +8,7 @@ import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
 import {requireRouteParent} from '@utils/require-route-parent';
 import {errorMessage, notFoundError} from 'app/grpc';
-import {ancestorPictures, bindPicturePage, picturePageRequest} from 'app/picture/picture-page-support';
+import {bindPicturePage, itemContentPictures, picturePageRequest} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 
 import {Comments} from '../../../../comments/comments/comments';
@@ -51,7 +51,7 @@ export class TwinsGroupPicture {
       }
 
       return this.#picturesClient.getPicture(
-        picturePageRequest(this.#languageService.language, identity, ancestorPictures(groupId)),
+        picturePageRequest(this.#languageService.language, identity, itemContentPictures(groupId)),
       );
     },
   });
