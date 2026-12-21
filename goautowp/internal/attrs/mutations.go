@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/autowp/goautowp/internal/dbtx"
+	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
@@ -54,11 +55,11 @@ func (s *Repository) DeleteUserValue(ctx context.Context, attributeID, itemID, u
 }
 
 func (s *Repository) MoveUserValues(ctx context.Context, srcItemID, destItemID int64) error {
-	if srcItemID == destItemID && srcItemID > 0 {
-		return nil
-	}
-
 	return s.mutate(ctx, []int64{srcItemID, destItemID}, func(writer *Repository) error {
+		if srcItemID == destItemID {
+			return nil
+		}
+
 		return writer.moveValues(ctx, srcItemID, destItemID)
 	})
 }
@@ -134,7 +135,11 @@ func (s *Repository) mutate(ctx context.Context, ids []int64, apply func(*Reposi
 	}
 
 	if len(locked) != len(ids) {
-		return errInvalidItemID
+		for _, id := range ids {
+			if _, found := slices.BinarySearch(locked, id); !found {
+				return fmt.Errorf("%w: %d", items.ErrItemNotFound, id)
+			}
+		}
 	}
 
 	writer := s.writer(tx)

@@ -27,10 +27,16 @@ type AttrsUserValueListOptions struct {
 }
 
 func (s *AttrsUserValueListOptions) Select(db *goqu.Database, alias string) *goqu.SelectDataset {
+	aliasTable := goqu.T(alias)
+
 	return s.apply(
 		alias,
-		db.From(schema.AttrsUserValuesTable.As(alias)).
-			Order(goqu.T(alias).Col(schema.AttrsUserValuesTableUpdateDateColName).Desc().NullsLast()),
+		db.From(schema.AttrsUserValuesTable.As(alias)).Order(
+			aliasTable.Col(schema.AttrsUserValuesTableUpdateDateColName).Desc().NullsLast(),
+			aliasTable.Col(schema.AttrsUserValuesTableItemIDColName).Asc(),
+			aliasTable.Col(schema.AttrsUserValuesTableAttributeIDColName).Asc(),
+			aliasTable.Col(schema.AttrsUserValuesTableUserIDColName).Asc(),
+		),
 	)
 }
 

@@ -3,7 +3,7 @@ import type {AttrUserValue, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, linkedSignal, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute} from '@angular/router';
@@ -23,7 +23,7 @@ import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {getUnitAbbrTranslation} from '@utils/translations';
 import {errorMessage} from 'app/grpc';
-import {firstValueFrom, forkJoin, map, of, switchMap} from 'rxjs';
+import {finalize, firstValueFrom, forkJoin, map, of, switchMap} from 'rxjs';
 
 import {APIAttrsService} from '../../api/attrs/attrs.service';
 import {ToastsService} from '../../toasts/toasts.service';
@@ -31,6 +31,7 @@ import {UserLink} from '../../user/user/user-link';
 
 interface AttrUserValueListItem {
   createdAt: Date | undefined;
+  key: string;
   path: string[];
   unitAbbr: null | string | undefined;
   user: null | User;
@@ -53,17 +54,18 @@ export class CarsSpecsAdmin implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #attrsService = inject(APIAttrsService);
 
-  readonly #moveModel = signal({itemId: ''});
+  protected readonly itemID = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('item_id') ?? '')), {
+    requireSync: true,
+  });
+
+  readonly #moveModel = linkedSignal({source: this.itemID, computation: () => ({itemId: ''})});
+  protected readonly deleting = signal(new Set<string>());
   protected readonly moveForm = form(this.#moveModel, (path) => {
     required(path.itemId);
     validate(path.itemId, ({value}) => {
       const id = value();
       return /^[1-9]\d{0,18}$/u.test(id) && BigInt(id) <= 9223372036854775807n ? undefined : {kind: 'itemId'};
     });
-  });
-
-  protected readonly itemID = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('item_id') ?? '')), {
-    requireSync: true,
   });
 
   protected readonly dataResource = rxResource({
@@ -106,10 +108,11 @@ export class CarsSpecsAdmin implements OnInit {
     const attr$ = this.#attrsService.getAttribute$(userValue.attributeId);
     return forkJoin([
       this.#attrsService.getPath$(userValue.attributeId),
-      attr$.pipe(map((attr) => (attr?.unitId ? getUnitAbbrTranslation(attr.unitId) : null))),
+      attr$.pipe(map((attr) => (attr?.unitId && attr.unitId !== '0' ? getUnitAbbrTranslation(attr.unitId) : null))),
       this.#userService.getUser$(userValue.userId),
     ]).pipe(
       map(([path, unitAbbr, user]) => ({
+        key: `${userValue.itemId}/${userValue.attributeId}/${userValue.userId}`,
         createdAt: timestampToDate(userValue.updateTime),
         path,
         unitAbbr,
@@ -124,6 +127,8 @@ export class CarsSpecsAdmin implements OnInit {
   }
 
   protected deleteValue(value: AttrUserValueListItem) {
+    if (this.deleting().has(value.key)) return;
+    this.deleting.update((keys) => new Set(keys).add(value.key));
     this.#attrsClient
       .deleteUserValues(
         new DeleteAttrUserValuesRequest({
@@ -132,12 +137,21 @@ export class CarsSpecsAdmin implements OnInit {
           userId: value.userValue.userId,
         }),
       )
+      .pipe(
+        finalize(() => {
+          this.deleting.update((keys) => {
+            const remaining = new Set(keys);
+            remaining.delete(value.key);
+            return remaining;
+          });
+        }),
+      )
       .subscribe({
         error: (response: unknown) => {
           this.#toastService.handleError(response);
         },
         next: () => {
-          this.dataResource.reload();
+          if (this.itemID() === value.userValue.itemId) this.dataResource.reload();
         },
       });
   }

@@ -2,10 +2,12 @@ package attrs
 
 import (
 	"context"
+	"errors"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/attrs"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
@@ -496,6 +498,10 @@ func (s *Server) MoveUserValues(
 	}
 
 	if err := s.repository.MoveUserValues(ctx, srcItemID, dstItemID); err != nil {
+		if errors.Is(err, items.ErrItemNotFound) {
+			return nil, status.Error(codes.NotFound, err.Error())
+		}
+
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 

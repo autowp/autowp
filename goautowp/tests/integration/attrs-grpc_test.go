@@ -3,7 +3,9 @@ package integration
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -2546,6 +2548,20 @@ func TestMoveValuesInvalidIDs(t *testing.T) {
 			require.Equal(t, codes.InvalidArgument, status.Code(err))
 		}
 	}
+
+	existingID := createItem(t, &pb.Item{Name: "Move values validation", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+	for _, req := range []*pb.MoveAttrUserValuesRequest{
+		{SrcItemId: existingID, DestItemId: math.MaxInt64},
+		{SrcItemId: math.MaxInt64, DestItemId: existingID},
+		{SrcItemId: math.MaxInt64, DestItemId: math.MaxInt64},
+	} {
+		_, err := client.MoveUserValues(ctx, req)
+		require.Equal(t, codes.NotFound, status.Code(err))
+		require.ErrorContains(t, err, strconv.FormatInt(math.MaxInt64, 10))
+	}
+
+	_, err = client.MoveUserValues(ctx, &pb.MoveAttrUserValuesRequest{SrcItemId: existingID, DestItemId: existingID})
+	require.NoError(t, err)
 }
 
 func TestMoveValuesConflict(t *testing.T) {

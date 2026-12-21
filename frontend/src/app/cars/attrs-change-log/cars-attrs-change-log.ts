@@ -8,6 +8,7 @@ import {Router, RouterLink} from '@angular/router';
 import {AttrUserValuesFields, AttrUserValuesRequest, User} from '@grpc/spec.pb';
 import {AttrsClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
+import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -16,12 +17,13 @@ import {errorMessage} from 'app/grpc';
 import {createUserTypeahead} from 'app/users/user-typeahead';
 import {map} from 'rxjs';
 
+import {Login} from '../../login/login';
 import {CarsAttrsChangeLogItemCacheService} from './item-cache.service';
 import {CarsAttrsChangeLogRow} from './row/cars-attrs-change-log-row';
 
 @Component({
   selector: 'app-cars-attrs-change-log',
-  imports: [RouterLink, NgbTypeahead, FormField, CarsAttrsChangeLogRow],
+  imports: [Login, RouterLink, NgbTypeahead, FormField, CarsAttrsChangeLogRow],
   templateUrl: './cars-attrs-change-log.html',
   styleUrl: './cars-attrs-change-log.scss',
   providers: [CarsAttrsChangeLogItemCacheService],
@@ -34,6 +36,8 @@ export class CarsAttrsChangeLog {
   readonly #userService = inject(UserService);
   readonly #attrsClient = inject(AttrsClient);
   readonly #languageService = inject(LanguageService);
+
+  protected readonly authenticated = inject(AuthService).authenticated;
 
   readonly userId = input('', {
     // eslint-disable-next-line @angular-eslint/no-input-rename -- Preserve the public query parameter name.
@@ -48,9 +52,7 @@ export class CarsAttrsChangeLog {
   });
 
   protected readonly itemsResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'cars-attrs-change-log-items',
-    params: () => ({itemID: this.itemId(), userID: this.userId()}),
+    params: () => (this.authenticated() ? {itemID: this.itemId(), userID: this.userId()} : undefined),
     stream: ({params: {itemID, userID}}) =>
       this.#attrsClient
         .getUserValues(

@@ -48,6 +48,7 @@ export class CarsSpecificationsEditor {
   readonly tab = input('info', {
     transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? 'info',
   });
+  protected readonly authenticated = this.#auth.authenticated;
   protected readonly user = this.#auth.user;
 
   readonly itemId = input('', {

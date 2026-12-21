@@ -17,7 +17,7 @@
       </tr>
     </thead>
     <tbody>
-      @for (row of data.items; track row) {
+      @for (row of data.items; track row.key) {
         <tr>
           <td>
             @if (row.createdAt; as date) {
@@ -42,7 +42,14 @@
           </td>
           <td>{{ row.userValue.valueText }}</td>
           <td>
-            <button type="submit" class="btn btn-danger btn-sm" (click)="deleteValue(row)">
+            <button
+              type="button"
+              class="btn btn-danger btn-sm"
+              aria-label="Delete"
+              i18n-aria-label
+              [disabled]="deleting().has(row.key)"
+              (click)="deleteValue(row)"
+            >
               <i class="bi bi-x" aria-hidden="true"></i>
             </button>
           </td>
