@@ -788,6 +788,46 @@ func (s *Repository) PicturesPaginator(
 	return result, errutil.Wrap(err, "pictures.PicturesPaginator: NewPaginator")
 }
 
+// PicturePage returns the page containing id in the ordered, filtered selection.
+func (s *Repository) PicturePage(
+	ctx context.Context, options *query.PictureListOptions, id int64, order OrderBy,
+) (uint32, error) {
+	if options.Limit == 0 {
+		return 0, util.ErrInvalidPagination
+	}
+
+	selection, err := s.PictureSelect(options, nil, order)
+	if err != nil {
+		return 0, fmt.Errorf(pictureSelectErrorFormat, err)
+	}
+
+	const position = "picture_position"
+
+	ranked := selection.ClearOrder().Select(
+		goqu.T(query.PictureAlias).Col(schema.PictureTableIDColName),
+		goqu.ROW_NUMBER().Over(goqu.W().OrderBy(windowOrder(selection)...)).As(position),
+	)
+
+	var ordinal int64
+
+	found, err := s.db.From(ranked.As("ranked")).Select(goqu.C(position)).
+		Where(goqu.C(schema.PictureTableIDColName).Eq(id)).ScanValContext(ctx, &ordinal)
+	if err != nil {
+		return 0, fmt.Errorf("pictures.PicturePage: scan position: %w", err)
+	}
+
+	if !found {
+		return 0, sql.ErrNoRows
+	}
+
+	page := (ordinal-1)/int64(options.Limit) + 1
+	if page < 1 || page > math.MaxInt32 {
+		return 0, util.ErrInvalidPagination
+	}
+
+	return uint32(page), nil
+}
+
 func (s *Repository) Pictures(
 	ctx context.Context,
 	options *query.PictureListOptions,

@@ -257,6 +257,7 @@ export class Gallery implements OnInit {
           )
           .pipe(
             switchMap((response) => {
+              if (!response.items?.some((picture) => picture.identity === identity)) return notFoundError();
               applyGalleryResponse(state, response);
               return of(this.#withCurrent(state, identity));
             }),

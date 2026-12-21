@@ -14,7 +14,9 @@ import {
   PictureModerVoteRequest,
   PicturesRequest,
   PictureStatus,
+  PicturesViewRequest,
 } from '@grpc/spec.pb';
+import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -74,6 +76,9 @@ export function bindPicturePage(
   const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   const authenticated = inject(AuthService).authenticated;
 
+  const pictures = inject(PicturesClient);
+  let lastViewedId: string | undefined;
+
   effect(() => {
     if (isNotFoundError(parentError?.()) || isNotFoundError(resource.error())) {
       notFound.report();
@@ -85,6 +90,10 @@ export function bindPicturePage(
     if (isBrowser && authenticated() === false && picture.status === PictureStatus.PICTURE_STATUS_INBOX) {
       notFound.report();
       return;
+    }
+    if (isBrowser && picture.id !== lastViewedId) {
+      lastViewedId = picture.id;
+      pictures.view(new PicturesViewRequest({pictureId: picture.id})).subscribe();
     }
     meta.updateTag({property: 'og:title', content: picture.nameText});
     if (picture.previewLarge) {

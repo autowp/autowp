@@ -501,16 +501,36 @@
               @if (picture.status === PictureStatus.PICTURE_STATUS_INBOX) {
                 <div>
                   @if (picture.rights.accept) {
-                    <button type="button" class="btn btn-success" i18n (click)="acceptPicture(picture)">Accept</button>
+                    <button
+                      type="button"
+                      class="btn btn-success"
+                      [disabled]="statusLoading()"
+                      (click)="acceptPicture(picture)"
+                    >
+                      <ng-container i18n>Accept</ng-container>
+                    </button>
                   }
                   @if (picture.rights.delete) {
-                    <button type="button" class="btn btn-danger" i18n (click)="deletePicture(picture)">Delete</button>
+                    <button
+                      type="button"
+                      class="btn btn-danger"
+                      [disabled]="statusLoading()"
+                      (click)="deletePicture(picture)"
+                    >
+                      <ng-container i18n>Delete</ng-container>
+                    </button>
                   }
                 </div>
               } @else if (picture.status === PictureStatus.PICTURE_STATUS_ACCEPTED) {
                 <div>
                   @if (picture.rights.unaccept) {
-                    <button type="button" class="btn btn-warning" i18n (click)="unacceptPicture(picture)">
+                    <button
+                      type="button"
+                      class="btn btn-warning"
+                      i18n
+                      [disabled]="statusLoading()"
+                      (click)="unacceptPicture(picture)"
+                    >
                       Revoke acceptance
                     </button>
                   }
@@ -518,7 +538,13 @@
               } @else if (picture.status === PictureStatus.PICTURE_STATUS_REMOVING) {
                 <div>
                   @if (picture.rights.restore) {
-                    <button type="button" class="btn btn-warning" i18n (click)="restorePicture(picture)">
+                    <button
+                      type="button"
+                      class="btn btn-warning"
+                      i18n
+                      [disabled]="statusLoading()"
+                      (click)="restorePicture(picture)"
+                    >
                       Restore
                     </button>
                   }

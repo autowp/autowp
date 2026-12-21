@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 	"time"
@@ -1668,7 +1667,11 @@ func (s *Server) GetGallery(
 		repoOptions.Page = 0
 
 		if itemSpecified {
-			page, err := s.getPicturePage(ctx, repoOptions, pictureIdentity, order)
+			page, err := s.repository.PicturePage(ctx, repoOptions, row.ID, order)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+			}
+
 			if err != nil {
 				return nil, status.Error(codes.Internal, err.Error())
 			}
@@ -2966,33 +2969,6 @@ func (s *Server) expandSmallItems(items []*NewboxGroupDraft) []*NewboxGroupDraft
 	}
 
 	return result
-}
-
-func (s *Server) getPicturePage(
-	ctx context.Context, filter *query.PictureListOptions, identity string, order pictures.OrderBy,
-) (uint32, error) {
-	filterCopy := *filter
-	filterCopy.Identity = ""
-	filterCopy.Limit = 0
-	filterCopy.Page = 0
-
-	rows, _, err := s.repository.Pictures(ctx, &filterCopy, nil, order, false)
-	if err != nil {
-		return 0, fmt.Errorf("pictures.getPicturePage: Pictures: %w", err)
-	}
-
-	for index, row := range rows {
-		if row.Identity == identity {
-			page := index/galleryItemsPerPage + 1
-			if page < 1 || page > math.MaxInt32 {
-				return 0, util.ErrInvalidPagination
-			}
-
-			return uint32(page), nil
-		}
-	}
-
-	return 1, nil
 }
 
 func (s *pictureEdit) acceptPicture(ctx context.Context, pic *schema.PictureRow, userCtx authn.User) error {

@@ -8,7 +8,6 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
-  effect,
   inject,
   Injector,
   input,
@@ -39,7 +38,6 @@ import {
   PictureItemType,
   PictureLicense,
   PictureStatus,
-  PicturesViewRequest,
   PicturesVoteRequest,
   UpdatePictureRequest,
 } from '@grpc/spec.pb';
@@ -204,8 +202,11 @@ export class PictureDetails implements OnInit {
     value,
   }));
   readonly #fillModel = linkedSignal({
-    source: () => this.picture().id,
-    computation: () => ({license: String(PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED), sourceUrl: ''}),
+    source: this.picture,
+    computation: (picture, previous): {license: string; sourceUrl: string} =>
+      previous?.source.id === picture.id && previous.source.sourceUrl === picture.sourceUrl
+        ? previous.value
+        : {license: String(PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED), sourceUrl: picture.sourceUrl},
   });
   protected readonly fillForm = form(this.#fillModel, (path) => {
     maxLength(path.sourceUrl, 500);
@@ -288,12 +289,6 @@ export class PictureDetails implements OnInit {
     ItemType.ITEM_TYPE_TWINS,
     ItemType.ITEM_TYPE_VEHICLE,
   ]);
-
-  constructor() {
-    effect(() => {
-      this.#picturesClient.view(new PicturesViewRequest({pictureId: this.picture().id})).subscribe();
-    });
-  }
 
   ngOnInit(): void {
     const pictureId = this.picture().id;
@@ -548,6 +543,7 @@ export class PictureDetails implements OnInit {
   }
 
   private setPictureStatus(picture: Picture, status: PictureStatus) {
+    if (this.statusLoading()) return;
     this.statusLoading.set(true);
     this.#picturesClient
       .updatePicture(
@@ -606,7 +602,9 @@ export class PictureDetails implements OnInit {
           this.#picturesClient.updatePicture(
             new UpdatePictureRequest({
               picture: new Picture({id: picture.id, license, sourceUrl}),
-              updateMask: new FieldMask({paths: ['license', 'source_url']}),
+              updateMask: new FieldMask({
+                paths: sourceUrl === picture.sourceUrl ? ['license'] : ['license', 'source_url'],
+              }),
             }),
           ),
         );

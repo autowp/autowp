@@ -1,6 +1,7 @@
 package pictures_test
 
 import (
+	"database/sql"
 	"testing"
 
 	"github.com/autowp/goautowp/internal/pictures"
@@ -39,5 +40,16 @@ func TestPictureOrderTies(t *testing.T) {
 		}
 
 		require.Equal(t, tc.want, got, "order %v", tc.order)
+
+		options := &query.PictureListOptions{Limit: 2}
+		for index, id := range tc.want {
+			page, err := repo.PicturePage(t.Context(), options, id, tc.order)
+			require.NoError(t, err)
+			require.EqualValues(t, index/2+1, page)
+		}
+
+		options.Identity = "test1"
+		_, err = repo.PicturePage(t.Context(), options, 2, tc.order)
+		require.ErrorIs(t, err, sql.ErrNoRows)
 	}
 }
