@@ -1,26 +1,21 @@
 import type {OnInit} from '@angular/core';
-import type {
-  User,
-  UserRatingBrandsResponse,
-  UsersRatingResponse,
-  UsersRatingUser,
-  UsersRatingUserFan,
-} from '@grpc/spec.pb';
+import type {User, UserRatingDetail, UsersRatingResponse, UsersRatingUser} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {DecimalPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {UserRatingDetailsRequest} from '@grpc/spec.pb';
+import {GetUserRatingDetailsRequest, UserRatingKind} from '@grpc/spec.pb';
 import {RatingClient} from '@grpc/spec.pbsc';
 import {Empty} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage} from 'app/grpc';
-import {catchError, forkJoin, map, of} from 'rxjs';
+import {catchError, map, of} from 'rxjs';
 
 import {UserLink} from '../../user/user/user-link';
 
@@ -42,7 +37,7 @@ interface RatingRow {
 
 @Component({
   selector: 'app-users-rating',
-  imports: [RouterLink, UserLink, DecimalPipe],
+  imports: [RouterLink, UserLink, DecimalPipe, ResourceStatus],
   templateUrl: './users-rating.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -152,62 +147,33 @@ export class UsersRating implements OnInit {
         .map((row) => row.userId) ?? [],
   );
 
-  protected readonly brandsResource = rxResource({
-    id: `users-rating-brands-${this.rating()}`,
-    params: () => ({rating: this.rating(), userIds: this.#topUserIds()}),
-    stream: ({params: {rating, userIds}}): Observable<Record<string, UserRatingBrandsResponse>> => {
-      if (userIds.length === 0 || (rating !== Rating.PICTURES && rating !== Rating.SPECS)) {
-        return of({});
-      }
-      const requests = userIds.map((userId) => {
-        const request = new UserRatingDetailsRequest({language: this.#languageService.language, userId});
-        const response$ =
-          rating === Rating.PICTURES
-            ? this.#ratingClient.getUserPicturesRatingBrands(request)
-            : this.#ratingClient.getUserSpecsRatingBrands(request);
-
-        return response$.pipe(map((response) => [userId, response] as const));
-      });
-
-      return forkJoin(requests).pipe(
-        map((entries) => Object.fromEntries(entries)),
-        catchError(() => of({})),
-      );
+  protected readonly detailsResource = rxResource({
+    id: `users-rating-details-${this.rating()}`,
+    params: () => {
+      const userIds = this.#topUserIds();
+      const kinds = {
+        [Rating.COMMENT_LIKES]: UserRatingKind.USER_RATING_KIND_COMMENT_LIKES,
+        [Rating.PICTURE_LIKES]: UserRatingKind.USER_RATING_KIND_PICTURE_LIKES,
+        [Rating.PICTURES]: UserRatingKind.USER_RATING_KIND_PICTURES,
+        [Rating.SPECS]: UserRatingKind.USER_RATING_KIND_SPECS,
+      };
+      return userIds.length ? {kind: kinds[this.rating()], userIds} : undefined;
     },
-  });
-
-  protected readonly fansResource = rxResource({
-    id: `users-rating-fans-${this.rating()}`,
-    params: () => ({rating: this.rating(), userIds: this.#topUserIds()}),
-    stream: ({params: {rating, userIds}}): Observable<Record<string, UsersRatingUserFan[]>> => {
-      if (userIds.length === 0 || (rating !== Rating.PICTURE_LIKES && rating !== Rating.COMMENT_LIKES)) {
-        return of({});
-      }
-      const requests = userIds.map((userId) => {
-        const request = new UserRatingDetailsRequest({userId});
-        const response$ =
-          rating === Rating.PICTURE_LIKES
-            ? this.#ratingClient.getUserPictureLikesRatingFans(request)
-            : this.#ratingClient.getUserCommentsRatingFans(request);
-
-        return response$.pipe(map((response) => [userId, response.fans ?? []] as const));
-      });
-
-      return forkJoin(requests).pipe(
-        map((entries) => Object.fromEntries(entries)),
-        catchError(() => of({})),
-      );
-    },
+    stream: ({params}): Observable<Record<string, UserRatingDetail.AsObject>> =>
+      this.#ratingClient
+        .getUserRatingDetails(new GetUserRatingDetailsRequest({...params, language: this.#languageService.language}))
+        .pipe(
+          map((response) =>
+            Object.fromEntries((response.details ?? []).map((detail) => [detail.userId, detail.toObject()])),
+          ),
+        ),
   });
 
   protected readonly fansUsersResource = rxResource({
     id: `users-rating-fans-users-${this.rating()}`,
     params: () => {
-      const fans = this.fansResource.value();
-      if (!fans) {
-        return [];
-      }
-      return [...new Set(Object.values(fans).flatMap((list) => list.map((fan) => fan.userId)))];
+      const details = this.detailsResource.hasValue() ? this.detailsResource.value() : {};
+      return [...new Set(Object.values(details).flatMap((detail) => (detail.fans ?? []).map((fan) => fan.userId)))];
     },
     stream: ({params: userIds}): Observable<Record<string, User>> => {
       if (userIds.length === 0) {

@@ -14,7 +14,7 @@ export interface CatalogueListItem {
   canEditSpecs: boolean | undefined;
   categories?: Item[] | undefined;
   childsCounts: APIItemChildsCounts | null;
-  contributors?: (null | User)[];
+  contributors?: User[];
   description: null | string;
   design: Design | undefined;
   details: {

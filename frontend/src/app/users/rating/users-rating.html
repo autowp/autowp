@@ -49,6 +49,7 @@
 } @else if (usersResource.isLoading()) {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 } @else if (usersResource.value(); as users) {
+  <app-resource-status [resource]="detailsResource" />
   <table class="table" aria-describedby="header">
     <thead>
       <tr>
@@ -71,38 +72,33 @@
             }
           </td>
           <td>
-            @if (i < EXPANDED_ROWS_COUNT && (rating() === Rating.PICTURES || rating() === Rating.SPECS)) {
-              @if (brandsResource.isLoading()) {
-                <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-              } @else if (brandsResource.value()?.[row.userId]; as brands) {
-                <div>
-                  @for (brand of brands.brands; track brand) {
-                    <a class="me-1" [routerLink]="brand.route">{{ brand.name || 'unnamed' }}</a>
-                    <span class="badge rounded-pill text-bg-secondary">{{
-                      (+brand.volume > 0 ? '+' : '') + brand.volume
-                    }}</span>
-                    <span>, </span>
+            @if (i < EXPANDED_ROWS_COUNT && detailsResource.hasValue()) {
+              @if (detailsResource.value()[row.userId]; as detail) {
+                @if (detail.failed) {
+                  <button
+                    type="button"
+                    class="btn btn-outline-danger"
+                    i18n
+                    [disabled]="detailsResource.isLoading()"
+                    (click)="detailsResource.reload()"
+                  >
+                    Refresh
+                  </button>
+                }
+                @for (brand of detail.brands; track brand.route) {
+                  <a class="me-1" [routerLink]="brand.route">{{ brand.name || 'unnamed' }}</a>
+                  <span class="badge rounded-pill text-bg-secondary">{{
+                    (+brand.volume > 0 ? '+' : '') + brand.volume
+                  }}</span>
+                }
+                @for (fan of detail.fans; track fan.userId) {
+                  @if (fansUsersResource.value()?.[fan.userId]; as user) {
+                    <app-user class="me-1" [user]="user" />
                   }
-                  …
-                </div>
-              }
-            }
-            @if (i < EXPANDED_ROWS_COUNT && (rating() === Rating.PICTURE_LIKES || rating() === Rating.COMMENT_LIKES)) {
-              @if (fansResource.isLoading()) {
-                <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-              } @else if (fansResource.value()?.[row.userId]; as fans) {
-                <div>
-                  @for (fan of fans; track fan) {
-                    @if (fansUsersResource.value()?.[fan.userId]; as user) {
-                      <app-user class="me-1" [user]="user" />
-                    }
-                    <span class="badge rounded-pill text-bg-secondary">{{
-                      (+fan.volume > 0 ? '+' : '') + fan.volume
-                    }}</span>
-                    <span>, </span>
-                  }
-                  …
-                </div>
+                  <span class="badge rounded-pill text-bg-secondary">{{
+                    (+fan.volume > 0 ? '+' : '') + fan.volume
+                  }}</span>
+                }
               }
             }
           </td>

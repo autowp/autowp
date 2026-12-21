@@ -357,7 +357,7 @@ func (s *Repository) TopUserBrands(
 			schema.AttrsUserValuesTableUserIDCol.Eq(userID),
 		).
 		GroupBy(groupByCols...).
-		Order(goqu.C(volumeAlias).Desc()).
+		Order(goqu.C(volumeAlias).Desc(), schema.ItemTableIDCol.Asc()).
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 

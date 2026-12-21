@@ -153,7 +153,33 @@ service Users {
   rpc AcceptTerms(AcceptTermsRequest) returns (google.protobuf.Empty) {}
 }
 
+enum UserRatingKind {
+  USER_RATING_KIND_UNSPECIFIED = 0;
+  USER_RATING_KIND_PICTURES = 1;
+  USER_RATING_KIND_SPECS = 2;
+  USER_RATING_KIND_COMMENT_LIKES = 3;
+  USER_RATING_KIND_PICTURE_LIKES = 4;
+}
+
+message GetUserRatingDetailsRequest {
+  UserRatingKind kind = 1;
+  repeated int64 user_ids = 2;
+  string language = 3;
+}
+
+message UserRatingDetail {
+  int64 user_id = 1;
+  repeated UsersRatingUserBrand brands = 2;
+  repeated UsersRatingUserFan fans = 3;
+  bool failed = 4;
+}
+
+message GetUserRatingDetailsResponse {
+  repeated UserRatingDetail details = 1;
+}
+
 service Rating {
+  rpc GetUserRatingDetails(GetUserRatingDetailsRequest) returns (GetUserRatingDetailsResponse) {}
   rpc GetUserPicturesRating(google.protobuf.Empty) returns (UsersRatingResponse) {}
   rpc GetUserPicturesRatingBrands(UserRatingDetailsRequest) returns (UserRatingBrandsResponse) {}
   rpc GetUserCommentsRating(google.protobuf.Empty) returns (UsersRatingResponse) {}

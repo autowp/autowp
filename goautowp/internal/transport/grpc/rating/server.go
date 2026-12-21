@@ -2,6 +2,7 @@ package rating
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/attrs"
@@ -19,6 +20,7 @@ import (
 )
 
 const (
+	maxDetailUsers      = 10
 	usersRatingLimit    = 30
 	numOfItemsInDetails = 3
 )
@@ -80,6 +82,10 @@ func (s *Server) GetUserPicturesRating(
 func (s *Server) GetUserPicturesRatingBrands(
 	ctx context.Context, in *pb.UserRatingDetailsRequest,
 ) (*pb.UserRatingBrandsResponse, error) {
+	if in.GetUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "expected positive user_id")
+	}
+
 	brands, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
 		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
 		ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
@@ -247,4 +253,87 @@ func (s *Server) GetUserSpecsRatingBrands(
 	return &pb.UserRatingBrandsResponse{
 		Brands: result,
 	}, nil
+}
+
+func (s *Server) GetUserRatingDetails(
+	ctx context.Context, in *pb.GetUserRatingDetailsRequest,
+) (*pb.GetUserRatingDetailsResponse, error) {
+	kind := in.GetKind()
+	if _, known := pb.UserRatingKind_name[int32(kind)]; !known ||
+		kind == pb.UserRatingKind_USER_RATING_KIND_UNSPECIFIED {
+		return nil, status.Error(codes.InvalidArgument, "unknown rating kind")
+	}
+
+	ids := in.GetUserIds()
+	if len(ids) > maxDetailUsers {
+		return nil, status.Error(codes.InvalidArgument, "too many users")
+	}
+
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return nil, status.Error(codes.InvalidArgument, "expected distinct positive user_ids")
+		}
+
+		seen[id] = true
+	}
+
+	return collectUserRatingDetails(ctx, in, s.userRatingDetail)
+}
+
+func collectUserRatingDetails(ctx context.Context, in *pb.GetUserRatingDetailsRequest,
+	load func(context.Context, pb.UserRatingKind, *pb.UserRatingDetailsRequest) (*pb.UserRatingDetail, error),
+) (*pb.GetUserRatingDetailsResponse, error) {
+	result := &pb.GetUserRatingDetailsResponse{}
+
+	for _, id := range in.GetUserIds() {
+		request := &pb.UserRatingDetailsRequest{UserId: id, Language: in.GetLanguage()}
+
+		detail, err := load(ctx, in.GetKind(), request)
+		if ctx.Err() != nil {
+			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+
+		if err != nil {
+			slog.ErrorContext(ctx, "load user rating detail", "user_id", id, "kind", in.GetKind(), "error", err)
+			detail = &pb.UserRatingDetail{UserId: id, Failed: true}
+		}
+
+		result.Details = append(result.Details, detail)
+	}
+
+	return result, nil
+}
+
+func (s *Server) userRatingDetail(
+	ctx context.Context, kind pb.UserRatingKind, in *pb.UserRatingDetailsRequest,
+) (*pb.UserRatingDetail, error) {
+	detail := &pb.UserRatingDetail{UserId: in.GetUserId()}
+
+	switch kind {
+	case pb.UserRatingKind_USER_RATING_KIND_PICTURES:
+		brands, err := s.GetUserPicturesRatingBrands(ctx, in)
+		detail.Brands = brands.GetBrands()
+
+		return detail, err
+	case pb.UserRatingKind_USER_RATING_KIND_SPECS:
+		brands, err := s.GetUserSpecsRatingBrands(ctx, in)
+		detail.Brands = brands.GetBrands()
+
+		return detail, err
+	case pb.UserRatingKind_USER_RATING_KIND_COMMENT_LIKES:
+		fans, err := s.GetUserCommentsRatingFans(ctx, in)
+		detail.Fans = fans.GetFans()
+
+		return detail, err
+	case pb.UserRatingKind_USER_RATING_KIND_PICTURE_LIKES:
+		fans, err := s.GetUserPictureLikesRatingFans(ctx, in)
+		detail.Fans = fans.GetFans()
+
+		return detail, err
+	case pb.UserRatingKind_USER_RATING_KIND_UNSPECIFIED:
+		// Reject missing and unknown kinds below.
+	}
+
+	return nil, status.Error(codes.InvalidArgument, "unknown rating kind")
 }

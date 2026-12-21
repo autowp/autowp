@@ -1652,7 +1652,7 @@ func (s *Repository) TopAuthors(ctx context.Context, limit uint) ([]RatingUser, 
 		Join(schema.UserTable, goqu.On(schema.CommentMessageTableAuthorIDCol.Eq(schema.UserTableIDCol))).
 		Where(schema.UserTableDeletedCol.IsFalse()).
 		GroupBy(schema.CommentMessageTableAuthorIDCol).
-		Order(goqu.C(volumeAlias).Desc()).
+		Order(goqu.C(volumeAlias).Desc(), schema.CommentMessageTableAuthorIDCol.Asc()).
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
@@ -1675,11 +1675,12 @@ func (s *Repository) AuthorsFans(
 		)).
 		Join(schema.UserTable, goqu.On(schema.CommentVoteTableUserIDCol.Eq(schema.UserTableIDCol))).
 		Where(
+			schema.CommentVoteTableVoteCol.Gt(0),
 			schema.CommentMessageTableAuthorIDCol.Eq(userID),
 			schema.UserTableDeletedCol.IsFalse(),
 		).
 		GroupBy(schema.CommentVoteTableUserIDCol).
-		Order(goqu.C(volumeAlias).Desc()).
+		Order(goqu.C(volumeAlias).Desc(), schema.CommentVoteTableUserIDCol.Asc()).
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 

@@ -579,7 +579,7 @@ func (s *Repository) TopLikes(ctx context.Context, limit uint) ([]RatingUser, er
 			schema.UserTableDeletedCol.IsFalse(),
 		).
 		GroupBy(schema.PictureTableOwnerIDCol).
-		Order(goqu.C(volumeAlias).Desc()).
+		Order(goqu.C(volumeAlias).Desc(), schema.PictureTableOwnerIDCol.Asc()).
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 
@@ -600,11 +600,13 @@ func (s *Repository) TopOwnerFans(
 		Join(schema.PictureVoteTable, goqu.On(schema.PictureTableIDCol.Eq(schema.PictureVoteTablePictureIDCol))).
 		Join(schema.UserTable, goqu.On(schema.PictureVoteTableUserIDCol.Eq(schema.UserTableIDCol))).
 		Where(
+			schema.PictureVoteTableValueCol.Gt(0),
+			schema.PictureVoteTableUserIDCol.Neq(userID),
 			schema.PictureTableOwnerIDCol.Eq(userID),
 			schema.UserTableDeletedCol.IsFalse(),
 		).
 		GroupBy(schema.PictureVoteTableUserIDCol).
-		Order(goqu.C(volumeAlias).Desc()).
+		Order(goqu.C(volumeAlias).Desc(), schema.PictureVoteTableUserIDCol.Asc()).
 		Limit(limit).
 		ScanStructsContext(ctx, &rows)
 

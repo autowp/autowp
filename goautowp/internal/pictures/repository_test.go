@@ -196,9 +196,18 @@ func TestTopLikesAndTopOwnerFansExcludeDeletedUsers(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, containsOwnerID(topLikes, owner))
 
+	secondFan := createRandomUser(t, db)
+	disliker := createRandomUser(t, db)
+	_, err = repo.Vote(ctx, pictureID, 1, secondFan)
+	require.NoError(t, err)
+	_, err = repo.Vote(ctx, pictureID, -1, disliker)
+	require.NoError(t, err)
+	_, err = repo.Vote(ctx, pictureID, 1, owner)
+	require.NoError(t, err)
+
 	fans, err := repo.TopOwnerFans(ctx, owner, 1000)
 	require.NoError(t, err)
-	require.True(t, containsFanUserID(fans, voter))
+	require.Equal(t, []RatingFan{{UserID: voter, Volume: 1}, {UserID: secondFan, Volume: 1}}, fans)
 
 	markUserDeleted(ctx, t, db, owner)
 

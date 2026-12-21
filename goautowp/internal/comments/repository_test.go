@@ -320,9 +320,16 @@ func TestTopAuthorsAndAuthorsFansExcludeDeletedUsers(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, containsAuthorID(topAuthors, author))
 
+	secondFan := createRandomUser(ctx, t, db)
+	disliker := createRandomUser(ctx, t, db)
+	_, err = repo.VoteComment(ctx, secondFan, commentID, 1)
+	require.NoError(t, err)
+	_, err = repo.VoteComment(ctx, disliker, commentID, -1)
+	require.NoError(t, err)
+
 	fans, err := repo.AuthorsFans(ctx, author, 1000)
 	require.NoError(t, err)
-	require.True(t, containsFanUserID(fans, voter))
+	require.Equal(t, []RatingFan{{UserID: voter, Volume: 1}, {UserID: secondFan, Volume: 1}}, fans)
 
 	markUserDeleted(ctx, t, db, author)
 

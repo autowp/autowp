@@ -275,7 +275,10 @@ func (s *Repository) Users(
 			aliasTable.Col(schema.UserTableIDColName).Asc(),
 		)
 	case OrderBySpecsVolumeDesc:
-		sqSelect = sqSelect.Order(aliasTable.Col(schema.UserTableSpecsVolumeColName).Desc())
+		sqSelect = sqSelect.Order(
+			aliasTable.Col(schema.UserTableSpecsVolumeColName).Desc(),
+			aliasTable.Col(schema.UserTableIDColName).Asc(),
+		)
 	case OrderByDeletedName:
 		sqSelect = sqSelect.Order(
 			aliasTable.Col(schema.UserTableDeletedColName).Asc(),

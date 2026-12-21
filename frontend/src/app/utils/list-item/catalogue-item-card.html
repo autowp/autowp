@@ -188,7 +188,7 @@
         }
       }
     </ul>
-    @if (item.contributors) {
+    @if (item.contributors?.length) {
       <p>
         @if (item.contributors.length > 1) {
           <ng-container i18n>contributors</ng-container>
@@ -196,10 +196,8 @@
           <ng-container i18n>contributor</ng-container>
         }
         &ngsp;
-        @for (contributor of item.contributors; track contributor) {
-          @if (contributor; as user) {
-            <app-user [user]="user" />
-          }
+        @for (user of item.contributors; track user.id) {
+          <app-user [user]="user" />
         }
       </p>
     }

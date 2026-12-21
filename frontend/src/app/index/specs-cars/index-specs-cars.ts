@@ -117,7 +117,7 @@ export class IndexSpecsCars {
     return chunkBy(
       items.map(({contributorIds, ...item}) => ({
         ...item,
-        contributors: contributorIds.map((id) => usersById[id] ?? null),
+        contributors: contributorIds.map((id) => usersById[id]).filter((user) => user !== undefined),
       })),
       2,
     );
