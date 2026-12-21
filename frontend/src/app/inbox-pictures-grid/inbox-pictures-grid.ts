@@ -19,12 +19,12 @@ import {
   CreatePictureItemRequest,
   DeletePictureItemRequest,
   Picture,
-  PictureCrop,
   PictureFields,
   PictureItemType,
   PictureLicense,
   PictureListOptions,
   PicturesRequest,
+  SetPictureItemItemIDRequest,
   UpdatePictureRequest,
 } from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
@@ -37,9 +37,10 @@ import {getModalComponentRef} from '@utils/modal-component-ref';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
+import {isNotFoundError} from 'app/grpc';
 import {Thumbnail} from 'app/thumbnail/thumbnail/thumbnail';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {catchError, EMPTY, firstValueFrom, merge, switchMap, tap, toArray} from 'rxjs';
+import {catchError, EMPTY, finalize, firstValueFrom, map, merge, of, switchMap, tap, toArray} from 'rxjs';
 
 import {UploadCrop} from '../upload/crop/upload-crop';
 
@@ -106,6 +107,7 @@ export class InboxPicturesGrid implements DoCheck {
 
   protected readonly batchAuthor = signal<null | PersonSearchSelection>(null);
   protected readonly cascade = signal<CascadeState | null>(null);
+  protected readonly undoingCascade = signal(false);
   protected readonly cascadeSticky = signal(false);
   protected readonly editingAuthor = signal<null | string>(null);
 
@@ -172,6 +174,7 @@ export class InboxPicturesGrid implements DoCheck {
       .deletePictureItem(new DeletePictureItemRequest({itemId, pictureId, type: PictureItemType.PICTURE_ITEM_AUTHOR}))
       .pipe(
         catchError((response: unknown) => {
+          if (isNotFoundError(response)) return of(undefined);
           this.#toastService.handleError(response);
           return EMPTY;
         }),
@@ -225,18 +228,20 @@ export class InboxPicturesGrid implements DoCheck {
                   other.author = {id: itemId, nameHtml};
                   this.#cdr.markForCheck();
                 }),
+                map(() => other.picture.id),
               ),
             ),
           ).pipe(
             toArray(),
-            tap(() => {
+            tap((pictureIds) => {
+              if (!pictureIds.length) return;
               this.cascade.set({
                 authorName: nameHtml,
                 itemId,
                 key: upload.suggestionKey,
-                pictureIds: affected.map((other) => other.picture.id),
+                pictureIds,
               });
-              this.cascadeSticky.set(affected.length > cascadeStickyThreshold);
+              this.cascadeSticky.set(pictureIds.length > cascadeStickyThreshold);
               this.#cdr.markForCheck();
             }),
           );
@@ -248,14 +253,25 @@ export class InboxPicturesGrid implements DoCheck {
   protected chooseAuthor(upload: InboxPicture, selection: PersonSearchSelection): void {
     this.editingAuthor.set(null);
 
-    const link$ = this.#linkAuthor$(upload.picture.id, selection.id);
     const source$ = upload.author
-      ? this.#unlinkAuthor$(upload.picture.id, upload.author.id).pipe(switchMap(() => link$))
-      : link$;
+      ? this.#picturesClient.setPictureItemItemID(
+          new SetPictureItemItemIDRequest({
+            pictureId: upload.picture.id,
+            itemId: upload.author.id,
+            newItemId: selection.id,
+            type: PictureItemType.PICTURE_ITEM_AUTHOR,
+          }),
+        )
+      : this.#linkAuthor$(upload.picture.id, selection.id);
 
-    source$.subscribe(() => {
-      upload.author = {id: selection.id, nameHtml: selection.nameHtml};
-      this.#cdr.markForCheck();
+    source$.subscribe({
+      error: (error: unknown) => {
+        this.#toastService.handleError(error);
+      },
+      next: () => {
+        upload.author = {id: selection.id, nameHtml: selection.nameHtml};
+        this.#cdr.markForCheck();
+      },
     });
   }
 
@@ -290,23 +306,37 @@ export class InboxPicturesGrid implements DoCheck {
 
   protected undoCascade(): void {
     const state = this.cascade();
-    if (!state) {
-      return;
-    }
+    if (!state || this.undoingCascade()) return;
 
     this.#batchAuthorChoice.delete(state.key);
-
-    for (const upload of this.pictures()) {
-      if (upload.author?.id !== state.itemId || !state.pictureIds.includes(upload.picture.id)) {
-        continue;
-      }
-      this.#unlinkAuthor$(upload.picture.id, state.itemId).subscribe(() => {
-        upload.author = null;
-        this.#cdr.markForCheck();
+    this.undoingCascade.set(true);
+    const targets = this.pictures().filter(
+      (upload) => upload.author?.id === state.itemId && state.pictureIds.includes(upload.picture.id),
+    );
+    merge(
+      ...targets.map((upload) =>
+        this.#unlinkAuthor$(upload.picture.id, state.itemId).pipe(
+          map(() => {
+            if (upload.author?.id === state.itemId) upload.author = null;
+            this.#cdr.markForCheck();
+            return upload.picture.id;
+          }),
+        ),
+      ),
+    )
+      .pipe(
+        toArray(),
+        finalize(() => {
+          this.undoingCascade.set(false);
+        }),
+      )
+      .subscribe((removed) => {
+        if (this.cascade() !== state) return;
+        const succeeded = new Set(removed);
+        const pictureIds = targets.map((upload) => upload.picture.id).filter((id) => !succeeded.has(id));
+        if (pictureIds.length) this.cascade.set({...state, pictureIds});
+        else this.dismissCascade();
       });
-    }
-
-    this.dismissCascade();
   }
 
   protected dismissCascade(): void {
@@ -334,11 +364,11 @@ export class InboxPicturesGrid implements DoCheck {
     this.#modalService.open(LicenseHelpModal, {centered: true, size: 'lg'});
   }
 
-  #updateLicense$(pictureId: string, license: PictureLicense, sourceUrl: string): Observable<unknown> {
+  #updateLicense$(pictureId: string, license: PictureLicense, sourceUrl?: string): Observable<unknown> {
     return this.#picturesClient.updatePicture(
       new UpdatePictureRequest({
         picture: new Picture({id: pictureId, license, sourceUrl}),
-        updateMask: new FieldMask({paths: ['license', 'source_url']}),
+        updateMask: new FieldMask({paths: sourceUrl === undefined ? ['license'] : ['license', 'source_url']}),
       }),
     );
   }
@@ -369,24 +399,27 @@ export class InboxPicturesGrid implements DoCheck {
     });
   }
 
+  protected batchLicenseNeedsSource(): boolean {
+    return (
+      this.licenseNeedsSource(this.batchLicense(), this.batchSourceUrl()) &&
+      this.pictures().some((upload) => !upload.picture.sourceUrl.trim())
+    );
+  }
+
   protected applyLicenseToAll(): void {
     const license = this.batchLicense();
-    const sourceUrl = this.batchSourceUrl();
-    if (
-      this.licenseNeedsSource(license, sourceUrl) ||
-      [...this.licenseForms.values()].some((field) => field().submitting())
-    )
-      return;
+    const sourceUrl = this.batchSourceUrl().trim() || undefined;
+    if (this.batchLicenseNeedsSource() || [...this.licenseForms.values()].some((field) => field().submitting())) return;
     void submit(this.batchForm, async () => {
       await Promise.all(
         this.pictures().map(async (upload) => {
           try {
             await firstValueFrom(this.#updateLicense$(upload.picture.id, license, sourceUrl));
             upload.picture.license = license;
-            upload.picture.sourceUrl = sourceUrl;
+            if (sourceUrl !== undefined) upload.picture.sourceUrl = sourceUrl;
             this.licenseForms
               .get(upload.picture.id)?.()
-              .value.set({license: String(license), sourceUrl});
+              .value.set({license: String(license), sourceUrl: upload.picture.sourceUrl});
             this.#cdr.markForCheck();
           } catch (error: unknown) {
             this.#toastService.handleError(error);
@@ -405,17 +438,12 @@ export class InboxPicturesGrid implements DoCheck {
     const componentRef = getModalComponentRef<UploadCrop>(modalRef);
     componentRef.setInput('picture', upload.picture);
 
-    componentRef.instance.changed.subscribe(() => {
+    componentRef.instance.changed.subscribe((crop) => {
       this.#picturesClient
         .updatePicture(
           new UpdatePictureRequest({
             picture: new Picture({
-              crop: new PictureCrop({
-                height: upload.picture.image?.cropHeight ? Math.round(upload.picture.image.cropHeight) : undefined,
-                left: upload.picture.image?.cropLeft ? Math.round(upload.picture.image.cropLeft) : undefined,
-                top: upload.picture.image?.cropTop ? Math.round(upload.picture.image.cropTop) : undefined,
-                width: upload.picture.image?.cropWidth ? Math.round(upload.picture.image.cropWidth) : undefined,
-              }),
+              crop,
               id: upload.picture.id,
             }),
             updateMask: new FieldMask({paths: ['crop']}),

@@ -582,10 +582,36 @@ func TestCreatePictureItemAuthorByOwner(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	newPersonID := createItem(t, &pb.Item{
+		Name:       fmt.Sprintf("person-%d", random.Int()),
+		ItemTypeId: pb.ItemType_ITEM_TYPE_PERSON,
+	})
+	move := &pb.SetPictureItemItemIDRequest{
+		PictureId: ownPictureID,
+		ItemId:    personID,
+		NewItemId: vehicleID,
+		Type:      pb.PictureItemType_PICTURE_ITEM_AUTHOR,
+	}
+	_, err = client.SetPictureItemItemID(testerCtx, move)
+	require.Error(t, err)
+
+	move.NewItemId = newPersonID
+	_, err = client.SetPictureItemItemID(testerCtx, move)
+	require.NoError(t, err)
+
+	move.PictureId = otherPictureID
+	_, err = client.SetPictureItemItemID(testerCtx, move)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+
+	move.PictureId = ownPictureID
+	move.Type = pb.PictureItemType_PICTURE_ITEM_CONTENT
+	_, err = client.SetPictureItemItemID(testerCtx, move)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+
 	// ... and remove it again.
 	_, err = client.DeletePictureItem(testerCtx, &pb.DeletePictureItemRequest{
 		PictureId: ownPictureID,
-		ItemId:    personID,
+		ItemId:    newPersonID,
 		Type:      pb.PictureItemType_PICTURE_ITEM_AUTHOR,
 	})
 	require.NoError(t, err)

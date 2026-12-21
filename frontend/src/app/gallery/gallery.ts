@@ -122,20 +122,15 @@ function galleryItemByIndex(state: GalleryState, index: number): null | Picture 
   return state.items[index] ?? null;
 }
 
-function galleryItem(state: GalleryState, identity: string): null | Picture {
-  const index = galleryItemIndex(state, identity);
-  return index < 0 ? null : galleryItemByIndex(state, index);
-}
-
 function applyGalleryResponse(state: GalleryState, response: GalleryResponse): void {
-  if (state.items.length < response.count) {
-    state.items[response.count - 1] = null;
-    state.status = response.status;
+  if (state.items.length !== response.count || state.status !== response.status) {
+    state.items = new Array<null | Picture>(response.count);
   }
+  state.status = response.status;
 
   (response.items ?? []).forEach((item, i) => {
     const index = (response.page - 1) * PER_PAGE + i;
-    state.items[index] = item;
+    if (index >= 0 && index < response.count) state.items[index] = item;
   });
 }
 
@@ -195,7 +190,7 @@ export class Gallery implements OnInit {
   // 200 before the NOT_FOUND report below had even fired. See the constructor effect(), the
   // single place that reports not-found off this resource's error() signal.
   //
-  // Initial failures offer a retry. Keep the last gallery visible if a refresh fails.
+  // Failed identity lookups offer a retry for the current route.
   //
   // Constructed in ngOnInit() (with an explicit injector, since ngOnInit isn't an injection
   // context), not as a field initializer: filter/current are *required* inputs, and Angular's
@@ -244,8 +239,9 @@ export class Gallery implements OnInit {
         }
         const state = this.#state;
 
-        if (galleryItem(state, identity)) {
-          return of(this.#withCurrent(state, identity));
+        const cachedIndex = galleryItemIndex(state, identity);
+        if (cachedIndex >= 0) {
+          return of(this.#withCurrent(state, cachedIndex));
         }
 
         return this.#picturesClient
@@ -257,27 +253,23 @@ export class Gallery implements OnInit {
           )
           .pipe(
             switchMap((response) => {
-              if (!response.items?.some((picture) => picture.identity === identity)) return notFoundError();
               applyGalleryResponse(state, response);
-              return of(this.#withCurrent(state, identity));
+              const index = galleryItemIndex(state, identity);
+              return index < 0 ? notFoundError() : of(this.#withCurrent(state, index));
             }),
             catchError((response: unknown) => {
               if (isNotFoundError(response)) {
                 return notFoundError();
               }
-              if (!state.items.length) {
-                return throwError(() => new Error(errorMessage(response), {cause: response}));
-              }
-              this.#toastService.handleError(response);
-              return of(state);
+              this.pictureSelected.emit(null);
+              return throwError(() => new Error(errorMessage(response), {cause: response}));
             }),
           );
       },
     });
   }
 
-  #withCurrent(state: GalleryState, identity: string): GalleryState {
-    const index = galleryItemIndex(state, identity);
+  #withCurrent(state: GalleryState, index: number): GalleryState {
     state.current = index;
     this.pictureSelected.emit(galleryItemByIndex(state, index));
     return state;
@@ -376,8 +368,10 @@ export class Gallery implements OnInit {
         )
         .subscribe(() => {
           const target = galleryItemByIndex(state, pending.index);
-          if (target) {
+          if (target && target.identity !== this.current()) {
             void this.#router.navigate(this.galleryPrefix().concat([target.identity]));
+          } else {
+            this.galleryResource.reload();
           }
         }),
     );

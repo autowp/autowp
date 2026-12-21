@@ -17,7 +17,7 @@
   }
 </div>
 <div class="modal-footer">
-  @if (picture(); as picture) {
+  @if (picture()) {
     <button type="button" class="btn btn-secondary float-start select-all" (click)="selectAll()">
       <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>
       <span i18n>Select all</span>
@@ -28,7 +28,7 @@
     {{ resolution }} (aspect is about {{ aspect }})
   </button>
   <button type="button" class="btn btn-secondary me-1" i18n (click)="activeModal.dismiss()">Close</button>
-  @if (picture(); as picture) {
-    <button type="button" class="btn btn-primary" i18n (click)="onSave(picture)">Save changes</button>
+  @if (picture()) {
+    <button type="button" class="btn btn-primary" i18n (click)="onSave()">Save changes</button>
   }
 </div>

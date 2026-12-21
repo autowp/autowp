@@ -689,10 +689,6 @@ func (s *Server) SetPictureItemItemID(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if !util.Contains(userCtx.Roles, users.RolePicturesModer) {
-		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
 	pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
 
 	return s.editItem(
@@ -700,6 +696,10 @@ func (s *Server) SetPictureItemItemID(
 		in.GetPictureId(),
 		[]int64{in.GetNewItemId(), in.GetItemId()},
 		func(change *pictureEdit) error {
+			if err := change.requireManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId()); err != nil {
+				return err
+			}
+
 			change.edit.AfterCommit(s.inboxBrandsCached.Invalidate)
 
 			err := change.edit.SetPictureItemItemID(
@@ -735,13 +735,8 @@ func (s *Server) DeletePictureItem(
 	}
 
 	return s.editItem(ctx, in.GetPictureId(), []int64{in.GetItemId()}, func(change *pictureEdit) error {
-		allowed, err := change.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
-		if err != nil {
-			return status.Error(codes.Internal, err.Error())
-		}
-
-		if !allowed {
-			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		if err := change.requireManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId()); err != nil {
+			return err
 		}
 
 		pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
@@ -789,13 +784,8 @@ func (s *Server) CreatePictureItem(
 	}
 
 	return s.editItem(ctx, in.GetPictureId(), []int64{in.GetItemId()}, func(change *pictureEdit) error {
-		allowed, err := change.canManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId())
-		if err != nil {
-			return status.Error(codes.Internal, err.Error())
-		}
-
-		if !allowed {
-			return status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		if err := change.requireManagePictureItem(ctx, userCtx, in.GetType(), in.GetPictureId()); err != nil {
+			return err
 		}
 
 		pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
@@ -1732,27 +1722,28 @@ func (s *Server) GetPerspectivePages(
 	}, nil
 }
 
-// canManagePictureItem reports whether the caller may create/delete the given picture-item.
-// Picture moderators may manage any of them; a regular signed-in user may manage only the AUTHOR
-// link of their own picture while it is still in the inbox (so they can credit a photographer on
-// upload and fix our EXIF auto-detection).
-func (s *pictureEdit) canManagePictureItem(
+// Picture moderators may manage any link. Uploaders may edit the author of their own inbox pictures.
+func (s *pictureEdit) requireManagePictureItem(
 	ctx context.Context, userCtx authn.User, pictureItemType pb.PictureItemType, pictureID int64,
-) (bool, error) {
+) error {
 	if util.Contains(userCtx.Roles, users.RolePicturesModer) {
-		return true, nil
+		return nil
 	}
 
 	if pictureItemType != pb.PictureItemType_PICTURE_ITEM_AUTHOR || userCtx.UserID == 0 || pictureID == 0 {
-		return false, nil
+		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	ownerID, pictureStatus, found, err := s.edit.PictureOwnerAndStatus(ctx, pictureID)
-	if err != nil || !found {
-		return false, errutil.Wrap(err, "pictures.canManagePictureItem: PictureOwnerAndStatus")
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
 	}
 
-	return ownerID == userCtx.UserID && pictureStatus == schema.PictureStatusInbox, nil
+	if !found || ownerID != userCtx.UserID || pictureStatus != schema.PictureStatusInbox {
+		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	return nil
 }
 
 func (s *pictureEdit) setPictureStatus(

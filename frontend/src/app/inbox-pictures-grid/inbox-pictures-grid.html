@@ -7,7 +7,14 @@
         >applied to {{ cascade.pictureIds.length }} more photos with the same suggestions.</ng-container
       >
     </span>
-    <button type="button" class="btn btn-sm btn-outline-secondary" i18n (click)="undoCascade()">Undo</button>
+    <button
+      type="button"
+      class="btn btn-sm btn-outline-secondary"
+      [disabled]="undoingCascade()"
+      (click)="undoCascade()"
+    >
+      <ng-container i18n>Undo</ng-container>
+    </button>
     <button
       type="button"
       class="btn-close ms-auto"
@@ -63,14 +70,12 @@
       type="button"
       class="btn btn-sm btn-outline-primary"
       i18n
-      [disabled]="
-        batchForm().submitting() || batchForm().invalid() || licenseNeedsSource(batchLicense(), batchSourceUrl())
-      "
+      [disabled]="batchForm().submitting() || batchForm().invalid() || batchLicenseNeedsSource()"
       (click)="applyLicenseToAll()"
     >
       Apply to all
     </button>
-    @if (licenseNeedsSource(batchLicense(), batchSourceUrl())) {
+    @if (batchLicenseNeedsSource()) {
       <span class="text-danger small" i18n>A source URL is required for this licence.</span>
     }
   </div>

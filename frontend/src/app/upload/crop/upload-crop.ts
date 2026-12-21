@@ -1,7 +1,7 @@
 import type {Picture} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, input, output, viewChild} from '@angular/core';
-import {Image} from '@grpc/spec.pb';
+import {PictureCrop} from '@grpc/spec.pb';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
 
 import type {JcropCrop} from '../../jcrop/jcrop';
@@ -18,7 +18,7 @@ export class UploadCrop {
   protected readonly activeModal = inject(NgbActiveModal);
   readonly #cdr = inject(ChangeDetectorRef);
 
-  readonly changed = output();
+  readonly changed = output<PictureCrop>();
 
   readonly picture = input.required<Picture>();
 
@@ -59,14 +59,16 @@ export class UploadCrop {
     this.jcrop()?.selectAll();
   }
 
-  protected onSave(picture: Picture) {
-    picture.image ??= new Image();
-    picture.image.cropLeft = this.currentCrop.x;
-    picture.image.cropTop = this.currentCrop.y;
-    picture.image.cropWidth = this.currentCrop.w;
-    picture.image.cropHeight = this.currentCrop.h;
-
-    this.changed.emit(void 0);
+  protected onSave() {
+    const {x, y, w, h} = this.currentCrop;
+    this.changed.emit(
+      new PictureCrop({
+        left: Math.round(x),
+        top: Math.round(y),
+        width: Math.round(w),
+        height: Math.round(h),
+      }),
+    );
     this.activeModal.close();
   }
 }
