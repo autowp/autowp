@@ -2,7 +2,15 @@
   <h1 i18n>Select brand</h1>
 </div>
 
-@if (data$ | async; as data) {
+@let data = data$ | async;
+@if (loadError() !== null) {
+  <div class="alert alert-danger" role="alert">
+    <div>{{ loadError() }}</div>
+    <button type="button" class="btn btn-outline-danger mt-2" (click)="retry.next()">
+      <ng-container i18n>Refresh</ng-container>
+    </button>
+  </div>
+} @else if (data) {
   @if (data.brand; as brand) {
     <div class="select-in-brand">
       @if (loading()) {
@@ -96,4 +104,6 @@
       }
     </div>
   }
+} @else if (loading()) {
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

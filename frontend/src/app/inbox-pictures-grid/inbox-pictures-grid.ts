@@ -450,9 +450,18 @@ export class InboxPicturesGrid implements DoCheck {
           }),
         )
         .pipe(
-          catchError((response: unknown) => {
-            this.#toastService.handleError(response);
-            return EMPTY;
+          tap(() => {
+            const image = upload.picture.image;
+            if (image) {
+              const fullImage =
+                crop.left === 0 && crop.top === 0 && crop.width >= image.width && crop.height >= image.height;
+              image.cropLeft = fullImage ? 0 : crop.left;
+              image.cropTop = fullImage ? 0 : crop.top;
+              image.cropWidth = fullImage ? 0 : crop.width;
+              image.cropHeight = fullImage ? 0 : crop.height;
+              upload.cropTitle = inboxCropTitle(image);
+              this.#cdr.markForCheck();
+            }
           }),
           switchMap(() =>
             this.#picturesClient.getPicture(

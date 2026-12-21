@@ -109,7 +109,7 @@ Please note that image submissions are moderated. This means that all images wil
                     >
                       <div>
                         <span class="d-inline file-name">{{ p.filename }}: </span>
-                        @if (p.percentage < 100) {
+                        @if (!p.failed) {
                           <span class="d-inline percentage">{{ p.percentage }}%</span>
                         }
                         @for (message of p.invalidParams | invalidParams: 'file'; track message) {

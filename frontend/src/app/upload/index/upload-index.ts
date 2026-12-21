@@ -41,6 +41,7 @@ import {
   concat,
   distinctUntilChanged,
   EMPTY,
+  finalize,
   map,
   of,
   switchMap,
@@ -193,17 +194,19 @@ export class UploadIndex implements OnInit {
       xhrs.push(this.uploadFile$(file));
     }
 
-    concat(...xhrs).subscribe({
-      complete: () => {
-        const elementRef = this.input();
-        if (elementRef) {
-          elementRef.nativeElement.value = '';
-        }
-        this.formHidden.set(false);
-        this.files = undefined;
-        this.#cdr.markForCheck();
-      },
-    });
+    concat(...xhrs)
+      .pipe(
+        finalize(() => {
+          const elementRef = this.input();
+          if (elementRef) {
+            elementRef.nativeElement.value = '';
+          }
+          this.formHidden.set(false);
+          this.files = undefined;
+          this.#cdr.markForCheck();
+        }),
+      )
+      .subscribe();
 
     return false;
   }
@@ -252,36 +255,13 @@ export class UploadIndex implements OnInit {
         this.#http.request<{id: string}>('POST', '/api/picture', {
           body: formData,
           observe: 'events',
-          reportDownloadProgress: true,
+          reportUploadProgress: true,
         }),
       ),
-      catchError((response: unknown) => {
-        if (response instanceof HttpErrorResponse) {
-          progress.percentage = 100;
-          progress.failed = true;
-
-          // HttpErrorResponse.error is `any` - the backend error body's shape is only known by
-          // convention (an `invalid_params` field), not typed by Angular.
-          const body = response.error as {invalid_params: InvalidParams};
-          progress.invalidParams = body.invalid_params;
-          this.#cdr.markForCheck();
-        }
-
-        return EMPTY;
-      }),
       switchMap((event) => {
-        if (event.type === HttpEventType.DownloadProgress) {
-          if (event.total) {
-            progress.percentage = Math.round(50 + 25 * (event.loaded / event.total));
-          }
-
-          this.#cdr.markForCheck();
-          return EMPTY;
-        }
-
         if (event.type === HttpEventType.UploadProgress) {
           if (event.total) {
-            progress.percentage = Math.round(50 * (event.loaded / event.total));
+            progress.percentage = Math.floor(100 * (event.loaded / event.total));
           }
 
           this.#cdr.markForCheck();
@@ -289,13 +269,13 @@ export class UploadIndex implements OnInit {
         }
 
         if (event.type === HttpEventType.Response) {
-          progress.percentage = 75;
+          if (!event.body?.id) {
+            return throwError(() => new Error('Missing picture ID in upload response'));
+          }
+
+          progress.percentage = 100;
           progress.success = true;
           this.#cdr.markForCheck();
-
-          if (!event.body) {
-            return throwError(() => new Error('no response body'));
-          }
 
           const pictureID = event.body.id;
 
@@ -355,6 +335,16 @@ export class UploadIndex implements OnInit {
             );
         }
 
+        return EMPTY;
+      }),
+      catchError((error: unknown) => {
+        progress.percentage = 100;
+        progress.failed = true;
+        const body =
+          error instanceof HttpErrorResponse ? (error.error as null | {invalid_params?: InvalidParams}) : null;
+        progress.invalidParams = body?.invalid_params ?? {};
+        if (!body?.invalid_params?.['file']) this.#toastService.handleError(error);
+        this.#cdr.markForCheck();
         return EMPTY;
       }),
     );

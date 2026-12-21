@@ -23,6 +23,7 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {perspectiveIDLogotype, perspectiveIDMixed} from '@services/picture';
+import {errorMessage, isNotFoundError} from 'app/grpc';
 import {
   catchError,
   combineLatest,
@@ -34,13 +35,13 @@ import {
   map,
   of,
   startWith,
+  Subject,
   switchMap,
-  tap,
+  throwError,
 } from 'rxjs';
 
 import {chunk} from '../../chunk';
 import {Paginator} from '../../paginator/paginator/paginator';
-import {ToastsService} from '../../toasts/toasts.service';
 import {UploadSelectTreeItem} from './tree-item/upload-select-tree-item';
 
 @Component({
@@ -53,17 +54,18 @@ export class UploadSelect implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #toastService = inject(ToastsService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
+  protected readonly loadError = signal<null | string>(null);
+  protected readonly retry = new Subject<void>();
   readonly #search = signal('');
   protected readonly search = form(this.#search);
   readonly #search$ = toObservable(this.#search);
   protected readonly loading = signal(false);
   protected readonly conceptsOpen = signal(false);
 
-  protected readonly data$: Observable<{
+  protected readonly data$: Observable<null | {
     brand:
       | undefined
       | {
@@ -90,30 +92,32 @@ export class UploadSelect implements OnInit {
   ]).pipe(
     map(([search, query]) => ({brandId: query.brandId, page: query.page, search})),
     distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-    tap(() => {
-      this.loading.set(true);
-    }),
-    switchMap((params) => {
-      const brandId = params.brandId;
-      const page = params.page;
-
-      return forkJoin([
-        brandId ? this.brandObservable$(brandId) : of(undefined),
-        brandId ? of(undefined) : this.brandsObservable$(page, params.search),
-        // finalize here, not a trailing tap: brandObservable$/brandsObservable$ catch their
-        // errors into EMPTY, which makes forkJoin complete without emitting - the tap after this
-        // switchMap would then never run and the spinner would stay forever.
-      ]).pipe(
-        finalize(() => {
-          this.loading.set(false);
+    switchMap((params) =>
+      this.retry.pipe(
+        startWith(undefined),
+        switchMap(() => {
+          this.loading.set(true);
+          this.loadError.set(null);
+          return forkJoin([
+            params.brandId ? this.brandObservable$(params.brandId) : of(undefined),
+            params.brandId ? of(undefined) : this.brandsObservable$(params.page, params.search),
+          ]).pipe(
+            map(([brand, brands]) => ({
+              brand,
+              brands: chunk(brands?.items ?? [], 6),
+              paginator: brands?.paginator,
+            })),
+            catchError((error: unknown) => {
+              this.loadError.set(errorMessage(error));
+              return of(null);
+            }),
+            finalize(() => {
+              this.loading.set(false);
+            }),
+          );
         }),
-      );
-    }),
-    map(([brand, brands]) => ({
-      brand,
-      brands: chunk(brands?.items ?? [], 6),
-      paginator: brands?.paginator,
-    })),
+      ),
+    ),
   );
 
   protected readonly perspectiveIDLogotype = perspectiveIDLogotype;
@@ -126,28 +130,21 @@ export class UploadSelect implements OnInit {
   private brandsObservable$(page: number, search: string): Observable<ItemList> {
     const trimmed = search.trim();
 
-    return this.#itemsClient
-      .list(
-        new ItemsRequest({
-          fields: new ItemFields({
-            nameOnly: true,
-          }),
-          language: this.#languageService.language,
-          limit: 500,
-          options: new ItemListOptions({
-            name: trimmed ? '%' + trimmed + '%' : undefined,
-            typeId: ItemType.ITEM_TYPE_BRAND,
-          }),
-          order: ItemsRequest.Order.NAME,
-          page,
+    return this.#itemsClient.list(
+      new ItemsRequest({
+        fields: new ItemFields({
+          nameOnly: true,
         }),
-      )
-      .pipe(
-        catchError((err: unknown) => {
-          this.#toastService.handleError(err);
-          return EMPTY;
+        language: this.#languageService.language,
+        limit: 500,
+        options: new ItemListOptions({
+          name: trimmed ? '%' + trimmed + '%' : undefined,
+          typeId: ItemType.ITEM_TYPE_BRAND,
         }),
-      );
+        order: ItemsRequest.Order.NAME,
+        page,
+      }),
+    );
   }
 
   private brandObservable$(brandId: string): Observable<{
@@ -157,7 +154,8 @@ export class UploadSelect implements OnInit {
     vehicles: ItemParent[];
   }> {
     return this.#itemsClient.item(new ItemRequest({id: brandId, language: this.#languageService.language})).pipe(
-      catchError(() => {
+      catchError((error: unknown) => {
+        if (!isNotFoundError(error)) return throwError(() => error);
         this.#notFound.report();
         return EMPTY;
       }),
@@ -194,12 +192,6 @@ export class UploadSelect implements OnInit {
           order: ItemParentsRequest.Order.AUTO,
         }),
       )
-      .pipe(
-        map((response) => response.items ?? []),
-        catchError((err: unknown) => {
-          this.#toastService.handleError(err);
-          return EMPTY;
-        }),
-      );
+      .pipe(map((response) => response.items ?? []));
   }
 }
