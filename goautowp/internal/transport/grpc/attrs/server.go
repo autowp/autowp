@@ -72,6 +72,10 @@ func (s *Server) ListAttributes(
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetZoneId() < 0 || in.GetParentId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, "zone_id and parent_id must be non-negative")
+	}
+
 	rows, err := s.repository.Attributes(
 		ctx,
 		&query.AttrsListOptions{ZoneID: in.GetZoneId(), ParentID: in.GetParentId()},
@@ -122,6 +126,10 @@ func (s *Server) GetListOptions(
 
 	if userCtx.UserID == 0 {
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	if in.GetAttributeId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, "attribute_id must be non-negative")
 	}
 
 	rows, err := s.repository.ListOptions(ctx, in.GetAttributeId())

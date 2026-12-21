@@ -90,11 +90,27 @@ func TestGetAttributes(t *testing.T) {
 
 	client := pb.NewAttrsClient(conn)
 
-	_, err = client.ListAttributes(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.ListAttributesRequest{ZoneId: 1},
-	)
+	ctx = metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	all, err := client.ListAttributes(ctx, &pb.ListAttributesRequest{})
 	require.NoError(t, err)
+	require.NotEmpty(t, all.GetItems())
+
+	zone, err := client.ListAttributes(ctx, &pb.ListAttributesRequest{ZoneId: 1})
+	require.NoError(t, err)
+	require.NotEmpty(t, zone.GetItems())
+
+	membership, err := client.GetZoneAttributes(ctx, &pb.AttrZoneAttributesRequest{ZoneId: 1})
+	require.NoError(t, err)
+	require.Len(t, membership.GetItems(), len(zone.GetItems()))
+
+	for i, attribute := range zone.GetItems() {
+		require.Equal(t, attribute.GetId(), membership.GetItems()[i].GetAttributeId())
+	}
+
+	for _, request := range []*pb.ListAttributesRequest{{ZoneId: -1}, {ParentId: -1}} {
+		_, err := client.ListAttributes(ctx, request)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
 }
 
 func TestGetZoneAttributes(t *testing.T) {
@@ -122,11 +138,22 @@ func TestGetListOptions(t *testing.T) {
 
 	client := pb.NewAttrsClient(conn)
 
-	_, err = client.GetListOptions(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.AttrListOptionsRequest{AttributeId: 1},
-	)
+	ctx = metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	options, err := client.GetListOptions(ctx, &pb.AttrListOptionsRequest{})
 	require.NoError(t, err)
+	require.NotEmpty(t, options.GetItems())
+
+	id := options.GetItems()[0].GetAttributeId()
+	filtered, err := client.GetListOptions(ctx, &pb.AttrListOptionsRequest{AttributeId: id})
+	require.NoError(t, err)
+	require.NotEmpty(t, filtered.GetItems())
+
+	for _, option := range filtered.GetItems() {
+		require.Equal(t, id, option.GetAttributeId())
+	}
+
+	_, err = client.GetListOptions(ctx, &pb.AttrListOptionsRequest{AttributeId: -1})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 func requireUserValues(t *testing.T, userValues *pb.AttrUserValuesResponse) {

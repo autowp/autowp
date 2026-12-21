@@ -60,12 +60,6 @@ export class ModerAttrsZone {
     switchMap((zoneID) =>
       zoneID ? this.#attrsClient.getZoneAttributes(new AttrZoneAttributesRequest({zoneId: zoneID})) : EMPTY,
     ),
-    map((zoneAttributes) => {
-      const zoneAttribute: Record<string, boolean> = {};
-      for (const item of zoneAttributes.items ?? []) {
-        zoneAttribute[item.attributeId] = true;
-      }
-      return zoneAttribute;
-    }),
+    map((response) => new Map((response.items ?? []).map((item, index) => [item.attributeId, index]))),
   );
 }

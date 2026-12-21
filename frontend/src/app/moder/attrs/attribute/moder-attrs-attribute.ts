@@ -7,7 +7,12 @@ import {ActivatedRoute, RouterLink} from '@angular/router';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {getAttrListOptionsTranslation, getAttrsTranslation, getUnitNameTranslation} from '@utils/translations';
+import {
+  getAttrDescriptionTranslation,
+  getAttrListOptionsTranslation,
+  getAttrsTranslation,
+  getUnitNameTranslation,
+} from '@utils/translations';
 import {combineLatest, distinctUntilChanged, EMPTY, map, of, shareReplay, switchMap, tap} from 'rxjs';
 
 import type {AttrAttributeTreeItem} from '../../../api/attrs/attrs.service';
@@ -25,6 +30,8 @@ export class ModerAttrsAttribute {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #notFound = inject(NotFoundService);
+
+  protected readonly getAttrDescriptionTranslation = getAttrDescriptionTranslation;
 
   readonly #attributeID$ = this.#route.paramMap.pipe(
     map((params) => params.get('id')),

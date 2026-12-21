@@ -1,15 +1,15 @@
-@if (attributes(); as attributes) {
+@if (orderedAttributes(); as attributes) {
   @if (attributes.length > 0) {
     <ul>
       @for (attribute of attributes; track attribute.id) {
         <li>
           <div>
-            @if (map()[attribute.id]) {
+            @if (positions().has(attribute.id)) {
               <i class="bi bi-check"></i>
             }
             {{ getAttrsTranslation(attribute.name) }}
           </div>
-          <app-moder-attrs-zone-attribute-list [attributes]="attribute.childs" [map]="map()" />
+          <app-moder-attrs-zone-attribute-list [attributes]="attribute.childs" [positions]="positions()" />
         </li>
       }
     </ul>

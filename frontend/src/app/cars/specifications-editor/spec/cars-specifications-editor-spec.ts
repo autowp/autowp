@@ -1,5 +1,5 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {AttrListOption, AttrValue, Item, User} from '@grpc/spec.pb';
+import type {AttrValue, Item, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, DatePipe} from '@angular/common';
@@ -20,6 +20,7 @@ import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {UserService} from '@services/user';
+import {groupBy} from '@utils/group-by';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {SelectMultiple} from '@utils/select-multiple/select-multiple';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
@@ -30,7 +31,7 @@ import {
   getUnitAbbrTranslation,
   getUnitNameTranslation,
 } from '@utils/translations';
-import {firstValueFrom, map, of, shareReplay, switchMap, tap, throwError} from 'rxjs';
+import {firstValueFrom, map, of, switchMap, tap, throwError} from 'rxjs';
 
 import type {AttrAttributeTreeItem} from '../../../api/attrs/attrs.service';
 
@@ -39,7 +40,6 @@ import {ToastsService} from '../../../toasts/toasts.service';
 import {UserLink} from '../../../user/user/user-link';
 export interface APIAttrAttributeInSpecEditor extends AttrAttributeTreeItem {
   deep: number;
-  options$: Observable<ListOption[]>;
   step: number;
   typeId: AttrAttributeType.Id;
   unitAbbr: string;
@@ -108,6 +108,8 @@ export class CarsSpecificationsEditorSpec {
   readonly item = input.required<Item>();
   readonly #user = this.#auth.user;
 
+  protected readonly emptyOptions: ListOption[] = [{id: '', name: '—'}];
+  protected readonly booleanOptions = booleanOptions;
   protected readonly AttrAttributeTypeId = AttrAttributeType.Id;
 
   protected readonly formResource = rxResource({
@@ -256,16 +258,35 @@ export class CarsSpecificationsEditorSpec {
             ),
   });
 
-  readonly #listOptions$: Observable<{attributeId: string; id: string; name: string; parentId: string}[]> =
-    this.#attrsService.getListOptions$(undefined).pipe(
-      map((response) =>
-        (response.items ?? []).map((i) => ({
-          ...i.toObject(),
-          name: getAttrListOptionsTranslation(i.name),
-        })),
+  protected readonly listOptionsResource = rxResource({
+    params: () => {
+      const editor = this.formResource.hasValue() ? this.formResource.value() : undefined;
+      return editor?.attributes.some(
+        (attr) => attr.typeId === AttrAttributeType.Id.LIST || attr.typeId === AttrAttributeType.Id.TREE,
+      )
+        ? this.#user()?.id
+        : undefined;
+    },
+    stream: () =>
+      this.#attrsService.getListOptions$(undefined).pipe(
+        map((response) => {
+          const options = new Map<string, ListOption[]>();
+          for (const [attributeId, items] of groupBy(response.items ?? [], (item) => item.attributeId)) {
+            const children = groupBy(items, (item) => item.parentId);
+            const flat: ListOption[] = [{id: '', name: '—'}];
+            const append = (parentId: string, prefix: string): void => {
+              for (const item of children.get(parentId) ?? []) {
+                flat.push({id: item.id, name: prefix + getAttrListOptionsTranslation(item.name)});
+                append(item.id, prefix + '…');
+              }
+            };
+            append('0', '');
+            options.set(attributeId, flat);
+          }
+          return options;
+        }),
       ),
-      shareReplay({bufferSize: 1, refCount: false}),
-    );
+  });
 
   private applyUserValues(userValues: Map<string, AttrUserValueWithUser[]>, items: AttrUserValue[]) {
     for (const userValue of items) {
@@ -341,61 +362,22 @@ export class CarsSpecificationsEditorSpec {
     });
   }
 
-  private listOptionsTree(items: AttrListOption.AsObject[], parentID: string): ListOption[] {
-    const result: ListOption[] = [];
-    items
-      .filter((i) => i.parentId === parentID)
-      .forEach((i) => {
-        result.push(
-          i,
-          ...this.listOptionsTree(items, i.id).map((i) => ({
-            id: i.id,
-            name: '…' + i.name,
-          })),
-        );
-      });
-
-    return result;
-  }
-
-  private toPlain(options: AttrAttributeTreeItem[], deep: number): APIAttrAttributeInSpecEditor[] {
-    const result: APIAttrAttributeInSpecEditor[] = [];
+  private toPlain(
+    options: AttrAttributeTreeItem[],
+    deep: number,
+    result: APIAttrAttributeInSpecEditor[] = [],
+  ): APIAttrAttributeInSpecEditor[] {
     for (const item of options) {
-      let options$: Observable<ListOption[]> = of([]);
-
-      if (item.typeId === AttrAttributeType.Id.LIST || item.typeId === AttrAttributeType.Id.TREE) {
-        options$ = this.#listOptions$.pipe(
-          map((response) => {
-            const opts: ListOption[] = this.listOptionsTree(
-              response.filter((o) => o.attributeId === item.id),
-              '0',
-            );
-            return [
-              {
-                id: '',
-                name: '—',
-              },
-            ].concat(opts);
-          }),
-        );
-      }
-
-      if (item.typeId === AttrAttributeType.Id.BOOLEAN) {
-        options$ = of(booleanOptions);
-      }
       result.push({
         ...item,
         deep,
         description: getAttrDescriptionTranslation(item.description),
         name: getAttrsTranslation(item.name),
-        options$,
         step: Math.pow(10, -item.precision),
         unitAbbr: item.unitId !== '0' ? getUnitAbbrTranslation(item.unitId) : '',
         unitName: item.unitId !== '0' ? getUnitNameTranslation(item.unitId) : '',
       });
-      for (const subitem of this.toPlain(item.childs, deep + 1)) {
-        result.push(subitem);
-      }
+      this.toPlain(item.childs, deep + 1, result);
     }
     return result;
   }

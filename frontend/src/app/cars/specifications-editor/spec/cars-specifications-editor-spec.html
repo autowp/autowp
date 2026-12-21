@@ -1,4 +1,5 @@
 <app-resource-status [resource]="formResource" />
+<app-resource-status [resource]="listOptionsResource" />
 <app-resource-status [resource]="valuesResource" />
 <app-resource-status [resource]="userValuesResource" />
 @if (item(); as item) {
@@ -47,6 +48,9 @@
                             class="btn btn-secondary btn-sm"
                             ngbTooltip="not applicable"
                             i18n-ngbTooltip
+                            aria-label="not applicable"
+                            i18n-aria-label
+                            [attr.aria-pressed]="control.notApplicable().value()"
                             [disabled]="form().submitting()"
                             [class.active]="control.notApplicable().value()"
                             (click)="control.notApplicable().value.set(!control.notApplicable().value())"
@@ -55,22 +59,21 @@
                           </button>
                         </div>
                         @if (attr.typeId === AttrAttributeTypeId.LIST || attr.typeId === AttrAttributeTypeId.TREE) {
-                          @if (attr.isMultiple) {
-                            <app-select-multiple
-                              [formField]="control.list"
-                              [options]="(attr.options$ | async) ?? []"
-                              [label]="attr.name"
-                            />
-                          } @else {
-                            <select
-                              id="spec-{{ item.id }}-{{ attr.id }}"
-                              class="form-select form-select-sm"
-                              [formField]="control.value"
-                            >
-                              @for (option of attr.options$ | async; track option.id) {
-                                <option [value]="option.id">{{ option.name }}</option>
-                              }
-                            </select>
+                          @if (listOptionsResource.hasValue()) {
+                            @let options = listOptionsResource.value().get(attr.id) ?? emptyOptions;
+                            @if (attr.isMultiple) {
+                              <app-select-multiple [formField]="control.list" [options]="options" [label]="attr.name" />
+                            } @else {
+                              <select
+                                id="spec-{{ item.id }}-{{ attr.id }}"
+                                class="form-select form-select-sm"
+                                [formField]="control.value"
+                              >
+                                @for (option of options; track option.id) {
+                                  <option [value]="option.id">{{ option.name }}</option>
+                                }
+                              </select>
+                            }
                           }
                         } @else if (attr.typeId === AttrAttributeTypeId.BOOLEAN) {
                           <select
@@ -81,7 +84,7 @@
                               control.value().invalid() && (control.value().dirty() || control.value().touched())
                             "
                           >
-                            @for (option of attr.options$ | async; track option.id) {
+                            @for (option of booleanOptions; track option.id) {
                               <option [value]="option.id">{{ option.name }}</option>
                             }
                           </select>

@@ -44,10 +44,10 @@
               {{ getUnitNameTranslation(attribute.unitId) }}
             </div>
           }
-          @if (attribute.description) {
+          @if (getAttrDescriptionTranslation(attribute.description); as description) {
             <div class="mb-3">
               <div i18n>Description</div>
-              {{ attribute.description }}
+              {{ description }}
             </div>
           }
         </div>
@@ -93,7 +93,7 @@
                       }
                     </td>
                     <td>
-                      @if (attribute.unitId) {
+                      @if (attribute.unitId !== '0') {
                         <span>{{ getUnitNameTranslation(attribute.unitId) }}</span>
                       } @else {
                         <span>—</span>

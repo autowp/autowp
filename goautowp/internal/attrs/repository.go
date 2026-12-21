@@ -268,6 +268,7 @@ func (s *Repository) ZoneAttributes(
 	err := s.db.Select(schema.AttrsZoneAttributesTableZoneIDCol, schema.AttrsZoneAttributesTableAttributeIDCol).
 		From(schema.AttrsZoneAttributesTable).
 		Where(schema.AttrsZoneAttributesTableZoneIDCol.Eq(zoneID)).
+		Order(schema.AttrsZoneAttributesTablePositionCol.Asc(), schema.AttrsZoneAttributesTableAttributeIDCol.Asc()).
 		ScanStructsContext(ctx, &attrs)
 
 	return attrs, errutil.Wrap(err, "attrs.ZoneAttributes: scan rows")

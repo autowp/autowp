@@ -5,6 +5,7 @@ import {inject, Service} from '@angular/core';
 import {AttrListOptionsRequest, ListAttributesRequest} from '@grpc/spec.pb';
 import {AttrsClient} from '@grpc/spec.pbsc';
 import {Empty} from '@ngx-grpc/well-known-types';
+import {groupBy} from '@utils/group-by';
 import {getAttrsTranslation} from '@utils/translations';
 import {map, of, shareReplay, switchMap} from 'rxjs';
 
@@ -13,12 +14,10 @@ export interface AttrAttributeTreeItem extends AttrAttribute.AsObject {
 }
 
 function toTree(items: AttrAttribute[], parentID: string): AttrAttributeTreeItem[] {
-  return items
-    .filter((i) => i.parentId === parentID)
-    .map((i) => {
-      const o = i;
-      return {...o.toObject(), childs: toTree(items, o.id)};
-    });
+  const children = groupBy(items, (item) => item.parentId);
+  const build = (id: string): AttrAttributeTreeItem[] =>
+    (children.get(id) ?? []).map((item) => ({...item.toObject(), childs: build(item.id)}));
+  return build(parentID);
 }
 
 @Service()
