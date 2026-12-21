@@ -15,7 +15,7 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage} from 'app/grpc';
-import {catchError, map, of} from 'rxjs';
+import {map, of} from 'rxjs';
 
 import {UserLink} from '../../user/user/user-link';
 
@@ -130,13 +130,7 @@ export class UsersRating implements OnInit {
       if (userIds.length === 0) {
         return of({});
       }
-      return this.#userService.getUserMap$(userIds).pipe(
-        map((userMap) => Object.fromEntries(userMap)),
-        // getUserMap$ leaves out users the backend doesn't return (deleted accounts), so this
-        // only catches a genuine RPC failure - degrade to showing no user rather than erroring
-        // the whole resource over it.
-        catchError(() => of({})),
-      );
+      return this.#userService.getUserMap$(userIds).pipe(map((userMap) => Object.fromEntries(userMap)));
     },
   });
 
@@ -179,10 +173,7 @@ export class UsersRating implements OnInit {
       if (userIds.length === 0) {
         return of({});
       }
-      return this.#userService.getUserMap$(userIds).pipe(
-        map((userMap) => Object.fromEntries(userMap)),
-        catchError(() => of({})),
-      );
+      return this.#userService.getUserMap$(userIds).pipe(map((userMap) => Object.fromEntries(userMap)));
     },
   });
 

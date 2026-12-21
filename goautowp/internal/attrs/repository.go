@@ -2757,6 +2757,7 @@ func (s *Repository) actualValuesToText(
 
 	for itemID, itemActualValues := range actualValues {
 		itemValuesMap := make(map[int64]string)
+
 		for attributeID, value := range itemActualValues {
 			if !value.Valid || value.IsEmpty {
 				itemValuesMap[attributeID] = ""

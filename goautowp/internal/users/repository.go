@@ -24,7 +24,7 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // enable postgres dialect
 	"github.com/doug-martin/goqu/v9/exp"
-	_ "github.com/lib/pq" // enable postgres driver
+	"github.com/lib/pq"
 	"gopkg.in/gographics/imagick.v3/imagick"
 )
 
@@ -487,7 +487,7 @@ func (s *Repository) SetDisableUserCommentsNotifications(
 			),
 		).Executor().ExecContext(ctx)
 
-	return errutil.Wrap(err, "users.SetDisableUserCommentsNotifications: execute statement")
+	return preferenceWriteError(err, "set comment notification preference")
 }
 
 // SetUserBlacklist adds toUserID to userID's blacklist (or removes it). A blacklisted user
@@ -534,10 +534,19 @@ func (s *Repository) SetUserBlacklist(
 			),
 		).Executor().ExecContext(ctx)
 	if err != nil {
-		return fmt.Errorf("set blacklist: %w", err)
+		return preferenceWriteError(err, "set blacklist")
 	}
 
 	return errutil.Wrap(tx.Commit(), "commit blacklist change")
+}
+
+func preferenceWriteError(err error, operation string) error {
+	if pgErr, ok := errors.AsType[*pq.Error](err); ok && pgErr.Code == "23503" &&
+		pgErr.Constraint == "user_user_preferences_users_id_fk_2" {
+		return ErrUserNotFound
+	}
+
+	return errutil.Wrap(err, operation)
 }
 
 func (s *Repository) UserPreferences(
@@ -566,17 +575,23 @@ func (s *Repository) IsBlacklisted(
 ) (bool, error) {
 	var blacklisted bool
 
-	success, err := s.db.Select(schema.UserUserPreferencesTableBlacklistCol).
-		From(schema.UserUserPreferencesTable).
-		Where(
-			schema.UserUserPreferencesTableUserIDCol.Eq(byUserID),
+	found, err := s.db.From(schema.UserTable).
+		Select(goqu.COALESCE(schema.UserUserPreferencesTableBlacklistCol, false)).
+		LeftJoin(schema.UserUserPreferencesTable, goqu.On(
+			schema.UserUserPreferencesTableUserIDCol.Eq(schema.UserTableIDCol),
 			schema.UserUserPreferencesTableToUserIDCol.Eq(targetUserID),
-		).ScanValContext(ctx, &blacklisted)
+		)).
+		Where(schema.UserTableIDCol.Eq(byUserID)).
+		ScanValContext(ctx, &blacklisted)
 	if err != nil {
 		return false, fmt.Errorf("users.IsBlacklisted: scan result: %w", err)
 	}
 
-	return success && blacklisted, nil
+	if !found {
+		return false, ErrUserNotFound
+	}
+
+	return blacklisted, nil
 }
 
 func IncForumTopicsTx(ctx context.Context, tx *goqu.TxDatabase, userID int64) error {

@@ -147,60 +147,14 @@ func (s *Server) DisableUserCommentsNotifications(
 	ctx context.Context,
 	in *pb.UserPreferencesRequest,
 ) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
-	}
-
-	if in.GetUserId() == userCtx.UserID {
-		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
-	}
-
-	err = s.userRepository.SetDisableUserCommentsNotifications(
-		ctx,
-		userCtx.UserID,
-		in.GetUserId(),
-		true,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+	return s.setPreference(ctx, in, s.userRepository.SetDisableUserCommentsNotifications, true)
 }
 
 func (s *Server) EnableUserCommentsNotifications(
 	ctx context.Context,
 	in *pb.UserPreferencesRequest,
 ) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	if userCtx.UserID == 0 {
-		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
-	}
-
-	if in.GetUserId() == userCtx.UserID {
-		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
-	}
-
-	err = s.userRepository.SetDisableUserCommentsNotifications(
-		ctx,
-		userCtx.UserID,
-		in.GetUserId(),
-		false,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+	return s.setPreference(ctx, in, s.userRepository.SetDisableUserCommentsNotifications, false)
 }
 
 func (s *Server) GetUserPreferences(
@@ -216,7 +170,7 @@ func (s *Server) GetUserPreferences(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if in.GetUserId() == userCtx.UserID {
+	if in.GetUserId() <= 0 || in.GetUserId() == userCtx.UserID {
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -226,6 +180,10 @@ func (s *Server) GetUserPreferences(
 	}
 
 	blockedByTarget, err := s.userRepository.IsBlacklisted(ctx, in.GetUserId(), userCtx.UserID)
+	if errors.Is(err, users.ErrUserNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -241,14 +199,14 @@ func (s *Server) AddUserToBlacklist(
 	ctx context.Context,
 	in *pb.UserPreferencesRequest,
 ) (*emptypb.Empty, error) {
-	return s.setUserBlacklist(ctx, in, true)
+	return s.setPreference(ctx, in, s.userRepository.SetUserBlacklist, true)
 }
 
 func (s *Server) RemoveUserFromBlacklist(
 	ctx context.Context,
 	in *pb.UserPreferencesRequest,
 ) (*emptypb.Empty, error) {
-	return s.setUserBlacklist(ctx, in, false)
+	return s.setPreference(ctx, in, s.userRepository.SetUserBlacklist, false)
 }
 
 func (s *Server) GetBlacklistedUsers(
@@ -555,10 +513,11 @@ func (s *Server) UpdateUser(
 	return &emptypb.Empty{}, nil
 }
 
-func (s *Server) setUserBlacklist(
+func (s *Server) setPreference(
 	ctx context.Context,
 	in *pb.UserPreferencesRequest,
-	blacklisted bool,
+	set func(context.Context, int64, int64, bool) error,
+	value bool,
 ) (*emptypb.Empty, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
@@ -569,11 +528,11 @@ func (s *Server) setUserBlacklist(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if in.GetUserId() == userCtx.UserID {
+	if in.GetUserId() <= 0 || in.GetUserId() == userCtx.UserID {
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	err = s.userRepository.SetUserBlacklist(ctx, userCtx.UserID, in.GetUserId(), blacklisted)
+	err = set(ctx, userCtx.UserID, in.GetUserId(), value)
 	if errors.Is(err, users.ErrUserNotFound) {
 		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}

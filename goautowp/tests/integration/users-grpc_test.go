@@ -70,6 +70,31 @@ func registerRandomUser(t *testing.T) (string, int64) {
 	return token.AccessToken, me.GetId()
 }
 
+func TestUserPreferencesTarget(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewUsersClient(conn)
+	token, _ := registerRandomUser(t)
+	ctx := metadata.AppendToOutgoingContext(t.Context(), authn.AuthorizationHeader, bearerPrefix+token)
+
+	for _, tc := range []struct {
+		id   int64
+		want codes.Code
+	}{{0, codes.InvalidArgument}, {-1, codes.InvalidArgument}, {2147483647, codes.NotFound}} {
+		req := &pb.UserPreferencesRequest{UserId: tc.id}
+		_, err := client.GetUserPreferences(ctx, req)
+		require.Equal(t, tc.want, status.Code(err))
+		_, err = client.DisableUserCommentsNotifications(ctx, req)
+		require.Equal(t, tc.want, status.Code(err))
+		_, err = client.EnableUserCommentsNotifications(ctx, req)
+		require.Equal(t, tc.want, status.Code(err))
+		_, err = client.AddUserToBlacklist(ctx, req)
+		require.Equal(t, tc.want, status.Code(err))
+		_, err = client.RemoveUserFromBlacklist(ctx, req)
+		require.Equal(t, tc.want, status.Code(err))
+	}
+}
+
 func TestUserBlacklist(t *testing.T) {
 	t.Parallel()
 
@@ -90,6 +115,12 @@ func TestUserBlacklist(t *testing.T) {
 	require.NoError(t, err)
 
 	userAID := meA.GetId()
+
+	prefs, err := usersClient.GetUserPreferences(ctxA, &pb.UserPreferencesRequest{UserId: userBID})
+	require.NoError(t, err)
+	require.False(t, prefs.GetBlacklist())
+	require.False(t, prefs.GetBlockedByTarget())
+	require.False(t, prefs.GetDisableCommentsNotifications())
 
 	// A blacklists B
 	_, err = usersClient.AddUserToBlacklist(ctxA, &pb.UserPreferencesRequest{UserId: userBID})

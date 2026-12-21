@@ -43,12 +43,13 @@
         <p i18n>Database id: {{ user.id }}</p>
         <app-social-contact-list [contacts]="user.contacts ?? []" />
         @if (user && isNotMe()) {
+          <app-resource-status [resource]="userPreferencesResource" />
           @if (blockedByTargetData()) {
             <p class="text-muted">
               <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>
               <ng-container i18n>This user does not accept messages from you</ng-container>
             </p>
-          } @else {
+          } @else if (authenticated() === false || blockedByTargetData() === false) {
             <p>
               <i class="bi bi-reply me-1" aria-hidden="true"></i>
               <a href="#" i18n (click)="openMessageForm(user)">Send personal message</a>
@@ -193,6 +194,7 @@
           <div class="card card-body mb-4">
             <div class="row">
               <div class="col-6">
+                <app-resource-status [resource]="inContactsResource" />
                 @if (inContactsData() === false) {
                   <button type="submit" class="btn btn-lg btn-contact btn-primary" (click)="setInContacts(user, true)">
                     <span class="bi bi-plus-circle me-1" aria-hidden="true"></span>

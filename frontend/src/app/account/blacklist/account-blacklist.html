@@ -14,7 +14,11 @@
       <div class="d-flex justify-content-start">
         <div class="align-self-start me-3">
           @if (!user.deleted) {
-            <a class="photo" [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`]">
+            <a
+              class="photo"
+              [attr.aria-label]="user.name || user.identity || `user${user.id}`"
+              [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`]"
+            >
               @if (user.avatar) {
                 <img alt="" class="rounded" loading="lazy" [src]="user.avatar.src" />
               } @else if (user.gravatar) {

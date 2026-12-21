@@ -40,6 +40,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {getAchievementDescriptionTranslation, getAchievementTranslation} from '@utils/translations';
@@ -53,7 +54,7 @@ import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
 @Component({
   selector: 'app-users-user',
-  imports: [FormField, RouterLink, NgbTooltip, UserLink, DatePipe, TimeAgoPipe, SocialContactList],
+  imports: [ResourceStatus, FormField, RouterLink, NgbTooltip, UserLink, DatePipe, TimeAgoPipe, SocialContactList],
   templateUrl: './users-user.html',
   styleUrl: './users-user.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -246,8 +247,6 @@ export class UsersUser {
     },
   });
 
-  // Small toggle buttons with no dedicated error slot in the template - a transient error here
-  // just leaves them showing their loading fallback instead of throwing.
   protected readonly inContactsData = computed(() =>
     this.inContactsResource.hasValue() ? this.inContactsResource.value() : undefined,
   );
@@ -260,8 +259,8 @@ export class UsersUser {
     this.userPreferencesResource.hasValue() ? this.userPreferencesResource.value().blacklist : undefined,
   );
   // The viewed user has blacklisted the signed-in user: messaging them is not possible.
-  protected readonly blockedByTargetData = computed(
-    () => this.userPreferencesResource.hasValue() && this.userPreferencesResource.value().blockedByTarget,
+  protected readonly blockedByTargetData = computed(() =>
+    this.userPreferencesResource.hasValue() ? this.userPreferencesResource.value().blockedByTarget : undefined,
   );
 
   protected readonly errorMessage = errorMessage;

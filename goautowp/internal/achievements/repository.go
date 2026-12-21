@@ -193,7 +193,7 @@ func (s *Repository) RecomputeTopPicturesContributors(ctx context.Context) (int,
 
 	rows, _, err := s.usersRepository.Users(ctx, &query.UserListOptions{
 		Deleted:     &falseRef,
-		Limit:       topPicturesContributorLimit,
+		MaxRows:     topPicturesContributorLimit,
 		HasPictures: &trueRef,
 	}, users.UserFields{}, users.OrderByPicturesTotalDesc)
 	if err != nil {

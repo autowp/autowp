@@ -49,7 +49,9 @@
 } @else if (usersResource.isLoading()) {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 } @else if (usersResource.value(); as users) {
+  <app-resource-status [resource]="usersByIdResource" />
   <app-resource-status [resource]="detailsResource" />
+  <app-resource-status [resource]="fansUsersResource" />
   <table class="table" aria-describedby="header">
     <thead>
       <tr>
@@ -67,7 +69,7 @@
         <tr>
           <td>{{ i + 1 }}</td>
           <td>
-            @if (usersByIdResource.value()?.[row.userId]; as user) {
+            @if (usersByIdResource.hasValue() && usersByIdResource.value()[row.userId]; as user) {
               <app-user [user]="user" />
             }
           </td>
@@ -78,11 +80,10 @@
                   <button
                     type="button"
                     class="btn btn-outline-danger"
-                    i18n
                     [disabled]="detailsResource.isLoading()"
                     (click)="detailsResource.reload()"
                   >
-                    Refresh
+                    <ng-container i18n>Refresh</ng-container>
                   </button>
                 }
                 @for (brand of detail.brands; track brand.route) {
@@ -92,7 +93,7 @@
                   }}</span>
                 }
                 @for (fan of detail.fans; track fan.userId) {
-                  @if (fansUsersResource.value()?.[fan.userId]; as user) {
+                  @if (fansUsersResource.hasValue() && fansUsersResource.value()[fan.userId]; as user) {
                     <app-user class="me-1" [user]="user" />
                   }
                   <span class="badge rounded-pill text-bg-secondary">{{
