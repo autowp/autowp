@@ -46,30 +46,28 @@
         </div>
       </div>
     </form>
-    <table class="specs-log table table-striped" aria-describedby="header">
-      <thead>
-        <tr>
-          <th i18n scope="col">Date</th>
-          <th i18n scope="col">User</th>
-          <th i18n scope="col">Object</th>
-          <th i18n scope="col">Attribute</th>
-          <th i18n scope="col">Value</th>
-          <th i18n scope="col">Editor</th>
-        </tr>
-      </thead>
-      <tbody>
-        @if (itemsResource.error(); as error) {
+    <app-resource-status
+      [resource]="itemsResource"
+      [empty]="itemsResource.hasValue() && !itemsResource.value().length"
+    />
+    @if (itemsResource.hasValue() && itemsResource.value().length) {
+      <table class="specs-log table table-striped" aria-describedby="header">
+        <thead>
           <tr>
-            <td colspan="6">
-              <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-            </td>
+            <th i18n scope="col">Date</th>
+            <th i18n scope="col">User</th>
+            <th i18n scope="col">Object</th>
+            <th i18n scope="col">Attribute</th>
+            <th i18n scope="col">Value</th>
+            <th i18n scope="col">Editor</th>
           </tr>
-        } @else if (itemsResource.value(); as items) {
-          @for (userValue of items; track userValue) {
+        </thead>
+        <tbody>
+          @for (userValue of itemsResource.value(); track userValue) {
             <tr app-cars-attrs-change-log-row [userValue]="userValue"></tr>
           }
-        }
-      </tbody>
-    </table>
+        </tbody>
+      </table>
+    }
   </div>
 }

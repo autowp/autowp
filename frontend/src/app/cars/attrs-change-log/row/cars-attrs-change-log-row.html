@@ -29,7 +29,7 @@
 </td>
 <td class="text-center">
   {{ userValue().valueText }}
-  @if (unitAbbrData(); as unitAbbr) {
+  @if (userValue().value?.valid && !userValue().value?.isEmpty && unitAbbrData(); as unitAbbr) {
     <span class="unit">{{ unitAbbr }}</span>
   }
 </td>

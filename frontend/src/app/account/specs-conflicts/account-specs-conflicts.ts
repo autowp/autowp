@@ -1,13 +1,13 @@
 import type {OnInit} from '@angular/core';
-import type {AttrAttribute, AttrConflict, AttrConflictValue, Item, User} from '@grpc/spec.pb';
+import type {AttrAttribute, AttrConflict, AttrConflictValue, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {AttrConflictsRequest, ItemFields, ItemRequest} from '@grpc/spec.pb';
-import {AttrsClient, ItemsClient} from '@grpc/spec.pbsc';
+import {AttrConflictsRequest} from '@grpc/spec.pb';
+import {AttrsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -15,7 +15,7 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getAttrsTranslation, getUnitAbbrTranslation} from '@utils/translations';
-import {map, shareReplay} from 'rxjs';
+import {map} from 'rxjs';
 
 import {APIAttrsService} from '../../api/attrs/attrs.service';
 import {Paginator} from '../../paginator/paginator/paginator';
@@ -24,7 +24,6 @@ import {UserLink} from '../../user/user/user-link';
 interface APIAttrConflictInList {
   attribute$: Observable<AttrAttribute | undefined>;
   conflict: AttrConflict;
-  item$: Observable<Item | null>;
   unitName$: Observable<null | string>;
   values: APIAttrConflictValueInList[];
 }
@@ -63,7 +62,6 @@ export class AccountSpecsConflicts implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #attrsClient = inject(AttrsClient);
-  readonly #itemsClient = inject(ItemsClient);
   readonly #attrsService = inject(APIAttrsService);
 
   protected readonly query = toSignal(
@@ -81,8 +79,6 @@ export class AccountSpecsConflicts implements OnInit {
       equal: (a, b) => a.page === b.page && a.filter === b.filter,
     },
   );
-
-  readonly #itemsCache = new Map<string, Observable<Item>>();
 
   protected readonly dataResource = rxResource({
     params: () => this.query(),
@@ -106,7 +102,6 @@ export class AccountSpecsConflicts implements OnInit {
         return {
           attribute$,
           conflict,
-          item$: this.getItem$(conflict.itemId),
           unitName$: attribute$.pipe(
             map((attr) => (attr?.unitId && attr.unitId !== '0' ? getUnitAbbrTranslation(attr.unitId) : null)),
           ),
@@ -125,17 +120,6 @@ export class AccountSpecsConflicts implements OnInit {
   });
 
   protected readonly AttrConflictsRequest = AttrConflictsRequest;
-
-  private getItem$(id: string): Observable<Item | null> {
-    let o$ = this.#itemsCache.get(id);
-    if (!o$) {
-      o$ = this.#itemsClient
-        .item(new ItemRequest({fields: new ItemFields({nameHtml: true}), id, language: this.#languageService.language}))
-        .pipe(shareReplay({bufferSize: 1, refCount: false}));
-      this.#itemsCache.set(id, o$);
-    }
-    return o$;
-  }
 
   protected getAttrsTranslation(id: string): string {
     return getAttrsTranslation(id);

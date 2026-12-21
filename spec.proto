@@ -616,6 +616,7 @@ message AttrConflict {
   int64 item_id = 1;
   int64 attribute_id = 2;
   repeated AttrConflictValue values = 5;
+  string item_name_html = 6;
 }
 
 message AttrConflictsResponse {

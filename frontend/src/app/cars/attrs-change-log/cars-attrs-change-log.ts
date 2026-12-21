@@ -13,7 +13,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
-import {errorMessage} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {createUserTypeahead} from 'app/users/user-typeahead';
 import {catchError, map, of} from 'rxjs';
 
@@ -23,7 +23,7 @@ import {CarsAttrsChangeLogRow} from './row/cars-attrs-change-log-row';
 
 @Component({
   selector: 'app-cars-attrs-change-log',
-  imports: [Login, RouterLink, NgbTypeahead, FormField, CarsAttrsChangeLogRow],
+  imports: [ResourceStatus, Login, RouterLink, NgbTypeahead, FormField, CarsAttrsChangeLogRow],
   templateUrl: './cars-attrs-change-log.html',
   styleUrl: './cars-attrs-change-log.scss',
   providers: [CarsAttrsChangeLogItemCacheService],
@@ -73,8 +73,6 @@ export class CarsAttrsChangeLog {
 
   protected readonly userQuery = this.#control;
   protected readonly hasUserID = computed(() => !!this.userId());
-
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     this.#pageEnv.set({pageId: PageId.SPECS_ADMIN});

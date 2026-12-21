@@ -19,7 +19,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const specificationsEditRequiredMessage = "PermissionDenied: specifications.edit is required"
+const (
+	specificationsEditRequiredMessage = "PermissionDenied: specifications.edit is required"
+	positiveItemIDMessage             = "item_id must be positive"
+)
 
 type Server struct {
 	pb.UnimplementedAttrsServer
@@ -285,8 +288,8 @@ func (s *Server) GetUserValues(
 		)
 	}
 
-	if in.GetItemId() == 0 {
-		return nil, status.Errorf(codes.PermissionDenied, "PermissionDenied: item_id cannot be nil")
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, positiveItemIDMessage)
 	}
 
 	rows, err := s.repository.UserValueRows(ctx, query.AttrsUserValueListOptions{
@@ -390,11 +393,24 @@ func (s *Server) GetConflicts(
 		)
 	}
 
+	names, err := s.repository.ConflictItemNames(ctx, data, in.GetLanguage())
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
 	res := make([]*pb.AttrConflict, 0, len(data))
 	for _, row := range data {
 		conflictValues := selectConflictValues(row, grouped, userRows, values)
 
-		res = append(res, &pb.AttrConflict{ItemId: row.ItemID, AttributeId: row.AttributeID, Values: conflictValues})
+		res = append(
+			res,
+			&pb.AttrConflict{
+				ItemId:       row.ItemID,
+				AttributeId:  row.AttributeID,
+				Values:       conflictValues,
+				ItemNameHtml: names[row.ItemID],
+			},
+		)
 	}
 
 	return &pb.AttrConflictsResponse{
@@ -538,7 +554,7 @@ func (s *Server) GetSpecifications(
 	ctx context.Context, in *pb.GetSpecificationsRequest,
 ) (*pb.GetSpecificationsResponse, error) {
 	if in.GetItemId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "item_id must be positive")
+		return nil, status.Error(codes.InvalidArgument, positiveItemIDMessage)
 	}
 
 	table, err := s.repository.Specifications(ctx, in.GetItemId(), in.GetLanguage())
@@ -560,7 +576,7 @@ func (s *Server) GetChildSpecifications(
 	ctx context.Context, in *pb.GetSpecificationsRequest,
 ) (*pb.GetSpecificationsResponse, error) {
 	if in.GetItemId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "item_id must be positive")
+		return nil, status.Error(codes.InvalidArgument, positiveItemIDMessage)
 	}
 
 	table, err := s.repository.ChildSpecifications(ctx, in.GetItemId(), in.GetLanguage())

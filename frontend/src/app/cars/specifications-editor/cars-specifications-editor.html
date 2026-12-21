@@ -41,7 +41,7 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
       />
     }
   }
-  @if (tab(); as tab) {
+  @if (activeTab(); as tab) {
     <ul class="nav nav-tabs" id="myTab">
       <li class="nav-item">
         <a
@@ -134,7 +134,13 @@ All values entered here are displayed on the site, in the specifications, are us
         </div>
       } @else if (tab === 'spec' && item) {
         <div class="tab-pane active" id="spec">
-          <app-cars-specifications-editor-spec [item]="item" />
+          @if (authenticated() === false) {
+            <app-login />
+          } @else if (authenticated()) {
+            <app-cars-specifications-editor-spec [item]="item" />
+          } @else {
+            <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+          }
         </div>
       } @else if (tab === 'result' && item) {
         <div class="tab-pane active" id="result">

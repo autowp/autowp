@@ -3242,7 +3242,16 @@ func (s *Repository) conflictingUserValues(
 }
 
 func (s *Repository) specificationName(car *items.Item, lang string) (string, error) {
-	formatterOptions := items.ItemNameFormatterOptions{
+	nameText, err := s.nameFormatter.FormatText(specificationNameOptions(car), lang)
+	if err != nil {
+		return "", fmt.Errorf("format specification name: %w", err)
+	}
+
+	return nameText, nil
+}
+
+func specificationNameOptions(car *items.Item) items.ItemNameFormatterOptions {
+	return items.ItemNameFormatterOptions{
 		BeginModelYear:         util.NullInt32ToScalar(car.BeginModelYear),
 		EndModelYear:           util.NullInt32ToScalar(car.EndModelYear),
 		BeginModelYearFraction: util.NullStringToString(car.BeginModelYearFraction),
@@ -3257,13 +3266,6 @@ func (s *Repository) specificationName(car *items.Item, lang string) (string, er
 		BeginMonth:             util.NullInt16ToScalar(car.BeginMonth),
 		EndMonth:               util.NullInt16ToScalar(car.EndMonth),
 	}
-
-	nameText, err := s.nameFormatter.FormatText(formatterOptions, lang)
-	if err != nil {
-		return "", fmt.Errorf("format specification name: %w", err)
-	}
-
-	return nameText, nil
 }
 
 func (s *Repository) addEngineName(ctx context.Context, car *items.Item, values map[int64]string, lang string) error {

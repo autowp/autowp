@@ -578,6 +578,47 @@ func TestGetEmptyValues(t *testing.T) {
 	require.True(t, treeEmptyFound)
 }
 
+func TestGetUserValuesRequiresItemID(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	client := pb.NewAttrsClient(conn)
+	for _, id := range []int64{0, -1} {
+		_, err := client.GetUserValues(
+			metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
+			&pb.AttrUserValuesRequest{ItemId: id},
+		)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+}
+
+func TestConflictItemNames(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo, err := cnt.AttrsRepository(ctx)
+	require.NoError(t, err)
+	first := createItem(t, &pb.Item{ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE, Name: "Conflict <A>"})
+	second := createItem(t, &pb.Item{ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE, Name: "Conflict B"})
+	client := pb.NewItemsClient(conn)
+	names, err := repo.ConflictItemNames(
+		ctx,
+		[]schema.AttrsValueRow{{ItemID: first}, {ItemID: second}, {ItemID: first}},
+		"ru",
+	)
+	require.NoError(t, err)
+	require.Len(t, names, 2)
+
+	for _, id := range []int64{first, second} {
+		item, err := client.Item(ctx, &pb.ItemRequest{Id: id, Language: "ru", Fields: &pb.ItemFields{NameHtml: true}})
+		require.NoError(t, err)
+		require.NotEmpty(t, item.GetNameHtml())
+		require.Equal(t, item.GetNameHtml(), names[id])
+	}
+}
+
 func TestConflicts(t *testing.T) {
 	t.Parallel()
 

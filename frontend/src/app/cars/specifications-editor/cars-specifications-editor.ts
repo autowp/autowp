@@ -16,6 +16,7 @@ import {isNotFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {finalize, tap} from 'rxjs';
 
+import {Login} from '../../login/login';
 import {ToastsService} from '../../toasts/toasts.service';
 import {CarsSpecificationsEditorEngine} from './engine/cars-specifications-editor-engine';
 import {CarsSpecificationsEditorResult} from './result/cars-specifications-editor-result';
@@ -23,6 +24,7 @@ import {CarsSpecificationsEditorSpec} from './spec/cars-specifications-editor-sp
 @Component({
   selector: 'app-cars-specifications-editor',
   imports: [
+    Login,
     ResourceStatus,
     RouterLink,
     CarsSpecificationsEditorEngine,
@@ -82,6 +84,21 @@ export class CarsSpecificationsEditor {
         ),
   });
   protected readonly data = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
+
+  protected readonly activeTab = computed(() => {
+    const tab = this.tab();
+    switch (tab) {
+      case 'admin':
+        return this.isSpecsAdmin() ? tab : 'info';
+      case 'engine':
+        return this.data()?.itemTypeId === ItemType.ITEM_TYPE_VEHICLE ? tab : 'info';
+      case 'result':
+      case 'spec':
+        return tab;
+      default:
+        return 'info';
+    }
+  });
 
   protected readonly ItemType = ItemType;
 

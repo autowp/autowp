@@ -65,9 +65,7 @@
       @for (conflict of result.conflicts; track conflict) {
         <tr>
           <td>
-            @if (conflict.item$ | async; as item) {
-              <span [innerHTML]="item.nameHtml"></span>
-            }
+            <span [innerHTML]="conflict.conflict.itemNameHtml"></span>
           </td>
           <td>
             @if (conflict.attribute$ | async; as attribute) {
@@ -88,7 +86,9 @@
                       }
                     </span>
                   }
-                  <a routerLink="/cars/specifications-editor" [queryParams]="{item_id: conflict.conflict.itemId}"
+                  <a
+                    routerLink="/cars/specifications-editor"
+                    [queryParams]="{item_id: conflict.conflict.itemId, tab: 'spec'}"
                     ><span class="visually-hidden" i18n>edit specs</span>
                     <i class="bi bi-pencil-fill" aria-hidden="true"></i>
                   </a>
