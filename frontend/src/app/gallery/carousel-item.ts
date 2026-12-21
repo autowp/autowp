@@ -9,6 +9,7 @@ import {
   ElementRef,
   inject,
   input,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import {DomSanitizer} from '@angular/platform-browser';
@@ -17,10 +18,12 @@ import {PicturesVoteRequest} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {NgMathPipesModule} from 'ngx-pipes';
-import {catchError, EMPTY} from 'rxjs';
+import {catchError, EMPTY, finalize} from 'rxjs';
 
 import {ToastsService} from '../toasts/toasts.service';
 import {GalleryArea} from './gallery-area';
+type ImageState = 'failed' | 'loaded' | 'loading';
+
 interface Area {
   pictureItem: PictureItem;
   styles: Record<string, string>;
@@ -106,10 +109,15 @@ export class CarouselItem implements AfterViewInit {
 
   protected readonly authenticated = this.#auth.authenticated;
 
-  protected readonly cropMode = signal(true);
-  protected readonly cropModeAvailable = computed(() => !!this.item().imageGallery);
-  protected readonly fullLoading = signal(true);
-  protected readonly cropLoading = signal(true);
+  protected readonly voting = signal(false);
+  readonly #fullSource = computed(() => this.item().image && this.item().imageGalleryFull?.src);
+  readonly #cropSource = computed(() => this.item().imageGallery?.src);
+  protected readonly fullState = linkedSignal<ImageState>(() => (this.#fullSource() ? 'loading' : 'failed'));
+  protected readonly cropState = linkedSignal<ImageState>(() => (this.#cropSource() ? 'loading' : 'failed'));
+  readonly #preferCrop = linkedSignal({source: () => this.item().id, computation: () => true});
+  protected readonly cropMode = computed(
+    () => this.cropState() !== 'failed' && (this.#preferCrop() || this.fullState() === 'failed'),
+  );
 
   protected readonly nameHtml = computed(() => {
     // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the markup in backend-formatted item names.
@@ -120,7 +128,7 @@ export class CarouselItem implements AfterViewInit {
 
   readonly #offsetBounds = computed<Bounds | undefined>(() => {
     const item = this.item();
-    if (!item.image) {
+    if (!item.image || (this.fullState() === 'failed' && this.cropState() === 'failed')) {
       return undefined;
     }
 
@@ -303,33 +311,30 @@ export class CarouselItem implements AfterViewInit {
     }));
   }
 
-  protected fullLoaded() {
-    this.fullLoading.set(false);
-  }
-
-  protected cropLoaded() {
-    this.cropLoading.set(false);
-  }
-
   protected toggleCrop() {
-    this.cropMode.set(!this.cropMode());
+    this.#preferCrop.update((crop) => !crop);
   }
 
   protected vote(value: number) {
-    if (!this.authenticated()) {
+    if (!this.authenticated() || this.voting()) {
       return;
     }
 
+    const picture = this.item();
+    this.voting.set(true);
     this.#picturesClient
-      .vote(new PicturesVoteRequest({pictureId: this.item().id, value}))
+      .vote(new PicturesVoteRequest({pictureId: picture.id, value}))
       .pipe(
+        finalize(() => {
+          this.voting.set(false);
+        }),
         catchError((error: unknown) => {
           this.#toastService.handleError(error);
           return EMPTY;
         }),
       )
       .subscribe((votes) => {
-        this.item().votes = votes;
+        picture.votes = votes;
         this.#cdr.markForCheck();
       });
   }

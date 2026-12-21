@@ -1,27 +1,28 @@
 @if (item(); as item) {
-  @if (item.imageGalleryFull) {
+  @if (item.imageGalleryFull && fullState() !== 'failed') {
     @if (fullStyle(); as fullStyle) {
       <img
         alt=""
         class="full"
         [src]="item.imageGalleryFull.src"
-        [class.crop-mode]="cropModeAvailable() && cropMode()"
+        [class.crop-mode]="cropMode()"
         [style]="fullStyle"
-        (load)="fullLoaded()"
+        (load)="fullState.set('loaded')"
+        (error)="fullState.set('failed')"
       />
     }
   }
-  @if (item.imageGallery) {
+  @if (item.imageGallery && cropState() !== 'failed') {
     <img
       alt=""
       class="crop"
       [src]="item.imageGallery.src"
-      [class.crop-mode]="cropModeAvailable() && cropMode()"
+      [class.crop-mode]="cropMode()"
       [style]="cropStyle()"
-      (load)="cropLoaded()"
+      (load)="cropState.set('loaded')"
+      (error)="cropState.set('failed')"
     />
   }
-
   @for (area of areas(); track area) {
     <app-gallery-carousel-item-area [area]="area.pictureItem" [styles]="area.styles" />
   }
@@ -64,7 +65,7 @@
       type="button"
       class="like carousel-control"
       [attr.aria-pressed]="votes.value > 0"
-      [disabled]="!authenticated()"
+      [disabled]="!authenticated() || voting()"
       (click)="vote(1)"
     >
       <span class="visually-hidden" i18n>Like</span>
@@ -82,7 +83,7 @@
       type="button"
       class="dislike carousel-control"
       [attr.aria-pressed]="votes.value < 0"
-      [disabled]="!authenticated()"
+      [disabled]="!authenticated() || voting()"
       (click)="vote(-1)"
     >
       <span class="visually-hidden" i18n>Dislike</span>
@@ -97,13 +98,15 @@
       }
     </button>
   }
-
-  @if ((item.imageGallery && cropLoading()) || (item.imageGalleryFull && fullLoading())) {
+  @if (cropState() === 'loading' || fullState() === 'loading') {
     <div class="loading-icon">
       <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
     </div>
-  }
-  @if (item.imageGallery && !cropLoading() && !fullLoading()) {
+  } @else if (cropState() === 'failed' && fullState() === 'failed') {
+    <div class="d-flex h-100 align-items-center justify-content-center text-white" role="alert">
+      <ng-container i18n>No photos available</ng-container>
+    </div>
+  } @else if (cropState() === 'loaded' && fullState() === 'loaded') {
     <button
       type="button"
       class="carousel-control-full"

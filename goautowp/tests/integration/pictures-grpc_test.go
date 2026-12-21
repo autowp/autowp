@@ -2425,6 +2425,15 @@ func TestInbox(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
+	for _, invalid := range []*date.Date{
+		{}, {Year: 2026, Month: 2, Day: 29}, {Year: 2024, Month: 13, Day: 1}, {Year: 10000, Month: 1, Day: 1},
+	} {
+		_, err = client.GetInbox(authCtx, &pb.InboxRequest{Date: invalid})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetNewbox(ctx, &pb.NewboxRequest{Date: invalid})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
 	resp, err := client.GetInbox(
 		authCtx,
 		&pb.InboxRequest{
@@ -2521,13 +2530,15 @@ func TestNewbox(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	_, err = client.GetNewbox(
+	newbox, err := client.GetNewbox(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.NewboxRequest{
 			Language: "en",
 		},
 	)
 	require.NoError(t, err)
+	require.Positive(t, newbox.GetCurrentCount())
+	require.Equal(t, newbox.GetPaginator().GetTotalItemCount(), newbox.GetCurrentCount())
 }
 
 func TestInboxCount(t *testing.T) {

@@ -1,5 +1,7 @@
 import type {Routes} from '@angular/router';
 
+import {pictureDateGuard} from '@services/picture-date.guard';
+
 export const routes: Routes = [
   {
     loadComponent: () => import('./inbox-page').then((m) => m.InboxPage),
@@ -14,6 +16,7 @@ export const routes: Routes = [
   },
   {
     loadComponent: () => import('./inbox-page').then((m) => m.InboxPage),
+    canActivate: [pictureDateGuard],
     path: ':brand/:date',
     title: $localize`Inbox`,
   },

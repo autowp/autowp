@@ -23,6 +23,9 @@ type Service struct {
 	timezone           *time.Location
 	minDate            time.Time
 	dbTimezone         *time.Location
+	currentCount       *int32
+	prevResolved       bool
+	nextResolved       bool
 	prevDate           civil.Date
 	nextDate           civil.Date
 	picturesRepository *pictures.Repository
@@ -117,10 +120,16 @@ func (s *Service) PrevDateCount(ctx context.Context) (int32, error) {
 }
 
 func (s *Service) CurrentDateCount(ctx context.Context) (int32, error) {
+	if s.currentCount != nil {
+		return *s.currentCount, nil
+	}
+
 	count, err := s.dateCount(ctx, s.currentDate)
 	if err != nil {
 		return 0, fmt.Errorf(dateCountErrorFormat, s.currentDate.String(), err)
 	}
+
+	s.currentCount = &count
 
 	return count, nil
 }
@@ -157,6 +166,9 @@ func (s *Service) startOfDay(date time.Time) time.Time {
 }
 
 func (s *Service) reset() {
+	s.currentCount = nil
+	s.prevResolved = false
+	s.nextResolved = false
 	s.nextDate = civil.Date{}
 	s.prevDate = civil.Date{}
 }
@@ -192,7 +204,7 @@ func (s *Service) calcPrevDate(ctx context.Context) error {
 		return nil
 	}
 
-	if !s.prevDate.IsZero() {
+	if s.prevResolved {
 		return nil
 	}
 
@@ -221,6 +233,7 @@ func (s *Service) calcPrevDate(ctx context.Context) error {
 	var err error
 
 	s.prevDate, err = s.calcDate(ctx, &listOptions, orderBy)
+	s.prevResolved = err == nil
 
 	return err
 }
@@ -230,7 +243,7 @@ func (s *Service) calcNextDate(ctx context.Context) error {
 		return nil
 	}
 
-	if !s.nextDate.IsZero() {
+	if s.nextResolved {
 		return nil
 	}
 
@@ -249,6 +262,7 @@ func (s *Service) calcNextDate(ctx context.Context) error {
 	var err error
 
 	s.nextDate, err = s.calcDate(ctx, &listOptions, orderBy)
+	s.nextResolved = err == nil
 
 	return err
 }

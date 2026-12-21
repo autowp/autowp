@@ -10,7 +10,7 @@
   <h1 i18n>New pictures</h1>
 </div>
 
-@if (data$ | async; as data) {
+@if (data(); as data) {
   <div class="row mb-4">
     <div class="col-lg-4 col-md-4">
       @if (data.prev && data.prev.date) {
@@ -67,7 +67,7 @@
             [item]="group.item"
             [pictures]="group.pictures"
             [totalPictures]="group.totalPictures || 0"
-            [date]="(date$ | async) || ''"
+            [date]="date()"
           />
         } @else {
           @for (chunk of group.chunks; track chunk) {
@@ -87,5 +87,5 @@
     <app-paginator [data]="data.paginator" />
   }
 } @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+  <app-resource-status [resource]="newboxResource" [empty]="newboxResource.hasValue()" />
 }

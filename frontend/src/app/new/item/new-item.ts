@@ -6,10 +6,10 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
-  ItemParentCacheListOptions,
   ItemRequest,
   PictureFields,
   PictureItemListOptions,
+  PictureItemType,
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
@@ -94,7 +94,8 @@ export class NewItem {
           options: new PictureListOptions({
             acceptDate: date ? parseStringToGrpcDate(date) : undefined,
             pictureItem: new PictureItemListOptions({
-              itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: itemID}),
+              itemId: itemID,
+              typeId: PictureItemType.PICTURE_ITEM_CONTENT,
             }),
             status: PictureStatus.PICTURE_STATUS_ACCEPTED,
           }),

@@ -10,13 +10,14 @@
   <h1 i18n>Inbox</h1>
 </div>
 
-@if (inbox$ | async; as data) {
+@if (inboxResource.hasValue()) {
+  @let inbox = inboxResource.value();
   <div class="row">
     <div class="col-lg-4 col-md-4 offset-lg-4 offset-md-4 mb-4">
       <label class="visually-hidden" for="inbox-brand" i18n>Brand</label>
       <select id="inbox-brand" class="form-select" [formField]="brandID" (change)="changeBrand()">
-        <option ngValue="" i18n>All brands</option>
-        @for (brand of data.inbox.brands; track brand.id) {
+        <option value="" i18n>All brands</option>
+        @for (brand of inbox.brands; track brand.id) {
           <option [value]="brand.id">{{ brand.name }}</option>
         }
       </select>
@@ -24,17 +25,17 @@
   </div>
   <div class="row mb-4">
     <div class="col-lg-4 col-md-4">
-      @if (data.inbox.prevDate) {
+      @if (inbox.prevDate) {
         <h3 class="text-start">
           &#x2190;&ngsp;
-          <a [routerLink]="['/inbox', data.brandCatname, formatGrpcDate(data.inbox.prevDate)]">{{
-            parseGrpcDate(data.inbox.prevDate) | date: 'mediumDate'
+          <a [routerLink]="['/inbox', brand(), formatGrpcDate(inbox.prevDate)]">{{
+            parseGrpcDate(inbox.prevDate) | date: 'mediumDate'
           }}</a>
           <br />
           <small
-            >(<span i18n="@@n-pictures">{data.inbox.prevCount, plural,
-              one {{{data.inbox.prevCount}} picture}
-              other {{{data.inbox.prevCount}} pictures}
+            >(<span i18n="@@n-pictures">{inbox.prevCount, plural,
+              one {{{inbox.prevCount}} picture}
+              other {{{inbox.prevCount}} pictures}
             }</span
             >)</small
           >
@@ -42,14 +43,14 @@
       }
     </div>
     <div class="col-lg-4 col-md-4">
-      @if (data.inbox.currentDate) {
+      @if (inbox.currentDate) {
         <h3 class="text-center">
-          <span>{{ parseGrpcDate(data.inbox.currentDate) | date: 'mediumDate' }}</span>
+          <span>{{ parseGrpcDate(inbox.currentDate) | date: 'mediumDate' }}</span>
           <br />
           <small
-            >(<span i18n="@@n-pictures">{data.inbox.currentCount, plural,
-              one {{{data.inbox.currentCount}} picture}
-              other {{{data.inbox.currentCount}} pictures}
+            >(<span i18n="@@n-pictures">{inbox.currentCount, plural,
+              one {{{inbox.currentCount}} picture}
+              other {{{inbox.currentCount}} pictures}
             }</span
             >)</small
           >
@@ -57,16 +58,16 @@
       }
     </div>
     <div class="col-lg-4 col-md-4">
-      @if (data.inbox.nextDate) {
+      @if (inbox.nextDate) {
         <h3 class="text-end">
-          <a [routerLink]="['/inbox', data.brandCatname, formatGrpcDate(data.inbox.nextDate)]">{{
-            parseGrpcDate(data.inbox.nextDate) | date: 'mediumDate'
+          <a [routerLink]="['/inbox', brand(), formatGrpcDate(inbox.nextDate)]">{{
+            parseGrpcDate(inbox.nextDate) | date: 'mediumDate'
           }}</a>
           <br />
           <small
-            >(<span i18n="@@n-pictures">{data.inbox.nextCount, plural,
-              one {{{data.inbox.nextCount}} picture}
-              other {{{data.inbox.nextCount}} pictures}
+            >(<span i18n="@@n-pictures">{inbox.nextCount, plural,
+              one {{{inbox.nextCount}} picture}
+              other {{{inbox.nextCount}} pictures}
             }</span
             >)</small
           >&ngsp; &#x2192;
@@ -74,7 +75,8 @@
       }
     </div>
   </div>
-  @if (data.pictures$ | async; as pictures) {
+  @if (picturesResource.hasValue()) {
+    @let pictures = picturesResource.value();
     <div class="row">
       @for (picture of pictures.items || []; track picture.id) {
         <div class="col-6 col-md-4 col-lg-3">
@@ -82,12 +84,15 @@
         </div>
       }
     </div>
+    @if (!pictures.items?.length) {
+      <p i18n>Nothing found</p>
+    }
     @if (pictures.paginator) {
       <app-paginator [data]="pictures.paginator" />
     }
   } @else {
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+    <app-resource-status [resource]="picturesResource" [empty]="!inbox.currentDate" />
   }
 } @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+  <app-resource-status [resource]="inboxResource" />
 }

@@ -1,22 +1,23 @@
 import type {OnInit} from '@angular/core';
 import type {Item, Pages, Picture} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe, DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
+import {DatePipe} from '@angular/common';
+import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {NewboxRequest} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {formatDate, formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
-import {catchError, combineLatest, distinctUntilChanged, EMPTY, map, of, shareReplay, switchMap} from 'rxjs';
+import {formatDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {map} from 'rxjs';
 
 import {chunkBy} from '../chunk';
 import {Paginator} from '../paginator/paginator/paginator';
 import {Thumbnail} from '../thumbnail/thumbnail/thumbnail';
-import {ToastsService} from '../toasts/toasts.service';
 import {NewListItem} from './list-item/new-list-item';
 
 interface APINewGroupRepacked {
@@ -42,7 +43,7 @@ interface DayCount {
 
 @Component({
   selector: 'app-new',
-  imports: [RouterLink, NewListItem, Paginator, AsyncPipe, DatePipe, Thumbnail],
+  imports: [ResourceStatus, RouterLink, NewListItem, Paginator, DatePipe, Thumbnail],
   templateUrl: './new-pictures-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -50,50 +51,38 @@ export class NewPicturesPage implements OnInit {
   readonly #router = inject(Router);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #toastService = inject(ToastsService);
+  readonly #auth = inject(AuthService);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly #page$: Observable<number> = this.#route.queryParamMap.pipe(
-    map((params) => Number.parseInt(params.get('page') ?? '', 10)),
-    distinctUntilChanged(),
-  );
+  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => Number(params.get('page')) || 1)), {
+    requireSync: true,
+  });
+  protected readonly date = toSignal(this.#route.paramMap.pipe(map((params) => params.get('date') ?? '')), {
+    requireSync: true,
+  });
 
-  protected readonly date$: Observable<string> = this.#route.paramMap.pipe(
-    map((params) => params.get('date') ?? ''),
-    distinctUntilChanged(),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
+  protected readonly newboxResource = rxResource({
+    id: `newbox-${this.date()}-${this.#page()}-${this.#auth.authenticated() ? 'auth' : 'anon'}`,
+    params: () => authenticatedParams(this.#auth.authenticated(), {date: this.date(), page: this.#page()}),
+    stream: ({params: {date, page}}) =>
+      this.#picturesClient.getNewbox(
+        new NewboxRequest({
+          date: date ? parseStringToGrpcDate(date) : undefined,
+          language: this.#languageService.language,
+          page,
+        }),
+      ),
+  });
 
-  protected readonly data$: Observable<Data> = combineLatest([this.#page$, this.date$]).pipe(
-    switchMap(([page, date]) =>
-      this.#picturesClient
-        .getNewbox(
-          new NewboxRequest({
-            date: parseStringToGrpcDate(date),
-            language: this.#languageService.language,
-            page,
-          }),
-        )
-        .pipe(
-          catchError((response: unknown) => {
-            this.#toastService.handleError(response);
-            return EMPTY;
-          }),
-          switchMap((response) => {
-            const currentDateStr = response.currentDate ? formatGrpcDate(response.currentDate) : '';
-            if (date !== currentDateStr) {
-              void this.#router.navigate(['/new', currentDateStr]);
-              return EMPTY;
-            }
-            return of(response);
-          }),
-        ),
-    ),
-    map((response) => ({
+  protected readonly data = computed<Data | undefined>(() => {
+    if (!this.newboxResource.hasValue()) return undefined;
+    const response = this.newboxResource.value();
+    if (!response.currentDate) return undefined;
+    return {
       current: {
         count: response.currentCount,
-        date: response.currentDate ? parseGrpcDate(response.currentDate) : null,
+        date: parseGrpcDate(response.currentDate),
       },
       groups: (response.groups ?? [])
         .filter((group) => group.type === 'item' || group.type === 'pictures')
@@ -123,10 +112,19 @@ export class NewPicturesPage implements OnInit {
         count: response.prevCount,
         date: response.prevDate ? parseGrpcDate(response.prevDate) : null,
       },
-    })),
-  );
+    };
+  });
 
   protected readonly formatDate = formatDate;
+
+  constructor() {
+    effect(() => {
+      const current = this.data()?.current.date;
+      if (current && formatDate(current) !== this.date()) {
+        void this.#router.navigate(['/new', formatDate(current)]);
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.ITEM_NEW});

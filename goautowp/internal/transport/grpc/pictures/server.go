@@ -46,6 +46,7 @@ import (
 	"github.com/paulmach/orb"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/genproto/googleapis/type/date"
 	"google.golang.org/genproto/googleapis/type/latlng"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -1296,6 +1297,19 @@ func (s *Server) GetPicturesPaginator(
 	}, nil
 }
 
+func pictureDay(value *date.Date) (civil.Date, error) {
+	day := util.GrpcDateToDate(value)
+	if day == nil {
+		return civil.Date{}, nil
+	}
+
+	if day.Year < 1 || day.Year > 9999 || !day.IsValid() {
+		return civil.Date{}, status.Error(codes.InvalidArgument, "invalid calendar date")
+	}
+
+	return *day, nil
+}
+
 func (s *Server) GetInbox(ctx context.Context, in *pb.InboxRequest) (*pb.Inbox, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
@@ -1304,6 +1318,11 @@ func (s *Server) GetInbox(ctx context.Context, in *pb.InboxRequest) (*pb.Inbox, 
 
 	if userCtx.UserID == 0 {
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
+	}
+
+	inCurrentDate, err := pictureDay(in.GetDate())
+	if err != nil {
+		return nil, err
 	}
 
 	listOptions := query.PictureListOptions{
@@ -1323,13 +1342,8 @@ func (s *Server) GetInbox(ctx context.Context, in *pb.InboxRequest) (*pb.Inbox, 
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	inCurrentDate := util.GrpcDateToDate(in.GetDate())
-	if inCurrentDate == nil {
-		inCurrentDate = &civil.Date{}
-	}
-
 	service, err := daypictures.New(
-		s.repository, schema.PictureTableCreatedAtColName, timezone, &listOptions, *inCurrentDate,
+		s.repository, schema.PictureTableCreatedAtColName, timezone, &listOptions, inCurrentDate,
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -1413,6 +1427,11 @@ func (s *Server) GetNewbox(ctx context.Context, in *pb.NewboxRequest) (*pb.Newbo
 		return nil, grpcerrors.Authentication(err)
 	}
 
+	inCurrentDate, err := pictureDay(in.GetDate())
+	if err != nil {
+		return nil, err
+	}
+
 	listOptions := query.PictureListOptions{
 		Status: schema.PictureStatusAccepted,
 	}
@@ -1422,17 +1441,12 @@ func (s *Server) GetNewbox(ctx context.Context, in *pb.NewboxRequest) (*pb.Newbo
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	inCurrentDate := util.GrpcDateToDate(in.GetDate())
-	if inCurrentDate == nil {
-		inCurrentDate = &civil.Date{}
-	}
-
 	service, err := daypictures.New(
 		s.repository,
 		schema.PictureTableAcceptDatetimeColName,
 		timezone,
 		&listOptions,
-		*inCurrentDate,
+		inCurrentDate,
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -1445,13 +1459,14 @@ func (s *Server) GetNewbox(ctx context.Context, in *pb.NewboxRequest) (*pb.Newbo
 
 	currentDate := service.CurrentDate()
 
-	// The prev/next date lookups and the three day counts are independent once the current date
-	// is fixed - run them concurrently. Within a task the date lookup precedes its count because
-	// the count needs that date; DayPictures memoizes the date so the second call is just the
-	// count query. Each task touches a disjoint part of the service (prevDate / nextDate / none).
+	if currentDate.IsZero() {
+		return &pb.Newbox{Paginator: &pb.Pages{}}, nil
+	}
+
+	// The paginator below already counts the current day's pictures.
 	var (
-		prevDate, nextDate                 civil.Date
-		prevCount, currentCount, nextCount int32
+		prevDate, nextDate   civil.Date
+		prevCount, nextCount int32
 	)
 
 	dayGroup, dayCtx := errgroup.WithContext(ctx)
@@ -1482,21 +1497,13 @@ func (s *Server) GetNewbox(ctx context.Context, in *pb.NewboxRequest) (*pb.Newbo
 		return errutil.Wrap(err, "pictures.GetNewbox: NextDateCount")
 	})
 
-	dayGroup.Go(func() error {
-		var err error
-
-		currentCount, err = service.CurrentDateCount(dayCtx)
-
-		return errutil.Wrap(err, "pictures.GetNewbox: CurrentDateCount")
-	})
-
 	if err = dayGroup.Wait(); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	groups, pages, err := s.newboxGroups(
 		ctx,
-		service.CurrentDate(),
+		currentDate,
 		in.GetPage(),
 		timezone,
 		in.GetLanguage(),
@@ -1511,7 +1518,7 @@ func (s *Server) GetNewbox(ctx context.Context, in *pb.NewboxRequest) (*pb.Newbo
 		PrevDate:     util.DateToGrpcDate(prevDate),
 		PrevCount:    prevCount,
 		CurrentDate:  util.DateToGrpcDate(currentDate),
-		CurrentCount: currentCount,
+		CurrentCount: pages.TotalItemCount,
 		NextDate:     util.DateToGrpcDate(nextDate),
 		NextCount:    nextCount,
 		Paginator: &pb.Pages{

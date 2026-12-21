@@ -1,9 +1,8 @@
 import type {OnInit} from '@angular/core';
-import type {Inbox, PicturesList} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe, DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
+import {DatePipe} from '@angular/common';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
@@ -16,30 +15,24 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
-import {AuthService} from '@services/auth-service';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
 import {browserWindow} from '@utils/browser-window';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import Keycloak from 'keycloak-js';
-import {catchError, combineLatest, distinctUntilChanged, EMPTY, map, of, switchMap} from 'rxjs';
+import {map} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
 import {Thumbnail} from '../thumbnail/thumbnail/thumbnail';
-import {ToastsService} from '../toasts/toasts.service';
 
 const ALL_BRANDS = 'all';
 
-interface InboxData {
-  brandCatname: string;
-  inbox: Inbox;
-  pictures$: Observable<PicturesList>;
-}
-
 @Component({
   selector: 'app-inbox',
-  imports: [RouterLink, FormField, Paginator, AsyncPipe, DatePipe, Thumbnail],
+  imports: [ResourceStatus, RouterLink, FormField, Paginator, DatePipe, Thumbnail],
   templateUrl: './inbox-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -50,120 +43,96 @@ export class InboxPage implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #keycloak = inject(Keycloak);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #toastService = inject(ToastsService);
   readonly #picturesClient = inject(PicturesClient);
   readonly #window = browserWindow();
 
-  protected readonly inbox$: Observable<InboxData> = this.#auth.authenticated$.pipe(
-    switchMap((authenticated) => {
-      if (!authenticated) {
-        if (this.#window) {
-          void this.#keycloak.login({
-            locale: this.#languageService.language,
-            redirectUri: this.#window.location.href,
-          });
-        }
-        return EMPTY;
-      }
+  readonly #params = toSignal(this.#route.paramMap, {requireSync: true});
+  protected readonly brand = computed(() => this.#params().get('brand') ?? '');
+  readonly #date = computed(() => this.#params().get('date') ?? '');
+  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => Number(params.get('page')) || 1)), {
+    requireSync: true,
+  });
+  readonly #brandID = linkedSignal(() => (this.brand() === ALL_BRANDS ? '' : this.brand()));
+  protected readonly inboxResource = rxResource({
+    id: `inbox-${this.brand()}-${this.#date()}-${this.#auth.authenticated() ? 'auth' : 'anon'}`,
+    params: () => {
+      const brand = this.brand();
+      return brand && this.#auth.authenticated() ? {brand, date: this.#date()} : undefined;
+    },
+    stream: ({params: {brand, date}}) =>
+      this.#picturesClient.getInbox(
+        new InboxRequest({
+          brandId: brand === ALL_BRANDS ? '' : brand,
+          date: date ? parseStringToGrpcDate(date) : undefined,
+          language: this.#languageService.language,
+        }),
+      ),
+  });
 
-      return this.#route.paramMap;
-    }),
-    map((params) => ({
-      brand: params.get('brand'),
-      date: params.get('date') ?? '',
-    })),
-    distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-    switchMap((params) => {
-      if (!params.brand) {
-        void this.#router.navigate(['/inbox', ALL_BRANDS]);
-        return EMPTY;
-      }
-
-      let brandID = '';
-      if (params.brand !== ALL_BRANDS) {
-        brandID = params.brand || '';
-      }
-
-      this.#brandID.set(brandID);
-
-      return combineLatest([
-        of(params.date),
-        this.#picturesClient
-          .getInbox(
-            new InboxRequest({
-              brandId: brandID,
-              date: parseStringToGrpcDate(params.date),
-              language: this.#languageService.language,
-            }),
-          )
-          .pipe(
-            catchError((err: unknown) => {
-              this.#toastService.handleError(err);
-              return EMPTY;
-            }),
-          ),
-        of(brandID),
-      ]);
-    }),
-    switchMap(([date, inbox, brandID]) => {
-      const currentDate = inbox.currentDate;
-      if (!currentDate) {
-        return EMPTY;
-      }
-
-      const currentDateStr = formatGrpcDate(currentDate);
-      if (date !== currentDateStr) {
-        void this.#router.navigate(['/inbox', brandID || 'all', currentDateStr]);
-        return EMPTY;
-      }
-
-      return of({
-        brandCatname: brandID || 'all',
-        inbox: inbox,
-        pictures$: this.#route.queryParamMap.pipe(
-          map((params) => Number.parseInt(params.get('page') ?? '', 10)),
-          distinctUntilChanged(),
-          switchMap((page) =>
-            this.#picturesClient.getPictures(
-              new PicturesRequest({
-                fields: new PictureFields({
-                  commentsCount: true,
-                  moderVote: true,
-                  nameHtml: true,
-                  nameText: true,
-                  thumbMedium: true,
-                  views: true,
-                  votes: true,
-                }),
-                language: this.#languageService.language,
-                limit: 48,
-                options: new PictureListOptions({
-                  createDate: currentDate,
-                  pictureItem: new PictureItemListOptions({
-                    itemParentCacheAncestor: brandID ? new ItemParentCacheListOptions({parentId: brandID}) : undefined,
-                  }),
-                  status: PictureStatus.PICTURE_STATUS_INBOX,
-                }),
-                order: PicturesRequest.Order.ORDER_CREATED_AT_DESC,
-                page,
-                paginator: true,
-              }),
-            ),
-          ),
-          catchError((err: unknown) => {
-            this.#toastService.handleError(err);
-            return EMPTY;
-          }),
-        ),
+  protected readonly picturesResource = rxResource({
+    id: `inbox-pictures-${this.brand()}-${this.#date()}-${this.#page()}-${this.#auth.authenticated() ? 'auth' : 'anon'}`,
+    params: () => {
+      const currentDate = this.inboxResource.hasValue() ? this.inboxResource.value().currentDate : undefined;
+      if (!currentDate || formatGrpcDate(currentDate) !== this.#date()) return undefined;
+      const brand = this.brand();
+      return authenticatedParams(this.#auth.authenticated(), {
+        currentDate,
+        brandID: brand === ALL_BRANDS ? '' : brand,
+        page: this.#page(),
       });
-    }),
-  );
+    },
+    stream: ({params: {currentDate, brandID, page}}) =>
+      this.#picturesClient.getPictures(
+        new PicturesRequest({
+          fields: new PictureFields({
+            commentsCount: true,
+            moderVote: true,
+            nameHtml: true,
+            nameText: true,
+            thumbMedium: true,
+            views: true,
+            votes: true,
+          }),
+          language: this.#languageService.language,
+          limit: 48,
+          options: new PictureListOptions({
+            createDate: currentDate,
+            pictureItem: new PictureItemListOptions({
+              itemParentCacheAncestor: brandID ? new ItemParentCacheListOptions({parentId: brandID}) : undefined,
+            }),
+            status: PictureStatus.PICTURE_STATUS_INBOX,
+          }),
+          order: PicturesRequest.Order.ORDER_CREATED_AT_DESC,
+          page,
+          paginator: true,
+        }),
+      ),
+  });
 
-  readonly #brandID = signal('');
   protected readonly brandID = form(this.#brandID);
 
   protected readonly formatGrpcDate = formatGrpcDate;
   protected readonly parseGrpcDate = parseGrpcDate;
+
+  constructor() {
+    effect(() => {
+      if (this.#auth.authenticated() === false && this.#window) {
+        void this.#keycloak.login({locale: this.#languageService.language, redirectUri: this.#window.location.href});
+      }
+    });
+    effect(() => {
+      if (!this.#auth.authenticated()) return;
+      const brand = this.brand();
+      if (!brand) {
+        void this.#router.navigate(['/inbox', ALL_BRANDS]);
+        return;
+      }
+      const current = this.inboxResource.hasValue() ? this.inboxResource.value().currentDate : undefined;
+      if (current && formatGrpcDate(current) !== this.#date()) {
+        void this.#router.navigate(['/inbox', brand, formatGrpcDate(current)]);
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.INBOX});
