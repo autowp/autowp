@@ -514,3 +514,37 @@ func TestAddDuringPictureRemoval(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, count)
 }
+
+func TestCommentOrderAcrossPages(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool := temporaryCommentsDB(t)
+	_, err := pool.ExecContext(ctx, `CREATE TEMP TABLE comment_message (id integer, datetime timestamp, vote integer);
+ INSERT INTO comment_message VALUES (2,NOW(),0),(3,NOW(),0),(1,NOW(),0)`)
+	require.NoError(t, err)
+
+	repo := &Repository{db: goqu.New("postgres", pool)}
+
+	for _, order := range []OrderBy{OrderByDateAsc, OrderByDateDesc, OrderByVoteAsc, OrderByVoteDesc} {
+		ids := make([]int64, 0, 3)
+
+		for _, page := range []int32{1, 2} {
+			ds, err := repo.Paginator(Request{OrderBy: order, PerPage: 2, Page: page}).GetCurrentItems(ctx)
+			require.NoError(t, err)
+
+			var rows []int64
+
+			err = ds.Select(schema.CommentMessageTableIDCol).ScanValsContext(ctx, &rows)
+			require.NoError(t, err)
+
+			ids = append(ids, rows...)
+		}
+
+		expected := []int64{3, 2, 1}
+		if order == OrderByDateAsc {
+			expected = []int64{1, 2, 3}
+		}
+
+		require.Equal(t, expected, ids)
+	}
+}

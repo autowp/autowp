@@ -420,6 +420,19 @@ func TestGetOnlineUsers(t *testing.T) {
 	require.NotEmpty(t, res.GetItems())
 }
 
+func TestGetUserRequiresSelector(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewUsersClient(conn)
+	for _, req := range []*pb.GetUserRequest{{}, {UserId: -1}, {Identity: " "}} {
+		_, err := client.GetUser(t.Context(), req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	_, err := client.Me(t.Context(), &pb.MeRequest{})
+	require.Equal(t, codes.Unauthenticated, status.Code(err))
+}
+
 func TestGetUsersPagination(t *testing.T) {
 	t.Parallel()
 
@@ -427,8 +440,9 @@ func TestGetUsersPagination(t *testing.T) {
 
 	client := pb.NewUsersClient(conn)
 
-	_, err := client.GetUsers(ctx, &pb.UsersRequest{Page: 1, Limit: 10})
+	res, err := client.GetUsers(ctx, &pb.UsersRequest{Page: 1, Limit: 10})
 	require.NoError(t, err)
+	require.NotNil(t, res.GetPaginator())
 }
 
 func TestGetUsersSearch(t *testing.T) {

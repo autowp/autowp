@@ -108,6 +108,7 @@ const (
 	OrderByPicturesTotalDesc
 	OrderBySpecsVolumeDesc
 	OrderByDeletedName
+	OrderByName
 )
 
 // Repository Main Object.
@@ -279,6 +280,11 @@ func (s *Repository) Users(
 			aliasTable.Col(schema.UserTableSpecsVolumeColName).Desc(),
 			aliasTable.Col(schema.UserTableIDColName).Asc(),
 		)
+	case OrderByName:
+		sqSelect = sqSelect.Order(
+			aliasTable.Col(schema.UserTableNameColName).Asc(),
+			aliasTable.Col(schema.UserTableIDColName).Asc(),
+		)
 	case OrderByDeletedName:
 		sqSelect = sqSelect.Order(
 			aliasTable.Col(schema.UserTableDeletedColName).Asc(),
@@ -303,6 +309,8 @@ func (s *Repository) Users(
 		if err != nil {
 			return nil, nil, fmt.Errorf("users.Users: GetCurrentItems: %w", err)
 		}
+	} else if options.MaxRows > 0 {
+		sqSelect = sqSelect.Limit(uint(options.MaxRows))
 	}
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.

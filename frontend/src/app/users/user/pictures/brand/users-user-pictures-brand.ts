@@ -22,7 +22,8 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../../../paginator/paginator/paginator';
@@ -30,7 +31,7 @@ import {Thumbnail} from '../../../../thumbnail/thumbnail/thumbnail';
 
 @Component({
   selector: 'app-users-user-pictures-brand',
-  imports: [RouterLink, Paginator, Thumbnail],
+  imports: [ResourceStatus, RouterLink, Paginator, Thumbnail],
   templateUrl: './users-user-pictures-brand.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -140,8 +141,6 @@ export class UsersUserPicturesBrand {
         }),
       ),
   });
-
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     effect(() => {

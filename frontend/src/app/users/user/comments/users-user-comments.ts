@@ -9,7 +9,8 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../../paginator/paginator/paginator';
@@ -22,7 +23,7 @@ interface Order {
 
 @Component({
   selector: 'app-users-user-comments',
-  imports: [RouterLink, Paginator],
+  imports: [ResourceStatus, RouterLink, Paginator],
   templateUrl: './users-user-comments.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -91,8 +92,6 @@ export class UsersUserComments {
     {apiValue: GetMessagesRequest.Order.VOTE_DESC, name: $localize`Positive`, value: 'vote_desc'},
     {apiValue: GetMessagesRequest.Order.VOTE_ASC, name: $localize`Negative`, value: 'vote_asc'},
   ];
-
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     effect(() => {

@@ -59,6 +59,10 @@ func (s *Server) Me(ctx context.Context, in *pb.MeRequest) (*pb.User, error) {
 		return nil, grpcerrors.Authentication(err)
 	}
 
+	if userCtx.UserID == 0 {
+		return nil, status.Error(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
+	}
+
 	return s.GetUser(ctx, &pb.GetUserRequest{
 		UserId: userCtx.UserID,
 		Fields: in.GetFields(),
@@ -69,6 +73,10 @@ func (s *Server) GetUser(ctx context.Context, in *pb.GetUserRequest) (*pb.User, 
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
+	}
+
+	if in.GetUserId() < 0 || (in.GetUserId() == 0 && strings.TrimSpace(in.GetIdentity()) == "") {
+		return nil, status.Error(codes.InvalidArgument, "expected a positive user_id or identity")
 	}
 
 	dbUser, err := s.userRepository.User(ctx, &query.UserListOptions{
@@ -280,13 +288,18 @@ func (s *Server) GetUsers(
 		return nil, grpcerrors.Authentication(err)
 	}
 
+	order := users.OrderByNone
+	if in.GetSearch() != "" {
+		order = users.OrderByName
+	}
+
 	rows, pages, err := s.userRepository.Users(ctx, &query.UserListOptions{
 		IsOnline: in.GetIsOnline(),
 		Limit:    in.GetLimit(),
 		Page:     in.GetPage(),
 		Search:   in.GetSearch(),
 		IDs:      in.GetId(),
-	}, convertUserFields(in.GetFields(), userCtx.Roles), users.OrderByNone)
+	}, convertUserFields(in.GetFields(), userCtx.Roles), order)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

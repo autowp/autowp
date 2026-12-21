@@ -206,7 +206,8 @@
                   </button>
                 }
               </div>
-              @if (disableCommentsNotificationsData(); as disableCommentsNotifications) {
+              @let disableCommentsNotifications = disableCommentsNotificationsData();
+              @if (disableCommentsNotifications !== undefined) {
                 <div class="col-6">
                   <button
                     type="submit"

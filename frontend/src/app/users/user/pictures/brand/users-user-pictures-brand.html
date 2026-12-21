@@ -22,19 +22,26 @@
   </div>
 }
 
-@if (dataResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (dataResource.value(); as data) {
-  <div class="row">
-    @for (picture of data.items || []; track picture) {
-      <div class="col-6 col-md-4 col-lg-3 col-xl-2">
-        <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" />
-      </div>
-    }
-  </div>
-  @if (data.paginator) {
-    <app-paginator [data]="data.paginator" />
-  }
+@if (userResource.error() || userResource.isLoading()) {
+  <app-resource-status [resource]="userResource" />
+} @else if (brandResource.error() || brandResource.isLoading()) {
+  <app-resource-status [resource]="brandResource" />
 } @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+  <app-resource-status
+    [resource]="dataResource"
+    [empty]="dataResource.hasValue() && !dataResource.value().items?.length"
+  />
+  @if (dataResource.hasValue()) {
+    @let data = dataResource.value();
+    <div class="row">
+      @for (picture of data.items || []; track picture) {
+        <div class="col-6 col-md-4 col-lg-3 col-xl-2">
+          <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" />
+        </div>
+      }
+    </div>
+    @if (data.paginator) {
+      <app-paginator [data]="data.paginator" />
+    }
+  }
 }

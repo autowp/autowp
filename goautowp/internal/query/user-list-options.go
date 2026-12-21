@@ -19,6 +19,7 @@ type UserListOptions struct {
 	HasSpecs      *bool
 	IsOnline      bool
 	HasPictures   *bool
+	MaxRows       uint32 // Maximum rows for an unpaginated list.
 	Limit         uint32
 	Page          uint32
 	Search        string

@@ -59,7 +59,7 @@ func (s *Server) GetUserPicturesRating(
 
 	rows, _, err := s.userRepository.Users(ctx, &query.UserListOptions{
 		Deleted:     &falseRef,
-		Limit:       usersRatingLimit,
+		MaxRows:     usersRatingLimit,
 		HasPictures: &trueRef,
 	}, users.UserFields{}, users.OrderByPicturesTotalDesc)
 	if err != nil {
@@ -213,7 +213,7 @@ func (s *Server) GetUserSpecsRating(
 	ratingUsers, _, err := s.userRepository.Users(ctx, &query.UserListOptions{
 		Deleted:  &falseRef,
 		HasSpecs: &trueRef,
-		Limit:    usersRatingLimit,
+		MaxRows:  usersRatingLimit,
 	}, users.UserFields{}, users.OrderBySpecsVolumeDesc)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())

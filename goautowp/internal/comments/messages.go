@@ -43,18 +43,26 @@ func (s *Repository) Messages(ctx context.Context, request Request) ([]*schema.C
 func (s Request) order() []exp.OrderedExpression {
 	switch s.OrderBy {
 	case OrderByDateAsc:
-		return []exp.OrderedExpression{schema.CommentMessageTableDatetimeCol.Asc()}
+		return []exp.OrderedExpression{
+			schema.CommentMessageTableDatetimeCol.Asc(),
+			schema.CommentMessageTableIDCol.Asc(),
+		}
 	case OrderByDateDesc:
-		return []exp.OrderedExpression{schema.CommentMessageTableDatetimeCol.Desc()}
+		return []exp.OrderedExpression{
+			schema.CommentMessageTableDatetimeCol.Desc(),
+			schema.CommentMessageTableIDCol.Desc(),
+		}
 	case OrderByVoteAsc:
 		return []exp.OrderedExpression{
 			schema.CommentMessageTableVoteCol.Asc(),
 			schema.CommentMessageTableDatetimeCol.Desc(),
+			schema.CommentMessageTableIDCol.Desc(),
 		}
 	case OrderByVoteDesc:
 		return []exp.OrderedExpression{
 			schema.CommentMessageTableVoteCol.Desc(),
 			schema.CommentMessageTableDatetimeCol.Desc(),
+			schema.CommentMessageTableIDCol.Desc(),
 		}
 	case OrderByNone:
 		return s.Order

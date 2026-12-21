@@ -29,29 +29,36 @@
   }
 </ul>
 
-@if (commentsResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (commentsResource.value(); as data) {
-  <ul>
-    @for (comment of data.items; track comment) {
-      <li>
-        @if (comment.vote > 0) {
-          <strong class="me-1"
-            >+{{ comment.vote }}
-            <span class="bi bi-hand-thumbs-up" aria-hidden="true"></span>
-          </strong>
-        }
-        @if (comment.vote < 0) {
-          <strong class="me-1"
-            >{{ comment.vote }}
-            <span class="bi bi-hand-thumbs-down" aria-hidden="true"></span>
-          </strong>
-        }
-        <a [routerLink]="comment.route">{{ comment.preview }}</a>
-      </li>
+@if (userResource.error() || userResource.isLoading()) {
+  <app-resource-status [resource]="userResource" />
+} @else {
+  <app-resource-status
+    [resource]="commentsResource"
+    [empty]="commentsResource.hasValue() && !commentsResource.value().items?.length"
+  />
+  @if (commentsResource.hasValue()) {
+    @let data = commentsResource.value();
+    <ul>
+      @for (comment of data.items; track comment) {
+        <li>
+          @if (comment.vote > 0) {
+            <strong class="me-1"
+              >+{{ comment.vote }}
+              <span class="bi bi-hand-thumbs-up" aria-hidden="true"></span>
+            </strong>
+          }
+          @if (comment.vote < 0) {
+            <strong class="me-1"
+              >{{ comment.vote }}
+              <span class="bi bi-hand-thumbs-down" aria-hidden="true"></span>
+            </strong>
+          }
+          <a [routerLink]="comment.route">{{ comment.preview }}</a>
+        </li>
+      }
+    </ul>
+    @if (data.paginator) {
+      <app-paginator [data]="data.paginator" />
     }
-  </ul>
-  @if (data.paginator) {
-    <app-paginator [data]="data.paginator" />
   }
 }
