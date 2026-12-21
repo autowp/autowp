@@ -16826,6 +16826,9 @@ Transmission is not considered</source>
           <context context-type="linenumber">39,41</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="attrs-change-log.clear-user" datatype="html">
+        <source>Clear user filter</source>
+      </trans-unit>
     </body>
   </file>
 </xliff>

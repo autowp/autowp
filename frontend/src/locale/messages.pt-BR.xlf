@@ -17112,6 +17112,10 @@ Use o mesmo botão, formulário ou o mesmo endereço para denunciar material que
         <source>Open gallery</source>
         <target state="translated">Abrir galeria</target>
       </trans-unit>
+      <trans-unit id="attrs-change-log.clear-user" datatype="html">
+        <source>Clear user filter</source>
+        <target>Limpar filtro de usuário</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

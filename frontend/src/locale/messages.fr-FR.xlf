@@ -17134,6 +17134,10 @@ Supprimer l'utilisateur
         <source>Open gallery</source>
         <target state="translated">Ouvrir la galerie</target>
       </trans-unit>
+      <trans-unit id="attrs-change-log.clear-user" datatype="html">
+        <source>Clear user filter</source>
+        <target>Effacer le filtre par utilisateur</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -17700,6 +17700,10 @@ Transmission is not considered</source>
         <source>Open gallery</source>
         <target state="translated">ギャラリーを開く</target>
       </trans-unit>
+      <trans-unit id="attrs-change-log.clear-user" datatype="html">
+        <source>Clear user filter</source>
+        <target>ユーザーフィルターを解除</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

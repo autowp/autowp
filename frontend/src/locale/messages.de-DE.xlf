@@ -17700,6 +17700,10 @@ Getriebe wird nicht berücksichtigt</target>
         <source>Open gallery</source>
         <target state="translated">Galerie öffnen</target>
       </trans-unit>
+      <trans-unit id="attrs-change-log.clear-user" datatype="html">
+        <source>Clear user filter</source>
+        <target>Benutzerfilter zurücksetzen</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

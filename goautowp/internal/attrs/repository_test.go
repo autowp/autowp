@@ -398,3 +398,27 @@ func TestContributorsOrder(t *testing.T) {
 		require.Equal(t, batch[id], rows)
 	}
 }
+
+func TestValuesPaginatedWithEqualUpdateDates(t *testing.T) {
+	t.Parallel()
+
+	pool, err := sql.Open("postgres", config.LoadConfig("../..").PostgresDSN)
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	ctx := t.Context()
+	_, err = pool.ExecContext(ctx, `CREATE TEMP TABLE attrs_values (
+		item_id bigint, attribute_id bigint, update_date timestamp DEFAULT CURRENT_TIMESTAMP
+	);
+	INSERT INTO attrs_values (item_id, attribute_id) VALUES (2,2), (1,3), (2,1), (1,2);`)
+	require.NoError(t, err)
+
+	repository := &Repository{db: goqu.New("postgres", pool)}
+	first, _, err := repository.ValuesPaginated(ctx, query.AttrsValueListOptions{}, ValuesOrderByUpdateDate, 1, 2)
+	require.NoError(t, err)
+	second, _, err := repository.ValuesPaginated(ctx, query.AttrsValueListOptions{}, ValuesOrderByUpdateDate, 2, 2)
+	require.NoError(t, err)
+	require.Equal(t, []schema.AttrsValueRow{{ItemID: 1, AttributeID: 2}, {ItemID: 1, AttributeID: 3}}, first)
+	require.Equal(t, []schema.AttrsValueRow{{ItemID: 2, AttributeID: 1}, {ItemID: 2, AttributeID: 2}}, second)
+}

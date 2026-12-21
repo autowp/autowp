@@ -34,5 +34,7 @@
   }
 </td>
 <td class="link">
-  <a i18n [routerLink]="['/cars/car-specifications-editor/item_id', userValue().itemId]">to editor</a>
+  <a i18n routerLink="/cars/specifications-editor" [queryParams]="{item_id: userValue().itemId, tab: 'spec'}"
+    >to editor</a
+  >
 </td>

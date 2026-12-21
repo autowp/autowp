@@ -2,58 +2,56 @@
   <h1 i18n id="header">Conflicts</h1>
 </div>
 
-@if (user$ | async; as user) {
+@if (auth.user(); as user) {
   @if (user.specsWeight !== 0) {
     <p class="float-end"><ng-container i18n>Weight</ng-container>: {{ user.specsWeight.toFixed(2) }}</p>
   }
-} @else {
+} @else if (auth.user() === undefined) {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
-@if ({value: filter$ | async}; as filter) {
-  <div class="nav nav-pills mb-3">
-    <a
-      class="nav-link me-1"
-      routerLink="."
-      queryParamsHandling="merge"
-      i18n
-      [class.active]="filter.value === AttrConflictsRequest.Filter.ALL"
-      [queryParams]="{filter: undefined}"
-      >All</a
-    >
-    <a
-      class="nav-link me-1"
-      routerLink="."
-      queryParamsHandling="merge"
-      i18n
-      [class.active]="filter.value === AttrConflictsRequest.Filter.I_DISAGREE"
-      [queryParams]="{filter: '-1'}"
-      >I disagree</a
-    >
-    <a
-      class="nav-link me-1"
-      routerLink="."
-      queryParamsHandling="merge"
-      i18n
-      [class.active]="filter.value === AttrConflictsRequest.Filter.DO_NOT_AGREE_WITH_ME"
-      [queryParams]="{filter: '1'}"
-      >Do not agree with me</a
-    >
-    <a
-      class="nav-link me-1"
-      routerLink="."
-      queryParamsHandling="merge"
-      i18n
-      [class.active]="filter.value === AttrConflictsRequest.Filter.MINUS_WEIGHT"
-      [queryParams]="{filter: 'minus-weight'}"
-      >Errors</a
-    >
-  </div>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-}
+<div class="nav nav-pills mb-3">
+  <a
+    class="nav-link me-1"
+    routerLink="."
+    queryParamsHandling="merge"
+    i18n
+    [class.active]="query().filter === AttrConflictsRequest.Filter.ALL"
+    [queryParams]="{page: null, filter: undefined}"
+    >All</a
+  >
+  <a
+    class="nav-link me-1"
+    routerLink="."
+    queryParamsHandling="merge"
+    i18n
+    [class.active]="query().filter === AttrConflictsRequest.Filter.I_DISAGREE"
+    [queryParams]="{page: null, filter: '-1'}"
+    >I disagree</a
+  >
+  <a
+    class="nav-link me-1"
+    routerLink="."
+    queryParamsHandling="merge"
+    i18n
+    [class.active]="query().filter === AttrConflictsRequest.Filter.DO_NOT_AGREE_WITH_ME"
+    [queryParams]="{page: null, filter: '1'}"
+    >Do not agree with me</a
+  >
+  <a
+    class="nav-link me-1"
+    routerLink="."
+    queryParamsHandling="merge"
+    i18n
+    [class.active]="query().filter === AttrConflictsRequest.Filter.MINUS_WEIGHT"
+    [queryParams]="{page: null, filter: 'minus-weight'}"
+    >Errors</a
+  >
+</div>
 
-@if (data$ | async; as data) {
+@let result = data();
+<app-resource-status [resource]="dataResource" [empty]="result?.conflicts.length === 0" />
+@if (result && result.conflicts.length) {
   <table class="table" aria-describedby="header">
     <thead>
       <tr>
@@ -64,7 +62,7 @@
       </tr>
     </thead>
     <tbody>
-      @for (conflict of data.conflicts; track conflict) {
+      @for (conflict of result.conflicts; track conflict) {
         <tr>
           <td>
             @if (conflict.item$ | async; as item) {
@@ -114,8 +112,6 @@
                   }
                   @if (value.user$ | async; as user) {
                     <app-user [user]="user" />
-                  } @else {
-                    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
                   }
                 </div>
               }
@@ -126,9 +122,7 @@
     </tbody>
   </table>
 
-  @if (data.paginator) {
-    <app-paginator [data]="data.paginator" />
+  @if (result.paginator) {
+    <app-paginator [data]="result.paginator" />
   }
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

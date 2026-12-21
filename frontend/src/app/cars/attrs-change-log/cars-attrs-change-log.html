@@ -32,7 +32,14 @@
               [class.border-primary]="hasUserID()"
               (selectItem)="userOnSelect($event)"
             />
-            <button class="btn btn-outline-secondary" type="button" [disabled]="!hasUserID()" (click)="clearUser()">
+            <button
+              class="btn btn-outline-secondary"
+              type="button"
+              aria-label="Clear user filter"
+              i18n-aria-label="@@attrs-change-log.clear-user"
+              [disabled]="!hasUserID()"
+              (click)="clearUser()"
+            >
               <span class="bi bi-x" aria-hidden="true"></span>
             </button>
           </div>

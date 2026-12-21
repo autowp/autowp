@@ -17111,6 +17111,10 @@ Use the same button, form, or email address to report material that infringes a 
         <source>Open gallery</source>
         <target state="translated">Открыть галерею</target>
       </trans-unit>
+      <trans-unit id="attrs-change-log.clear-user" datatype="html">
+        <source>Clear user filter</source>
+        <target>Сбросить фильтр по пользователю</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -1,7 +1,7 @@
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {RouteParam} from '@utils/route-param';
 
-import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
@@ -15,7 +15,7 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {errorMessage} from 'app/grpc';
 import {createUserTypeahead} from 'app/users/user-typeahead';
-import {map} from 'rxjs';
+import {catchError, map, of} from 'rxjs';
 
 import {Login} from '../../login/login';
 import {CarsAttrsChangeLogItemCacheService} from './item-cache.service';
@@ -67,6 +67,7 @@ export class CarsAttrsChangeLog {
   });
 
   readonly #control = form(signal(''));
+  #selectedUser: null | User = null;
 
   protected readonly usersDataSource = createUserTypeahead((id) => this.#userService.getUser$(id));
 
@@ -78,12 +79,25 @@ export class CarsAttrsChangeLog {
   constructor() {
     this.#pageEnv.set({pageId: PageId.SPECS_ADMIN});
 
-    // Syncs the displayed value from the URL param (rather than the other
-    // way around) - clearUser()/userOnSelect() below both drive user_id through the router, and
-    // this keeps the typeahead input reflecting whatever the URL currently says.
-    effect(() => {
-      const userID = this.userId();
-      this.#control().value.set(userID ? '#' + userID : '');
+    effect((onCleanup) => {
+      const id = this.userId();
+      const authenticated = this.authenticated();
+      const selected = this.#selectedUser;
+      const fallback = id ? '#' + id : '';
+      this.#control().value.set(selected?.id === id ? selected.name : fallback);
+      if (!id || !authenticated || selected?.id === id) return;
+
+      const subscription = this.#userService
+        .getUser$(id)
+        .pipe(catchError(() => of(null)))
+        .subscribe((user) => {
+          if (user && this.userId() === id && untracked(this.#control().value) === fallback) {
+            this.#control().value.set(user.name);
+          }
+        });
+      onCleanup(() => {
+        subscription.unsubscribe();
+      });
     });
   }
 
@@ -96,6 +110,7 @@ export class CarsAttrsChangeLog {
     // this typeahead, and it resolves User[].
     const selected = e.item as null | User;
     e.preventDefault();
+    this.#selectedUser = selected;
     this.#control().value.set(selected?.name ?? '');
     void this.#router.navigate([], {
       queryParams: {
@@ -106,6 +121,7 @@ export class CarsAttrsChangeLog {
   }
 
   protected clearUser(): void {
+    this.#selectedUser = null;
     this.#control().value.set('');
     void this.#router.navigate([], {
       queryParams: {

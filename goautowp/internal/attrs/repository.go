@@ -402,7 +402,11 @@ func (s *Repository) ValuesSelect(
 	)
 
 	if orderBy == ValuesOrderByUpdateDate {
-		sqSelect = sqSelect.Order(aliasTable.Col(schema.AttrsValuesTableUpdateDateColName).Desc())
+		sqSelect = sqSelect.Order(
+			aliasTable.Col(schema.AttrsValuesTableUpdateDateColName).Desc(),
+			aliasTable.Col(schema.AttrsValuesTableItemIDColName).Asc(),
+			aliasTable.Col(schema.AttrsValuesTableAttributeIDColName).Asc(),
+		)
 	}
 
 	return sqSelect
