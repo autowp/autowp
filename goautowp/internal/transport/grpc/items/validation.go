@@ -217,10 +217,6 @@ func (v *itemValidation) validateNames(ctx context.Context) error {
 		v.add(fullNameField, problems...)
 	}
 
-	if err := v.validateEngine(ctx); err != nil {
-		return err
-	}
-
 	return v.validateCatname(ctx)
 }
 
@@ -479,29 +475,33 @@ func (v *itemValidation) validateSpec(ctx context.Context) error {
 }
 
 func (v *itemValidation) validateEngineReference(ctx context.Context, canEditEngine bool) error {
+	if !v.includes(engineItemIDField) {
+		return nil
+	}
+
 	item := v.item
-	if v.includes(engineItemIDField) {
-		changesRestrictedEngineItemID := item.GetId() > 0 || (item.GetId() == 0 && item.GetEngineItemId() > 0)
+	engineID := item.GetEngineItemId()
 
-		switch {
-		case item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_VEHICLE:
-			if item.GetId() > 0 || item.GetEngineItemId() > 0 {
-				v.add(engineItemIDField, "engine_item_id can be used only for vehicle")
-			}
-		case changesRestrictedEngineItemID && !canEditEngine:
-			v.add(engineItemIDField, grpcerrors.PermissionDeniedMessage)
-		case item.GetEngineItemId() > 0:
-			_, err := v.repository.Item(ctx, &query.ItemListOptions{
-				ItemID: item.GetEngineItemId(),
-				TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDEngine},
-			}, nil)
-			if err != nil && !errors.Is(err, items.ErrItemNotFound) {
-				return fmt.Errorf("load engine: %w", err)
-			}
+	switch {
+	case engineID < 0:
+		v.add(engineItemIDField, "engine_item_id must be non-negative")
+	case item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_VEHICLE:
+		if item.GetId() > 0 || engineID > 0 {
+			v.add(engineItemIDField, "engine_item_id can be used only for vehicle")
+		}
+	case !canEditEngine && (item.GetId() > 0 || engineID > 0):
+		v.add(engineItemIDField, grpcerrors.PermissionDeniedMessage)
+	case engineID > 0:
+		exists, err := v.repository.Exists(ctx, query.ItemListOptions{
+			ItemID: engineID,
+			TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDEngine},
+		})
+		if err != nil {
+			return fmt.Errorf("check engine: %w", err)
+		}
 
-			if err != nil {
-				v.add(engineItemIDField, err.Error())
-			}
+		if !exists {
+			v.add(engineItemIDField, fmt.Sprintf("engine `%d` not found", engineID))
 		}
 	}
 
@@ -607,41 +607,6 @@ func (v *itemValidation) validateCatname(ctx context.Context) error {
 
 	if exists {
 		v.add(catnameField, fmt.Sprintf("`%s` already exists", item.GetCatname()))
-	}
-
-	return nil
-}
-
-func (v *itemValidation) validateEngine(ctx context.Context) error {
-	item := v.item
-	hasEngine := item.GetEngineItemId() > 0 && v.includes(engineItemIDField)
-
-	if item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_VEHICLE {
-		if hasEngine {
-			v.add(engineItemIDField, "engine_item_id can be used only for vehicle")
-		}
-
-		if item.GetEngineInherit() && v.includes(engineInheritField) {
-			v.add(engineInheritField, "engine_inherit can be used only for vehicle")
-		}
-
-		return nil
-	}
-
-	if !hasEngine {
-		return nil
-	}
-
-	exists, err := v.repository.Exists(ctx, query.ItemListOptions{
-		ItemID: item.GetEngineItemId(),
-		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDEngine},
-	})
-	if err != nil {
-		return fmt.Errorf("check engine: %w", err)
-	}
-
-	if !exists {
-		v.add(engineItemIDField, fmt.Sprintf("engine `%d` not found", item.GetEngineItemId()))
 	}
 
 	return nil

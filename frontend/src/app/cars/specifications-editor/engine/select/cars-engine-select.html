@@ -5,7 +5,9 @@
     </li>
     @if (item(); as item) {
       <li class="breadcrumb-item">
-        <a routerLink="/" i18n>Specs editor of {{ item.nameText }}</a>
+        <a routerLink="/cars/specifications-editor" [queryParams]="{item_id: item.id, tab: 'engine'}">
+          <ng-container i18n>Specs editor of {{ item.nameText }}</ng-container>
+        </a>
       </li>
     }
   </ol>
@@ -21,7 +23,7 @@
 @if (brandID()) {
   @if (items(); as items) {
     @for (item of items; track item.itemId) {
-      <div>
+      <div [inert]="saving()">
         @if (itemID(); as itemID) {
           <app-cars-select-engine-tree-item [item]="item" (selected)="selectEngine(itemID, $event)" />
         }

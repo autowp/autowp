@@ -1880,6 +1880,19 @@ func TestSetItemEngine(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, engineID, res.GetEngineItemId())
 
+	apiCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken)
+	for _, invalidID := range []int64{-1, itemID} {
+		_, err = client.UpdateItem(apiCtx, &pb.UpdateItemRequest{
+			Item:       &pb.Item{Id: itemID, EngineItemId: invalidID},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"engine_item_id"}},
+		})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+		res, err = client.Item(ctx, &pb.ItemRequest{Id: itemID})
+		require.NoError(t, err)
+		require.Equal(t, engineID, res.GetEngineItemId())
+	}
+
 	_, err = client.UpdateItem(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
 		&pb.UpdateItemRequest{

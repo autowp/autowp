@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {Item, ItemFields, ItemRequest, UpdateItemRequest} from '@grpc/spec.pb';
@@ -7,7 +7,7 @@ import {FieldMask} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {of} from 'rxjs';
+import {finalize, of} from 'rxjs';
 
 import {ToastsService} from '../../../toasts/toasts.service';
 @Component({
@@ -25,6 +25,7 @@ export class CarsSpecificationsEditorEngine {
   readonly item = input.required<Item>();
 
   readonly changed = output();
+  protected readonly saving = signal(false);
   protected readonly isAllowedEditEngine = this.#auth.hasRole(Role.CARS_MODER);
   protected readonly engineResource = rxResource({
     params: () => this.item().engineItemId,
@@ -41,6 +42,8 @@ export class CarsSpecificationsEditorEngine {
   });
 
   private setEngineID(item: Item, value: string, inherited: boolean) {
+    if (this.saving()) return;
+    this.saving.set(true);
     this.#itemsClient
       .updateItem(
         new UpdateItemRequest({
@@ -50,6 +53,11 @@ export class CarsSpecificationsEditorEngine {
             id: item.id,
           }),
           updateMask: new FieldMask({paths: ['engine_inherit', 'engine_item_id']}),
+        }),
+      )
+      .pipe(
+        finalize(() => {
+          this.saving.set(false);
         }),
       )
       .subscribe({
