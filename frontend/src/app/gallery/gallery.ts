@@ -57,6 +57,7 @@ export interface APIGalleryFilter {
   exactItemID?: string;
   exactItemLinkType?: PictureItemType;
   itemID?: string;
+  order?: PicturesRequest.Order;
   perspectiveExclude?: number[];
   perspectiveID?: number;
 }
@@ -105,7 +106,7 @@ function galleryFilterParams(state: GalleryState, language: string): PicturesReq
     fields: galleryFields,
     language,
     options,
-    order,
+    order: state.filter.order ?? order,
   });
 }
 

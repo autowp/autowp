@@ -5,7 +5,14 @@ import type {Observable} from 'rxjs';
 import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
+import {
+  PictureFields,
+  PictureItemListOptions,
+  PictureItemType,
+  PictureListOptions,
+  PicturesRequest,
+  PictureStatus,
+} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
@@ -75,6 +82,7 @@ export class CatalogueMixed {
               pictureItem: new PictureItemListOptions({
                 excludePerspectiveId: data.perspective_exclude_id ?? undefined,
                 itemId: brand.id,
+                typeId: PictureItemType.PICTURE_ITEM_CONTENT,
                 perspectiveId: data.perspective_id,
               }),
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,

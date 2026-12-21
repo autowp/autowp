@@ -1,7 +1,7 @@
 @if (itemID(); as itemID) {
   @if (identity(); as identity) {
     <app-gallery
-      [filter]="{exactItemID: itemID, exactItemLinkType: PictureItemType.PICTURE_ITEM_CONTENT}"
+      [filter]="{exactItemID: itemID, order: order, exactItemLinkType: PictureItemType.PICTURE_ITEM_CONTENT}"
       [current]="identity"
       [galleryPrefix]="['/persons', itemID, 'gallery']"
       [picturePrefix]="['/persons', itemID]"

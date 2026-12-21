@@ -4,7 +4,7 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {PictureItemType} from '@grpc/spec.pb';
+import {PictureItemType, PicturesRequest} from '@grpc/spec.pb';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -34,6 +34,7 @@ export class PersonsPersonGallery {
     },
   );
 
+  protected readonly order = PicturesRequest.Order.ORDER_LIKES;
   protected readonly PictureItemType = PictureItemType;
 
   constructor() {

@@ -4,6 +4,8 @@
   <app-gallery
     [filter]="{
       exactItemID: brand.id,
+      exactItemLinkType: contentType,
+      order: order,
       perspectiveID: data().perspective_id || 0,
       perspectiveExclude: data().perspective_exclude_id || [],
     }"

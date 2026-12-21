@@ -31,20 +31,12 @@ export class CategoryGallery implements OnInit {
     requireSync: true,
   });
 
+  readonly #categoryRoute = requireRouteParent(this.#route);
   protected readonly dataResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    // Suffixed with the picture identity read once at construction time - a static id would let a
-    // second instance of this component, created by navigating away and to a different picture's
-    // gallery URL before Angular's whenStable() ever resolves, match TransferState's still-present
-    // entry from the first picture and seed itself with the wrong data.
-    id: `categories-category-gallery-${this.identity() ?? ''}`,
-    params: () => this.identity(),
-    stream: ({params: identity}) => {
-      if (!identity) {
-        return notFoundError();
-      }
+    id: `categories-category-gallery-${this.#categoryRoute.snapshot.paramMap.get('category') ?? ''}-${this.#categoryRoute.snapshot.paramMap.get('path') ?? ''}`,
+    stream: () => {
       return this.#categoriesService
-        .categoryPipe$(requireRouteParent(this.#route))
+        .categoryPipe$(this.#categoryRoute)
         .pipe(switchMap((data) => (data.current ? of(data) : notFoundError())));
     },
   });
@@ -53,7 +45,7 @@ export class CategoryGallery implements OnInit {
 
   constructor() {
     effect(() => {
-      if (isNotFoundError(this.dataResource.error())) {
+      if (!this.identity() || isNotFoundError(this.dataResource.error())) {
         this.#notFound.report();
       }
     });

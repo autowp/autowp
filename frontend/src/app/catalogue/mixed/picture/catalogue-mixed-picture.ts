@@ -42,7 +42,7 @@ export class CatalogueMixedPicture {
   // that changes without a fresh component instance, so requireSync is safe here.
   protected readonly data = toSignal(this.#route.data as Observable<BrandPerspectivePageData>, {requireSync: true});
 
-  readonly #brand = createCatalogueBrand('mixed-picture', this.data().catname, this.identity);
+  readonly #brand = createCatalogueBrand('mixed-picture', this.data().catname);
   protected readonly brandResource = this.#brand.brandResource;
   protected readonly brandData = this.#brand.brandData;
 
@@ -57,10 +57,9 @@ export class CatalogueMixedPicture {
     params: () => {
       if (this.#authenticated() === undefined) return undefined;
       const brand = this.brandData();
-      return brand ? {authenticated: !!this.#authenticated(), brand} : undefined;
+      return brand ? {authenticated: !!this.#authenticated(), brand, identity: this.identity()} : undefined;
     },
-    stream: ({params: {brand}}): Observable<Picture> => {
-      const identity = this.identity();
+    stream: ({params: {brand, identity}}): Observable<Picture> => {
       if (!identity) {
         return notFoundError();
       }

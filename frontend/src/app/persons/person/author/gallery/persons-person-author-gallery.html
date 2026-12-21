@@ -1,6 +1,6 @@
 @if (itemID(); as itemID) {
   <app-gallery
-    [filter]="{exactItemID: itemID, exactItemLinkType: PictureItemType.PICTURE_ITEM_AUTHOR}"
+    [filter]="{exactItemID: itemID, order: order, exactItemLinkType: PictureItemType.PICTURE_ITEM_AUTHOR}"
     [current]="identity() || null"
     [galleryPrefix]="['/persons', itemID, 'author', 'gallery']"
     [picturePrefix]="['/persons', itemID, 'author']"

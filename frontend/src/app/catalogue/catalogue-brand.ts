@@ -1,4 +1,3 @@
-import type {Signal} from '@angular/core';
 import type {Item} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
@@ -15,7 +14,6 @@ import {map, of, switchMap} from 'rxjs';
 export function createCatalogueBrand(
   section: 'cars' | 'concepts' | 'engines' | 'mixed' | 'mixed-gallery' | 'mixed-picture' | 'mosts' | 'recent',
   perspective?: string,
-  identity?: Signal<null | string>,
 ) {
   const route = inject(ActivatedRoute);
   const notFound = inject(NotFoundService);
@@ -30,9 +28,9 @@ export function createCatalogueBrand(
   // Keep each brand's SSR data separate during navigation before hydration finishes.
   const brandResource = rxResource({
     id: prefix + (catname() ?? ''),
-    params: () => ({name: catname(), picture: identity?.()}),
-    stream: ({params: {name, picture}}): Observable<Item> => {
-      if (!name || (identity && !picture)) {
+    params: () => catname(),
+    stream: ({params: name}): Observable<Item> => {
+      if (!name) {
         return notFoundError();
       }
       return itemsClient
