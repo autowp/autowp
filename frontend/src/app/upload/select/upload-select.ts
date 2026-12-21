@@ -9,6 +9,7 @@ import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemRequest, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemChildren} from '@services/item-children';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -34,7 +35,6 @@ import {
 import {chunk} from '../../chunk';
 import {Paginator} from '../../paginator/paginator/paginator';
 import {UploadSelectTreeItem} from './tree-item/upload-select-tree-item';
-import {UploadChildren} from './upload-children';
 
 @Component({
   selector: 'app-upload-select',
@@ -46,7 +46,7 @@ export class UploadSelect implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #children = inject(UploadChildren);
+  readonly #children = inject(ItemChildren);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 

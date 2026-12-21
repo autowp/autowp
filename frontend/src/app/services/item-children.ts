@@ -7,7 +7,7 @@ import {LanguageService} from '@services/language';
 import {EMPTY, expand, map, toArray} from 'rxjs';
 
 @Service()
-export class UploadChildren {
+export class ItemChildren {
   readonly #items = inject(ItemsClient);
   readonly #language = inject(LanguageService);
 

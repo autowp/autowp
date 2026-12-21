@@ -6,8 +6,8 @@ import {ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, input, ou
 import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {ToastsService} from 'app/toasts/toasts.service';
 import {RemarkModule} from 'ngx-remark';
-import {catchError, EMPTY, switchMap} from 'rxjs';
 @Component({
   selector: 'app-moder-items-item-logo',
   imports: [NgbProgressbar, InvalidParamsPipe, RemarkModule],
@@ -16,6 +16,7 @@ import {catchError, EMPTY, switchMap} from 'rxjs';
 })
 export class ModerItemsItemLogo {
   readonly #auth = inject(AuthService);
+  readonly #toastService = inject(ToastsService);
   readonly #http = inject(HttpClient);
   readonly #cdr = inject(ChangeDetectorRef);
 
@@ -32,11 +33,18 @@ export class ModerItemsItemLogo {
     success: boolean;
   } = null;
 
+  protected get uploading(): boolean {
+    return !!this.progress && !this.progress.failed && !this.progress.success;
+  }
+
   protected onChange(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.item(0);
+    if (this.uploading) return;
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.item(0);
     if (!file) return;
 
-    this.progress = {
+    input.value = '';
+    const progress = {
       failed: false,
       filename: file.name,
       invalidParams: {},
@@ -44,6 +52,7 @@ export class ModerItemsItemLogo {
       success: false,
     };
 
+    this.progress = progress;
     const formData: FormData = new FormData();
     formData.append('file', file);
 
@@ -55,56 +64,27 @@ export class ModerItemsItemLogo {
         observe: 'events',
         reportDownloadProgress: true,
       })
-      .pipe(
-        catchError((response: unknown) => {
-          if (this.progress) {
-            this.progress.percentage = 100;
-            this.progress.failed = true;
-
-            if (response instanceof HttpErrorResponse) {
-              // HttpErrorResponse.error is `any` - the backend error body's shape is only known
-              // by convention (an `invalid_params` field), not typed by Angular.
-              const body = response.error as {invalid_params: InvalidParams};
-              this.progress.invalidParams = body.invalid_params;
-            }
-
+      .subscribe({
+        error: (error: unknown) => {
+          progress.failed = true;
+          progress.percentage = 100;
+          const body =
+            error instanceof HttpErrorResponse ? (error.error as null | {invalid_params?: InvalidParams}) : null;
+          progress.invalidParams = body?.invalid_params ?? {};
+          if (!body?.invalid_params?.['file']) this.#toastService.handleError(error);
+          this.#cdr.markForCheck();
+        },
+        next: (event) => {
+          if (event.type === HttpEventType.DownloadProgress && event.total) {
+            progress.percentage = Math.round(50 + 25 * (event.loaded / event.total));
             this.#cdr.markForCheck();
+          } else if (event.type === HttpEventType.Response) {
+            progress.percentage = 100;
+            progress.success = true;
+            this.#cdr.markForCheck();
+            this.itemUpdated.emit();
           }
-
-          return EMPTY;
-        }),
-        switchMap((httpEvent) => {
-          if (httpEvent.type === HttpEventType.DownloadProgress) {
-            if (this.progress && httpEvent.total) {
-              this.progress.percentage = Math.round(50 + 25 * (httpEvent.loaded / httpEvent.total));
-              this.#cdr.markForCheck();
-            }
-
-            return EMPTY;
-          }
-
-          if (httpEvent.type === HttpEventType.UploadProgress) {
-            if (this.progress && httpEvent.total) {
-              this.progress.percentage = Math.round(50 * (httpEvent.loaded / httpEvent.total));
-              this.#cdr.markForCheck();
-            }
-
-            return EMPTY;
-          }
-
-          if (httpEvent.type === HttpEventType.Response) {
-            if (this.progress) {
-              this.progress.percentage = 100;
-              this.progress.success = true;
-              this.#cdr.markForCheck();
-            }
-
-            this.itemUpdated.emit(void 0);
-          }
-
-          return EMPTY;
-        }),
-      )
-      .subscribe();
+        },
+      });
   }
 }

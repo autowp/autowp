@@ -9,9 +9,6 @@ import {
   ItemFields,
   ItemListOptions,
   ItemParentCacheListOptions,
-  ItemParentFields,
-  ItemParentListOptions,
-  ItemParentsRequest,
   ItemRequest,
   ItemsRequest,
   ItemType,
@@ -19,6 +16,7 @@ import {
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {FieldMask} from '@ngx-grpc/well-known-types';
+import {ItemChildren} from '@services/item-children';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -37,6 +35,7 @@ import {CarsSelectEngineTreeItem} from './tree-item/cars-select-engine-tree-item
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CarsEngineSelect {
+  readonly #children = inject(ItemChildren);
   readonly #itemsClient = inject(ItemsClient);
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
@@ -76,40 +75,15 @@ export class CarsEngineSelect {
   protected readonly item = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : undefined));
 
   protected readonly itemsResource = rxResource({
-    params: () => (this.brandID() ? {brandID: this.brandID(), page: this.page()} : null),
-    stream: ({params}) => {
-      if (!params) return of(undefined);
-      const {brandID, page} = params;
-      return this.#itemsClient
-        .getItemParents(
-          new ItemParentsRequest({
-            fields: new ItemParentFields({
-              item: new ItemFields({
-                childsCount: true,
-                nameHtml: true,
-              }),
-            }),
-            language: this.#languageService.language,
-            limit: 500,
-            options: new ItemParentListOptions({
-              item: new ItemListOptions({
-                typeId: ItemType.ITEM_TYPE_ENGINE,
-              }),
-              parentId: brandID,
-            }),
-            order: ItemParentsRequest.Order.AUTO,
-            page,
-          }),
-        )
-        .pipe(map((response) => response.items ?? []));
-    },
+    params: () => this.brandID() || undefined,
+    stream: ({params: brandID}) =>
+      this.#children.list(brandID, new ItemListOptions({typeId: ItemType.ITEM_TYPE_ENGINE})),
   });
   protected readonly items = computed(() => (this.itemsResource.hasValue() ? this.itemsResource.value() : undefined));
 
   protected readonly brandsResource = rxResource({
-    params: () => (this.brandID() ? null : this.#searchTerm()),
-    stream: ({params: search}) => {
-      if (search === null) return of(undefined);
+    params: () => (this.brandID() ? undefined : {search: this.#searchTerm(), page: this.page()}),
+    stream: ({params: {search, page}}) => {
       // A new search or selecting a brand cancels the timer before an obsolete request starts.
       return timer(50).pipe(
         switchMap(() =>
@@ -118,6 +92,7 @@ export class CarsEngineSelect {
               fields: new ItemFields({nameOnly: true}),
               language: this.#languageService.language,
               limit: 500,
+              page,
               options: new ItemListOptions({
                 descendant: new ItemParentCacheListOptions({
                   itemsByItemId: new ItemListOptions({

@@ -13,17 +13,19 @@
       } @else if (item.type === ItemParentType.ITEM_TYPE_DESIGN) {
         <span i18n>Design</span>
       }
-      <a href="#" class="toggle" [innerHTML]="item.item?.nameHtml" (click)="toggle()"></a>
+      <button
+        type="button"
+        class="btn btn-link toggle"
+        [attr.aria-expanded]="!!open()"
+        [innerHTML]="item.item?.nameHtml"
+        (click)="toggle()"
+      ></button>
       @if (open()) {
         <ul class="list-unstyled">
-          @if (childsResource.error(); as error) {
-            <li class="text-danger ms-3">{{ errorMessage(error) }}</li>
-          } @else if (childsResource.isLoading()) {
-            <li class="ms-3">
-              <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-            </li>
-          } @else if (childsResource.value(); as data) {
-            @for (child of data.items || []; track child.itemId) {
+          @if (childsResource.error() || childsResource.isLoading()) {
+            <li class="ms-3"><app-resource-status [resource]="childsResource" /></li>
+          } @else if (childsResource.value(); as children) {
+            @for (child of children; track child.itemId) {
               <li class="ms-3">
                 <app-cars-select-engine-tree-item [item]="child" (selected)="selectEngine($event)" />
               </li>

@@ -4,9 +4,8 @@ import {ChangeDetectionStrategy, Component, inject, input, linkedSignal} from '@
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {ItemParentType} from '@grpc/spec.pb';
+import {ItemChildren} from '@services/item-children';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-
-import {UploadChildren} from '../upload-children';
 
 @Component({
   selector: 'app-upload-select-tree-item',
@@ -15,7 +14,7 @@ import {UploadChildren} from '../upload-children';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UploadSelectTreeItem {
-  readonly #children = inject(UploadChildren);
+  readonly #children = inject(ItemChildren);
   readonly item = input.required<ItemParent>();
 
   protected readonly expanded = linkedSignal({

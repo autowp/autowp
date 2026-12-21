@@ -24,6 +24,7 @@
               name="file"
               class="form-control"
               accept="image/*"
+              [disabled]="uploading"
               (change)="onChange($event)"
             />
           </div>
