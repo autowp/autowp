@@ -506,7 +506,7 @@ func TestSpecificationsEmptySelection(t *testing.T) {
 	t.Parallel()
 
 	// An empty selection must render without consulting any repository.
-	table, err := (&Repository{}).Specifications(t.Context(), []int64{}, 1, "en")
+	table, err := (&Repository{}).specifications(t.Context(), nil, nil, "en")
 	require.NoError(t, err)
 	require.Empty(t, table.Items)
 	_, err = table.Render()

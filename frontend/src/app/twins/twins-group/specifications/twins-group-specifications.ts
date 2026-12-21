@@ -9,12 +9,13 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {requireRouteParent} from '@utils/require-route-parent';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of} from 'rxjs';
 
 @Component({
   selector: 'app-twins-group-specifications',
-  imports: [],
+  imports: [ResourceStatus],
   templateUrl: './twins-group-specifications.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -61,9 +62,6 @@ export class TwinsGroupSpecifications {
         : of(null),
   });
 
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that; htmlResource's error has no dedicated slot in the template, so it just
-  // degrades to null (same as while still loading).
   protected readonly html = computed(() => {
     if (!this.htmlResource.hasValue()) {
       return null;

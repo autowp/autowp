@@ -2149,6 +2149,28 @@ func TestSpecificationLanguage(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, response.GetHtml(), name)
 	}
+
+	parentID := createItem(t, &pb.Item{ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE, Name: "Parent", IsGroup: true})
+	itemsClient := pb.NewItemsClient(conn)
+	_, err = itemsClient.CreateItemParent(ctx, &pb.ItemParent{ItemId: id, ParentId: parentID})
+	require.NoError(t, err)
+
+	parentNames := map[string]string{"en": "Model variant", "ru": "Вариант модели"}
+	for lang, name := range parentNames {
+		_, err := itemsClient.SetItemParentLanguage(ctx, &pb.ItemParentLanguage{
+			ItemId: id, ParentId: parentID, Language: lang, Name: name,
+		})
+		require.NoError(t, err)
+	}
+
+	for lang, name := range parentNames {
+		response, err := client.GetChildSpecifications(
+			ctx,
+			&pb.GetSpecificationsRequest{ItemId: parentID, Language: lang},
+		)
+		require.NoError(t, err)
+		require.Contains(t, response.GetHtml(), name)
+	}
 }
 
 func TestChildSpecificationsWithoutChildren(t *testing.T) {
@@ -2156,7 +2178,10 @@ func TestChildSpecificationsWithoutChildren(t *testing.T) {
 
 	client := pb.NewAttrsClient(conn)
 	for _, id := range []int64{0, -1} {
-		_, err := client.GetChildSpecifications(t.Context(), &pb.GetSpecificationsRequest{ItemId: id})
+		_, err := client.GetSpecifications(t.Context(), &pb.GetSpecificationsRequest{ItemId: id})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+		_, err = client.GetChildSpecifications(t.Context(), &pb.GetSpecificationsRequest{ItemId: id})
 		require.Equal(t, codes.InvalidArgument, status.Code(err))
 	}
 

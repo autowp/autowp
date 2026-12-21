@@ -113,14 +113,14 @@ export class CatalogueVehiclesSpecifications {
         return;
       }
 
-      const brand = this.catalogueData()?.brand;
-      if (!brand) {
+      const item = this.item();
+      if (!item) {
         return;
       }
 
       this.#pageEnv.set({
         pageId: PageId.CATALOGUE_SPECIFICATIONS,
-        title: $localize`Specifications of` + ' ' + brand.nameHtml,
+        title: $localize`Specifications of` + ' ' + item.nameText,
       });
     });
   }

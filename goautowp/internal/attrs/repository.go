@@ -1012,153 +1012,22 @@ func (s *Repository) ChildSpecifications(
 ) (*CarSpecTable, error) {
 	rows, _, err := s.itemsRepository.ItemParents(ctx, &query.ItemParentListOptions{
 		ParentID: itemID,
-	}, items.ItemParentFields{}, items.ItemParentOrderByAuto)
+		Language: lang,
+	}, items.ItemParentFields{Name: true}, items.ItemParentOrderByNone)
 	if err != nil {
 		return nil, fmt.Errorf("attrs.ChildSpecifications: ItemParents: %w", err)
 	}
 
-	ids := make([]int64, 0, len(rows))
+	names := make(map[int64]string, len(rows))
 	for _, row := range rows {
-		ids = append(ids, row.ItemID)
+		names[row.ItemID] = row.Name
 	}
 
-	return s.Specifications(ctx, ids, itemID, lang)
+	return s.specifications(ctx, slices.Collect(maps.Keys(names)), names, lang)
 }
 
-func (s *Repository) Specifications(
-	ctx context.Context, itemIDs []int64, contextItemID int64, lang string,
-) (*CarSpecTable, error) {
-	if len(itemIDs) == 0 {
-		return &CarSpecTable{}, nil
-	}
-
-	cars, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
-		ItemIDs:  itemIDs,
-		Language: lang,
-	}, &items.ItemFields{NameText: true}, items.OrderByName, false)
-	if err != nil {
-		return nil, fmt.Errorf("attrs.Specifications: List: %w", err)
-	}
-
-	specsZoneID, err := s.zoneByItemsList(ctx, cars)
-	if err != nil {
-		return nil, err
-	}
-
-	var actualValues map[int64]map[int64]Value
-
-	if specsZoneID > 0 {
-		actualValues, err = s.ZoneItemsActualValues(ctx, specsZoneID, itemIDs)
-		if err != nil {
-			return nil, fmt.Errorf("ZoneItemsActualValues(): %w", err)
-		}
-	} else {
-		actualValues, err = s.ItemsActualValues(ctx, itemIDs)
-		if err != nil {
-			return nil, fmt.Errorf("ItemsActualValues(): %w", err)
-		}
-	}
-
-	actualValuesText, err := s.actualValuesToText(ctx, actualValues, lang)
-	if err != nil {
-		return nil, fmt.Errorf("actualValuesToText(): %w", err)
-	}
-
-	localizer := s.i18n.Localizer(lang)
-	result := make([]CarSpecTableItem, 0, len(cars))
-
-	for _, car := range cars {
-		itemID := car.ID
-		values := actualValuesText[itemID]
-
-		if values == nil {
-			values = make(map[int64]string)
-		}
-
-		if err := s.addEngineName(ctx, car, values, lang); err != nil {
-			return nil, err
-		}
-
-		name, err := s.specificationName(ctx, car, contextItemID, lang)
-		if err != nil {
-			return nil, err
-		}
-
-		topPicture, topPictureURL, err := s.specPicture(
-			ctx,
-			car.ID,
-			pictures.OrderByTopPerspectives,
-		)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("specPicture(): %w", err)
-		}
-
-		bottomPicture, bottomPictureURL, err := s.specPicture(
-			ctx,
-			car.ID,
-			pictures.OrderByBottomPerspectives,
-		)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("specPicture(): %w", err)
-		}
-
-		yearsHTML, err := items.RenderYearsHTML(
-			util.NullBoolToBoolPtr(car.Today),
-			util.NullInt32ToScalar(car.BeginYear),
-			util.NullInt16ToScalar(car.BeginMonth),
-			util.NullInt32ToScalar(car.EndYear),
-			util.NullInt16ToScalar(car.EndMonth),
-			localizer,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("RenderYearsHTML(): %w", err)
-		}
-
-		result = append(result, CarSpecTableItem{
-			ID:                 itemID,
-			Name:               name,
-			YearsHTML:          template.HTML(yearsHTML), //nolint:gosec // Fixed month markup and escaped text.
-			TopPictureURL:      topPictureURL,
-			TopPictureImage:    topPicture,
-			BottomPictureURL:   bottomPictureURL,
-			BottomPictureImage: bottomPicture,
-			Values:             values,
-		})
-	}
-
-	collection, err := s.attributeCollection(ctx, specsZoneID)
-	if err != nil {
-		return nil, fmt.Errorf("load specification attributes: %w", err)
-	}
-
-	// remove empty attributes
-	attributes := s.removeEmpty(collection.recursive(0, 0), result)
-
-	attributes = s.flatternAttributes(attributes)
-
-	for idx := range attributes {
-		name, err := localizer.Localize(&i18n.LocalizeConfig{
-			DefaultMessage: &i18n.Message{
-				ID: attributes[idx].Name,
-			},
-		})
-		if err != nil {
-			return nil, fmt.Errorf("attrs.Specifications: localize message: %w", err)
-		}
-
-		attributes[idx].NameTranslated = name
-	}
-
-	units, err := s.i18nUnitsMap(ctx, lang)
-	if err != nil {
-		return nil, fmt.Errorf("i18nUnitsMap(): %w", err)
-	}
-
-	return &CarSpecTable{
-		Items:      result,
-		Attributes: attributes,
-		Units:      units,
-	}, nil
+func (s *Repository) Specifications(ctx context.Context, itemID int64, lang string) (*CarSpecTable, error) {
+	return s.specifications(ctx, []int64{itemID}, nil, lang)
 }
 
 func (s *Repository) ZoneItemsActualValues(
@@ -1387,6 +1256,137 @@ func (s *Repository) ChartData(ctx context.Context, attributeID int64) ([]ChartD
 // Localizer provides the same translations for attribute values and rating labels.
 func (s *Repository) Localizer(lang string) *i18n.Localizer {
 	return s.i18n.Localizer(lang)
+}
+
+func (s *Repository) specifications(
+	ctx context.Context, itemIDs []int64, parentNames map[int64]string, lang string,
+) (*CarSpecTable, error) {
+	if len(itemIDs) == 0 {
+		return &CarSpecTable{}, nil
+	}
+
+	cars, _, err := s.itemsRepository.List(ctx, &query.ItemListOptions{
+		ItemIDs:  itemIDs,
+		Language: lang,
+	}, &items.ItemFields{NameText: true}, items.OrderByName, false)
+	if err != nil {
+		return nil, fmt.Errorf("attrs.Specifications: List: %w", err)
+	}
+
+	specsZoneID, err := s.zoneByItemsList(ctx, cars)
+	if err != nil {
+		return nil, err
+	}
+
+	var actualValues map[int64]map[int64]Value
+
+	if specsZoneID > 0 {
+		actualValues, err = s.ZoneItemsActualValues(ctx, specsZoneID, itemIDs)
+		if err != nil {
+			return nil, fmt.Errorf("ZoneItemsActualValues(): %w", err)
+		}
+	} else {
+		actualValues, err = s.ItemsActualValues(ctx, itemIDs)
+		if err != nil {
+			return nil, fmt.Errorf("ItemsActualValues(): %w", err)
+		}
+	}
+
+	actualValuesText, err := s.actualValuesToText(ctx, actualValues, lang)
+	if err != nil {
+		return nil, fmt.Errorf("actualValuesToText(): %w", err)
+	}
+
+	topPictures, err := s.specPictures(ctx, itemIDs, pictures.OrderByTopPerspectives)
+	if err != nil {
+		return nil, err
+	}
+
+	bottomPictures, err := s.specPictures(ctx, itemIDs, pictures.OrderByBottomPerspectives)
+	if err != nil {
+		return nil, err
+	}
+
+	localizer := s.i18n.Localizer(lang)
+	result := make([]CarSpecTableItem, 0, len(cars))
+
+	for _, car := range cars {
+		itemID := car.ID
+		values := actualValuesText[itemID]
+
+		if values == nil {
+			values = make(map[int64]string)
+		}
+
+		if err := s.addEngineName(ctx, car, values, lang); err != nil {
+			return nil, err
+		}
+
+		name, ok := parentNames[itemID]
+		if !ok {
+			name, err = s.specificationName(car, lang)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		yearsHTML, err := items.RenderYearsHTML(
+			util.NullBoolToBoolPtr(car.Today),
+			util.NullInt32ToScalar(car.BeginYear),
+			util.NullInt16ToScalar(car.BeginMonth),
+			util.NullInt32ToScalar(car.EndYear),
+			util.NullInt16ToScalar(car.EndMonth),
+			localizer,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("RenderYearsHTML(): %w", err)
+		}
+
+		result = append(result, CarSpecTableItem{
+			ID:                 itemID,
+			Name:               name,
+			YearsHTML:          template.HTML(yearsHTML), //nolint:gosec // Fixed month markup and escaped text.
+			TopPictureURL:      topPictures[itemID].url,
+			TopPictureImage:    topPictures[itemID].image,
+			BottomPictureURL:   bottomPictures[itemID].url,
+			BottomPictureImage: bottomPictures[itemID].image,
+			Values:             values,
+		})
+	}
+
+	collection, err := s.attributeCollection(ctx, specsZoneID)
+	if err != nil {
+		return nil, fmt.Errorf("load specification attributes: %w", err)
+	}
+
+	// remove empty attributes
+	attributes := s.removeEmpty(collection.recursive(0, 0), result)
+
+	attributes = s.flatternAttributes(attributes)
+
+	for idx := range attributes {
+		name, err := localizer.Localize(&i18n.LocalizeConfig{
+			DefaultMessage: &i18n.Message{
+				ID: attributes[idx].Name,
+			},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("attrs.Specifications: localize message: %w", err)
+		}
+
+		attributes[idx].NameTranslated = name
+	}
+
+	units, err := s.i18nUnitsMap(ctx, lang)
+	if err != nil {
+		return nil, fmt.Errorf("i18nUnitsMap(): %w", err)
+	}
+
+	return &CarSpecTable{
+		Items:      result,
+		Attributes: attributes,
+		Units:      units,
+	}, nil
 }
 
 func (s *Repository) attributeCollection(ctx context.Context, zoneID int64) (attributeCollection, error) {
@@ -3078,41 +3078,53 @@ func ValueTableByType(typeID schema.AttrsAttributeTypeID) (ValueTable, error) {
 	return ValueTable{}, fmt.Errorf("%w: '%d'", errAttributeTypeNotSupported, typeID)
 }
 
-func (s *Repository) specPicture(
-	ctx context.Context, itemID int64, orderBy pictures.OrderBy,
-) (*CarSpecTableItemImage, string, error) {
-	row, err := s.picturesRepository.Picture(ctx, &query.PictureListOptions{
-		Status: schema.PictureStatusAccepted,
-		PictureItem: &query.PictureItemListOptions{
-			ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
-				ParentID: itemID,
-			},
-		},
-	}, nil, orderBy)
+type specPicture struct {
+	image *CarSpecTableItemImage
+	url   string
+}
+
+func (s *Repository) specPictures(
+	ctx context.Context,
+	ids []int64,
+	order pictures.OrderBy,
+) (map[int64]specPicture, error) {
+	rows, err := s.picturesRepository.SpecificationPreviews(ctx, ids, order)
 	if err != nil {
-		return nil, "", fmt.Errorf("attrs.specPicture: Picture: %w", err)
+		return nil, fmt.Errorf("load specification previews: %w", err)
 	}
 
-	var result *CarSpecTableItemImage
+	result := make(map[int64]specPicture, len(rows))
+	imageIDs := make(map[int]struct{})
 
-	if row.ImageID.Valid {
-		image, err := s.imageStorage.FormattedImage(ctx, int(row.ImageID.Int64), "picture-thumb-medium")
-		if err != nil {
-			return nil, "", fmt.Errorf("FormattedImage(): %w", err)
+	for itemID, row := range rows {
+		result[itemID] = specPicture{url: frontend.PicturePath(row.Identity)}
+		if row.ImageID.Valid {
+			imageIDs[int(row.ImageID.Int64)] = struct{}{}
 		}
+	}
 
-		if image != nil {
-			result = &CarSpecTableItemImage{
+	if len(imageIDs) == 0 {
+		return result, nil
+	}
+
+	images, err := s.imageStorage.FormattedImages(ctx, slices.Collect(maps.Keys(imageIDs)), "picture-thumb-medium")
+	if err != nil {
+		return nil, fmt.Errorf("load specification thumbnails: %w", err)
+	}
+
+	for itemID, row := range rows {
+		if image, ok := images[int(row.ImageID.Int64)]; row.ImageID.Valid && ok {
+			preview := result[itemID]
+			preview.image = &CarSpecTableItemImage{
 				Src:    image.Src(),
 				Width:  int(image.Width()),
 				Height: int(image.Height()),
 			}
+			result[itemID] = preview
 		}
 	}
 
-	pictureURL := frontend.PicturePath(row.Identity)
-
-	return result, pictureURL, nil
+	return result, nil
 }
 
 func (s *Repository) removeEmpty(
@@ -3228,53 +3240,29 @@ func (s *Repository) conflictingUserValues(
 	return result, conflict, nil
 }
 
-func (s *Repository) specificationName(
-	ctx context.Context,
-	car *items.Item,
-	contextItemID int64,
-	lang string,
-) (string, error) {
-	name := ""
-
-	if contextItemID > 0 {
-		itemParentRow, err := s.itemsRepository.ItemParent(ctx, &query.ItemParentListOptions{
-			ItemID:   car.ID,
-			ParentID: contextItemID,
-			Language: lang,
-		}, items.ItemParentFields{Name: true})
-		if err != nil && !errors.Is(err, items.ErrItemNotFound) {
-			return "", fmt.Errorf("ItemParent(): %w", err)
-		}
-
-		if err == nil {
-			name = itemParentRow.Name
-		}
-	} else {
-		formatterOptions := items.ItemNameFormatterOptions{
-			BeginModelYear:         util.NullInt32ToScalar(car.BeginModelYear),
-			EndModelYear:           util.NullInt32ToScalar(car.EndModelYear),
-			BeginModelYearFraction: util.NullStringToString(car.BeginModelYearFraction),
-			EndModelYearFraction:   util.NullStringToString(car.EndModelYearFraction),
-			Spec:                   car.SpecShortName,
-			SpecFull:               car.SpecName,
-			Body:                   car.Body,
-			Name:                   car.NameOnly,
-			BeginYear:              util.NullInt32ToScalar(car.BeginYear),
-			EndYear:                util.NullInt32ToScalar(car.EndYear),
-			Today:                  util.NullBoolToBoolPtr(car.Today),
-			BeginMonth:             util.NullInt16ToScalar(car.BeginMonth),
-			EndMonth:               util.NullInt16ToScalar(car.EndMonth),
-		}
-
-		nameText, err := s.nameFormatter.FormatText(formatterOptions, lang)
-		if err != nil {
-			return "", fmt.Errorf("format specification name: %w", err)
-		}
-
-		name = nameText
+func (s *Repository) specificationName(car *items.Item, lang string) (string, error) {
+	formatterOptions := items.ItemNameFormatterOptions{
+		BeginModelYear:         util.NullInt32ToScalar(car.BeginModelYear),
+		EndModelYear:           util.NullInt32ToScalar(car.EndModelYear),
+		BeginModelYearFraction: util.NullStringToString(car.BeginModelYearFraction),
+		EndModelYearFraction:   util.NullStringToString(car.EndModelYearFraction),
+		Spec:                   car.SpecShortName,
+		SpecFull:               car.SpecName,
+		Body:                   car.Body,
+		Name:                   car.NameOnly,
+		BeginYear:              util.NullInt32ToScalar(car.BeginYear),
+		EndYear:                util.NullInt32ToScalar(car.EndYear),
+		Today:                  util.NullBoolToBoolPtr(car.Today),
+		BeginMonth:             util.NullInt16ToScalar(car.BeginMonth),
+		EndMonth:               util.NullInt16ToScalar(car.EndMonth),
 	}
 
-	return name, nil
+	nameText, err := s.nameFormatter.FormatText(formatterOptions, lang)
+	if err != nil {
+		return "", fmt.Errorf("format specification name: %w", err)
+	}
+
+	return nameText, nil
 }
 
 func (s *Repository) addEngineName(ctx context.Context, car *items.Item, values map[int64]string, lang string) error {

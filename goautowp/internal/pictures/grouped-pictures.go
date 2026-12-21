@@ -139,3 +139,49 @@ func windowOrder(selection *goqu.SelectDataset) []any {
 
 	return order
 }
+
+// SpecificationPreviews selects the first accepted picture for each ancestor in the requested perspective order.
+func (s *Repository) SpecificationPreviews(
+	ctx context.Context, ids []int64, order OrderBy,
+) (map[int64]*schema.PictureRow, error) {
+	result := make(map[int64]*schema.PictureRow, len(ids))
+	if len(ids) == 0 {
+		return result, nil
+	}
+
+	options := &query.PictureListOptions{
+		Status: schema.PictureStatusAccepted,
+		PictureItem: &query.PictureItemListOptions{
+			ItemParentCacheAncestor: &query.ItemParentCacheListOptions{ParentIDs: ids},
+		},
+	}
+
+	selection, err := s.PictureSelect(options, nil, order)
+	if err != nil {
+		return nil, err
+	}
+
+	cacheAlias := options.PictureItem.ItemParentCacheAncestorAlias(options.PictureItemAlias(query.PictureAlias, 0))
+	parent := goqu.T(cacheAlias).Col(schema.ItemParentCacheTableParentIDColName)
+	picture := goqu.T(query.PictureAlias)
+	selection = selection.Select(parent, picture.Col(schema.PictureTableIDColName),
+		picture.Col(schema.PictureTableIdentityColName), picture.Col(schema.PictureTableImageIDColName)).
+		GroupByAppend(parent).
+		Distinct(parent).OrderPrepend(parent.Asc()).OrderAppend(picture.Col(schema.PictureTableIDColName).Asc())
+
+	var rows []struct {
+		schema.PictureRow
+
+		ParentID int64 `db:"parent_id"`
+	}
+
+	if err := selection.ScanStructsContext(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("select specification previews: %w", err)
+	}
+
+	for i := range rows {
+		result[rows[i].ParentID] = &rows[i].PictureRow
+	}
+
+	return result, nil
+}

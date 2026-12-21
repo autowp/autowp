@@ -11,7 +11,10 @@
 </div>
 
 <div>
-  <app-resource-status [resource]="parametersResource" />
+  <app-resource-status
+    [resource]="parametersResource"
+    [empty]="parametersResource.hasValue() && !parametersResource.value().length"
+  />
   @if (parametersResource.hasValue()) {
     <div class="nav nav-pills">
       @for (param of parametersResource.value(); track param.id) {
@@ -27,8 +30,11 @@
       }
     </div>
   }
-  <app-resource-status [resource]="chartResource" />
-  @if (chartResource.hasValue() && chartResource.value().data.length) {
+  <app-resource-status
+    [resource]="chartResource"
+    [empty]="chartResource.hasValue() && !chartResource.value().labels.length"
+  />
+  @if (chartResource.hasValue() && chartResource.value().labels.length) {
     @let chart = chartResource.value();
     <canvas
       baseChart

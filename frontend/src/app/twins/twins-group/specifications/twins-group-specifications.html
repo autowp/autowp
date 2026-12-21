@@ -8,8 +8,7 @@
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
+<app-resource-status [resource]="htmlResource" />
 @if (html(); as html) {
   <div [innerHtml]="html"></div>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

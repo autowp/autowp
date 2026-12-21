@@ -11,6 +11,7 @@ import (
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemparentextractor"
 	"github.com/autowp/goautowp/internal/transport/grpc/picturemapper"
@@ -269,4 +270,39 @@ func TestDescendantPicturesBatchCancellationAndNestedError(t *testing.T) {
 	}, "en", authn.User{})
 	require.Error(t, err)
 	require.Nil(t, result)
+}
+
+func TestSpecificationPreviews(t *testing.T) {
+	t.Parallel()
+	fixture, db, pool := newDescendantPicturesExtractor(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, "ALTER TABLE pg_temp.picture_item ADD COLUMN perspective_id int")
+	require.NoError(t, err)
+	_, err = pool.ExecContext(ctx, `UPDATE pg_temp.picture_item SET perspective_id =
+ CASE WHEN picture_id = 6 THEN $1::int ELSE $2::int END`, schema.PerspectiveBackStrict, schema.PerspectiveFrontStrict)
+	require.NoError(t, err)
+	repo, err := fixture.pictures.dependencies.PicturesRepository(ctx)
+	require.NoError(t, err)
+
+	for _, test := range []struct {
+		order pictures.OrderBy
+		want  int64
+	}{
+		{pictures.OrderByTopPerspectives, 3},
+		{pictures.OrderByBottomPerspectives, 6},
+	} {
+		logger := &testutil.QueryLogger{}
+		db.Logger(logger)
+
+		got, err := repo.SpecificationPreviews(ctx, []int64{10, 20, 30, 40}, test.order)
+
+		db.Logger(nil)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, logger.Queries.Load())
+		require.Len(t, got, 3)
+		require.Equal(t, test.want, got[10].ID)
+		require.Equal(t, test.want, got[20].ID)
+		require.EqualValues(t, 11, got[30].ID)
+		require.NotContains(t, got, int64(40))
+	}
 }
