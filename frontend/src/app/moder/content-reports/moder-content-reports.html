@@ -113,7 +113,7 @@
               type="button"
               class="btn btn-success"
               i18n
-              [disabled]="row.resolution().submitting() || row.resolution().invalid()"
+              [disabled]="resolved().has(row.report.id) || row.resolution().submitting() || row.resolution().invalid()"
               (click)="resolve(row, true)"
             >
               Accept
@@ -122,7 +122,7 @@
               type="button"
               class="btn btn-outline-danger"
               i18n
-              [disabled]="row.resolution().submitting() || row.resolution().invalid()"
+              [disabled]="resolved().has(row.report.id) || row.resolution().submitting() || row.resolution().invalid()"
               (click)="resolve(row, false)"
             >
               Reject

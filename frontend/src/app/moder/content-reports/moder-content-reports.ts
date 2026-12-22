@@ -50,6 +50,8 @@ export class ModerContentReports implements OnInit {
   readonly #userService = inject(UserService);
   readonly #toasts = inject(ToastsService);
 
+  protected readonly resolved = signal(new Set<string>());
+
   readonly #filterModel = signal({
     status: `${ContentReportStatus.CONTENT_REPORT_STATUS_OPEN}`,
     entityType: `${ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED}`,
@@ -96,6 +98,8 @@ export class ModerContentReports implements OnInit {
           return throwError(() => error);
         }),
         map((response) => {
+          const currentIds = new Set(response.items?.map((item) => item.id));
+          this.resolved.update((ids) => new Set([...ids].filter((id) => currentIds.has(id))));
           const previousForms = new Map(this.#rowForms);
           this.#rowForms.clear();
           return {
@@ -196,6 +200,7 @@ export class ModerContentReports implements OnInit {
   }
 
   protected resolve(row: ContentReportInList, accepted: boolean): void {
+    if (this.resolved().has(row.report.id) || row.resolution().submitting()) return;
     void submit(row.resolution, async () => {
       try {
         await firstValueFrom(
@@ -207,6 +212,7 @@ export class ModerContentReports implements OnInit {
             }),
           ),
         );
+        this.resolved.update((ids) => new Set(ids).add(row.report.id));
         this.dataResource.reload();
       } catch (error: unknown) {
         this.#toasts.handleError(error);
