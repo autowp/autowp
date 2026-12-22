@@ -169,7 +169,8 @@ export class UserService {
     return forkJoin(
       chunks.map((chunk) =>
         this.#usersClient.getUsers(
-          new UsersRequest({id: chunk, limit: chunk.length}),
+          // IDs already bound the result. A limit would request a paginator and a COUNT.
+          new UsersRequest({id: chunk}),
           authenticated ? undefined : skipAuthMetadata(),
         ),
       ),
