@@ -1,4 +1,3 @@
-import type {Topic} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
@@ -10,6 +9,7 @@ import {
   CommentsUnSubscribeRequest,
   GetThemeRequest,
   GetTopicRequest,
+  Topic,
 } from '@grpc/spec.pb';
 import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
@@ -107,7 +107,8 @@ export class ForumsTopic {
         ? this.#comments.unSubscribe(new CommentsUnSubscribeRequest(params))
         : this.#comments.subscribe(new CommentsSubscribeRequest(params));
       await firstValueFrom(request);
-      if (this.topicData() === topic) this.topicResource.reload();
+      if (this.topicData() === topic)
+        this.topicResource.set(Object.assign(new Topic(), topic, {subscription: !topic.subscription}));
     } catch (error) {
       this.#toastService.handleError(error);
     } finally {

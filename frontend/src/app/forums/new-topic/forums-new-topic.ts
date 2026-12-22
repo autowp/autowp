@@ -3,7 +3,7 @@ import type {Theme} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {RouteParam} from '@utils/route-param';
 
-import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {form, FormField, submit, validate} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
@@ -33,6 +33,7 @@ import {firstValueFrom} from 'rxjs';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ForumsNewTopic implements OnInit {
+  readonly #destroyRef = inject(DestroyRef);
   readonly #router = inject(Router);
   readonly #notFound = inject(NotFoundService);
   protected readonly auth = inject(AuthService);
@@ -110,6 +111,7 @@ export class ForumsNewTopic implements OnInit {
             }),
           ),
         );
+        if (this.#destroyRef.destroyed || this.themeData() !== theme) return;
         void this.#router.navigate(['/forums/topic', response.id]);
       } catch (error: unknown) {
         if (error instanceof GrpcStatusEvent && error.statusCode === 3) {
