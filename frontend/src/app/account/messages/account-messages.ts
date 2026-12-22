@@ -90,21 +90,28 @@ export class AccountMessages {
         tap((response) => {
           this.#messageService.seen(response.items ?? []);
         }),
-        switchMap((response) =>
-          this.#userService.getUserMap$((response.items ?? []).map((message) => message.authorId)).pipe(
-            map((authors) => ({
-              items: (response.items ?? []).map((message) => ({message, author: authors.get(message.authorId)})),
-              paginator: response.paginator,
-              sendingBlocked: response.sendingBlocked,
-            })),
-          ),
-        ),
+        map((response) => ({
+          items: (response.items ?? []).map((message) => ({
+            message,
+            profileId: params.folder === 'sent' ? message.toUserId : message.authorId,
+          })),
+          paginator: response.paginator,
+          sendingBlocked: response.sendingBlocked,
+        })),
       );
     },
   });
   protected readonly messages = computed(() =>
     this.messagesResource.hasValue() ? this.messagesResource.value() : undefined,
   );
+
+  protected readonly profilesResource = rxResource({
+    params: () =>
+      this.messages()
+        ?.items.map((row) => row.profileId)
+        .filter((id) => id !== '0'),
+    stream: ({params: ids}) => this.#userService.getUserMap$(ids),
+  });
 
   constructor() {
     effect(() => {

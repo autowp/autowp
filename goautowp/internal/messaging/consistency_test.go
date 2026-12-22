@@ -68,7 +68,7 @@ func TestReadAfterPreparation(t *testing.T) {
 	// Inbox retrieval works but the subsequent dialog-count query requires deleted_by_from.
 	_, err := pool.ExecContext(ctx, "ALTER TABLE pg_temp.personal_message RENAME COLUMN deleted_by_from TO broken")
 	require.NoError(t, err)
-	_, _, err = repo.GetInbox(ctx, 7, 1)
+	_, _, err = repo.GetInbox(ctx, 7, 1, false)
 	require.Error(t, err)
 	require.Zero(t, events)
 
@@ -82,7 +82,7 @@ func TestReadAfterPreparation(t *testing.T) {
 	require.NoError(t, err)
 
 	for range 2 {
-		_, _, err = repo.GetInbox(ctx, 7, 1)
+		_, _, err = repo.GetInbox(ctx, 7, 1, false)
 		require.NoError(t, err)
 	}
 
@@ -98,9 +98,9 @@ func TestEqualTimestampPages(t *testing.T) {
 		INSERT INTO personal_message (id,from_user_id,to_user_id,created_at,deleted_by_from,deleted_by_to)
 		SELECT n,8,7,now(),false,false FROM generate_series(1,21) n;`)
 	require.NoError(t, err)
-	first, _, err := repo.GetInbox(ctx, 7, 1)
+	first, _, err := repo.GetInbox(ctx, 7, 1, false)
 	require.NoError(t, err)
-	second, _, err := repo.GetInbox(ctx, 7, 2)
+	second, _, err := repo.GetInbox(ctx, 7, 2, false)
 	require.NoError(t, err)
 	require.Len(t, first, MessagesPerPage)
 	require.Len(t, second, 1)

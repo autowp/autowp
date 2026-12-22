@@ -28,6 +28,9 @@ func newDialogBatchRepository(t *testing.T) (*Repository, *sql.DB) {
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 	_, err = pool.ExecContext(t.Context(), `
+ CREATE TEMP TABLE users (id bigint PRIMARY KEY, deleted boolean);
+ INSERT INTO users VALUES (7,false),(8,false),(9,false);
+ CREATE TEMP TABLE user_user_preferences (user_id bigint,to_user_id bigint,blacklist boolean);
  CREATE TEMP TABLE personal_message (
  id bigint PRIMARY KEY,from_user_id bigint,to_user_id bigint,readen boolean DEFAULT false,
  contents text DEFAULT 'body',created_at timestamptz,deleted_by_from boolean,deleted_by_to boolean
@@ -117,7 +120,7 @@ func TestDialogBatchPreservesReadMarking(t *testing.T) {
 	repo, _ := newDialogBatchRepository(t)
 	logger := &dialogQueryLogger{}
 	repo.db.Logger(logger)
-	messages, pages, err := repo.GetInbox(t.Context(), 7, 1)
+	messages, pages, err := repo.GetInbox(t.Context(), 7, 1, false)
 	require.NoError(t, err)
 	require.NotEmpty(t, messages)
 	require.NotNil(t, pages)
@@ -153,6 +156,29 @@ func TestDialogBatchPreservesReadMarking(t *testing.T) {
 
 		if message.DialogWithUserID != 0 {
 			require.Equal(t, expected, message.DialogCount)
+		}
+	}
+}
+
+func TestInboxReplyAvailability(t *testing.T) {
+	t.Parallel()
+	repo, pool := newDialogBatchRepository(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+  TRUNCATE pg_temp.personal_message;
+  INSERT INTO pg_temp.users VALUES (10,true);
+  INSERT INTO pg_temp.user_user_preferences VALUES (8,7,true),(7,9,true);
+  INSERT INTO pg_temp.personal_message (id,from_user_id,to_user_id,created_at,deleted_by_to)
+  SELECT id,sender,7,now(),false FROM (VALUES (1,8),(2,8),(3,9),(4,7),(5,10)) AS m(id,sender);`)
+	require.NoError(t, err)
+
+	for _, admin := range []bool{false, true} {
+		rows, _, err := repo.GetInbox(ctx, 7, 1, admin)
+		require.NoError(t, err)
+		require.Len(t, rows, 5)
+
+		for _, row := range rows {
+			require.Equal(t, row.DialogWithUserID == 9 || (admin && row.DialogWithUserID == 8), row.CanReply)
 		}
 	}
 }

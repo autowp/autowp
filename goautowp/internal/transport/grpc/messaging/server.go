@@ -221,8 +221,8 @@ func (s *Server) GetMessages(
 
 	var sendingBlocked bool
 
-	if in.GetFolder() == "dialog" && in.GetUserId() != 0 &&
-		!util.Contains(userCtx.Roles, users.RoleAdmin) {
+	admin := util.Contains(userCtx.Roles, users.RoleAdmin)
+	if in.GetFolder() == "dialog" && in.GetUserId() != 0 && !admin {
 		sendingBlocked, err = s.repository.IsBlacklisted(ctx, in.GetUserId(), userCtx.UserID)
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
@@ -236,7 +236,12 @@ func (s *Server) GetMessages(
 
 	switch in.GetFolder() {
 	case "inbox":
-		messages, pages, err = s.repository.GetInbox(ctx, userCtx.UserID, in.GetPage())
+		messages, pages, err = s.repository.GetInbox(
+			ctx,
+			userCtx.UserID,
+			in.GetPage(),
+			util.Contains(userCtx.Roles, users.RoleAdmin),
+		)
 	case "sent":
 		messages, pages, err = s.repository.GetSentbox(ctx, userCtx.UserID, in.GetPage())
 	case "system":

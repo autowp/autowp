@@ -27,23 +27,23 @@
       }
     }
 
+    <app-resource-status [resource]="profilesResource" />
     <div class="comments">
       @for (message of data.items; track message.message.id) {
         <div class="message">
-          @if (message.message.authorId !== '0') {
-            @if (message.author; as author) {
+          @if (message.profileId !== '0') {
+            @if (profilesResource.hasValue() && profilesResource.value().get(message.profileId); as profile) {
               <div>
-                <app-user [user]="author" />
+                <app-user [user]="profile" />
               </div>
               <div class="photo">
-                @if (!author.deleted) {
-                  <a [routerLink]="author.route">
-                    @if (author.avatar) {
-                      <img alt="" class="rounded" loading="lazy" [src]="author.avatar.src" />
-                    }
-                    @if (author.gravatar && !author.avatar) {
-                      <img alt="" class="rounded" loading="lazy" [src]="author.gravatar" />
-                    }
+                @let photo = profile.avatar?.src || profile.gravatar;
+                @if (!profile.deleted && photo) {
+                  <a
+                    [routerLink]="profile.route"
+                    [attr.aria-label]="profile.name || profile.identity || `user${profile.id}`"
+                  >
+                    <img alt="" class="rounded" loading="lazy" [src]="photo" />
                   </a>
                 }
               </div>

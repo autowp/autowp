@@ -10,6 +10,7 @@ export class MessageDialogService {
 
   public showDialog(userId: string, sentCallback?: () => void, cancelCallback?: () => void) {
     const modalRef = this.#modalService.open(ModalMessage, {
+      beforeDismiss: (): boolean => !componentRef.instance.submitting(),
       centered: true,
       size: 'lg',
     });

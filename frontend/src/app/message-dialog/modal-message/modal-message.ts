@@ -32,6 +32,7 @@ export class ModalMessage {
     });
     disabled(path.text, {when: ({state}) => state.submitting()});
   });
+  readonly submitting = computed(() => this.form().submitting());
   protected readonly sent = signal(false);
 
   protected send() {

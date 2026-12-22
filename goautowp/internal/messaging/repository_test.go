@@ -84,7 +84,7 @@ func TestGetInbox(t *testing.T) {
 	t.Parallel()
 
 	s := createRepository(t)
-	_, _, err := s.GetInbox(t.Context(), 1, 1)
+	_, _, err := s.GetInbox(t.Context(), 1, 1, false)
 	require.NoError(t, err)
 }
 

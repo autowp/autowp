@@ -28,7 +28,9 @@ var (
 )
 
 type Options struct {
-	AllMessagesLink bool
+	AllMessagesLink   bool
+	checkInboxReplies bool
+	admin             bool
 }
 
 const (
@@ -313,6 +315,7 @@ func (s *Repository) GetInbox(
 	ctx context.Context,
 	userID int64,
 	page int32,
+	admin bool,
 ) ([]Message, *util.Pages, error) {
 	paginator := util.Paginator{
 		SQLSelect:         s.getInboxSelect(userID),
@@ -320,7 +323,7 @@ func (s *Repository) GetInbox(
 		CurrentPageNumber: page,
 	}
 
-	return s.getBox(ctx, userID, paginator, Options{AllMessagesLink: true})
+	return s.getBox(ctx, userID, paginator, Options{AllMessagesLink: true, checkInboxReplies: true, admin: admin})
 }
 
 func (s *Repository) GetSentbox(
@@ -594,6 +597,12 @@ func (s *Repository) getBox(
 		return nil, nil, err
 	}
 
+	if options.checkInboxReplies {
+		if err := s.setInboxReplyAvailability(ctx, userID, list, options.admin); err != nil {
+			return nil, nil, err
+		}
+	}
+
 	if userID > 0 {
 		err = s.markReadenRows(ctx, msgs, userID)
 		if err != nil {
@@ -662,7 +671,7 @@ func (s *Repository) prepareList(
 		canDelete := msg.FromUserID.Valid && msg.FromUserID.Int64 == userID ||
 			msg.ToUserID == userID
 		authorIsMe := msg.FromUserID.Valid && msg.FromUserID.Int64 == userID
-		canReply := msg.FromUserID.Valid && !authorIsMe //  && ! $author['deleted']
+		canReply := msg.FromUserID.Valid && !authorIsMe
 
 		dialogWithUserID := dialogPartnerID(userID, msg)
 
@@ -701,6 +710,48 @@ func (s *Repository) prepareList(
 	}
 
 	return messages, nil
+}
+
+func (s *Repository) setInboxReplyAvailability(
+	ctx context.Context,
+	userID int64,
+	messages []Message,
+	admin bool,
+) error {
+	peers := make(map[int64]bool)
+
+	for _, message := range messages {
+		if message.CanReply {
+			peers[message.DialogWithUserID] = false
+		}
+	}
+
+	if len(peers) == 0 {
+		return nil
+	}
+
+	active := s.db.From(schema.UserTable).Select(schema.UserTableIDCol).
+		Where(schema.UserTableIDCol.In(slices.Collect(maps.Keys(peers))), schema.UserTableDeletedCol.IsFalse())
+	if !admin {
+		blocked := s.db.From(schema.UserUserPreferencesTable).Select(schema.UserUserPreferencesTableUserIDCol).
+			Where(schema.UserUserPreferencesTableToUserIDCol.Eq(userID), schema.UserUserPreferencesTableBlacklistCol.IsTrue())
+		active = active.Where(schema.UserTableIDCol.NotIn(blocked))
+	}
+
+	var ids []int64
+	if err := active.ScanValsContext(ctx, &ids); err != nil {
+		return fmt.Errorf("load inbox reply recipients: %w", err)
+	}
+
+	for _, id := range ids {
+		peers[id] = true
+	}
+
+	for i, message := range messages {
+		messages[i].CanReply = message.CanReply && peers[message.DialogWithUserID]
+	}
+
+	return nil
 }
 
 func dialogPartnerID(userID int64, msg schema.PersonalMessageRow) int64 {

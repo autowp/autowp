@@ -1,6 +1,13 @@
 <div class="modal-header">
   <h3 class="modal-title" i18n>Send personal message</h3>
-  <button class="btn-close" type="button" aria-label="Close" i18n-aria-label (click)="activeModal.dismiss()"></button>
+  <button
+    class="btn-close"
+    type="button"
+    aria-label="Close"
+    i18n-aria-label
+    [disabled]="submitting()"
+    (click)="activeModal.dismiss()"
+  ></button>
 </div>
 <div class="modal-body">
   <textarea
@@ -23,28 +30,22 @@
   <button
     type="button"
     class="btn"
-    [disabled]="form().submitting() || form().invalid()"
+    [disabled]="submitting() || form().invalid()"
     [class.btn-success]="sent()"
     [class.btn-primary]="!sent()"
     (click)="send()"
   >
-    @if (form().submitting()) {
+    @if (submitting()) {
       <span i18n>sending …</span>
     }
     @if (sent()) {
       <span i18n>sent</span>
     }
-    @if (!form().submitting() && !sent()) {
+    @if (!submitting() && !sent()) {
       <span i18n>send</span>
     }
   </button>
-  <button
-    type="button"
-    class="btn btn-secondary cancel"
-    i18n
-    [disabled]="form().submitting()"
-    (click)="activeModal.dismiss()"
-  >
+  <button type="button" class="btn btn-secondary cancel" i18n [disabled]="submitting()" (click)="activeModal.dismiss()">
     cancel
   </button>
 </div>

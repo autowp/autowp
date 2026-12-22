@@ -1,11 +1,10 @@
-import type {Observable} from 'rxjs';
-
-import {AsyncPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
+import {rxResource} from '@angular/core/rxjs-interop';
 import {AchievementsClient} from '@grpc/spec.pbsc';
 import {Empty} from '@ngx-grpc/well-known-types';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {ACHIEVEMENT_CODES, getAchievementDescriptionTranslation, getAchievementTranslation} from '@utils/translations';
-import {catchError, map, of} from 'rxjs';
+import {map} from 'rxjs';
 
 interface AchievementGroup {
   codes: string[];
@@ -36,7 +35,7 @@ function buildGroups(codes: string[]): AchievementGroup[] {
 
 @Component({
   selector: 'app-achievements',
-  imports: [AsyncPipe],
+  imports: [ResourceStatus],
   templateUrl: './achievements.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -45,12 +44,17 @@ export class Achievements {
 
   protected readonly groups: AchievementGroup[] = buildGroups(ACHIEVEMENT_CODES);
 
-  protected readonly counts$: Observable<Record<string, string>> = this.#achievementsClient
-    .getAchievementStats(new Empty())
-    .pipe(
-      map((response) => Object.fromEntries((response.items ?? []).map((item) => [item.code, item.usersCount]))),
-      catchError(() => of({})),
-    );
+  protected readonly countsResource = rxResource({
+    id: 'achievement-stats',
+    stream: () =>
+      this.#achievementsClient
+        .getAchievementStats(new Empty())
+        .pipe(
+          map((response): Record<string, string> =>
+            Object.fromEntries((response.items ?? []).map((item) => [item.code, item.usersCount])),
+          ),
+        ),
+  });
 
   protected getAchievementTranslation(code: string): string {
     return getAchievementTranslation(code);
