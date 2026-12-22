@@ -1,22 +1,4 @@
-<ng-template #popover>
-  <app-resource-status [resource]="responseResource" />
-  @if (responseResource.hasValue() ? responseResource.value() : undefined; as response) {
-    <div>
-      @if ((response.items || []).length > 0) {
-        @if (response.brand?.brandicon?.src) {
-          <img alt="" class="brand-preview" [src]="response.brand.brandicon.src" />
-        }
-        @for (item of (response.items || []).slice(0, 10); track item.id) {
-          <p [innerHTML]="item.nameHtml"></p>
-        }
-        @if ((response.items || []).length > 10) {
-          <p><em i18n>and others</em></p>
-        }
-        <br class="clear-both" />
-      }
-    </div>
-  }
-</ng-template>
+<ng-template #popover><app-brand-new-items [brandId]="brand().id" /></ng-template>
 
 @if (brand(); as brand) {
   @if (icons(); as icons) {
@@ -30,27 +12,26 @@
   <h4>
     <a class="me-1" [routerLink]="['/', brand.catname]">{{ brand.name }}</a>
     <small class="badge bg-secondary-subtle text-secondary-emphasis"
-      >{{ brand.itemsCount - brand.newItemsCount
-      }}<button
-        #details="ngbPopover"
-        type="button"
-        class="text-danger border-0 bg-transparent p-0"
-        autoClose="inside"
-        triggers="mouseenter:mouseleave focusin:focusout"
-        popoverTitle="New {{ brand.name }} vehicles"
-        i18n-popoverTitle
-        [attr.aria-expanded]="details.isOpen()"
-        [hidden]="brand.newItemsCount <= 0"
-        [ngbPopover]="popover"
-        (click)="details.open()"
-        (shown)="popoverOpen.set(true)"
-        (hidden)="popoverOpen.set(false)"
-      >
-        <span class="visually-hidden">{{ brand.name }}&ngsp;<ng-container i18n>new</ng-container>&ngsp;</span>+{{
-          brand.newItemsCount
-        }}
-      </button></small
-    >
+      >{{ brand.itemsCount - brand.newItemsCount }}
+      @if (brand.newItemsCount > 0) {
+        <button
+          #details="ngbPopover"
+          type="button"
+          class="text-danger border-0 bg-transparent p-0"
+          autoClose="inside"
+          triggers="mouseenter:mouseleave focusin:focusout"
+          popoverTitle="New {{ brand.name }} vehicles"
+          i18n-popoverTitle
+          [attr.aria-expanded]="details.isOpen()"
+          [ngbPopover]="popover"
+          (click)="details.open()"
+        >
+          <span class="visually-hidden">{{ brand.name }}&ngsp;<ng-container i18n>new</ng-container>&ngsp;</span>+{{
+            brand.newItemsCount
+          }}
+        </button>
+      }
+    </small>
   </h4>
   <p>
     <small><ng-container i18n>pictures:</ng-container> {{ brand.acceptedPicturesCount }}</small>

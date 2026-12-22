@@ -1,22 +1,4 @@
-<ng-template #popover>
-  <app-resource-status [resource]="responseResource" />
-  @if (responseResource.hasValue() ? responseResource.value() : undefined; as response) {
-    <div>
-      @if ((response.items || []).length > 0) {
-        @if (response.brand?.brandicon?.src) {
-          <img alt="" class="brand-preview" [src]="response.brand.brandicon.src" />
-        }
-        @for (item of (response.items || []).slice(0, 10); track item.id) {
-          <p [innerHTML]="item.nameHtml"></p>
-        }
-        @if ((response.items || []).length > 10) {
-          <p><em i18n>and others</em></p>
-        }
-        <br class="clear-both" />
-      }
-    </div>
-  }
-</ng-template>
+<ng-template #popover><app-brand-new-items [brandId]="brand().id" /></ng-template>
 @if (brand(); as brand) {
   <app-name-count
     [routerLink]="brand.catname"
@@ -25,7 +7,5 @@
     [newCount]="brand.newItemsCount"
     [popover]="popover"
     [popoverTitle]="popoverTitle()"
-    (popoverShown)="popoverOpen.set(true)"
-    (popoverHidden)="popoverOpen.set(false)"
   />
 }
