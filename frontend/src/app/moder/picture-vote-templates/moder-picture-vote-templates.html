@@ -28,6 +28,7 @@
       class="btn btn-danger btn-sm"
       aria-label="Delete"
       i18n-aria-label
+      [disabled]="deleting() || form().submitting()"
       (click)="deleteTemplate(template)"
     >
       <span class="bi bi-x" aria-hidden="true"></span>
@@ -49,7 +50,7 @@
       <option value="1" class="text-success" i18n>Positive</option>
     </select>
   </div>
-  <button type="submit" class="btn btn-primary" [disabled]="form().submitting() || form().invalid()">
+  <button type="submit" class="btn btn-primary" [disabled]="deleting() || form().submitting() || form().invalid()">
     <ng-container i18n>Submit</ng-container>
   </button>
 </form>

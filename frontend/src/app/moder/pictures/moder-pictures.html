@@ -1,5 +1,4 @@
-@let vehicleTypeOptions = vehicleTypeOptions$ | async;
-@let perspectiveOptions = perspectiveOptions$ | async;
+@let vehicleTypeOptions = vehicleTypeOptions$ | async; @let perspectiveOptions = perspectiveOptions$ | async;
 
 <app-resource-status [resource]="dataResource" />
 <nav aria-label="breadcrumb" i18n-aria-label>
@@ -457,7 +456,6 @@
   <div class="col-lg-8 col-md-8">
     <h2>
       <ng-container i18n>Pictures</ng-container>&ngsp;
-
       @if (data(); as data) {
         @if (data.paginator; as paginator) {
           @if (paginator.totalItemCount) {
@@ -496,18 +494,17 @@
           </button>
           @if (data(); as data) {
             <div ngbDropdownMenu>
-              @for (template of moderVoteTemplateOptions(); track template) {
-                <div role="menuitem">
-                  @if (template.vote > 0) {
-                    <button
-                      type="button"
-                      class="btn btn-link dropdown-item"
-                      (click)="votePictures(data.pictures, template.vote, template.message)"
-                    >
-                      {{ template.message }}
-                    </button>
-                  }
-                </div>
+              @for (template of moderVoteTemplateOptions(); track template.id) {
+                @if (template.vote > 0) {
+                  <button
+                    type="button"
+                    class="dropdown-item"
+                    [disabled]="bulkUpdating()"
+                    (click)="votePictures(data.pictures, template.vote, template.message)"
+                  >
+                    {{ template.message }}
+                  </button>
+                }
               }
             </div>
           }
@@ -524,18 +521,17 @@
           </button>
           @if (data(); as data) {
             <div ngbDropdownMenu>
-              @for (template of moderVoteTemplateOptions(); track template) {
-                <div role="menuitem">
-                  @if (template.vote < 0) {
-                    <a
-                      tabindex="0"
-                      class="dropdown-item"
-                      (click)="votePictures(data.pictures, template.vote, template.message)"
-                      (keyup.enter)="votePictures(data.pictures, template.vote, template.message)"
-                      >{{ template.message }}</a
-                    >
-                  }
-                </div>
+              @for (template of moderVoteTemplateOptions(); track template.id) {
+                @if (template.vote < 0) {
+                  <button
+                    type="button"
+                    class="dropdown-item"
+                    [disabled]="bulkUpdating()"
+                    (click)="votePictures(data.pictures, template.vote, template.message)"
+                  >
+                    {{ template.message }}
+                  </button>
+                }
               }
             </div>
           }

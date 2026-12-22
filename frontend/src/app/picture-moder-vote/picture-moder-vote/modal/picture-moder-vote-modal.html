@@ -1,6 +1,13 @@
 <div class="modal-header">
   <h3 class="modal-title" i18n>Custom reason</h3>
-  <button type="button" class="btn-close" aria-label="Close" i18n-aria-label (click)="activeModal.dismiss()"></button>
+  <button
+    type="button"
+    class="btn-close"
+    aria-label="Close"
+    i18n-aria-label
+    [disabled]="pending()"
+    (click)="activeModal.dismiss()"
+  ></button>
 </div>
 <div class="modal-body">
   <div class="mb-3">
@@ -15,14 +22,16 @@
   </div>
 </div>
 <div class="modal-footer">
-  <button type="button" class="btn btn-secondary" i18n (click)="activeModal.dismiss()">Cancel</button>
+  <button type="button" class="btn btn-secondary" [disabled]="pending()" (click)="activeModal.dismiss()">
+    <ng-container i18n>Cancel</ng-container>
+  </button>
   <button
     type="button"
     class="btn"
     i18n
     [class.btn-danger]="vote() < 0"
     [class.btn-success]="vote() > 0"
-    [disabled]="form().submitting() || form().invalid()"
+    [disabled]="pending() || form().invalid()"
     (click)="ok()"
   >
     Send

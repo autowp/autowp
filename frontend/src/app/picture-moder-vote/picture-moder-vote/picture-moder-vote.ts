@@ -2,7 +2,7 @@ import type {OnInit, ResourceRef} from '@angular/core';
 import type {Picture, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
-import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbModal} from '@ng-bootstrap/ng-bootstrap';
 import {PictureModerVoteService} from '@services/picture-moder-vote';
@@ -10,7 +10,7 @@ import {UserService} from '@services/user';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {catchError, map, of} from 'rxjs';
+import {catchError, finalize, map, of} from 'rxjs';
 
 import {APIPictureModerVoteTemplateService} from '../../api/picture-moder-vote-template/picture-moder-vote-template.service';
 import {UserLink} from '../../user/user/user-link';
@@ -67,8 +67,7 @@ export class PictureModerVote implements OnInit {
     this.moderVoteTemplatesResource.hasValue() ? this.moderVoteTemplatesResource.value() : undefined,
   );
 
-  protected reason = '';
-  protected save = false;
+  protected readonly pending = signal(false);
 
   ngOnInit(): void {
     this.voteUsersResource = rxResource({
@@ -78,7 +77,10 @@ export class PictureModerVote implements OnInit {
       // and a fresh array every recomputation makes it restart on hydration - throwing away the
       // value that arrived over TransferState and blanking every author on the page until the
       // refetch lands (or for good, if it comes back empty).
-      params: () => [...new Set((this.picture().pictureModerVotes?.items ?? []).map((vote) => vote.userId))].join(','),
+      params: () =>
+        this.showVotes()
+          ? [...new Set((this.picture().pictureModerVotes?.items ?? []).map((vote) => vote.userId))].join(',')
+          : undefined,
       // A plain object rather than a Map: TransferState round-trips resource values through
       // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
       // enumerable properties, no toJSON), losing all entries.
@@ -98,39 +100,52 @@ export class PictureModerVote implements OnInit {
   }
 
   protected votePicture(picture: Picture, vote: number, reason: string): void {
-    this.#moderVoteService.vote$(picture.id, vote, reason).subscribe({
-      error: (error: unknown) => {
-        this.#toastService.handleError(error);
-      },
-      next: () => {
-        this.changed.emit(void 0);
-      },
-    });
+    this.send(picture.id, this.#moderVoteService.vote$(picture.id, vote, reason));
   }
 
   protected cancelVotePicture(picture: Picture): void {
-    this.#moderVoteService.cancel$(picture.id).subscribe({
-      error: (error: unknown) => {
-        this.#toastService.handleError(error);
-      },
-      next: () => {
-        this.changed.emit(void 0);
-      },
-    });
+    this.send(picture.id, this.#moderVoteService.cancel$(picture.id));
+  }
+
+  private send(id: string, operation: Observable<unknown>): void {
+    if (this.pending()) return;
+    this.pending.set(true);
+    operation
+      .pipe(
+        finalize(() => {
+          this.pending.set(false);
+        }),
+      )
+      .subscribe({
+        error: (error: unknown) => {
+          this.#toastService.handleError(error);
+        },
+        next: () => {
+          if (this.picture().id === id) this.changed.emit();
+        },
+      });
   }
 
   protected showCustomDialog(picture: Picture, vote: number): void {
+    if (this.pending()) return;
+    this.pending.set(true);
+    let canDismiss = () => true;
     const modalRef = this.#modalService.open(PictureModerVoteModal, {
+      beforeDismiss: () => canDismiss(),
       centered: true,
       size: 'lg',
     });
 
     const componentRef = getModalComponentRef<PictureModerVoteModal>(modalRef);
+    canDismiss = () => !componentRef.instance.pending();
+    modalRef.hidden.subscribe(() => {
+      this.pending.set(false);
+    });
     componentRef.setInput('pictureId', picture.id);
     componentRef.setInput('vote', vote);
 
     componentRef.instance.voted.subscribe(() => {
-      this.changed.emit(void 0);
+      if (this.picture().id === picture.id) this.changed.emit();
     });
   }
 }

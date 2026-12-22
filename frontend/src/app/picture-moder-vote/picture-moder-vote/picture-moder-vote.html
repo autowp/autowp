@@ -3,13 +3,16 @@
   <div class="btn-group mb-3">
     @if (!picture.moderVoted) {
       <div ngbDropdown>
-        <button class="btn btn-success" type="button" ngbDropdownToggle i18n>Want accept</button>
+        <button class="btn btn-success" type="button" ngbDropdownToggle [disabled]="pending()">
+          <ng-container i18n>Want accept</ng-container>
+        </button>
         <div ngbDropdownMenu>
           @for (template of moderVoteTemplatesData(); track template.id) {
             @if (template.vote > 0) {
               <button
                 type="button"
                 class="dropdown-item"
+                [disabled]="pending()"
                 (click)="votePicture(picture, template.vote, template.message)"
               >
                 {{ template.message }}
@@ -17,17 +20,22 @@
             }
           }
           <div class="dropdown-divider"></div>
-          <button type="button" class="dropdown-item" i18n (click)="showCustomDialog(picture, 1)">Custom …</button>
+          <button type="button" class="dropdown-item" [disabled]="pending()" (click)="showCustomDialog(picture, 1)">
+            <ng-container i18n>Custom …</ng-container>
+          </button>
         </div>
       </div>
       <div ngbDropdown>
-        <button class="btn btn-danger" type="button" ngbDropdownToggle i18n>Want delete</button>
+        <button class="btn btn-danger" type="button" ngbDropdownToggle [disabled]="pending()">
+          <ng-container i18n>Want delete</ng-container>
+        </button>
         <div ngbDropdownMenu>
           @for (template of moderVoteTemplatesData(); track template.id) {
             @if (template.vote < 0) {
               <button
                 type="button"
                 class="dropdown-item"
+                [disabled]="pending()"
                 (click)="votePicture(picture, template.vote, template.message)"
               >
                 {{ template.message }}
@@ -35,15 +43,18 @@
             }
           }
           <div class="dropdown-divider"></div>
-          <button type="button" class="dropdown-item" i18n (click)="showCustomDialog(picture, -1)">Custom …</button>
+          <button type="button" class="dropdown-item" [disabled]="pending()" (click)="showCustomDialog(picture, -1)">
+            <ng-container i18n>Custom …</ng-container>
+          </button>
         </div>
       </div>
     } @else {
-      <button type="button" class="btn btn-secondary" i18n (click)="cancelVotePicture(picture)">Cancel my vote</button>
+      <button type="button" class="btn btn-secondary" [disabled]="pending()" (click)="cancelVotePicture(picture)">
+        <ng-container i18n>Cancel my vote</ng-container>
+      </button>
     }
   </div>
 }
-
 @if (showVotes() && votes(); as votes) {
   @if (votes.length) {
     <div>
