@@ -26,7 +26,11 @@ func NewServer(repository *articles.Repository) *Server {
 }
 
 func (s *Server) GetList(ctx context.Context, in *pb.ArticlesRequest) (*pb.ArticlesResponse, error) {
-	rows, pages, err := s.repository.List(ctx, in.GetPage())
+	if in.GetLimit() < 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	rows, pages, err := s.repository.List(ctx, in.GetPage(), in.GetLimit())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

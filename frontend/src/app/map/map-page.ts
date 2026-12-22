@@ -1,6 +1,14 @@
 import type {ComponentRef, OnDestroy, OnInit} from '@angular/core';
-import type {MapPictureCluster, MapPicturePoint, MapPoint, MapSinglePicture} from '@grpc/spec.pb';
+import type {
+  MapPictureCluster,
+  MapPicturePoint,
+  MapPicturePoints,
+  MapPoint,
+  MapPoints,
+  MapSinglePicture,
+} from '@grpc/spec.pb';
 import type {LatLng, LatLngBounds, Map, MapOptions, Marker} from 'leaflet';
+import type {Observable, Subscription} from 'rxjs';
 
 import {DOCUMENT} from '@angular/common';
 import {
@@ -20,16 +28,7 @@ import {MapClient} from '@grpc/spec.pbsc';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {divIcon, icon, latLng, marker, Popup, tileLayer} from 'leaflet';
-import {
-  BehaviorSubject,
-  catchError,
-  combineLatest,
-  debounceTime,
-  distinctUntilChanged,
-  EMPTY,
-  map,
-  switchMap,
-} from 'rxjs';
+import {BehaviorSubject, catchError, debounceTime, distinctUntilChanged, EMPTY, map, switchMap, tap} from 'rxjs';
 
 import {ToastsService} from '../toasts/toasts.service';
 import {MapPopup} from './popup/map-popup';
@@ -128,6 +127,7 @@ export class MapPage implements OnDestroy, OnInit {
   readonly #cdr = inject(ChangeDetectorRef);
   readonly #document = inject(DOCUMENT);
 
+  #clusterRequest?: Subscription;
   #compRef?: ComponentRef<MapPopup>;
   #map?: Map;
   readonly #onFullscreenChange = () => {
@@ -139,6 +139,7 @@ export class MapPage implements OnDestroy, OnInit {
     this.#map?.invalidateSize();
   };
 
+  protected readonly loadFailed = signal(false);
   protected markers: Marker[] = [];
   protected readonly isFullscreen = signal(false);
 
@@ -205,51 +206,61 @@ export class MapPage implements OnDestroy, OnInit {
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.MAP});
 
-    combineLatest([this.#bounds$, this.#mode$])
+    this.#mode$
       .pipe(
-        debounceTime(100),
-        switchMap(([bounds, mode]) => {
-          if (!bounds) {
-            return EMPTY;
-          }
+        switchMap((mode) => {
+          this.loadFailed.set(false);
+          this.#map?.closePopup();
+          this.clearMarkers();
+          this.#cdr.markForCheck();
 
-          if (mode === 'pictures') {
-            return this.#mapClient
-              .getPicturePoints(new MapGetPicturePointsRequest({bounds: bounds.toBBoxString()}))
-              .pipe(
-                map((response): [MapMode, MapPicturePoint[]] => ['pictures', response.points ?? []]),
+          return this.#bounds$.pipe(
+            debounceTime(100),
+            switchMap((bounds) => {
+              if (!bounds) {
+                return EMPTY;
+              }
+
+              this.loadFailed.set(false);
+              return this.loadMarkers(mode, bounds.toBBoxString()).pipe(
                 catchError((error: unknown) => {
+                  this.loadFailed.set(true);
                   this.#toastService.handleError(error);
                   return EMPTY;
                 }),
               );
-          }
-
-          return this.#mapClient
-            .getPoints(new MapGetPointsRequest({bounds: bounds.toBBoxString(), pointsOnly: false}))
-            .pipe(
-              map((response): [MapMode, MapPoint[]] => ['objects', response.points ?? []]),
-              catchError((error: unknown) => {
-                this.#toastService.handleError(error);
-                return EMPTY;
-              }),
-            );
+            }),
+          );
         }),
         takeUntilDestroyed(this.#destroyRef),
       )
-      .subscribe({
-        next: ([mode, points]) => {
-          if (mode === 'pictures') {
-            this.renderPictureData(points as MapPicturePoint[]);
-          } else {
-            this.renderData(points as MapPoint[]);
-          }
-        },
-      });
+      .subscribe();
+  }
+
+  private loadMarkers(mode: MapMode, bounds: string): Observable<MapPicturePoints | MapPoints> {
+    if (mode === 'pictures') {
+      return this.#mapClient.getPicturePoints(new MapGetPicturePointsRequest({bounds})).pipe(
+        tap((response) => {
+          this.renderPictureData(response.points ?? []);
+        }),
+      );
+    }
+
+    return this.#mapClient.getPoints(new MapGetPointsRequest({bounds, pointsOnly: false})).pipe(
+      tap((response) => {
+        this.renderData(response.points ?? []);
+      }),
+    );
+  }
+
+  protected retryMarkers(): void {
+    this.#bounds$.next(this.#bounds$.value);
   }
 
   protected onMapReady(lmap: Map) {
     this.#map = lmap;
+
+    lmap.on('click movestart', () => this.#clusterRequest?.unsubscribe());
 
     lmap.on('moveend', () => {
       this.#bounds$.next(lmap.getBounds());
@@ -262,6 +273,7 @@ export class MapPage implements OnDestroy, OnInit {
   }
 
   ngOnDestroy(): void {
+    this.#clusterRequest?.unsubscribe();
     this.#document.removeEventListener('fullscreenchange', this.#onFullscreenChange);
   }
 
@@ -280,6 +292,7 @@ export class MapPage implements OnDestroy, OnInit {
   }
 
   private clearMarkers(): void {
+    this.#clusterRequest?.unsubscribe();
     for (const m of this.markers) {
       m.remove();
     }
@@ -375,14 +388,18 @@ export class MapPage implements OnDestroy, OnInit {
       cluster.location.latitude + CLUSTER_RESOLVE_DELTA,
     ].join(',');
 
-    this.#mapClient.getPicturePoints(new MapGetPicturePointsRequest({bounds, individual: true})).subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
-      },
-      next: (response) => {
-        this.showClusterResolutionPopup(cluster, response.points ?? []);
-      },
-    });
+    this.#clusterRequest?.unsubscribe();
+    this.#map?.closePopup();
+    this.#clusterRequest = this.#mapClient
+      .getPicturePoints(new MapGetPicturePointsRequest({bounds, individual: true}))
+      .subscribe({
+        error: (response: unknown) => {
+          this.#toastService.handleError(response);
+        },
+        next: (response) => {
+          this.showClusterResolutionPopup(cluster, response.points ?? []);
+        },
+      });
   }
 
   private showClusterResolutionPopup(cluster: MapPictureCluster, points: MapPicturePoint[]): void {
@@ -399,7 +416,7 @@ export class MapPage implements OnDestroy, OnInit {
 
         const link = this.#document.createElement('a');
         link.className = 'map-cluster-popup-item';
-        this.bindRouterLink(link, ['/picture', picture.identity]);
+        this.bindPictureLink(link, picture.identity);
 
         if (picture.thumb?.src) {
           const img = this.#document.createElement('img');
@@ -425,13 +442,16 @@ export class MapPage implements OnDestroy, OnInit {
   // modifier keys) left-click is still intercepted to route through Angular's Router instead of a
   // full page navigation; anything else (ctrl/cmd/shift-click, middle-click) is left to the
   // browser's native handling of the href.
-  private bindRouterLink(anchor: HTMLAnchorElement, commands: readonly unknown[]): void {
+  private bindPictureLink(anchor: HTMLAnchorElement, identity: string): void {
+    const commands = ['/picture', identity];
+    anchor.setAttribute('aria-label', $localize`Picture №${identity}`);
     anchor.href = this.#router.createUrlTree(commands).toString();
     anchor.addEventListener('click', (event: MouseEvent) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
         return;
       }
 
+      this.#clusterRequest?.unsubscribe();
       event.preventDefault();
       void this.#router.navigate(commands);
     });
@@ -444,7 +464,7 @@ export class MapPage implements OnDestroy, OnInit {
 
     const link = this.#document.createElement('a');
     link.className = 'map-picture-marker';
-    this.bindRouterLink(link, ['/picture', picture.identity]);
+    this.bindPictureLink(link, picture.identity);
 
     const img = this.#document.createElement('img');
     img.alt = '';

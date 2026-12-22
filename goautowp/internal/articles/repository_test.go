@@ -25,7 +25,7 @@ func newTestRepository(t *testing.T) (*articles.Repository, *sql.DB) {
 			created_at timestamptz, preview_filename text, description text, html text, enabled boolean);
 		INSERT INTO article
 		SELECT n, 'Article ' || n, 'article-' || n, CASE WHEN n = 1 THEN NULL ELSE 42 END,
-			TIMESTAMPTZ '2020-01-01' + n * INTERVAL '1 day',
+			TIMESTAMPTZ '2020-01-01' + (n / 4) * INTERVAL '1 day',
 			CASE WHEN n = 1 THEN NULL WHEN n = 2 THEN '' ELSE n || '.jpg' END,
 			'Description ' || n, CASE WHEN n = 1 THEN NULL ELSE '<p>Text</p>' END, true
 		FROM generate_series(1, 12) AS n;
@@ -43,17 +43,20 @@ func TestRepositoryList(t *testing.T) {
 	for _, test := range []struct {
 		name        string
 		page        int32
+		limit       int32
 		current     int32
 		expectedIDs []int64
 	}{
 		{name: "default page", expectedIDs: []int64{12, 11, 10, 9, 8, 7, 6, 5, 4, 3}, current: 1},
+		{name: "custom limit", limit: 6, expectedIDs: []int64{12, 11, 10, 9, 8, 7}, current: 1},
+		{name: "custom limit second page", page: 2, limit: 6, expectedIDs: []int64{6, 5, 4, 3, 2, 1}, current: 2},
 		{name: "second page", page: 2, expectedIDs: []int64{2, 1}, current: 2},
 		{name: "past last page", page: 99, expectedIDs: []int64{2, 1}, current: 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			rows, pages, err := repository.List(t.Context(), test.page)
+			rows, pages, err := repository.List(t.Context(), test.page, test.limit)
 			require.NoError(t, err)
 			require.EqualValues(t, 12, pages.TotalItemCount, "disabled articles must be excluded")
 			require.EqualValues(t, 2, pages.PageCount)
@@ -105,7 +108,7 @@ func TestRepositoryEmptyList(t *testing.T) {
 	repository, pool := newTestRepository(t)
 	_, err := pool.ExecContext(t.Context(), "TRUNCATE pg_temp.article")
 	require.NoError(t, err)
-	rows, pages, err := repository.List(t.Context(), 1)
+	rows, pages, err := repository.List(t.Context(), 1, 0)
 	require.NoError(t, err)
 	require.NotNil(t, rows)
 	require.Empty(t, rows)
@@ -121,7 +124,7 @@ func TestRepositoryErrors(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	rows, pages, err := repository.List(ctx, 1)
+	rows, pages, err := repository.List(ctx, 1, 0)
 	require.ErrorIs(t, err, context.Canceled)
 	require.Nil(t, rows)
 	require.Nil(t, pages)
@@ -131,7 +134,7 @@ func TestRepositoryErrors(t *testing.T) {
 
 	_, err = pool.ExecContext(t.Context(), "ALTER TABLE pg_temp.article RENAME COLUMN catname TO broken_catname")
 	require.NoError(t, err)
-	_, _, err = repository.List(t.Context(), 1)
+	_, _, err = repository.List(t.Context(), 1, 0)
 	require.Error(t, err)
 	_, err = repository.ByCatname(t.Context(), "article-1")
 	require.Error(t, err)

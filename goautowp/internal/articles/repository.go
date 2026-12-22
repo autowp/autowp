@@ -20,16 +20,20 @@ func NewRepository(db *goqu.Database) *Repository {
 	return &Repository{db: db}
 }
 
-func (s *Repository) List(ctx context.Context, page int32) ([]schema.ArticleRow, *util.Pages, error) {
+func (s *Repository) List(ctx context.Context, page, limit int32) ([]schema.ArticleRow, *util.Pages, error) {
+	if limit == 0 {
+		limit = util.DefaultItemCountPerPage
+	}
+
 	paginator := util.Paginator{
 		SQLSelect: s.db.Select(schema.ArticleTableIDCol, schema.ArticleTableNameCol, schema.ArticleTableAuthorIDCol,
 			schema.ArticleTableCatnameCol, schema.ArticleTableCreatedAtCol, schema.ArticleTablePreviewFilenameCol,
 			schema.ArticleTableDescriptionCol).
 			From(schema.ArticleTable).
 			Where(schema.ArticleTableEnabledCol).
-			Order(schema.ArticleTableCreatedAtCol.Desc()),
+			Order(schema.ArticleTableCreatedAtCol.Desc(), schema.ArticleTableIDCol.Desc()),
 		CurrentPageNumber: page,
-		ItemCountPerPage:  util.DefaultItemCountPerPage,
+		ItemCountPerPage:  limit,
 	}
 
 	sqlSelect, err := paginator.GetCurrentItems(ctx)

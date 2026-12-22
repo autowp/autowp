@@ -36,6 +36,9 @@
   </button>
 </div>
 
+@if (loadFailed()) {
+  <button type="button" class="btn btn-outline-danger mb-3" i18n (click)="retryMarkers()">Refresh</button>
+}
 @defer {
   <div
     class="mb-4 map-container main-map"
