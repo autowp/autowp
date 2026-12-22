@@ -22,6 +22,26 @@ const (
 func (s *Repository) Messages(ctx context.Context, request Request) ([]*schema.CommentMessageRow, *util.Pages, error) {
 	paginator := s.Paginator(request)
 
+	// The ID filter bounds the complete result, including when some IDs no longer exist.
+	if len(request.IDs) > 0 && request.PerPage > 0 && int(request.PerPage) >= len(request.IDs) && request.Page <= 1 {
+		rows := make([]*schema.CommentMessageRow, 0, len(request.IDs))
+		if err := paginator.SQLSelect.ScanStructsContext(ctx, &rows); err != nil {
+			return nil, nil, fmt.Errorf("read comments by ID: %w", err)
+		}
+
+		count, err := util.Count32(int64(len(rows)))
+		if err != nil {
+			return nil, nil, fmt.Errorf("count comments by ID: %w", err)
+		}
+
+		pages := &util.Pages{ItemCountPerPage: request.PerPage, Current: 1, TotalItemCount: count}
+		if count > 0 {
+			pages.PageCount = 1
+		}
+
+		return rows, pages, nil
+	}
+
 	query, err := paginator.GetCurrentItems(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("comments.Messages: GetCurrentItems: %w", err)

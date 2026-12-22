@@ -275,3 +275,22 @@ func TestGetMessagePage(t *testing.T) {
 	require.EqualValues(t, 10, page.GetItemId())
 	require.NotEqual(t, pb.CommentsType_FORUMS_TYPE_ID, page.GetTypeId())
 }
+
+func TestGetMessagesByIDsSkipsCount(t *testing.T) {
+	t.Parallel()
+
+	server, db, _ := newTestServer(t)
+	server.auth = &authn.Service{}
+	ctx := authn.WithUser(t.Context(), authn.User{UserID: 7, Roles: []string{users.RoleModer}})
+	logger := &queryLogger{}
+	db.Logger(logger)
+
+	result, err := server.GetMessages(ctx, &pb.GetMessagesRequest{
+		Ids: []int64{1, 2, 2, 999}, Limit: 4, Fields: &pb.CommentMessageFields{Preview: true},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.GetItems(), 2)
+	require.EqualValues(t, 2, result.GetPaginator().GetTotalItemCount())
+	require.EqualValues(t, 1, result.GetPaginator().GetPageCount())
+	require.EqualValues(t, 1, logger.queries.Load())
+}
