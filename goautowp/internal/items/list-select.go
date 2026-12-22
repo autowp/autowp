@@ -276,11 +276,10 @@ func stableItemOrder(alias string, order OrderBy, expressions []exp.OrderedExpre
 	switch order {
 	case OrderByDescendantsCount, OrderByDescendantsCountBrands, OrderByDescendantsParentsCount,
 		OrderByStarCount, OrderByItemParentParentTimestamp, OrderByChildsCount, OrderByDescendantPicturesCount,
-		OrderByAttrsUserValuesUpdateDate:
+		OrderByAttrsUserValuesUpdateDate, OrderByAge:
 		return append(expressions, goqu.T(alias).Col(schema.ItemTableIDColName).Asc())
 	case OrderByNone,
 		OrderByName,
-		OrderByAge,
 		OrderByIDAsc,
 		OrderByIDDesc,
 		OrderByCreatedAt:

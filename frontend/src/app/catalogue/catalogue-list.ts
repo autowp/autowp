@@ -29,6 +29,17 @@ import type {createCatalogueBrand} from './catalogue-brand';
 
 import {convertChildsCounts} from './catalogue-service';
 
+export function cataloguePreviewRequest(): PreviewPicturesRequest {
+  return new PreviewPicturesRequest({
+    pictures: new PicturesRequest({
+      options: new PictureListOptions({
+        pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+        status: PictureStatus.PICTURE_STATUS_ACCEPTED,
+      }),
+    }),
+  });
+}
+
 interface VehicleFilter {
   catname: Signal<null | string>;
   current: Signal<BrandVehicleType | undefined>;
@@ -51,10 +62,12 @@ export function createCatalogueList(
     id: key + (authenticated() ? '-auth' : ''),
     params: () => {
       if (authenticated() === undefined) return undefined;
+      const currentVehicleType = vehicleFilter?.current();
+      if (vehicleFilter?.catname() && !currentVehicleType) return undefined;
       return {
         authenticated: authenticated(),
         brand: brandData(),
-        currentVehicleType: vehicleFilter?.current(),
+        currentVehicleType,
         page: pageNumber(),
       };
     },
@@ -75,6 +88,7 @@ export function createCatalogueList(
                 fields: new ItemFields({nameHtml: true}),
               }),
               childsCount: true,
+              childsCounts: true,
               description: true,
               design: true,
               engineVehicles: new ItemsRequest({
@@ -85,14 +99,7 @@ export function createCatalogueList(
               hasText: true,
               nameDefault: true,
               nameHtml: true,
-              previewPictures: new PreviewPicturesRequest({
-                pictures: new PicturesRequest({
-                  options: new PictureListOptions({
-                    pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
-                    status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-                  }),
-                }),
-              }),
+              previewPictures: cataloguePreviewRequest(),
               route: true,
               routeBrandId: brand.id,
               specsRoute: true,
@@ -120,7 +127,7 @@ export function createCatalogueList(
         .pipe(
           map((response) => ({
             items: (response.items ?? []).map((item) =>
-              catalogueListItem(item, vehicleFilter ? 'vehicles' : 'engines'),
+              catalogueListItem(item, vehicleFilter ? 'vehicles' : 'concepts'),
             ),
             paginator: response.paginator,
           })),
@@ -129,7 +136,7 @@ export function createCatalogueList(
   });
 }
 
-export function catalogueListItem(item: Item, mode: 'engines' | 'factory' | 'vehicles'): CatalogueListItem {
+export function catalogueListItem(item: Item, mode: 'concepts' | 'factory' | 'vehicles'): CatalogueListItem {
   const cars = mode === 'vehicles';
   const factoryRoute = mode === 'factory' && item.route.length ? [...item.route, 'specifications'] : null;
   const specsRoute = cars ? item.specsRoute : factoryRoute;
@@ -137,7 +144,7 @@ export function catalogueListItem(item: Item, mode: 'engines' | 'factory' | 'veh
     acceptedPicturesCount: item.acceptedPicturesCount,
     canEditSpecs: item.canEditSpecs,
     categories: mode === 'factory' ? undefined : item.categories,
-    childsCounts: cars && item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
+    childsCounts: mode !== 'factory' && item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
     description: item.description,
     design: item.design,
     details: {
@@ -155,5 +162,6 @@ export function catalogueListItem(item: Item, mode: 'engines' | 'factory' | 'veh
     produced: item.produced?.value,
     producedExactly: item.producedExactly,
     specsRouterLink: item.hasSpecs || item.hasChildSpecs ? specsRoute : null,
+    twinsGroups: item.twins,
   };
 }

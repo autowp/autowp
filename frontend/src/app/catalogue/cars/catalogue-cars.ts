@@ -7,9 +7,11 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {GetBrandVehicleTypesRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getVehicleTypeTranslation} from '@utils/translations';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
@@ -20,11 +22,12 @@ import {createCatalogueList} from '../catalogue-list';
 
 @Component({
   selector: 'app-catalogue-cars',
-  imports: [RouterLink, Paginator, CatalogueItemCard],
+  imports: [RouterLink, Paginator, CatalogueItemCard, ResourceStatus],
   templateUrl: './catalogue-cars.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueCars {
+  readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
   readonly #itemsClient = inject(ItemsClient);
@@ -90,6 +93,12 @@ export class CatalogueCars {
   protected readonly errorMessage = errorMessage;
 
   constructor() {
+    effect(() => {
+      if (this.vehicleTypeCatname() && this.vehicleTypesResource.hasValue() && !this.currentVehicleType()) {
+        this.#notFound.report();
+      }
+    });
+
     effect(() => {
       const title = this.title();
       if (title === undefined) {

@@ -23,6 +23,7 @@ import {cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 import {map, of} from 'rxjs';
 
+import {cataloguePreviewRequest} from '../catalogue-list';
 import {CatalogueSection} from '../catalogue-section';
 import {convertChildsCounts} from '../catalogue-service';
 
@@ -72,6 +73,7 @@ export class CatalogueEngines {
                   fields: new ItemFields({nameHtml: true}),
                 }),
                 childsCount: true,
+                childsCounts: true,
                 description: true,
                 engineVehicles: new ItemsRequest({
                   fields: new ItemFields({nameHtml: true, route: true}),
@@ -80,6 +82,7 @@ export class CatalogueEngines {
                 hasText: true,
                 nameDefault: true,
                 nameHtml: true,
+                previewPictures: cataloguePreviewRequest(),
                 specsRoute: true,
                 twins: new ItemsRequest(),
               }),
@@ -122,6 +125,7 @@ export class CatalogueEngines {
                 previewPictures: cataloguePreviews(item.item?.previewPictures, [...routerLink, 'pictures']),
                 produced: item.item?.produced?.value,
                 producedExactly: item.item?.producedExactly ?? null,
+                twinsGroups: item.item?.twins,
                 specsRouterLink:
                   item.item?.hasSpecs || item.item?.hasChildSpecs ? routerLink.concat(['specifications']) : null,
               };

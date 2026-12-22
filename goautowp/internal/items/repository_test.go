@@ -1404,3 +1404,38 @@ func CreateItem(t *testing.T, goquDB *goqu.Database, row schema.ItemRow, name st
 
 	return itemID
 }
+
+func TestOrderByAgePage(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.LoadConfig("../..")
+	pool, err := sql.Open("postgres", cfg.PostgresDSN)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	db := goqu.New("postgres", pool)
+	repository := NewRepository(db, 0, nil, nil, nil)
+	name := uuid.NewString()
+
+	ids := make([]int64, 4)
+	for index := range ids {
+		ids[index] = CreateItem(t, db, schema.ItemRow{
+			ItemTypeID: schema.ItemTableItemTypeIDVehicle,
+			BeginYear:  sql.NullInt32{Int32: 1990, Valid: true},
+		}, name)
+	}
+
+	for page := range uint32(2) {
+		options := query.ItemListOptions{
+			Language: schema.EnglishLanguageCode,
+			ItemIDs:  ids,
+			Limit:    2,
+			Page:     page + 1,
+		}
+		rows, _, err := repository.List(t.Context(), &options, nil, OrderByAge, true)
+		require.NoError(t, err)
+		require.Len(t, rows, 2)
+		require.Equal(t, ids[page*2], rows[0].ID)
+		require.Equal(t, ids[page*2+1], rows[1].ID)
+	}
+}

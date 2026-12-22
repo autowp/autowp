@@ -171,3 +171,32 @@ func TestCatalogueSpecsTree(t *testing.T) {
 	_, err = catalogue.Specs(ctx, 0)
 	require.ErrorIs(t, err, context.Canceled)
 }
+
+func TestBrandVehicleTypesCounts(t *testing.T) {
+	t.Parallel()
+
+	catalogue, pool := createTemporaryCatalogue(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+  ALTER TABLE vehicle_type ADD COLUMN catname text;
+  INSERT INTO vehicle_type VALUES (8, 'Cars', NULL, 1, 'cars');
+  CREATE TEMP TABLE item (id bigint, item_type_id int, begin_year int, begin_model_year int, is_group boolean);
+  CREATE TEMP TABLE item_vehicle_type (item_id bigint, vehicle_type_id bigint);
+  CREATE TEMP TABLE item_parent_cache (item_id bigint, parent_id bigint);
+  INSERT INTO item VALUES
+    (1, 1, 2001, NULL, false),
+    (2, 1, NULL, 2002, true),
+    (3, 1, NULL, DEFAULT, false),
+    (4, 2, 2004, NULL, false),
+    (5, 1, 2005, NULL, false);
+  INSERT INTO item_vehicle_type SELECT id, 8 FROM item;
+  INSERT INTO item_parent_cache VALUES (1, 10), (2, 10), (3, 10), (4, 10), (5, 11);
+ `)
+	require.NoError(t, err)
+
+	types, err := catalogue.BrandVehicleTypes(ctx, 10)
+	require.NoError(t, err)
+	require.Len(t, types, 1)
+	require.Equal(t, "cars", types[0].GetCatname())
+	require.Equal(t, "2", types[0].GetItemsCount())
+}

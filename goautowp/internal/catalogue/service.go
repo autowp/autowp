@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
@@ -278,23 +279,29 @@ func (s *Service) BrandVehicleTypes(
 	ctx context.Context,
 	brandID int32,
 ) ([]*pb.BrandVehicleType, error) {
-	sqSelect := s.db.
-		Select(schema.VehicleTypeTableIDCol, schema.VehicleTypeTableNameCol, schema.VehicleTypeTableCatnameCol,
-			goqu.COUNT(goqu.DISTINCT(schema.ItemTableIDCol))).
-		From(schema.VehicleTypeTable).
-		Join(
-			schema.ItemVehicleTypeTable,
-			goqu.On(schema.VehicleTypeTableIDCol.Eq(schema.ItemVehicleTypeTableVehicleTypeIDCol)),
-		).
-		Join(schema.ItemTable, goqu.On(schema.ItemVehicleTypeTableItemIDCol.Eq(schema.ItemTableIDCol))).
-		Join(schema.ItemParentCacheTable, goqu.On(schema.ItemTableIDCol.Eq(schema.ItemParentCacheTableItemIDCol))).
-		Where(
-			schema.ItemParentCacheTableParentIDCol.Eq(brandID),
-			goqu.Or(schema.ItemTableBeginYearCol.Gt(0), schema.ItemTableBeginModelYearCol.Gt(0)),
-			schema.ItemTableIsGroupCol.IsFalse(),
-		).
+	options := query.ItemListOptions{
+		Dateful:                 true,
+		TypeID:                  []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDVehicle},
+		ItemParentCacheAncestor: &query.ItemParentCacheListOptions{ParentID: int64(brandID)},
+	}
+
+	sqSelect, err := options.Select(s.db, query.ItemAlias)
+	if err != nil {
+		return nil, fmt.Errorf("catalogue.BrandVehicleTypes: select vehicles: %w", err)
+	}
+
+	itemID := goqu.T(query.ItemAlias).Col(schema.ItemTableIDColName)
+	sqSelect = sqSelect.Select(
+		schema.VehicleTypeTableIDCol,
+		schema.VehicleTypeTableNameCol,
+		schema.VehicleTypeTableCatnameCol,
+		goqu.COUNT(goqu.DISTINCT(itemID)),
+	).Join(schema.ItemVehicleTypeTable, goqu.On(itemID.Eq(schema.ItemVehicleTypeTableItemIDCol))).
+		Join(schema.VehicleTypeTable, goqu.On(
+			schema.VehicleTypeTableIDCol.Eq(schema.ItemVehicleTypeTableVehicleTypeIDCol),
+		)).
 		GroupBy(schema.VehicleTypeTableIDCol).
-		Order(schema.VehicleTypeTablePositionCol.Asc())
+		Order(schema.VehicleTypeTablePositionCol.Asc(), schema.VehicleTypeTableIDCol.Asc())
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {

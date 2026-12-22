@@ -21,6 +21,9 @@
     <h1>{{ title() }}</h1>
   </div>
 
+  @if (vehicleTypeCatname() || vehicleTypesResource.error()) {
+    <app-resource-status [resource]="vehicleTypesResource" />
+  }
   <ul class="nav nav-pills mb-4">
     @for (item of vehicleTypeOptions(); track item.id) {
       <li class="nav-item">
@@ -32,18 +35,17 @@
     }
   </ul>
 
-  @if (resultResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (resultResource.value(); as items) {
+  <app-resource-status [resource]="resultResource" />
+  @if (resultResource.hasValue()) {
+    @let items = resultResource.value();
     @for (item of items.items; track item.id) {
       <app-catalogue-list-item [item]="item" />
+    } @empty {
+      <p class="text-muted" i18n>Nothing found</p>
     }
-
     @if (items.paginator) {
       <app-paginator [data]="items.paginator" />
     }
-  } @else {
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
 } @else {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
