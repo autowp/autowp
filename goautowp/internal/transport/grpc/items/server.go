@@ -1961,9 +1961,9 @@ func (s *Server) GetTopSpecsContributions(
 	return &res, nil
 }
 
-func categoryPath(category, value string) ([]string, error) {
+func splitItemPath(category, value string) ([]string, error) {
 	if strings.TrimSpace(category) == "" {
-		return nil, status.Error(codes.InvalidArgument, "missing category")
+		return nil, status.Error(codes.InvalidArgument, "missing root")
 	}
 
 	var path []string
@@ -1987,7 +1987,7 @@ func (s *Server) GetPath(ctx context.Context, in *pb.PathRequest) (*pb.PathRespo
 
 	lang := in.GetLanguage()
 
-	path, err := categoryPath(in.GetCatname(), in.GetPath())
+	path, err := splitItemPath(in.GetCatname(), in.GetPath())
 	if err != nil {
 		return nil, err
 	}

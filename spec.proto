@@ -232,6 +232,7 @@ service Items {
   rpc MoveItemParent(MoveItemParentRequest) returns (google.protobuf.Empty) {}
   rpc RefreshInheritance(RefreshInheritanceRequest) returns (google.protobuf.Empty) {}
   rpc SetUserItemSubscription(SetUserItemSubscriptionRequest) returns (google.protobuf.Empty) {}
+  rpc GetCataloguePath(GetCataloguePathRequest) returns (GetCataloguePathResponse) {}
   rpc GetPath(PathRequest) returns (PathResponse) {}
   rpc GetAlpha(google.protobuf.Empty) returns (AlphaResponse) {}
   rpc GetBrandVehicleTypes(GetBrandVehicleTypesRequest) returns (BrandVehicleTypeItems) {
@@ -1764,6 +1765,7 @@ message ItemFields {
   bool specifications_count = 51;
   bool subscription = 52;
   bool specs_contributors = 53;
+  uint32 related_group_pictures_limit = 54;
 }
 
 message AltName {
@@ -2898,6 +2900,20 @@ message RefreshInheritanceRequest {
 message SetUserItemSubscriptionRequest {
   int64 item_id = 1;
   bool subscribed = 2;
+}
+
+message GetCataloguePathRequest {
+  string brand = 1;
+  string path = 2;
+  string language = 3;
+  ItemFields fields = 4;
+  // Overrides fields for a final item that is not a group.
+  ItemFields leaf_fields = 5;
+}
+
+message GetCataloguePathResponse {
+  Item brand = 1;
+  repeated ItemParent path = 2;
 }
 
 message PathRequest {

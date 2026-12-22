@@ -62,4 +62,15 @@ func TestRelatedGroupPreviewsThroughAPI(t *testing.T) {
 	require.Empty(t, previews[1].GetSrc())
 	require.Equal(t, []string{"/", brandCatname, "first"}, previews[0].GetRoute())
 	require.Equal(t, []string{"/", brandCatname, "second"}, previews[1].GetRoute())
+
+	limited, err := pb.NewItemsClient(conn).List(ctx, &pb.ItemsRequest{
+		Language: "en",
+		Options:  &pb.ItemListOptions{Id: categoryID},
+		Fields:   &pb.ItemFields{RelatedGroupPictures: true, RelatedGroupPicturesLimit: 1},
+	})
+	require.NoError(t, err)
+	require.Len(t, limited.GetItems(), 1)
+	first := limited.GetItems()[0].GetRelatedGroupPictures()
+	require.Len(t, first, 1)
+	require.Equal(t, previews[0].GetRoute(), first[0].GetRoute())
 }

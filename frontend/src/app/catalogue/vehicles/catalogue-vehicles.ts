@@ -13,7 +13,6 @@ import {
   ItemParentListOptions,
   ItemParentsRequest,
   ItemParentType,
-  ItemRequest,
   ItemsRequest,
   ItemType,
   PictureFields,
@@ -34,7 +33,7 @@ import {ItemHeading} from '@utils/item-header/item-heading';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {getItemTypeTranslation} from '@utils/translations';
 import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {errorMessage, isNotFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {map, of} from 'rxjs';
 
@@ -75,26 +74,62 @@ export class CatalogueVehicles {
     transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
-  // Missing/unresolvable brand or path segments are surfaced by resolveCatalogue$ itself as a
-  // NOT_FOUND resource error - see the constructor effect() below, which is the single place that
-  // navigates off this resource's (and itemResource's) error() signal.
-  //
-  // `id` is suffixed with the brand/path/type route params read once at construction time - a
-  // static id would let a second instance of this component, created by navigating away and to a
-  // different brand/path before Angular's whenStable() ever resolves, match TransferState's
-  // still-present entry from the first brand/path and seed itself with the wrong data.
+  // The final vehicle includes per-user editing rights. Keep anonymous SSR data
+  // separate from authenticated requests and moderator counters.
   protected readonly catalogueResource = rxResource({
-    id: `catalogue-vehicles-catalogue-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}`,
-    params: () => ({isModer: !!this.isModer()}),
+    id: `catalogue-vehicles-catalogue-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}${this.#authenticated() ? '-auth' : ''}`,
+    params: () =>
+      this.#authenticated() === undefined
+        ? undefined
+        : {authenticated: this.#authenticated(), isModer: !!this.isModer()},
     stream: ({params: {isModer}}): Observable<CatalogueData> =>
-      this.#catalogueService.resolveCatalogue$(this.#route, undefined, isModer),
+      this.#catalogueService.resolveCatalogue$(
+        this.#route,
+        new ItemFields({
+          acceptedPicturesCount: true,
+          childsCounts: true,
+          description: true,
+          design: true,
+          fullText: true,
+          otherNames: true,
+        }),
+        isModer,
+        new ItemFields({
+          acceptedPicturesCount: true,
+          canEditSpecs: true,
+          categories: new ItemsRequest({
+            fields: new ItemFields({nameHtml: true}),
+          }),
+          childsCounts: true,
+          commentsAttentionsCount: isModer,
+          description: true,
+          design: true,
+          engineVehicles: new ItemsRequest({
+            fields: new ItemFields({nameHtml: true, route: true}),
+          }),
+          fullText: true,
+          hasChildSpecs: true,
+          hasSpecs: true,
+          hasText: true,
+          inboxPicturesCount: isModer,
+          nameDefault: true,
+          nameHtml: true,
+          nameText: true,
+          otherNames: true,
+          previewPictures: new PreviewPicturesRequest({
+            pictures: new PicturesRequest({
+              options: new PictureListOptions({
+                pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+                status: PictureStatus.PICTURE_STATUS_ACCEPTED,
+              }),
+            }),
+          }),
+          specsRoute: true,
+          twins: new ItemsRequest(),
+        }),
+      ),
   });
 
-  // Reading a resource's value() while it's in an error state throws - every other computed()
-  // and resource params() below that needs catalogueResource's data reads it through this signal
-  // instead of the resource directly, so a real (non-NOT_FOUND) failure here degrades the rest of
-  // the page to its "no data yet" branches instead of taking the whole component down. The error
-  // itself is shown inline in the template (see catalogue-vehicles.html), not swallowed here.
   protected readonly catalogueData = computed(() =>
     this.catalogueResource.hasValue() ? this.catalogueResource.value() : undefined,
   );
@@ -107,76 +142,8 @@ export class CatalogueVehicles {
     return data && routerLink ? {routerLink, type: data.type} : undefined;
   });
 
-  // Only fetches once catalogueResource has resolved - while it's still loading or in an error
-  // state, this stays idle.
-  //
-  // `id` folds in isModer() as read once at construction - see the matching comment on
-  // CatalogueIndex.brandResource for why: isModer is always false during SSR, and for an
-  // already-authenticated session it can already read true by the time this component constructs
-  // (Keycloak resolving before bootstrap completes), which would otherwise let hydration silently
-  // adopt the server's always-non-moderator TransferState snapshot (missing inboxPicturesCount) with
-  // no later isModer change left to trigger a refetch.
-  protected readonly itemResource = rxResource({
-    id: `catalogue-vehicles-item-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}${this.#authenticated() ? '-auth' : ''}`,
-    params: () => {
-      if (this.#authenticated() === undefined) return undefined;
-      const data = this.catalogueData();
-      return data ? {authenticated: this.#authenticated(), isModer: this.isModer(), path: data.path} : undefined;
-    },
-    stream: ({params: {isModer, path}}): Observable<Item> => {
-      const last = path.at(-1);
-      if (!last) return notFoundError();
+  protected readonly itemData = computed(() => this.catalogueData()?.path.at(-1)?.item);
 
-      if (last.item?.isGroup) {
-        return of(last.item);
-      }
-
-      return this.#itemsClient.item(
-        new ItemRequest({
-          fields: new ItemFields({
-            acceptedPicturesCount: true,
-            canEditSpecs: true,
-            categories: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true}),
-            }),
-            childsCounts: true,
-            commentsAttentionsCount: isModer,
-            description: true,
-            design: true,
-            engineVehicles: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true, route: true}),
-            }),
-            fullText: true,
-            hasChildSpecs: true,
-            hasSpecs: true,
-            hasText: true,
-            inboxPicturesCount: isModer,
-            nameDefault: true,
-            nameHtml: true,
-            nameText: true,
-            otherNames: true,
-            previewPictures: new PreviewPicturesRequest({
-              pictures: new PicturesRequest({
-                options: new PictureListOptions({
-                  pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
-                  status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-                }),
-              }),
-            }),
-            specsRoute: true,
-            twins: new ItemsRequest(),
-          }),
-          id: last.itemId,
-          language: this.#languageService.language,
-        }),
-      );
-    },
-  });
-
-  // Same reasoning as catalogueData above.
-  protected readonly itemData = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : undefined));
-
-  // `id` folds in isModer() and #authenticated() - same reasoning as itemResource above.
   protected readonly itemsResource = rxResource({
     id: `catalogue-vehicles-items-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}${this.#authenticated() ? '-auth' : ''}`,
     params: () => {
@@ -366,16 +333,16 @@ export class CatalogueVehicles {
 
   constructor() {
     effect(() => {
-      if (isNotFoundError(this.catalogueResource.error()) || isNotFoundError(this.itemResource.error())) {
+      if (isNotFoundError(this.catalogueResource.error())) {
         this.#notFound.report();
         return;
       }
 
-      if (!this.itemResource.hasValue()) {
+      const item = this.itemData();
+      if (!item) {
         return;
       }
 
-      const item = this.itemResource.value();
       this.#pageEnv.set({
         pageId: PageId.CATALOGUE_VEHICLES,
         title: item.nameText,

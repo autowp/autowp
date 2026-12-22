@@ -15,7 +15,7 @@ func TestFirstCataloguePathsMatchesRecursiveSelection(t *testing.T) {
 
 	db, database, logger := testutil.NewPostgres(t, "../..")
 	_, err := database.ExecContext(t.Context(), `
-		CREATE TEMP TABLE item (id bigint PRIMARY KEY, catname text, item_type_id integer);
+		CREATE TEMP TABLE item (id bigint PRIMARY KEY, catname text, item_type_id integer, is_group boolean DEFAULT false);
 		CREATE TEMP TABLE item_parent (
 			item_id bigint, parent_id bigint, catname text, type integer, manual_catname boolean DEFAULT false
 		);
@@ -36,6 +36,23 @@ func TestFirstCataloguePathsMatchesRecursiveSelection(t *testing.T) {
 	require.NoError(t, err)
 
 	repository := items.NewRepository(db, 0, nil, nil, nil)
+
+	for _, path := range [][]string{{"model"}, {"model", "tuned"}} {
+		logger.Queries.Store(0)
+
+		nodes, err := repository.ResolveCataloguePath(t.Context(), "brand", path)
+		require.NoError(t, err)
+		require.Len(t, nodes, len(path)+1)
+		require.EqualValues(t, 1, logger.Queries.Load(), "resolving the path takes one query regardless of depth")
+
+		if len(path) == 2 {
+			require.EqualValues(t, 12, nodes[2].ID)
+			require.Equal(t, schema.ItemParentTypeTuning, nodes[2].Type)
+		}
+	}
+
+	logger.Queries.Store(0)
+
 	ids := []int64{11, 12, 13, 14, 10, 1, 2, 3, 999, 11}
 	result, err := repository.FirstCataloguePaths(t.Context(), ids)
 	require.NoError(t, err)

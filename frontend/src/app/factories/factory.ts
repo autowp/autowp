@@ -52,6 +52,7 @@ export class Factory {
               nameHtml: true,
               nameText: true,
               relatedGroupPictures: true,
+              relatedGroupPicturesLimit: 8,
             }),
             id,
             language: this.#languageService.language,

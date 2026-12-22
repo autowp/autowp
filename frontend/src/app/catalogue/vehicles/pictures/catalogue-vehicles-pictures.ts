@@ -5,7 +5,7 @@ import type {Observable} from 'rxjs';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
+import {ItemFields, PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
@@ -64,7 +64,11 @@ export class CatalogueVehiclesPictures {
     id: `catalogue-vehicles-pictures-catalogue-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}`,
     params: () => ({isModer: !!this.isModer()}),
     stream: ({params: {isModer}}): Observable<CatalogueData> =>
-      this.#catalogueService.resolveCatalogue$(this.#route, undefined, isModer),
+      this.#catalogueService.resolveCatalogue$(
+        this.#route,
+        new ItemFields({acceptedPicturesCount: true, childsCounts: true, design: true}),
+        isModer,
+      ),
   });
 
   // Reading a resource's value() while it's in an error state throws - every other computed()

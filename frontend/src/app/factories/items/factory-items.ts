@@ -100,9 +100,6 @@ export class FactoryItems {
           fields: new ItemFields({
             acceptedPicturesCount: true,
             canEditSpecs: true,
-            categories: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true}),
-            }),
             childsCount: true,
             description: true,
             design: true,

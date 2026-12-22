@@ -33,7 +33,7 @@ func TestRelatedGroupPicturesConcurrentReads(t *testing.T) {
 
 	for _, lang := range []string{"en", "ru"} {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		data, lookups, err := extractor.prepareRelatedGroupPictures(ctx, row, lang)
+		data, lookups, err := extractor.prepareRelatedGroupPictures(ctx, row, lang, 0)
 		require.NoError(t, err)
 
 		// Finish group discovery before gating the two independent consumers.
@@ -80,7 +80,7 @@ func TestRelatedGroupPicturesConcurrentReads(t *testing.T) {
 	// groups are known, cancellation must also interrupt both independent reads.
 	for _, afterGroups := range []bool{false, true} {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		data, lookups, err := extractor.prepareRelatedGroupPictures(ctx, row, "en")
+		data, lookups, err := extractor.prepareRelatedGroupPictures(ctx, row, "en", 0)
 		require.NoError(t, err)
 
 		if afterGroups {

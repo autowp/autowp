@@ -546,7 +546,12 @@ func (s *Extractor) extractPlain(
 	var relatedPictures *relatedGroupPictures
 
 	if fields.GetRelatedGroupPictures() {
-		data, relatedLookups, err := s.prepareRelatedGroupPictures(ctx, row, lang)
+		data, relatedLookups, err := s.prepareRelatedGroupPictures(
+			ctx,
+			row,
+			lang,
+			fields.GetRelatedGroupPicturesLimit(),
+		)
 		if err != nil {
 			return err
 		}
@@ -925,7 +930,7 @@ func (s *Extractor) extractRelatedGroupsPictures(
 		return nil, nil
 	}
 
-	data, lookups, err := s.prepareRelatedGroupPictures(ctx, row, lang)
+	data, lookups, err := s.prepareRelatedGroupPictures(ctx, row, lang, fields.GetRelatedGroupPicturesLimit())
 	if err != nil {
 		return nil, err
 	}
@@ -938,7 +943,7 @@ func (s *Extractor) extractRelatedGroupsPictures(
 }
 
 func (s *Extractor) prepareRelatedGroupPictures(
-	ctx context.Context, row *items.Item, lang string,
+	ctx context.Context, row *items.Item, lang string, limit uint32,
 ) (*relatedGroupPictures, []func(context.Context) error, error) {
 	itemRepository, err := s.dependencies.ItemsRepository(ctx)
 	if err != nil {
@@ -951,7 +956,17 @@ func (s *Extractor) prepareRelatedGroupPictures(
 	var (
 		groups map[int64][]int64
 		ids    []int64
+		cars   []*items.Item
 	)
+
+	loadCars := func(ctx context.Context) error {
+		var err error
+
+		cars, _, err = itemRepository.List(ctx, &query.ItemListOptions{ItemIDs: ids, Language: lang, Limit: limit},
+			&items.ItemFields{NameText: true}, items.OrderByAge, false)
+
+		return errutil.Wrap(err, "itemextractor.prepareRelatedGroupPictures: List")
+	}
 
 	waitForGroups := func(ctx context.Context) error {
 		select {
@@ -975,6 +990,17 @@ func (s *Extractor) prepareRelatedGroupPictures(
 
 			ids = slices.Collect(maps.Keys(groups))
 
+			if limit > 0 && len(ids) > int(limit) {
+				if err := loadCars(ctx); err != nil {
+					return err
+				}
+
+				ids = ids[:0]
+				for _, car := range cars {
+					ids = append(ids, car.ID)
+				}
+			}
+
 			close(groupsReady)
 
 			return nil
@@ -984,60 +1010,24 @@ func (s *Extractor) prepareRelatedGroupPictures(
 				return err
 			}
 
-			if len(groups) == 0 {
+			if len(ids) == 0 {
 				return nil
 			}
 
-			cars, _, err := itemRepository.List(ctx, &query.ItemListOptions{ItemIDs: ids, Language: lang},
-				&items.ItemFields{NameText: true}, items.OrderByAge, false)
-			if err != nil {
-				return fmt.Errorf("itemextractor.prepareRelatedGroupPictures: List: %w", err)
-			}
-
-			pictureRepository, err := s.dependencies.PicturesRepository(ctx)
-			if err != nil {
-				return err
-			}
-
-			ancestors := previewAncestors(cars, groups)
-
-			previews, err := pictureRepository.RelatedGroupPreviews(ctx, ancestors)
-			if err != nil {
-				return fmt.Errorf("itemextractor.prepareRelatedGroupPictures: RelatedGroupPreviews: %w", err)
-			}
-
-			imageIDs := previewImageIDs(previews)
-
-			imageStorage, err := s.dependencies.ImageStorage(ctx)
-			if err != nil {
-				return err
-			}
-
-			data.images = make(map[int]storage.Image)
-			if len(imageIDs) > 0 {
-				data.images, err = imageStorage.FormattedImages(ctx, imageIDs, imagemapper.ThumbLargeFormat)
-				if err != nil {
-					return fmt.Errorf("itemextractor.prepareRelatedGroupPictures: FormattedImages: %w", err)
+			if cars == nil {
+				if err := loadCars(ctx); err != nil {
+					return err
 				}
 			}
 
-			i18nBundle, err := s.dependencies.I18n()
-			if err != nil {
-				return err
-			}
-
-			data.cars = cars
-			data.previews = previews
-			data.formatter = items.NewItemNameFormatter(i18nBundle)
-
-			return nil
+			return s.loadGroupPreviews(ctx, data, cars, groups)
 		},
 		func(ctx context.Context) error {
 			if err := waitForGroups(ctx); err != nil {
 				return err
 			}
 
-			if len(groups) == 0 {
+			if len(ids) == 0 {
 				return nil
 			}
 
@@ -1050,6 +1040,48 @@ func (s *Extractor) prepareRelatedGroupPictures(
 	}
 
 	return data, lookups, nil
+}
+
+func (s *Extractor) loadGroupPreviews(
+	ctx context.Context, data *relatedGroupPictures, cars []*items.Item, groups map[int64][]int64,
+) error {
+	pictureRepository, err := s.dependencies.PicturesRepository(ctx)
+	if err != nil {
+		return err
+	}
+
+	ancestors := previewAncestors(cars, groups)
+
+	previews, err := pictureRepository.RelatedGroupPreviews(ctx, ancestors)
+	if err != nil {
+		return fmt.Errorf("itemextractor.loadGroupPreviews: RelatedGroupPreviews: %w", err)
+	}
+
+	imageIDs := previewImageIDs(previews)
+
+	imageStorage, err := s.dependencies.ImageStorage(ctx)
+	if err != nil {
+		return err
+	}
+
+	data.images = make(map[int]storage.Image)
+	if len(imageIDs) > 0 {
+		data.images, err = imageStorage.FormattedImages(ctx, imageIDs, imagemapper.ThumbLargeFormat)
+		if err != nil {
+			return fmt.Errorf("itemextractor.loadGroupPreviews: FormattedImages: %w", err)
+		}
+	}
+
+	i18nBundle, err := s.dependencies.I18n()
+	if err != nil {
+		return err
+	}
+
+	data.cars = cars
+	data.previews = previews
+	data.formatter = items.NewItemNameFormatter(i18nBundle)
+
+	return nil
 }
 
 func previewImageIDs(previews map[int64]*schema.PictureRow) []int {

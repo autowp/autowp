@@ -3,9 +3,7 @@
 } @else {
   <app-vehicle-breadcrumbs [data]="catalogueData()" [omitLast]="true" />
 
-  @if (itemResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (itemResource.value(); as item) {
+  @if (itemData(); as item) {
     <div class="page-header">
       <h1>
         <app-item-header
