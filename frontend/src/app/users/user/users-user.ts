@@ -46,12 +46,14 @@ import {timestampToDate} from '@utils/timestamp';
 import {getAchievementDescriptionTranslation, getAchievementTranslation} from '@utils/translations';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {banPeriods, createBanForm} from 'app/users/ban-form';
+import Keycloak from 'keycloak-js';
 import {catchError, firstValueFrom, map, of, switchMap} from 'rxjs';
 
 import {MessageDialogService} from '../../message-dialog/message-dialog.service';
 import {SocialContactList} from '../../social-contacts/social-contact-list';
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
+
 @Component({
   selector: 'app-users-user',
   imports: [ResourceStatus, FormField, RouterLink, NgbTooltip, UserLink, DatePipe, TimeAgoPipe, SocialContactList],
@@ -76,6 +78,7 @@ export class UsersUser {
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
   readonly #achievementsClient = inject(AchievementsClient);
+  readonly #keycloak = inject(Keycloak);
   readonly #window = browserWindow();
 
   protected readonly banPeriods = banPeriods;
@@ -283,7 +286,11 @@ export class UsersUser {
   }
 
   protected openMessageForm(user: User) {
-    this.#messageDialogService.showDialog(user.id);
+    if (this.authenticated()) {
+      this.#messageDialogService.showDialog(user.id);
+    } else if (this.#window) {
+      void this.#keycloak.login({locale: this.#languageService.language, redirectUri: this.#window.location.href});
+    }
     return false;
   }
 

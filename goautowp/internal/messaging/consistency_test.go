@@ -172,7 +172,11 @@ func TestSendWaitsForRecipientChange(t *testing.T) {
 
 			if change == "delete" {
 				require.ErrorIs(t, repo.CreateMessage(ctx, recipient, sender, "deleted sender"), ErrParticipantNotFound)
-				require.ErrorIs(t, repo.CreateAdminMessage(ctx, sender, recipient, "admin"), ErrParticipantNotFound)
+				require.ErrorIs(
+					t,
+					repo.Send(ctx, sender, recipient, "admin", SendOptions{Admin: true}),
+					ErrParticipantNotFound,
+				)
 				require.ErrorIs(t, repo.CreateMessage(ctx, 0, recipient, "system"), ErrParticipantNotFound)
 			}
 

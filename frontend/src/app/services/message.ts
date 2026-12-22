@@ -89,10 +89,11 @@ export class MessageService {
     );
   }
 
-  public send$(userId: string, text: string): Observable<object> {
+  public send$(userId: string, text: string, requestId: string): Observable<object> {
     return this.#messagingClient
       .createMessage(
         new CreateMessageRequest({
+          requestId,
           message: new Message({
             text: text,
             toUserId: userId,

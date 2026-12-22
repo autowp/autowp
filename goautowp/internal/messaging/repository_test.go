@@ -6,14 +6,20 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/i18nbundle"
+	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
+	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // Register PostgreSQL placeholders for prepared queries.
 	"github.com/google/uuid"
+	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sync/errgroup"
 )
 
 func createRepository(t *testing.T) *Repository {
@@ -236,4 +242,99 @@ func TestCreatedMessageSurvivesNotificationFailure(t *testing.T) {
 	count, err := repo.GetDialogCount(t.Context(), from, to)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+}
+
+func TestRetryMessageSubmission(t *testing.T) {
+	t.Parallel()
+	repo := createRepository(t)
+	from, to := createRandomUser(t, repo), createRandomUser(t, repo)
+	opts := SendOptions{RequestID: uuid.NewString()}
+
+	var notifications atomic.Int32
+
+	repo.createMessageCallback = func(context.Context, int64, int64, string) error {
+		notifications.Add(1)
+
+		return nil
+	}
+
+	var group errgroup.Group
+	for range 4 {
+		group.Go(func() error { return repo.Send(t.Context(), from, to, "draft", opts) })
+	}
+
+	require.NoError(t, group.Wait())
+	require.NoError(t, repo.Send(t.Context(), from, to, " draft ", opts))
+	require.ErrorIs(t, repo.Send(t.Context(), from, to, "changed", opts), ErrSubmissionConflict)
+	require.ErrorIs(t, repo.Send(t.Context(), from, from, "draft", opts), ErrSubmissionConflict)
+	count, err := repo.GetDialogCount(t.Context(), from, to)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	require.EqualValues(t, 1, notifications.Load())
+	require.NoError(t, repo.Send(t.Context(), from, to, "draft", SendOptions{RequestID: uuid.NewString()}))
+	require.EqualValues(t, 2, notifications.Load())
+}
+
+func TestAchievementDelivery(t *testing.T) {
+	t.Parallel()
+	repo, pool := newDialogBatchRepository(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE achievement_notification(
+ message_id integer PRIMARY KEY, published boolean NOT NULL DEFAULT false, lease_until timestamptz);
+ INSERT INTO personal_message(id,to_user_id,contents,deleted_by_to) VALUES (500,7,'award',false);
+ INSERT INTO achievement_notification(message_id) VALUES(500);`)
+	require.NoError(t, err)
+	sent, err := repo.publishAchievement(ctx, func(context.Context, []byte) error { return context.DeadlineExceeded })
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.False(t, sent)
+
+	conn, err := amqp.Dial(config.LoadConfig("../..").RabbitMQ)
+	require.NoError(t, err)
+
+	defer util.Close(conn)
+
+	queue := uuid.NewString()
+	ch, err := jobqueue.Open(conn, queue)
+	require.NoError(t, err)
+
+	defer util.Close(ch)
+	defer func() {
+		_, deleteErr := ch.QueueDelete(queue, false, false, false)
+		require.NoError(t, deleteErr)
+	}()
+
+	publisher, err := jobqueue.NewPublisher(conn, queue)
+	require.NoError(t, err)
+
+	defer util.Close(publisher)
+
+	sent, err = repo.publishAchievement(ctx, publisher.Publish)
+	require.NoError(t, err)
+	require.True(t, sent)
+
+	delivery, found, err := ch.Get(queue, true)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.JSONEq(t, "500", string(delivery.Body))
+
+	repo.createMessageCallback = func(context.Context, int64, int64, string) error { return context.DeadlineExceeded }
+	require.ErrorIs(t, repo.deliverAchievement(ctx, delivery), errNotificationFailed)
+
+	calls := 0
+
+	repo.createMessageCallback = func(_ context.Context, from, to int64, text string) error {
+		calls++
+
+		require.Zero(t, from)
+		require.EqualValues(t, 7, to)
+		require.Equal(t, "award", text)
+
+		return nil
+	}
+	for range 2 {
+		require.NoError(t, repo.deliverAchievement(ctx, delivery))
+	}
+
+	require.Equal(t, 1, calls)
 }

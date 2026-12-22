@@ -2564,6 +2564,8 @@ message Message {
 
 message CreateMessageRequest {
   Message message = 1;
+  // Reuse this UUID when retrying the same submission.
+  string request_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message MessagingGetMessagesRequest {

@@ -20,6 +20,7 @@ const (
 
 var (
 	PersonalMessageTable             = goqu.T(PersonalMessageTableName)
+	PersonalMessageTableContentsCol  = PersonalMessageTable.Col(PersonalMessageTableContentsColName)
 	PersonalMessageTableIDCol        = PersonalMessageTable.Col("id")
 	PersonalMessageTableCreatedAtCol = PersonalMessageTable.Col(
 		PersonalMessageTableCreatedAtColName,

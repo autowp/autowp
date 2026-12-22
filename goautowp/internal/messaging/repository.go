@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 )
 
 var (
+	ErrSubmissionConflict  = errors.New("request ID already used for a different message")
 	ErrParticipantNotFound = errors.New("message participant not found")
 	ErrSenderBlocked       = errors.New("the recipient does not accept messages from you")
 	errMessageIsEmpty      = errors.New("message is empty")
@@ -34,8 +36,9 @@ type Options struct {
 }
 
 const (
-	MaxText         = 2000
-	MessagesPerPage = 20
+	listChangeTimeout = 5 * time.Second
+	MaxText           = 2000
+	MessagesPerPage   = 20
 )
 
 type Repository struct {
@@ -227,8 +230,8 @@ func (s *Repository) SystemMessagesTx(
 ) (func(), error) {
 	rows := make([]goqu.Record, 0, len(messages))
 
-	texts := make([]string, len(messages))
-	for i, msg := range messages {
+	recipients := make([]int64, 0, len(messages))
+	for _, msg := range messages {
 		text, err := s.i18n.Localizer(msg.Language).Localize(&msg.Message)
 		if err != nil {
 			return nil, fmt.Errorf("localize system message: %w", err)
@@ -243,17 +246,36 @@ func (s *Repository) SystemMessagesTx(
 			return nil, errTooLongMessage
 		}
 
-		texts[i] = text
+		recipients = append(recipients, msg.ToID)
 		rows = append(rows, messageRecord(0, msg.ToID, text))
 	}
 
-	if err := insertMessages(ctx, tx, rows); err != nil {
-		return nil, err
+	var ids []int64
+	if err := tx.Insert(schema.PersonalMessageTable).Rows(rows).Returning(schema.PersonalMessageTableIDCol).
+		Executor().ScanValsContext(ctx, &ids); err != nil {
+		return nil, fmt.Errorf("store achievement messages: %w", err)
+	}
+
+	jobs := make([][]any, 0, len(ids))
+	for _, id := range ids {
+		jobs = append(jobs, goqu.Vals{id})
+	}
+
+	if _, err := tx.Insert(schema.AchievementNotificationTable).Cols(schema.AchievementNotificationMessage.GetCol()).
+		Vals(jobs...).Executor().ExecContext(ctx); err != nil {
+		return nil, fmt.Errorf("schedule achievement notifications: %w", err)
 	}
 
 	return func() {
-		for i, msg := range messages {
-			s.notifyCreated(ctx, 0, msg.ToID, texts[i])
+		if s.listChangedCallback == nil {
+			return
+		}
+
+		notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), listChangeTimeout)
+		defer cancel()
+
+		if err := s.listChangedCallback(notify, recipients); err != nil {
+			logging.Errorf("publish achievement message changes: %v", err)
 		}
 	}, nil
 }
@@ -294,12 +316,69 @@ func (s *Repository) CreateMessage(
 	fromUserID, toUserID int64,
 	text string,
 ) error {
-	return s.send(ctx, fromUserID, toUserID, text, false)
+	return s.Send(ctx, fromUserID, toUserID, text, SendOptions{})
 }
 
-// CreateAdminMessage bypasses only the blacklist after the RPC checks the admin role.
-func (s *Repository) CreateAdminMessage(ctx context.Context, fromUserID, toUserID int64, text string) error {
-	return s.send(ctx, fromUserID, toUserID, text, true)
+type SendOptions struct {
+	Admin     bool
+	RequestID string
+}
+
+func (s *Repository) Send(ctx context.Context, fromUserID, toUserID int64, text string, options SendOptions) error {
+	text = strings.TrimSpace(text)
+	msgLength := utf8.RuneCountInString(text)
+
+	if msgLength <= 0 {
+		return errMessageIsEmpty
+	}
+
+	if msgLength > MaxText {
+		return errTooLongMessage
+	}
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("before sending message: %w", err)
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin message: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := lockParticipants(ctx, tx, fromUserID, toUserID); err != nil {
+		return err
+	}
+
+	if options.RequestID != "" {
+		fresh, err := reserveSubmission(ctx, tx, fromUserID, toUserID, options.RequestID, text)
+		if err != nil || !fresh {
+			return err
+		}
+	}
+
+	if !options.Admin && fromUserID != 0 {
+		blocked, err := isBlacklisted(ctx, tx.From(schema.UserUserPreferencesTable), toUserID, fromUserID)
+		if err != nil {
+			return err
+		}
+
+		if blocked {
+			return ErrSenderBlocked
+		}
+	}
+
+	if err := insertMessages(ctx, tx, []goqu.Record{messageRecord(fromUserID, toUserID, text)}); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit message: %w", err)
+	}
+	// Persistence is final. A failed notification must not invite a second send.
+	s.notifyCreated(ctx, fromUserID, toUserID, text)
+
+	return nil
 }
 
 // IsBlacklisted reports whether byUserID has blacklisted targetUserID (in which case
@@ -410,56 +489,6 @@ func (s *Repository) RecycleSystem(ctx context.Context) (int64, error) {
 	result, err := res.RowsAffected()
 
 	return result, errutil.Wrap(err, "messaging.RecycleSystem: read affected row count")
-}
-
-func (s *Repository) send(ctx context.Context, fromUserID, toUserID int64, text string, admin bool) error {
-	text = strings.TrimSpace(text)
-	msgLength := utf8.RuneCountInString(text)
-
-	if msgLength <= 0 {
-		return errMessageIsEmpty
-	}
-
-	if msgLength > MaxText {
-		return errTooLongMessage
-	}
-
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("before sending message: %w", err)
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin message: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if err := lockParticipants(ctx, tx, fromUserID, toUserID); err != nil {
-		return err
-	}
-
-	if !admin && fromUserID != 0 {
-		blocked, err := isBlacklisted(ctx, tx.From(schema.UserUserPreferencesTable), toUserID, fromUserID)
-		if err != nil {
-			return err
-		}
-
-		if blocked {
-			return ErrSenderBlocked
-		}
-	}
-
-	if err := insertMessages(ctx, tx, []goqu.Record{messageRecord(fromUserID, toUserID, text)}); err != nil {
-		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit message: %w", err)
-	}
-	// Persistence is final. A failed notification must not invite a second send.
-	s.notifyCreated(ctx, fromUserID, toUserID, text)
-
-	return nil
 }
 
 // FOR SHARE conflicts with both account deletion and SetUserBlacklist's
@@ -804,4 +833,51 @@ func insertMessages(ctx context.Context, tx *goqu.TxDatabase, rows []goqu.Record
 	}
 
 	return nil
+}
+
+func reserveSubmission(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	sender, recipient int64,
+	requestID, text string,
+) (bool, error) {
+	digest := sha256.Sum256([]byte(text))
+	table := schema.MessageSubmissionTable
+
+	res, err := tx.Insert(table).
+		Prepared(true).
+		Cols(schema.MessageSubmissionSender.GetCol(), schema.MessageSubmissionRequest.GetCol(),
+			schema.MessageSubmissionRecipient.GetCol(), schema.MessageSubmissionHash.GetCol()).
+		Vals(goqu.Vals{sender, requestID, recipient, digest[:]}).
+		OnConflict(goqu.DoNothing()).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return false, fmt.Errorf("reserve message submission: %w", err)
+	}
+
+	count, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count reserved submissions: %w", err)
+	}
+
+	if count > 0 {
+		return true, nil
+	}
+
+	var id int64
+
+	found, err := tx.From(table).Prepared(true).Select(schema.MessageSubmissionSender).Where(
+		schema.MessageSubmissionSender.Eq(sender), schema.MessageSubmissionRequest.Eq(requestID),
+		schema.MessageSubmissionRecipient.Eq(recipient), schema.MessageSubmissionHash.Eq(digest[:]),
+	).ScanValContext(ctx, &id)
+	if err != nil {
+		return false, fmt.Errorf("read previous submission: %w", err)
+	}
+
+	if !found {
+		return false, ErrSubmissionConflict
+	}
+
+	return false, nil
 }

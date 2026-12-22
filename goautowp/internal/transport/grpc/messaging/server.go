@@ -13,6 +13,7 @@ import (
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
+	"github.com/google/uuid"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -185,12 +186,22 @@ func (s *Server) CreateMessage(
 		return nil, grpcerrors.FieldViolations(fvs)
 	}
 
-	send := s.repository.CreateMessage
-	if util.Contains(userCtx.Roles, users.RoleAdmin) {
-		send = s.repository.CreateAdminMessage
+	options := messaging.SendOptions{Admin: util.Contains(userCtx.Roles, users.RoleAdmin)}
+
+	if raw := in.GetRequestId(); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil || id == uuid.Nil {
+			return nil, status.Error(codes.InvalidArgument, "invalid request_id")
+		}
+
+		options.RequestID = id.String()
 	}
 
-	err = send(ctx, userCtx.UserID, message.GetToUserId(), messageText)
+	err = s.repository.Send(ctx, userCtx.UserID, message.GetToUserId(), messageText, options)
+	if errors.Is(err, messaging.ErrSubmissionConflict) {
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	}
+
 	if errors.Is(err, messaging.ErrParticipantNotFound) {
 		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}

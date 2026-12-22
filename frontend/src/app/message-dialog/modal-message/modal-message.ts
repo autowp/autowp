@@ -20,6 +20,7 @@ export class ModalMessage {
   readonly userId = input.required<string>();
 
   readonly #model = signal({text: ''});
+  #attempt?: {id: string; text: string};
   protected readonly limit = 2000;
   protected readonly length = computed(() => Array.from(this.#model().text.trim()).length);
   protected readonly form = form(this.#model, (path) => {
@@ -42,7 +43,9 @@ export class ModalMessage {
       const userId = this.userId();
       if (userId) {
         try {
-          await firstValueFrom(this.#messageService.send$(userId, this.#model().text));
+          const text = this.#model().text.trim();
+          if (this.#attempt?.text !== text) this.#attempt = {text, id: crypto.randomUUID()};
+          await firstValueFrom(this.#messageService.send$(userId, text, this.#attempt.id));
 
           this.sent.set(true);
           this.form().reset({text: ''});

@@ -28,7 +28,7 @@ func (s *Server) GetUserAchievements(
 	ctx context.Context, in *pb.GetUserAchievementsRequest,
 ) (*pb.UserAchievementsList, error) {
 	userID := in.GetUserId()
-	if userID == 0 {
+	if userID <= 0 {
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 

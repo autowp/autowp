@@ -119,6 +119,22 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, shutdown 
 				return err
 			}
 
+			messages, err := s.container.MessagingRepository(ctx)
+			if err != nil {
+				return err
+			}
+
+			for name, publish := range map[string]bool{
+				"achievement-notification-publisher": true,
+				"achievement-notification-consumer":  false,
+			} {
+				workers.run(&workers.background, name, func() error {
+					messages.RunAchievementDelivery(workerCtx, s.container.Config().RabbitMQ, publish)
+
+					return nil
+				})
+			}
+
 			worker := pictures.CleanupWorker{Pictures: repository, Comments: commentsRepo, Queue: "author-cleanup"}
 
 			workers.run(&workers.background, "author-cleanup-publisher", func() error {
