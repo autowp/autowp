@@ -136,3 +136,48 @@ func TestDfDistanceBatchPreservesFilters(t *testing.T) {
 	require.Equal(t, singleSQL.Code, batchSQL.Code)
 	require.Equal(t, singleSQL.Message, batchSQL.Message)
 }
+
+func TestDfDistancesRankEachSource(t *testing.T) {
+	t.Parallel()
+	fixture, db, pool, rows := newRemainingPictureExtractor(t)
+	_, err := pool.ExecContext(t.Context(), `
+ CREATE TEMP TABLE df_distance (src_picture_id bigint,dst_picture_id bigint,distance int,hide boolean);
+ INSERT INTO df_distance VALUES
+ (1,9,0,false),(1,5,1,false),(1,7,2,false),(1,6,2,false),(1,3,7,false),
+ (3,1,1,true),(3,5,3,false),(3,6,2,false),(3,7,5,false)`)
+	require.NoError(t, err)
+
+	logger := &testutil.QueryLogger{}
+	db.Logger(logger)
+
+	result, err := fixture.ExtractRows(t.Context(), rows, &pb.PictureFields{
+		DfDistance: &pb.DfDistanceRequest{
+			Limit: 2,
+			Options: &pb.DfDistanceListOptions{DstPicture: &pb.PictureListOptions{
+				Statuses: []pb.PictureStatus{
+					pb.PictureStatus_PICTURE_STATUS_ACCEPTED,
+					pb.PictureStatus_PICTURE_STATUS_INBOX,
+				},
+			}},
+			Fields: &pb.DfDistanceFields{DstPicture: &pb.PicturesRequest{}},
+		},
+	}, "en", authn.User{})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, logger.Queries.Load())
+
+	for _, picture := range result {
+		ids := make([]int64, 0, len(picture.GetDfDistances().GetItems()))
+		for _, match := range picture.GetDfDistances().GetItems() {
+			ids = append(ids, match.GetDstPicture().GetId())
+		}
+
+		switch picture.GetId() {
+		case 1:
+			require.Equal(t, []int64{5, 6}, ids)
+		case 3:
+			require.Equal(t, []int64{6, 5}, ids)
+		default:
+			require.Empty(t, ids)
+		}
+	}
+}

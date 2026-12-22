@@ -1946,17 +1946,35 @@ func (s *Repository) DfDistanceSelect(
 	), nil
 }
 
+// DfDistances limits each source independently, including when many sources share a match.
 func (s *Repository) DfDistances(
-	ctx context.Context, options *query.DfDistanceListOptions, limit uint32,
+	ctx context.Context, ids []int64, options *query.DfDistanceListOptions, limit uint32,
 ) ([]*schema.DfDistanceRow, error) {
-	var rows []*schema.DfDistanceRow
+	if len(ids) == 0 {
+		return nil, nil
+	}
 
-	sqSelect, err := s.DfDistanceSelect(options)
+	selection, err := s.DfDistanceSelect(options)
 	if err != nil {
 		return nil, err
 	}
 
-	err = sqSelect.Limit(uint(limit)).ScanStructsContext(ctx, &rows)
+	alias := goqu.T(query.DfDistanceAlias)
+	src := alias.Col(schema.DfDistanceTableSrcPictureIDColName)
+	dst := alias.Col(schema.DfDistanceTableDstPictureIDColName)
+	distance := alias.Col(schema.DfDistanceTableDistanceColName)
+	rank := goqu.ROW_NUMBER().Over(goqu.W().PartitionBy(src).OrderBy(distance.Asc(), dst.Asc()))
+	ranked := selection.Where(src.In(ids)).SelectAppend(rank.As(batchPositionColumn))
+
+	rowsQuery := s.db.From(ranked.As(query.DfDistanceAlias)).Select(src, dst, distance).
+		Order(src.Asc(), goqu.C(batchPositionColumn).Asc())
+	if limit > 0 {
+		rowsQuery = rowsQuery.Where(goqu.C(batchPositionColumn).Lte(limit))
+	}
+
+	var rows []*schema.DfDistanceRow
+
+	err = rowsQuery.ScanStructsContext(ctx, &rows)
 
 	return rows, errutil.Wrap(err, "pictures.DfDistances: scan rows")
 }

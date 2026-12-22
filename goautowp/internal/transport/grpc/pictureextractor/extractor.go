@@ -111,17 +111,17 @@ type pictureBatch struct {
 	moderVoteItems    map[int64][]*pb.PictureModerVote
 	paths             map[int64][]*pb.PathTreePictureItem
 
-	namesData           map[int64]pictures.PictureNameFormatterOptions
-	images              map[int]*storage.Image
-	formatted           map[string]map[int]storage.Image
-	fields              *pb.PictureFields
-	userCtx             authn.User
-	lang                string
-	isModer             bool
-	picturesRepository  *pictures.Repository
-	imageStorage        *storage.Storage
-	i18nBundle          *i18nbundle.I18n
-	dfDistanceExtractor *dfdistanceextractor.Extractor
+	namesData          map[int64]pictures.PictureNameFormatterOptions
+	images             map[int]*storage.Image
+	formatted          map[string]map[int]storage.Image
+	fields             *pb.PictureFields
+	userCtx            authn.User
+	lang               string
+	isModer            bool
+	picturesRepository *pictures.Repository
+	imageStorage       *storage.Storage
+	i18nBundle         *i18nbundle.I18n
+	distances          map[int64][]*pb.DfDistance
 }
 
 func (s *Extractor) ExtractRows(
@@ -184,13 +184,6 @@ func (s *Extractor) ExtractRows(
 	}
 	if err := batch.preload(ctx, rows, commentsRepository, textstorageRepository); err != nil {
 		return nil, err
-	}
-
-	if fields.GetDfDistance() != nil {
-		batch.dfDistanceExtractor, err = s.dependencies.DfDistanceExtractor(ctx)
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	result := make([]*pb.Picture, len(rows))
@@ -335,6 +328,12 @@ func (b *pictureBatch) preload(
 }
 
 func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *errgroup.Group, pictureIDs []int64) {
+	if request := b.fields.GetDfDistance(); request != nil {
+		preloadGroup.Go(func() error {
+			return b.loadDfDistances(extraction.WithPictureParallelism(preloadCtx, 1), pictureIDs, request)
+		})
+	}
+
 	if request := b.fields.GetSiblings(); request != nil {
 		preloadGroup.Go(func() error {
 			var err error
@@ -602,6 +601,10 @@ func (b *pictureBatch) setRelations(row *schema.PictureRow, resultRow *pb.Pictur
 
 	b.setModerationFields(row, resultRow)
 
+	if b.fields.GetDfDistance() != nil {
+		resultRow.DfDistances = &pb.DfDistances{Items: b.distances[row.ID]}
+	}
+
 	if b.fields.GetSiblings() != nil {
 		resultRow.Siblings = b.siblingsByID[row.ID]
 	}
@@ -621,13 +624,6 @@ func (b *pictureBatch) queueReads(
 	row *schema.PictureRow,
 	resultRow *pb.Picture,
 ) {
-	dfDistanceRequest := b.fields.GetDfDistance()
-	if dfDistanceRequest != nil {
-		group.Go(func() error {
-			return b.loadDfDistances(groupCtx, row, resultRow, dfDistanceRequest)
-		})
-	}
-
 	if b.fields.GetExif() && row.ImageID.Valid {
 		group.Go(func() error {
 			exif, err := b.imageStorage.ImageEXIF(groupCtx, int(row.ImageID.Int64))
@@ -1353,7 +1349,7 @@ func (b *pictureBatch) setNames(row *schema.PictureRow, resultRow *pb.Picture) e
 }
 
 func (b *pictureBatch) loadDfDistances(
-	ctx context.Context, row *schema.PictureRow, resultRow *pb.Picture, dfDistanceRequest *pb.DfDistanceRequest,
+	ctx context.Context, ids []int64, dfDistanceRequest *pb.DfDistanceRequest,
 ) error {
 	ddOptions, err := querymapper.DfDistanceListOptionsFromProto(dfDistanceRequest.GetOptions())
 	if err != nil {
@@ -1364,10 +1360,8 @@ func (b *pictureBatch) loadDfDistances(
 		ddOptions = &query.DfDistanceListOptions{}
 	}
 
-	ddOptions.SrcPictureID = row.ID
-
 	ddRows, err := b.picturesRepository.DfDistances(
-		ctx,
+		ctx, ids,
 		ddOptions,
 		dfDistanceRequest.GetLimit(),
 	)
@@ -1375,7 +1369,12 @@ func (b *pictureBatch) loadDfDistances(
 		return fmt.Errorf("load picture distances: %w", err)
 	}
 
-	res, err := b.dfDistanceExtractor.ExtractRows(
+	extractor, err := b.extractor.dependencies.DfDistanceExtractor(ctx)
+	if err != nil {
+		return err
+	}
+
+	res, err := extractor.ExtractRows(
 		ctx,
 		ddRows,
 		dfDistanceRequest.GetFields(),
@@ -1386,8 +1385,11 @@ func (b *pictureBatch) loadDfDistances(
 		return fmt.Errorf("extract picture distances: %w", err)
 	}
 
-	resultRow.DfDistances = &pb.DfDistances{
-		Items: res,
+	b.distances = make(map[int64][]*pb.DfDistance, len(ids))
+
+	for _, match := range res {
+		id := match.GetSrcPictureId()
+		b.distances[id] = append(b.distances[id], match)
 	}
 
 	return nil

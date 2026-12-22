@@ -23,16 +23,16 @@
     </button>
   </div>
 
-  @if (picturesResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (picturesResource.isLoading()) {
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-  } @else if (picturesResource.value(); as data) {
-    @if (data.paginator) {
-      <app-paginator [data]="data.paginator" />
+  @if (!data()?.pictures.length) {
+    <app-resource-status [resource]="picturesResource" [empty]="data()?.pictures.length === 0" />
+  }
+  @if (data(); as result) {
+    @if (result.paginator) {
+      <app-paginator [data]="result.paginator" />
     }
 
-    @for (picture of data.pictures; track picture.id) {
+    @for (row of result.pictures; track row.picture.id) {
+      @let picture = row.picture;
       <div class="row align-items-start mb-4 pb-4 border-bottom">
         <div class="col-md-3">
           <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" [showSimilar]="false" />
@@ -45,22 +45,22 @@
         </div>
         <div class="col-md-9">
           <div class="row">
-            @for (dfDistance of picture.dfDistances?.items || []; track dfDistance.dstPictureId) {
+            @for (item of row.matches; track item.destination.id) {
+              @let dfDistance = item.match;
               <div class="col-md-4 mb-3">
-                @if (dfDistance.dstPicture; as dstPicture) {
-                  <app-thumbnail [picture]="dstPicture" [route]="['/picture', dstPicture.identity]" />
-                  @if (dstPicture.replaceable; as replaceable) {
-                    <p class="alert alert-info small" role="alert">
-                      <ng-container i18n>Photo suggested to replace</ng-container>&ngsp;
-                      <a [routerLink]="['/picture', replaceable.identity]">{{ `/picture/${replaceable.identity}` }}</a>
-                    </p>
-                  }
+                @let dstPicture = item.destination;
+                <app-thumbnail [picture]="dstPicture" [route]="['/picture', dstPicture.identity]" />
+                @if (dstPicture.replaceable; as replaceable) {
+                  <p class="alert alert-info small" role="alert">
+                    <ng-container i18n>Photo suggested to replace</ng-container>&ngsp;
+                    <a [routerLink]="['/picture', replaceable.identity]">{{ `/picture/${replaceable.identity}` }}</a>
+                  </p>
                 }
                 <p class="text-muted small"><ng-container i18n>Distance</ng-container>: {{ dfDistance.distance }}</p>
                 <button
                   type="button"
                   class="btn btn-warning btn-sm"
-                  [disabled]="hideLoadingKey() === `${picture.id}-${dfDistance.dstPictureId}`"
+                  [disabled]="pending(picture.id, dfDistance.dstPictureId)"
                   (click)="hideSimilar(picture, dfDistance)"
                 >
                   <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
@@ -73,8 +73,8 @@
       </div>
     }
 
-    @if (data.paginator) {
-      <app-paginator [data]="data.paginator" />
+    @if (result.paginator) {
+      <app-paginator [data]="result.paginator" />
     }
   }
 </div>

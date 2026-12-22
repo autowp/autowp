@@ -1,10 +1,10 @@
 import type {OnInit} from '@angular/core';
-import type {DfDistance, Item, Picture} from '@grpc/spec.pb';
+import type {DfDistance, Item, Picture, PicturesList} from '@grpc/spec.pb';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 
-import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
@@ -26,13 +26,14 @@ import {
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
+import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {Paginator} from 'app/paginator/paginator/paginator';
 import {Thumbnail} from 'app/thumbnail/thumbnail/thumbnail';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {catchError, debounceTime, EMPTY, map, of, switchMap} from 'rxjs';
+import {catchError, debounceTime, EMPTY, firstValueFrom, map, of, switchMap} from 'rxjs';
 
 const nonRemovingStatuses = [PictureStatus.PICTURE_STATUS_ACCEPTED, PictureStatus.PICTURE_STATUS_INBOX];
 
@@ -51,12 +52,13 @@ const unresolvedSimilarPictureListOptions = () =>
 
 @Component({
   selector: 'app-moder-pictures-similar',
-  imports: [Paginator, RouterLink, Thumbnail, NgbTypeahead, FormField],
+  imports: [ResourceStatus, Paginator, RouterLink, Thumbnail, NgbTypeahead, FormField],
   templateUrl: './moder-pictures-similar.html',
   styleUrl: './moder-pictures-similar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPicturesSimilar implements OnInit {
+  readonly #language = inject(LanguageService);
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
@@ -64,8 +66,8 @@ export class ModerPicturesSimilar implements OnInit {
   readonly #itemsClient = inject(ItemsClient);
   readonly #toastService = inject(ToastsService);
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly page = input(1, {
+    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
   });
 
   protected readonly brandID = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('brand_id') ?? '')), {
@@ -74,7 +76,11 @@ export class ModerPicturesSimilar implements OnInit {
 
   protected readonly brandQuery = form(signal(''));
 
-  protected readonly hideLoadingKey = signal<null | string>(null);
+  readonly #pending = signal(new Set<string>());
+  readonly #revision = signal(0);
+  #refreshNeeded = false;
+  #cache = new Map<string, Picture>();
+  #cachePage = '';
 
   protected readonly brandsDataSource: (text$: Observable<string>) => Observable<Item[]> = (
     text$: Observable<string>,
@@ -90,6 +96,7 @@ export class ModerPicturesSimilar implements OnInit {
           .list(
             new ItemsRequest({
               fields: new ItemFields({nameHtml: true, nameText: true}),
+              language: this.#language.language,
               limit: 10,
               options: new ItemListOptions({
                 autocomplete: query,
@@ -113,47 +120,95 @@ export class ModerPicturesSimilar implements OnInit {
     );
 
   protected readonly picturesResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    // Suffixed with the brand id read once at construction time - a static id would let a second
-    // instance of this component, created by navigating away and back with a different
-    // `?brand_id=` before Angular's whenStable() ever resolves, match TransferState's
-    // still-present entry from the first brand and seed itself with the wrong data.
-    id: `moder-pictures-similar-${this.brandID()}`,
-    params: () => ({brandID: this.brandID(), page: this.page()}),
-    stream: ({params: {brandID, page}}) =>
-      this.#picturesClient
+    id: `moder-pictures-similar-${this.brandID()}-${this.page()}`,
+    params: () => ({brandID: this.brandID(), page: this.page(), revision: this.#revision()}),
+    stream: ({params: {brandID, page}}) => {
+      const key = `${brandID}:${page}`;
+      const reuse = key === this.#cachePage && this.#cache.size > 0;
+      const options = unresolvedSimilarPictureListOptions();
+      if (brandID)
+        options.pictureItem = new PictureItemListOptions({
+          itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: brandID}),
+        });
+      const fields = reuse ? new PictureFields() : similarPictureFields();
+      fields.dfDistance = new DfDistanceRequest({
+        options: options.dfDistance,
+        fields: reuse
+          ? undefined
+          : new DfDistanceFields({dstPicture: new PicturesRequest({fields: similarPictureFields()})}),
+        limit: 5,
+      });
+      return this.#picturesClient
         .getPictures(
           new PicturesRequest({
-            fields: Object.assign(similarPictureFields(), {
-              dfDistance: new DfDistanceRequest({
-                fields: new DfDistanceFields({
-                  dstPicture: new PicturesRequest({fields: similarPictureFields()}),
-                }),
-                limit: 5,
-              }),
-            }),
+            fields,
+            options,
+            language: this.#language.language,
             limit: 12,
-            options: Object.assign(unresolvedSimilarPictureListOptions(), {
-              pictureItem: brandID
-                ? new PictureItemListOptions({
-                    itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: brandID}),
-                  })
-                : undefined,
-            }),
             order: PicturesRequest.Order.ORDER_DF_DISTANCE_SIMILARITY,
             page,
             paginator: true,
           }),
         )
-        .pipe(
-          map((response) => ({
-            paginator: response.paginator,
-            pictures: response.items ?? [],
-          })),
-        ),
+        .pipe(switchMap((response) => this.resolvePictures(response, key, reuse)));
+    },
   });
+  protected readonly data = computed(() =>
+    this.picturesResource.hasValue() ? this.picturesResource.value() : undefined,
+  );
 
-  protected readonly errorMessage = errorMessage;
+  // Recheck order, pagination and the five nearest neighbours after a decision.
+  // Keep only this page's thumbnails and fetch newly visible IDs together.
+  private resolvePictures(response: PicturesList, key: string, reuse: boolean) {
+    const rows = response.items ?? [];
+    const ids = new Set<string>();
+    const details = new Map<string, Picture>();
+    for (const row of rows) {
+      ids.add(row.id);
+      if (!reuse) details.set(row.id, row);
+      for (const match of row.dfDistances?.items ?? []) {
+        ids.add(match.dstPictureId);
+        if (match.dstPicture) details.set(match.dstPictureId, match.dstPicture);
+      }
+    }
+    for (const id of ids) {
+      const cached = reuse ? this.#cache.get(id) : undefined;
+      if (cached) details.set(id, cached);
+    }
+    const missing = [...ids].filter((id) => !details.has(id));
+    const extra = missing.length
+      ? this.#picturesClient
+          .getPictures(
+            new PicturesRequest({
+              options: new PictureListOptions({ids: missing, statuses: nonRemovingStatuses}),
+              fields: similarPictureFields(),
+              language: this.#language.language,
+              limit: missing.length,
+            }),
+          )
+          .pipe(map((result) => result.items ?? []))
+      : of([]);
+    return extra.pipe(
+      map((items) => {
+        for (const item of items) details.set(item.id, item);
+        this.#cache = details;
+        this.#cachePage = key;
+        const pictures = this.visibleMatches(rows, details);
+        return {pictures, paginator: response.paginator};
+      }),
+    );
+  }
+
+  private visibleMatches(rows: Picture[], details: Map<string, Picture>) {
+    return rows.flatMap((row) => {
+      const picture = details.get(row.id);
+      const matches = (row.dfDistances?.items ?? []).flatMap((match) => {
+        const destination = details.get(match.dstPictureId);
+        return destination ? [{match, destination}] : [];
+      });
+      return picture && matches.length ? [{picture, matches}] : [];
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({
@@ -175,7 +230,7 @@ export class ModerPicturesSimilar implements OnInit {
     e.preventDefault();
     this.brandQuery().value.set(e.item.nameText);
     void this.#router.navigate([], {
-      queryParams: {brand_id: e.item.id},
+      queryParams: {brand_id: e.item.id, page: null},
       queryParamsHandling: 'merge',
     });
   }
@@ -183,29 +238,50 @@ export class ModerPicturesSimilar implements OnInit {
   protected clearBrand(): void {
     this.brandQuery().value.set('');
     void this.#router.navigate([], {
-      queryParams: {brand_id: null},
+      queryParams: {brand_id: null, page: null},
       queryParamsHandling: 'merge',
     });
   }
 
-  protected hideSimilar(picture: Picture, dfDistance: DfDistance) {
-    const key = `${picture.id}-${dfDistance.dstPictureId}`;
-    this.hideLoadingKey.set(key);
+  private pairKey(id: string, other: string): string {
+    return id < other ? `${id}-${other}` : `${other}-${id}`;
+  }
 
-    this.#picturesClient
-      .deleteSimilar(new DeleteSimilarRequest({id: picture.id, similarPictureId: dfDistance.dstPictureId}))
-      .pipe(
-        catchError((error: unknown) => {
-          this.hideLoadingKey.set(null);
-          this.#toastService.handleError(error);
-          return EMPTY;
-        }),
-      )
-      .subscribe({
-        next: () => {
-          this.hideLoadingKey.set(null);
-          this.picturesResource.reload();
-        },
-      });
+  protected pending(id: string, other: string): boolean {
+    return this.#pending().has(this.pairKey(id, other));
+  }
+
+  protected async hideSimilar(picture: Picture, match: DfDistance): Promise<void> {
+    const key = this.pairKey(picture.id, match.dstPictureId);
+    if (this.#pending().has(key)) return;
+    this.#pending.update((keys) => new Set(keys).add(key));
+    try {
+      await firstValueFrom(
+        this.#picturesClient.deleteSimilar(
+          new DeleteSimilarRequest({id: picture.id, similarPictureId: match.dstPictureId}),
+        ),
+      );
+      this.#refreshNeeded = true;
+      const data = this.data();
+      if (data) {
+        const pictures = data.pictures
+          .map((row) => ({
+            ...row,
+            matches: row.matches.filter((item) => this.pairKey(row.picture.id, item.destination.id) !== key),
+          }))
+          .filter((row) => row.matches.length > 0);
+        this.picturesResource.set({...data, pictures});
+      }
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      const remaining = new Set(this.#pending());
+      remaining.delete(key);
+      this.#pending.set(remaining);
+      if (!remaining.size && this.#refreshNeeded) {
+        this.#refreshNeeded = false;
+        if (!this.picturesResource.reload()) this.#revision.update((value) => value + 1);
+      }
+    }
   }
 }
