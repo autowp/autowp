@@ -6,10 +6,9 @@ import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
-import {requireRouteParent} from '@utils/require-route-parent';
 import {errorMessage, notFoundError} from 'app/grpc';
 import {bindPicturePage, itemContentPictures, picturePageRequest} from 'app/picture/picture-page-support';
-import {map, of, switchMap} from 'rxjs';
+import {map} from 'rxjs';
 
 import {Comments} from '../../../comments/comments/comments';
 import {PictureDetails} from '../../../picture/picture-details';
@@ -35,24 +34,7 @@ export class CategoryPicture {
     requireSync: true,
   });
 
-  // No params function: categoryPipe$'s Observable is itself long-lived and already reacts to
-  // route param changes internally (see CategoriesService.categoryPipe$).
-  protected readonly categoryDataResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'category-picture-category-data',
-    stream: () =>
-      this.#categoriesService
-        .categoryPipe$(requireRouteParent(requireRouteParent(this.#route)))
-        .pipe(switchMap((data) => (data.current ? of(data) : notFoundError()))),
-  });
-
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that; this resource's error has no dedicated slot in the template (only
-  // pictureResource's is shown), so every consumer below just degrades to its "no data yet"
-  // branch (same as while still loading).
-  protected readonly categoryData = computed(() =>
-    this.categoryDataResource.hasValue() ? this.categoryDataResource.value() : undefined,
-  );
+  protected readonly categoryData = this.#categoriesService.data;
 
   protected readonly currentRouterLinkPrefix = computed(() => {
     const data = this.categoryData();
@@ -108,7 +90,7 @@ export class CategoryPicture {
   protected readonly errorMessage = errorMessage;
 
   constructor() {
-    bindPicturePage(this.pictureResource, () => PageId.PICTURE, this.categoryDataResource.error);
+    bindPicturePage(this.pictureResource, () => PageId.PICTURE, this.#categoriesService.resource.error);
   }
 
   protected reloadPicture() {

@@ -1,36 +1,58 @@
 import type {Item} from '@grpc/spec.pb';
 
-import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
-import {ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemParentListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getItemTypeTranslation} from '@utils/translations';
+import {isNotFoundError} from 'app/grpc';
 
 import {ToastsService} from '../../toasts/toasts.service';
 import {CategoriesService} from '../service';
 export interface CategoryPathItem {
-  childs: {active: boolean; nameHtml: string; routerLink: string[]}[];
+  children: WritableSignal<Item[] | undefined>;
   item: Item;
-  loaded: boolean;
+  loading: WritableSignal<boolean>;
   parentId: string;
   routerLink: string[];
 }
 
 @Component({
   selector: 'app-categories-category',
-  imports: [RouterLink, NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, RouterLinkActive, RouterOutlet],
+  imports: [
+    ResourceStatus,
+    RouterLink,
+    NgbDropdown,
+    NgbDropdownToggle,
+    NgbDropdownMenu,
+    RouterLinkActive,
+    RouterOutlet,
+  ],
   templateUrl: './categories-category.html',
+  providers: [CategoriesService],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CategoriesCategory {
   protected readonly pageEnv = inject(PageEnvService);
-  readonly #route = inject(ActivatedRoute);
+  readonly #notFound = inject(NotFoundService);
+  readonly #destroyRef = inject(DestroyRef);
   readonly #auth = inject(AuthService);
   readonly #categoriesService = inject(CategoriesService);
   readonly #itemsClient = inject(ItemsClient);
@@ -40,21 +62,8 @@ export class CategoriesCategory {
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
   protected readonly canAddCar = this.#auth.hasRole(Role.CARS_MODER);
 
-  // No params function: categoryPipe$'s Observable is itself long-lived and already reacts to
-  // route param changes internally (see CategoriesService.categoryPipe$), so the resource's
-  // stream just needs to be set up once rather than re-triggered by a reactive params() read.
-  protected readonly categoryDataResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'categories-category-data',
-    stream: () => this.#categoriesService.categoryPipe$(this.#route),
-  });
-
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that; this resource's error has no dedicated slot in the template, so every
-  // consumer below just degrades to its "no data yet" branch (same as while still loading).
-  protected readonly categoryData = computed(() =>
-    this.categoryDataResource.hasValue() ? this.categoryDataResource.value() : undefined,
-  );
+  protected readonly categoryDataResource = this.#categoriesService.resource;
+  protected readonly categoryData = this.#categoriesService.data;
 
   protected readonly current = computed(() => this.categoryData()?.current);
 
@@ -74,9 +83,9 @@ export class CategoriesCategory {
     const pathItems = this.categoryData()?.pathItems;
 
     return pathItems?.map((pi): CategoryPathItem => ({
-      childs: [],
+      children: signal<Item[] | undefined>(undefined),
       item: pi.item,
-      loaded: pi.loaded,
+      loading: signal(false),
       parentId: pi.parentId,
       routerLink: pi.routerLink,
     }));
@@ -86,6 +95,10 @@ export class CategoriesCategory {
 
   constructor() {
     effect(() => {
+      if (isNotFoundError(this.categoryDataResource.error())) {
+        this.#notFound.report();
+        return;
+      }
       const current = this.categoryData()?.current;
       this.pageEnv.set({
         pageId: PageId.CATEGORIES,
@@ -94,39 +107,35 @@ export class CategoriesCategory {
     });
   }
 
-  protected dropdownOpenChange(item: CategoryPathItem) {
-    if (!item.loaded) {
-      this.#itemsClient
-        .list(
-          new ItemsRequest({
-            fields: new ItemFields({
-              nameHtml: true,
-            }),
-            language: this.#languageService.language,
-            limit: 50,
-            options: new ItemListOptions({
-              noParent: !item.parentId || item.parentId === '0',
-              parent:
-                item.parentId && item.parentId !== '0'
-                  ? new ItemParentListOptions({parentId: item.parentId})
-                  : undefined,
-              typeId: ItemType.ITEM_TYPE_CATEGORY,
-            }),
+  protected dropdownOpenChange(item: CategoryPathItem, open: boolean) {
+    if (!open || item.loading() || item.children()) return;
+    item.loading.set(true);
+    this.#itemsClient
+      .list(
+        new ItemsRequest({
+          fields: new ItemFields({
+            nameHtml: true,
           }),
-        )
-        .subscribe({
-          error: (error: unknown) => {
-            this.#toastService.handleError(error);
-          },
-          next: (response) => {
-            item.loaded = true;
-            item.childs = (response.items ?? []).map((i) => ({
-              active: i.id === item.item.id,
-              nameHtml: i.nameHtml,
-              routerLink: ['/category', i.catname],
-            }));
-          },
-        });
-    }
+          language: this.#languageService.language,
+          order: ItemsRequest.Order.NAME,
+          options: new ItemListOptions({
+            noParent: !item.parentId || item.parentId === '0',
+            parent:
+              item.parentId && item.parentId !== '0' ? new ItemParentListOptions({parentId: item.parentId}) : undefined,
+            typeId: ItemType.ITEM_TYPE_CATEGORY,
+          }),
+        }),
+      )
+      .pipe(takeUntilDestroyed(this.#destroyRef))
+      .subscribe({
+        error: (error: unknown) => {
+          item.loading.set(false);
+          this.#toastService.handleError(error);
+        },
+        next: (response) => {
+          item.children.set(response.items ?? []);
+          item.loading.set(false);
+        },
+      });
   }
 }

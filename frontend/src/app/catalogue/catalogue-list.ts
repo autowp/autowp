@@ -94,15 +94,14 @@ export function createCatalogueList(
               engineVehicles: new ItemsRequest({
                 fields: new ItemFields({nameHtml: true, route: true}),
               }),
-              hasChildSpecs: !!vehicleFilter,
-              hasSpecs: !!vehicleFilter,
+              hasChildSpecs: true,
+              hasSpecs: true,
               hasText: true,
               nameDefault: true,
               nameHtml: true,
               previewPictures: cataloguePreviewRequest(),
               route: true,
               routeBrandId: brand.id,
-              specsRoute: true,
               twins: new ItemsRequest(),
             }),
             language: languageService.language,
@@ -137,9 +136,8 @@ export function createCatalogueList(
 }
 
 export function catalogueListItem(item: Item, mode: 'concepts' | 'factory' | 'vehicles'): CatalogueListItem {
-  const cars = mode === 'vehicles';
-  const factoryRoute = mode === 'factory' && item.route.length ? [...item.route, 'specifications'] : null;
-  const specsRoute = cars ? item.specsRoute : factoryRoute;
+  const route = item.route.length ? item.route : null;
+  const pictures = route?.concat('pictures');
   return {
     acceptedPicturesCount: item.acceptedPicturesCount,
     canEditSpecs: item.canEditSpecs,
@@ -157,11 +155,11 @@ export function catalogueListItem(item: Item, mode: 'concepts' | 'factory' | 've
     itemTypeId: item.itemTypeId,
     nameDefault: item.nameDefault,
     nameHtml: item.nameHtml,
-    picturesRouterLink: item.route.length ? item.route.concat(['pictures']) : null,
-    previewPictures: cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
+    picturesRouterLink: pictures ?? null,
+    previewPictures: cataloguePreviews(item.previewPictures, pictures),
     produced: item.produced?.value,
     producedExactly: item.producedExactly,
-    specsRouterLink: item.hasSpecs || item.hasChildSpecs ? specsRoute : null,
+    specsRouterLink: route && (item.hasSpecs || item.hasChildSpecs) ? route.concat('specifications') : null,
     twinsGroups: item.twins,
   };
 }

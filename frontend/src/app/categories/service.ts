@@ -1,24 +1,27 @@
-import type {ActivatedRoute} from '@angular/router';
-import type {Item, PathItem} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
+import type {Item} from '@grpc/spec.pb';
 
-import {inject, Service} from '@angular/core';
-import {ItemType, PathRequest} from '@grpc/spec.pb';
+import {computed, inject, Service} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
+import {ActivatedRoute, NavigationEnd, Router} from '@angular/router';
+import {
+  ItemFields,
+  ItemsRequest,
+  ItemType,
+  PathRequest,
+  PictureItemListOptions,
+  PictureItemType,
+  PictureListOptions,
+  PicturesRequest,
+  PictureStatus,
+  PreviewPicturesRequest,
+} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
-import {distinctUntilChanged, map, switchMap} from 'rxjs';
-
-export interface CategoryPipeResult {
-  category: Item | undefined;
-  current: Item | undefined;
-  path: PathItem[];
-  pathCatnames: string[];
-  pathItems: SvcPathItem[];
-}
+import {distinctUntilChanged, filter, map, startWith} from 'rxjs';
 
 interface SvcPathItem {
   item: Item;
-  loaded: boolean;
   parentId: string;
   routerLink: string[];
 }
@@ -28,72 +31,98 @@ export class CategoriesService {
   readonly #languageService = inject(LanguageService);
   readonly #itemsClient = inject(ItemsClient);
 
-  public categoryPipe$(route: ActivatedRoute): Observable<CategoryPipeResult> {
-    const categoryPipe$ = route.paramMap.pipe(
-      map((params) => params.get('category') ?? ''),
-      distinctUntilChanged(),
-    );
-
-    const pathPipe$ = route.paramMap.pipe(
-      map((params) => params.get('path') ?? ''),
-      distinctUntilChanged(),
-    );
-
-    return categoryPipe$.pipe(
-      switchMap((category) =>
-        pathPipe$.pipe(
-          map((path) => ({
-            category,
-            path,
-          })),
-        ),
-      ),
-      switchMap((params) =>
-        this.#itemsClient.getPath(
+  readonly #route = inject(ActivatedRoute);
+  readonly #authenticated = inject(AuthService).authenticated;
+  // Read the parent and child snapshots together. Media tabs share a path and skip the detailed leaf card.
+  readonly #location = toSignal(
+    inject(Router).events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => ({
+        category: this.#route.snapshot.paramMap.get('category') ?? '',
+        path: this.#route.snapshot.paramMap.get('path') ?? '',
+        details: this.#route.snapshot.firstChild?.routeConfig?.path === '',
+      })),
+      distinctUntilChanged((a, b) => a.category === b.category && a.path === b.path && a.details === b.details),
+    ),
+    {requireSync: true},
+  );
+  readonly key = `${this.#location().category}/${this.#location().path}`;
+  readonly resource = rxResource({
+    id: `categories-category-data-${this.key}-${this.#location().details ? 'details' : 'media'}${this.#authenticated() ? '-auth' : ''}`,
+    params: () => authenticatedParams(this.#authenticated(), this.#location()),
+    stream: ({params}) =>
+      this.#itemsClient
+        .getPath(
           new PathRequest({
             catname: params.category,
             language: this.#languageService.language,
             path: params.path,
+            leafFields: params.details ? categoryItemFields() : undefined,
+          }),
+        )
+        .pipe(
+          map((response) => {
+            let category: Item | undefined = undefined;
+            const path = response.path ?? [];
+            for (const item of path) {
+              if (item.item?.itemTypeId !== ItemType.ITEM_TYPE_CATEGORY) {
+                break;
+              }
+              category = item.item;
+            }
+
+            let catname = '';
+            const pathCatnames: string[] = [];
+            const pathItems: SvcPathItem[] = [];
+            for (const item of path) {
+              if (item.item?.itemTypeId === ItemType.ITEM_TYPE_CATEGORY) {
+                catname = item.item.catname;
+              }
+              if (item.item?.itemTypeId !== ItemType.ITEM_TYPE_CATEGORY) {
+                pathCatnames.push(item.catname);
+              }
+              if (!item.item) continue;
+              pathItems.push({
+                item: item.item,
+                parentId: item.parentId,
+                routerLink: ['/category', catname].concat(pathCatnames),
+              });
+            }
+
+            return {
+              category,
+              current: path.at(-1)?.item,
+              pathCatnames,
+              pathItems,
+            };
           }),
         ),
-      ),
-      map((response) => {
-        let category: Item | undefined = undefined;
-        const path = response.path ?? [];
-        for (const item of path) {
-          if (item.item?.itemTypeId !== ItemType.ITEM_TYPE_CATEGORY) {
-            break;
-          }
-          category = item.item;
-        }
+  });
+  readonly data = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
+}
 
-        let catname = '';
-        const pathCatnames: string[] = [];
-        const pathItems: SvcPathItem[] = [];
-        for (const item of path) {
-          if (item.item?.itemTypeId === ItemType.ITEM_TYPE_CATEGORY) {
-            catname = item.item.catname;
-          }
-          if (item.item?.itemTypeId !== ItemType.ITEM_TYPE_CATEGORY) {
-            pathCatnames.push(item.catname);
-          }
-          if (!item.item) continue;
-          pathItems.push({
-            item: item.item,
-            loaded: false,
-            parentId: item.parentId,
-            routerLink: ['/category', catname].concat(pathCatnames),
-          });
-        }
-
-        return {
-          category,
-          current: path.at(-1)?.item,
-          path: path,
-          pathCatnames,
-          pathItems,
-        };
+export function categoryItemFields(): ItemFields {
+  return new ItemFields({
+    acceptedPicturesCount: true,
+    canEditSpecs: true,
+    childsCount: true,
+    description: true,
+    design: true,
+    engineVehicles: new ItemsRequest({
+      fields: new ItemFields({nameHtml: true, route: true}),
+    }),
+    hasText: true,
+    nameDefault: true,
+    nameHtml: true,
+    previewPictures: new PreviewPicturesRequest({
+      pictures: new PicturesRequest({
+        options: new PictureListOptions({
+          pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+          status: PictureStatus.PICTURE_STATUS_ACCEPTED,
+        }),
       }),
-    );
-  }
+    }),
+    twins: new ItemsRequest(),
+  });
 }

@@ -107,7 +107,11 @@
         <ul>
           @for (vehicle of item.engineVehicles; track vehicle) {
             <li>
-              <a [routerLink]="vehicle.route" [innerHTML]="vehicle.nameHtml"></a>
+              @if (vehicle.route.length) {
+                <a [routerLink]="vehicle.route" [innerHTML]="vehicle.nameHtml"></a>
+              } @else {
+                <span [innerHTML]="vehicle.nameHtml"></span>
+              }
             </li>
           }
         </ul>

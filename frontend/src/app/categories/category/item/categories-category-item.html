@@ -1,30 +1,24 @@
-@if (current(); as current) {
-  @if (current.description && current.description.length > 0) {
-    <remark [markdown]="current.description" />
+@if (current()?.description; as description) {
+  @if (!itemData()) {
+    <remark [markdown]="description" />
   }
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
-@if (itemParentsResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (itemParentsResource.value(); as itemParents) {
+<app-resource-status [resource]="itemParentsResource" />
+@if (itemParentsData(); as itemParents) {
   @for (itemParent of itemParents.items; track itemParent) {
     @if (itemParent.item.item) {
       <app-categories-list-item [item]="itemParent.item.item" [parentRouterLink]="itemParent.parentRouterLink" />
     }
   }
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
-
 @if (itemData(); as item) {
   <app-categories-list-item [item]="item" [parentRouterLink]="currentRouterLinkPrefix() || []" />
 }
 
-@if (picturesResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (picturesResource.value(); as pictures) {
+<app-resource-status [resource]="picturesResource" />
+@if (picturesResource.hasValue()) {
+  @let pictures = picturesResource.value();
   @if (pictures.length > 0) {
     <div class="twins row">
       @for (i of pictures; track i) {
@@ -32,9 +26,9 @@
           <div class="card mb-4">
             <a [routerLink]="i.route">
               <img
-                alt=""
                 class="card-img-top"
                 loading="lazy"
+                [alt]="i.picture.nameText || i.picture.identity"
                 [src]="i.picture.thumbMedium?.src"
                 [title]="i.picture.nameText"
               />
@@ -44,14 +38,7 @@
       }
     </div>
   }
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
-
-@if (itemParentsData(); as itemParents) {
-  @if (itemParents.paginator) {
-    <app-paginator [data]="itemParents.paginator" />
-  }
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+@if (itemParentsData()?.paginator; as paginator) {
+  <app-paginator [data]="paginator" />
 }

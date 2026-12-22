@@ -2,11 +2,9 @@
   <h2 i18n>Pictures</h2>
 </div>
 
-@if (categoryResource.error(); as error) {
+@if (picturesResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (picturesResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (categoryResource.isLoading() || picturesResource.isLoading()) {
+} @else if (picturesResource.isLoading()) {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 } @else if (picturesResource.value(); as data) {
   @for (chunk of data.pictures; track chunk) {

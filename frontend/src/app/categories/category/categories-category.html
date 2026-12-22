@@ -1,3 +1,4 @@
+<app-resource-status [resource]="categoryDataResource" />
 @if (!pageEnv.layoutParams().isGalleryPage) {
   <nav aria-label="breadcrumb" i18n-aria-label>
     <ol class="breadcrumb">
@@ -13,7 +14,12 @@
             @if (item.item.itemTypeId !== ItemType.ITEM_TYPE_CATEGORY) {
               <a [routerLink]="item.routerLink" [innerHtml]="item.item.nameHtml"></a>
             } @else {
-              <div ngbDropdown class="d-inline-block" placement="bottom-right" (openChange)="dropdownOpenChange(item)">
+              <div
+                ngbDropdown
+                class="d-inline-block"
+                placement="bottom-right"
+                (openChange)="dropdownOpenChange(item, $event)"
+              >
                 <a [routerLink]="item.routerLink" [innerHtml]="item.item.nameHtml"></a>&ngsp;
                 <button
                   type="button"
@@ -23,16 +29,16 @@
                   i18n-aria-label
                 ></button>
                 <div ngbDropdownMenu>
-                  @if (!item.loaded) {
+                  @if (item.loading()) {
                     <div class="dropdown-item">
                       <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
                     </div>
                   }
-                  @for (child of item.childs; track child) {
+                  @for (child of item.children() ?? []; track child.id) {
                     <a
                       class="dropdown-item"
-                      [routerLink]="child.routerLink"
-                      [class.active]="child.active"
+                      [routerLink]="['/category', child.catname]"
+                      [class.active]="child.id === item.item.id"
                       [innerHTML]="child.nameHtml"
                     ></a>
                   }
@@ -86,6 +92,4 @@
     </ul>
     <router-outlet />
   </div>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

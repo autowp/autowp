@@ -1,9 +1,7 @@
-@if (pictureData(); as picture) {
-  @if (picture.thumbMedium) {
-    <a [routerLink]="['/category', item().catname]">
-      <img alt="" class="card-img-top" loading="lazy" [src]="picture.thumbMedium.src" />
-    </a>
-  }
+@if (item().categoryPreview; as preview) {
+  <a [routerLink]="['/category', item().catname]">
+    <img class="card-img-top" loading="lazy" [alt]="item().nameText || item().catname" [src]="preview.src" />
+  </a>
 }
 <div class="card-body">
   <h5 class="card-title">

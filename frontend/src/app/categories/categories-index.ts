@@ -33,11 +33,13 @@ export class CategoriesIndex implements OnInit {
         .list(
           new ItemsRequest({
             fields: new ItemFields({
+              categoryPreview: true,
               descendantsCount: true,
+              nameText: true,
               nameHtml: true,
             }),
             language: this.#languageService.language,
-            limit: 30,
+            order: ItemsRequest.Order.NAME,
             options: new ItemListOptions({
               noParent: true,
               typeId: ItemType.ITEM_TYPE_CATEGORY,

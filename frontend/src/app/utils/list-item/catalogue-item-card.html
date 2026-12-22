@@ -107,14 +107,21 @@
         <ul>
           @for (vehicle of item.engineVehicles; track vehicle) {
             <li>
-              <a [routerLink]="vehicle.route" [innerHTML]="vehicle.nameHtml"></a>
+              @if (vehicle.route.length) {
+                <a [routerLink]="vehicle.route" [innerHTML]="vehicle.nameHtml"></a>
+              } @else {
+                <span [innerHTML]="vehicle.nameHtml"></span>
+              }
             </li>
           }
         </ul>
       </div>
     }
     <ul class="list-inline">
-      @if (item.hasText || item.details.count || item.itemTypeId === ItemType.ITEM_TYPE_PERSON) {
+      @if (
+        item.details.routerLink.length &&
+        (item.hasText || item.details.count || item.itemTypeId === ItemType.ITEM_TYPE_PERSON)
+      ) {
         <li class="list-inline-item">
           <i class="bi bi-text-left me-1" aria-hidden="true"></i>
           <a [routerLink]="item.details.routerLink">
@@ -125,7 +132,7 @@
           </a>
         </li>
       }
-      @if (item.childsCounts) {
+      @if (item.details.routerLink.length && item.childsCounts) {
         @if (item.childsCounts.tuning > 0) {
           <li class="list-inline-item">
             <i class="bi bi-text-left me-1" aria-hidden="true"></i>

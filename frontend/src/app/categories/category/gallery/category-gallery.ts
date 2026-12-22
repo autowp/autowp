@@ -2,16 +2,15 @@ import type {OnInit} from '@angular/core';
 import type {Item, Picture} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
+import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {ItemType} from '@grpc/spec.pb';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {requireRouteParent} from '@utils/require-route-parent';
 import {Gallery} from 'app/gallery/gallery';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
-import {map, of, switchMap} from 'rxjs';
+import {errorMessage, isNotFoundError} from 'app/grpc';
+import {map} from 'rxjs';
 
 import {CategoriesService} from '../../service';
 
@@ -31,15 +30,7 @@ export class CategoryGallery implements OnInit {
     requireSync: true,
   });
 
-  readonly #categoryRoute = requireRouteParent(this.#route);
-  protected readonly dataResource = rxResource({
-    id: `categories-category-gallery-${this.#categoryRoute.snapshot.paramMap.get('category') ?? ''}-${this.#categoryRoute.snapshot.paramMap.get('path') ?? ''}`,
-    stream: () => {
-      return this.#categoriesService
-        .categoryPipe$(this.#categoryRoute)
-        .pipe(switchMap((data) => (data.current ? of(data) : notFoundError())));
-    },
-  });
+  protected readonly dataResource = this.#categoriesService.resource;
 
   protected readonly errorMessage = errorMessage;
 
