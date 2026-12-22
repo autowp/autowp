@@ -21,6 +21,23 @@ type cataloguePathNode struct {
 func (s *Repository) FirstCataloguePaths(
 	ctx context.Context, ids []int64,
 ) (map[int64]*CataloguePathResult, error) {
+	return s.firstPaths(ctx, ids, CataloguePathOptions{})
+}
+
+// BrandPaths prefers an entirely stock path, retaining the first non-stock path as a fallback.
+func (s *Repository) BrandPaths(
+	ctx context.Context,
+	ids []int64,
+	brandID int64,
+) (map[int64]*CataloguePathResult, error) {
+	return s.firstPaths(ctx, ids, CataloguePathOptions{ToBrand: true, ToBrandID: brandID, StockFirst: true})
+}
+
+func (s *Repository) firstPaths(
+	ctx context.Context,
+	ids []int64,
+	options CataloguePathOptions,
+) (map[int64]*CataloguePathResult, error) {
 	nodes := make(map[int64]cataloguePathNode)
 	parents := make(map[int64][]*ItemParent)
 
@@ -39,7 +56,7 @@ func (s *Repository) FirstCataloguePaths(
 			return nil, fmt.Errorf("items.FirstCataloguePaths: scan rows: %w", err)
 		}
 
-		expandable := expandableCatalogueItems(nodes, rows)
+		expandable := expandableCatalogueItems(nodes, rows, options)
 
 		frontier = frontier[:0]
 
@@ -63,7 +80,11 @@ func (s *Repository) FirstCataloguePaths(
 	}
 
 	builder := firstCataloguePathBuilder{
-		nodes: nodes, parents: parents, paths: make(map[int64]*CataloguePathResult), active: make(map[int64]bool),
+		options: options,
+		nodes:   nodes,
+		parents: parents,
+		paths:   make(map[int64]*CataloguePathResult),
+		active:  make(map[int64]bool),
 	}
 
 	result := make(map[int64]*CataloguePathResult, len(ids))
@@ -74,18 +95,29 @@ func (s *Repository) FirstCataloguePaths(
 	return result, nil
 }
 
-func expandableCatalogueItems(nodes map[int64]cataloguePathNode, rows []cataloguePathNode) []int64 {
+func expandableCatalogueItems(
+	nodes map[int64]cataloguePathNode,
+	rows []cataloguePathNode,
+	options CataloguePathOptions,
+) []int64 {
 	expandable := make([]int64, 0, len(rows))
 	for _, row := range rows {
 		nodes[row.ID] = row
-		if row.ItemTypeID != schema.ItemTableItemTypeIDBrand &&
-			row.ItemTypeID != schema.ItemTableItemTypeIDCategory &&
-			row.ItemTypeID != schema.ItemTableItemTypeIDPerson {
+		if !isCatalogueRoot(row, options) {
 			expandable = append(expandable, row.ID)
 		}
 	}
 
 	return expandable
+}
+
+func isCatalogueRoot(row cataloguePathNode, options CataloguePathOptions) bool {
+	if row.ItemTypeID == schema.ItemTableItemTypeIDBrand {
+		return options.ToBrandID == 0 || options.ToBrandID == row.ID
+	}
+
+	return !options.ToBrand &&
+		(row.ItemTypeID == schema.ItemTableItemTypeIDCategory || row.ItemTypeID == schema.ItemTableItemTypeIDPerson)
 }
 
 func initialCatalogueFrontier(ids []int64) ([]int64, map[int64]bool, error) {
@@ -107,6 +139,7 @@ func initialCatalogueFrontier(ids []int64) ([]int64, map[int64]bool, error) {
 }
 
 type firstCataloguePathBuilder struct {
+	options CataloguePathOptions
 	nodes   map[int64]cataloguePathNode
 	parents map[int64][]*ItemParent
 	paths   map[int64]*CataloguePathResult
@@ -137,22 +170,26 @@ func (s *firstCataloguePathBuilder) build(id int64) *CataloguePathResult {
 		return nil
 	}
 
-	switch row.ItemTypeID {
-	case schema.ItemTableItemTypeIDBrand:
-		return &CataloguePathResult{
-			Type:         CataloguePathResultTypeBrand,
-			BrandCatname: util.NullStringToString(row.Catname), Path: []string{}, Stock: true,
+	if isCatalogueRoot(row, s.options) {
+		switch row.ItemTypeID {
+		case schema.ItemTableItemTypeIDBrand:
+			return &CataloguePathResult{
+				Type:         CataloguePathResultTypeBrand,
+				BrandCatname: util.NullStringToString(row.Catname), Path: []string{}, Stock: true,
+			}
+		case schema.ItemTableItemTypeIDCategory:
+			return &CataloguePathResult{
+				Type:            CataloguePathResultTypeCategory,
+				CategoryCatname: util.NullStringToString(row.Catname),
+			}
+		case schema.ItemTableItemTypeIDPerson:
+			return &CataloguePathResult{Type: CataloguePathResultTypePerson, ID: id}
+		case schema.ItemTableItemTypeIDVehicle, schema.ItemTableItemTypeIDEngine, schema.ItemTableItemTypeIDTwins,
+			schema.ItemTableItemTypeIDFactory, schema.ItemTableItemTypeIDMuseum, schema.ItemTableItemTypeIDCopyright:
 		}
-	case schema.ItemTableItemTypeIDCategory:
-		return &CataloguePathResult{
-			Type:            CataloguePathResultTypeCategory,
-			CategoryCatname: util.NullStringToString(row.Catname),
-		}
-	case schema.ItemTableItemTypeIDPerson:
-		return &CataloguePathResult{Type: CataloguePathResultTypePerson, ID: id}
-	case schema.ItemTableItemTypeIDVehicle, schema.ItemTableItemTypeIDEngine, schema.ItemTableItemTypeIDTwins,
-		schema.ItemTableItemTypeIDFactory, schema.ItemTableItemTypeIDMuseum, schema.ItemTableItemTypeIDCopyright:
 	}
+
+	var fallback *CataloguePathResult
 
 	for _, edge := range s.parents[id] {
 		parent := s.path(edge.ParentID)
@@ -160,23 +197,20 @@ func (s *firstCataloguePathBuilder) build(id int64) *CataloguePathResult {
 			continue
 		}
 
-		switch parent.Type {
-		case CataloguePathResultTypeBrand:
-			return &CataloguePathResult{
-				Type:         CataloguePathResultTypeBrandItem,
-				BrandCatname: parent.BrandCatname, CarCatname: edge.Catname, Path: []string{},
-				Stock: edge.Type == schema.ItemParentTypeDefault,
-			}
-		case CataloguePathResultTypeBrandItem:
-			return &CataloguePathResult{
-				Type:         parent.Type,
-				BrandCatname: parent.BrandCatname, CarCatname: parent.CarCatname,
-				Path:  append(append([]string{}, parent.Path...), edge.Catname),
-				Stock: parent.Stock && edge.Type == schema.ItemParentTypeDefault,
-			}
-		default:
+		candidates := appendParentPaths(nil, edge, []CataloguePathResult{*parent})
+		if len(candidates) == 0 {
+			continue
+		}
+
+		candidate := candidates[0]
+		if !s.options.StockFirst || candidate.Stock {
+			return &candidate
+		}
+
+		if fallback == nil {
+			fallback = &candidate
 		}
 	}
 
-	return nil
+	return fallback
 }

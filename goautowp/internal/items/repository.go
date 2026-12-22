@@ -959,6 +959,7 @@ func (s *Repository) ItemParentSelect(
 			goqu.L("?",
 				aliasTable.Col(schema.ItemParentTableTypeColName).Eq(schema.ItemParentTypeDefault),
 			).Desc(),
+			aliasTable.Col(schema.ItemParentTableParentIDColName).Asc(),
 		)
 	case ItemParentOrderByName:
 		fetchItemParentLangName = true
@@ -1637,7 +1638,7 @@ func appendParentPaths(
 				Type:         path.Type,
 				BrandCatname: path.BrandCatname,
 				CarCatname:   path.CarCatname,
-				Path:         append(path.Path, parentRow.Catname),
+				Path:         append(slices.Clip(path.Path), parentRow.Catname),
 				Stock:        isStock,
 			})
 		default:

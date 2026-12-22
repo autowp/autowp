@@ -119,7 +119,7 @@ export class FactoryItems {
               }),
             }),
             route: true,
-            specsRoute: true,
+            hasSpecs: true,
             twins: new ItemsRequest(),
           }),
           language: this.#languageService.language,

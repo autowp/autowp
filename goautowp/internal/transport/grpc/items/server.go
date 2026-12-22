@@ -1992,136 +1992,71 @@ func (s *Server) GetPath(ctx context.Context, in *pb.PathRequest) (*pb.PathRespo
 		return nil, err
 	}
 
-	// Only the last breadcrumb is rendered with its description (the category page prints it under
-	// the heading), and whether that is the category itself or the deepest path node depends on
-	// the request - hence two field sets, picked per query below.
-	//
-	// It has to be decided here, at the repository, and not at the extractor: the description is a
-	// column the repository selects (a reference into text storage), and the extractor copies
-	// row.Description through unconditionally without ever consulting its own Description flag.
-	// Setting that flag on the extractor - which is what this code used to do - therefore fetched
-	// nothing, and the description arrived empty on every category page.
-	fields := &pb.ItemFields{NameHtml: true, NameText: true, NameOnly: true}
-	fieldsWithDescription := &pb.ItemFields{Description: true, NameHtml: true, NameText: true, NameOnly: true}
-
-	convertedFields := itemmapper.FieldsFromProto(fields)
-	convertedFieldsWithDescription := itemmapper.FieldsFromProto(fieldsWithDescription)
-
-	currentCategoryFields := convertedFields
-	if len(path) == 0 {
-		currentCategoryFields = convertedFieldsWithDescription
+	if !util.Contains(userCtx.Roles, users.RoleModer) &&
+		requestsModeratorOnlyFields(itemmapper.FieldsFromProto(in.GetLeafFields())) {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	currentCategory, err := s.repository.Item(ctx, &query.ItemListOptions{
-		Language: lang,
-		TypeID:   []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDCategory},
-		Catname:  in.GetCatname(),
-	}, currentCategoryFields)
-	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return nil, status.Error(codes.NotFound, "category not found")
-		}
-
-		return nil, status.Error(codes.Internal, err.Error())
+	nodes, err := s.repository.ResolveCategoryPath(ctx, in.GetCatname(), path)
+	if errors.Is(err, items.ErrItemNotFound) {
+		return nil, status.Error(codes.NotFound, err.Error())
 	}
 
-	type breadcrumb struct {
-		Catname string
-		Item    *items.Item
-	}
-
-	breadcrumbs := []breadcrumb{
-		{
-			Catname: "",
-			Item:    currentCategory,
-		},
-	}
-
-	parentCategory := currentCategory
-
-	for {
-		parentCategory, err = s.repository.Item(ctx, &query.ItemListOptions{
-			Language: lang,
-			TypeID:   []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDCategory},
-			ItemParentChild: &query.ItemParentListOptions{
-				ItemID: parentCategory.ID,
-			},
-		}, convertedFields)
-		if err != nil {
-			if errors.Is(err, items.ErrItemNotFound) {
-				break
-			}
-
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		breadcrumbs = append([]breadcrumb{{
-			Catname: "",
-			Item:    parentCategory,
-		}}, breadcrumbs...)
-	}
-
-	currentCar := currentCategory
-
-	for idx, pathNode := range path {
-		nodeFields := convertedFields
-		if idx == len(path)-1 {
-			nodeFields = convertedFieldsWithDescription
-		}
-
-		currentCar, err = s.repository.Item(ctx, &query.ItemListOptions{
-			Language: lang,
-			ItemParentParent: &query.ItemParentListOptions{
-				ParentID: currentCar.ID,
-				Catname:  pathNode,
-			},
-		}, nodeFields)
-		if err != nil {
-			if errors.Is(err, items.ErrItemNotFound) {
-				return nil, status.Error(codes.NotFound, "path node not found")
-			}
-
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		breadcrumbs = append(breadcrumbs, breadcrumb{
-			Catname: pathNode,
-			Item:    currentCar,
-		})
-	}
-
-	// The whole path through the extractor in one call, rather than a crumb at a time. Extract is
-	// a single-row wrapper around ExtractRows (see item-extractor.go), whose preloads are batched
-	// per call - so extracting in a loop ran every one of those preloads once per breadcrumb, N
-	// times the queries for the same answer, on a path several levels deep.
-	rows := make([]*items.Item, 0, len(breadcrumbs))
-	for _, crumb := range breadcrumbs {
-		rows = append(rows, crumb.Item)
-	}
-
-	// One field set for every crumb: which of them carries a description was settled when the rows
-	// were fetched, and the extractor passes through whatever the row holds.
-	extracted, err := s.extractor.ExtractRows(ctx, rows, fieldsWithDescription, lang, userCtx)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	res := make([]*pb.PathItem, 0, len(breadcrumbs))
+	last := len(nodes) - 1
+
+	fields := &pb.ItemFields{}
+	if nodes[last].Leaf && in.GetLeafFields() != nil {
+		fields = proto.CloneOf(in.GetLeafFields())
+	}
+
+	fields.Description = true
+	fields.NameHtml = true
+	fields.NameText = true
+	fields.NameOnly = true
+	fields.ChildsCount = true
+
+	current, err := s.catalogueItems(ctx, nodes[last:], fields, lang, userCtx)
+	if err != nil {
+		return nil, err
+	}
+
+	if last > 0 {
+		crumbs, err := s.catalogueItems(
+			ctx,
+			nodes[:last],
+			&pb.ItemFields{NameHtml: true, NameText: true, NameOnly: true},
+			lang,
+			userCtx,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		maps.Copy(current, crumbs)
+	}
+
+	return categoryResponse(nodes, path, current), nil
+}
+
+func categoryResponse(nodes []items.CataloguePathNode, path []string, current map[int64]*pb.Item) *pb.PathResponse {
+	result := &pb.PathResponse{}
 
 	var parentID int64
+	for index, node := range nodes {
+		crumb := &pb.PathItem{ParentId: parentID, Item: current[node.ID]}
+		if segment := index - (len(nodes) - len(path)); segment >= 0 {
+			crumb.Catname = path[segment]
+		}
 
-	for idx, crumb := range breadcrumbs {
-		res = append(res, &pb.PathItem{
-			Catname:  crumb.Catname,
-			ParentId: parentID,
-			Item:     extracted[idx],
-		})
-		parentID = crumb.Item.ID
+		result.Path = append(result.Path, crumb)
+		parentID = node.ID
 	}
 
-	return &pb.PathResponse{
-		Path: res,
-	}, nil
+	return result
 }
 
 func (s *Server) GetAlpha(ctx context.Context, _ *emptypb.Empty) (*pb.AlphaResponse, error) {

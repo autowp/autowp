@@ -83,7 +83,7 @@ export class CatalogueEngines {
                 nameDefault: true,
                 nameHtml: true,
                 previewPictures: cataloguePreviewRequest(),
-                specsRoute: true,
+                hasSpecs: true,
                 twins: new ItemsRequest(),
               }),
             }),

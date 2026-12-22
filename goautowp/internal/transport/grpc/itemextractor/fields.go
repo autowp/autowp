@@ -19,6 +19,8 @@ import (
 // itemBatchFields belongs to one extraction, including its field selection and user.
 // Nothing is cached across requests, so private subscriptions and moderator fields stay isolated.
 type itemBatchFields struct {
+	brandPaths           map[int64]*items.CataloguePathResult
+	categoryPreviews     map[int64]*pb.Image
 	twins                map[int64][]*pb.Item
 	categories           map[int64][]*pb.Item
 	engineVehicles       map[int64][]*pb.Item
@@ -74,6 +76,8 @@ func (s *Extractor) prepareFieldLookups(
 
 	// Tasks own separate maps; consumers only read them after every task has joined.
 	var lookups []func(context.Context) error
+
+	lookups = append(lookups, s.catalogueLookups(repository, rows, fields, result)...)
 
 	lookups = append(lookups, s.prepareConnectedLookups(repository, rows, fields, lang, userCtx, result)...)
 

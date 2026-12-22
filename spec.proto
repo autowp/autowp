@@ -1766,6 +1766,7 @@ message ItemFields {
   bool subscription = 52;
   bool specs_contributors = 53;
   uint32 related_group_pictures_limit = 54;
+  bool category_preview = 55;
 }
 
 message AltName {
@@ -2017,6 +2018,7 @@ message Item {
   int32 specifications_count = 70;
   bool subscription = 71;
   repeated SpecsContributor specs_contributors = 73;
+  Image category_preview = 75;
 }
 
 message SpecsContributor {
@@ -2920,6 +2922,8 @@ message PathRequest {
   string catname = 1;
   string path = 2;
   string language = 3;
+  // Fields for the final non-category item when it has no children.
+  ItemFields leaf_fields = 4;
 }
 
 message PathResponse {

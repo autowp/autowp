@@ -51,6 +51,32 @@ func TestFirstCataloguePathsMatchesRecursiveSelection(t *testing.T) {
 		}
 	}
 
+	_, err = database.ExecContext(
+		t.Context(),
+		`INSERT INTO item VALUES(16,'top',$1),(17,'other-brand',$2)`,
+		schema.ItemTableItemTypeIDCategory,
+		schema.ItemTableItemTypeIDBrand,
+	)
+	require.NoError(t, err)
+	_, err = database.ExecContext(
+		t.Context(),
+		`INSERT INTO item_parent (item_id,parent_id,catname,type) VALUES (2,16,'category',0),(14,17,'alternate',0)`,
+	)
+	require.NoError(t, err)
+
+	logger.Queries.Store(0)
+
+	category, err := repository.ResolveCategoryPath(t.Context(), "category", []string{"category-path"})
+	require.NoError(t, err)
+	require.Len(t, category, 3)
+	require.EqualValues(t, 16, category[0].ID)
+	require.EqualValues(t, 2, category[1].ID)
+	require.EqualValues(t, 14, category[2].ID)
+	require.True(t, category[2].Leaf)
+	require.EqualValues(t, 2, logger.Queries.Load())
+
+	checkBrandPaths(t, repository)
+
 	logger.Queries.Store(0)
 
 	ids := []int64{11, 12, 13, 14, 10, 1, 2, 3, 999, 11}
@@ -148,4 +174,30 @@ func TestRelatedCarGroupsBatchesAncestors(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, empty)
 	require.EqualValues(t, 1, logger.Queries.Load())
+}
+
+func checkBrandPaths(t *testing.T, repository *items.Repository) {
+	t.Helper()
+
+	for _, brand := range []int64{0, 1, 17, 999} {
+		routes, err := repository.BrandPaths(t.Context(), []int64{12, 14, 13}, brand)
+		require.NoError(t, err)
+
+		for _, id := range []int64{12, 14, 13} {
+			expected, err := repository.CataloguePaths(
+				t.Context(),
+				id,
+				items.CataloguePathOptions{BreakOnFirst: true, StockFirst: true, ToBrand: true, ToBrandID: brand},
+			)
+			require.NoError(t, err)
+
+			if len(expected) == 0 {
+				require.Nil(t, routes[id])
+
+				continue
+			}
+
+			require.Equal(t, &expected[0], routes[id])
+		}
+	}
 }

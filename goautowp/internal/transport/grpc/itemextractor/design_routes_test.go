@@ -322,3 +322,17 @@ func TestItemPublicRoutesBatchDirectAndZeroID(t *testing.T) {
 	require.Equal(t, expected, result[0].GetPublicRoutes())
 	require.EqualValues(t, 1, logger.queries.Load())
 }
+
+func TestChildSpecsRoute(t *testing.T) {
+	t.Parallel()
+
+	fields := &pb.ItemFields{SpecsRoute: true, Route: true}
+	group := &items.Item{ItemTypeID: schema.ItemTableItemTypeIDVehicle, HasChildSpecs: true}
+	path := &items.CataloguePathResult{BrandCatname: "brand", CarCatname: "model"}
+	route, specs := extractRoutes(fields, group, path)
+	require.Equal(t, []string{"/", "brand", "model"}, route)
+	require.Equal(t, []string{"/", "brand", "model", "specifications"}, specs)
+	route, specs = extractRoutes(fields, group, nil)
+	require.Empty(t, route)
+	require.Empty(t, specs)
+}

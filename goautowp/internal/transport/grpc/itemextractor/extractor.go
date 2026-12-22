@@ -230,6 +230,8 @@ func (s *Extractor) extractRows(
 		)
 
 		batch.applyExtraFields(row, resultRow, fields, lang)
+		resultRow.Route, resultRow.SpecsRoute = extractRoutes(fields, row, batch.brandPaths[row.ID])
+		resultRow.CategoryPreview = batch.categoryPreviews[row.ID]
 
 		if err := s.extractPlain(ctx, plainFields, row, resultRow, lang, userCtx); err != nil {
 			return err
@@ -492,16 +494,6 @@ func (s *Extractor) extractPlain(
 	}
 
 	lookups = s.appendMetadataLookups(fields, row, resultRow, lang, lookups)
-
-	if fields.GetRoute() || fields.GetSpecsRoute() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			resultRow.Route, resultRow.SpecsRoute, err = s.extractRoutes(ctx, fields, row)
-
-			return err
-		})
-	}
 
 	if fields.GetCategories() != nil {
 		lookups = append(lookups, func(ctx context.Context) error {
@@ -1564,37 +1556,16 @@ func (s *Extractor) extractCategories(
 	return s.extractConnectedItems(ctx, categoriesRequest, opts, lang, userCtx)
 }
 
-func (s *Extractor) extractRoutes(
-	ctx context.Context, fields *pb.ItemFields, row *items.Item,
-) ([]string, []string, error) {
+func extractRoutes(fields *pb.ItemFields, row *items.Item, path *items.CataloguePathResult) ([]string, []string) {
 	extractRoute := fields.GetRoute() && util.Contains(itemTypeCanHaveRoute, row.ItemTypeID)
 	extractSpecsRoute := fields.GetSpecsRoute() &&
 		util.Contains(itemTypeCanHaveSpecs, row.ItemTypeID) &&
-		row.HasSpecs
+		(row.HasSpecs || row.HasChildSpecs)
 
 	var (
 		route      []string
 		specsRoute []string
 	)
-
-	if !extractSpecsRoute && !extractRoute {
-		return nil, nil, nil
-	}
-
-	itemRepository, err := s.dependencies.ItemsRepository(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	cataloguePaths, err := itemRepository.CataloguePath(ctx, row.ID, items.CataloguePathOptions{
-		BreakOnFirst: true,
-		ToBrand:      true,
-		StockFirst:   true,
-		ToBrandID:    fields.GetRouteBrandId(),
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("itemextractor.extractRoutes: CataloguePath: %w", err)
-	}
 
 	if extractRoute {
 		switch row.ItemTypeID {
@@ -1608,14 +1579,12 @@ func (s *Extractor) extractRoutes(
 
 		case schema.ItemTableItemTypeIDEngine,
 			schema.ItemTableItemTypeIDVehicle:
-			for _, cPath := range cataloguePaths {
+			if path != nil {
 				route = frontend.BrandItemPathRoute(
-					cPath.BrandCatname,
-					cPath.CarCatname,
-					cPath.Path,
+					path.BrandCatname,
+					path.CarCatname,
+					path.Path,
 				)
-
-				break
 			}
 		case schema.ItemTableItemTypeIDPerson:
 			route = frontend.PersonRoute(row.ID)
@@ -1625,19 +1594,11 @@ func (s *Extractor) extractRoutes(
 		}
 	}
 
-	if extractSpecsRoute {
-		for _, path := range cataloguePaths {
-			specsRoute = frontend.BrandItemPathSpecificationsRoute(
-				path.BrandCatname,
-				path.CarCatname,
-				path.Path,
-			)
-
-			break
-		}
+	if extractSpecsRoute && path != nil {
+		specsRoute = frontend.BrandItemPathSpecificationsRoute(path.BrandCatname, path.CarCatname, path.Path)
 	}
 
-	return route, specsRoute, nil
+	return route, specsRoute
 }
 
 func (s *Extractor) extractDesignInfo(

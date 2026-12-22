@@ -67,3 +67,44 @@ func TestGetCataloguePath(t *testing.T) {
 	_, err = client.GetCataloguePath(ctx, request)
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 }
+
+func TestCategoryPathDetails(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	category := "cat-" + uuid.NewString()
+	id := createItem(
+		t,
+		&pb.Item{Name: "Top category", Catname: category, IsGroup: true, ItemTypeId: pb.ItemType_ITEM_TYPE_CATEGORY},
+	)
+	leaf := createItem(t, &pb.Item{Name: "Category leaf", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	_, err = repo.CreateItemParent(ctx, leaf, id, schema.ItemParentTypeDefault, "leaf")
+	require.NoError(t, err)
+
+	client := pb.NewItemsClient(conn)
+	req := &pb.PathRequest{Catname: category, Language: "en", LeafFields: &pb.ItemFields{CanEditSpecs: true}}
+	root, err := client.GetPath(ctx, req)
+	require.NoError(t, err)
+	require.Len(t, root.GetPath(), 1)
+	require.EqualValues(t, 1, root.GetPath()[0].GetItem().GetChildsCount())
+
+	req.Path = "leaf"
+	response, err := client.GetPath(hierarchyAdmin(t), req)
+	require.NoError(t, err)
+	require.Len(t, response.GetPath(), 2)
+	current := response.GetPath()[1]
+	require.Equal(t, leaf, current.GetItem().GetId())
+	require.Equal(t, "leaf", current.GetCatname())
+	require.Equal(t, id, current.GetParentId())
+	require.True(t, current.GetItem().GetCanEditSpecs())
+
+	req.LeafFields.InboxPicturesCount = true
+	_, err = client.GetPath(ctx, req)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+
+	req.LeafFields = nil
+	req.Path = "absent"
+	_, err = client.GetPath(ctx, req)
+	require.Equal(t, codes.NotFound, status.Code(err))
+}

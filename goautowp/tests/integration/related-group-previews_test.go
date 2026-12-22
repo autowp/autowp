@@ -50,10 +50,11 @@ func TestRelatedGroupPreviewsThroughAPI(t *testing.T) {
 	response, err := pb.NewItemsClient(conn).List(ctx, &pb.ItemsRequest{
 		Language: "en",
 		Options:  &pb.ItemListOptions{Id: categoryID},
-		Fields:   &pb.ItemFields{RelatedGroupPictures: true},
+		Fields:   &pb.ItemFields{RelatedGroupPictures: true, CategoryPreview: true},
 	})
 	require.NoError(t, err)
 	require.Len(t, response.GetItems(), 1)
+	require.NotEmpty(t, response.GetItems()[0].GetCategoryPreview().GetSrc())
 	previews := response.GetItems()[0].GetRelatedGroupPictures()
 	require.Len(t, previews, 2)
 	require.Contains(t, previews[0].GetNameHtml(), "First related car")

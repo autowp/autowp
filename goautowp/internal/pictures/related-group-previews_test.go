@@ -100,6 +100,18 @@ func TestRelatedGroupPreviewsBatchSelection(t *testing.T) {
 	require.Empty(t, empty)
 	require.Zero(t, logger.Queries.Load())
 
+	_, err = database.ExecContext(t.Context(), `ALTER TABLE picture_item ADD COLUMN type integer DEFAULT 1;
+ INSERT INTO picture_item VALUES (7,21,1,2);`)
+	require.NoError(t, err)
+	logger.Queries.Store(0)
+
+	categories, err := repository.CategoryPreviews(t.Context(), []int64{10, 20, 99})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, logger.Queries.Load())
+	require.Len(t, categories, 2)
+	require.EqualValues(t, 5, categories[20].ID)
+	require.NotNil(t, categories[10])
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 

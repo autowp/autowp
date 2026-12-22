@@ -122,7 +122,7 @@ func FieldsFromProto(fields *pb.ItemFields) *items.ItemFields {
 		Logo:                       fields.GetLogo120(),
 		MostsActive:                fields.GetMostsActive(),
 		CommentsAttentionsCount:    fields.GetCommentsAttentionsCount(),
-		HasChildSpecs:              fields.GetHasChildSpecs(),
+		HasChildSpecs:              fields.GetHasChildSpecs() || fields.GetSpecsRoute(),
 		HasSpecs:                   fields.GetHasSpecs() || fields.GetSpecsRoute(),
 		Meta:                       fields.GetMeta(),
 	}
