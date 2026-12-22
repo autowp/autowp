@@ -20,7 +20,10 @@ func (s *Repository) preloadEventLinks(ctx context.Context, rows []Event) error 
 		ids = append(ids, row.ID)
 	}
 
-	var items, pictures map[int64][]int64
+	var (
+		articles        map[int64][]Article
+		items, pictures map[int64][]int64
+	)
 
 	group, lookupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
@@ -40,11 +43,20 @@ func (s *Repository) preloadEventLinks(ctx context.Context, rows []Event) error 
 		return err
 	})
 
+	group.Go(func() error {
+		var err error
+
+		articles, err = s.eventArticles(lookupCtx, ids)
+
+		return err
+	})
+
 	if err := group.Wait(); err != nil {
 		return fmt.Errorf("log.preloadEventLinks: %w", err)
 	}
 
 	for index, row := range rows {
+		rows[index].Articles = articles[row.ID]
 		rows[index].Items = items[row.ID]
 		rows[index].Pictures = pictures[row.ID]
 	}
@@ -98,6 +110,35 @@ func (s *Repository) eventLinks(
 
 	for _, row := range rows {
 		result[row.EventID] = append(result[row.EventID], row.LinkedID)
+	}
+
+	return result, nil
+}
+
+// Keep the reference even when the article no longer has a public page.
+func (s *Repository) eventArticles(ctx context.Context, ids []int64) (map[int64][]Article, error) {
+	var rows []struct {
+		Article
+
+		EventID int64 `db:"log_event_id"`
+	}
+
+	eventID, articleID := schema.LogEventArticleTableLogEventIDCol, schema.LogEventArticleTableArticleIDCol
+
+	err := s.db.From(schema.LogEventArticleTable).
+		LeftJoin(schema.ArticleTable, goqu.On(
+			schema.ArticleTableIDCol.Eq(articleID), schema.ArticleTableEnabledCol.IsTrue(),
+		)).
+		Select(eventID, articleID, goqu.COALESCE(schema.ArticleTableNameCol, "").As("name"),
+			goqu.COALESCE(schema.ArticleTableCatnameCol, "").As("catname")).
+		Where(eventID.In(ids)).Order(eventID.Asc(), articleID.Asc()).ScanStructsContext(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("log.eventArticles: scan rows: %w", err)
+	}
+
+	result := make(map[int64][]Article)
+	for _, row := range rows {
+		result[row.EventID] = append(result[row.EventID], row.Article)
 	}
 
 	return result, nil

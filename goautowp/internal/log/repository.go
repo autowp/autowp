@@ -12,11 +12,18 @@ import (
 
 const eventsPerPage = 40
 
+type Article struct {
+	ID      int64  `db:"article_id"`
+	Name    string `db:"name"`
+	Catname string `db:"catname"`
+}
+
 type Event struct {
 	ID          int64     `db:"id"`
 	UserID      int64     `db:"user_id"`
 	CreatedAt   time.Time `db:"created_at"`
 	Description string    `db:"description"`
+	Articles    []Article `db:"-"`
 	Items       []int64   `db:"-"`
 	Pictures    []int64   `db:"-"`
 }

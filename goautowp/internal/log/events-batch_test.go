@@ -18,6 +18,8 @@ func newLogEventsBatchRepository(t *testing.T) (*eventlog.Repository, *goqu.Data
  CREATE TEMP TABLE log_event (id bigint PRIMARY KEY,user_id bigint,created_at timestamptz,description text);
  CREATE TEMP TABLE log_event_item (log_event_id bigint,item_id bigint);
  CREATE TEMP TABLE log_event_picture (log_event_id bigint,picture_id bigint);
+ CREATE TEMP TABLE article (id bigint PRIMARY KEY, name text, catname text, enabled boolean);
+ INSERT INTO article VALUES (1,'First','first',true),(2,'Hidden','hidden',false);
  CREATE TEMP TABLE log_event_article (log_event_id bigint,article_id bigint);
  INSERT INTO log_event
  SELECT i,i%3,TIMESTAMPTZ '2020-01-01 00:00:00+00' + (i/3)*INTERVAL '1 SECOND','event ' || i
@@ -81,12 +83,17 @@ func TestLogEventsBatchMatchesIndividual(t *testing.T) {
 				actual, actualPages, err := repository.Events(t.Context(), options)
 				require.NoError(t, err)
 				db.Logger(nil)
+
+				for i, event := range expected {
+					expected[i].Articles = expectedArticles(event.ID)
+				}
+
 				require.Equal(t, expected, actual, "options %+v", options)
 				require.Equal(t, pages, actualPages)
 
 				queries := 2
 				if len(expected) > 0 {
-					queries += 2
+					queries += 3
 				}
 
 				require.EqualValues(
@@ -104,7 +111,7 @@ func TestLogEventsBatchParallelLinks(t *testing.T) {
 	t.Parallel()
 	repository, db, _ := newLogEventsBatchRepository(t)
 	links := &testutil.QueryLogger{}
-	unblock := testutil.BlockQueries(t, links, 2)
+	unblock := testutil.BlockQueries(t, links, 3)
 	logger := &testutil.QueryLogger{}
 	logger.BeforeQuery = func() {
 		if logger.Queries.Load() > 2 {
@@ -122,13 +129,14 @@ func TestLogEventsBatchParallelLinks(t *testing.T) {
 
 	unblock()
 	require.NoError(t, <-joined)
-	require.EqualValues(t, 4, logger.Queries.Load())
+	require.EqualValues(t, 5, logger.Queries.Load())
 }
 
 func TestLogEventsBatchFailureAndEmpty(t *testing.T) {
 	t.Parallel()
 
 	for _, statement := range []string{
+		"ALTER TABLE pg_temp.log_event_article RENAME COLUMN article_id TO broken",
 		"ALTER TABLE pg_temp.log_event_item RENAME COLUMN item_id TO broken",
 		"ALTER TABLE pg_temp.log_event_picture RENAME COLUMN picture_id TO broken",
 		"INSERT INTO pg_temp.log_event_item VALUES (65,NULL)",
@@ -164,4 +172,22 @@ func TestLogEventsBatchFailureAndEmpty(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	require.Nil(t, actual)
 	require.Nil(t, pages)
+}
+
+func expectedArticles(eventID int64) []eventlog.Article {
+	first := eventlog.Article{ID: 1, Name: "First", Catname: "first"}
+	hidden := eventlog.Article{ID: 2}
+
+	switch eventID {
+	case 2:
+		return []eventlog.Article{first, first, hidden}
+	case 3:
+		return []eventlog.Article{hidden}
+	}
+
+	if eventID%2 == 0 {
+		return []eventlog.Article{first}
+	}
+
+	return nil
 }

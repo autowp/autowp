@@ -51,7 +51,13 @@ func (s *Server) GetEvents(ctx context.Context, in *pb.LogEventsRequest) (*pb.Lo
 
 	is := make([]*pb.LogEvent, 0, len(res))
 	for _, item := range res {
+		articles := make([]*pb.LogArticle, 0, len(item.Articles))
+		for _, article := range item.Articles {
+			articles = append(articles, &pb.LogArticle{Id: article.ID, Name: article.Name, Catname: article.Catname})
+		}
+
 		is = append(is, &pb.LogEvent{
+			Articles:    articles,
 			CreateTime:  timestamppb.New(item.CreatedAt),
 			Description: item.Description,
 			UserId:      item.UserID,

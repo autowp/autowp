@@ -10,11 +10,20 @@
   <h1 i18n id="header">Log of events</h1>
 </div>
 
-@if (responseResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (responseResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (responseResource.value(); as response) {
+<app-resource-status [resource]="responseResource" />
+@if (response(); as response) {
+  @if (usersResource.error()) {
+    <strong i18n>Users</strong>
+    <app-resource-status [resource]="usersResource" />
+  }
+  @if (itemsResource.error()) {
+    <strong i18n>Items</strong>
+    <app-resource-status [resource]="itemsResource" />
+  }
+  @if (picturesResource.error()) {
+    <strong i18n>Pictures</strong>
+    <app-resource-status [resource]="picturesResource" />
+  }
   <table class="table table-condensed table-striped" aria-describedby="header">
     <thead>
       <tr>
@@ -27,25 +36,51 @@
       @for (event of response.items; track event) {
         <tr>
           <td>
-            @if (event.user; as user) {
+            @if (users()?.get(event.userId); as user) {
               <app-user [user]="user" />
+            } @else if (event.userId && event.userId !== '0') {
+              #{{ event.userId }}
             }
-            @if (event.createdAt) {
-              <div [ngbTooltip]="event.createdAt | date: 'medium'">{{ event.createdAt | timeAgo }}</div>
+            @if (timestampToDate(event.createTime); as createdAt) {
+              <div [ngbTooltip]="createdAt | date: 'medium'">{{ createdAt | timeAgo }}</div>
             }
           </td>
           <td [innerHTML]="event.description"></td>
           <td>
-            @for (item of event.items; track item.id) {
+            @if (event.articles?.length) {
+              <div i18n>Articles</div>
+              @for (article of event.articles; track article.id) {
+                <div>
+                  @if (article.catname) {
+                    <a [routerLink]="['/articles', article.catname]">{{ article.name }}</a>
+                  } @else {
+                    #{{ article.id }}
+                  }
+                </div>
+              }
+            }
+            @for (id of event.items; track id) {
               <div>
                 <ng-container i18n>Item:</ng-container>&ngsp;
-                <a [routerLink]="['/moder/items/item', item.id]" [innerHTML]="item.nameHtml"></a>
+                <a [routerLink]="['/moder/items/item', id]">
+                  @if (items()?.get(id)?.nameHtml; as name) {
+                    <span [innerHTML]="name"></span>
+                  } @else {
+                    #{{ id }}
+                  }
+                </a>
               </div>
             }
-            @for (picture of event.pictures; track picture.id) {
+            @for (id of event.pictures; track id) {
               <div>
                 <ng-container i18n>Picture:</ng-container>&ngsp;
-                <a [routerLink]="['/moder/pictures', picture.id]" [innerHTML]="picture.nameHtml"></a>
+                <a [routerLink]="['/moder/pictures', id]">
+                  @if (pictures()?.get(id)?.nameHtml; as name) {
+                    <span [innerHTML]="name"></span>
+                  } @else {
+                    #{{ id }}
+                  }
+                </a>
               </div>
             }
           </td>

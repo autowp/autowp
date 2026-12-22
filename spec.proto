@@ -2152,6 +2152,13 @@ message LogEvent {
   int64 user_id = 3;
   repeated int64 pictures = 4;
   repeated int64 items = 5;
+  repeated LogArticle articles = 6;
+}
+
+message LogArticle {
+  int64 id = 1;
+  string name = 2;
+  string catname = 3;
 }
 
 message MapGetPointsRequest {
