@@ -27,7 +27,8 @@ export class ForumsSubscriptions implements OnInit {
 
   protected readonly dataResource = rxResource({
     params: () => this.page(),
-    stream: ({params: page}) => this.#grpc.listTopics(new ListTopicsRequest({page, subscription: true})),
+    stream: ({params: page}) =>
+      this.#grpc.listTopics(new ListTopicsRequest({page, subscription: true, includeLastMessage: true})),
   });
   protected readonly data = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
 

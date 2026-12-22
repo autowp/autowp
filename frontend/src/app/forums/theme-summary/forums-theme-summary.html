@@ -19,22 +19,21 @@
           other {{{theme().messagesCount}} messages}
         }</ng-container>
       </p>
-      @if (subThemesData(); as themes) {
-        @if ((themes.items || []).length > 0) {
-          <div>
-            <ng-container i18n>Subforums</ng-container>&ngsp;
-            @for (subtheme of themes.items; track subtheme.id) {
-              <a [routerLink]="['/forums', subtheme.id]">{{ getForumsThemeTranslation(subtheme.name) }}</a>
-              @if (!$last) {
-                <span>,&ngsp;</span>
-              }
+      @let themes = theme().subthemes ?? [];
+      @if (themes.length > 0) {
+        <div>
+          <ng-container i18n>Subforums</ng-container>&ngsp;
+          @for (subtheme of themes; track subtheme.id) {
+            <a [routerLink]="['/forums', subtheme.id]">{{ getForumsThemeTranslation(subtheme.name) }}</a>
+            @if (!$last) {
+              <span>,&ngsp;</span>
             }
-          </div>
-        } @else {
-          <p>
-            <a i18n [routerLink]="['/forums', theme().id]">Go to forum …</a>
-          </p>
-        }
+          }
+        </div>
+      } @else {
+        <p>
+          <a i18n [routerLink]="['/forums', theme().id]">Go to forum …</a>
+        </p>
       }
     </div>
   </div>

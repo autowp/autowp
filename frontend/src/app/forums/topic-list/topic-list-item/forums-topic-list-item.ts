@@ -1,19 +1,17 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {CommentMessage, User} from '@grpc/spec.pb';
+import type {User} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {CommentsType, CommentsUnSubscribeRequest, GetTopicRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
+import {CommentsType, CommentsUnSubscribeRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
 import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {UserService} from '@services/user';
 import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator';
 import {timestampToDate} from '@utils/timestamp';
-import {isNotFoundError} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
-import {catchError, of, throwError} from 'rxjs';
 
 @Component({
   // Attribute selector on tr, not an element selector - see the identical note on
@@ -40,7 +38,6 @@ export class ForumsTopicListItem implements OnInit {
   readonly reload = output();
 
   protected authorResource!: ResourceRef<null | undefined | User>;
-  protected lastMessageResource!: ResourceRef<CommentMessage | null | undefined>;
   protected lastMessageAuthorResource!: ResourceRef<null | undefined | User>;
 
   protected readonly createdAt = computed(() => timestampToDate(this.topic().createTime));
@@ -52,9 +49,7 @@ export class ForumsTopicListItem implements OnInit {
   protected readonly authorData = computed(() =>
     this.authorResource.hasValue() ? this.authorResource.value() : undefined,
   );
-  protected readonly lastMessageData = computed(() =>
-    this.lastMessageResource.hasValue() ? this.lastMessageResource.value() : undefined,
-  );
+  protected readonly lastMessageData = computed(() => this.topic().lastMessage);
   protected readonly lastMessageAuthorData = computed(() =>
     this.lastMessageAuthorResource.hasValue() ? this.lastMessageAuthorResource.value() : undefined,
   );
@@ -69,20 +64,10 @@ export class ForumsTopicListItem implements OnInit {
       stream: ({params: userId}) => this.#userService.getUser$(userId),
     });
 
-    this.lastMessageResource = rxResource({
-      id: `forums-topic-list-item-last-message-${this.topic().id}`,
-      injector: this.#injector,
-      params: () => this.topic().id,
-      stream: ({params: id}) =>
-        this.#grpc
-          .getLastMessage(new GetTopicRequest({id}))
-          .pipe(catchError((error: unknown) => (isNotFoundError(error) ? of(null) : throwError(() => error)))),
-    });
-
     this.lastMessageAuthorResource = rxResource({
-      id: `forums-topic-list-item-last-message-author-${this.topic().id}`,
+      id: `forums-topic-list-item-last-message-author-${this.topic().id}-${this.lastMessageData()?.authorId ?? ''}`,
       injector: this.#injector,
-      params: () => this.lastMessageResource.value()?.authorId,
+      params: () => this.lastMessageData()?.authorId,
       stream: ({params: authorId}) => this.#userService.getUser$(authorId),
     });
   }

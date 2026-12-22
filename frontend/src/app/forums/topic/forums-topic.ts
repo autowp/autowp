@@ -12,7 +12,7 @@ import {
   GetTopicRequest,
 } from '@grpc/spec.pb';
 import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
-import {AuthService} from '@services/auth-service';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -54,9 +54,9 @@ export class ForumsTopic {
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
     // Suffixed with the topic id read once at construction time - see the identical note on
     // PersonsPerson.itemResource in app/persons/person/persons-person.ts.
-    id: `forums-topic-${this.#topicID()}`,
-    params: () => this.#topicID(),
-    stream: ({params: topicID}) => this.#grpc.getTopic(new GetTopicRequest({id: topicID})),
+    id: `forums-topic-${this.#topicID()}${this.authenticated() ? '-auth' : ''}`,
+    params: () => authenticatedParams(this.authenticated(), {topicID: this.#topicID()}),
+    stream: ({params: {topicID}}) => this.#grpc.getTopic(new GetTopicRequest({id: topicID})),
   });
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
@@ -67,7 +67,7 @@ export class ForumsTopic {
   );
 
   protected readonly themeResource = rxResource({
-    id: `forums-topic-theme-${this.#topicID()}`,
+    id: `forums-topic-theme-${this.#topicID()}${this.authenticated() ? '-auth' : ''}`,
     params: () => this.topicData()?.themeId,
     stream: ({params: themeId}) => this.#grpc.getTheme(new GetThemeRequest({id: themeId})),
   });
@@ -110,7 +110,9 @@ export class ForumsTopic {
           this.#toastService.handleError(response);
         },
         next: () => {
-          topic.subscription = true;
+          if (this.topicData() === topic) {
+            this.topicResource.reload();
+          }
         },
       });
   }
@@ -128,7 +130,9 @@ export class ForumsTopic {
           this.#toastService.handleError(response);
         },
         next: () => {
-          topic.subscription = false;
+          if (this.topicData() === topic) {
+            this.topicResource.reload();
+          }
         },
       });
   }
