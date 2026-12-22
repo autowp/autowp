@@ -1180,6 +1180,28 @@ func TestInboxPicturesCount(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "PermissionDenied")
 
+	for _, fields := range []*pb.ItemParentFields{
+		{Item: &pb.ItemFields{InboxPicturesCount: true}},
+		{Parent: &pb.ItemFields{CommentsAttentionsCount: true}},
+	} {
+		_, err = client.GetItemParents(ctx, &pb.ItemParentsRequest{
+			Options: &pb.ItemParentListOptions{ParentId: brandID},
+			Fields:  fields,
+		})
+		require.Equal(t, codes.PermissionDenied, status.Code(err))
+	}
+
+	relations, err := client.GetItemParents(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
+		&pb.ItemParentsRequest{
+			Options: &pb.ItemParentListOptions{ParentId: brandID},
+			Fields:  &pb.ItemParentFields{Item: &pb.ItemFields{InboxPicturesCount: true}},
+		},
+	)
+	require.NoError(t, err)
+	require.Len(t, relations.GetItems(), 1)
+	require.Equal(t, int32(5), relations.GetItems()[0].GetItem().GetInboxPicturesCount())
+
 	list, err := client.List(
 		metadata.AppendToOutgoingContext(
 			ctx,

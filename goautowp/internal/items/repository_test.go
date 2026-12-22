@@ -1405,7 +1405,7 @@ func CreateItem(t *testing.T, goquDB *goqu.Database, row schema.ItemRow, name st
 	return itemID
 }
 
-func TestOrderByAgePage(t *testing.T) {
+func TestStableNameAndAgePages(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.LoadConfig("../..")
@@ -1425,17 +1425,19 @@ func TestOrderByAgePage(t *testing.T) {
 		}, name)
 	}
 
-	for page := range uint32(2) {
-		options := query.ItemListOptions{
-			Language: schema.EnglishLanguageCode,
-			ItemIDs:  ids,
-			Limit:    2,
-			Page:     page + 1,
+	for _, order := range []OrderBy{OrderByAge, OrderByName} {
+		for page := range uint32(2) {
+			options := query.ItemListOptions{
+				Language: schema.EnglishLanguageCode,
+				ItemIDs:  ids,
+				Limit:    2,
+				Page:     page + 1,
+			}
+			rows, _, err := repository.List(t.Context(), &options, nil, order, true)
+			require.NoError(t, err)
+			require.Len(t, rows, 2)
+			require.Equal(t, ids[page*2], rows[0].ID)
+			require.Equal(t, ids[page*2+1], rows[1].ID)
 		}
-		rows, _, err := repository.List(t.Context(), &options, nil, OrderByAge, true)
-		require.NoError(t, err)
-		require.Len(t, rows, 2)
-		require.Equal(t, ids[page*2], rows[0].ID)
-		require.Equal(t, ids[page*2+1], rows[1].ID)
 	}
 }

@@ -1786,6 +1786,11 @@ func (s *Server) GetItemParents(
 
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 
+	if !isModer && (requestsModeratorOnlyFields(itemmapper.FieldsFromProto(in.GetFields().GetItem())) ||
+		requestsModeratorOnlyFields(itemmapper.FieldsFromProto(in.GetFields().GetParent()))) {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
 	inOptions := in.GetOptions()
 
 	if inOptions.GetItemId() == 0 && inOptions.GetParentId() == 0 && !isModer {

@@ -61,8 +61,10 @@ export class CatalogueVehiclesPictures {
   // `id` is suffixed with the brand/path/type route params read once at construction time - see
   // the identical note on CatalogueVehicles.catalogueResource in ../catalogue-vehicles.ts.
   protected readonly catalogueResource = rxResource({
-    id: `catalogue-vehicles-pictures-catalogue-${this.#vehicleRoute.key()}`,
-    stream: (): Observable<CatalogueData> => this.#catalogueService.resolveCatalogue$(this.#route),
+    id: `catalogue-vehicles-pictures-catalogue-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}`,
+    params: () => ({isModer: !!this.isModer()}),
+    stream: ({params: {isModer}}): Observable<CatalogueData> =>
+      this.#catalogueService.resolveCatalogue$(this.#route, undefined, isModer),
   });
 
   // Reading a resource's value() while it's in an error state throws - every other computed()

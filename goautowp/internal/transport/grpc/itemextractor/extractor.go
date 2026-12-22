@@ -206,12 +206,10 @@ func (s *Extractor) extractRows(
 			ChildsCount:                row.ChildsCount,
 			ParentsCount:               row.ParentsCount,
 			DescendantTwinsGroupsCount: row.DescendantTwinsGroupsCount,
-			InboxPicturesCount:         row.InboxPicturesCount,
 			AcceptedPicturesCount:      row.AcceptedPicturesCount,
 			ExactPicturesCount:         row.ExactPicturesCount,
 			FullName:                   row.FullName,
 			MostsActive:                row.MostsActive,
-			CommentsAttentionsCount:    row.CommentsAttentionsCount,
 			HasChildSpecs:              row.HasChildSpecs,
 			HasSpecs:                   row.HasSpecs,
 			ProducedExactly:            row.ProducedExactly,
@@ -286,6 +284,11 @@ func setItemRelations(
 func setItemMetadata(fields *pb.ItemFields, row *items.Item, resultRow *pb.Item, isModer bool, batch *itemBatchFields) {
 	if row.Produced.Valid {
 		resultRow.Produced = &wrapperspb.Int32Value{Value: row.Produced.Int32}
+	}
+
+	if isModer {
+		resultRow.InboxPicturesCount = row.InboxPicturesCount
+		resultRow.CommentsAttentionsCount = row.CommentsAttentionsCount
 	}
 
 	if fields.GetMeta() && isModer {

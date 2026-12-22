@@ -183,3 +183,24 @@ func TestItemExtractorCatalogueCountsEmptyAndCanceled(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 	}
 }
+
+func TestModeratorCountersInNestedItems(t *testing.T) {
+	t.Parallel()
+
+	extractor, _ := newCatalogueCountsTestExtractor(t)
+	row := &items.Item{ID: 1, InboxPicturesCount: 3, CommentsAttentionsCount: 4}
+	fields := &pb.ItemFields{InboxPicturesCount: true, CommentsAttentionsCount: true}
+
+	for _, user := range []authn.User{{}, {UserID: 7}} {
+		item, err := extractor.Extract(t.Context(), row, fields, "en", user)
+		require.NoError(t, err)
+		require.Zero(t, item.GetInboxPicturesCount())
+		require.Zero(t, item.GetCommentsAttentionsCount())
+	}
+
+	moderator := authn.User{UserID: 7, Roles: []string{users.RoleModer}}
+	item, err := extractor.Extract(t.Context(), row, fields, "en", moderator)
+	require.NoError(t, err)
+	require.Equal(t, row.InboxPicturesCount, item.GetInboxPicturesCount())
+	require.Equal(t, row.CommentsAttentionsCount, item.GetCommentsAttentionsCount())
+}

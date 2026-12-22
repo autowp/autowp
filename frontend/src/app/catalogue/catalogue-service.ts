@@ -76,19 +76,19 @@ export class CatalogueService {
   // left as a genuine resource error() too - consumers show it inline via
   // `@if (catalogueResource.error(); as error)` rather than have it swallowed here, since a toast
   // is easy to miss (and meaningless during SSR, where there's no live client to show it to yet).
-  public resolveCatalogue$(route: ActivatedRoute, itemFields?: ItemFields): Observable<CatalogueData> {
+  public resolveCatalogue$(route: ActivatedRoute, lastFields?: ItemFields, isModer = false): Observable<CatalogueData> {
     const pathPipeRecursive: ParentObservableFunc = () =>
       switchMap((parent: Parent) => {
         if (parent.path.length <= 0) {
           return of(parent);
         }
 
-        itemFields ??= new ItemFields();
+        const isLast = parent.path.length === 1;
+        const itemFields = isLast && lastFields ? lastFields : new ItemFields();
         itemFields.nameHtml = true;
-        const isLast = parent.path.length <= 1;
         if (isLast) {
-          itemFields.inboxPicturesCount = true;
-          itemFields.commentsAttentionsCount = true;
+          itemFields.inboxPicturesCount = isModer;
+          itemFields.commentsAttentionsCount = isModer;
           itemFields.otherNames = true;
           itemFields.design = true;
           itemFields.nameDefault = true;

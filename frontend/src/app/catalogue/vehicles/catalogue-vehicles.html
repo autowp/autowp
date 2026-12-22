@@ -85,7 +85,7 @@
     @for (item of items.items; track item.id) {
       <app-catalogue-list-item [item]="item" />
     }
-  } @else {
+  } @else if (itemsResource.isLoading()) {
     <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
   @if (otherPicturesResource.error(); as error) {

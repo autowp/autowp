@@ -84,8 +84,10 @@ export class CatalogueVehicles {
   // different brand/path before Angular's whenStable() ever resolves, match TransferState's
   // still-present entry from the first brand/path and seed itself with the wrong data.
   protected readonly catalogueResource = rxResource({
-    id: `catalogue-vehicles-catalogue-${this.#vehicleRoute.key()}`,
-    stream: (): Observable<CatalogueData> => this.#catalogueService.resolveCatalogue$(this.#route),
+    id: `catalogue-vehicles-catalogue-${this.#vehicleRoute.key()}${this.isModer() ? '-moder' : ''}`,
+    params: () => ({isModer: !!this.isModer()}),
+    stream: ({params: {isModer}}): Observable<CatalogueData> =>
+      this.#catalogueService.resolveCatalogue$(this.#route, undefined, isModer),
   });
 
   // Reading a resource's value() while it's in an error state throws - every other computed()
@@ -138,6 +140,7 @@ export class CatalogueVehicles {
               fields: new ItemFields({nameHtml: true}),
             }),
             childsCounts: true,
+            commentsAttentionsCount: isModer,
             description: true,
             design: true,
             engineVehicles: new ItemsRequest({
@@ -150,6 +153,8 @@ export class CatalogueVehicles {
             inboxPicturesCount: isModer,
             nameDefault: true,
             nameHtml: true,
+            nameText: true,
+            otherNames: true,
             previewPictures: new PreviewPicturesRequest({
               pictures: new PicturesRequest({
                 options: new PictureListOptions({
@@ -333,6 +338,7 @@ export class CatalogueVehicles {
             options: new PictureListOptions({
               pictureItem: new PictureItemListOptions({
                 itemId: item.id,
+                typeId: PictureItemType.PICTURE_ITEM_CONTENT,
               }),
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
