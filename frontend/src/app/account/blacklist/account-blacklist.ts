@@ -1,7 +1,7 @@
 import type {OnInit} from '@angular/core';
 
 import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {UserPreferencesRequest} from '@grpc/spec.pb';
@@ -16,7 +16,7 @@ import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import Keycloak from 'keycloak-js';
-import {map, of, tap} from 'rxjs';
+import {finalize, map, of, tap} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
@@ -52,6 +52,8 @@ export class AccountBlacklist implements OnInit {
   });
   protected readonly items = computed(() => (this.itemsResource.hasValue() ? this.itemsResource.value() : undefined));
 
+  protected readonly removing = signal<string | undefined>(undefined);
+
   constructor() {
     effect(() => {
       const authenticated = this.#authenticated();
@@ -65,14 +67,23 @@ export class AccountBlacklist implements OnInit {
   }
 
   protected removeFromBlacklist(userId: string) {
-    this.#usersClient.removeUserFromBlacklist(new UserPreferencesRequest({userId})).subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
-      },
-      next: () => {
-        this.itemsResource.reload();
-      },
-    });
-    return false;
+    if (this.removing()) return;
+    this.removing.set(userId);
+    this.#usersClient
+      .removeUserFromBlacklist(new UserPreferencesRequest({userId}))
+      .pipe(
+        finalize(() => {
+          this.removing.set(undefined);
+        }),
+      )
+      .subscribe({
+        error: (response: unknown) => {
+          this.#toastService.handleError(response);
+        },
+        next: () => {
+          if (this.itemsResource.hasValue())
+            this.itemsResource.update((items) => items.filter((item) => item.id !== userId));
+        },
+      });
   }
 }

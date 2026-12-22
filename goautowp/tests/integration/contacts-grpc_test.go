@@ -56,9 +56,25 @@ func TestCreateDeleteContact(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	authenticated := metadata.AppendToOutgoingContext(
+		ctx,
+		authn.AuthorizationHeader,
+		bearerPrefix+adminToken.AccessToken,
+	)
+	for _, id := range []int64{0, -1} {
+		_, err = client.CreateContact(authenticated, &pb.CreateContactRequest{Contact: &pb.Contact{ContactUserId: id}})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetContact(authenticated, &pb.GetContactRequest{UserId: id})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.DeleteContact(authenticated, &pb.DeleteContactRequest{UserId: id})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	_, err = client.CreateContact(authenticated, &pb.CreateContactRequest{})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	_, err = client.CreateContact(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
-		&pb.CreateContactRequest{Contact: &pb.Contact{ContactUserId: -1}},
+		authenticated,
+		&pb.CreateContactRequest{Contact: &pb.Contact{ContactUserId: 2147483647}},
 	)
 	require.Equal(t, codes.NotFound, status.Code(err))
 

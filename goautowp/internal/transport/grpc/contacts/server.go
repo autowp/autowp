@@ -55,7 +55,7 @@ func (s *Server) CreateContact(
 
 	contact := in.GetContact()
 
-	if contact.GetContactUserId() == userCtx.UserID {
+	if contact.GetContactUserId() <= 0 || contact.GetContactUserId() == userCtx.UserID {
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -84,6 +84,10 @@ func (s *Server) DeleteContact(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetUserId() <= 0 || in.GetUserId() == userCtx.UserID {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	err = s.contactsRepository.Delete(ctx, userCtx.UserID, in.GetUserId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -105,7 +109,7 @@ func (s *Server) GetContact(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetUserId() == userCtx.UserID {
+	if in.GetUserId() <= 0 || in.GetUserId() == userCtx.UserID {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 

@@ -35,6 +35,7 @@
             i18n-aria-label
             ngbTooltip="Remove from blacklist"
             i18n-ngbTooltip
+            [disabled]="!!removing()"
             (click)="removeFromBlacklist(user.id)"
           ></button>
           <h4>

@@ -30,6 +30,7 @@
               i18n-aria-label
               ngbTooltip="Remove from contacts"
               i18n-ngbTooltip
+              [disabled]="!!removing()"
               (click)="deleteContact(contact.user.id)"
             ></button>
             <h4>
