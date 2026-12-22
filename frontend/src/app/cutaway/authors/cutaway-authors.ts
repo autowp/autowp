@@ -22,6 +22,6 @@ export class CutawayAuthors implements OnInit {
   protected readonly list = cutawayItems('authors', this.page);
 
   ngOnInit(): void {
-    this.#pageEnv.set({pageId: PageId.GALLERIES});
+    this.#pageEnv.set({pageId: PageId.CUTAWAY});
   }
 }

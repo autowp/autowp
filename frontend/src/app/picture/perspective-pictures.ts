@@ -1,4 +1,5 @@
 import type {Signal} from '@angular/core';
+import type {PictureItemType} from '@grpc/spec.pb';
 
 import {inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -9,7 +10,7 @@ import {LanguageService} from '@services/language';
 
 export function perspectivePictures(
   currentPage: Signal<number>,
-  {id, limit, perspectiveId}: {id: string; limit: number; perspectiveId: number},
+  {id, limit, perspectiveId, typeId}: {id: string; limit: number; perspectiveId: number; typeId?: PictureItemType},
 ) {
   const authenticated = inject(AuthService).authenticated;
   const picturesClient = inject(PicturesClient);
@@ -34,6 +35,7 @@ export function perspectivePictures(
           options: new PictureListOptions({
             pictureItem: new PictureItemListOptions({
               perspectiveId,
+              typeId,
             }),
             status: PictureStatus.PICTURE_STATUS_ACCEPTED,
           }),

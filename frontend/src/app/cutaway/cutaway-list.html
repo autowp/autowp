@@ -21,9 +21,7 @@
   @for (item of response.items; track item.id) {
     <app-catalogue-list-item [item]="item" />
   } @empty {
-    @if (list().section === 'brands') {
-      <p class="text-muted" i18n>Nothing found</p>
-    }
+    <p class="text-muted" i18n>Nothing found</p>
   }
   @if (response.paginator) {
     <app-paginator [data]="response.paginator" />

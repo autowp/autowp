@@ -22,6 +22,8 @@
       <div class="col-6 col-md-4 col-lg-3">
         <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" />
       </div>
+    } @empty {
+      <p class="text-muted" i18n>Nothing found</p>
     }
   </div>
   @if (response.paginator) {

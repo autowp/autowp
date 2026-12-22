@@ -1,27 +1,24 @@
 import type {RouteParam} from '@utils/route-param';
 
-import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {ActivatedRoute, RouterLink} from '@angular/router';
+import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
+import {rxResource} from '@angular/core/rxjs-interop';
+import {RouterLink} from '@angular/router';
 import {
-  ItemFields,
-  ItemListOptions,
   ItemParentCacheListOptions,
-  ItemsRequest,
   PictureFields,
   PictureItemListOptions,
+  PictureItemType,
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
-import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
-import {map, of, switchMap} from 'rxjs';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 
 import {Paginator} from '../../../paginator/paginator/paginator';
 import {Thumbnail} from '../../../thumbnail/thumbnail/thumbnail';
@@ -29,58 +26,26 @@ import {CutawayNav} from '../../cutaway-nav';
 
 @Component({
   selector: 'app-cutaway',
-  imports: [CutawayNav, RouterLink, Paginator, Thumbnail],
+  imports: [ResourceStatus, CutawayNav, RouterLink, Paginator, Thumbnail],
   templateUrl: './cutaway-brands-brand.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CutawayBrandsBrand {
   readonly #authenticated = inject(AuthService).authenticated;
-  readonly #route = inject(ActivatedRoute);
-  readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly #catname = toSignal(this.#route.paramMap.pipe(map((params) => params.get('brand') ?? '')), {
-    requireSync: true,
-  });
+  readonly #brand = createCatalogueBrand('cutaway');
+  protected readonly brandResource = this.#brand.brandResource;
+  protected readonly brandData = this.#brand.brandData;
 
   readonly page = input(Number.NaN, {
     transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
   });
 
-  protected readonly brandResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: `cutaway-brand-${this.#catname()}`,
-    params: () => this.#catname(),
-    stream: ({params: catname}) =>
-      this.#itemsClient
-        .list(
-          new ItemsRequest({
-            fields: new ItemFields({
-              nameHtml: true,
-              nameText: true,
-            }),
-            language: this.#languageService.language,
-            limit: 1,
-            options: new ItemListOptions({
-              catname,
-            }),
-          }),
-        )
-        .pipe(switchMap((response) => (response.items?.length ? of(response.items[0]) : notFoundError()))),
-  });
-
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that, so picturesResource's params() below doesn't blow up on a non-NOT_FOUND
-  // brandResource error (surfaced generically by the template instead).
-  protected readonly brandData = computed(() =>
-    this.brandResource.hasValue() ? this.brandResource.value() : undefined,
-  );
-
   protected readonly picturesResource = rxResource({
-    id: `cutaway-brand-pictures-${this.#catname()}${this.#authenticated() ? '-auth' : ''}`,
+    id: `cutaway-brand-pictures-${this.#brand.catname() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
     params: () => {
       const brand = this.brandData();
 
@@ -104,6 +69,7 @@ export class CutawayBrandsBrand {
             pictureItem: new PictureItemListOptions({
               itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: params.brandID}),
               perspectiveId: 9,
+              typeId: PictureItemType.PICTURE_ITEM_CONTENT,
             }),
             status: PictureStatus.PICTURE_STATUS_ACCEPTED,
           }),
@@ -114,15 +80,7 @@ export class CutawayBrandsBrand {
       ),
   });
 
-  protected readonly errorMessage = errorMessage;
-
   constructor() {
-    effect(() => {
-      if (isNotFoundError(this.brandResource.error())) {
-        this.#notFound.report();
-      }
-    });
-
     this.#pageEnv.set({pageId: PageId.CUTAWAY});
   }
 }

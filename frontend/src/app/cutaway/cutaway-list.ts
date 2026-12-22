@@ -63,10 +63,10 @@ export function cutawayItems(section: Section, currentPage: Signal<number>) {
                   options: new PictureListOptions({
                     pictureItem: authors
                       ? new PictureItemListOptions({
-                          pictureItemByPictureId: new PictureItemListOptions({perspectiveId: 9}),
+                          pictureItemByPictureId: cutawayContent(),
                           typeId: PictureItemType.PICTURE_ITEM_AUTHOR,
                         })
-                      : new PictureItemListOptions({perspectiveId: 9, typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+                      : cutawayContent(),
                     status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                   }),
                 }),
@@ -89,11 +89,15 @@ export function cutawayItems(section: Section, currentPage: Signal<number>) {
   return {section, resource};
 }
 
+function cutawayContent() {
+  return new PictureItemListOptions({perspectiveId: 9, typeId: PictureItemType.PICTURE_ITEM_CONTENT});
+}
+
 function authorOptions() {
   return new ItemListOptions({
     pictureItems: new PictureItemListOptions({
       pictures: new PictureListOptions({
-        pictureItem: new PictureItemListOptions({perspectiveId: 9}),
+        pictureItem: cutawayContent(),
         status: PictureStatus.PICTURE_STATUS_ACCEPTED,
       }),
       typeId: PictureItemType.PICTURE_ITEM_AUTHOR,
@@ -135,7 +139,7 @@ function cutawayItem(item: Item, authors: boolean): CatalogueListItem {
     nameDefault: item.nameDefault,
     nameHtml: item.nameHtml,
     picturesRouterLink: itemRouterLink,
-    previewPictures: cataloguePreviews(item.previewPictures, authors ? itemRouterLink : undefined),
+    previewPictures: cataloguePreviews(item.previewPictures, authors ? [...itemRouterLink, 'author'] : undefined),
     produced: undefined,
     producedExactly: null,
     specsRouterLink: null,

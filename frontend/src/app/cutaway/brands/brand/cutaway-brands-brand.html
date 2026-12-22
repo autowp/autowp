@@ -9,31 +9,28 @@
   </ol>
 </nav>
 
-@if (brandResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (brandResource.value(); as brand) {
+<app-resource-status [resource]="brandResource" />
+@if (brandData(); as brand) {
   <div class="page-header">
     <h1 [innerHTML]="brand.nameHtml"></h1>
   </div>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
 <app-cutaway-nav active="brands" />
 
-@if (picturesResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (picturesResource.value(); as response) {
+<app-resource-status [resource]="picturesResource" />
+@if (picturesResource.hasValue()) {
+  @let response = picturesResource.value();
   <div class="row">
     @for (picture of response.items || []; track picture) {
       <div class="col-6 col-md-4 col-lg-3">
         <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" />
       </div>
+    } @empty {
+      <p class="text-muted" i18n>Nothing found</p>
     }
   </div>
   @if (response.paginator) {
     <app-paginator [data]="response.paginator" />
   }
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
