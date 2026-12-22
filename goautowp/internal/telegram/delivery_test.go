@@ -39,6 +39,9 @@ func chatFixture(t *testing.T) (*Service, *sql.DB) {
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 	_, err = pool.ExecContext(t.Context(), `
+ CREATE TEMP TABLE telegram_group_migration (LIKE public.telegram_group_migration INCLUDING ALL);
+ CREATE TEMP TABLE telegram_group_membership (LIKE public.telegram_group_membership INCLUDING ALL);
+ CREATE TEMP TABLE telegram_picture_group_recipient (LIKE public.telegram_picture_group_recipient INCLUDING ALL);
  CREATE TEMP TABLE telegram_chat (LIKE public.telegram_chat INCLUDING ALL);
  CREATE TEMP TABLE users(id bigint PRIMARY KEY, deleted boolean, language text);
  CREATE TEMP TABLE achievement_chat_delivery (LIKE public.achievement_chat_delivery INCLUDING ALL);

@@ -72,7 +72,14 @@ func (s *Service) changeBrandSubscription(
 	itemID int64,
 	name, column string,
 ) error {
-	enabled, err := s.toggleSubscription(ctx, update.UpdateID, update.Message.Chat.ID, itemID, column)
+	enabled, err := s.toggleSubscription(
+		ctx,
+		update.UpdateID,
+		update.Message.Date,
+		update.Message.Chat.ID,
+		itemID,
+		column,
+	)
 	if err != nil {
 		return err
 	}
@@ -97,7 +104,7 @@ func (s *Service) replyBrandSubscription(
 // without toggling the subscription a second time.
 func (s *Service) toggleSubscription(
 	ctx context.Context,
-	updateID int,
+	updateID, date int,
 	chatID, itemID int64,
 	column string,
 ) (bool, error) {
@@ -128,6 +135,26 @@ func (s *Service) toggleSubscription(
 			ScanValContext(ctx, &enabled)
 
 		return enabled, errutil.Wrap(err, "read previous subscription result")
+	}
+
+	if chatID < 0 {
+		// Take the same writer lock acquired implicitly by the toggle before
+		// reading the alias: migration either moves our toggle or commits first.
+		if _, err := tx.ExecContext(
+			ctx,
+			"LOCK TABLE "+schema.TelegramBrandTableName+" IN ROW EXCLUSIVE MODE",
+		); err != nil {
+			return false, fmt.Errorf("lock group subscription: %w", err)
+		}
+
+		chatID, err = resolveGroup(ctx, tx.From(schema.TelegramGroupMigration), chatID)
+		if err != nil {
+			return false, err
+		}
+
+		if _, err := recordGroupActivity(ctx, tx, chatID, date, updateID); err != nil {
+			return false, err
+		}
 	}
 
 	field := schema.TelegramBrandTable.Col(column)
@@ -175,6 +202,17 @@ func PurgeSubscriptionUpdates(ctx context.Context, db *goqu.Database) error {
 		Where(schema.TelegramIdentityUpdateCreated.Lt(time.Now().Add(-retention))).
 		Executor().
 		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("purge Telegram identity updates: %w", err)
+	}
 
-	return errutil.Wrap(err, "purge Telegram identity updates")
+	pending := db.From(schema.TelegramPictureDelivery).
+		Select(schema.TelegramPictureDeliveryEvent).
+		Where(schema.TelegramPictureDeliveryEvent.IsNotNull())
+	_, err = db.Delete(schema.TelegramGroupRecipient).
+		Where(schema.TelegramGroupRecipientEvent.NotIn(pending)).
+		Executor().
+		ExecContext(ctx)
+
+	return errutil.Wrap(err, "purge completed group audiences")
 }

@@ -27,11 +27,12 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
  CREATE TEMP TABLE item_parent_cache(item_id integer,parent_id integer);
  CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL);
  CREATE TEMP TABLE telegram_chat (LIKE public.telegram_chat INCLUDING ALL);
+ CREATE TEMP TABLE telegram_picture_group_recipient (LIKE public.telegram_picture_group_recipient INCLUDING ALL);
  CREATE TEMP TABLE telegram_picture_delivery
  (LIKE public.telegram_picture_delivery INCLUDING ALL,CONSTRAINT stop_enqueue CHECK(false));
  INSERT INTO item VALUES(902,5);
  INSERT INTO item_parent_cache VALUES(901,902);
- INSERT INTO telegram_brand(chat_id,item_id,new) VALUES(5000000,902,true);
+ INSERT INTO telegram_brand(chat_id,item_id,new) VALUES(5000000,902,true),(-1,902,true),(-2,902,true);
  CREATE TEMP TABLE picture_author_suggestion(picture_id integer);
  INSERT INTO picture_author_suggestion VALUES(12);
  CREATE TEMP TABLE author_cleanup_outbox (LIKE public.author_cleanup_outbox INCLUDING ALL);
@@ -116,6 +117,12 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 	require.NoError(t, pool.QueryRowContext(ctx, `SELECT count(*) FROM telegram_picture_delivery
  WHERE picture_id=12 AND event_status='accepted' AND chat_id=5000000`).Scan(&jobs))
 	require.Equal(t, 1, jobs)
+
+	var matchedGroups int
+	require.NoError(t, pool.QueryRowContext(ctx, `SELECT count(*) FROM telegram_picture_group_recipient g
+ JOIN telegram_picture_delivery d USING(event_id,chat_id)
+ WHERE g.event_id=(SELECT event_id FROM telegram_picture_delivery WHERE chat_id=5000000)`).Scan(&matchedGroups))
+	require.Equal(t, 2, matchedGroups)
 
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
 	require.ErrorIs(t, err, sql.ErrNoRows)

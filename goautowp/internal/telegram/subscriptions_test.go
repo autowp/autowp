@@ -22,18 +22,19 @@ func TestSubscriptionReplay(t *testing.T) {
 	_, err = pool.ExecContext(
 		ctx,
 		`CREATE TEMP TABLE telegram_subscription_update (LIKE public.telegram_subscription_update INCLUDING ALL);
-		 CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL, CHECK (item_id > 0))`,
+		 CREATE TEMP TABLE telegram_picture_group_recipient (LIKE public.telegram_picture_group_recipient INCLUDING ALL);
+ CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL, CHECK (item_id > 0))`,
 	)
 	require.NoError(t, err)
 
 	service := &Service{db: db}
-	_, err = service.toggleSubscription(ctx, 1, 1, -1, schema.TelegramBrandTableNewColName)
+	_, err = service.toggleSubscription(ctx, 1, 0, 1, -1, schema.TelegramBrandTableNewColName)
 	require.Error(t, err)
 
 	toggle := func(id int, column string, expected bool) {
 		t.Helper()
 
-		enabled, err := service.toggleSubscription(ctx, id, 1, 1, column)
+		enabled, err := service.toggleSubscription(ctx, id, 0, 1, 1, column)
 		require.NoError(t, err)
 		require.Equal(t, expected, enabled)
 	}

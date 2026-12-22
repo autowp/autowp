@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/gin-gonic/gin"
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -209,4 +210,104 @@ func TestMigrationWebhookPreservesDestinationAccount(t *testing.T) {
  FROM telegram_brand b JOIN telegram_chat c USING(chat_id) JOIN telegram_picture_delivery d USING(chat_id)
  WHERE b.chat_id=-12`).Scan(&correct))
 	require.True(t, correct)
+}
+
+func TestDelayedGroupEvents(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	pictureFixture(t, pool)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE telegram_subscription_update (LIKE public.telegram_subscription_update INCLUDING ALL);
+ INSERT INTO telegram_brand(chat_id,item_id,new) VALUES(-1,1,true);`)
+	require.NoError(t, err)
+	require.NoError(t, svc.migrateGroup(ctx, -1, -2))
+
+	svc.mockModeEnabled = false
+	svc.botClient = telegramRequest(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/sendMessage") {
+			require.NoError(t, req.ParseForm())
+			require.Equal(t, "-2", req.Form.Get("chat_id"))
+		}
+
+		return telegramResponse(`{"ok":true,"result":{}}`), nil
+	})
+	cmd := &tgbotapi.Update{UpdateID: 10, Message: &tgbotapi.Message{
+		Date:     100,
+		Chat:     &tgbotapi.Chat{ID: -1, Type: "group"},
+		Text:     "/new #1",
+		Entities: []tgbotapi.MessageEntity{{Type: "bot_command", Length: 4}},
+	}}
+	require.NoError(t, svc.dispatchUpdate(ctx, cmd))
+	require.NoError(t, svc.dispatchUpdate(ctx, cmd))
+
+	var enabled bool
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT new FROM telegram_brand WHERE chat_id=-2").Scan(&enabled))
+	require.False(t, enabled)
+
+	var count int
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM telegram_brand WHERE chat_id=-1").Scan(&count))
+	require.Zero(t, count)
+
+	membership := func(status string, date, id int) {
+		t.Helper()
+		require.NoError(
+			t,
+			svc.dispatchUpdate(ctx, &tgbotapi.Update{UpdateID: id, MyChatMember: &tgbotapi.ChatMemberUpdated{
+				Date:          date,
+				Chat:          tgbotapi.Chat{ID: -2, Type: "supergroup"},
+				NewChatMember: tgbotapi.ChatMember{Status: status},
+			}}),
+		)
+	}
+	cmd.UpdateID = 18
+	cmd.Message.Date = 108
+	require.NoError(t, svc.dispatchUpdate(ctx, cmd))
+	membership("kicked", 107, 17)
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT new FROM telegram_brand WHERE chat_id=-2").Scan(&enabled))
+	require.True(t, enabled)
+	membership("member", 110, 21)
+	membership("kicked", 110, 20)
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM telegram_brand WHERE chat_id=-2").Scan(&count))
+	require.Equal(t, 1, count)
+	membership("left", 111, 22)
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM telegram_brand WHERE chat_id=-2").Scan(&count))
+	require.Zero(t, count)
+}
+
+func TestMigratedPictureEvents(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	ctx := t.Context()
+	pictureFixture(t, pool)
+	_, err := pool.ExecContext(ctx, `
+ INSERT INTO telegram_picture_delivery(chat_id,language,picture_identity,picture_id,event_status,event_id)
+ VALUES(-1,'en','test',7,'accepted','00000000-0000-0000-0000-000000000001'),
+ (-2,'en','test',7,'accepted','00000000-0000-0000-0000-000000000001'),
+ (-1,'en','test',7,'accepted','00000000-0000-0000-0000-000000000002'),
+ (-1,'en','test',7,'accepted','00000000-0000-0000-0000-000000000003');
+ INSERT INTO telegram_picture_group_recipient SELECT event_id,chat_id FROM telegram_picture_delivery;
+ INSERT INTO telegram_picture_group_recipient VALUES('00000000-0000-0000-0000-000000000002',-2);`)
+	require.NoError(t, err)
+	require.NoError(t, svc.deliverChat(
+		ctx,
+		amqp.Delivery{Body: []byte("4")},
+		svc.pictureOutbox(),
+		[]any{
+			schema.TelegramPictureDeliveryChat,
+			schema.TelegramPictureDeliveryLease,
+			schema.TelegramPictureDeliveryPicture,
+		},
+		func(ctx context.Context, _ deliveryJob) error {
+			require.NoError(t, svc.migrateGroup(ctx, -1, -2))
+
+			return errTelegramRejected
+		},
+	))
+
+	var ids []int64
+	require.NoError(t, svc.db.From(schema.TelegramPictureDelivery).Select(schema.TelegramPictureDeliveryID).
+		Where(schema.TelegramPictureDeliveryChat.Eq(-2)).
+		Order(schema.TelegramPictureDeliveryID.Asc()).ScanValsContext(ctx, &ids))
+	require.Equal(t, []int64{2, 4}, ids)
 }

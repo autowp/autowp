@@ -7,6 +7,7 @@ import (
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/google/uuid"
 )
 
 // PictureNotificationRecipients selects the current picture and qualifying chats.
@@ -41,11 +42,23 @@ func queuePictureRecipients(ctx context.Context, tx *goqu.TxDatabase, id int64, 
 		status,
 	).Select(schema.TelegramBrandTableChatIDCol,
 		goqu.COALESCE(schema.UserTableLanguageCol, ""), schema.PictureTableIdentityCol, schema.PictureTableIDCol,
-		goqu.V(string(status)), schema.TelegramChatTableUserIDCol)
-	_, err := tx.Insert(schema.TelegramPictureDelivery).Cols(schema.TelegramPictureDeliveryChat.GetCol(),
+		goqu.V(string(status)), schema.TelegramChatTableUserIDCol, goqu.Cast(goqu.V(uuid.NewString()), "uuid"))
+	deliveries := tx.Insert(schema.TelegramPictureDelivery).Cols(schema.TelegramPictureDeliveryChat.GetCol(),
 		schema.TelegramPictureDeliveryLanguage.GetCol(), schema.TelegramPictureDeliveryIdentity.GetCol(),
 		schema.TelegramPictureDeliveryPicture.GetCol(), schema.TelegramPictureDeliveryStatus.GetCol(),
-		schema.TelegramPictureDeliveryUser.GetCol()).FromQuery(recipients).Executor().ExecContext(ctx)
+		schema.TelegramPictureDeliveryUser.GetCol(),
+		schema.TelegramPictureDeliveryEvent.GetCol()).
+		FromQuery(recipients).
+		Returning(schema.TelegramPictureDeliveryEvent, schema.TelegramPictureDeliveryChat)
+	// Keep the original group audience while any delivery of the event is pending,
+	// even if the supergroup has already received its copy when migration arrives.
+	queued := goqu.T("queued")
+	groups := tx.From(queued).
+		Select(queued.Col(schema.TelegramPictureDeliveryEventName), queued.Col(schema.TelegramPictureDeliveryChatName)).
+		Where(queued.Col(schema.TelegramPictureDeliveryChatName).Lt(0))
+	_, err := tx.Insert(schema.TelegramGroupRecipient).With("queued", deliveries).
+		Cols(schema.TelegramGroupRecipientEvent.GetCol(), schema.TelegramGroupRecipientChat.GetCol()).
+		FromQuery(groups).Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "queue picture notification recipients")
 }

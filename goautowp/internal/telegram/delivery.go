@@ -127,18 +127,10 @@ func (s *Service) deliverChat(
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), telegramTimeout)
 	defer cancel()
 
-	if err := retryDeliveryStore(
+	return retryDeliveryStore(
 		finish,
 		func() error { return s.finishDelivery(finish, outbox, id, job, sendErr) },
-	); err != nil {
-		return err
-	}
-
-	if errors.Is(sendErr, errTelegramRejected) || errors.Is(sendErr, errLegacyPictureJob) {
-		return sendErr
-	}
-
-	return nil
+	)
 }
 
 func (s *Service) finishDelivery(
@@ -151,7 +143,7 @@ func (s *Service) finishDelivery(
 	owned := goqu.And(outbox.Key.Eq(id), outbox.Table.Col(outbox.LeaseName).Eq(job.Lease))
 
 	// A webhook or another worker may have moved this picture to a new chat.
-	if job.Picture.Valid {
+	if outbox.Table.GetTable() == schema.TelegramPictureDeliveryTableName {
 		owned = goqu.And(owned, schema.TelegramPictureDeliveryChat.Eq(job.Chat))
 	}
 
@@ -165,11 +157,23 @@ func (s *Service) finishDelivery(
 			until = delay.Until
 		}
 
-		_, err := s.db.Update(outbox.Table).Set(goqu.Record{
+		result, err := s.db.Update(outbox.Table).Set(goqu.Record{
 			outbox.PublishedName: parked, outbox.LeaseName: until,
 		}).Where(owned).Executor().ExecContext(ctx)
+		if err != nil {
+			return fmt.Errorf("record deferred or parked notification: %w", err)
+		}
 
-		return errutil.Wrap(err, "record deferred or parked notification")
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("count owned notification updates: %w", err)
+		}
+
+		if parked && affected > 0 {
+			return sendErr
+		}
+
+		return nil
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)

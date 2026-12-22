@@ -472,6 +472,14 @@ func (s *Service) replyWithMessage(ctx context.Context, update *tgbotapi.Update,
 	}
 
 	chat := update.Message.Chat.ID
+	if chat < 0 {
+		destination, err := resolveGroup(ctx, s.db.From(schema.TelegramGroupMigration), chat)
+		if err != nil {
+			return err
+		}
+
+		chat = destination
+	}
 
 	err := s.sendToChat(ctx, text, chat)
 	if moved, ok := errors.AsType[*groupMovedError](err); ok && chat < 0 {
@@ -816,9 +824,10 @@ func confirmIdentity(ctx context.Context, tx *goqu.TxDatabase, chatID, userID in
 }
 
 func (s *Service) dispatchUpdate(ctx context.Context, update *tgbotapi.Update) error {
-	if change := update.MyChatMember; change != nil && (change.Chat.IsGroup() || change.Chat.IsSuperGroup()) &&
-		(change.NewChatMember.Status == "left" || change.NewChatMember.Status == "kicked") {
-		return s.removeGroup(ctx, change.Chat.ID, update.UpdateID)
+	if change := update.MyChatMember; change != nil && (change.Chat.IsGroup() || change.Chat.IsSuperGroup()) {
+		removed := change.NewChatMember.Status == "left" || change.NewChatMember.Status == "kicked"
+
+		return s.updateGroupMembership(ctx, change.Chat.ID, change.Date, update.UpdateID, removed)
 	}
 
 	msg := update.Message

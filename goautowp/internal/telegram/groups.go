@@ -36,6 +36,16 @@ func (s *Service) migrateGroup(ctx context.Context, from, to int64) error {
 		return fmt.Errorf("lock Telegram group migration: %w", err)
 	}
 
+	_, err = tx.Insert(schema.TelegramGroupMigration).
+		Cols(schema.TelegramMigrationOld.GetCol(), schema.TelegramMigrationNew.GetCol()).
+		Vals(goqu.Vals{from, to}).
+		OnConflict(goqu.DoNothing()).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("record supergroup address: %w", err)
+	}
+
 	keepInbox, err := moveGroupIdentity(ctx, tx, from, to)
 	if err != nil {
 		return err
@@ -43,6 +53,15 @@ func (s *Service) migrateGroup(ctx context.Context, from, to int64) error {
 
 	if err := mergeGroupBrands(ctx, tx, from, to, keepInbox); err != nil {
 		return err
+	}
+
+	destinationEvents := tx.From(schema.TelegramGroupRecipient).Select(schema.TelegramGroupRecipientEvent).
+		Where(schema.TelegramGroupRecipientChat.Eq(to))
+
+	_, err = tx.Delete(schema.TelegramPictureDelivery).Where(schema.TelegramPictureDeliveryChat.Eq(from),
+		schema.TelegramPictureDeliveryEvent.In(destinationEvents)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("merge duplicate group deliveries: %w", err)
 	}
 	// Keep retry deadlines and RabbitMQ job IDs across the move.
 	_, err = tx.Update(schema.TelegramPictureDelivery).Set(goqu.Record{
@@ -121,12 +140,21 @@ func moveGroupIdentity(ctx context.Context, tx *goqu.TxDatabase, from, to int64)
 	return previous.Valid, errutil.Wrap(err, "move Telegram group identity")
 }
 
-func (s *Service) removeGroup(ctx context.Context, chatID int64, updateID int) error {
+func (s *Service) updateGroupMembership(ctx context.Context, chatID int64, date, updateID int, removed bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin group unsubscribe: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	current, err := recordGroupActivity(ctx, tx, chatID, date, updateID)
+	if err != nil {
+		return err
+	}
+
+	if !current || !removed {
+		return errutil.Wrap(tx.Commit(), "commit group membership")
+	}
 	// Retrying this webhook after the bot was invited back must not clear
 	// subscriptions created after its original removal.
 	var claimed int64
@@ -148,4 +176,38 @@ func (s *Service) removeGroup(ctx context.Context, chatID int64, updateID int) e
 	}
 
 	return errutil.Wrap(tx.Commit(), "commit group unsubscribe")
+}
+
+func recordGroupActivity(ctx context.Context, tx *goqu.TxDatabase, chatID int64, date, updateID int) (bool, error) {
+	latest := goqu.Or(
+		schema.TelegramMembershipDate.Lt(date),
+		goqu.And(schema.TelegramMembershipDate.Eq(date), schema.TelegramMembershipUpdate.Lt(updateID)),
+	)
+
+	var stored int64
+
+	found, err := tx.Insert(schema.TelegramGroupMembership).
+		Cols(schema.TelegramMembershipChatName, schema.TelegramMembershipDateName, schema.TelegramMembershipUpdateName).
+		Vals(goqu.Vals{chatID, date, updateID}).OnConflict(goqu.DoUpdate(schema.TelegramMembershipChatName, goqu.Record{
+		schema.TelegramMembershipDateName: date, schema.TelegramMembershipUpdateName: updateID,
+	}).Where(latest)).Returning(schema.TelegramMembershipChat).Executor().ScanValContext(ctx, &stored)
+
+	return found, errutil.Wrap(err, "record latest Telegram group activity")
+}
+
+func resolveGroup(ctx context.Context, aliases *goqu.SelectDataset, chatID int64) (int64, error) {
+	var destination int64
+
+	found, err := aliases.Select(schema.TelegramMigrationNew).
+		Where(schema.TelegramMigrationOld.Eq(chatID)).
+		ScanValContext(ctx, &destination)
+	if err != nil {
+		return 0, fmt.Errorf("resolve migrated group: %w", err)
+	}
+
+	if found {
+		return destination, nil
+	}
+
+	return chatID, nil
 }
