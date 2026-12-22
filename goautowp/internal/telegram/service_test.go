@@ -113,8 +113,9 @@ func TestInboxCommand(t *testing.T) {
 	repository.enableMockMode()
 
 	err = repository.handleMeCommand(ctx, &tgbotapi.Update{
+		UpdateID: int(userID),
 		Message: &tgbotapi.Message{
-			Chat:     &tgbotapi.Chat{},
+			Chat:     &tgbotapi.Chat{ID: userID},
 			Text:     fmt.Sprintf("/%s %d", commandMe, userID),
 			Entities: []tgbotapi.MessageEntity{{Type: "bot_command", Length: len(commandMe)}},
 		},
@@ -179,7 +180,7 @@ func TestConcurrentBotInitialization(t *testing.T) {
 			),
 		}, nil
 	})}
-	_, err := service.getBotAPI()
+	_, err := service.getBotAPI(t.Context())
 	require.Error(t, err)
 
 	const workers = 12
@@ -187,7 +188,7 @@ func TestConcurrentBotInitialization(t *testing.T) {
 	result := make(chan *tgbotapi.BotAPI, workers)
 	for range workers {
 		go func() {
-			bot, err := service.getBotAPI()
+			bot, err := service.getBotAPI(t.Context())
 			if err != nil {
 				t.Errorf("get bot: %v", err)
 			}

@@ -319,6 +319,21 @@ func (s *Repository) CreateMessage(
 	return s.Send(ctx, fromUserID, toUserID, text, SendOptions{})
 }
 
+// StoreSystemMessageTx inserts a system message for a recipient already locked by the caller.
+// Invoke the returned notification only after commit.
+func (s *Repository) StoreSystemMessageTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	userID int64,
+	text string,
+) (func(), error) {
+	if err := insertMessages(ctx, tx, []goqu.Record{messageRecord(0, userID, text)}); err != nil {
+		return nil, err
+	}
+
+	return func() { s.notifyCreated(ctx, 0, userID, text) }, nil
+}
+
 type SendOptions struct {
 	Admin     bool
 	RequestID string

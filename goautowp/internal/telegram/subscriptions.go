@@ -23,10 +23,10 @@ func (s *Service) changeBrandSubscription(
 	}
 
 	if enabled {
-		return s.replyWithMessage(update, fmt.Sprintf("Successful subscribed to `%s`", name))
+		return s.replyWithMessage(ctx, update, fmt.Sprintf("Successful subscribed to `%s`", name))
 	}
 
-	return s.replyWithMessage(update, fmt.Sprintf("Successful unsubscribed from `%s`", name))
+	return s.replyWithMessage(ctx, update, fmt.Sprintf("Successful unsubscribed from `%s`", name))
 }
 
 // Persist the outcome before replying. A retried webhook can resend the reply
@@ -103,6 +103,14 @@ func PurgeSubscriptionUpdates(ctx context.Context, db *goqu.Database) error {
 		Where(schema.TelegramSubscriptionUpdateCreatedAtCol.Lt(time.Now().Add(-retention))).
 		Executor().
 		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("purge Telegram subscription updates: %w", err)
+	}
 
-	return errutil.Wrap(err, "purge Telegram subscription updates")
+	_, err = db.Delete(schema.TelegramIdentityUpdateTable).
+		Where(schema.TelegramIdentityUpdateCreated.Lt(time.Now().Add(-retention))).
+		Executor().
+		ExecContext(ctx)
+
+	return errutil.Wrap(err, "purge Telegram identity updates")
 }

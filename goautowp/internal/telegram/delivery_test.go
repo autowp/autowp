@@ -1,19 +1,25 @@
 package telegram
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/hosts"
+	"github.com/autowp/goautowp/internal/messaging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/gin-gonic/gin"
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	"github.com/stretchr/testify/require"
 )
@@ -59,7 +65,10 @@ func TestChatConfirmationAndSettings(t *testing.T) {
 	confirm := func(chat, user int64, want bool) {
 		t.Helper()
 
-		got, err := svc.confirmIdentity(ctx, chat, user, "sample")
+		tx, err := svc.db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		got, err := confirmIdentity(ctx, tx, chat, user, "sample")
+		require.NoError(t, tx.Commit())
 		require.NoError(t, err)
 		require.Equal(t, want, got)
 	}
@@ -142,14 +151,136 @@ func TestDistinctPictureChats(t *testing.T) {
 	_, err := pool.ExecContext(ctx, `
  CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL);
  CREATE TEMP TABLE picture (id bigint PRIMARY KEY, owner_id bigint);
- INSERT INTO telegram_brand(chat_id,item_id,inbox,new) VALUES (5000000000,1,true,true),(5000000000,2,true,true);`)
+ INSERT INTO telegram_brand(chat_id,item_id,inbox,new) VALUES (5000000000,1,true,true),(5000000000,2,true,true),(5000000002,2,true,true);`)
 	require.NoError(t, err)
 
 	brands := svc.db.From(schema.TelegramBrandTable).Select(schema.TelegramBrandTableItemIDCol)
 	ids, err := svc.newPictureChats(ctx, 1, brands)
 	require.NoError(t, err)
-	require.Equal(t, []int64{5000000000}, ids)
+	require.ElementsMatch(t, []pictureChat{{ID: 5000000000, Language: "en"}, {ID: 5000000002}}, ids)
 	ids, err = svc.inboxPictureChats(ctx, sql.NullInt64{}, []int64{1, 2})
 	require.NoError(t, err)
-	require.Equal(t, []int64{5000000000}, ids)
+	require.Equal(t, []pictureChat{{ID: 5000000000, Language: "en"}}, ids)
+}
+
+func TestIdentityUpdateReplay(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+        CREATE TEMP TABLE telegram_identity_update (LIKE public.telegram_identity_update INCLUDING ALL);
+        CREATE TEMP TABLE personal_message (LIKE public.personal_message INCLUDING ALL);
+        ALTER TABLE users ADD COLUMN name text DEFAULT 'Driver';`)
+	require.NoError(t, err)
+
+	svc.messagingRepository = messaging.NewRepository(svc.db, nil, nil, nil)
+
+	const chat = 5000000000
+
+	reply, err := svc.identityUpdate(ctx, 101, chat, 7, nil)
+	require.NoError(t, err)
+
+	var token string
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT token FROM telegram_chat WHERE chat_id=$1", chat).Scan(&token))
+	replay, err := svc.identityUpdate(ctx, 101, chat, 7, nil)
+	require.NoError(t, err)
+	require.Equal(t, reply, replay)
+
+	var messages int
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM personal_message").Scan(&messages))
+	require.Equal(t, 1, messages)
+
+	reply, err = svc.identityUpdate(ctx, 102, chat, 7, []string{token})
+	require.NoError(t, err)
+	require.Contains(t, reply, "Complete.")
+
+	replay, err = svc.identityUpdate(ctx, 102, chat, 7, []string{token})
+	require.NoError(t, err)
+	require.Equal(t, reply, replay)
+	reply, err = svc.identityUpdate(ctx, 103, chat, 7, []string{token})
+	require.NoError(t, err)
+	require.Contains(t, reply, "Token not matched")
+}
+
+func TestPictureBroadcastContinuesAfterError(t *testing.T) {
+	t.Parallel()
+
+	var sent atomic.Int32
+
+	svc := &Service{botClient: telegramRequest(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/sendMessage") {
+			if err := req.ParseForm(); err != nil {
+				return nil, fmt.Errorf("read send: %w", err)
+			}
+
+			if req.Form.Get("chat_id") == "1" {
+				return nil, io.ErrUnexpectedEOF
+			}
+
+			if _, ok := req.Context().Deadline(); !ok {
+				return nil, context.DeadlineExceeded
+			}
+
+			sent.Add(1)
+		}
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`)),
+		}, nil
+	})}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	require.ErrorIs(
+		t,
+		svc.broadcastPicture(ctx, []pictureChat{{ID: 1}, {ID: 2}, {ID: 3}}, "example"),
+		errTelegramRequest,
+	)
+	require.EqualValues(t, 2, sent.Load())
+}
+
+func TestWebhookTransportError(t *testing.T) {
+	t.Parallel()
+
+	secret := t.Name()
+
+	svc := &Service{
+		config: config.TelegramConfig{AccessToken: secret, WebhookToken: "hook"},
+		botClient: telegramRequest(func(req *http.Request) (*http.Response, error) {
+			return nil, &url.Error{Op: "POST", URL: req.URL.String(), Err: io.ErrUnexpectedEOF}
+		}),
+	}
+	_, err := svc.getBotAPI(t.Context())
+	require.ErrorIs(t, err, errTelegramRequest)
+	require.NotContains(t, err.Error(), secret)
+
+	router := gin.New()
+	svc.SetupRouter(router)
+
+	res := httptest.NewRecorder()
+	router.ServeHTTP(
+		res,
+		httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/telegram/webhook/token/hook", nil),
+	)
+	require.Equal(t, http.StatusInternalServerError, res.Code)
+	require.Empty(t, res.Body.String())
+}
+
+func TestUnsubscribeRollback(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+        CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL);
+        CREATE TEMP TABLE keep_chat(chat_id bigint REFERENCES telegram_chat(chat_id));
+        INSERT INTO keep_chat VALUES(5000000000);
+        INSERT INTO telegram_brand(chat_id,item_id,new) VALUES(5000000000,1,true);`)
+	require.NoError(t, err)
+	require.Error(t, svc.unsubscribeChat(ctx, 5000000000))
+
+	var count int
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM telegram_brand").Scan(&count))
+	require.Equal(t, 1, count)
 }

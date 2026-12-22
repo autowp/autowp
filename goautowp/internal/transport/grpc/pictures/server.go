@@ -2383,6 +2383,8 @@ func (s *Server) notifyAccepted(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
 	defer cancel()
 
+	var result error
+
 	if isFirstTimeAccepted {
 		err := s.sendLocalizedMessage(
 			ctx, userID, pic.OwnerID, "pm/your-picture-accepted-%s",
@@ -2397,12 +2399,7 @@ func (s *Server) notifyAccepted(
 				}, nil
 			})
 		if err != nil {
-			return fmt.Errorf("sendLocalizedMessage: %w", err)
-		}
-
-		err = s.telegramService.NotifyPicture(ctx, pic, s.itemRepository)
-		if err != nil {
-			return fmt.Errorf("NotifyPicture: %w", err)
+			result = fmt.Errorf("sendLocalizedMessage: %w", err)
 		}
 	}
 
@@ -2416,10 +2413,14 @@ func (s *Server) notifyAccepted(
 			return "Принята картинка " + pictureURL, nil
 		})
 	if err != nil {
-		return fmt.Errorf("sendMessage: %w", err)
+		result = errors.Join(result, fmt.Errorf("sendMessage: %w", err))
 	}
 
-	return nil
+	if isFirstTimeAccepted {
+		result = errors.Join(result, s.telegramService.NotifyPicture(ctx, pic, s.itemRepository))
+	}
+
+	return result
 }
 
 func (s *Server) notifyRemoving(
