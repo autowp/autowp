@@ -3,6 +3,7 @@ package maps
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -35,37 +36,31 @@ func NewServer(repository *maps.Repository, imageStorage *storage.Storage, i18n 
 // parseMapBounds parses the "lngLo,latLo,lngHi,latHi" bounds format shared by GetPoints and
 // GetPicturePoints (Leaflet's LatLngBounds.toBBoxString()).
 func parseMapBounds(bounds string) (float64, float64, float64, float64, error) {
-	const numberOfBounds = 4
+	const maxLatitude = 90
 
-	parts := strings.Split(bounds, ",")
+	var coordinates [4]float64
 
-	if len(parts) < numberOfBounds {
+	parts := strings.SplitN(bounds, ",", len(coordinates)+1)
+	if len(parts) != len(coordinates) {
 		return 0, 0, 0, 0, status.Error(codes.InvalidArgument, "Invalid bounds")
 	}
 
-	const bitSize64 = 64
+	for i, part := range parts {
+		value, err := strconv.ParseFloat(part, 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+			return 0, 0, 0, 0, status.Error(codes.InvalidArgument, "Invalid coordinate")
+		}
 
-	lngLo, err := strconv.ParseFloat(parts[0], bitSize64)
-	if err != nil {
-		return 0, 0, 0, 0, status.Error(codes.InvalidArgument, err.Error())
+		coordinates[i] = value
 	}
 
-	latLo, err := strconv.ParseFloat(parts[1], bitSize64)
-	if err != nil {
-		return 0, 0, 0, 0, status.Error(codes.InvalidArgument, err.Error())
+	west, south, east, north := coordinates[0], coordinates[1], coordinates[2], coordinates[3]
+	// Leaflet expresses a wrapped viewport with longitudes outside [-180, 180].
+	if west >= east || south >= north || south < -maxLatitude || north > maxLatitude {
+		return 0, 0, 0, 0, status.Error(codes.InvalidArgument, "Invalid bounds")
 	}
 
-	lngHi, err := strconv.ParseFloat(parts[2], bitSize64)
-	if err != nil {
-		return 0, 0, 0, 0, status.Error(codes.InvalidArgument, err.Error())
-	}
-
-	latHi, err := strconv.ParseFloat(parts[3], bitSize64)
-	if err != nil {
-		return 0, 0, 0, 0, status.Error(codes.InvalidArgument, err.Error())
-	}
-
-	return lngLo, latLo, lngHi, latHi, nil
+	return west, south, east, north, nil
 }
 
 func (s *Server) GetPoints(ctx context.Context, in *pb.MapGetPointsRequest) (*pb.MapPoints, error) {
