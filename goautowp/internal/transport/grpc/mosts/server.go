@@ -85,6 +85,7 @@ func (s *Server) GetItems(
 						NameText: true,
 					},
 					Options: &pb.PictureListOptions{
+						Status: pb.PictureStatus_PICTURE_STATUS_ACCEPTED,
 						PictureItem: &pb.PictureItemListOptions{
 							TypeId: pb.PictureItemType_PICTURE_ITEM_CONTENT,
 						},

@@ -12,6 +12,7 @@ import {
   PictureItemType,
   PictureListOptions,
   PicturesRequest,
+  PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
@@ -65,12 +66,13 @@ export class CarsDateless implements OnInit {
             engineVehicles: new ItemsRequest({
               fields: new ItemFields({nameHtml: true, route: true}),
             }),
-            hasText: true,
+            route: true,
             nameDefault: true,
             nameHtml: true,
             previewPictures: new PreviewPicturesRequest({
               pictures: new PicturesRequest({
                 options: new PictureListOptions({
+                  status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                   pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
                 }),
               }),

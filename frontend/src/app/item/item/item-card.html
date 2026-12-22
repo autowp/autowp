@@ -1,4 +1,5 @@
 @if (item(); as item) {
+  @let hasPhoto = havePhoto(item);
   <div class="car item-list-item">
     @if (!disableTitle()) {
       <h3>
@@ -14,7 +15,7 @@
     @if (item.nameDefault) {
       <h4>{{ item.nameDefault }}</h4>
     }
-    @if (havePhoto(item) && (item.previewPictures?.pictures || []).length > 4) {
+    @if (hasPhoto && item.previewPictures?.largeFormat) {
       <div class="row">
         @for (picture of (item.previewPictures?.pictures || []).slice(0, 1); track picture) {
           <div class="col-12 col-lg-6">
@@ -56,7 +57,7 @@
         </div>
       </div>
     }
-    @if (havePhoto(item) && (item.previewPictures?.pictures || []).length <= 4) {
+    @if (hasPhoto && !item.previewPictures?.largeFormat) {
       <div class="row">
         @for (picture of item.previewPictures?.pictures || []; track picture) {
           <div [class]="thumbnailColClass()">
@@ -77,7 +78,7 @@
         }
       </div>
     }
-    @if (!havePhoto(item) && canHavePhoto(item)) {
+    @if (!hasPhoto && canHavePhoto(item)) {
       <div class="row">
         <div [class]="thumbnailColClass()">
           <div class="no-photo rounded w-100 border border-light mb-4" title="No photos available" i18n-title>
@@ -104,14 +105,18 @@
         <ul>
           @for (vehicle of item.engineVehicles; track vehicle.id) {
             <li>
-              <a [routerLink]="vehicle.route" [innerHTML]="vehicle.nameHtml"></a>
+              @if (vehicle.route.length) {
+                <a [routerLink]="vehicle.route" [innerHTML]="vehicle.nameHtml"></a>
+              } @else {
+                <span [innerHTML]="vehicle.nameHtml"></span>
+              }
             </li>
           }
         </ul>
       </div>
     }
     <app-item-links [entry]="item">
-      @if ((item.hasText || item.childsCount) && item.route.length) {
+      @if (item.itemTypeId !== ItemType.ITEM_TYPE_PERSON && item.route.length) {
         <li class="list-inline-item">
           <i class="bi bi-text-left me-1" aria-hidden="true"></i>
           <a [routerLink]="item.route"

@@ -6,6 +6,7 @@ import {ItemType} from '@grpc/spec.pb';
 import {ItemHeading} from '@utils/item-header/item-heading';
 import {ItemLinks} from 'app/item/item-links';
 import {RemarkModule} from 'ngx-remark';
+
 @Component({
   selector: 'app-item',
   imports: [ItemLinks, ItemHeading, RouterLink, RemarkModule],
@@ -18,12 +19,13 @@ export class ItemCard {
 
   readonly disableTitle = input(false);
   readonly disableDescription = input(false);
-  readonly disableDetailsLink = input(false);
 
   protected readonly ItemType = ItemType;
 
   protected havePhoto(item: Item) {
-    return (item.previewPictures?.pictures ?? []).length > 0;
+    return (
+      item.previewPictures?.pictures?.some(({picture}) => !!(picture?.thumbMedium ?? picture?.thumbLarge)) ?? false
+    );
   }
 
   protected canHavePhoto(item: Item) {
