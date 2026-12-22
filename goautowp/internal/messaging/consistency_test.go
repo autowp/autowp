@@ -129,20 +129,27 @@ func TestSendWaitsForRecipientChange(t *testing.T) {
 
 			var locked int64
 
-			_, err = tx.From(schema.UserTable).Select(schema.UserTableIDCol).Where(schema.UserTableIDCol.Eq(recipient)).
-				ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &locked)
+			found, err := tx.From(schema.UserTable).
+				Select(schema.UserTableIDCol).
+				Where(schema.UserTableIDCol.Eq(recipient)).
+				ForNoKeyUpdate(goqu.Wait).
+				ScanValContext(ctx, &locked)
 			require.NoError(t, err)
+			require.True(t, found)
 
 			result := make(chan error, 1)
 			go func() { result <- repo.CreateMessage(ctx, sender, recipient, "pending") }()
-			// Observe the actual lock wait instead of relying on goroutine timing.
+			// pg_locks reports live waiters even inside the transaction holding the lock.
+			blockers := goqu.Func("pg_blocking_pids", schema.PGLocksTablePIDCol)
+			waiters := tx.From(schema.PGLocksTable).Where(
+				schema.PGLocksTableGrantedCol.IsFalse(),
+				goqu.Func("pg_backend_pid").Eq(goqu.Func("ANY", blockers)),
+			)
+
 			require.Eventually(t, func() bool {
-				var waiting bool
+				count, err := waiters.CountContext(ctx)
 
-				_, err := tx.ScanValContext(ctx, &waiting, `SELECT EXISTS (
-		SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))`)
-
-				return err == nil && waiting
+				return err == nil && count > 0
 			}, 5*time.Second, 10*time.Millisecond)
 
 			expected := ErrSenderBlocked

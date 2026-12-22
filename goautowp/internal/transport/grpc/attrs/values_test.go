@@ -12,6 +12,7 @@ import (
 	"github.com/autowp/goautowp/internal/attrs"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/i18nbundle"
+	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
@@ -65,7 +66,9 @@ func newAttrsValuesTestServer(t *testing.T) (*Server, *goqu.Database, *sql.DB) {
 	require.NoError(t, err)
 	db.Logger(nil)
 
-	return NewServer(attrs.NewRepository(db, bundle, nil, nil, nil, nil, nil), &authn.Service{}), db, pool
+	itemRepo := items.NewRepository(db, 0, nil, nil, nil)
+
+	return NewServer(attrs.NewRepository(db, bundle, itemRepo, nil, nil, nil, nil), &authn.Service{}), db, pool
 }
 
 type attrsValuesTestCall struct {
@@ -208,7 +211,7 @@ func TestAttrsValuesFieldsAndFilters(t *testing.T) {
 	_, err = server.GetUserValues(unauthenticated, &pb.AttrUserValuesRequest{ItemId: 10})
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 	_, err = server.GetUserValues(ctx, &pb.AttrUserValuesRequest{})
-	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 func TestAttrsValuesCancellationAndErrors(t *testing.T) {

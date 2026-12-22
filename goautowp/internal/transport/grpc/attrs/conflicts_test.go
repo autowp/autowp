@@ -1,6 +1,7 @@
 package attrs
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -18,6 +19,12 @@ func TestAttrsConflictsBatchMatchesIndividualReads(t *testing.T) {
 	t.Parallel()
 	server, db, pool := newAttrsValuesTestServer(t)
 	_, err := pool.ExecContext(t.Context(), `
+ CREATE TEMP TABLE item (LIKE public.item INCLUDING DEFAULTS INCLUDING INDEXES);
+ CREATE TEMP TABLE item_language_cache (LIKE public.item_language_cache INCLUDING DEFAULTS INCLUDING INDEXES);
+ INSERT INTO pg_temp.item (id,item_type_id,catname,body,produced_exactly) VALUES
+ (10,1,'first','',false),(20,1,'second','',false);
+ INSERT INTO pg_temp.item_language_cache (item_id,language,name) VALUES
+ (10,'en','en <10>'),(20,'en','en <20>'),(10,'ru','ru <10>'),(20,'ru','ru <20>');
  ALTER TABLE pg_temp.attrs_values ADD COLUMN conflict boolean DEFAULT false;
  ALTER TABLE pg_temp.attrs_user_values ADD COLUMN conflict smallint DEFAULT 0;
  ALTER TABLE pg_temp.attrs_user_values ADD COLUMN weight integer DEFAULT 1;
@@ -83,7 +90,12 @@ func TestAttrsConflictsBatchMatchesIndividualReads(t *testing.T) {
 
 				expected.Items = append(
 					expected.Items,
-					&pb.AttrConflict{ItemId: row.ItemID, AttributeId: row.AttributeID, Values: values},
+					&pb.AttrConflict{
+						ItemId:       row.ItemID,
+						AttributeId:  row.AttributeID,
+						Values:       values,
+						ItemNameHtml: lang + " &lt;" + strconv.FormatInt(row.ItemID, 10) + "&gt;",
+					},
 				)
 			}
 
@@ -94,7 +106,12 @@ func TestAttrsConflictsBatchMatchesIndividualReads(t *testing.T) {
 			require.NoError(t, err)
 			db.Logger(nil)
 			require.True(t, proto.Equal(expected, actual))
-			require.EqualValues(t, 3+len(types), logger.queries.Load(), "count, page, user rows and one batch per type")
+			require.EqualValues(
+				t,
+				4+len(types),
+				logger.queries.Load(),
+				"count, page, names, user rows and batches by type",
+			)
 		}
 	}
 	// Exact pairs must not admit unrelated combinations of item and attribute IDs.
