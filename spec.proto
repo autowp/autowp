@@ -1767,6 +1767,8 @@ message ItemFields {
   bool specs_contributors = 53;
   uint32 related_group_pictures_limit = 54;
   bool category_preview = 55;
+  // Restrict accepted_pictures_count to photos depicting the item or its descendants.
+  bool accepted_pictures_content_only = 56;
 }
 
 message AltName {

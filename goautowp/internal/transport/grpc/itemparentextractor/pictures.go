@@ -35,6 +35,8 @@ func (s *Extractor) preloadChildDescendantPictures(
 		options = &query.PictureListOptions{}
 	}
 
+	options.Limit = request.GetLimit()
+
 	if options.PictureItem == nil {
 		options.PictureItem = &query.PictureItemListOptions{}
 	}

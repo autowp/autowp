@@ -425,35 +425,36 @@ type ItemParentFields struct {
 }
 
 type ItemFields struct {
-	NameOnly                   bool
-	NameHTML                   bool
-	NameDefault                bool
-	Description                bool
-	FullText                   bool
-	HasText                    bool
-	AcceptedPicturesCount      bool
-	ExactPicturesCount         bool
-	ChildItemsCount            bool
-	NewChildItemsCount         bool
-	DescendantsCount           bool
-	NewDescendantsCount        bool
-	NewCategoryItemsCount      bool
-	NameText                   bool
-	DescendantPicturesCount    bool
-	ChildsCount                bool
-	ParentsCount               bool
-	DescendantTwinsGroupsCount bool
-	InboxPicturesCount         bool
-	FullName                   bool
-	Logo                       bool
-	MostsActive                bool
-	CommentsAttentionsCount    bool
-	DescendantsParentsCount    bool
-	NewDescendantsParentsCount bool
-	HasChildSpecs              bool
-	HasSpecs                   bool
-	OtherNames                 bool
-	Meta                       bool
+	NameOnly                    bool
+	NameHTML                    bool
+	NameDefault                 bool
+	Description                 bool
+	FullText                    bool
+	HasText                     bool
+	AcceptedPicturesCount       bool
+	AcceptedPicturesContentOnly bool
+	ExactPicturesCount          bool
+	ChildItemsCount             bool
+	NewChildItemsCount          bool
+	DescendantsCount            bool
+	NewDescendantsCount         bool
+	NewCategoryItemsCount       bool
+	NameText                    bool
+	DescendantPicturesCount     bool
+	ChildsCount                 bool
+	ParentsCount                bool
+	DescendantTwinsGroupsCount  bool
+	InboxPicturesCount          bool
+	FullName                    bool
+	Logo                        bool
+	MostsActive                 bool
+	CommentsAttentionsCount     bool
+	DescendantsParentsCount     bool
+	NewDescendantsParentsCount  bool
+	HasChildSpecs               bool
+	HasSpecs                    bool
+	OtherNames                  bool
+	Meta                        bool
 }
 
 func (s *Repository) LanguageName(ctx context.Context, itemID int64, lang string) (string, error) {
@@ -3210,7 +3211,12 @@ func (s *Repository) addPictureColumns(
 	}
 
 	if fields.AcceptedPicturesCount {
-		columns[colAcceptedPicturesCount] = s.acceptedPicturesCountColumn
+		column := *s.acceptedPicturesCountColumn
+		if fields.AcceptedPicturesContentOnly {
+			column.typeID = schema.PictureItemTypeContent
+		}
+
+		columns[colAcceptedPicturesCount] = column
 	}
 
 	if fields.ExactPicturesCount {

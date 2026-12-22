@@ -365,6 +365,7 @@ func (s CommentsAttentionsCountColumn) GroupByExpr() any {
 }
 
 type StatusPicturesCountColumn struct {
+	typeID schema.PictureItemType
 	status schema.PictureStatus
 	db     *goqu.Database
 }
@@ -375,6 +376,7 @@ func (s StatusPicturesCountColumn) SelectExpr(
 	opts := query.PictureListOptions{
 		Status: s.status,
 		PictureItem: &query.PictureItemListOptions{
+			TypeID: s.typeID,
 			ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
 				ParentIDExpr: goqu.T(alias).Col(schema.ItemTableIDColName),
 			},

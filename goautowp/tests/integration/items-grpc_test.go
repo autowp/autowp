@@ -3036,7 +3036,6 @@ func TestTwinsGroupPictures(t *testing.T) {
 	ctx := t.Context()
 
 	client := pb.NewItemsClient(conn)
-	picturesClient := pb.NewPicturesClient(conn)
 
 	// admin
 	_, adminToken := testutil.UserWithCleanHistory(
@@ -3072,21 +3071,11 @@ func TestTwinsGroupPictures(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	pictureID := createPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{
-		ItemID: vehicleID,
-	}, adminToken)
-
-	_, err = picturesClient.UpdatePicture(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.UpdatePictureRequest{
-			Picture: &pb.Picture{
-				Id:     pictureID,
-				Status: pb.PictureStatus_PICTURE_STATUS_ACCEPTED,
-			},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"status"}},
-		},
-	)
-	require.NoError(t, err)
+	ids := make([]int64, 2)
+	for i := range ids {
+		ids[i] = addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{ItemID: vehicleID},
+			pb.PictureStatus_PICTURE_STATUS_ACCEPTED, adminToken)
+	}
 
 	res2, err := client.GetItemParents(ctx, &pb.ItemParentsRequest{
 		Options: &pb.ItemParentListOptions{
@@ -3104,14 +3093,39 @@ func TestTwinsGroupPictures(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	require.NotEmpty(t, res2.GetItems())
-	require.NotEmpty(t, res2.GetItems()[0].GetChildDescendantPictures())
-	require.NotEmpty(t, res2.GetItems()[0].GetChildDescendantPictures().GetItems()[0])
-	require.Equal(
-		t,
-		pictureID,
-		res2.GetItems()[0].GetChildDescendantPictures().GetItems()[0].GetId(),
-	)
+	require.Len(t, res2.GetItems(), 1)
+	previews := res2.GetItems()[0].GetChildDescendantPictures().GetItems()
+	require.Len(t, previews, 1)
+	require.Contains(t, ids, previews[0].GetId())
+}
+
+func TestAcceptedPictureContentCount(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+	personID := createItem(t, &pb.Item{Name: "Photo author", ItemTypeId: pb.ItemType_ITEM_TYPE_PERSON})
+	carID := createItem(t, &pb.Item{Name: "Photo subject", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+	addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{ItemID: personID},
+		pb.PictureStatus_PICTURE_STATUS_ACCEPTED, token.AccessToken)
+	id := addPicture(t, "../testdata/images/test.jpg", pictureshttp.PicturePostForm{ItemID: carID},
+		pb.PictureStatus_PICTURE_STATUS_ACCEPTED, token.AccessToken)
+	apiCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	_, err = pb.NewPicturesClient(conn).CreatePictureItem(apiCtx, &pb.CreatePictureItemRequest{
+		PictureId: id, ItemId: personID, Type: pb.PictureItemType_PICTURE_ITEM_AUTHOR,
+	})
+	require.NoError(t, err)
+
+	for contentOnly, expected := range map[bool]int32{false: 2, true: 1} {
+		item, err := pb.NewItemsClient(conn).Item(ctx, &pb.ItemRequest{
+			Id: personID, Language: schema.EnglishLanguageCode,
+			Fields: &pb.ItemFields{AcceptedPicturesCount: true, AcceptedPicturesContentOnly: contentOnly},
+		})
+		require.NoError(t, err)
+		require.Equal(t, expected, item.GetAcceptedPicturesCount())
+	}
 }
 
 func TestPersonPreviewPictures(t *testing.T) {
