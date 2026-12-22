@@ -27,19 +27,40 @@
 <app-resource-status [resource]="dataResource" [empty]="dataResource.hasValue() && !series().length" />
 @if (dataData(); as pulse) {
   @if (series().length) {
-    <canvas
-      baseChart
-      width="400"
-      height="150"
-      type="bar"
-      aria-label="Pulse"
-      i18n-aria-label
-      role="img"
-      [datasets]="datasets()"
-      [labels]="pulse.labels"
-      [options]="chartOptions"
-      [legend]="false"
-    ></canvas>
+    <figure>
+      <figcaption class="visually-hidden" i18n>Pulse</figcaption>
+      <canvas
+        baseChart
+        width="400"
+        height="150"
+        type="bar"
+        aria-hidden="true"
+        [datasets]="datasets()"
+        [labels]="pulse.labels"
+        [options]="chartOptions"
+        [legend]="false"
+      ></canvas>
+      <table class="visually-hidden">
+        <thead>
+          <tr>
+            <th scope="col" i18n>User</th>
+            @for (label of pulse.labels; track $index) {
+              <th scope="col">{{ label }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of series(); track item.userId) {
+            <tr>
+              <th scope="row">{{ item.label }}</th>
+              @for (value of item.data; track $index) {
+                <td>{{ value }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </figure>
     <div class="d-flex flex-wrap gap-2">
       @for (item of series(); track item.userId) {
         <span class="d-inline-flex align-items-center gap-1">
