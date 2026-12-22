@@ -13,7 +13,7 @@ export const routes: Routes = [
     children: [
       {
         canActivate: [moderGuard],
-        loadComponent: () => import('./item/area/moder-pictures-item-area').then((m) => m.ModerPicturesItemArea),
+        loadComponent: () => import('./item/crop/moder-pictures-item-crop').then((m) => m.ModerPicturesItemCrop),
         path: 'area',
         title: $localize`Cropper`,
       },

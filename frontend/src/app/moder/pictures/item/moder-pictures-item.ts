@@ -548,6 +548,7 @@ export class ModerPicturesItem {
   }
 
   private setPictureStatus(id: string, status: PictureStatus) {
+    if (this.statusLoading() || this.pictureResource.isLoading()) return;
     this.statusLoading.set(true);
     this.#picturesClient
       .updatePicture(

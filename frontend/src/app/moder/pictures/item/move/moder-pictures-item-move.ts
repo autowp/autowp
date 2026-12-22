@@ -4,7 +4,7 @@ import type {Item, ItemParent, Pages} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
 import {toObservable} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
@@ -18,28 +18,15 @@ import {
   ItemParentsRequest,
   ItemsRequest,
   ItemType,
-  PictureItem,
   PictureItemType,
   SetPictureItemItemIDRequest,
-  UpdatePictureItemRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
-import {
-  catchError,
-  combineLatest,
-  debounceTime,
-  distinctUntilChanged,
-  EMPTY,
-  map,
-  of,
-  shareReplay,
-  switchMap,
-} from 'rxjs';
+import {combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, shareReplay, switchMap} from 'rxjs';
 
 import {chunk} from '../../../../chunk';
 import {Paginator} from '../../../../paginator/paginator/paginator';
@@ -75,6 +62,7 @@ interface SrcSelection {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPicturesItemMove implements OnInit {
+  readonly #destroy = inject(DestroyRef);
   readonly #router = inject(Router);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
@@ -84,6 +72,7 @@ export class ModerPicturesItemMove implements OnInit {
   readonly #toastService = inject(ToastsService);
   readonly #window = browserWindow();
 
+  protected readonly saving = signal(false);
   protected readonly conceptsExpanded = signal(false);
 
   readonly #srcItemID$ = this.#route.queryParamMap.pipe(
@@ -423,70 +412,55 @@ export class ModerPicturesItemMove implements OnInit {
     });
   }
 
-  protected selectItem({selection, src: {id, srcItemID, srcType}}: SelectItemParams) {
-    const dstItemID = selection.itemId;
-    const dstPerspectiveID = selection.perspectiveId;
-
-    if (srcItemID && srcType) {
-      this.#picturesClient
-        .setPictureItemItemID(
-          new SetPictureItemItemIDRequest({
-            itemId: '' + srcItemID,
-            newItemId: dstItemID,
-            pictureId: '' + id,
-            type: srcType,
-          }),
-        )
-        .pipe(
-          switchMap(() => {
-            if (!dstPerspectiveID) {
-              return of(null);
-            }
-
-            return this.#picturesClient.updatePictureItem(
-              new UpdatePictureItemRequest({
-                pictureItem: new PictureItem({
-                  itemId: dstItemID,
-                  perspectiveId: dstPerspectiveID || undefined,
-                  pictureId: '' + id,
-                  type: srcType,
-                }),
-                updateMask: new FieldMask({paths: ['perspective_id']}),
+  protected async selectItem({selection, src: {id, srcItemID, srcType}}: SelectItemParams): Promise<void> {
+    if (this.saving()) return;
+    const navigation = this.#router.lastSuccessfulNavigation();
+    const pictureId = String(id);
+    const perspectiveId = selection.perspectiveId;
+    this.saving.set(true);
+    try {
+      const request =
+        srcItemID && srcType
+          ? this.#picturesClient.setPictureItemItemID(
+              new SetPictureItemItemIDRequest({
+                pictureId,
+                itemId: String(srcItemID),
+                newItemId: selection.itemId,
+                type: srcType,
+                perspectiveId,
+              }),
+            )
+          : this.#picturesClient.createPictureItem(
+              new CreatePictureItemRequest({
+                pictureId,
+                itemId: selection.itemId,
+                type: selection.type,
+                perspectiveId,
               }),
             );
-          }),
-          catchError((error: unknown) => {
-            this.#toastService.handleError(error);
-            return EMPTY;
-          }),
-        )
-        .subscribe(() => {
-          this.#window?.localStorage.setItem('last_item', dstItemID);
-          void this.#router.navigate(['/moder/pictures', id]);
-        });
-    } else {
-      this.#picturesClient
-        .createPictureItem(
-          new CreatePictureItemRequest({
-            itemId: dstItemID,
-            perspectiveId: dstPerspectiveID || undefined,
-            pictureId: '' + id,
-            type: selection.type,
-          }),
-        )
-        .pipe(
-          catchError((error: unknown) => {
-            this.#toastService.handleError(error);
-            return EMPTY;
-          }),
-        )
-        .subscribe(() => {
-          this.#window?.localStorage.setItem('last_item', dstItemID);
-          void this.#router.navigate(['/moder/pictures', id]);
-        });
+      await firstValueFrom(request);
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+      this.saving.set(false);
+      return;
     }
 
-    return false;
+    try {
+      if (
+        this.#destroy.destroyed ||
+        this.#router.currentNavigation() ||
+        this.#router.lastSuccessfulNavigation() !== navigation
+      )
+        return;
+      try {
+        this.#window?.localStorage.setItem('last_item', selection.itemId);
+      } catch {
+        // Storage is optional in private browsing.
+      }
+      await this.#router.navigate(['/moder/pictures', id]);
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   protected toggleConcepts() {

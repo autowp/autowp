@@ -515,10 +515,6 @@
           <context context-type="linenumber">1,3</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">1,3</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">1,3</context>
         </context-group>
@@ -923,10 +919,6 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/picture-vote-templates/moder-picture-vote-templates.html</context>
-          <context context-type="linenumber">4,7</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
           <context context-type="linenumber">4,7</context>
         </context-group>
         <context-group purpose="location">
@@ -4450,10 +4442,6 @@ All values entered here are displayed on the site, in the specifications, are us
           <context context-type="linenumber">143,145</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">10,14</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">10,14</context>
         </context-group>
@@ -4796,10 +4784,6 @@ All values entered here are displayed on the site, in the specifications, are us
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/bulk-edit-modal/moder-pictures-bulk-edit-modal.html</context>
           <context context-type="linenumber">3,5</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">42,43</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
@@ -6760,10 +6744,6 @@ licence stated there.
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/picture-vote-templates/moder-picture-vote-templates.html</context>
           <context context-type="linenumber">7,13</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">7,10</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
@@ -8959,8 +8939,8 @@ licence stated there.
           <context context-type="linenumber">90,91</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="4517691647545108767" datatype="html">
-        <source> Apply </source>
+      <trans-unit id="4391289919356861627" datatype="html">
+        <source>Apply</source>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/bulk-edit-modal/moder-pictures-bulk-edit-modal.html</context>
           <context context-type="linenumber">107,110</context>
@@ -8968,10 +8948,6 @@ licence stated there.
       </trans-unit>
       <trans-unit id="1642403181738207544" datatype="html">
         <source>Picture №<x id="INTERPOLATION" equiv-text="{{ picture.id }}"/></source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">14,16</context>
-        </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">14,16</context>
@@ -8992,10 +8968,6 @@ licence stated there.
       <trans-unit id="1288608733793271282" datatype="html">
         <source>Cropper</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">21,25</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">21,26</context>
         </context-group>
@@ -9015,20 +8987,12 @@ licence stated there.
       <trans-unit id="3023449344931900140" datatype="html">
         <source><x id="INTERPOLATION" equiv-text="{{ resolution }}"/> (aspect is about <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>)</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">39,40</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">39,40</context>
         </context-group>
       </trans-unit>
       <trans-unit id="1494518490116523821" datatype="html">
         <source>Select all</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">40,42</context>
-        </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">40,42</context>
@@ -9040,10 +9004,6 @@ licence stated there.
       </trans-unit>
       <trans-unit id="7000649363168371045" datatype="html">
         <source>Save changes</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">43,47</context>
-        </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">43,48</context>
@@ -9385,8 +9345,8 @@ licence stated there.
           <context context-type="linenumber">487,489</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="4033236376450021507" datatype="html">
-        <source> Revoke acceptance </source>
+      <trans-unit id="4413556104623106712" datatype="html">
+        <source>Revoke acceptance</source>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/moder-pictures-item.html</context>
           <context context-type="linenumber">508,511</context>

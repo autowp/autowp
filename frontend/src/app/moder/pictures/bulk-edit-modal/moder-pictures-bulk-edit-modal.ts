@@ -6,18 +6,15 @@ import {ChangeDetectionStrategy, Component, computed, inject, input, output, sig
 import {disabled, form, FormField, maxLength} from '@angular/forms/signals';
 import {
   CreatePictureItemRequest,
-  DeletePictureItemRequest,
-  ItemFields,
-  ItemsRequest,
   Picture,
   PictureFields,
-  PictureItemFields,
   PictureItemListOptions,
   PictureItemsRequest,
   PictureItemType,
   PictureLicense,
   PictureListOptions,
   PicturesRequest,
+  SetPictureItemItemIDRequest,
   UpdatePictureRequest,
 } from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
@@ -30,10 +27,12 @@ import {numericEnumValue} from '@utils/numeric-enum-value';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {catchError, EMPTY, forkJoin, map, of, switchMap, tap} from 'rxjs';
+import {catchError, EMPTY, from, map, mergeMap, of, switchMap, tap, toArray} from 'rxjs';
+
+import {BULK_MODERATION_CONCURRENCY} from '../bulk-moderation';
 
 interface PictureSummary {
-  author: null | {id: string; nameHtml: string};
+  authorId: string | undefined;
   id: string;
   license: PictureLicense;
   sourceUrl: string;
@@ -54,12 +53,14 @@ export class ModerPicturesBulkEditModal implements OnInit {
 
   readonly pictureIds = input.required<string[]>();
 
-  readonly applied = output();
+  readonly applied = output<string[]>();
 
   protected readonly PictureItemType = PictureItemType;
 
   protected readonly loading = signal(true);
-  protected readonly saving = signal(false);
+  readonly saving = signal(false);
+  protected readonly missing = signal<string[]>([]);
+  protected readonly failed = signal<string[]>([]);
   protected readonly pictures = signal<PictureSummary[]>([]);
 
   protected readonly licenseOptions: {label: string; value: PictureLicense}[] = pictureLicenseOptions.map((value) => ({
@@ -106,7 +107,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
     if (!choice) {
       return 0;
     }
-    return this.pictures().filter((picture) => picture.author !== null && picture.author.id !== choice.id).length;
+    return this.pictures().filter((picture) => picture.authorId !== undefined && picture.authorId !== choice.id).length;
   });
 
   // A CC/PD licence claim requires a source URL (see pictureLicenseRequiresSourceUrl). Counts
@@ -120,15 +121,23 @@ export class ModerPicturesBulkEditModal implements OnInit {
     return typed === '' ? this.pictures().filter((picture) => picture.sourceUrl === '').length : 0;
   });
 
+  protected readonly canApply = computed(
+    () =>
+      !this.loading() &&
+      !this.saving() &&
+      this.missing().length === 0 &&
+      this.pictures().length > 0 &&
+      !this.editForm().invalid() &&
+      !this.licenseNeedsSourceCount() &&
+      (this.licenseChoice() !== null || !!this.sourceUrlChoice().trim() || !!this.authorChoice()),
+  );
+
   ngOnInit(): void {
     this.#picturesClient
       .getPictures(
         new PicturesRequest({
           fields: new PictureFields({
             pictureItem: new PictureItemsRequest({
-              fields: new PictureItemFields({
-                item: new ItemsRequest({fields: new ItemFields({nameHtml: true})}),
-              }),
               options: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_AUTHOR}),
             }),
           }),
@@ -148,46 +157,18 @@ export class ModerPicturesBulkEditModal implements OnInit {
         const summaries: PictureSummary[] = (response.items ?? []).map((picture) => {
           const authorItem = (picture.pictureItems?.items ?? []).at(0);
           return {
-            author: authorItem ? {id: authorItem.itemId, nameHtml: authorItem.item?.nameHtml ?? ''} : null,
+            authorId: authorItem?.itemId,
             id: picture.id,
             license: picture.license,
             sourceUrl: picture.sourceUrl,
           };
         });
 
+        const found = new Set(summaries.map((picture) => picture.id));
+        this.missing.set(this.pictureIds().filter((id) => !found.has(id)));
         this.pictures.set(summaries);
         this.loading.set(false);
-        this.#preselectShared(summaries);
       });
-  }
-
-  // Preselects a field only when every selected photo already agrees on it. A mixed or empty
-  // field stays on "leave as is" - the whole point is that opening this dialog to set one field
-  // can never overwrite another with a value nobody chose.
-  #preselectShared(summaries: PictureSummary[]): void {
-    const licenses = new Set(summaries.map((picture) => picture.license));
-    if (licenses.size === 1) {
-      const only = [...licenses].at(0);
-      if (only !== undefined && only !== PictureLicense.PICTURE_LICENSE_UNKNOWN) {
-        this.editForm.license().value.set(String(only));
-      }
-    }
-
-    const urls = new Set(summaries.map((picture) => picture.sourceUrl));
-    if (urls.size === 1) {
-      const only = [...urls].at(0);
-      if (only) {
-        this.editForm.sourceUrl().value.set(only);
-      }
-    }
-
-    const authorIds = new Set(summaries.map((picture) => picture.author?.id ?? ''));
-    if (authorIds.size === 1) {
-      const only = summaries[0]?.author;
-      if (only) {
-        this.authorChoice.set({id: only.id, nameHtml: only.nameHtml, nameText: only.nameHtml});
-      }
-    }
   }
 
   protected onAuthorSelected(selection: PersonSearchSelection): void {
@@ -203,38 +184,36 @@ export class ModerPicturesBulkEditModal implements OnInit {
   }
 
   protected apply(): void {
-    if (this.licenseNeedsSourceCount() > 0 || this.saving() || this.loading() || this.editForm().invalid()) {
-      return;
-    }
-
+    if (!this.canApply()) return;
     this.saving.set(true);
-
     const license = this.licenseChoice();
     const sourceUrl = this.sourceUrlChoice().trim();
     const author = this.authorChoice();
-
-    const requests = this.pictures().map((picture) =>
-      this.#applyToPicture$(picture, license, sourceUrl, author).pipe(
-        map(() => true),
-        catchError((error: unknown) => {
-          this.#toastService.handleError(error);
-          return of(false);
-        }),
-      ),
-    );
-
-    forkJoin(requests.length > 0 ? requests : [of(true)]).subscribe({
-      next: (results) => {
-        this.pictures.update((pictures) => [...pictures]);
+    from(this.pictures())
+      .pipe(
+        mergeMap(
+          (picture) =>
+            this.#applyToPicture$(picture, license, sourceUrl, author).pipe(
+              map(() => picture.id),
+              catchError((error: unknown) => {
+                this.#toastService.handleError(error);
+                return EMPTY;
+              }),
+            ),
+          BULK_MODERATION_CONCURRENCY,
+        ),
+        toArray(),
+      )
+      .subscribe((completed) => {
+        const done = new Set(completed);
+        const remaining = this.pictures().filter((picture) => !done.has(picture.id));
+        this.pictures.set(remaining);
+        this.failed.set(remaining.map((picture) => picture.id));
         this.saving.set(false);
-        if (results.some((success) => !success)) return;
-        this.applied.emit();
-        this.activeModal.close();
-      },
-      error: () => {
-        this.saving.set(false);
-      },
-    });
+        // A metadata update can succeed even when replacing the author fails.
+        this.applied.emit(completed);
+        if (!remaining.length) this.activeModal.close();
+      });
   }
 
   #applyToPicture$(
@@ -246,11 +225,11 @@ export class ModerPicturesBulkEditModal implements OnInit {
     const paths: string[] = [];
     const patch = new Picture({id: picture.id});
 
-    if (license !== null) {
+    if (license !== null && license !== picture.license) {
       paths.push('license');
       patch.license = license;
     }
-    if (sourceUrl !== '') {
+    if (sourceUrl !== '' && sourceUrl !== picture.sourceUrl) {
       paths.push('source_url');
       patch.sourceUrl = sourceUrl;
     }
@@ -267,41 +246,31 @@ export class ModerPicturesBulkEditModal implements OnInit {
             )
         : of(null);
 
-    if (!author || picture.author?.id === author.id) {
+    if (!author || picture.authorId === author.id) {
       return update$;
     }
 
-    const link$ = this.#picturesClient
-      .createPictureItem(
-        new CreatePictureItemRequest({
-          itemId: author.id,
-          pictureId: picture.id,
-          type: PictureItemType.PICTURE_ITEM_AUTHOR,
-        }),
-      )
-      .pipe(
-        tap(() => {
-          picture.author = {id: author.id, nameHtml: author.nameHtml};
-        }),
-      );
-
-    const author$: Observable<unknown> = picture.author
-      ? this.#picturesClient
-          .deletePictureItem(
-            new DeletePictureItemRequest({
-              itemId: picture.author.id,
-              pictureId: picture.id,
-              type: PictureItemType.PICTURE_ITEM_AUTHOR,
-            }),
-          )
-          .pipe(
-            tap(() => {
-              picture.author = null;
-            }),
-            switchMap(() => link$),
-          )
-      : link$;
-
-    return update$.pipe(switchMap(() => author$));
+    const previous = picture.authorId;
+    const type = PictureItemType.PICTURE_ITEM_AUTHOR;
+    return update$.pipe(
+      switchMap(() =>
+        previous
+          ? this.#picturesClient.setPictureItemItemID(
+              new SetPictureItemItemIDRequest({
+                pictureId: picture.id,
+                itemId: previous,
+                newItemId: author.id,
+                type,
+              }),
+            )
+          : this.#picturesClient.createPictureItem(
+              new CreatePictureItemRequest({
+                pictureId: picture.id,
+                itemId: author.id,
+                type,
+              }),
+            ),
+      ),
+    );
   }
 }

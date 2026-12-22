@@ -567,10 +567,6 @@
           <context context-type="linenumber">4,7</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">4,7</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">4,7</context>
         </context-group>
@@ -3877,10 +3873,6 @@ All values entered here are displayed on the site, in the specifications, are us
           <context context-type="linenumber">142,144</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">10,14</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">10,14</context>
         </context-group>
@@ -4263,10 +4255,6 @@ All values entered here are displayed on the site, in the specifications, are us
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/components/vehicle-types-modal/vehicle-types-modal.html</context>
           <context context-type="linenumber">52,54</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">42,43</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
@@ -6107,10 +6095,6 @@ licence stated there.
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/picture-vote-templates/moder-picture-vote-templates.html</context>
           <context context-type="linenumber">7,13</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">7,10</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
@@ -8023,10 +8007,6 @@ licence stated there.
         <source>Picture №<x id="INTERPOLATION" equiv-text="{{ picture.id }}"/></source>
         <target state="translated">画像番号 <x id="INTERPOLATION" equiv-text="{{ picture.id }}"/></target>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">14,16</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">14,16</context>
         </context-group>
@@ -8046,10 +8026,6 @@ licence stated there.
       <trans-unit id="1288608733793271282" datatype="html">
         <source>Cropper</source>
         <target state="translated">トリミング</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">21,25</context>
-        </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">21,26</context>
@@ -8071,10 +8047,6 @@ licence stated there.
         <source><x id="INTERPOLATION" equiv-text="{{ resolution }}"/> (aspect is about <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>)</source>
         <target state="translated"><x id="INTERPOLATION" equiv-text="{{ resolution }}"/>（アスペクト比は約 <x id="INTERPOLATION_1" equiv-text="{{ aspect }}"/>）</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">39,40</context>
-        </context-group>
-        <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">39,40</context>
         </context-group>
@@ -8082,10 +8054,6 @@ licence stated there.
       <trans-unit id="1494518490116523821" datatype="html">
         <source>Select all</source>
         <target state="translated">すべて選択</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">40,42</context>
-        </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">40,42</context>
@@ -8098,10 +8066,6 @@ licence stated there.
       <trans-unit id="7000649363168371045" datatype="html">
         <source>Save changes</source>
         <target state="translated">変更を保存</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/moder/pictures/item/area/moder-pictures-item-area.html</context>
-          <context context-type="linenumber">43,47</context>
-        </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/crop/moder-pictures-item-crop.html</context>
           <context context-type="linenumber">43,48</context>
@@ -8421,9 +8385,9 @@ licence stated there.
           <context context-type="linenumber">427,429</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="4033236376450021507" datatype="html">
-        <source> Revoke acceptance </source>
-        <target state="translated"> 承認を取り消す </target>
+      <trans-unit id="4413556104623106712" datatype="html">
+        <source>Revoke acceptance</source>
+        <target state="translated">承認を取り消す</target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/item/moder-pictures-item.html</context>
           <context context-type="linenumber">444,447</context>
@@ -16952,13 +16916,13 @@ Transmission is not considered</source>
         </context-group>
         <target state="translated">変更しない場合は空のままにしてください</target>
       </trans-unit>
-      <trans-unit id="4517691647545108767" datatype="html">
-        <source> Apply </source>
+      <trans-unit id="4391289919356861627" datatype="html">
+        <source>Apply</source>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/moder/pictures/bulk-edit-modal/moder-pictures-bulk-edit-modal.html</context>
           <context context-type="linenumber">109,116</context>
         </context-group>
-        <target state="translated"> 適用 </target>
+        <target state="translated">適用</target>
       </trans-unit>
       <trans-unit id="8352962266652288744" datatype="html">
         <source>Blacklist</source>

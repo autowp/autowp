@@ -1,0 +1,1 @@
+export const BULK_MODERATION_CONCURRENCY = 4;

@@ -497,10 +497,24 @@
                 <strong class="badge text-bg-warning text-dark" i18n>Not accepted</strong>
               </p>
               @if (picture.rights?.accept) {
-                <button type="button" class="btn btn-success" i18n (click)="acceptPicture(picture.id)">Accept</button>
+                <button
+                  type="button"
+                  class="btn btn-success"
+                  [disabled]="statusLoading() || pictureResource.isLoading()"
+                  (click)="acceptPicture(picture.id)"
+                >
+                  <ng-container i18n>Accept</ng-container>
+                </button>
               }
               @if (picture.rights?.delete) {
-                <button type="button" class="btn btn-danger" i18n (click)="deletePicture(picture.id)">Delete</button>
+                <button
+                  type="button"
+                  class="btn btn-danger"
+                  [disabled]="statusLoading() || pictureResource.isLoading()"
+                  (click)="deletePicture(picture.id)"
+                >
+                  <ng-container i18n>Delete</ng-container>
+                </button>
               }
             </div>
           } @else if (picture.status === PictureStatus.PICTURE_STATUS_ACCEPTED) {
@@ -509,8 +523,13 @@
                 <strong class="badge text-bg-success" i18n>Accepted</strong>
               </p>
               @if (picture.rights?.unaccept) {
-                <button type="button" class="btn btn-warning" i18n (click)="unacceptPicture(picture.id)">
-                  Revoke acceptance
+                <button
+                  type="button"
+                  class="btn btn-warning"
+                  [disabled]="statusLoading() || pictureResource.isLoading()"
+                  (click)="unacceptPicture(picture.id)"
+                >
+                  <ng-container i18n>Revoke acceptance</ng-container>
                 </button>
               }
             </div>
@@ -520,7 +539,14 @@
                 <strong class="badge text-bg-danger" i18n>In delete queue</strong>
               </p>
               @if (picture.rights?.restore) {
-                <button type="button" class="btn btn-warning" i18n (click)="restorePicture(picture.id)">Restore</button>
+                <button
+                  type="button"
+                  class="btn btn-warning"
+                  [disabled]="statusLoading() || pictureResource.isLoading()"
+                  (click)="restorePicture(picture.id)"
+                >
+                  <ng-container i18n>Restore</ng-container>
+                </button>
               }
             </div>
           } @else if (picture.status === PictureStatus.PICTURE_STATUS_REMOVED) {

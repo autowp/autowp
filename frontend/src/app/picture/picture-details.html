@@ -527,11 +527,10 @@
                     <button
                       type="button"
                       class="btn btn-warning"
-                      i18n
                       [disabled]="statusLoading()"
                       (click)="unacceptPicture(picture)"
                     >
-                      Revoke acceptance
+                      <ng-container i18n>Revoke acceptance</ng-container>
                     </button>
                   }
                 </div>

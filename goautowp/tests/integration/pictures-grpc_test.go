@@ -523,6 +523,22 @@ func TestPictureItemSetPictureItemItemID(t *testing.T) {
 		NewItemId: itemID2,
 		Type:      pb.PictureItemType_PICTURE_ITEM_CONTENT,
 	}
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	move.PerspectiveId = 2147483647
+	_, err = client.SetPictureItemItemID(moderCtx, move)
+	require.Error(t, err)
+
+	original, err := db.From(schema.PictureItemTable).Where(
+		schema.PictureItemTablePictureIDCol.Eq(pictureID),
+		schema.PictureItemTableItemIDCol.Eq(itemID1),
+	).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, original)
+
+	move.PerspectiveId = 1
+
 	results := make(chan error, 2)
 
 	for range 2 {
@@ -541,8 +557,13 @@ func TestPictureItemSetPictureItemItemID(t *testing.T) {
 
 	_, err = client.SetPictureItemItemID(moderCtx, move)
 	require.NoError(t, err)
-	db, err := cnt.GoquDB(ctx)
+	linked, err := db.From(schema.PictureItemTable).Where(
+		schema.PictureItemTablePictureIDCol.Eq(pictureID),
+		schema.PictureItemTableItemIDCol.Eq(itemID2),
+		schema.PictureItemTablePerspectiveIDCol.Eq(1),
+	).CountContext(ctx)
 	require.NoError(t, err)
+	require.EqualValues(t, 1, linked)
 
 	message := fmt.Sprintf("Картинка %d перемещена из %d в %d", pictureID, itemID1, itemID2)
 	count, err := db.From(schema.LogEventTable).

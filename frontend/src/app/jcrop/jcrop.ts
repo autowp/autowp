@@ -249,6 +249,7 @@ export class Jcrop {
   readonly pictureWidth = input.required<number>();
   readonly pictureHeight = input.required<number>();
   readonly initialCrop = input<JcropCrop>();
+  readonly selectionKey = input<unknown>();
   readonly minSize = input.required<[number, number]>();
 
   readonly cropChange = output<JcropCrop>();
@@ -367,12 +368,10 @@ export class Jcrop {
     this.#touchSupport =
       !!this.#window && ('ontouchstart' in this.#window || this.#window.navigator.maxTouchPoints > 0);
 
-    // Reacts only to pictureWidth/pictureHeight (a new picture is what should reset the selection,
-    // not just a new initialCrop/minSize for the current one) - everything else is read via
-    // untracked() so it doesn't also trigger: initialCrop especially, since a host page that feeds
-    // cropChange back in as [initialCrop] (e.g. moder/pictures/item/area) would otherwise re-fire
-    // this on every drag frame.
+    // A replacement may have the same dimensions. Keep drag feedback untracked.
     effect(() => {
+      this.src();
+      this.selectionKey();
       const pictureWidth = this.pictureWidth();
       const pictureHeight = this.pictureHeight();
 

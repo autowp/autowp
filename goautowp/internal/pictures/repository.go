@@ -1086,10 +1086,10 @@ func (s *Edit) SetPictureItemItemID(
 	pictureID, itemID int64,
 	pictureItemType schema.PictureItemType,
 	dstItemID, userID int64,
-) error {
+) (bool, error) {
 	needed, err := s.checkLinkMove(ctx, pictureID, itemID, dstItemID, pictureItemType)
 	if err != nil || !needed {
-		return err
+		return false, err
 	}
 
 	// Moving a picture to a different item re-attributes the association to whoever performed
@@ -1109,29 +1109,29 @@ func (s *Edit) SetPictureItemItemID(
 		).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return fmt.Errorf("pictures.SetPictureItemItemID: execute statement: %w", err)
+		return false, fmt.Errorf("pictures.SetPictureItemItemID: execute statement: %w", err)
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("pictures.SetPictureItemItemID: read affected row count: %w", err)
+		return false, fmt.Errorf("pictures.SetPictureItemItemID: read affected row count: %w", err)
 	}
 
 	if affected == 0 {
-		return sql.ErrNoRows
+		return false, sql.ErrNoRows
 	}
 
 	if err := s.updateContentCount(ctx, pictureID); err != nil {
-		return err
+		return false, err
 	}
 
 	if pictureItemType == schema.PictureItemTypeAuthor {
 		if err := s.RecordAuthorHit(ctx, dstItemID); err != nil {
-			return err
+			return false, err
 		}
 	}
 
-	return s.Record(
+	return true, s.Record(
 		ctx,
 		audit.Event{
 			UserID:   userID,

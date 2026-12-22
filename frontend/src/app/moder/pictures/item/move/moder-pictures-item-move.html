@@ -130,7 +130,9 @@
   </div>
 }
 
-@if (src$ | async; as src) {
+@if (saving()) {
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+} @else if (src$ | async; as src) {
   @if (museumsActive$ | async) {
     @if (museums$ | async; as museums) {
       <div class="card card-body">

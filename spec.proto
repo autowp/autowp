@@ -2468,6 +2468,8 @@ message SetPictureItemItemIDRequest {
   int64 item_id = 2;
   PictureItemType type = 3;
   int64 new_item_id = 4;
+  // Zero preserves the existing perspective.
+  int32 perspective_id = 5;
 }
 
 message DeletePictureItemRequest {

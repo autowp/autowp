@@ -695,6 +695,11 @@ func (s *Server) SetPictureItemItemID(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
+	if in.GetPerspectiveId() < 0 ||
+		(in.GetPerspectiveId() != 0 && in.GetType() != pb.PictureItemType_PICTURE_ITEM_CONTENT) {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	pictureItemType := picturemapper.ItemTypeFromProto(in.GetType())
 
 	return s.editItem(
@@ -708,7 +713,7 @@ func (s *Server) SetPictureItemItemID(
 
 			change.edit.AfterCommit(s.inboxBrandsCached.Invalidate)
 
-			err := change.edit.SetPictureItemItemID(
+			moved, err := change.edit.SetPictureItemItemID(
 				ctx,
 				in.GetPictureId(),
 				in.GetItemId(),
@@ -721,8 +726,15 @@ func (s *Server) SetPictureItemItemID(
 				return status.Error(codes.FailedPrecondition, err.Error())
 			case errors.Is(err, pictures.ErrLinkExists):
 				return status.Error(codes.AlreadyExists, err.Error())
-			default:
+			case err != nil:
 				return errutil.Wrap(err, "move picture link")
+			case in.GetPerspectiveId() > 0 && (moved || in.GetItemId() == in.GetNewItemId()):
+				return change.setPictureItemPerspective(ctx, &pb.PictureItem{
+					PictureId: in.GetPictureId(), ItemId: in.GetNewItemId(),
+					Type: in.GetType(), PerspectiveId: in.GetPerspectiveId(),
+				}, userCtx)
+			default:
+				return nil
 			}
 		},
 	)

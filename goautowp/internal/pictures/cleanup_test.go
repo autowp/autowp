@@ -268,7 +268,9 @@ func TestMoveCredit(t *testing.T) {
 
 	move := func() error {
 		return repo.WithItemEdit(ctx, pic, []int64{dst, src}, func(edit *Edit) error {
-			return edit.SetPictureItemItemID(ctx, pic, src, schema.PictureItemTypeAuthor, dst, user)
+			_, moveErr := edit.SetPictureItemItemID(ctx, pic, src, schema.PictureItemTypeAuthor, dst, user)
+
+			return moveErr
 		})
 	}
 	_, err = repo.db.ExecContext(

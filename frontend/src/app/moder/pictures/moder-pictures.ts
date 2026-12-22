@@ -68,7 +68,7 @@ import {Paginator} from '../../paginator/paginator/paginator';
 import {Thumbnail} from '../../thumbnail/thumbnail/thumbnail';
 import {ToastsService} from '../../toasts/toasts.service';
 import {ModerPicturesBulkEditModal} from './bulk-edit-modal/moder-pictures-bulk-edit-modal';
-const BULK_MODERATION_CONCURRENCY = 4;
+import {BULK_MODERATION_CONCURRENCY} from './bulk-moderation';
 
 type LicenseFilter = 'all-rights-reserved' | 'cc' | 'pd' | null;
 
@@ -508,10 +508,15 @@ export class ModerPictures implements OnInit {
         const vehicleTypeID = this.vehicleTypeID();
         const perspectiveIDVal = this.perspectiveID();
 
+        const dfDistance = this.similar()
+          ? new DfDistanceListOptions({
+              dstPicture: statuses ? new PictureListOptions({statuses}) : undefined,
+            })
+          : undefined;
         const qParams = new PicturesRequest({
           fields: new PictureFields({
             commentsCount: true,
-            dfDistance: this.similar() ? new DfDistanceRequest({limit: 1}) : undefined,
+            dfDistance: dfDistance ? new DfDistanceRequest({limit: 1, options: dfDistance}) : undefined,
             moderVote: true,
             nameHtml: true,
             nameText: true,
@@ -537,11 +542,7 @@ export class ModerPictures implements OnInit {
           options: new PictureListOptions({
             addedFrom: this.addedFrom().value() ? parseStringToGrpcDate(this.addedFrom().value()) : undefined,
             commentTopic: this.comments() === true ? new CommentTopicListOptions({messagesGtZero: true}) : undefined,
-            dfDistance: this.similar()
-              ? new DfDistanceListOptions({
-                  dstPicture: statuses ? new PictureListOptions({statuses}) : undefined,
-                })
-              : undefined,
+            dfDistance,
             hasCopyrights: this.copyrights() === true,
             hasNoComments: this.comments() === false,
             hasNoCopyrights: this.copyrights() === false,
@@ -793,13 +794,20 @@ export class ModerPictures implements OnInit {
       return;
     }
 
-    const modalRef = this.#modalService.open(ModerPicturesBulkEditModal, {centered: true, size: 'lg'});
+    if (!this.#selected.size) return;
+    let canDismiss = () => true;
+    const modalRef = this.#modalService.open(ModerPicturesBulkEditModal, {
+      centered: true,
+      size: 'lg',
+      beforeDismiss: () => canDismiss(),
+    });
     const componentRef = getModalComponentRef<ModerPicturesBulkEditModal>(modalRef);
+    canDismiss = () => !componentRef.instance.saving();
     componentRef.setInput('pictureIds', [...this.#selected]);
 
-    componentRef.instance.applied.subscribe(() => {
-      this.#selected.clear();
-      this.hasSelectedItem.set(false);
+    componentRef.instance.applied.subscribe((completed) => {
+      for (const id of completed) this.#selected.delete(id);
+      this.hasSelectedItem.set(this.#selected.size > 0);
       this.dataResource.reload();
     });
   }
