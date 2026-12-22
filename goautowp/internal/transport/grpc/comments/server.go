@@ -22,6 +22,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -99,70 +100,16 @@ func (s *Server) GetCommentVotes(
 	}, nil
 }
 
-func (s *Server) Subscribe(
-	ctx context.Context,
-	in *pb.CommentsSubscribeRequest,
-) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	commentsType, err := commentmapper.TypeFromProto(in.GetTypeId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.InvalidArgument, err.Error())
-	}
-
-	err = s.repository.Subscribe(ctx, userCtx.UserID, commentsType, in.GetItemId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, errutil.Wrap(err, "comments.Subscribe")
+func (s *Server) Subscribe(ctx context.Context, in *pb.CommentsSubscribeRequest) (*emptypb.Empty, error) {
+	return s.topicAction(ctx, in, s.repository.Subscribe)
 }
 
-func (s *Server) UnSubscribe(
-	ctx context.Context,
-	in *pb.CommentsUnSubscribeRequest,
-) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	commentsType, err := commentmapper.TypeFromProto(in.GetTypeId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.InvalidArgument, err.Error())
-	}
-
-	err = s.repository.UnSubscribe(ctx, userCtx.UserID, commentsType, in.GetItemId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+func (s *Server) UnSubscribe(ctx context.Context, in *pb.CommentsUnSubscribeRequest) (*emptypb.Empty, error) {
+	return s.topicAction(ctx, in, s.repository.UnSubscribe)
 }
 
-func (s *Server) View(
-	ctx context.Context,
-	in *pb.CommentsViewRequest,
-) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	commentsType, err := commentmapper.TypeFromProto(in.GetTypeId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.InvalidArgument, err.Error())
-	}
-
-	err = s.repository.View(ctx, userCtx.UserID, commentsType, in.GetItemId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+func (s *Server) View(ctx context.Context, in *pb.CommentsViewRequest) (*emptypb.Empty, error) {
+	return s.topicAction(ctx, in, s.repository.View)
 }
 
 func (s *Server) SetDeleted(
@@ -203,10 +150,16 @@ func (s *Server) SetDeleted(
 	return &emptypb.Empty{}, nil
 }
 
-func (s *Server) UpdateComment(
-	ctx context.Context,
-	in *pb.UpdateCommentRequest,
-) (*emptypb.Empty, error) {
+func (s *Server) UpdateComment(ctx context.Context, in *pb.UpdateCommentRequest) (*emptypb.Empty, error) {
+	_, err := s.EditComment(ctx, &pb.EditCommentRequest{Comment: in.GetComment(), UpdateMask: in.GetUpdateMask()})
+	if err != nil {
+		return nil, err
+	}
+
+	return &emptypb.Empty{}, nil
+}
+
+func (s *Server) EditComment(ctx context.Context, in *pb.EditCommentRequest) (*pb.EditCommentResponse, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
@@ -217,12 +170,12 @@ func (s *Server) UpdateComment(
 	}
 
 	comment := in.GetComment()
-	if comment.GetId() == 0 {
+	if comment.GetId() <= 0 {
 		return nil, status.Errorf(codes.InvalidArgument, "id is zero")
 	}
 
 	if !util.Contains(in.GetUpdateMask().GetPaths(), "text") {
-		return &emptypb.Empty{}, nil
+		return &pb.EditCommentResponse{}, nil
 	}
 
 	message, problems, err := commentMessageInputFilter.IsValidString(comment.GetText())
@@ -242,11 +195,17 @@ func (s *Server) UpdateComment(
 		return nil, grpcerrors.FieldViolations(fvs)
 	}
 
-	if err = s.repository.UpdateMessage(ctx, comment.GetId(), userCtx.UserID, message); err != nil {
+	updated, err := s.repository.UpdateMessage(ctx, comment.GetId(), userCtx.UserID, message)
+	if err != nil {
 		return nil, commentWriteError(err)
 	}
 
-	return &emptypb.Empty{}, nil
+	response := &pb.EditCommentResponse{Text: message}
+	if updated.Valid {
+		response.UpdateTime = timestamppb.New(updated.Time)
+	}
+
+	return response, nil
 }
 
 func commentWriteError(err error) error {
@@ -626,6 +585,46 @@ func (s *Server) GetMessages(
 			TotalItemCount: pages.TotalItemCount,
 		},
 	}, nil
+}
+
+type topicRequest interface {
+	GetTypeId() pb.CommentsType
+	GetItemId() int64
+}
+
+func (s *Server) topicAction(
+	ctx context.Context,
+	in topicRequest,
+	action func(context.Context, int64, schema.CommentMessageType, int64) error,
+) (*emptypb.Empty, error) {
+	user, err := s.auth.ValidateGRPC(ctx)
+	if err != nil {
+		return nil, grpcerrors.Authentication(err)
+	}
+
+	if user.UserID == 0 {
+		return nil, status.Error(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
+	}
+
+	kind, err := commentmapper.TypeFromProto(in.GetTypeId())
+	if err != nil || kind == 0 || in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	err = s.repository.AssertItem(ctx, kind, in.GetItemId())
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, comments.ErrPictureRemoved) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	if err != nil && !errors.Is(err, comments.ErrForumsTopicClosed) {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	if err = action(ctx, user.UserID, kind, in.GetItemId()); err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &emptypb.Empty{}, nil
 }
 
 func (s *Server) applyModeratorFilters(

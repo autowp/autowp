@@ -183,6 +183,7 @@ export class ModerComments implements OnInit {
     this.itemQuery().value.set(selected.nameText);
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         pictures_of_item_id: selected.id,
       },
       queryParamsHandling: 'merge',
@@ -193,6 +194,7 @@ export class ModerComments implements OnInit {
     this.itemQuery().value.set('');
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         pictures_of_item_id: null,
       },
       queryParamsHandling: 'merge',
@@ -211,6 +213,7 @@ export class ModerComments implements OnInit {
     this.userQuery().value.set(selected.name);
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         user_id: selected.id,
       },
       queryParamsHandling: 'merge',
@@ -221,6 +224,7 @@ export class ModerComments implements OnInit {
     this.userQuery().value.set('');
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         user_id: null,
       },
       queryParamsHandling: 'merge',

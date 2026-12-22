@@ -214,7 +214,11 @@ func TestEditDuringModeration(t *testing.T) {
 	require.NoError(t, err)
 
 	done := make(chan error, 1)
-	go func() { done <- repo.UpdateMessage(ctx, opts.ParentID, opts.UserID, "changed") }()
+
+	go func() {
+		_, updateErr := repo.UpdateMessage(ctx, opts.ParentID, opts.UserID, "changed")
+		done <- updateErr
+	}()
 
 	waitForCommentLock(t, tx)
 	require.NoError(t, tx.Commit())

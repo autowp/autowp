@@ -235,6 +235,16 @@ func TestSubscribeComment(t *testing.T) {
 		testPassword,
 	)
 
+	authenticated := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken)
+	_, err = client.View(ctx, &pb.CommentsViewRequest{ItemId: 1, TypeId: pb.CommentsType_ARTICLES_TYPE_ID})
+	require.Equal(t, codes.Unauthenticated, status.Code(err))
+	_, err = client.Subscribe(
+		authenticated,
+		&pb.CommentsSubscribeRequest{ItemId: -1, TypeId: pb.CommentsType_ARTICLES_TYPE_ID},
+	)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = client.UnSubscribe(authenticated, &pb.CommentsUnSubscribeRequest{ItemId: 1})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	_, err = client.Subscribe(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
 		&pb.CommentsSubscribeRequest{
@@ -471,6 +481,16 @@ func TestUpdateOwnComment(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.Equal(t, "second revision", msg.GetText())
+
+	edited, err := client.EditComment(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
+		&pb.EditCommentRequest{
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Text: "  third revision  "},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"text"}},
+		})
+	require.NoError(t, err)
+	require.Equal(t, "third revision", edited.GetText())
+	require.Nil(t, edited.GetUpdateTime())
 }
 
 func TestCompleteComment(t *testing.T) {

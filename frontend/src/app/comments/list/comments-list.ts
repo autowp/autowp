@@ -21,13 +21,11 @@ import {disabled, form, FormField, submit, validate} from '@angular/forms/signal
 import {RouterLink} from '@angular/router';
 import {
   CommentMessage,
-  CommentMessageFields,
   CommentsSetDeletedRequest,
   CommentsVoteCommentRequest,
   ContentReportEntityType,
-  GetMessageRequest,
+  EditCommentRequest,
   ModeratorAttention,
-  UpdateCommentRequest,
 } from '@grpc/spec.pb';
 import {CommentsClient} from '@grpc/spec.pbsc';
 import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
@@ -89,6 +87,7 @@ export class CommentsList implements OnInit {
 
   protected readonly editForms = signal(new Map<string, FieldTree<string>>());
 
+  protected readonly changing = signal<ReadonlySet<string>>(new Set());
   protected readonly rows = computed(() => {
     const usersById = this.usersResource.value() ?? {};
     const currentUser = this.currentUser();
@@ -97,6 +96,7 @@ export class CommentsList implements OnInit {
     return this.messages().map((message) => ({
       // Author acting on their own comment: edit and delete, but not once it is deleted or a
       // moderator has flagged it (the backend rejects those too).
+      changing: this.changing().has(message.id),
       canManageOwn:
         currentUser?.id === message.authorId &&
         !message.deleted &&
@@ -182,23 +182,31 @@ export class CommentsList implements OnInit {
       });
     }
   }
-  protected setIsDeleted(message: CommentMessage, value: boolean) {
-    this.#commentsGrpc
-      .setDeleted(
-        new CommentsSetDeletedRequest({
-          commentId: message.id,
-          deleted: value,
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          message.deleted = value;
-          this.#cdr.markForCheck();
-        },
+  protected async setIsDeleted(message: CommentInList, value: boolean) {
+    const id = message.id;
+    if (this.changing().has(id) || message.deleted === value || this.editForms().get(id)?.().submitting()) return;
+    this.changing.update((ids) => new Set(ids).add(id));
+    try {
+      await firstValueFrom(
+        this.#commentsGrpc.setDeleted(new CommentsSetDeletedRequest({commentId: id, deleted: value})),
+      );
+      const current = this.messages().find((item) => item.id === id);
+      if (current) {
+        current.deleted = value;
+        if (value) {
+          current.showReply = false;
+          this.cancelEdit(current);
+        }
+      }
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.changing.update((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
       });
+    }
   }
 
   protected reply(message: CommentInList, resolve: boolean) {
@@ -207,7 +215,7 @@ export class CommentsList implements OnInit {
   }
 
   protected startEdit(message: CommentInList): void {
-    if (this.editForms().has(message.id)) {
+    if (message.deleted || this.changing().has(message.id) || this.editForms().has(message.id)) {
       return;
     }
     const editForm = form(
@@ -234,23 +242,17 @@ export class CommentsList implements OnInit {
 
   protected saveEdit(message: CommentInList): void {
     const editForm = this.editForms().get(message.id);
-    if (!editForm) {
+    if (message.deleted || this.changing().has(message.id) || !editForm) {
       return;
     }
     void submit(editForm, async () => {
       try {
-        await firstValueFrom(
-          this.#commentsGrpc.updateComment(
-            new UpdateCommentRequest({
+        const response = await firstValueFrom(
+          this.#commentsGrpc.editComment(
+            new EditCommentRequest({
               comment: new CommentMessage({id: message.id, text: editForm().value().trim()}),
               updateMask: new FieldMask({paths: ['text']}),
             }),
-          ),
-        );
-        // Re-fetch the server's text and edit timestamp, including its silent grace period.
-        const response = await firstValueFrom(
-          this.#commentsGrpc.getMessage(
-            new GetMessageRequest({fields: new CommentMessageFields({text: true}), id: message.id}),
           ),
         );
         const currentMessage = this.messages().find((row) => row.id === message.id);

@@ -119,7 +119,8 @@
             <i class="bi bi-hand-thumbs-down me-1" aria-hidden="true"></i>
           </span>
         }
-        @if (!closed() && authenticated() && deep() < 21 && !row.message.deleted) {
+        @let canReply = !closed() && authenticated() && deep() < 21 && !row.message.deleted;
+        @if (canReply) {
           <button
             type="button"
             aria-label="reply"
@@ -131,7 +132,7 @@
             <span class="d-none d-md-inline" i18n>reply</span>
           </button>
         }
-        @if (!closed() && row.message.moderatorAttention === ModeratorAttention.REQUIRED && isModer()) {
+        @if (canReply && row.message.moderatorAttention === ModeratorAttention.REQUIRED && isModer()) {
           <button type="button" class="btn btn-sm btn-success resolve me-1" (click)="reply(row.message, true)">
             <i class="bi bi-reply me-1" aria-hidden="true"></i>
             <ng-container i18n>reply & resolve</ng-container>
@@ -144,8 +145,15 @@
             [entityId]="row.message.id"
           />
         }
-        @if (row.canManageOwn && !row.editForm) {
-          <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="startEdit(row.message)">
+        @if (row.canManageOwn && !row.editForm && !row.message.deleted) {
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary me-1"
+            aria-label="Edit"
+            i18n-aria-label
+            [disabled]="row.changing"
+            (click)="startEdit(row.message)"
+          >
             <i class="bi bi-pencil me-1" aria-hidden="true"></i>
             <span class="d-none d-md-inline" i18n>Edit</span>
           </button>
@@ -153,6 +161,9 @@
             <button
               type="button"
               class="btn btn-outline-danger btn-sm float-end me-1"
+              aria-label="Delete"
+              i18n-aria-label
+              [disabled]="row.changing"
               (click)="setIsDeleted(row.message, true)"
             >
               <i class="bi bi-trash me-1" aria-hidden="true"></i>
@@ -164,6 +175,9 @@
           <button
             type="button"
             class="btn btn-danger btn-sm float-end me-1 comment-remove-button"
+            aria-label="Delete"
+            i18n-aria-label
+            [disabled]="row.changing || (row.editForm && row.editForm().submitting())"
             (click)="setIsDeleted(row.message, true)"
           >
             <i class="bi bi-trash me-1" aria-hidden="true"></i>
@@ -172,6 +186,7 @@
           <button
             type="button"
             class="btn btn-success btn-sm float-end me-1 comment-restore-button"
+            [disabled]="row.changing || (row.editForm && row.editForm().submitting())"
             (click)="setIsDeleted(row.message, false)"
           >
             <i class="bi bi-arrow-up me-1" aria-hidden="true"></i>
@@ -180,6 +195,8 @@
         }
         @if (typeID() === 5 && canMoveMessage()) {
           <a
+            aria-label="Move"
+            i18n-aria-label
             routerLink="/forums/move-message"
             class="btn btn-secondary btn-sm float-end me-1"
             [queryParams]="{message_id: row.message.id}"
@@ -209,7 +226,7 @@
           [deep]="deep() + 1"
           (sent)="onSent($event)"
         />
-        @if (!closed() && authenticated() && row.message.showReply) {
+        @if (!closed() && authenticated() && !row.message.deleted && row.message.showReply) {
           <app-comments-form
             [itemID]="itemID()"
             [typeID]="typeID()"

@@ -544,3 +544,23 @@ func TestCommentOrderAcrossPages(t *testing.T) {
 		require.Equal(t, expected, ids)
 	}
 }
+
+func TestPictureCommentFilterCountsEachMessageOnce(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool := temporaryCommentsDB(t)
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE comment_message(id integer,type_id integer,item_id integer,datetime timestamptz);
+ CREATE TEMP TABLE picture_item(picture_id integer,item_id integer);
+ CREATE TEMP TABLE item_parent_cache(item_id integer,parent_id integer);
+ INSERT INTO comment_message VALUES(1,1,55,now()),(2,1,56,now()),(3,5,55,now());
+ INSERT INTO picture_item VALUES(55,10),(55,20),(56,30);
+ INSERT INTO item_parent_cache VALUES(10,100),(20,100),(30,200);`)
+	require.NoError(t, err)
+
+	repo := &Repository{db: goqu.New("postgres", pool)}
+	paginator := repo.Paginator(Request{PicturesOfItemID: 100, PerPage: 1})
+	pages, err := paginator.GetPages(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, pages.TotalItemCount)
+}

@@ -131,7 +131,7 @@ func (s *Repository) GetVotes(ctx context.Context, id int64) (*GetVotesResult, e
 	).
 		From(schema.CommentVoteTable).
 		Join(schema.UserTable, goqu.On(schema.CommentVoteTableUserIDCol.Eq(schema.UserTableIDCol))).
-		Where(schema.CommentVoteTableCommentIDCol.Eq(id)).
+		Where(schema.CommentVoteTableCommentIDCol.Eq(id)).Order(schema.UserTableIDCol.Asc()).
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
 		return nil, fmt.Errorf("comments.GetVotes: query rows: %w", err)
@@ -366,8 +366,14 @@ func (s *Repository) RestoreMessage(ctx context.Context, commentID int64) error 
 // UpdateMessage lets the author rewrite their own comment. Fails if the caller isn't the author,
 // the comment is deleted, or a moderator has flagged it. Edits within commentEditGracePeriod of
 // posting stay silent; later ones set updated_at, which drives the "edited" marker.
-func (s *Repository) UpdateMessage(ctx context.Context, commentID, byUserID int64, message string) error {
-	return s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
+func (s *Repository) UpdateMessage(
+	ctx context.Context,
+	commentID, byUserID int64,
+	message string,
+) (sql.NullTime, error) {
+	var updated sql.NullTime
+
+	err := s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
 		var row struct {
 			AuthorID           sql.NullInt64                           `db:"author_id"`
 			Deleted            bool                                    `db:"deleted"`
@@ -412,10 +418,14 @@ func (s *Repository) UpdateMessage(ctx context.Context, commentID, byUserID int6
 		_, err = tx.Update(schema.CommentMessageTable).
 			Set(set).
 			Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-			Executor().ExecContext(ctx)
+			Returning(schema.CommentMessageTableUpdatedAtCol).
+			Executor().
+			ScanValContext(ctx, &updated)
 
 		return errutil.Wrap(err, "comments.UpdateMessage: execute statement")
 	})
+
+	return updated, err
 }
 
 // DeleteMessageByAuthor removes the author's own comment: a hard delete when nothing hangs off
@@ -794,6 +804,10 @@ func (s *Repository) AssertItem(
 		}
 
 		if !success {
+			return sql.ErrNoRows
+		}
+
+		if topicStatus == schema.ForumsTopicStatusDeleted {
 			return sql.ErrNoRows
 		}
 
@@ -1328,21 +1342,15 @@ func (s *Repository) Paginator(request Request) *util.Paginator {
 	}
 
 	if request.PicturesOfItemID > 0 {
-		sqSelect = sqSelect.
-			Join(
-				schema.PictureTable,
-				goqu.On(schema.CommentMessageTableItemIDCol.Eq(schema.PictureTableIDCol)),
-			).
-			Join(
-				schema.PictureItemTable,
-				goqu.On(schema.PictureTableIDCol.Eq(schema.PictureItemTablePictureIDCol)),
-			).
-			Join(
-				schema.ItemParentCacheTable,
-				goqu.On(schema.PictureItemTableItemIDCol.Eq(schema.ItemParentCacheTableItemIDCol)),
-			).
-			Where(schema.ItemParentCacheTableParentIDCol.Eq(request.PicturesOfItemID)).
-			Where(schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDPictures))
+		matches := s.db.From(schema.PictureItemTable).Select(goqu.V(1)).
+			Join(schema.ItemParentCacheTable, goqu.On(
+				schema.PictureItemTableItemIDCol.Eq(schema.ItemParentCacheTableItemIDCol))).
+			Where(schema.ItemParentCacheTableParentIDCol.Eq(request.PicturesOfItemID),
+				schema.PictureItemTablePictureIDCol.Eq(schema.CommentMessageTableItemIDCol))
+		sqSelect = sqSelect.Where(
+			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDPictures),
+			goqu.L("EXISTS ?", matches),
+		)
 	}
 
 	if request.NoParents {
