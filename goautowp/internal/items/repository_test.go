@@ -808,8 +808,7 @@ func TestOrderByCreatedAt(t *testing.T) {
 		imageStorage,
 	)
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
-	name := "TestOrderByCreatedAt" + strconv.Itoa(int(random.Uint32()%100000))
+	name := "TestOrderByCreatedAt" + uuid.NewString()
 	// Each item gets an explicit, strictly increasing created_at: the column has no default, so
 	// otherwise every row here is NULL and OrderByCreatedAt has nothing to order by - which only
 	// looks deterministic until concurrent inserts from other tests reshuffle the heap scan.
