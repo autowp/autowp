@@ -4,7 +4,7 @@ import type {Observable} from 'rxjs';
 import {computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemsRequest} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -45,6 +45,7 @@ export function createCatalogueBrand(
             limit: 1,
             options: new ItemListOptions({
               catname: name,
+              typeId: ItemType.ITEM_TYPE_BRAND,
             }),
           }),
         )

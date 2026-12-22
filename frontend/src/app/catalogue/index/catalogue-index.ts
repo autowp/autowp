@@ -117,6 +117,7 @@ export class CatalogueIndex {
             limit: 1,
             options: new ItemListOptions({
               catname,
+              typeId: ItemType.ITEM_TYPE_BRAND,
             }),
           }),
         )

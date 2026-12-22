@@ -1,4 +1,5 @@
 import type {OnInit} from '@angular/core';
+import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -23,7 +24,7 @@ export class Mosts implements OnInit {
     transform: (value: string | undefined) => value ?? '',
   });
   readonly yearsCatname = input('', {
-    transform: (value: string | undefined) => value ?? '',
+    transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? '',
   });
 
   ngOnInit(): void {

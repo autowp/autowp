@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
@@ -31,8 +32,9 @@ func AppendItemAlias(alias, suffix string) string {
 }
 
 type YearsRange struct {
-	Min int
-	Max int
+	OnDate time.Time
+	Min    int
+	Max    int
 }
 
 type ItemListOptions struct {
@@ -792,33 +794,44 @@ func (s *ItemListOptions) applyYearRange(
 	sqSelect *goqu.SelectDataset,
 	aliasTable exp.IdentifierExpression,
 ) *goqu.SelectDataset {
-	if s.YearsRange.Min > 0 || s.YearsRange.Max > 0 {
-		var (
-			boc     = aliasTable.Col(schema.ItemTableBeginOrderCacheColName)
-			eoc     = aliasTable.Col(schema.ItemTableEndOrderCacheColName)
-			minDate = fmt.Sprintf("%04d-01-01", s.YearsRange.Min)
-			maxDate = fmt.Sprintf("%04d-12-31", s.YearsRange.Max)
-		)
+	if s.YearsRange == (YearsRange{}) {
+		return sqSelect
+	}
 
-		if s.YearsRange.Min > 0 {
-			if s.YearsRange.Max > 0 {
-				sqSelect = sqSelect.Where(goqu.Or(
-					goqu.And(boc.Gte(minDate), boc.Lte(maxDate)),
-					goqu.And(eoc.Gte(minDate), eoc.Lte(maxDate)),
-					goqu.And(boc.Lt(minDate), eoc.Gt(maxDate)),
-				))
-			} else {
-				sqSelect = sqSelect.Where(goqu.Or(
-					eoc.Gte(minDate),
-					goqu.And(eoc.IsNull(), aliasTable.Col(schema.ItemTableTodayColName).IsTrue()),
-				))
-			}
-		} else if s.YearsRange.Max > 0 {
+	boc := aliasTable.Col(schema.ItemTableBeginOrderCacheColName)
+	eoc := aliasTable.Col(schema.ItemTableEndOrderCacheColName)
+	ongoing := aliasTable.Col(schema.ItemTableTodayColName).IsTrue()
+
+	// For ongoing production the cached end can be the start date.
+	if !s.YearsRange.OnDate.IsZero() {
+		date := s.YearsRange.OnDate.Format(time.DateOnly)
+
+		return sqSelect.Where(boc.Lte(date), goqu.Or(ongoing, eoc.Gte(date)))
+	}
+
+	var (
+		minDate = fmt.Sprintf("%04d-01-01", s.YearsRange.Min)
+		maxDate = fmt.Sprintf("%04d-12-31", s.YearsRange.Max)
+	)
+
+	if s.YearsRange.Min > 0 {
+		if s.YearsRange.Max > 0 {
 			sqSelect = sqSelect.Where(goqu.Or(
-				boc.Lte(maxDate),
-				eoc.Lte(maxDate),
+				goqu.And(boc.Gte(minDate), boc.Lte(maxDate)),
+				goqu.And(eoc.Gte(minDate), eoc.Lte(maxDate)),
+				goqu.And(boc.Lt(minDate), goqu.Or(ongoing, eoc.Gt(maxDate))),
+			))
+		} else {
+			sqSelect = sqSelect.Where(goqu.Or(
+				eoc.Gte(minDate),
+				ongoing,
 			))
 		}
+	} else if s.YearsRange.Max > 0 {
+		sqSelect = sqSelect.Where(goqu.Or(
+			boc.Lte(maxDate),
+			eoc.Lte(maxDate),
+		))
 	}
 
 	return sqSelect

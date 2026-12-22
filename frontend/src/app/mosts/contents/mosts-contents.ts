@@ -86,8 +86,6 @@ export class MostsContents implements OnInit {
   protected readonly ratings = computed(() => this.menuData()?.ratings);
   protected readonly vehicleTypes = computed(() => this.menuData()?.vehicleTypes);
 
-  protected readonly defaultTypeCatname = computed(() => this.vehicleTypes()?.[0]?.catname);
-
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty route parameter selects the first rating.
   protected readonly ratingCatnameNormalized = computed(() => this.ratingCatname() || this.ratings()?.[0]?.catname);
 

@@ -22,7 +22,7 @@ import {CatalogueService} from '../../catalogue-service';
 
 interface PictureRoute {
   picture: Picture;
-  route: null | string[];
+  route: string[];
 }
 
 @Component({

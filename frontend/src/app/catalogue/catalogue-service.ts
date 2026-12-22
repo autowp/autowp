@@ -186,6 +186,7 @@ export class CatalogueService {
               limit: 1,
               options: new ItemListOptions({
                 catname,
+                typeId: ItemType.ITEM_TYPE_BRAND,
               }),
             }),
           )
@@ -211,7 +212,7 @@ export class CatalogueService {
     return null;
   }
 
-  public picturePathToRoute(picture: Picture): null | string[] {
+  public picturePathToRoute(picture: Picture): string[] {
     for (const pictureItem of picture.path ?? []) {
       switch (pictureItem.item?.itemTypeId) {
         case ItemType.ITEM_TYPE_BRAND:
@@ -235,7 +236,7 @@ export class CatalogueService {
       }
     }
 
-    return null;
+    return ['/picture', picture.identity];
   }
 }
 

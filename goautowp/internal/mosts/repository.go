@@ -111,7 +111,9 @@ func (s *Repository) Items(
 		}
 	}
 
-	cYear, err := resolvePeriod(options.Years, time.Now().Year())
+	now := time.Now()
+
+	period, err := resolvePeriod(options.Years, now.Year())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -121,13 +123,10 @@ func (s *Repository) Items(
 	}
 
 	listOptions := query.ItemListOptions{
-		TypeID:   []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDVehicle},
-		Limit:    mostsLimit,
-		Language: lang,
-		YearsRange: query.YearsRange{
-			Min: cYear.MinYear,
-			Max: cYear.MaxYear,
-		},
+		TypeID:     []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDVehicle},
+		Limit:      mostsLimit,
+		Language:   lang,
+		YearsRange: period.filter(now),
 	}
 
 	if carTypeID > 0 {

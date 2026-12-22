@@ -23,7 +23,7 @@
       <div class="row">
         @for (item of chunk; track item) {
           <div class="col-sm-3">
-            <app-thumbnail [picture]="item.picture" [route]="item.route || []" />
+            <app-thumbnail [picture]="item.picture" [route]="item.route" />
           </div>
         }
       </div>

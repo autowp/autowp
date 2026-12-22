@@ -3,6 +3,8 @@ package mosts
 import (
 	"fmt"
 	"time"
+
+	"github.com/autowp/goautowp/internal/query"
 )
 
 const hundred = 100
@@ -15,6 +17,7 @@ type YearsRange struct {
 }
 
 const (
+	presentFolder      = "today"
 	firstDecade        = 1920
 	firstPartialDecade = 2020
 	decade             = 10
@@ -38,9 +41,17 @@ func yearsMenu(current int) []YearsRange {
 	}
 
 	return append(periods,
-		YearsRange{Name: "mosts/period/present", Folder: "today", MinYear: current, MaxYear: current + decade},
+		YearsRange{Name: "mosts/period/present", Folder: presentFolder, MinYear: current, MaxYear: current},
 		YearsRange{Name: "mosts/period/all-time"},
 	)
+}
+
+func (period YearsRange) filter(now time.Time) query.YearsRange {
+	if period.Folder == presentFolder {
+		return query.YearsRange{OnDate: now}
+	}
+
+	return query.YearsRange{Min: period.MinYear, Max: period.MaxYear}
 }
 
 func yearFolder(start, end int) string {

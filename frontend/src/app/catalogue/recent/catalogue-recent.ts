@@ -30,7 +30,7 @@ import {CatalogueService} from '../catalogue-service';
 
 interface PictureRoute {
   picture: Picture;
-  route: null | string[];
+  route: string[];
 }
 
 const PICTURES_PER_PAGE = 12;
@@ -132,10 +132,14 @@ export class CatalogueRecent {
     // distinct resource - redirect callers straight to the one that does, rather than rendering an
     // empty page for every number above it.
     effect(() => {
-      const page = this.page();
-      const last = this.picturesResource.value()?.paginator?.pageCount;
+      if (!this.picturesResource.hasValue()) {
+        return;
+      }
 
-      if (last === undefined || !Number.isFinite(page) || page <= last) {
+      const page = this.page();
+      const last = this.picturesResource.value().paginator?.pageCount;
+
+      if (!last || !Number.isFinite(page) || page <= last) {
         return;
       }
 

@@ -19,6 +19,7 @@
                 class="dropdown-item"
                 [class.active]="rating.catname === ratingCatname"
                 [routerLink]="ratingLink(rating.catname)"
+                [queryParams]="!typeCatname() && yearsCatname() ? {yearsCatname: yearsCatname()} : null"
                 >{{ getMostsRatingsTranslation(rating.name) }}</a
               >
             }
@@ -59,18 +60,17 @@
             <span>{{ selectedPeriod() }}</span>
             <i class="bi bi-caret-down" aria-hidden="true"></i>
           </a>
-          @if (typeCatname() || defaultTypeCatname(); as type) {
-            <div ngbDropdownMenu class="rating-options">
-              @for (year of years; track year.catname) {
-                <a
-                  class="dropdown-item"
-                  [class.active]="year.catname === (yearsCatname() ?? '')"
-                  [routerLink]="ratingLink(ratingCatname, type, year.catname)"
-                  >{{ getMostsPeriodsTranslation(year.name) }}</a
-                >
-              }
-            </div>
-          }
+          <div ngbDropdownMenu class="rating-options">
+            @for (year of years; track year.catname) {
+              <a
+                class="dropdown-item"
+                [class.active]="year.catname === (yearsCatname() ?? '')"
+                [routerLink]="ratingLink(ratingCatname, typeCatname(), year.catname)"
+                [queryParams]="!typeCatname() && year.catname ? {yearsCatname: year.catname} : null"
+                >{{ getMostsPeriodsTranslation(year.name) }}</a
+              >
+            }
+          </div>
         </div>
       }
     </h1>
@@ -81,7 +81,15 @@
     @for (item of items; track item; let first = $first) {
       <div class="row">
         <div class="col-md-9">
-          <h3 [innerHTML]="item.item?.nameHtml"></h3>
+          @if (item.item; as car) {
+            <h3>
+              @if (car.route.length) {
+                <a [routerLink]="car.route" [innerHTML]="car.nameHtml"></a>
+              } @else {
+                <span [innerHTML]="car.nameHtml"></span>
+              }
+            </h3>
+          }
         </div>
         <div class="col-md-3">
           @if (first) {
