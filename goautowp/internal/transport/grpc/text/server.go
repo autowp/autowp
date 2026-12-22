@@ -6,7 +6,6 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
-	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/textstorage"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/users"
@@ -42,7 +41,12 @@ func (s *Server) GetText(ctx context.Context, in *pb.GetTextRequest) (*pb.GetTex
 		currentRevision = lastRevision
 	}
 
-	if currentRevision != lastRevision && !util.Contains(userCtx.Roles, users.RoleModer) {
+	if currentRevision < 1 || currentRevision > lastRevision {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	isModer := util.Contains(userCtx.Roles, users.RoleModer)
+	if currentRevision != lastRevision && !isModer {
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
@@ -51,30 +55,27 @@ func (s *Server) GetText(ctx context.Context, in *pb.GetTextRequest) (*pb.GetTex
 		return nil, textError(err)
 	}
 
-	var (
-		previous         schema.TextstorageRevisionRow
-		previousRevision int64
-		nextRevision     int64
-	)
+	result := &pb.GetTextResponse{
+		Current: &pb.TextRevision{Text: current.Text, Revision: currentRevision, UserId: current.UserID},
+	}
+	if !isModer {
+		return result, nil
+	}
 
 	if currentRevision > 1 {
-		previousRevision = currentRevision - 1
-
-		previous, err = s.repository.Revision(ctx, in.GetId(), previousRevision)
+		previous, err := s.repository.Revision(ctx, in.GetId(), currentRevision-1)
 		if err != nil {
 			return nil, textError(err)
 		}
+
+		result.Prev = &pb.TextRevision{Text: previous.Text, Revision: currentRevision - 1, UserId: previous.UserID}
 	}
 
-	if currentRevision+1 <= lastRevision {
-		nextRevision = currentRevision + 1
+	if currentRevision < lastRevision {
+		result.Next = &pb.TextRevision{Revision: currentRevision + 1}
 	}
 
-	return &pb.GetTextResponse{
-		Current: &pb.TextRevision{Text: current.Text, Revision: currentRevision, UserId: current.UserID},
-		Prev:    &pb.TextRevision{Text: previous.Text, Revision: previousRevision, UserId: previous.UserID},
-		Next:    &pb.TextRevision{Revision: nextRevision},
-	}, nil
+	return result, nil
 }
 
 func textError(err error) error {

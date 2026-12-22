@@ -1,44 +1,34 @@
 import type {OnInit} from '@angular/core';
-import type {User} from '@grpc/spec.pb';
 import type {DiffEditorModel} from 'ngx-monaco-editor-v2';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
-import {ActivatedRoute, RouterLink} from '@angular/router';
+import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
+import {ActivatedRoute, NavigationEnd, Router, RouterLink} from '@angular/router';
 import {GetTextRequest} from '@grpc/spec.pb';
 import {TextClient} from '@grpc/spec.pbsc';
+import {AuthService, Role} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {DiffEditorComponent} from 'ngx-monaco-editor-v2';
-import {catchError, combineLatest, distinctUntilChanged, EMPTY, map, of, switchMap} from 'rxjs';
+import {distinctUntilChanged, filter, map, startWith} from 'rxjs';
 
-import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
 
-interface InfoText {
-  current: null | {
-    revision: string;
-    text: string;
-    user$: Observable<null | User>;
-  };
-  currentModel: DiffEditorModel;
-  next: null | {
-    revision: string;
-  };
-  prev: null | {
-    revision: string;
-    text: string;
-    user$: Observable<null | User>;
-  };
-  prevModel: DiffEditorModel;
+function validId(value: string) {
+  return /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9_223_372_036_854_775_807n;
+}
+
+function model(text: string | undefined): DiffEditorModel {
+  return {code: text ?? '', language: 'text/markdown'};
 }
 
 @Component({
   selector: 'app-info-text',
-  imports: [RouterLink, UserLink, AsyncPipe, DiffEditorComponent],
+  imports: [RouterLink, UserLink, ResourceStatus, DiffEditorComponent],
   templateUrl: './text-revision-page.html',
   styleUrl: './text-revision-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,10 +36,11 @@ interface InfoText {
 export class TextRevisionPage implements OnInit {
   readonly #userService = inject(UserService);
   readonly #route = inject(ActivatedRoute);
+  readonly #router = inject(Router);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #toastService = inject(ToastsService);
   readonly #textClient = inject(TextClient);
+  readonly #moder = inject(AuthService).hasRole(Role.MODER);
 
   protected readonly options = {
     originalEditable: false,
@@ -57,61 +48,54 @@ export class TextRevisionPage implements OnInit {
     theme: 'vs-dark',
   };
 
-  readonly #id$ = this.#route.paramMap.pipe(
-    map((params) => params.get('id')),
-    distinctUntilChanged(),
-    switchMap((id) => {
-      if (!id) {
-        this.#notFound.report();
-        return EMPTY;
-      }
-      return of(id);
-    }),
+  readonly #location = toSignal(
+    this.#router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => ({
+        id: this.#route.snapshot.paramMap.get('id') ?? '',
+        revision: this.#route.snapshot.queryParamMap.get('revision') ?? '0',
+      })),
+      distinctUntilChanged((a, b) => a.id === b.id && a.revision === b.revision),
+    ),
+    {requireSync: true},
   );
 
-  readonly #revision$ = this.#route.queryParamMap.pipe(
-    map((params) => params.get('revision') ?? ''),
-    distinctUntilChanged(),
-  );
+  protected readonly textResource = rxResource({
+    params: () => {
+      const moder = this.#moder();
+      return moder === undefined ? undefined : {...this.#location(), moder};
+    },
+    stream: ({params: {id, revision}}) => {
+      if (!validId(id) || (revision !== '0' && !validId(revision))) return notFoundError();
+      return this.#textClient.getText(new GetTextRequest({id, revision}));
+    },
+  });
 
-  protected readonly data$: Observable<InfoText> = combineLatest([this.#id$, this.#revision$]).pipe(
-    switchMap(([id, revision]) => this.#textClient.getText(new GetTextRequest({id, revision}))),
-    catchError((response: unknown) => {
-      this.#toastService.handleError(response);
-      return EMPTY;
-    }),
-    map((response) => ({
-      current: response.current
-        ? {
-            revision: response.current.revision,
-            text: response.current.text,
-            user$: this.#userService.getUser$(response.current.userId),
-          }
-        : null,
-      currentModel: {
-        code: response.current?.text ?? '',
-        language: 'text/markdown',
-      },
-      next:
-        response.next && response.next.revision !== '0'
-          ? {
-              revision: response.next.revision,
-            }
-          : null,
-      prev:
-        response.prev && response.prev.revision !== '0'
-          ? {
-              revision: response.prev.revision,
-              text: response.prev.text,
-              user$: this.#userService.getUser$(response.prev.userId),
-            }
-          : null,
-      prevModel: {
-        code: response.prev?.text ?? '',
-        language: 'text/markdown',
-      },
-    })),
-  );
+  protected readonly data = computed(() => {
+    if (!this.textResource.hasValue()) return undefined;
+    const {current, prev, next} = this.textResource.value();
+    return {
+      current,
+      prev: this.#moder() && prev?.revision !== '0' ? prev : undefined,
+      next: this.#moder() && next?.revision !== '0' ? next : undefined,
+      currentModel: model(current?.text),
+      prevModel: model(prev?.text),
+    };
+  });
+
+  protected readonly usersResource = rxResource({
+    params: () => this.data(),
+    stream: ({params: {current, prev}}) => this.#userService.getUserMap$([current?.userId ?? '0', prev?.userId ?? '0']),
+  });
+
+  protected readonly users = computed(() => (this.usersResource.hasValue() ? this.usersResource.value() : undefined));
+
+  constructor() {
+    effect(() => {
+      if (isNotFoundError(this.textResource.error())) this.#notFound.report();
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.INFO_TEXT});

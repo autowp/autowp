@@ -1,3 +1,8 @@
 .revision-editor {
   min-height: 400px;
 }
+
+.revision-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

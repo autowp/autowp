@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -78,23 +79,36 @@ func TestGetText(t *testing.T) {
 	}).Executor().ExecContext(ctx)
 	require.NoError(t, err)
 
-	text, err := client.GetText(ctx, &pb.GetTextRequest{Id: id})
-	require.NoError(t, err)
-	require.Equal(t, "Text 2", text.GetCurrent().GetText())
-	require.Equal(t, tester.GetId(), text.GetCurrent().GetUserId())
-	require.Equal(t, int64(2), text.GetCurrent().GetRevision())
-	require.Equal(t, "Text 1", text.GetPrev().GetText())
-	require.Equal(t, tester.GetId(), text.GetPrev().GetUserId())
-	require.Equal(t, int64(1), text.GetPrev().GetRevision())
-	require.Equal(t, int64(0), text.GetNext().GetRevision())
+	userCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+testerToken.AccessToken)
+	for _, reader := range []context.Context{ctx, userCtx} {
+		for _, revision := range []int64{0, 2} {
+			text, err := client.GetText(reader, &pb.GetTextRequest{Id: id, Revision: revision})
+			require.NoError(t, err)
+			require.Equal(t, "Text 2", text.GetCurrent().GetText())
+			require.Equal(t, tester.GetId(), text.GetCurrent().GetUserId())
+			require.EqualValues(t, 2, text.GetCurrent().GetRevision())
+			require.Nil(t, text.GetPrev())
+			require.Nil(t, text.GetNext())
+		}
 
-	_, err = client.GetText(ctx, &pb.GetTextRequest{Id: id, Revision: 1})
-	require.Equal(t, codes.PermissionDenied, status.Code(err))
+		_, err = client.GetText(reader, &pb.GetTextRequest{Id: id, Revision: 1})
+		require.Equal(t, codes.PermissionDenied, status.Code(err))
+		_, err = client.GetText(reader, &pb.GetTextRequest{Id: id, Revision: 99})
+		require.Equal(t, codes.NotFound, status.Code(err))
+	}
 
 	adminToken, err := kc.Login(ctx, keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword)
 	require.NoError(t, err)
 
 	moderCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken)
+	text, err := client.GetText(moderCtx, &pb.GetTextRequest{Id: id})
+	require.NoError(t, err)
+	require.Equal(t, "Text 2", text.GetCurrent().GetText())
+	require.Equal(t, "Text 1", text.GetPrev().GetText())
+	require.Equal(t, tester.GetId(), text.GetPrev().GetUserId())
+	require.EqualValues(t, 1, text.GetPrev().GetRevision())
+	require.Nil(t, text.GetNext())
+
 	text, err = client.GetText(moderCtx, &pb.GetTextRequest{Id: id, Revision: 1})
 	require.NoError(t, err)
 	require.Equal(t, "Text 1", text.GetCurrent().GetText())
