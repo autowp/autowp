@@ -52,7 +52,7 @@ export class ForumsMoveMessage implements OnInit {
       const {themeId, page} = this.selection();
       return themeId ? {themeId, page} : undefined;
     },
-    stream: ({params}) => this.#grpc.listTopics(new ListTopicsRequest({...params, brief: true})),
+    stream: ({params}) => this.#grpc.listTopics(new ListTopicsRequest({...params, brief: true, openOnly: true})),
   });
   constructor() {
     effect(() => {

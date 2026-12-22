@@ -438,10 +438,10 @@ func TestForumSummaryOrder(t *testing.T) {
 	require.EqualValues(t, 2, logger.queries.Load())
 	logger.queries.Store(0)
 
-	rows, pages, err := repo.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 2, Brief: true})
+	rows, pages, err := repo.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 2, Brief: true, OpenOnly: true})
 	require.NoError(t, err)
 	require.EqualValues(t, 2, pages.PageCount)
-	require.Len(t, rows, 2)
-	require.EqualValues(t, 2, rows[0].ID)
+	require.Len(t, rows, 1)
+	require.EqualValues(t, 1, rows[0].ID)
 	require.EqualValues(t, 2, logger.queries.Load())
 }

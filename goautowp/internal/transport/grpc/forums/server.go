@@ -90,6 +90,10 @@ func (s *Server) CreateTopic(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
+	if in.GetTopic().GetThemeId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	InvalidParams, err := validateCreateTopicRequest(ctx, in, s.commentsRepository, userCtx.UserID)
 	if err != nil {
 		return nil, err
@@ -110,8 +114,16 @@ func (s *Server) CreateTopic(
 			ModeratorAttention: in.GetModeratorAttention(),
 		},
 	})
+	if errors.Is(err, forums.ErrTopicsInThemeDisabled) {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
-		return nil, fmt.Errorf("create forum topic: %w", err)
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &pb.CreateTopicResponse{
@@ -316,7 +328,15 @@ func (s *Server) ListThemes(
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	themes, err := s.forums.Themes(ctx, isModerator)
+	themes, err := s.forums.Themes(
+		ctx,
+		forums.ThemeOptions{
+			ParentID:  in.GetThemeId(),
+			Moderator: isModerator,
+			Recursive: in.GetRecursive(),
+			Summary:   in.GetIncludeSummary(),
+		},
+	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -404,7 +424,7 @@ func (s *Server) ListTopics(
 
 	topics, pages, err := s.forums.Topics(ctx, forums.TopicOptions{
 		ThemeID: in.GetThemeId(), UserID: userCtx.UserID, Moderator: isModerator,
-		Subscription: in.GetSubscription(), Page: in.GetPage(), Brief: in.GetBrief(),
+		Subscription: in.GetSubscription(), Page: in.GetPage(), Brief: in.GetBrief(), OpenOnly: in.GetOpenOnly(),
 	})
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())

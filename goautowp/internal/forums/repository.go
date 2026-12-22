@@ -345,7 +345,14 @@ func (s *Repository) Theme(ctx context.Context, themeID int64, isModerator bool)
 	return &row, nil
 }
 
-func (s *Repository) Themes(ctx context.Context, isModerator bool) ([]*schema.ForumsThemeRow, error) {
+type ThemeOptions struct {
+	ParentID  int64
+	Moderator bool
+	Recursive bool
+	Summary   bool
+}
+
+func (s *Repository) Themes(ctx context.Context, opts ThemeOptions) ([]*schema.ForumsThemeRow, error) {
 	sqSelect := s.db.Select(
 		schema.ForumsThemesTableIDCol,
 		schema.ForumsThemesTableNameCol,
@@ -358,7 +365,29 @@ func (s *Repository) Themes(ctx context.Context, isModerator bool) ([]*schema.Fo
 		From(schema.ForumsThemesTable).
 		Order(schema.ForumsThemesTablePositionCol.Asc(), schema.ForumsThemesTableIDCol.Asc())
 
-	if !isModerator {
+	parent := schema.ForumsThemesTableParentIDCol
+
+	var direct exp.Expression = parent.IsNull()
+	if opts.ParentID > 0 {
+		direct = parent.Eq(opts.ParentID)
+	}
+
+	switch {
+	case opts.Recursive:
+		if opts.ParentID > 0 {
+			descendants := s.db.From(schema.ForumsThemeParentTable).
+				Select(schema.ForumsThemeParentTableForumThemeIDCol).
+				Where(schema.ForumsThemeParentTableParentIDCol.Eq(opts.ParentID))
+			sqSelect = sqSelect.Where(schema.ForumsThemesTableIDCol.In(descendants))
+		}
+	case opts.Summary:
+		children := s.db.From(schema.ForumsThemesTable).Select(schema.ForumsThemesTableIDCol).Where(direct)
+		sqSelect = sqSelect.Where(goqu.Or(direct, parent.In(children)))
+	default:
+		sqSelect = sqSelect.Where(direct)
+	}
+
+	if !opts.Moderator {
 		sqSelect = sqSelect.Where(schema.ForumsThemesTableIsModeratorCol.IsFalse())
 	}
 
@@ -497,6 +526,7 @@ type TopicOptions struct {
 	Subscription bool
 	Page         int32
 	Brief        bool
+	OpenOnly     bool
 }
 
 func (s *Repository) Topics(ctx context.Context, opts TopicOptions) ([]*schema.ForumsTopicRow, *util.Pages, error) {
@@ -505,6 +535,10 @@ func (s *Repository) Topics(ctx context.Context, opts TopicOptions) ([]*schema.F
 
 	if opts.ThemeID > 0 {
 		sqSelect = sqSelect.Where(schema.ForumsTopicsTableThemeIDCol.Eq(opts.ThemeID))
+	}
+
+	if opts.OpenOnly {
+		sqSelect = sqSelect.Where(schema.ForumsTopicsTableStatusCol.Eq(schema.ForumsTopicStatusNormal))
 	}
 
 	if opts.Subscription {

@@ -1292,6 +1292,7 @@ message ListTopicsRequest {
   bool subscription = 3 [(google.api.field_behavior) = OPTIONAL];
   bool brief = 4;
   bool include_last_message = 5;
+  bool open_only = 6;
 }
 
 message GetTopicRequest {
