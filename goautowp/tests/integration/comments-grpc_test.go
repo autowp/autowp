@@ -101,9 +101,18 @@ func TestAddComment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Test", r2.GetText())
 
+	authenticated := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token)
+	_, err = client.GetCommentVotes(authenticated, &pb.GetCommentVotesRequest{CommentId: 0})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = client.GetCommentVotes(authenticated, &pb.GetCommentVotesRequest{CommentId: 9223372036854775807})
+	require.Equal(t, codes.NotFound, status.Code(err))
+	_, err = client.GetCommentVotes(authenticated, &pb.GetCommentVotesRequest{CommentId: r2.GetId()})
+	require.NoError(t, err)
+
 	r3, err := client.GetMessages(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token),
 		&pb.GetMessagesRequest{
+			Ids:       []int64{r2.GetId()},
 			ItemId:    r2.GetItemId(),
 			TypeId:    r2.GetTypeId(),
 			ParentId:  0,
@@ -124,13 +133,15 @@ func TestAddComment(t *testing.T) {
 		},
 	)
 	require.NoError(t, err)
-	require.NotEmpty(t, r3.GetItems())
+	require.Len(t, r3.GetItems(), 1)
+	require.Equal(t, r2.GetId(), r3.GetItems()[0].GetId())
 
 	_, err = client.View(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token),
 		&pb.CommentsViewRequest{
-			ItemId: 1,
-			TypeId: pb.CommentsType_ARTICLES_TYPE_ID,
+			ThroughMessageId: r2.GetId(),
+			ItemId:           1,
+			TypeId:           pb.CommentsType_ARTICLES_TYPE_ID,
 		},
 	)
 	require.NoError(t, err)

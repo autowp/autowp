@@ -13,6 +13,7 @@
             [itemID]="itemID"
             [typeID]="typeID"
             [messages]="data.messages"
+            [users]="usersResource.value()"
             [deep]="0"
             (sent)="onSent($event)"
           />
@@ -23,7 +24,6 @@
       } @else {
         <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
       }
-
       @if (!closed() && authenticated()) {
         <app-comments-form [itemID]="itemID" [typeID]="typeID" (sent)="onSent($event)" />
       } @else if (!closed()) {

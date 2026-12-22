@@ -7,9 +7,7 @@
   >
     <div>
       @if (row.createdDate; as createdDate) {
-        <div class="float-end" [ngbTooltip]="createdDate | date: 'medium'">
-          {{ createdDate | timeAgo }}
-        </div>
+        <div class="float-end" [ngbTooltip]="createdDate | date: 'medium'">{{ createdDate | timeAgo }}</div>
       }
       @if (row.user; as user) {
         <app-user [user]="user" />
@@ -218,14 +216,17 @@
     </div>
     @if (deep() < 21) {
       <div class="replies">
-        <app-comments-list
-          [closed]="closed()"
-          [itemID]="itemID()"
-          [typeID]="typeID()"
-          [messages]="row.message.replies || []"
-          [deep]="deep() + 1"
-          (sent)="onSent($event)"
-        />
+        @if (row.message.replies?.length) {
+          <app-comments-list
+            [users]="users()"
+            [closed]="closed()"
+            [itemID]="itemID()"
+            [typeID]="typeID()"
+            [messages]="row.message.replies ?? []"
+            [deep]="deep() + 1"
+            (sent)="onSent($event)"
+          />
+        }
         @if (!closed() && authenticated() && !row.message.deleted && row.message.showReply) {
           <app-comments-form
             [itemID]="itemID()"

@@ -2118,6 +2118,7 @@ message GetCommentVotesRequest {
 message CommentsViewRequest {
   int64 item_id = 1;
   CommentsType type_id = 2;
+  int64 through_message_id = 3;
 }
 
 message CommentsSetDeletedRequest {
@@ -3059,6 +3060,7 @@ message GetMessagesRequest {
   int64 pictures_of_item_id = 10;
   int32 limit = 11;
   int32 page = 12;
+  repeated int64 ids = 13;
 }
 
 message CommentMessagePage {

@@ -27,6 +27,7 @@ import (
 
 const (
 	commentMessageField = "message"
+	maxMessageIDs       = 500
 )
 
 type Server struct {
@@ -64,13 +65,17 @@ func (s *Server) GetCommentVotes(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	votes, err := s.repository.GetVotes(ctx, in.GetCommentId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	if in.GetCommentId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	if votes == nil {
-		return nil, status.Errorf(codes.NotFound, grpcerrors.NotFoundMessage)
+	votes, err := s.repository.GetVotes(ctx, in.GetCommentId())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	rows := make([]schema.UsersRow, 0, len(votes.PositiveVotes)+len(votes.NegativeVotes))
@@ -109,7 +114,13 @@ func (s *Server) UnSubscribe(ctx context.Context, in *pb.CommentsUnSubscribeRequ
 }
 
 func (s *Server) View(ctx context.Context, in *pb.CommentsViewRequest) (*emptypb.Empty, error) {
-	return s.topicAction(ctx, in, s.repository.View)
+	return s.topicAction(
+		ctx,
+		in,
+		func(ctx context.Context, userID int64, kind schema.CommentMessageType, itemID int64) error {
+			return s.repository.View(ctx, userID, kind, itemID, in.GetThroughMessageId())
+		},
+	)
 }
 
 func (s *Server) SetDeleted(
@@ -483,7 +494,8 @@ func (s *Server) GetMessages(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	if in.GetItemId() < 0 || in.GetUserId() < 0 || in.GetParentId() < 0 || in.GetPicturesOfItemId() < 0 {
+	if !validMessageIDs(in.GetIds()) ||
+		in.GetItemId() < 0 || in.GetUserId() < 0 || in.GetParentId() < 0 || in.GetPicturesOfItemId() < 0 {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -501,6 +513,7 @@ func (s *Server) GetMessages(
 	}
 
 	options := comments.Request{
+		IDs:          in.GetIds(),
 		ItemID:       in.GetItemId(),
 		TypeID:       typeID,
 		ParentID:     in.GetParentId(),
@@ -597,6 +610,10 @@ func (s *Server) topicAction(
 		return nil, status.Error(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
+	if view, ok := in.(*pb.CommentsViewRequest); ok && view.GetThroughMessageId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	kind, err := commentmapper.TypeFromProto(in.GetTypeId())
 	if err != nil || kind == 0 || in.GetItemId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
@@ -646,4 +663,18 @@ func (s *Server) applyModeratorFilters(
 	}
 
 	return nil
+}
+
+func validMessageIDs(ids []int64) bool {
+	if len(ids) > maxMessageIDs {
+		return false
+	}
+
+	for _, id := range ids {
+		if id <= 0 {
+			return false
+		}
+	}
+
+	return true
 }

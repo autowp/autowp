@@ -70,6 +70,7 @@ type GetVotesResult struct {
 }
 
 type Request struct {
+	IDs                []int64
 	ItemID             int64
 	TypeID             schema.CommentMessageType
 	ParentID           int64
@@ -174,6 +175,18 @@ func (s *Repository) GetVotes(ctx context.Context, id int64) (*GetVotesResult, e
 		return nil, fmt.Errorf("comments.GetVotes: iterate rows: %w", err)
 	}
 
+	if len(positiveVotes) == 0 && len(negativeVotes) == 0 {
+		found, err := s.db.From(schema.CommentMessageTable).Select(schema.CommentMessageTableIDCol).
+			Where(schema.CommentMessageTableIDCol.Eq(id)).ScanValContext(ctx, new(int64))
+		if err != nil {
+			return nil, fmt.Errorf("comments.GetVotes: check comment: %w", err)
+		}
+
+		if !found {
+			return nil, fmt.Errorf("comments.GetVotes: %w", sql.ErrNoRows)
+		}
+	}
+
 	return &GetVotesResult{
 		PositiveVotes: positiveVotes,
 		NegativeVotes: negativeVotes,
@@ -258,24 +271,27 @@ func (s *Repository) UnSubscribe(
 }
 
 func (s *Repository) View(
-	ctx context.Context, userID int64, commentsType schema.CommentMessageType, itemID int64,
+	ctx context.Context, userID int64, kind schema.CommentMessageType, itemID, throughID int64,
 ) error {
-	_, err := s.db.Insert(schema.CommentTopicViewTable).Rows(goqu.Record{
-		schema.CommentTopicViewTableUserIDColName:    userID,
-		schema.CommentTopicViewTableTypeIDColName:    commentsType,
-		schema.CommentTopicViewTableItemIDColName:    itemID,
-		schema.CommentTopicViewTableTimestampColName: schema.Now(),
-	}).OnConflict(
-		goqu.DoUpdate(
-			schema.CommentTopicViewTableUserIDColName+","+
-				schema.CommentTopicViewTableTypeIDColName+","+
-				schema.CommentTopicViewTableItemIDColName,
-			goqu.Record{
-				schema.CommentTopicViewTableTimestampColName: schema.Now(),
-			},
-		)).Executor().ExecContext(ctx)
+	boundary := s.db.From(schema.CommentMessageTable).
+		Select(goqu.V(userID), schema.CommentMessageTableTypeIDCol, schema.CommentMessageTableItemIDCol,
+			schema.CommentMessageTableDatetimeCol).
+		Where(schema.CommentMessageTableIDCol.Eq(throughID),
+			schema.CommentMessageTableTypeIDCol.Eq(kind), schema.CommentMessageTableItemIDCol.Eq(itemID))
+
+	_, err := s.db.Insert(schema.CommentTopicViewTable).Cols(
+		schema.CommentTopicViewTableUserIDColName, schema.CommentTopicViewTableTypeIDColName,
+		schema.CommentTopicViewTableItemIDColName, schema.CommentTopicViewTableTimestampColName,
+	).FromQuery(boundary).OnConflict(topicViewConflict()).Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "comments.View: execute statement")
+}
+
+func topicViewConflict() exp.ConflictUpdateExpression {
+	return goqu.DoUpdate(schema.CommentTopicViewTableUserIDColName+","+
+		schema.CommentTopicViewTableTypeIDColName+","+schema.CommentTopicViewTableItemIDColName,
+		goqu.Record{schema.CommentTopicViewTableTimestampColName: goqu.Func("GREATEST",
+			schema.CommentTopicViewTableTimestampCol, schema.Excluded(schema.CommentTopicViewTableTimestampColName))})
 }
 
 func (s *Repository) QueueDeleteMessage(
@@ -761,14 +777,7 @@ func updateTopicView(
 		schema.CommentTopicViewTableTypeIDColName:    typeID,
 		schema.CommentTopicViewTableItemIDColName:    itemID,
 		schema.CommentTopicViewTableTimestampColName: schema.Now(),
-	}).OnConflict(goqu.DoUpdate(
-		schema.CommentTopicViewTableUserIDColName+
-			","+schema.CommentTopicViewTableTypeIDColName+
-			","+schema.CommentTopicViewTableItemIDColName,
-		goqu.Record{
-			schema.CommentTopicViewTableTimestampColName: schema.Now(),
-		},
-	)).Executor().ExecContext(ctx)
+	}).OnConflict(topicViewConflict()).Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "comments.UpdateTopicView: execute statement")
 }
@@ -1334,6 +1343,10 @@ func (s *Repository) Paginator(request Request) *util.Paginator {
 
 	sqSelect := s.db.Select(columns...).
 		From(schema.CommentMessageTable)
+
+	if len(request.IDs) > 0 {
+		sqSelect = sqSelect.Where(schema.CommentMessageTableIDCol.In(request.IDs))
+	}
 
 	if request.ItemID > 0 {
 		sqSelect = sqSelect.Where(schema.CommentMessageTableItemIDCol.Eq(request.ItemID))

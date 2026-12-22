@@ -335,6 +335,10 @@ func (s *Repository) deliverRecipient(ctx context.Context, post *notification, t
 // Evaluate preferences and the read timestamp when claiming the recipient,
 // including direct replies and recipients of a redelivered job.
 func shouldNotify(tx *goqu.TxDatabase, post *notification, userID int64) exp.LiteralExpression {
+	active := tx.From(schema.CommentMessageTable).Select(goqu.V(1)).
+		Where(schema.CommentMessageTableIDCol.Eq(post.ID), schema.CommentMessageTableDeletedCol.IsFalse(),
+			schema.CommentMessageTableTypeIDCol.Eq(post.TypeID), schema.CommentMessageTableItemIDCol.Eq(post.ItemID)).
+		ForShare(goqu.Wait)
 	muted := tx.From(schema.UserUserPreferencesTable).Select(goqu.V(1)).Where(
 		schema.UserUserPreferencesTableUserIDCol.Eq(userID),
 		schema.UserUserPreferencesTableToUserIDCol.Eq(post.AuthorID.Int64),
@@ -351,10 +355,10 @@ func shouldNotify(tx *goqu.TxDatabase, post *notification, userID int64) exp.Lit
 				schema.ForumsTopicsTableStatusCol.Neq(schema.ForumsTopicStatusDeleted)).
 			ForShare(goqu.Wait)
 
-		return goqu.L("NOT EXISTS ? AND NOT EXISTS ? AND EXISTS ?", muted, read, topic)
+		return goqu.L("EXISTS ? AND NOT EXISTS ? AND NOT EXISTS ? AND EXISTS ?", active, muted, read, topic)
 	}
 
-	return goqu.L("NOT EXISTS ? AND NOT EXISTS ?", muted, read)
+	return goqu.L("EXISTS ? AND NOT EXISTS ? AND NOT EXISTS ?", active, muted, read)
 }
 
 func (s *Repository) sendNotification(ctx context.Context, post *notification, target recipient) error {

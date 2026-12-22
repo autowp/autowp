@@ -67,7 +67,7 @@ func TestNotificationDelivery(t *testing.T) {
 	}
 	queue(100, 99)
 	queue(101, 102)
-	require.NoError(t, repo.View(ctx, 7, schema.CommentMessageTypeIDForums, 55))
+	require.NoError(t, repo.View(ctx, 7, schema.CommentMessageTypeIDForums, 55, 101))
 	require.NoError(t, repo.UnSubscribe(ctx, 8, schema.CommentMessageTypeIDForums, 55))
 	require.NoError(t, repo.Subscribe(ctx, 8, schema.CommentMessageTypeIDForums, 55))
 	// The first successful insert mutes a later recipient after the list was read.
@@ -159,6 +159,22 @@ func TestNotificationDelivery(t *testing.T) {
 	queue(105, 99)
 	require.NoError(t, repo.DeliverNotifications(ctx, 105))
 	require.Len(t, read(), 106)
+
+	// Deletion after the first delivery must suppress the remaining recipients.
+	_, err = pool.ExecContext(ctx, `
+ INSERT INTO comment_message(id,author_id) VALUES(106,1);
+ UPDATE comment_topic_subscribe SET sent=false;
+ CREATE FUNCTION pg_temp.delete_during_delivery() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+ UPDATE comment_message SET deleted=true WHERE id=106;
+ RETURN NEW;
+ END; $$;
+ CREATE TRIGGER delete_during_delivery AFTER INSERT ON personal_message
+ FOR EACH ROW EXECUTE FUNCTION pg_temp.delete_during_delivery();`)
+	require.NoError(t, err)
+	queue(106, 0)
+	require.NoError(t, repo.DeliverNotifications(ctx, 106))
+	require.Len(t, read(), 107)
 }
 
 func TestConcurrentCommentNotifications(t *testing.T) {
@@ -233,4 +249,37 @@ func deliverFirstJob(t *testing.T, repo *Repository, broker string) {
 	require.True(t, ok)
 	require.NoError(t, repo.handleNotification(ctx, msg))
 	require.NoError(t, msg.Ack(false))
+}
+
+func TestCommentViewBoundary(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	cfg := config.LoadConfig("../..")
+	pool, err := sql.Open("postgres", cfg.PostgresDSN)
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	_, err = pool.ExecContext(ctx, `
+ CREATE TEMP TABLE comment_topic_view(LIKE public.comment_topic_view INCLUDING ALL);
+ CREATE TEMP TABLE comment_message(id int,datetime timestamptz,type_id int,item_id int);
+ INSERT INTO comment_message VALUES(1,'2026-01-01',5,55),(2,'2026-01-02',5,55),
+ (3,'2026-01-03',5,55),(4,'2026-01-04',5,56);`)
+	require.NoError(t, err)
+
+	db := goqu.New("postgres", pool)
+	repo := NewRepository(db, nil, nil, nil, nil)
+	// A delayed acknowledgement and a message from another topic cannot move the boundary.
+	for _, id := range []int64{2, 1, 4} {
+		require.NoError(t, repo.View(ctx, 7, schema.CommentMessageTypeIDForums, 55, id))
+	}
+
+	var messages []*schema.CommentMessageRow
+	require.NoError(t, db.From(schema.CommentMessageTable).Select(schema.CommentMessageTableIDCol,
+		schema.CommentMessageTableDatetimeCol, schema.CommentMessageTableTypeIDCol,
+		schema.CommentMessageTableItemIDCol).ScanStructsContext(ctx, &messages))
+	unread, err := repo.NewMessages(ctx, 7, messages)
+	require.NoError(t, err)
+	require.Equal(t, map[int64]bool{1: false, 2: false, 3: true, 4: true}, unread)
 }

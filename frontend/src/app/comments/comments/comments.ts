@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {CommentMessage, CommentMessages, Pages} from '@grpc/spec.pb';
+import type {CommentMessage, CommentMessages, Pages, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {ViewportScroller} from '@angular/common';
@@ -23,9 +23,10 @@ import {
 } from '@grpc/spec.pb';
 import {CommentsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
+import {UserService} from '@services/user';
 import {errorMessage} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
-import {catchError, concat, defer, EMPTY, ignoreElements, map, of} from 'rxjs';
+import {catchError, concat, defer, EMPTY, ignoreElements, map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {CommentsForm} from '../form/comments-form';
@@ -37,6 +38,7 @@ import {CommentsList} from '../list/comments-list';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Comments implements OnInit {
+  readonly #users = inject(UserService);
   readonly #router = inject(Router);
   protected readonly auth = inject(AuthService);
   readonly #destroyRef = inject(DestroyRef);
@@ -45,6 +47,7 @@ export class Comments implements OnInit {
   readonly #commentsGrpc = inject(CommentsClient);
   readonly #injector = inject(Injector);
 
+  protected usersResource!: ResourceRef<Record<string, User> | undefined>;
   readonly closed = input(false);
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
@@ -68,7 +71,9 @@ export class Comments implements OnInit {
   // Constructed in ngOnInit() (with an explicit injector) rather than as a field initializer:
   // itemID/typeID are *required* inputs, unreadable until Angular has bound them, which happens
   // after construction but before ngOnInit.
-  protected dataResource!: ResourceRef<undefined | {messages: CommentMessage[]; paginator?: Pages | undefined}>;
+  protected dataResource!: ResourceRef<
+    undefined | {authors: string; messages: CommentMessage[]; paginator?: Pages | undefined}
+  >;
 
   protected readonly CommentsType = CommentsType;
 
@@ -96,28 +101,40 @@ export class Comments implements OnInit {
       },
       stream: ({
         params: {authenticated, itemID, limit, page, typeID},
-      }): Observable<undefined | {messages: CommentMessage[]; paginator?: Pages | undefined}> => {
+      }): Observable<undefined | {authors: string; messages: CommentMessage[]; paginator?: Pages | undefined}> => {
         if (!typeID || !itemID) {
           return of(undefined);
         }
 
-        const view$ = authenticated
-          ? defer(() => this.#commentsGrpc.view(new CommentsViewRequest({itemId: itemID, typeId: typeID}))).pipe(
-              ignoreElements(),
-              catchError(() => EMPTY),
-            )
-          : EMPTY;
+        return this.load$(itemID, typeID, limit, page).pipe(
+          switchMap((response) => {
+            const messages = response.items ?? [];
+            const {authors, throughMessageId} = threadSummary(messages);
+            const data = of({authors, messages, paginator: response.paginator});
+            if (!authenticated || !throughMessageId) return data;
 
-        return concat(
-          this.load$(itemID, typeID, limit, page).pipe(
-            map((response) => ({
-              messages: response.items ?? [],
-              paginator: response.paginator,
-            })),
-          ),
-          view$,
+            return concat(
+              data,
+              defer(() =>
+                this.#commentsGrpc.view(new CommentsViewRequest({itemId: itemID, typeId: typeID, throughMessageId})),
+              ).pipe(
+                ignoreElements(),
+                catchError(() => EMPTY),
+              ),
+            );
+          }),
         );
       },
+    });
+    this.usersResource = rxResource({
+      id: `comments-list-users-${this.typeID()}-${this.itemID()}`,
+      injector: this.#injector,
+      params: () => (this.dataResource.hasValue() ? this.dataResource.value().authors || undefined : undefined),
+      stream: ({params}) =>
+        this.#users.getUserMap$(params.split(',')).pipe(
+          map((users) => Object.fromEntries(users)),
+          catchError(() => of({})),
+        ),
     });
     afterRenderEffect(
       () => {
@@ -186,4 +203,25 @@ export class Comments implements OnInit {
       }),
     );
   }
+}
+
+function threadSummary(messages: CommentMessage[]) {
+  const authors = new Set<string>();
+  const pending = [...messages];
+  let newest: CommentMessage | undefined;
+  for (const message of pending) {
+    if (message.authorId && message.authorId !== '0') authors.add(message.authorId);
+    for (const reply of message.replies ?? []) pending.push(reply);
+    const time = message.createTime;
+    const previous = newest?.createTime;
+    if (
+      time &&
+      (!previous ||
+        Number(time.seconds) > Number(previous.seconds) ||
+        (time.seconds === previous.seconds && time.nanos > previous.nanos))
+    ) {
+      newest = message;
+    }
+  }
+  return {authors: [...authors].join(','), throughMessageId: newest?.id};
 }
