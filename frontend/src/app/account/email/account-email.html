@@ -2,13 +2,16 @@
   <h1 i18n>My e-mail</h1>
 </div>
 <div class="card card-body">
-  <p>
-    <ng-container i18n>Your current e-mail address:</ng-container>&ngsp;
-    @if (email$ | async; as email) {
-      <a [href]="email">{{ email }}</a>
-    } @else {
-      <span i18n>none</span>
-    }
-    (<a i18n [href]="changeEmailUrl">Change</a>)
-  </p>
+  <app-resource-status [resource]="emailResource" />
+  @if (emailResource.hasValue()) {
+    <p>
+      <ng-container i18n>Your current e-mail address:</ng-container>&ngsp;
+      @if (emailResource.value(); as email) {
+        <a [href]="`mailto:${email}`">{{ email }}</a>
+      } @else {
+        <span i18n>none</span>
+      }
+      (<a i18n [href]="changeEmailUrl">Change</a>)
+    </p>
+  }
 </div>
