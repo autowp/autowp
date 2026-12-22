@@ -1062,6 +1062,11 @@ func TestInvalidItemLinks(t *testing.T) {
 	ctx := hierarchyAdmin(t)
 	client := pb.NewItemsClient(conn)
 
+	_, lookupErr := client.GetItemLinks(ctx, &pb.ItemLinksRequest{Options: &pb.ItemLinkListOptions{
+		ItemParentCacheDescendant: &pb.ItemParentCacheListOptions{},
+	}})
+	require.Equal(t, codes.PermissionDenied, status.Code(lookupErr))
+
 	link := &pb.ItemLink{Type: "club", Url: "https://example.org", Name: "Test link"}
 	for _, id := range []int64{0, -1} {
 		link.ItemId = id

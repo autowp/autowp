@@ -46,7 +46,8 @@ func (s *Repository) EngineVehiclesGroupsBatch(
 		Where(schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDVehicle),
 			schema.ItemParentCacheTableItemIDCol.In(vehicleIDs),
 			schema.ItemParentCacheTableItemIDCol.Neq(schema.ItemParentCacheTableParentIDCol)).
-		Order(schema.ItemParentCacheTableDiffCol.Desc()).ScanStructsContext(ctx, &edges)
+		Order(schema.ItemParentCacheTableDiffCol.Desc(), schema.ItemParentCacheTableParentIDCol.Asc()).
+		ScanStructsContext(ctx, &edges)
 	if err != nil {
 		return nil, fmt.Errorf("items.EngineVehiclesGroupsBatch: scan rows: %w", err)
 	}
@@ -65,104 +66,94 @@ func (s *Repository) EngineVehiclesGroupsBatch(
 	return result, nil
 }
 
-func groupEngineVehicles(vehicleIDs []int64, parents map[int64][]int64, groupJoinLimit int) []int64 {
-	vectors := make([][]int64, 0, len(vehicleIDs))
-
-	for _, vehicleID := range vehicleIDs {
-		parentIDs := parents[vehicleID]
-
-		// remove parents
-		for _, parentID := range parentIDs {
-			index := slices.Index(vehicleIDs, parentID)
-			if index != -1 {
-				vehicleIDs = append(vehicleIDs[:index], vehicleIDs[index+1:]...)
-			}
-		}
-
-		vector := parentIDs
-		vector = append(vector, vehicleID)
-
-		vectors = append(vectors, vector)
-	}
-
-	if groupJoinLimit > 0 && len(vehicleIDs) <= groupJoinLimit {
-		return vehicleIDs
-	}
-
-	return engineGroupIDs(vectors)
+type vehicleGroup struct {
+	path    []int64
+	members []int64
 }
 
-func matchingEngineRoots(vectors [][]int64) (int, int) {
-	for i := range vectors {
-		for j := i + 1; j < len(vectors); j++ {
-			if vectors[i][0] == vectors[j][0] {
-				return i, j
-			}
+func (g vehicleGroup) representative() int64 {
+	return g.path[len(g.path)-1]
+}
+
+// Exclude selected ancestors before grouping. A parent can appear before or after its children.
+func groupVehicles(ids []int64, parents map[int64][]int64, limit int) []vehicleGroup {
+	excluded := make(map[int64]bool)
+
+	for _, id := range ids {
+		for _, parent := range parents[id] {
+			excluded[parent] = true
 		}
 	}
 
-	return -1, -1
-}
-
-func commonParents(left, right []int64) []int64 {
-	length := min(len(left), len(right))
-
-	parents := make([]int64, 0, length)
-	for k := 0; k < length && left[k] == right[k]; k++ {
-		parents = append(parents, left[k])
+	leaves := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if !excluded[id] {
+			leaves = append(leaves, id)
+			excluded[id] = true
+		}
 	}
 
-	return parents
-}
+	groups := make([]vehicleGroup, 0, len(leaves))
+	roots := make(map[int64]int)
 
-func engineGroupIDs(vectors [][]int64) []int64 {
-	for {
-		i, j := matchingEngineRoots(vectors)
-		if i < 0 {
-			break
+	for _, id := range leaves {
+		path := append(slices.Clone(parents[id]), id)
+
+		root := path[0]
+		if len(leaves) <= limit {
+			root = id
 		}
 
-		vectors[i] = commonParents(vectors[i], vectors[j])
-		vectors = append(vectors[:j], vectors[j+1:]...)
-	}
+		if index, exists := roots[root]; exists {
+			group := &groups[index]
+			group.members = append(group.members, id)
+			group.path = commonParents(group.path, path)
 
-	resultIDs := make([]int64, 0, len(vectors))
-	for _, vector := range vectors {
-		resultIDs = append(resultIDs, vector[len(vector)-1])
-	}
-
-	return resultIDs
-}
-
-// Keep each engine's original equality selection and traversal order. A single
-// IN query can change that order and therefore change the legacy vector grouping.
-func (s *Repository) engineVehiclesForGroups(ctx context.Context, engineIDs []int64) ([]engineGroupVehicle, error) {
-	var combined *goqu.SelectDataset
-
-	seen := make(map[int64]bool, len(engineIDs))
-	for _, id := range engineIDs {
-		if seen[id] {
 			continue
 		}
 
-		seen[id] = true
-		selection := s.db.Select(schema.ItemTableIDCol, goqu.V(id).As("engine_id"),
-			goqu.ROW_NUMBER().Over(goqu.W()).As("position")).From(schema.ItemTable).
-			Join(schema.ItemParentCacheTable, goqu.On(schema.ItemTableEngineItemIDCol.Eq(schema.ItemParentCacheTableItemIDCol))).
-			Where(schema.ItemParentCacheTableParentIDCol.Eq(id))
-
-		part := s.db.From(selection.As("selection")).Select(goqu.Star())
-		if combined == nil {
-			combined = part
-		} else {
-			combined = combined.UnionAll(part)
-		}
+		roots[root] = len(groups)
+		groups = append(groups, vehicleGroup{path: path, members: []int64{id}})
 	}
 
+	return groups
+}
+
+func groupEngineVehicles(ids []int64, parents map[int64][]int64, limit int) []int64 {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	groups := groupVehicles(ids, parents, limit)
+
+	result := make([]int64, 0, len(groups))
+	for _, group := range groups {
+		result = append(result, group.representative())
+	}
+
+	return result
+}
+
+func commonParents(left, right []int64) []int64 {
+	index := 0
+	for index < len(left) && index < len(right) && left[index] == right[index] {
+		index++
+	}
+
+	return left[:index]
+}
+
+func (s *Repository) engineVehiclesForGroups(ctx context.Context, engineIDs []int64) ([]engineGroupVehicle, error) {
 	var result []engineGroupVehicle
 
-	err := s.db.From(combined.As("batch")).Select(goqu.Star()).
-		Order(goqu.C("engine_id").Asc(), goqu.C("position").Asc()).ScanStructsContext(ctx, &result)
+	err := s.db.From(schema.ItemTable).
+		Select(schema.ItemTableIDCol, schema.ItemParentCacheTableParentIDCol.As("engine_id")).
+		Join(schema.ItemParentCacheTable, goqu.On(
+			schema.ItemTableEngineItemIDCol.Eq(schema.ItemParentCacheTableItemIDCol),
+		)).
+		Where(schema.ItemParentCacheTableParentIDCol.In(engineIDs)).
+		Order(schema.ItemParentCacheTableParentIDCol.Asc(), schema.ItemTableIDCol.Asc()).
+		ScanStructsContext(ctx, &result)
 
 	return result, errutil.Wrap(err, "items.engineVehiclesForGroups: scan rows")
 }
@@ -170,5 +161,4 @@ func (s *Repository) engineVehiclesForGroups(ctx context.Context, engineIDs []in
 type engineGroupVehicle struct {
 	EngineID int64 `db:"engine_id"`
 	ID       int64 `db:"id"`
-	Position int64 `db:"position"`
 }

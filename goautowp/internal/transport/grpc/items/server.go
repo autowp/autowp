@@ -651,9 +651,17 @@ func (s *Server) GetItemLinks(
 ) (*pb.ItemLinks, error) {
 	inOptions := in.GetOptions()
 
-	if inOptions.GetItemParentCacheDescendant() == nil && inOptions.GetId() == 0 &&
-		inOptions.GetItemId() == 0 {
-		return nil, status.Error(codes.PermissionDenied, "ItemLinkOptions is almost empty")
+	descendant := inOptions.GetItemParentCacheDescendant()
+	if inOptions.GetId() < 0 || inOptions.GetItemId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
+	}
+
+	if inOptions.GetId() == 0 && inOptions.GetItemId() == 0 &&
+		descendant.GetItemId() <= 0 && descendant.GetParentId() <= 0 &&
+		descendant.GetItemsByItemId().GetId() <= 0 && descendant.GetItemsByParentId().GetId() <= 0 &&
+		descendant.GetPictureItemsByItemId().GetPictureId() <= 0 &&
+		descendant.GetPictureItemsByParentId().GetPictureId() <= 0 {
+		return nil, status.Error(codes.PermissionDenied, "Item link lookup requires an item, link or picture")
 	}
 
 	options, err := querymapper.LinkListOptionsFromProto(inOptions)
@@ -2925,6 +2933,7 @@ func (s *Server) prepareOtherGroupLookups(brandID int64) (*brandOtherGroups, []f
 			data.hasConcepts, err = s.repository.Exists(ctx, query.ItemListOptions{
 				ItemParentCacheAncestor: &query.ItemParentCacheListOptions{ParentID: brandID},
 				IsConcept:               true,
+				IsNotConceptInherited:   true,
 			})
 
 			return errutil.Wrap(err, "items.prepareOtherGroupLookups: Exists")

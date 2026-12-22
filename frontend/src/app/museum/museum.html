@@ -47,9 +47,9 @@
   }
   <app-resource-status [resource]="linksResource" />
 }
-@if (picturesResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (picturesResource.value(); as data) {
+<app-resource-status [resource]="picturesResource" />
+@if (picturesResource.hasValue()) {
+  @let data = picturesResource.value();
   @if ((data.items || []).length > 0) {
     <div>
       <h3 i18n>Pictures</h3>
@@ -61,6 +61,9 @@
         }
       </div>
     </div>
+  }
+  @if (data.paginator; as paginator) {
+    <app-paginator [data]="paginator" />
   }
 }
 @if (itemData(); as item) {

@@ -97,7 +97,7 @@ func TestRelatedCarGroupsBatchesAncestors(t *testing.T) {
 		CREATE TEMP TABLE item (id bigint, item_type_id integer);
 		CREATE TEMP TABLE item_parent (item_id bigint, parent_id bigint);
 		CREATE TEMP TABLE item_parent_cache (item_id bigint, parent_id bigint, diff integer);
-		INSERT INTO item_parent VALUES (11, 1000), (12, 1000), (21, 1000);
+		INSERT INTO item_parent VALUES (10, 1000), (11, 1000), (12, 1000), (21, 1000);
 		INSERT INTO item_parent_cache VALUES
 			(11, 10, 1), (12, 10, 1), (21, 20, 1), (11, 11, 0), (11, 1000, 2);
 	`)

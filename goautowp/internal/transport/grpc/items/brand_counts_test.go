@@ -20,10 +20,10 @@ func newBrandCountsTestServer(t *testing.T) (*Server, *itemBatchQueryLogger) {
 	_, err := database.ExecContext(t.Context(), `
 		CREATE TEMP TABLE picture (id bigint PRIMARY KEY, status text);
 		CREATE TEMP TABLE picture_item (picture_id bigint, item_id bigint, type integer, perspective_id integer);
-		CREATE TEMP TABLE item (id bigint PRIMARY KEY, is_concept boolean);
+		CREATE TEMP TABLE item (id bigint PRIMARY KEY, is_concept boolean, is_concept_inherit boolean);
 		CREATE TEMP TABLE item_parent_cache (item_id bigint, parent_id bigint);
-		INSERT INTO item VALUES (11, true);
-		INSERT INTO item_parent_cache VALUES (11, 10);
+		INSERT INTO item VALUES (11, true, false), (21, true, true);
+		INSERT INTO item_parent_cache VALUES (11, 10), (21, 20);
 		INSERT INTO picture VALUES
 			(1, 'accepted'), (2, 'accepted'), (3, 'accepted'), (4, 'inbox'),
 			(5, 'removed'), (6, 'accepted'), (7, 'accepted'), (8, 'accepted'),
@@ -54,7 +54,7 @@ func TestBrandCountsMatchesSeparateCounts(t *testing.T) {
 	server, logger := newBrandCountsTestServer(t)
 	counts, err := server.picturesRepository.BrandCounts(t.Context(), 10)
 	require.NoError(t, err)
-	require.Equal(t, pictures.BrandPictureCounts{Logotypes: 3, Mixed: 2, Other: 3}, counts)
+	require.Equal(t, pictures.BrandPictureCounts{Logotypes: 3, Mixed: 1, Other: 2}, counts)
 	require.EqualValues(t, 1, logger.queries.Load())
 
 	for _, group := range []struct {
@@ -69,7 +69,10 @@ func TestBrandCountsMatchesSeparateCounts(t *testing.T) {
 		expected, err := server.picturesRepository.Count(t.Context(), &query.PictureListOptions{
 			Status: schema.PictureStatusAccepted,
 			PictureItem: &query.PictureItemListOptions{
-				ItemID: 10, PerspectiveID: group.perspectiveID, ExcludePerspectiveID: group.exclude,
+				ItemID:               10,
+				TypeID:               schema.PictureItemTypeContent,
+				PerspectiveID:        group.perspectiveID,
+				ExcludePerspectiveID: group.exclude,
 			},
 		})
 		require.NoError(t, err)
@@ -103,9 +106,9 @@ func TestBrandOtherGroupsUsesCombinedCount(t *testing.T) {
 	require.Equal(t, frontend.BrandGroupRoute("brand", frontend.BrandLogotypes), groups[1].GetRouterLink())
 	require.EqualValues(t, 3, groups[1].GetCount())
 	require.Equal(t, frontend.BrandGroupRoute("brand", frontend.BrandMixed), groups[2].GetRouterLink())
-	require.EqualValues(t, 2, groups[2].GetCount())
+	require.EqualValues(t, 1, groups[2].GetCount())
 	require.Equal(t, frontend.BrandGroupRoute("brand", frontend.BrandOther), groups[3].GetRouterLink())
-	require.EqualValues(t, 3, groups[3].GetCount())
+	require.EqualValues(t, 2, groups[3].GetCount())
 
 	for _, group := range groups {
 		require.NotEmpty(t, group.GetName())

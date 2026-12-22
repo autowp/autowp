@@ -26,7 +26,9 @@ func (s *Repository) relatedCarAncestors(ctx context.Context, ids []int64) (map[
 			schema.ItemParentCacheTableItemIDCol.Neq(schema.ItemParentCacheTableParentIDCol),
 			schema.ItemTableItemTypeIDCol.In([]schema.ItemTableItemTypeID{
 				schema.ItemTableItemTypeIDVehicle, schema.ItemTableItemTypeIDEngine,
-			})).Order(schema.ItemParentCacheTableDiffCol.Desc()).ScanStructsContext(ctx, &rows)
+			})).
+		Order(schema.ItemParentCacheTableDiffCol.Desc(), schema.ItemParentCacheTableParentIDCol.Asc()).
+		ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("items.relatedCarAncestors: scan rows: %w", err)
 	}

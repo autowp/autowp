@@ -1849,128 +1849,25 @@ func (s *Repository) RelatedCarGroups(
 		return nil, err
 	}
 
-	vectors := make([]carGroup, 0, len(carIDs))
+	groups := groupVehicles(carIDs, ancestors, 0)
 
-	for _, carID := range carIDs {
-		parentIDs := ancestors[carID]
-
-		// remove parents
-		for _, parentID := range parentIDs {
-			index := slices.Index(carIDs, parentID)
-			if index != -1 {
-				// remove element `index` by replacing it with last element
-				carIDs[index] = carIDs[len(carIDs)-1]
-				carIDs = carIDs[:len(carIDs)-1]
-			}
-		}
-
-		vector := parentIDs
-		vector = append(vector, carID)
-
-		vectors = append(vectors, carGroup{
-			Parents: vector,
-			Childs:  []int64{carID},
-		})
-	}
-
-	for {
-		i, j := matchingCarRoots(vectors)
-		if i < 0 {
-			break
-		}
-
-		newVector := commonParents(vectors[i].Parents, vectors[j].Parents)
-		vectors[i] = carGroup{
-			Parents: newVector,
-			Childs:  append(vectors[i].Childs, vectors[j].Childs...),
-		}
-
-		// remove element j by replacing it with last element
-		vectors[j] = vectors[len(vectors)-1]
-		vectors = vectors[:len(vectors)-1]
-	}
-
-	result := make(map[int64][]int64, len(vectors))
-
-	for _, vector := range vectors {
-		carID := vector.Parents[len(vector.Parents)-1]
-		result[carID] = vector.Childs
+	result := make(map[int64][]int64, len(groups))
+	for _, group := range groups {
+		result[group.representative()] = group.members
 	}
 
 	return result, nil
 }
 
-type carGroup struct {
-	Parents []int64
-	Childs  []int64
-}
-
-func matchingCarRoots(vectors []carGroup) (int, int) {
-	for i := range vectors {
-		for j := i + 1; j < len(vectors); j++ {
-			if vectors[i].Parents[0] == vectors[j].Parents[0] {
-				return i, j
-			}
-		}
-	}
-
-	return -1, -1
-}
-
 func (s *Repository) EngineVehiclesGroups(
 	ctx context.Context, engineID int64, groupJoinLimit int,
 ) ([]int64, error) {
-	var vehicleIDs []int64
-
-	err := s.db.Select(schema.ItemTableIDCol).
-		From(schema.ItemTable).
-		Join(schema.ItemParentCacheTable, goqu.On(
-			schema.ItemTableEngineItemIDCol.Eq(schema.ItemParentCacheTableItemIDCol)),
-		).
-		Where(schema.ItemParentCacheTableParentIDCol.Eq(engineID)).
-		ScanValsContext(ctx, &vehicleIDs)
+	groups, err := s.EngineVehiclesGroupsBatch(ctx, []int64{engineID}, groupJoinLimit)
 	if err != nil {
-		return nil, fmt.Errorf("items.EngineVehiclesGroups: scan rows: %w", err)
+		return nil, err
 	}
 
-	vectors := make([][]int64, 0, len(vehicleIDs))
-
-	for _, vehicleID := range vehicleIDs {
-		var parentIDs []int64
-
-		err = s.db.Select(schema.ItemParentCacheTableParentIDCol).
-			From(schema.ItemParentCacheTable).
-			Join(schema.ItemTable, goqu.On(schema.ItemParentCacheTableParentIDCol.Eq(schema.ItemTableIDCol))).
-			Where(
-				schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDVehicle),
-				schema.ItemParentCacheTableItemIDCol.Eq(vehicleID),
-				schema.ItemParentCacheTableItemIDCol.Neq(schema.ItemParentCacheTableParentIDCol),
-			).
-			Order(schema.ItemParentCacheTableDiffCol.Desc()).
-			ScanValsContext(ctx, &parentIDs)
-		if err != nil {
-			return nil, fmt.Errorf("items.EngineVehiclesGroups: scan rows: %w", err)
-		}
-
-		// remove parents
-		for _, parentID := range parentIDs {
-			index := slices.Index(vehicleIDs, parentID)
-			if index != -1 {
-				vehicleIDs = append(vehicleIDs[:index], vehicleIDs[index+1:]...)
-			}
-		}
-
-		vector := parentIDs
-		vector = append(vector, vehicleID)
-
-		vectors = append(vectors, vector)
-	}
-
-	if groupJoinLimit > 0 && len(vehicleIDs) <= groupJoinLimit {
-		return vehicleIDs, nil
-	}
-
-	return engineGroupIDs(vectors), nil
+	return groups[engineID], nil
 }
 
 func fractionToMonth(fraction sql.NullString) time.Month {

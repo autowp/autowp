@@ -26,7 +26,7 @@ func (s *Repository) BrandCounts(ctx context.Context, brandID int64) (BrandPictu
 
 	options := &query.PictureListOptions{
 		Status:      schema.PictureStatusAccepted,
-		PictureItem: &query.PictureItemListOptions{ItemID: brandID},
+		PictureItem: &query.PictureItemListOptions{ItemID: brandID, TypeID: schema.PictureItemTypeContent},
 	}
 
 	selection, err := options.Select(s.db, query.PictureAlias)

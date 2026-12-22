@@ -56,6 +56,9 @@
       </div>
     </div>
   }
+  @if (pictures.paginator; as paginator) {
+    <app-paginator [data]="paginator" />
+  }
 }
 @if (itemData(); as factory) {
   @if (factory.relatedGroupPictures && factory.relatedGroupPictures.length > 0) {
@@ -70,7 +73,11 @@
               }
               <div class="card-body">
                 <h5 class="card-title">
-                  <a class="stretched-link" [routerLink]="item.route" [innerHTML]="item.nameHtml"></a>
+                  @if (item.route.length) {
+                    <a class="stretched-link" [routerLink]="item.route" [innerHTML]="item.nameHtml"></a>
+                  } @else {
+                    <span [innerHTML]="item.nameHtml"></span>
+                  }
                 </h5>
               </div>
             </div>

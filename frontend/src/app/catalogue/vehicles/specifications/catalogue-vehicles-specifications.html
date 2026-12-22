@@ -10,9 +10,8 @@
   } @else {
     <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
-  @if (htmlResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (htmlResource.value(); as html) {
-    <div [innerHtml]="html"></div>
+  <app-resource-status [resource]="htmlResource" />
+  @if (htmlResource.hasValue()) {
+    <div [innerHtml]="htmlResource.value()"></div>
   }
 }
