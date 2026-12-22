@@ -107,10 +107,26 @@ func TestModerVoteTemplate(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	reason := fmt.Sprintf("template-%d", newFixtureRand().Int())
 	template, err := client.CreateModerVoteTemplate(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.ModerVoteTemplate{Message: "test", Vote: 1},
+		&pb.ModerVoteTemplate{Message: reason, Vote: 1},
 	)
+	require.NoError(t, err)
+
+	duplicate, err := client.CreateModerVoteTemplate(
+		authCtx,
+		&pb.ModerVoteTemplate{Message: " " + reason + " ", Vote: 1},
+	)
+	require.NoError(t, err)
+	require.Equal(t, template.GetId(), duplicate.GetId())
+
+	opposite, err := client.CreateModerVoteTemplate(authCtx, &pb.ModerVoteTemplate{Message: reason, Vote: -1})
+	require.NoError(t, err)
+	require.NotEqual(t, template.GetId(), opposite.GetId())
+
+	_, err = client.DeleteModerVoteTemplate(authCtx, &pb.DeleteModerVoteTemplateRequest{Id: opposite.GetId()})
 	require.NoError(t, err)
 
 	_, err = client.GetModerVoteTemplates(
@@ -177,11 +193,30 @@ func TestModerVote(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, before+1, after)
 
-	_, err = client.UpdateModerVote(
+	saved, err := client.UpdateModerVote(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.UpdateModerVoteRequest{PictureId: pictureID, Reason: "test", Vote: -1, Save: true},
 	)
 	require.NoError(t, err)
+
+	require.Positive(t, saved.GetTemplate().GetId())
+	require.Equal(t, int32(-1), saved.GetTemplate().GetVote())
+
+	_, err = goquDB.Update(schema.PictureTable).Set(goqu.Record{
+		schema.PictureTableStatusColName: schema.PictureStatusAccepted,
+	}).Where(schema.PictureTableIDCol.Eq(pictureID)).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+
+	retry, err := client.UpdateModerVote(authCtx, &pb.UpdateModerVoteRequest{
+		PictureId: pictureID, Reason: "test", Vote: -1, Save: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, saved.GetTemplate().GetId(), retry.GetTemplate().GetId())
+
+	accepted, err := goquDB.From(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(pictureID),
+		schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted)).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, accepted)
 
 	_, err = client.DeleteModerVote(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),

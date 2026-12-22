@@ -120,30 +120,6 @@ func (e *Edit) ReturnToInbox(ctx context.Context, pic *schema.PictureRow, userID
 	return e.Record(ctx, audit.Event{UserID: userID, Message: message, Pictures: []int64{pic.ID}})
 }
 
-func (e *Edit) SaveVoteTemplate(
-	ctx context.Context,
-	tpl schema.PictureModerVoteTemplateRow,
-	owner sql.NullInt64,
-) error {
-	// A vote may also change the owner's count. Lock users in the same order
-	// as replacement before checking for a template shared across pictures.
-	_, err := e.tx.Select(schema.UserTableIDCol).From(schema.UserTable).
-		Where(schema.UserTableIDCol.In(tpl.UserID, owner)).Order(schema.UserTableIDCol.Asc()).
-		ForNoKeyUpdate(goqu.Wait).Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("lock vote template owner: %w", err)
-	}
-
-	exists, err := e.IsModerVoteTemplateExists(ctx, tpl.UserID, tpl.Message)
-	if err != nil || exists {
-		return err
-	}
-
-	_, err = e.CreateModerVoteTemplate(ctx, tpl)
-
-	return err
-}
-
 func (e *Edit) ClearReplacePicture(ctx context.Context, id, moderator int64) error {
 	res, err := e.tx.Update(schema.PictureTable).
 		Set(goqu.Record{schema.PictureTableReplacePictureIDColName: nil}).

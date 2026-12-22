@@ -450,6 +450,13 @@ func (s *Repository) CreateModerVoteTemplate(
 
 	success, err := s.db.Insert(schema.PictureModerVoteTemplateTable).
 		Rows(tpl).
+		OnConflict(goqu.DoUpdate(
+			schema.PictureModerVoteTemplateTableUserIDColName+","+
+				schema.PictureModerVoteTemplateTableVoteColName+","+schema.PictureModerVoteTemplateTableReasonColName,
+			goqu.Record{schema.PictureModerVoteTemplateTableReasonColName: schema.Excluded(
+				schema.PictureModerVoteTemplateTableReasonColName,
+			)},
+		)).
 		Returning(schema.PictureModerVoteTemplateTableIDCol).
 		Executor().
 		ScanValContext(ctx, &tpl.ID)
@@ -474,24 +481,6 @@ func (s *Repository) DeleteModerVoteTemplate(ctx context.Context, id, userID int
 	return errutil.Wrap(err, "pictures.DeleteModerVoteTemplate: execute statement")
 }
 
-func (s *Repository) IsModerVoteTemplateExists(
-	ctx context.Context,
-	userID int64,
-	reason string,
-) (bool, error) {
-	var id int64
-
-	success, err := s.db.Select(schema.PictureModerVoteTemplateTableIDCol).
-		From(schema.PictureModerVoteTemplateTable).
-		Where(
-			schema.PictureModerVoteTemplateTableUserIDCol.Eq(userID),
-			schema.PictureModerVoteTemplateTableReasonCol.Eq(reason),
-		).
-		ScanValContext(ctx, &id)
-
-	return success, errutil.Wrap(err, "pictures.IsModerVoteTemplateExists: scan result")
-}
-
 func (s *Repository) GetModerVoteTemplates(
 	ctx context.Context, userID int64,
 ) ([]schema.PictureModerVoteTemplateRow, error) {
@@ -504,7 +493,7 @@ func (s *Repository) GetModerVoteTemplates(
 	).
 		From(schema.PictureModerVoteTemplateTable).
 		Where(schema.PictureModerVoteTemplateTableUserIDCol.Eq(userID)).
-		Order(schema.PictureModerVoteTemplateTableReasonCol.Asc()).
+		Order(schema.PictureModerVoteTemplateTableReasonCol.Asc(), schema.PictureModerVoteTemplateTableIDCol.Asc()).
 		Executor().ScanStructsContext(ctx, &rows)
 
 	return rows, errutil.Wrap(err, "pictures.GetModerVoteTemplates: scan rows")

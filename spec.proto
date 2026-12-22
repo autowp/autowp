@@ -290,7 +290,7 @@ service Pictures {
   rpc DeleteModerVoteTemplate(DeleteModerVoteTemplateRequest) returns (google.protobuf.Empty) {}
   rpc GetModerVoteTemplates(google.protobuf.Empty) returns (ModerVoteTemplates) {}
   rpc DeleteModerVote(DeleteModerVoteRequest) returns (google.protobuf.Empty) {}
-  rpc UpdateModerVote(UpdateModerVoteRequest) returns (google.protobuf.Empty) {}
+  rpc UpdateModerVote(UpdateModerVoteRequest) returns (UpdateModerVoteResponse) {}
   rpc GetUserSummary(google.protobuf.Empty) returns (PicturesUserSummary) {}
   rpc Normalize(PictureIDRequest) returns (google.protobuf.Empty) {}
   rpc Flop(PictureIDRequest) returns (google.protobuf.Empty) {}
@@ -2254,6 +2254,10 @@ message UpdateModerVoteRequest {
   string reason = 2;
   int32 vote = 3;
   bool save = 4;
+}
+
+message UpdateModerVoteResponse {
+  ModerVoteTemplate template = 1;
 }
 
 message PicturesUserSummary {

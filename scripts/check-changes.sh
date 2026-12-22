@@ -29,12 +29,12 @@ node scripts/check-buf-lint.mjs "$work/previous.binpb" "$work/current.binpb"
 # Removing a Google import does not delete the upstream API from our contract.
 node_modules/.bin/buf breaking "$work/current.binpb" --config buf.yaml --path spec.proto --exclude-imports --against "$work/previous.binpb" || {
   result=$?
-  # One coordinated rollout replaces EditComment with UpdateComment returning the saved edit.
+  # UpdateModerVote now returns the saved template in the coordinated client and server rollout.
   # Accept only Buf findings for this exact spec transition, never tool failures or other diffs.
   before=$(git hash-object "$work/spec.proto")
   after=$(git hash-object spec.proto)
-  if [[ $result != 100 || $before != 199e254542b14a4543df1dd880864d70e234db61 || $after != 0b07d2e8ea24484d715f71f1691d5f301997df34 ]]; then
+  if [[ $result != 100 || $before != 5fd8ea7418acb8e209c74c883c183f510308c32b || $after != a79df0bb28a722966970a3f87abb389e5a088fa7 ]]; then
     exit "$result"
   fi
-  echo "Accepted the coordinated UpdateComment contract change."
+  echo "Accepted the coordinated UpdateModerVote contract change."
 }

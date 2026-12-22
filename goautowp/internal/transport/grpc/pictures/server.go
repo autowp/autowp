@@ -352,7 +352,7 @@ func (s *Server) DeleteModerVote(
 func (s *Server) UpdateModerVote(
 	ctx context.Context,
 	in *pb.UpdateModerVoteRequest,
-) (*emptypb.Empty, error) {
+) (*pb.UpdateModerVoteResponse, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
@@ -380,9 +380,27 @@ func (s *Server) UpdateModerVote(
 		return nil, grpcerrors.FieldViolations(InvalidParams)
 	}
 
-	return s.editPicture(ctx, in.GetPictureId(), func(change *pictureEdit) error {
+	response := &pb.UpdateModerVoteResponse{}
+
+	_, err = s.editPicture(ctx, in.GetPictureId(), func(change *pictureEdit) error {
+		if in.GetSave() {
+			template, saveErr := change.edit.CreateModerVoteTemplate(ctx, schema.PictureModerVoteTemplateRow{
+				UserID: userCtx.UserID, Message: in.GetReason(), Vote: templateVote,
+			})
+			if saveErr != nil {
+				return moderationError(saveErr)
+			}
+
+			response.Template = picturemapper.ModerVoteTemplateToProto(&template)
+		}
+
 		return change.updateModerVote(ctx, in, userCtx.UserID, templateVote)
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	return response, nil
 }
 
 func (s *pictureEdit) updateModerVote(
@@ -409,12 +427,8 @@ func (s *pictureEdit) updateModerVote(
 		return moderationError(err)
 	}
 
-	if in.GetSave() {
-		if err := s.edit.SaveVoteTemplate(ctx, schema.PictureModerVoteTemplateRow{
-			UserID: moderator, Message: reason, Vote: templateVote,
-		}, pic.OwnerID); err != nil {
-			return moderationError(err)
-		}
+	if !changed {
+		return nil
 	}
 
 	if (vote > 0 && pic.Status == schema.PictureStatusRemoving) ||
@@ -422,10 +436,6 @@ func (s *pictureEdit) updateModerVote(
 		if err := s.returnToInbox(ctx, pic, moderator); err != nil {
 			return err
 		}
-	}
-
-	if !changed {
-		return nil
 	}
 
 	msgTemplate := "Подана заявка на удаление картинки %d"
