@@ -15,6 +15,6 @@ export class AccountDeleted implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
 
   ngOnInit(): void {
-    this.#pageEnv.set({pageId: PageId.FEEDBACK_SENT});
+    this.#pageEnv.set({pageId: PageId.ACCOUNT_DELETE});
   }
 }

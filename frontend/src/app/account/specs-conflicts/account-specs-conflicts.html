@@ -6,8 +6,6 @@
   @if (user.specsWeight !== 0) {
     <p class="float-end"><ng-container i18n>Weight</ng-container>: {{ user.specsWeight.toFixed(2) }}</p>
   }
-} @else if (auth.user() === undefined) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
 <div class="nav nav-pills mb-3">

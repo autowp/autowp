@@ -7,7 +7,9 @@ import {browserWindow} from '@utils/browser-window';
 import Keycloak from 'keycloak-js';
 import {map} from 'rxjs';
 
-export const authGuard: CanActivateFn = () => {
+import {loginReturnUrl} from './login/return-url';
+
+export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const keycloak = inject(Keycloak);
   const language = inject(LanguageService);
@@ -21,7 +23,7 @@ export const authGuard: CanActivateFn = () => {
         if (win) {
           void keycloak.login({
             locale: language.language,
-            redirectUri: win.location.href,
+            redirectUri: loginReturnUrl(win.document.baseURI, state.url),
           });
         }
         return false;

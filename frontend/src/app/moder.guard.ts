@@ -8,7 +8,9 @@ import {browserWindow} from '@utils/browser-window';
 import Keycloak from 'keycloak-js';
 import {combineLatest, map} from 'rxjs';
 
-export const moderGuard: CanActivateFn = () => {
+import {loginReturnUrl} from './login/return-url';
+
+export const moderGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const keycloak = inject(Keycloak);
@@ -26,7 +28,7 @@ export const moderGuard: CanActivateFn = () => {
         if (win) {
           void keycloak.login({
             locale: language.language,
-            redirectUri: win.location.href,
+            redirectUri: loginReturnUrl(win.document.baseURI, state.url),
           });
         }
         return false;

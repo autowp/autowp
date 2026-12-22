@@ -3,7 +3,6 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {PageEnvService} from '@services/page-env.service';
-import {PageId} from '@services/page-id';
 import {RemarkComponent} from 'ngx-remark';
 
 // Like policy.component/terms.component: one $localize block rendered as Markdown by <remark>.
@@ -43,6 +42,6 @@ export class Licenses implements OnInit {
   protected readonly licensesText = licensesText;
 
   ngOnInit(): void {
-    this.#pageEnv.set({pageId: PageId.HOME});
+    this.#pageEnv.set({title: $localize`Licenses`});
   }
 }

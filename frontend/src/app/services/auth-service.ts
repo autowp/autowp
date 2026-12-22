@@ -10,7 +10,7 @@ import {UsersClient} from '@grpc/spec.pbsc';
 import {browserWindow} from '@utils/browser-window';
 import {KEYCLOAK_EVENT_SIGNAL, KeycloakEventType} from 'keycloak-angular';
 import Keycloak from 'keycloak-js';
-import {catchError, distinctUntilChanged, filter, from, of, shareReplay} from 'rxjs';
+import {distinctUntilChanged, filter, from, of, shareReplay} from 'rxjs';
 export enum Role {
   ADMIN = 'admin',
   BRANDS_MODER = 'brands-moder',
@@ -67,6 +67,7 @@ export class AuthService {
     const session = this.#session();
     return session === undefined ? undefined : session !== null;
   });
+  readonly subject = computed(() => this.#session()?.subject);
   readonly ready = computed(() => this.authenticated() !== undefined);
   readonly roles = computed(() => {
     const session = this.#session();
@@ -75,9 +76,13 @@ export class AuthService {
 
   readonly #userResource = rxResource({
     params: () => this.#session(),
-    stream: ({params}) =>
-      params === null ? of(null) : this.#usersClient.me(new MeRequest({})).pipe(catchError(() => of(null))),
+    stream: ({params}) => (params === null ? of(null) : this.#usersClient.me(new MeRequest({}))),
   });
+  readonly userStatus = {
+    error: this.#userResource.error,
+    isLoading: this.#userResource.isLoading,
+    reload: () => this.#userResource.reload(),
+  };
   readonly user = computed(() => {
     const session = this.#session();
     if (session === undefined) return undefined;

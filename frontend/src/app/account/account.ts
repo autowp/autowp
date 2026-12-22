@@ -34,6 +34,7 @@ export class Account {
   readonly #pictureService = inject(PictureService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #forumsClient = inject(ForumsClient);
+  protected readonly userStatus = this.#auth.userStatus;
 
   protected readonly forumSummaryResource = rxResource({
     params: () => this.#auth.authenticated(),
