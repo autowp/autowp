@@ -19,12 +19,14 @@
 </ng-template>
 
 @if (brand(); as brand) {
-  <a
-    class="brandicon brandicon-{{ cssClass() }}"
-    [routerLink]="['/', brand.catname]"
-    [attr.aria-label]="brand.name"
-    [style.background-image]="`url(${icons().image})`"
-  ></a>
+  @if (icons(); as icons) {
+    <a
+      class="brandicon brandicon-{{ cssClass() }}"
+      [routerLink]="['/', brand.catname]"
+      [attr.aria-label]="brand.name"
+      [style.background-image]="`url(${icons.image})`"
+    ></a>
+  }
   <h4>
     <a class="me-1" [routerLink]="['/', brand.catname]">{{ brand.name }}</a>
     <small class="badge bg-secondary-subtle text-secondary-emphasis"

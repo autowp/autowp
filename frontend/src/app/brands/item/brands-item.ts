@@ -23,7 +23,7 @@ export class BrandsItem {
   readonly brand = input.required<BrandsListItem>();
   protected readonly popoverOpen = signal(false);
 
-  readonly icons = input.required<BrandIcons>();
+  readonly icons = input<BrandIcons>();
 
   // A null request emits an empty result, cancelling any in-flight request on close.
   // Angular 22 leaves the previous request running when params becomes undefined.

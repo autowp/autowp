@@ -2,33 +2,18 @@ import type {OnInit} from '@angular/core';
 import type {BrandsListCharacter} from '@grpc/spec.pb';
 
 import {DOCUMENT} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {GetBrandsRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {errorMessage} from 'app/grpc';
-import {tap} from 'rxjs';
 
+import {brandIcons} from './brand-icons';
 import {BrandsItem} from './item/brands-item';
-
-function addCSS(document: Document, url: string) {
-  const cssId = 'brands-css';
-  if (!document.getElementById(cssId)) {
-    const head = document.head;
-    const link = document.createElement('link');
-    link.id = cssId;
-    link.rel = 'stylesheet';
-    link.type = 'text/css';
-    link.href = url;
-    link.media = 'all';
-    head.appendChild(link);
-  }
-}
 
 @Component({
   selector: 'app-brands',
@@ -53,27 +38,7 @@ export class Brands implements OnInit {
       ),
   });
 
-  // Was a raw Observable, only subscribed once the template's nested @for loops (three levels
-  // deep, gated behind itemsResource) reached the `| async`. That races Angular's SSR
-  // whenStable() check the same way the Articles list author lookup did — resource() registers
-  // its pending task through Angular's reactive graph (an effect, scheduled at construction)
-  // rather than lazy template subscription, so it doesn't race.
-  protected readonly iconsResource = rxResource({
-    id: 'brands-icons',
-    stream: () =>
-      this.#itemsClient.getBrandIcons(new Empty()).pipe(
-        tap((icons) => {
-          addCSS(this.#document, icons.css);
-        }),
-      ),
-  });
-
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that, since the template reads iconsResource.value() without an error() check
-  // of its own (a missing icon set just leaves the brand icons unrendered).
-  protected readonly iconsData = computed(() =>
-    this.iconsResource.hasValue() ? this.iconsResource.value() : undefined,
-  );
+  protected readonly iconsData = brandIcons();
 
   protected readonly errorMessage = errorMessage;
 
