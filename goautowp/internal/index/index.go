@@ -28,6 +28,8 @@ const (
 	factoriesCacheKey   = "GO_FACTORIES_3_%s"
 )
 
+var ErrCacheNotReady = errors.New("catalogue cache is not ready")
+
 type Cache struct {
 	redis      *redis.Client
 	repository *items.Repository
@@ -73,16 +75,7 @@ func (s *Cache) GenerateBrandsCache(ctx context.Context, lang string) error {
 func (s *Cache) BrandsCache(ctx context.Context, lang string) ([]*items.BrandsListLine, error) {
 	lang = items.NormalizeCacheLanguage(lang)
 
-	var cache []*items.BrandsListLine
-
-	item, err := s.redis.Get(ctx, fmt.Sprintf(brandsCacheKey, lang)).Result()
-	if err == nil {
-		err = json.Unmarshal([]byte(item), &cache) //nolint:musttag // Internal cache keys use Go field names.
-	} else if errors.Is(err, redis.Nil) {
-		err = nil
-	}
-
-	return cache, err
+	return readCache[[]*items.BrandsListLine](ctx, s.redis, fmt.Sprintf(brandsCacheKey, lang))
 }
 
 func (s *Cache) GenerateTopBrandsCache(ctx context.Context, lang string) error {
@@ -129,16 +122,7 @@ func (s *Cache) GenerateTopBrandsCache(ctx context.Context, lang string) error {
 func (s *Cache) TopBrandsCache(ctx context.Context, lang string) (TopBrandsCache, error) {
 	lang = items.NormalizeCacheLanguage(lang)
 
-	var cache TopBrandsCache
-
-	item, err := s.redis.Get(ctx, fmt.Sprintf(topBrandsCacheKey, lang)).Result()
-	if err == nil {
-		err = json.Unmarshal([]byte(item), &cache) //nolint:musttag // Internal cache keys use Go field names.
-	} else if errors.Is(err, redis.Nil) {
-		err = nil
-	}
-
-	return cache, err
+	return readCache[TopBrandsCache](ctx, s.redis, fmt.Sprintf(topBrandsCacheKey, lang))
 }
 
 func (s *Cache) GenerateTwinsCache(ctx context.Context, lang string) error {
@@ -197,16 +181,8 @@ func (s *Cache) GenerateTwinsCache(ctx context.Context, lang string) error {
 
 func (s *Cache) TwinsCache(ctx context.Context, lang string) (TwinsCache, error) {
 	lang = items.NormalizeCacheLanguage(lang)
-	twinsData := TwinsCache{}
 
-	item, err := s.redis.Get(ctx, fmt.Sprintf(twinsCacheKey, lang)).Result()
-	if err == nil {
-		err = json.Unmarshal([]byte(item), &twinsData) //nolint:musttag // Internal cache keys use Go field names.
-	} else if errors.Is(err, redis.Nil) {
-		err = nil
-	}
-
-	return twinsData, err
+	return readCache[TwinsCache](ctx, s.redis, fmt.Sprintf(twinsCacheKey, lang))
 }
 
 func (s *Cache) GenerateCategoriesCache(ctx context.Context, lang string) error {
@@ -246,16 +222,7 @@ func (s *Cache) GenerateCategoriesCache(ctx context.Context, lang string) error 
 func (s *Cache) CategoriesCache(ctx context.Context, lang string) ([]items.Item, error) {
 	lang = items.NormalizeCacheLanguage(lang)
 
-	var res []items.Item
-
-	item, err := s.redis.Get(ctx, fmt.Sprintf(categoriesCacheKey, lang)).Result()
-	if err == nil {
-		err = json.Unmarshal([]byte(item), &res) //nolint:musttag // Internal cache keys use Go field names.
-	} else if errors.Is(err, redis.Nil) {
-		err = nil
-	}
-
-	return res, err
+	return readCache[[]items.Item](ctx, s.redis, fmt.Sprintf(categoriesCacheKey, lang))
 }
 
 func (s *Cache) GeneratePersonsCache(
@@ -301,16 +268,7 @@ func (s *Cache) PersonsCache(
 ) ([]items.Item, error) {
 	lang = items.NormalizeCacheLanguage(lang)
 
-	var res []items.Item
-
-	item, err := s.redis.Get(ctx, fmt.Sprintf(personsCacheKey, pictureItemType, lang)).Result()
-	if err == nil {
-		err = json.Unmarshal([]byte(item), &res) //nolint:musttag // Internal cache keys use Go field names.
-	} else if errors.Is(err, redis.Nil) {
-		err = nil
-	}
-
-	return res, err
+	return readCache[[]items.Item](ctx, s.redis, fmt.Sprintf(personsCacheKey, pictureItemType, lang))
 }
 
 func (s *Cache) GenerateFactoriesCache(ctx context.Context, lang string) error {
@@ -357,14 +315,22 @@ func (s *Cache) GenerateFactoriesCache(ctx context.Context, lang string) error {
 func (s *Cache) FactoriesCache(ctx context.Context, lang string) ([]items.Item, error) {
 	lang = items.NormalizeCacheLanguage(lang)
 
-	var res []items.Item
+	return readCache[[]items.Item](ctx, s.redis, fmt.Sprintf(factoriesCacheKey, lang))
+}
 
-	item, err := s.redis.Get(ctx, fmt.Sprintf(factoriesCacheKey, lang)).Result()
-	if err == nil {
-		err = json.Unmarshal([]byte(item), &res) //nolint:musttag // Internal cache keys use Go field names.
-	} else if errors.Is(err, redis.Nil) {
-		err = nil
+func readCache[T any](ctx context.Context, client *redis.Client, key string) (T, error) {
+	var result T
+
+	data, err := client.Get(ctx, key).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return result, ErrCacheNotReady
 	}
 
-	return res, err
+	if err != nil {
+		return result, fmt.Errorf("index.readCache: get: %w", err)
+	}
+
+	err = json.Unmarshal(data, &result)
+
+	return result, errutil.Wrap(err, "index.readCache: decode")
 }

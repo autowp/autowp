@@ -10,14 +10,14 @@ import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 
 import {brandIcons} from './brand-icons';
 import {BrandsItem} from './item/brands-item';
 
 @Component({
   selector: 'app-brands',
-  imports: [RouterLink, BrandsItem],
+  imports: [ResourceStatus, RouterLink, BrandsItem],
   templateUrl: './brands.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -39,8 +39,6 @@ export class Brands implements OnInit {
   });
 
   protected readonly iconsData = brandIcons();
-
-  protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.BRANDS});

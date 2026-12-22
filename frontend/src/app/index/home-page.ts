@@ -10,7 +10,6 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {errorMessage} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 
 import {ItemOfDayCard} from '../item-of-day/item-of-day/item-of-day-card';
@@ -101,8 +100,6 @@ export class HomePage implements OnInit {
         }),
       ),
   });
-
-  protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.HOME});

@@ -266,6 +266,10 @@ func TestTopCategoriesList(t *testing.T) {
 	ctx := t.Context()
 	client := pb.NewItemsClient(conn)
 
+	idx, cacheErr := cnt.Index(ctx)
+	require.NoError(t, cacheErr)
+	require.NoError(t, idx.GenerateCategoriesCache(ctx, schema.RussianLanguageCode))
+
 	_, err := client.GetTopCategoriesList(ctx, &pb.GetTopCategoriesListRequest{
 		Language: schema.RussianLanguageCode,
 	})
@@ -375,6 +379,10 @@ func TestGetTwinsBrandsList(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	idx, cacheErr := cnt.Index(ctx)
+	require.NoError(t, cacheErr)
+	require.NoError(t, idx.GenerateTwinsCache(ctx, schema.RussianLanguageCode))
+
 	res, err := client.GetTopTwinsBrandsList(ctx, &pb.GetTopTwinsBrandsListRequest{
 		Language: schema.RussianLanguageCode,
 	})
@@ -396,6 +404,10 @@ func TestTopBrandsList(t *testing.T) {
 
 	client := pb.NewItemsClient(conn)
 
+	idx, cacheErr := cnt.Index(ctx)
+	require.NoError(t, cacheErr)
+	require.NoError(t, idx.GenerateTopBrandsCache(ctx, schema.RussianLanguageCode))
+
 	res, err := client.GetTopBrandsList(ctx, &pb.GetTopBrandsListRequest{
 		Language: schema.RussianLanguageCode,
 	})
@@ -409,6 +421,10 @@ func TestTopPersonsAuthorList(t *testing.T) {
 	ctx := t.Context()
 
 	client := pb.NewItemsClient(conn)
+
+	idx, cacheErr := cnt.Index(ctx)
+	require.NoError(t, cacheErr)
+	require.NoError(t, idx.GeneratePersonsCache(ctx, schema.PictureItemTypeAuthor, schema.RussianLanguageCode))
 
 	r, err := client.GetTopPersonsList(ctx, &pb.GetTopPersonsListRequest{
 		Language:        schema.RussianLanguageCode,
@@ -425,6 +441,10 @@ func TestTopPersonsContentList(t *testing.T) {
 
 	client := pb.NewItemsClient(conn)
 
+	idx, cacheErr := cnt.Index(ctx)
+	require.NoError(t, cacheErr)
+	require.NoError(t, idx.GeneratePersonsCache(ctx, schema.PictureItemTypeContent, schema.RussianLanguageCode))
+
 	r, err := client.GetTopPersonsList(ctx, &pb.GetTopPersonsListRequest{
 		Language:        schema.RussianLanguageCode,
 		PictureItemType: pb.PictureItemType_PICTURE_ITEM_CONTENT,
@@ -439,6 +459,10 @@ func TestTopFactoriesList(t *testing.T) {
 	ctx := t.Context()
 
 	client := pb.NewItemsClient(conn)
+
+	idx, cacheErr := cnt.Index(ctx)
+	require.NoError(t, cacheErr)
+	require.NoError(t, idx.GenerateFactoriesCache(ctx, schema.RussianLanguageCode))
 
 	r, err := client.GetTopFactoriesList(ctx, &pb.GetTopFactoriesListRequest{
 		Language: schema.RussianLanguageCode,

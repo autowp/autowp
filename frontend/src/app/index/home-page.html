@@ -50,11 +50,9 @@
     <h4>
       <ng-container i18n>Persons on photo</ng-container>&ngsp;<small><a routerLink="/persons" i18n>all</a></small>
     </h4>
-    @if (contentPersonsResource.error(); as error) {
-      <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-    } @else if (contentPersonsResource.isLoading()) {
-      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-    } @else if (contentPersonsResource.value(); as persons) {
+    <app-resource-status [resource]="contentPersonsResource" />
+    @if (contentPersonsResource.hasValue()) {
+      @let persons = contentPersonsResource.value();
       <p>
         @for (person of persons.items; track person.id) {
           <a [routerLink]="['/persons', person.id]">{{ person.name }}</a>,
@@ -68,11 +66,9 @@
     <h4>
       <ng-container i18n>Authors</ng-container>&ngsp;<small><a routerLink="/persons/authors" i18n>all</a></small>
     </h4>
-    @if (authorPersonsResource.error(); as error) {
-      <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-    } @else if (authorPersonsResource.isLoading()) {
-      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-    } @else if (authorPersonsResource.value(); as persons) {
+    <app-resource-status [resource]="authorPersonsResource" />
+    @if (authorPersonsResource.hasValue()) {
+      @let persons = authorPersonsResource.value();
       <p>
         @for (person of persons.items; track person.id) {
           <a [routerLink]="['/persons', person.id]">{{ person.name }}</a>,

@@ -10,11 +10,9 @@
   <h1 i18n>All brands</h1>
 </div>
 
-@if (itemsResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (itemsResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (itemsResource.value(); as items) {
+<app-resource-status [resource]="itemsResource" />
+@if (itemsResource.hasValue()) {
+  @let items = itemsResource.value();
   @for (line of items.lines; track line) {
     <div class="mb-3">
       @if (line) {

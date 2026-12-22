@@ -203,6 +203,14 @@ func NewServer(deps ServerDependencies) *Server {
 	}
 }
 
+func cacheError(err error) error {
+	if errors.Is(err, index.ErrCacheNotReady) {
+		return status.Error(codes.Unavailable, err.Error())
+	}
+
+	return status.Error(codes.Internal, err.Error())
+}
+
 func (s *Server) GetBrands(
 	ctx context.Context,
 	in *pb.GetBrandsRequest,
@@ -215,7 +223,7 @@ func (s *Server) GetBrands(
 
 	resultArray, err := s.index.BrandsCache(ctx, lang)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, cacheError(err)
 	}
 
 	result := make([]*pb.BrandsListLine, 0, len(resultArray))
@@ -275,7 +283,7 @@ func (s *Server) GetTopBrandsList(
 
 	cache, err := s.index.TopBrandsCache(ctx, in.GetLanguage())
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, cacheError(err)
 	}
 
 	brands := make([]*pb.TopBrandsListItem, len(cache.Items))
@@ -317,7 +325,7 @@ func (s *Server) GetTopPersonsList(
 
 	res, err := s.index.PersonsCache(ctx, pictureItemType, in.GetLanguage())
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, cacheError(err)
 	}
 
 	is := make([]*pb.TopPersonsListItem, len(res))
@@ -339,7 +347,7 @@ func (s *Server) GetTopFactoriesList(
 ) (*pb.TopFactoriesList, error) {
 	res, err := s.index.FactoriesCache(ctx, in.GetLanguage())
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, cacheError(err)
 	}
 
 	is := make([]*pb.TopFactoriesListItem, len(res))
@@ -363,7 +371,7 @@ func (s *Server) GetTopCategoriesList(
 ) (*pb.TopCategoriesList, error) {
 	res, err := s.index.CategoriesCache(ctx, in.GetLanguage())
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, cacheError(err)
 	}
 
 	is := make([]*pb.TopCategoriesListItem, len(res))
@@ -388,7 +396,7 @@ func (s *Server) GetTopTwinsBrandsList(
 ) (*pb.TopTwinsBrandsList, error) {
 	twinsData, err := s.index.TwinsCache(ctx, in.GetLanguage())
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, cacheError(err)
 	}
 
 	is := make([]*pb.TwinsBrandsListItem, len(twinsData.Res))
