@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/messaging"
+	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/gin-gonic/gin"
@@ -162,28 +164,48 @@ func TestRetryRemainingAchievementChats(t *testing.T) {
 	require.EqualValues(t, 2, second.Load())
 }
 
-func TestDistinctPictureChats(t *testing.T) {
-	t.Parallel()
-	svc, pool := chatFixture(t)
-	ctx := t.Context()
-	_, err := pool.ExecContext(ctx, `
+func pictureFixture(t *testing.T, pool *sql.DB) {
+	t.Helper()
+	_, err := pool.ExecContext(t.Context(), `
+ CREATE TEMP TABLE telegram_picture_delivery (LIKE public.telegram_picture_delivery INCLUDING ALL);
  CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL);
- CREATE TEMP TABLE picture (id bigint PRIMARY KEY, owner_id bigint);
+ CREATE TEMP TABLE picture (id bigint PRIMARY KEY,owner_id bigint,identity text,status text);
+ CREATE TEMP TABLE item (id bigint PRIMARY KEY,item_type_id int);
+ CREATE TEMP TABLE item_parent_cache (item_id bigint,parent_id bigint);
+ CREATE TEMP TABLE picture_item (item_id bigint,picture_id bigint);
+ INSERT INTO item VALUES(1,5),(2,5);
+ INSERT INTO item_parent_cache VALUES(10,1),(10,2);
+ INSERT INTO picture_item VALUES(10,7);
+ INSERT INTO picture VALUES(7,NULL,'example','accepted');
  INSERT INTO telegram_brand(chat_id,item_id,inbox,new) VALUES
  (5000000000,1,true,true),(5000000000,2,true,true),(5000000002,2,true,true);`)
 	require.NoError(t, err)
+}
 
-	brands := svc.db.From(schema.TelegramBrandTable).Select(schema.TelegramBrandTableItemIDCol)
+func TestDistinctPictureChats(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	pictureFixture(t, pool)
 
-	var ids []notificationChat
+	var ids []int64
 
-	err = svc.newPictureChats(1, brands).ScanStructsContext(ctx, &ids)
+	selectIDs := func(status schema.PictureStatus) {
+		t.Helper()
+
+		ids = nil
+		require.NoError(
+			t,
+			pictures.PictureNotificationRecipients(svc.db, 7, status).
+				Select(schema.TelegramBrandTableChatIDCol).
+				ScanValsContext(t.Context(), &ids),
+		)
+	}
+	selectIDs(schema.PictureStatusAccepted)
+	require.ElementsMatch(t, []int64{5000000000, 5000000002}, ids)
+	_, err := pool.ExecContext(t.Context(), "UPDATE picture SET status='inbox'")
 	require.NoError(t, err)
-	require.ElementsMatch(t, []notificationChat{{ID: 5000000000, Language: "en"}, {ID: 5000000002}}, ids)
-	ids = nil
-	err = svc.inboxPictureChats(sql.NullInt64{}, []int64{1, 2}).ScanStructsContext(ctx, &ids)
-	require.NoError(t, err)
-	require.Equal(t, []notificationChat{{ID: 5000000000, Language: "en"}}, ids)
+	selectIDs(schema.PictureStatusInbox)
+	require.Equal(t, []int64{5000000000}, ids)
 }
 
 func TestIdentityUpdateReplay(t *testing.T) {
@@ -237,6 +259,14 @@ func TestPictureBroadcastContinuesAfterError(t *testing.T) {
 				return nil, fmt.Errorf("read send: %w", err)
 			}
 
+			if _, err := pool.ExecContext(req.Context(), "SELECT 1"); err != nil {
+				return nil, fmt.Errorf("database unavailable during send: %w", err)
+			}
+
+			if !strings.Contains(req.Form.Get("text"), "example") {
+				return nil, errUnexpectedChat
+			}
+
 			if req.Form.Get("chat_id") == "1" && attempts.Add(1) == 1 {
 				return &http.Response{StatusCode: http.StatusTooManyRequests, Body: io.NopCloser(strings.NewReader(
 					`{"ok":false,"error_code":429,"description":"rate limit","parameters":{"retry_after":600}}`))}, nil
@@ -258,15 +288,12 @@ func TestPictureBroadcastContinuesAfterError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
-	_, err := pool.ExecContext(
-		ctx,
-		"CREATE TEMP TABLE telegram_picture_delivery (LIKE public.telegram_picture_delivery INCLUDING ALL)",
-	)
+	pictureFixture(t, pool)
+	_, err := pool.ExecContext(ctx, `
+ INSERT INTO telegram_brand(chat_id,item_id,new) VALUES(1,1,true),(-2,1,true),(3,1,true);
+ INSERT INTO telegram_picture_delivery(chat_id,language,picture_identity,picture_id,event_status)
+ VALUES(1,'','old',7,'accepted'),(-2,'','old',7,'accepted'),(3,'','old',7,'accepted');`)
 	require.NoError(t, err)
-
-	recipients := svc.db.From(goqu.L("(VALUES (1,''),(-2,''),(3,'')) AS c(chat_id,language)")).
-		Select(goqu.C("chat_id"), goqu.C("language"))
-	require.NoError(t, svc.enqueuePicture(ctx, recipients, "example"))
 
 	for _, body := range []string{"1", "2", "3", "2", "1"} {
 		require.NoError(t, svc.deliverPicture(ctx, amqp.Delivery{Body: []byte(body)}))
@@ -331,4 +358,92 @@ func TestUnsubscribeRollback(t *testing.T) {
 	var count int
 	require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM telegram_brand").Scan(&count))
 	require.Equal(t, 1, count)
+}
+
+func TestStalePictureJobs(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ name, change, status string }{
+		{"unsubscribed", "UPDATE telegram_brand SET new=false", "accepted"},
+		{"picture removed", "DELETE FROM picture", "accepted"},
+		{"approval withdrawn", "UPDATE picture SET status='removing'", "accepted"},
+		{"brand detached", "DELETE FROM item_parent_cache", "accepted"},
+		{"account rebound", "UPDATE telegram_chat SET user_id=8", "inbox"},
+		{"account deleted", "UPDATE users SET deleted=true", "inbox"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			svc, pool := chatFixture(t)
+			pictureFixture(t, pool)
+			ctx := t.Context()
+			_, err := pool.ExecContext(ctx, "UPDATE picture SET status=$1", tc.status)
+			require.NoError(t, err)
+			_, err = pool.ExecContext(ctx, tc.change)
+			require.NoError(t, err)
+
+			var id int64
+			require.NoError(t, pool.QueryRowContext(ctx, `INSERT INTO telegram_picture_delivery
+ (chat_id,language,picture_identity,picture_id,event_status,recipient_user_id)
+ VALUES(5000000000,'en','example',7,$1,7) RETURNING id`, tc.status).Scan(&id))
+			require.NoError(t, svc.deliverPicture(ctx, amqp.Delivery{Body: []byte(strconv.FormatInt(id, 10))}))
+
+			var count int
+			require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM telegram_picture_delivery").Scan(&count))
+			require.Zero(t, count)
+		})
+	}
+}
+
+func TestPictureDeliveryRetriesDatabaseWithoutResending(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	pictureFixture(t, pool)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP SEQUENCE notification_attempt;
+ CREATE FUNCTION pg_temp.fail_once() RETURNS trigger LANGUAGE plpgsql AS
+ $$ BEGIN IF nextval('pg_temp.notification_attempt')=1 THEN
+ RAISE EXCEPTION 'temporary failure' USING ERRCODE='40001'; END IF; RETURN OLD; END $$;
+ CREATE TRIGGER fail_once BEFORE DELETE ON telegram_picture_delivery FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_once();
+ INSERT INTO telegram_picture_delivery(chat_id,language,picture_identity,picture_id,event_status)
+ VALUES(5000000000,'en','example',7,'accepted');`)
+	require.NoError(t, err)
+
+	var sends int
+
+	svc.botClient = telegramRequest(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/sendMessage") {
+			sends++
+		}
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`)),
+		}, nil
+	})
+	require.NoError(t, svc.deliverPicture(ctx, amqp.Delivery{Body: []byte("1")}))
+	require.Equal(t, 1, sends)
+
+	var pending int
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM telegram_picture_delivery").Scan(&pending))
+	require.Zero(t, pending)
+}
+
+func TestLegacyPictureJobIsParked(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	pictureFixture(t, pool)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `INSERT INTO telegram_picture_delivery(chat_id,language,picture_identity)
+ VALUES (5000000000,'en','example')`)
+	require.NoError(t, err)
+	require.ErrorIs(t, svc.deliverPicture(ctx, amqp.Delivery{Body: []byte("1")}), errLegacyPictureJob)
+
+	var parked bool
+	require.NoError(
+		t,
+		pool.QueryRowContext(ctx, "SELECT published AND lease_until IS NULL FROM telegram_picture_delivery WHERE id=1").
+			Scan(&parked),
+	)
+	require.True(t, parked)
 }

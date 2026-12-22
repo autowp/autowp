@@ -10,6 +10,7 @@ import (
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/dbtx"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/textstorage"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/doug-martin/goqu/v9"
@@ -61,6 +62,10 @@ func (u *pictureUpload) attach(ctx context.Context, tx *goqu.TxDatabase, imageID
 	}
 
 	if submission := u.opts.Submission; submission != nil {
+		if err := queuePictureRecipients(ctx, tx, id, schema.PictureStatusInbox); err != nil {
+			return "", err
+		}
+
 		if err := users.IncrementUploadsTx(ctx, tx, u.opts.UserID); err != nil {
 			return "", fmt.Errorf("count upload: %w", err)
 		}

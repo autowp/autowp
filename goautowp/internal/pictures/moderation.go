@@ -171,6 +171,10 @@ func (s *Repository) acceptanceTx(
 	owner sql.NullInt64,
 	moderator int64,
 ) (func(), error) {
+	if err := queuePictureRecipients(ctx, tx, id, schema.PictureStatusAccepted); err != nil {
+		return nil, err
+	}
+
 	var notify func()
 
 	if s.awardAcceptance != nil {

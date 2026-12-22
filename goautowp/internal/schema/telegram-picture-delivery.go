@@ -11,6 +11,9 @@ const (
 
 var (
 	TelegramPictureDelivery         = goqu.T("telegram_picture_delivery")
+	TelegramPictureDeliveryPicture  = TelegramPictureDelivery.Col("picture_id")
+	TelegramPictureDeliveryStatus   = TelegramPictureDelivery.Col("event_status")
+	TelegramPictureDeliveryUser     = TelegramPictureDelivery.Col("recipient_user_id")
 	TelegramPictureDeliveryID       = TelegramPictureDelivery.Col("id")
 	TelegramPictureDeliveryChat     = TelegramPictureDelivery.Col(TelegramPictureDeliveryChatName)
 	TelegramPictureDeliveryLanguage = TelegramPictureDelivery.Col(TelegramPictureDeliveryLanguageName)

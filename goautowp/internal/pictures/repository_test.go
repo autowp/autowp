@@ -727,3 +727,37 @@ func TestAcceptanceRollsBackOnAwardFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, first && changed)
 }
+
+func TestUploadRollsBackOnPictureQueueFailure(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	ctx := t.Context()
+	pool, ok := db.Db.(*sql.DB)
+	require.True(t, ok)
+	pool.SetMaxOpenConns(1)
+
+	owner := createRandomUser(t, db)
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE telegram_picture_delivery (LIKE public.telegram_picture_delivery INCLUDING ALL);
+ CREATE FUNCTION pg_temp.reject_enqueue() RETURNS trigger LANGUAGE plpgsql AS
+ $$ BEGIN RAISE EXCEPTION 'injected enqueue failure'; END $$;
+ CREATE TRIGGER reject_enqueue BEFORE INSERT ON telegram_picture_delivery
+ FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.reject_enqueue();`)
+	require.NoError(t, err)
+	file, err := os.Open("../../tests/testdata/images/test.jpg")
+	require.NoError(t, err)
+
+	defer util.Close(file)
+
+	id, err := repo.AddPictureFromReader(
+		ctx,
+		file,
+		UploadOptions{UserID: owner, RemoteAddr: "127.0.0.1", Submission: &UserSubmission{}},
+	)
+	require.ErrorContains(t, err, "injected enqueue failure")
+	require.Zero(t, id)
+
+	count, err := db.From(schema.PictureTable).Where(schema.PictureTableOwnerIDCol.Eq(owner)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
+}

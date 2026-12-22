@@ -22,7 +22,6 @@ import (
 	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/messaging"
-	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/users"
@@ -69,7 +68,6 @@ type Service struct {
 	botClient           tgbotapi.HTTPClient
 	userRepository      *users.Repository
 	itemRepository      *items.Repository
-	picturesRepository  *pictures.Repository
 	messagingRepository *messaging.Repository
 	mockModeEnabled     bool
 }
@@ -81,7 +79,6 @@ func NewService(
 	userRepository *users.Repository,
 	itemRepository *items.Repository,
 	messagingRepository *messaging.Repository,
-	picturesRepository *pictures.Repository,
 ) *Service {
 	return &Service{
 		config:              config,
@@ -92,7 +89,6 @@ func NewService(
 		itemRepository:      itemRepository,
 		messagingRepository: messagingRepository,
 		mockModeEnabled:     false,
-		picturesRepository:  picturesRepository,
 	}
 }
 
@@ -106,24 +102,6 @@ func (s *Service) NotifyMessage(
 
 func (s *Service) NotifyAchievement(ctx context.Context, messageID, userID int64, text string) error {
 	return s.notifyChats(ctx, 0, userID, text, messageID)
-}
-
-func (s *Service) NotifyPicture(
-	ctx context.Context, picture *schema.PictureRow, itemRepository *items.Repository,
-) error {
-	itemIDsSelect, err := itemRepository.IDsSelect(query.ItemListOptions{
-		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-		ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
-			PictureItemsByItemID: &query.PictureItemListOptions{
-				PictureID: picture.ID,
-			},
-		},
-	})
-	if err != nil {
-		return fmt.Errorf("telegram.NotifyPicture: IDsSelect: %w", err)
-	}
-
-	return s.enqueuePicture(ctx, s.newPictureChats(picture.ID, itemIDsSelect), picture.Identity)
 }
 
 func (s *Service) WebhookInfo(ctx context.Context) error {
@@ -229,91 +207,12 @@ func (s *Service) SetupRouter(router *gin.Engine) {
 	})
 }
 
-func (s *Service) NotifyInbox(ctx context.Context, pictureID int64) error {
-	if pictureID == 0 {
-		return nil
-	}
-
-	brandIDs, err := s.itemRepository.IDs(ctx, query.ItemListOptions{
-		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-		ItemParentCacheDescendant: &query.ItemParentCacheListOptions{
-			PictureItemsByItemID: &query.PictureItemListOptions{
-				PictureID: pictureID,
-			},
-		},
-	})
-	if err != nil {
-		return fmt.Errorf("telegram.NotifyInbox: IDs: %w", err)
-	}
-
-	if len(brandIDs) > 0 {
-		picture, err := s.picturesRepository.Picture(
-			ctx,
-			&query.PictureListOptions{ID: pictureID},
-			nil,
-			pictures.OrderByNone,
-		)
-		if err != nil {
-			return fmt.Errorf("telegram.NotifyInbox: Picture: %w", err)
-		}
-
-		return s.enqueuePicture(ctx, s.inboxPictureChats(picture.OwnerID, brandIDs), picture.Identity)
-	}
-
-	return nil
-}
-
 type notificationChat struct {
 	ID       int64  `db:"chat_id"`
 	Language string `db:"language"`
 }
 
 const parallelChats = 4
-
-func (s *Service) newPictureChats(
-	pictureID int64,
-	itemIDsSelect *goqu.SelectDataset,
-) *goqu.SelectDataset {
-	return s.db.Select(schema.TelegramBrandTableChatIDCol, goqu.COALESCE(schema.UserTableLanguageCol, "").As("language")).
-		Distinct().
-		From(schema.TelegramBrandTable).
-		LeftJoin(schema.TelegramChatTable, goqu.On(schema.TelegramBrandTableChatIDCol.Eq(schema.TelegramChatTableChatIDCol))).
-		LeftJoin(schema.UserTable, goqu.On(schema.TelegramChatTableUserIDCol.Eq(schema.UserTableIDCol))).
-		Where(
-			schema.TelegramBrandTableItemIDCol.In(itemIDsSelect),
-			schema.TelegramBrandTableNewCol.IsTrue(),
-			schema.TelegramBrandTableChatIDCol.NotIn(
-				s.db.Select(schema.TelegramChatTableChatIDCol).
-					From(schema.TelegramChatTable).
-					Join(schema.PictureTable, goqu.On(schema.TelegramChatTableUserIDCol.Eq(schema.PictureTableOwnerIDCol))).
-					Where(schema.PictureTableIDCol.Eq(pictureID)),
-			),
-			schema.TelegramBrandTableChatIDCol.IsNotNull(),
-		)
-}
-
-func (s *Service) inboxPictureChats(
-	ownerID sql.NullInt64,
-	brandIDs []int64,
-) *goqu.SelectDataset {
-	sqSelect := s.db.Select(
-		schema.TelegramBrandTableChatIDCol, goqu.COALESCE(schema.UserTableLanguageCol, "").As("language"),
-	).
-		Distinct().
-		From(schema.TelegramBrandTable).
-		Join(schema.TelegramChatTable, goqu.On(schema.TelegramBrandTableChatIDCol.Eq(schema.TelegramChatTableChatIDCol))).
-		Join(schema.UserTable, goqu.On(schema.TelegramChatTableUserIDCol.Eq(schema.UserTableIDCol))).
-		Where(
-			schema.TelegramBrandTableItemIDCol.In(brandIDs),
-			schema.TelegramBrandTableInboxCol.IsTrue(),
-			schema.UserTableDeletedCol.IsFalse(),
-		)
-	if ownerID.Valid {
-		sqSelect = sqSelect.Where(schema.UserTableIDCol.Neq(ownerID.Int64))
-	}
-
-	return sqSelect
-}
 
 func (s *Service) notifyChats(ctx context.Context, fromID, userID int64, text string, messageID int64) error {
 	fromName := "New personal message"

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/Nerzal/gocloak/v14"
-	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/i18nbundle"
@@ -22,7 +21,6 @@ import (
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/messaging"
-	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/textstorage"
 	"github.com/autowp/goautowp/internal/users"
@@ -86,19 +84,6 @@ func TestInboxCommand(t *testing.T) {
 		},
 		i18n,
 	)
-	complianceRepo := compliance.NewRepository(goquDB, textStorageRepo)
-
-	picturesRepo := pictures.NewRepository(pictures.RepositoryDependencies{
-		DB:                    goquDB,
-		ImageStorage:          imageStorage,
-		TextStorageRepository: textStorageRepo,
-		ItemsRepository:       itemRepo,
-		ComplianceRepository:  complianceRepo,
-		RabbitMQ:              cfg.RabbitMQ,
-		DuplicateFinderConfig: cfg.DuplicateFinder,
-		AfterPictureAccepted:  func(context.Context) error { return nil },
-	})
-
 	userID := createRandomUser(ctx, t, goquDB)
 
 	repository := NewService(
@@ -108,7 +93,6 @@ func TestInboxCommand(t *testing.T) {
 		usersRepo,
 		itemRepo,
 		messagingRepo,
-		picturesRepo,
 	)
 	repository.enableMockMode()
 

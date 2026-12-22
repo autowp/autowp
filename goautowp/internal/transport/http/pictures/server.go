@@ -24,7 +24,6 @@ import (
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/autowp/goautowp/internal/telegram"
 	"github.com/autowp/goautowp/internal/transport/grpc/picturemapper"
 	"github.com/autowp/goautowp/internal/transport/http/httperrors"
 	"github.com/autowp/goautowp/internal/transport/picturevalidation"
@@ -62,7 +61,6 @@ type Server struct {
 	imageStorage         *storage.Storage
 	itemOfDay            *itemofday.Repository
 	itemsRepository      *items.Repository
-	notifyInbox          func(context.Context, int64) error
 	itemOfDayCached      ItemOfDayCache
 	inboxBrandsCached    InboxBrandsCache
 }
@@ -75,7 +73,6 @@ type ServerDependencies struct {
 	ImageStorage         *storage.Storage
 	ItemOfDay            *itemofday.Repository
 	ItemsRepository      *items.Repository
-	TelegramService      *telegram.Service
 	ItemOfDayCached      ItemOfDayCache
 	InboxBrandsCached    InboxBrandsCache
 }
@@ -89,7 +86,6 @@ func NewServer(deps ServerDependencies) *Server {
 		imageStorage:         deps.ImageStorage,
 		itemOfDay:            deps.ItemOfDay,
 		itemsRepository:      deps.ItemsRepository,
-		notifyInbox:          deps.TelegramService.NotifyInbox,
 		itemOfDayCached:      deps.ItemOfDayCached,
 		inboxBrandsCached:    deps.InboxBrandsCached,
 	}
@@ -337,7 +333,6 @@ func (s *Server) afterUpload(ctx context.Context, id int64) {
 		"flush item of day",
 		func(ctx context.Context) error { return s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, id) },
 	)
-	run("notify inbox", func(ctx context.Context) error { return s.notifyInbox(ctx, id) })
 }
 
 func (s *Server) detectLanguage(ctx *gin.Context) (string, error) {

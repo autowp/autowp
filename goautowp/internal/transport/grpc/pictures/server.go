@@ -29,7 +29,6 @@ import (
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/autowp/goautowp/internal/telegram"
 	"github.com/autowp/goautowp/internal/textstorage"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemextractor"
@@ -80,7 +79,6 @@ type Server struct {
 	userRepository        *users.Repository
 	duplicateFinder       *duplicatefinder.Finder
 	textStorageRepository *textstorage.Repository
-	telegramService       *telegram.Service
 	itemRepository        *items.Repository
 	locations             map[string]*time.Location
 	locationsMutex        sync.Mutex
@@ -101,7 +99,6 @@ type ServerDependencies struct {
 	UserRepository        *users.Repository
 	DuplicateFinder       *duplicatefinder.Finder
 	TextStorageRepository *textstorage.Repository
-	TelegramService       *telegram.Service
 	ItemRepository        *items.Repository
 	PictureExtractor      *pictureextractor.Extractor
 	PictureItemExtractor  *pictureitemextractor.Extractor
@@ -121,7 +118,6 @@ func NewServer(deps ServerDependencies) *Server {
 		userRepository:        deps.UserRepository,
 		duplicateFinder:       deps.DuplicateFinder,
 		textStorageRepository: deps.TextStorageRepository,
-		telegramService:       deps.TelegramService,
 		itemRepository:        deps.ItemRepository,
 		locations:             make(map[string]*time.Location),
 		locationsMutex:        sync.Mutex{},
@@ -2386,8 +2382,6 @@ func (s *Server) notifyAccepted(
 	var result error
 
 	if isFirstTimeAccepted {
-		result = s.telegramService.NotifyPicture(ctx, pic, s.itemRepository)
-
 		err := s.sendLocalizedMessage(
 			ctx, userID, pic.OwnerID, "pm/your-picture-accepted-%s",
 			func(lang string) (map[string]any, error) {
@@ -2401,7 +2395,7 @@ func (s *Server) notifyAccepted(
 				}, nil
 			})
 		if err != nil {
-			result = errors.Join(result, fmt.Errorf("sendLocalizedMessage: %w", err))
+			result = fmt.Errorf("sendLocalizedMessage: %w", err)
 		}
 	}
 

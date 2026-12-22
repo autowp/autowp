@@ -70,22 +70,10 @@ func TestAfterUploadContinuesAfterDisconnectAndCacheFailures(t *testing.T) {
 	cancel()
 
 	caches := &failingUploadCaches{}
-	notified := false
 	server := Server{
 		inboxBrandsCached: caches,
 		itemOfDayCached:   caches,
-		notifyInbox: func(ctx context.Context, id int64) error {
-			require.NoError(t, ctx.Err())
-			_, bounded := ctx.Deadline()
-			require.True(t, bounded)
-			require.EqualValues(t, 23, id)
-
-			notified = true
-
-			return context.DeadlineExceeded
-		},
 	}
 	server.afterUpload(ctx, 23)
 	require.Equal(t, 2, caches.calls)
-	require.True(t, notified)
 }

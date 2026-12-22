@@ -1289,11 +1289,6 @@ func (s *Container) picturesRESTLocked(ctx context.Context) (*pictureshttp.Serve
 		return nil, err
 	}
 
-	ts, err := s.telegramServiceLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	pictureNameFormatter := pictures.NewPictureNameFormatter(
 		items.NewItemNameFormatter(i18nBundle),
 		i18nBundle,
@@ -1318,7 +1313,6 @@ func (s *Container) picturesRESTLocked(ctx context.Context) (*pictureshttp.Serve
 		ItemOfDay:            itemOfDayRepo,
 		ItemsRepository:      itemsRepo,
 
-		TelegramService:   ts,
 		ItemOfDayCached:   itemOfDayCached,
 		InboxBrandsCached: inboxBrandsCached,
 	}), nil
@@ -1635,11 +1629,6 @@ func (s *Container) telegramServiceLocked(ctx context.Context) (*telegram.Servic
 			return nil, err
 		}
 
-		picturesRepository, err := s.picturesRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		s.telegramService = telegram.NewService(
 			s.Config().Telegram,
 			db,
@@ -1647,7 +1636,6 @@ func (s *Container) telegramServiceLocked(ctx context.Context) (*telegram.Servic
 			userRepository,
 			itemRepository,
 			messagingRepository,
-			picturesRepository,
 		)
 	}
 
@@ -2380,11 +2368,6 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 			return nil, err
 		}
 
-		tg, err := s.telegramServiceLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		itemRepository, err := s.itemsRepositoryLocked(ctx)
 		if err != nil {
 			return nil, err
@@ -2414,7 +2397,6 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 			UserRepository:        userRepository,
 			DuplicateFinder:       duplicateFinder,
 			TextStorageRepository: textStorageRepository,
-			TelegramService:       tg,
 			ItemRepository:        itemRepository,
 			PictureExtractor:      s.PictureExtractor(),
 			PictureItemExtractor:  s.PictureItemExtractor(),

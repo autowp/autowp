@@ -14,6 +14,9 @@ import (
 
 var errDeliveryClosed = errors.New("delivery channel closed")
 
+// ErrRetryDelivery leaves the message unacknowledged for redelivery after reconnect.
+var ErrRetryDelivery = errors.New("retry delivery after reconnect")
+
 type Handler func(context.Context, amqp.Delivery) error
 
 // Consume acknowledges a delivery only after success or confirmed publication to the failed queue.
@@ -71,6 +74,10 @@ func handleDelivery(ctx context.Context, msg amqp.Delivery, failed *Publisher, h
 	if err := handle(ctx, msg); err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("interrupted: %w", ctx.Err())
+		}
+
+		if errors.Is(err, ErrRetryDelivery) {
+			return fmt.Errorf("defer %s: %w", name, err)
 		}
 
 		logging.Errorf("parking failed %s job: %v", name, err)

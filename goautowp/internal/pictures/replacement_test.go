@@ -21,12 +21,21 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
  CREATE TEMP TABLE picture (id integer primary key,owner_id integer,identity text,status text,
  replace_picture_id integer,author_suppression_id integer,accept_datetime timestamptz,
  removing_date timestamptz,change_status_user_id integer);
- CREATE TEMP TABLE picture_item(picture_id integer,type integer);
- INSERT INTO picture_item VALUES (12,2),(12,1);
+ CREATE TEMP TABLE picture_item(picture_id integer,type integer,item_id integer);
+ INSERT INTO picture_item VALUES (12,2,NULL),(12,1,901);
+ CREATE TEMP TABLE item (id integer,item_type_id integer);
+ CREATE TEMP TABLE item_parent_cache(item_id integer,parent_id integer);
+ CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL);
+ CREATE TEMP TABLE telegram_chat (LIKE public.telegram_chat INCLUDING ALL);
+ CREATE TEMP TABLE telegram_picture_delivery
+ (LIKE public.telegram_picture_delivery INCLUDING ALL,CONSTRAINT stop_enqueue CHECK(false));
+ INSERT INTO item VALUES(902,5);
+ INSERT INTO item_parent_cache VALUES(901,902);
+ INSERT INTO telegram_brand(chat_id,item_id,new) VALUES(5000000,902,true);
  CREATE TEMP TABLE picture_author_suggestion(picture_id integer);
  INSERT INTO picture_author_suggestion VALUES(12);
  CREATE TEMP TABLE author_cleanup_outbox (LIKE public.author_cleanup_outbox INCLUDING ALL);
- CREATE TEMP TABLE users(id integer primary key,pictures_total integer);
+ CREATE TEMP TABLE users(id integer primary key,pictures_total integer,deleted boolean,language text);
  CREATE TEMP TABLE comment_message(id integer primary key,parent_id integer,
  type_id integer,item_id integer,datetime timestamptz DEFAULT now());
  CREATE TEMP TABLE comment_topic (LIKE public.comment_topic INCLUDING ALL);
@@ -94,8 +103,19 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 	_, err = pool.ExecContext(ctx, "ALTER TABLE pg_temp.log_event_picture DROP CONSTRAINT stop_audit")
 	require.NoError(t, err)
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
+	require.ErrorContains(t, err, "stop_enqueue")
+	checkReplacement(t, db, false)
+
+	_, err = pool.ExecContext(ctx, "ALTER TABLE pg_temp.telegram_picture_delivery DROP CONSTRAINT stop_enqueue")
+	require.NoError(t, err)
+	_, err = repo.AcceptReplacement(ctx, 12, 9)
 	require.NoError(t, err)
 	checkReplacement(t, db, true)
+
+	var jobs int
+	require.NoError(t, pool.QueryRowContext(ctx, `SELECT count(*) FROM telegram_picture_delivery
+ WHERE picture_id=12 AND event_status='accepted' AND chat_id=5000000`).Scan(&jobs))
+	require.Equal(t, 1, jobs)
 
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
 	require.ErrorIs(t, err, sql.ErrNoRows)
