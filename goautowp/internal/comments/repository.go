@@ -326,7 +326,14 @@ func (s *Repository) QueueDeleteMessage(
 	defer cancel()
 
 	if err := s.notifyCommentDeleted(followup, author, byUserID, reason); err != nil {
-		slog.ErrorContext(followup, "comment deletion notification failed", "comment_id", commentID, "error", err)
+		slog.ErrorContext(
+			followup,
+			"comment deletion notification failed",
+			commentIDLogKey,
+			commentID,
+			errorLogKey,
+			err,
+		)
 	}
 
 	return nil

@@ -28,7 +28,9 @@ func TestNotificationDelivery(t *testing.T) {
 
 	_, err = pool.ExecContext(ctx, `
  CREATE TEMP TABLE users(id int,identity text,language text default 'en',deleted boolean default false);
- CREATE TEMP TABLE comment_message(id int,author_id int,item_id int default 55,type_id int default 5,
+ CREATE TEMP TABLE comment_topic_view(LIKE public.comment_topic_view INCLUDING ALL);
+ CREATE TEMP TABLE comment_message(id int,datetime timestamptz default now(),author_id int,
+ item_id int default 55,type_id int default 5,
  deleted boolean default false);
  CREATE TEMP TABLE comment_notification(LIKE public.comment_notification INCLUDING ALL);
  CREATE TEMP TABLE comment_notification_recipient(LIKE public.comment_notification_recipient INCLUDING ALL);
@@ -38,9 +40,10 @@ func TestNotificationDelivery(t *testing.T) {
  CREATE TEMP TABLE personal_message(LIKE public.personal_message INCLUDING ALL);
  CREATE TEMP TABLE telegram_chat(LIKE public.telegram_chat INCLUDING ALL);
  CREATE TEMP TABLE telegram_message_delivery(LIKE public.telegram_message_delivery INCLUDING ALL);
- INSERT INTO users(id) SELECT generate_series(1,6);
+ INSERT INTO users(id) SELECT generate_series(1,9);
+
+ INSERT INTO comment_topic_subscribe(type_id,item_id,user_id) SELECT 5,55,generate_series(1,9);
  INSERT INTO comment_message(id,author_id) VALUES(99,2),(100,1),(101,1),(102,3);
- INSERT INTO comment_topic_subscribe(type_id,item_id,user_id) SELECT 5,55,generate_series(1,6);
  INSERT INTO user_user_preferences VALUES(3,1,true,false),(4,1,false,true);
  ALTER TABLE personal_message ADD CONSTRAINT fail_one CHECK(to_user_id<>5);`)
 	require.NoError(t, err)
@@ -62,13 +65,27 @@ func TestNotificationDelivery(t *testing.T) {
 	}
 	queue(100, 99)
 	queue(101, 102)
+	require.NoError(t, repo.View(ctx, 7, schema.CommentMessageTypeIDForums, 55))
+	require.NoError(t, repo.UnSubscribe(ctx, 8, schema.CommentMessageTypeIDForums, 55))
+	require.NoError(t, repo.Subscribe(ctx, 8, schema.CommentMessageTypeIDForums, 55))
+	// The first successful insert mutes a later recipient after the list was read.
+	_, err = pool.ExecContext(ctx, `
+ CREATE FUNCTION pg_temp.mute_later() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+ INSERT INTO user_user_preferences VALUES(9,1,false,true);
+ RETURN NEW;
+ END; $$;
+ CREATE TRIGGER mute_later AFTER INSERT ON personal_message FOR EACH ROW EXECUTE FUNCTION pg_temp.mute_later();`)
+	require.NoError(t, err)
+	_, err = pool.ExecContext(ctx, "UPDATE comment_notification SET attempts=5 WHERE comment_id=100")
+	require.NoError(t, err)
 	deliverFirstJob(t, repo, cfg.RabbitMQ)
 
 	table := schema.CommentNotification
 	retry, err := db.From(table).Where(
 		schema.CommentNotificationID.Eq(100),
 		table.Col(schema.CommentNotificationPublishedName).IsFalse(),
-		table.Col(schema.CommentNotificationAttemptsName).Eq(1),
+		table.Col(schema.CommentNotificationAttemptsName).Eq(0),
 		table.Col(schema.CommentNotificationLeaseName).Gt(schema.Now()),
 	).CountContext(ctx)
 	require.NoError(t, err)
@@ -85,6 +102,11 @@ func TestNotificationDelivery(t *testing.T) {
 	}
 	require.Equal(t, []int64{2, 6}, read())
 
+	var failed []int64
+	require.NoError(t, db.From(schema.CommentNotificationRecipient).Select(schema.CommentRecipientUser).
+		Where(schema.CommentRecipientAttempts.Eq(1)).ScanValsContext(ctx, &failed))
+	require.Equal(t, []int64{5}, failed)
+
 	var text string
 
 	found, err := db.From(schema.PersonalMessageTable).Select(schema.PersonalMessageTableContentsCol).
@@ -100,6 +122,23 @@ func TestNotificationDelivery(t *testing.T) {
 	require.NoError(t, repo.DeliverNotifications(ctx, 100))
 	require.NoError(t, repo.DeliverNotifications(ctx, 101))
 	require.Equal(t, []int64{2, 5, 6}, read())
+
+	// An exhausted recipient cannot prevent another recipient from retrying.
+	_, err = pool.ExecContext(ctx, `
+ INSERT INTO comment_message(id,author_id) VALUES(103,1);
+ UPDATE comment_topic_subscribe SET sent=(user_id NOT IN (2,5));
+ ALTER TABLE personal_message ADD CONSTRAINT fail_again CHECK(to_user_id<>5) NOT VALID;`)
+	require.NoError(t, err)
+	queue(103, 0)
+
+	_, err = pool.ExecContext(ctx, `
+ UPDATE comment_notification_recipient SET attempts=6 WHERE comment_id=103 AND user_id=2`)
+	require.NoError(t, err)
+	require.ErrorIs(t, repo.DeliverNotifications(ctx, 103), errRecipientsPending)
+	_, err = pool.ExecContext(ctx, "ALTER TABLE personal_message DROP CONSTRAINT fail_again")
+	require.NoError(t, err)
+	require.ErrorIs(t, repo.DeliverNotifications(ctx, 103), errRecipientsExhausted)
+	require.Equal(t, []int64{2, 5, 5, 6}, read())
 }
 
 func TestConcurrentCommentNotifications(t *testing.T) {
