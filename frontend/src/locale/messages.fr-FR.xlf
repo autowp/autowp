@@ -17146,6 +17146,22 @@ Supprimer l'utilisateur
         </context-group>
         <target state="translated">Carte en plein écran</target>
       </trans-unit>
+      <trans-unit id="1631458293764154591" datatype="html">
+        <source>Photos by this person</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/persons/person/info/persons-person-info.ts</context>
+          <context context-type="linenumber">60</context>
+        </context-group>
+        <target state="translated">Photos prises par cette personne</target>
+      </trans-unit>
+      <trans-unit id="6268639793471254698" datatype="html">
+        <source>Photos of this person</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/persons/person/info/persons-person-info.ts</context>
+          <context context-type="linenumber">66</context>
+        </context-group>
+        <target state="translated">Photos où figure cette personne</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

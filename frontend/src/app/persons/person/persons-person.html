@@ -9,12 +9,10 @@
       </li>
     </ol>
   </nav>
-
-  @if (itemResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (itemResource.isLoading()) {
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-  } @else if (itemResource.value(); as item) {
+}
+<app-resource-status [resource]="itemResource" />
+@if (itemData(); as item) {
+  @if (!pageEnv.layoutParams().isGalleryPage) {
     <div class="page-header">
       <h1 [innerHTML]="item.nameHtml"></h1>
     </div>
@@ -25,6 +23,5 @@
       </p>
     }
   }
+  <router-outlet />
 }
-
-<router-outlet />

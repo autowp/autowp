@@ -1,14 +1,10 @@
 import type {RouteParam} from '@utils/route-param';
 
-import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {ActivatedRoute} from '@angular/router';
+import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
+import {rxResource} from '@angular/core/rxjs-interop';
 import {
-  ItemFields,
   ItemLinkListOptions,
   ItemLinksRequest,
-  ItemRequest,
-  ItemType,
   PictureFields,
   PictureItemListOptions,
   PictureItemType,
@@ -17,130 +13,97 @@ import {
   PictureStatus,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
-import {authenticatedParams, AuthService, Role} from '@services/auth-service';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
-import {NotFoundService} from '@services/not-found';
-import {PageEnvService} from '@services/page-env.service';
-import {PageId} from '@services/page-id';
-import {requireRouteParent} from '@utils/require-route-parent';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {RemarkModule} from 'ngx-remark';
-import {catchError, map, of, switchMap} from 'rxjs';
+import {map} from 'rxjs';
 
 import {Paginator} from '../../../paginator/paginator/paginator';
 import {Thumbnail} from '../../../thumbnail/thumbnail/thumbnail';
+import {PersonsPerson} from '../persons-person';
+
+function parsePage(value: RouteParam): number {
+  const page = Number(Array.isArray(value) ? value[0] : value);
+  return Number.isInteger(page) && page > 0 && page <= 2147483647 ? page : 1;
+}
+
 @Component({
   selector: 'app-persons-person-info',
-  imports: [Paginator, Thumbnail, RemarkModule],
+  imports: [ResourceStatus, Paginator, Thumbnail, RemarkModule],
   templateUrl: './persons-person-info.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PersonsPersonInfo {
-  readonly #notFound = inject(NotFoundService);
-  readonly #route = inject(ActivatedRoute);
   readonly #itemsClient = inject(ItemsClient);
   readonly #auth = inject(AuthService);
-  readonly #pageEnv = inject(PageEnvService);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
 
-  protected readonly isModer = this.#auth.hasRole(Role.MODER);
+  protected readonly itemData = inject(PersonsPerson).itemData;
+  readonly #itemID = computed(() => this.itemData()?.id);
 
-  readonly #itemID = toSignal(requireRouteParent(this.#route).paramMap.pipe(map((params) => params.get('id') ?? '')), {
-    requireSync: true,
-  });
-
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
-
-  protected readonly itemResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: `persons-person-info-item-${this.#itemID()}`,
-    params: () => this.#itemID(),
-    stream: ({params: id}) =>
-      this.#itemsClient
-        .item(
-          new ItemRequest({
-            fields: new ItemFields({
-              description: true,
-              nameText: true,
-            }),
-            id,
-            language: this.#languageService.language,
-          }),
-        )
-        .pipe(switchMap((item) => (item.itemTypeId === ItemType.ITEM_TYPE_PERSON ? of(item) : notFoundError()))),
-  });
+  readonly author_page = input(1, {transform: parsePage});
+  readonly content_page = input(1, {transform: parsePage});
 
   protected readonly linksResource = rxResource({
-    id: `persons-person-info-links-${this.#itemID()}`,
+    id: `persons-person-info-links-${this.#itemID() ?? ''}`,
     params: () => this.#itemID(),
     stream: ({params: itemID}) =>
-      this.#itemsClient.getItemLinks(new ItemLinksRequest({options: new ItemLinkListOptions({itemId: itemID})})).pipe(
-        map((response) => response.items ?? []),
-        catchError(() => of([])),
-      ),
+      this.#itemsClient
+        .getItemLinks(new ItemLinksRequest({options: new ItemLinkListOptions({itemId: itemID})}))
+        .pipe(map((response) => response.items ?? [])),
   });
 
-  protected readonly authorPicturesResource = this.createPicturesResource(PictureItemType.PICTURE_ITEM_AUTHOR);
-  protected readonly contentPicturesResource = this.createPicturesResource(PictureItemType.PICTURE_ITEM_CONTENT);
+  protected readonly sections = [
+    {
+      title: $localize`Photos by this person`,
+      pageParam: 'author_page',
+      prefix: ['author'],
+      resource: this.createPicturesResource(PictureItemType.PICTURE_ITEM_AUTHOR, this.author_page),
+    },
+    {
+      title: $localize`Photos of this person`,
+      pageParam: 'content_page',
+      prefix: [],
+      resource: this.createPicturesResource(PictureItemType.PICTURE_ITEM_CONTENT, this.content_page),
+    },
+  ];
 
-  protected readonly errorMessage = errorMessage;
-
-  constructor() {
-    effect(() => {
-      if (isNotFoundError(this.itemResource.error())) {
-        this.#notFound.report();
-        return;
-      }
-
-      // resource.value() throws while its resource is in an error state - hasValue() is the
-      // reactive guard against that.
-      if (!this.itemResource.hasValue()) {
-        return;
-      }
-
-      const item = this.itemResource.value();
-      this.#pageEnv.set({
-        pageId: PageId.PERSON,
-        title: item.nameText,
-      });
-    });
-  }
-  private createPicturesResource(typeId: PictureItemType) {
+  private createPicturesResource(typeId: PictureItemType, currentPage: () => number) {
     const section = typeId === PictureItemType.PICTURE_ITEM_AUTHOR ? 'author' : 'content';
     return rxResource({
-      id: `persons-person-info-${section}-pictures-${this.#itemID()}${this.#auth.authenticated() ? '-auth' : ''}`,
-      params: () => authenticatedParams(this.#auth.authenticated(), {itemID: this.#itemID(), page: this.page()}),
+      id: `persons-person-info-${section}-pictures-${this.#itemID() ?? ''}${this.#auth.authenticated() ? '-auth' : ''}`,
+      params: () => {
+        const itemID = this.#itemID();
+        return itemID ? authenticatedParams(this.#auth.authenticated(), {itemID, page: currentPage()}) : undefined;
+      },
       stream: ({params: {itemID, page}}) =>
-        this.#picturesClient
-          .getPictures(
-            new PicturesRequest({
-              fields: new PictureFields({
-                commentsCount: true,
-                moderVote: true,
-                nameHtml: true,
-                nameText: true,
-                thumbMedium: true,
-                views: true,
-                votes: true,
-              }),
-              language: this.#languageService.language,
-              limit: 12,
-              options: new PictureListOptions({
-                pictureItem: new PictureItemListOptions({
-                  itemId: itemID,
-                  typeId,
-                }),
-                status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-              }),
-              order: PicturesRequest.Order.ORDER_LIKES,
-              page,
-              paginator: true,
+        this.#picturesClient.getPictures(
+          new PicturesRequest({
+            fields: new PictureFields({
+              commentsCount: true,
+              moderVote: true,
+              nameHtml: true,
+              nameText: true,
+              thumbMedium: true,
+              views: true,
+              votes: true,
             }),
-          )
-          .pipe(catchError(() => of(null))),
+            language: this.#languageService.language,
+            limit: 12,
+            options: new PictureListOptions({
+              pictureItem: new PictureItemListOptions({
+                itemId: itemID,
+                typeId,
+              }),
+              status: PictureStatus.PICTURE_STATUS_ACCEPTED,
+            }),
+            order: PicturesRequest.Order.ORDER_LIKES,
+            page,
+            paginator: true,
+          }),
+        ),
     });
   }
 }

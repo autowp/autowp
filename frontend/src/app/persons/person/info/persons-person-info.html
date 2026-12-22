@@ -1,56 +1,37 @@
-@if (itemResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (itemResource.value(); as item) {
-  @if (linksResource.value(); as links) {
-    @if (links.length > 0 || item.description) {
-      <div class="card card-body mb-4">
-        <remark [markdown]="item.description" />
-        @if (links.length > 0) {
-          <p>
-            <ng-container i18n>Web-site:</ng-container>&ngsp;
-            @for (link of links; track link) {
-              <a [href]="link.url">{{ link.name ? link.name : link.url }}</a>
-              <br />
-            }
-          </p>
-        }
-      </div>
+<app-resource-status [resource]="linksResource" /> @let links = linksResource.hasValue() ? linksResource.value() : [];
+@let description = itemData()?.description;
+@if (links.length || description) {
+  <div class="card card-body mb-4">
+    @if (description) {
+      <remark [markdown]="description" />
     }
-  }
+    @if (links.length) {
+      <p>
+        <ng-container i18n>Web-site:</ng-container>&ngsp;
+        @for (link of links; track link) {
+          <a [href]="link.url">{{ link.name ? link.name : link.url }}</a>
+          <br />
+        }
+      </p>
+    }
+  </div>
 }
-
-@if (authorPicturesResource.value(); as data) {
-  @if ((data.items || []).length > 0) {
-    <div>
-      <h3 i18n>Pictures</h3>
+@for (section of sections; track section.pageParam) {
+  @let data = section.resource.hasValue() ? section.resource.value() : undefined;
+  @if (section.resource.error() || section.resource.isLoading() || data?.items?.length || data?.paginator?.pageCount) {
+    <h3>{{ section.title }}</h3>
+    <app-resource-status [resource]="section.resource" />
+    @if (data) {
       <div class="row">
-        @for (picture of data.items || []; track picture) {
+        @for (picture of data.items; track picture.id) {
           <div class="col-6 col-md-4 col-lg-3">
-            <app-thumbnail [picture]="picture" [route]="['author', picture.identity]" />
+            <app-thumbnail [picture]="picture" [route]="section.prefix.concat(picture.identity)" />
           </div>
         }
       </div>
       @if (data.paginator) {
-        <app-paginator [data]="data.paginator" />
+        <app-paginator [data]="data.paginator" [pageParam]="section.pageParam" />
       }
-    </div>
-  }
-}
-
-@if (contentPicturesResource.value(); as data) {
-  @if ((data.items || []).length > 0) {
-    <div>
-      <h3 i18n>Pictures</h3>
-      <div class="row">
-        @for (picture of data.items || []; track picture) {
-          <div class="col-6 col-md-4 col-lg-3">
-            <app-thumbnail [picture]="picture" [route]="[picture.identity]" />
-          </div>
-        }
-      </div>
-      @if (data.paginator) {
-        <app-paginator [data]="data.paginator" />
-      }
-    </div>
+    }
   }
 }

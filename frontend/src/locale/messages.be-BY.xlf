@@ -17117,6 +17117,22 @@ Use the same button, form, or email address to report material that infringes a 
         </context-group>
         <target state="translated">Поўнаэкранны рэжым карты</target>
       </trans-unit>
+      <trans-unit id="1631458293764154591" datatype="html">
+        <source>Photos by this person</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/persons/person/info/persons-person-info.ts</context>
+          <context context-type="linenumber">60</context>
+        </context-group>
+        <target state="translated">Здымкі гэтага аўтара</target>
+      </trans-unit>
+      <trans-unit id="6268639793471254698" datatype="html">
+        <source>Photos of this person</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/persons/person/info/persons-person-info.ts</context>
+          <context context-type="linenumber">66</context>
+        </context-group>
+        <target state="translated">Здымкі з гэтым чалавекам</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

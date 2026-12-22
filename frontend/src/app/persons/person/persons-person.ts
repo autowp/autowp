@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink, RouterOutlet} from '@angular/router';
 import {ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
@@ -8,11 +8,12 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 @Component({
   selector: 'app-persons-person',
-  imports: [RouterLink, RouterOutlet],
+  imports: [ResourceStatus, RouterLink, RouterOutlet],
   templateUrl: './persons-person.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -43,6 +44,7 @@ export class PersonsPerson {
         .item(
           new ItemRequest({
             fields: new ItemFields({
+              description: true,
               nameHtml: true,
               nameText: true,
             }),
@@ -53,7 +55,7 @@ export class PersonsPerson {
         .pipe(switchMap((item) => (item.itemTypeId === ItemType.ITEM_TYPE_PERSON ? of(item) : notFoundError()))),
   });
 
-  protected readonly errorMessage = errorMessage;
+  readonly itemData = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : undefined));
 
   constructor() {
     effect(() => {

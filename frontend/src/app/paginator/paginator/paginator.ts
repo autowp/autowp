@@ -82,8 +82,13 @@ function computeWindow(pageCount: number, current: number): PageWindow {
 })
 export class Paginator {
   readonly data = input.required<Pages>();
+  readonly pageParam = input('page');
 
   protected readonly window = computed(() => computeWindow(this.data().pageCount, this.data().current));
+
+  protected pageParams(page: number) {
+    return {[this.pageParam()]: page};
+  }
 
   protected padd(page: number): string {
     const size = Math.max(2, this.data().pageCount.toString().length);
