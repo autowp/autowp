@@ -35,9 +35,10 @@ func newTestServer(t *testing.T) (*Server, *sql.DB, *goqu.Database) {
 	_, err = pool.ExecContext(t.Context(), `
 		CREATE TEMP TABLE users (id bigint, deleted boolean, green boolean, identity text,
 			last_online timestamptz, pictures_total bigint);
-		CREATE TEMP TABLE item (id bigint);
+		CREATE TEMP TABLE item (id bigint, item_type_id integer);
 		CREATE TEMP TABLE comment_message (deleted boolean);
-		CREATE TEMP TABLE picture (filesize bigint);
+		CREATE TEMP TABLE picture (filesize bigint, status text);
+		CREATE TEMP TABLE log_event (user_id bigint, created_at timestamptz);
 	`)
 	require.NoError(t, err)
 

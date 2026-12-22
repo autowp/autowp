@@ -9,6 +9,7 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/statistics"
 	"github.com/autowp/goautowp/internal/util"
 	"golang.org/x/sync/errgroup"
@@ -16,6 +17,8 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
+
+const dayDuration = 24 * time.Hour
 
 var colors = []string{
 	"#FF0000",
@@ -32,33 +35,10 @@ var colors = []string{
 	"#008888",
 }
 
-const (
-	thousands       = 1000
-	tensOfThousands = 10 * thousands
-)
-
-func roundTo(value, to int64) (int32, error) {
-	if value < 0 || value > math.MaxInt32 || to <= 0 || to > math.MaxInt32 {
-		return 0, util.ErrCountOutOfRange
-	}
-
-	rest := value % to
-
-	value -= rest
-	if rest > to/2 {
-		value += to
-	}
-
-	result, err := util.Count32(value)
-
-	return result, errutil.Wrap(err, "statistics.roundTo: Count32")
-}
-
 type Server struct {
 	pb.UnimplementedStatisticsServer
 
 	repository  *statistics.Repository
-	lastColor   int
 	aboutConfig config.AboutConfig
 }
 
@@ -137,119 +117,91 @@ func (s *Server) GetPulse(
 	ctx context.Context,
 	in *pb.PulseRequest,
 ) (*pb.PulseResponse, error) {
-	var (
-		now                          = time.Now()
-		from, to                     time.Time
-		subPeriodMonth, subPeriodDay int
-		subPeriodTime                time.Duration
-		format                       string
-		grouping                     = statistics.PulseGroupHour
-	)
+	window := pulseWindowAt(time.Now().UTC(), in.GetPeriod())
 
-	switch in.GetPeriod() { //nolint:exhaustive // Use the default interval for other periods.
-	case pb.PulseRequest_YEAR:
-		from = time.Now().AddDate(-1, 0, 0)
-		from = time.Date(from.Year(), from.Month(), 1, 0, 0, 0, 0, from.Location())
-		to = time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, now.Location())
-		subPeriodMonth = 1
-		format = "2006-01"
-		grouping = statistics.PulseGroupMonth
-
-	case pb.PulseRequest_MONTH:
-		from = time.Now().AddDate(0, -1, 0)
-		from = time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, from.Location())
-		to = time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
-		subPeriodDay = 1
-		format = "2006-01-02"
-		grouping = statistics.PulseGroupDay
-
-	default:
-		from = time.Now().AddDate(0, 0, -1)
-		from = time.Date(
-			from.Year(),
-			from.Month(),
-			from.Day(),
-			from.Hour(),
-			0,
-			0,
-			0,
-			from.Location(),
-		)
-		to = time.Date(now.Year(), now.Month(), now.Day(), now.Hour()+1, 0, 0, 0, now.Location())
-		subPeriodTime = time.Hour
-		format = "2006-01-02 15"
-	}
-
-	rows, err := s.repository.Pulse(
-		ctx,
-		from,
-		to,
-		grouping,
-	)
+	rows, err := s.repository.Pulse(ctx, window.from, window.to, window.grouping)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	data := make(map[int64]map[string]float32)
-	for _, row := range rows {
-		_, ok := data[row.UserID]
-		if !ok {
-			data[row.UserID] = make(map[string]float32)
-		}
-
-		data[row.UserID][row.Date] = row.Value
-	}
-
-	grid := make([]*pb.PulseGrid, 0)
-	legend := make([]*pb.PulseLegend, 0)
-
-	for uid, dates := range data {
-		line := make([]float32, 0)
-
-		cDate := from
-		for to.After(cDate) {
-			dateStr := cDate.Format(format)
-
-			line = append(line, dates[dateStr])
-
-			cDate = cDate.AddDate(0, subPeriodMonth, subPeriodDay).Add(subPeriodTime)
-		}
-
-		color := s.randomColor()
-
-		grid = append(grid, &pb.PulseGrid{
-			Line:   line,
-			Color:  color,
-			UserId: uid,
-		})
-
-		legend = append(legend, &pb.PulseLegend{
-			UserId: uid,
-			Color:  color,
-		})
-	}
-
-	labels := make([]string, 0)
-	cDate := from
-
-	for to.After(cDate) {
-		labels = append(labels, cDate.Format(format))
-
-		cDate = cDate.AddDate(0, subPeriodMonth, subPeriodDay).Add(subPeriodTime)
-	}
-
-	return &pb.PulseResponse{
-		Grid:   grid,
-		Legend: legend,
-		Labels: labels,
-	}, nil
+	return window.response(rows), nil
 }
 
-func (s *Server) randomColor() string {
-	idx := s.lastColor % len(colors)
-	s.lastColor++
+type pulseWindow struct {
+	from, to time.Time
+	grouping statistics.PulseGrouping
+	labels   []string
+}
 
-	return colors[idx]
+func pulseWindowAt(now time.Time, period pb.PulseRequest_Period) pulseWindow {
+	var (
+		window       pulseWindow
+		step         time.Duration
+		days, months int
+		format       string
+	)
+
+	switch period { //nolint:exhaustive // Unrecognized periods use the daily view.
+	case pb.PulseRequest_YEAR:
+		window.grouping = statistics.PulseGroupMonth
+		window.to = time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+		window.from = window.to.AddDate(-1, 0, 0)
+		months = 1
+		format = "2006-01"
+	case pb.PulseRequest_MONTH:
+		window.grouping = statistics.PulseGroupDay
+		window.to = now.Truncate(dayDuration).AddDate(0, 0, 1)
+		window.from = window.to.AddDate(0, 0, -30)
+		days = 1
+		format = time.DateOnly
+	default:
+		window.grouping = statistics.PulseGroupHour
+		window.to = now.Truncate(time.Hour).Add(time.Hour)
+		window.from = window.to.Add(-dayDuration)
+		step = time.Hour
+		format = "2006-01-02 15"
+	}
+
+	for current := window.from; current.Before(window.to); current = current.AddDate(0, months, days).Add(step) {
+		window.labels = append(window.labels, current.Format(format))
+	}
+
+	return window
+}
+
+func (w pulseWindow) response(rows []schema.StatisticsPulseRow) *pb.PulseResponse {
+	response := &pb.PulseResponse{Labels: w.labels}
+
+	positions := make(map[string]int, len(w.labels))
+	for index, label := range w.labels {
+		positions[label] = index
+	}
+
+	byUser := make(map[int64]*pb.PulseGrid)
+
+	for _, row := range rows {
+		index, ok := positions[row.Date]
+		if !ok {
+			continue
+		}
+
+		series := byUser[row.UserID]
+		if series == nil {
+			color := colors[len(response.GetGrid())%len(colors)]
+			if row.UserID == 0 {
+				color = "#777777"
+			}
+
+			series = &pb.PulseGrid{UserId: row.UserID, Color: color, Line: make([]float32, len(w.labels))}
+			byUser[row.UserID] = series
+			response.Grid = append(response.Grid, series)
+			response.Legend = append(response.Legend, &pb.PulseLegend{UserId: row.UserID, Color: color})
+		}
+
+		series.Line[index] = row.Value
+	}
+
+	return response
 }
 
 func (s *Server) totalUsers(ctx context.Context) (int32, error) {
@@ -258,7 +210,9 @@ func (s *Server) totalUsers(ctx context.Context) (int32, error) {
 		return 0, fmt.Errorf("statistics.totalUsers: TotalUsers: %w", err)
 	}
 
-	return roundTo(result, thousands)
+	count, err := util.Count32(result)
+
+	return count, errutil.Wrap(err, "statistics.totalUsers: Count32")
 }
 
 func (s *Server) picturesStat(ctx context.Context) (int32, int32, error) {
@@ -267,17 +221,12 @@ func (s *Server) picturesStat(ctx context.Context) (int32, int32, error) {
 		return 0, 0, fmt.Errorf("statistics.picturesStat: PictureStats: %w", err)
 	}
 
-	count, err := roundTo(int64(picsStat.Count), tensOfThousands)
-	if err != nil {
-		return 0, 0, err
-	}
-
 	size := math.Round(picsStat.Size.Float64)
 	if math.IsNaN(size) || size < 0 || size > math.MaxInt32 {
 		return 0, 0, util.ErrCountOutOfRange
 	}
 
-	return count, int32(size), nil
+	return picsStat.Count, int32(size), nil
 }
 
 func (s *Server) totalItems(ctx context.Context) (int32, error) {
@@ -286,7 +235,9 @@ func (s *Server) totalItems(ctx context.Context) (int32, error) {
 		return 0, fmt.Errorf("statistics.totalItems: TotalItems: %w", err)
 	}
 
-	return roundTo(result, thousands)
+	count, err := util.Count32(result)
+
+	return count, errutil.Wrap(err, "statistics.totalItems: Count32")
 }
 
 func (s *Server) totalComments(ctx context.Context) (int32, error) {
@@ -295,5 +246,7 @@ func (s *Server) totalComments(ctx context.Context) (int32, error) {
 		return 0, fmt.Errorf("statistics.totalComments: TotalComments: %w", err)
 	}
 
-	return roundTo(result, thousands)
+	count, err := util.Count32(result)
+
+	return count, errutil.Wrap(err, "statistics.totalComments: Count32")
 }

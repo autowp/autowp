@@ -28,12 +28,13 @@ func newTestRepository(t *testing.T) (*Repository, *sql.DB) {
 		INSERT INTO users VALUES (1, false, true, NULL, NOW(), 30),
 			(2, false, true, 'autowp', NOW(), 20), (3, true, false, NULL, NOW(), 100),
 			(4, false, true, NULL, NOW() - INTERVAL '1 year', 10);
-		CREATE TEMP TABLE item (id bigint);
-		INSERT INTO item VALUES (1), (2);
+		CREATE TEMP TABLE item (id bigint, item_type_id integer);
+		INSERT INTO item VALUES (1, 1), (2, 1), (3, 2);
 		CREATE TEMP TABLE comment_message (deleted boolean);
 		INSERT INTO comment_message VALUES (false), (false), (true);
-		CREATE TEMP TABLE picture (filesize bigint);
-		INSERT INTO picture VALUES (1048576), (2097152), (NULL);
+		CREATE TEMP TABLE picture (filesize bigint, status text);
+		INSERT INTO picture VALUES (1048576, 'accepted'), (2097152, 'accepted'), (NULL, 'accepted'),
+			(1048576, 'inbox'), (1048576, 'removed');
 		CREATE TEMP TABLE log_event (user_id bigint, created_at timestamptz);
 		INSERT INTO log_event VALUES
 		(1, '2020-01-01 10:15:00+00'), (1, '2020-01-01 10:45:00+00'),
@@ -65,7 +66,7 @@ func TestCountsAndContributors(t *testing.T) {
 	require.InDelta(t, 3, pictures.Size.Float64, 0.000001)
 	contributors, err := repository.Contributors(t.Context())
 	require.NoError(t, err)
-	require.ElementsMatch(t, []string{"1", "2", "4"}, contributors)
+	require.Equal(t, []string{"1", "2", "4"}, contributors)
 
 	_, err = pool.ExecContext(t.Context(), "TRUNCATE pg_temp.picture")
 	require.NoError(t, err)

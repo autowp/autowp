@@ -10,9 +10,17 @@
   <h1 i18n>About us</h1>
 </div>
 
-@if (aboutResource.error() || usersResource.error(); as error) {
+@if (aboutResource.error(); as error) {
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (ready(); as ready) {
+} @else if (aboutData(); as about) {
+  <app-resource-status [resource]="usersResource" />
+  <ng-template #profile let-id>
+    @if (users()[id]; as user) {
+      <app-user [user]="user" />
+    } @else if (id && id !== '0') {
+      #{{ id }}
+    }
+  </ng-template>
   <div class="card card-body mb-3">
     <remark [markdown]="aboutText">
       <ng-template let-node remarkTemplate="link">
@@ -20,37 +28,28 @@
           @switch (node.url.slice('placeholder:'.length)) {
             @case ('users') {
               <span class="d-inline-flex flex-wrap gap-2">
-                @for (id of ready.about.contributors; track id) {
-                  @if (ready.users[id]; as user) {
-                    <app-user [user]="user" />
-                  }
+                @for (id of about.contributors; track id) {
+                  <ng-container [ngTemplateOutlet]="profile" [ngTemplateOutletContext]="{$implicit: id}" />
                 }
               </span>
             }
             @case ('developer') {
-              @if (ready.users[ready.about.developer]; as user) {
-                <app-user [user]="user" />
-              }
+              <ng-container [ngTemplateOutlet]="profile" [ngTemplateOutletContext]="{$implicit: about.developer}" />
             }
             @case ('fr-translator') {
-              @if (ready.users[ready.about.frTranslator]; as user) {
-                <app-user [user]="user" />
-              }
+              <ng-container [ngTemplateOutlet]="profile" [ngTemplateOutletContext]="{$implicit: about.frTranslator}" />
             }
             @case ('zh-translator') {
-              @if (ready.users[ready.about.zhTranslator]; as user) {
-                <app-user [user]="user" />
-              }
+              <ng-container [ngTemplateOutlet]="profile" [ngTemplateOutletContext]="{$implicit: about.zhTranslator}" />
             }
             @case ('be-translator') {
-              @if (ready.users[ready.about.beTranslator]; as user) {
-                <app-user [user]="user" />
-              }
+              <ng-container [ngTemplateOutlet]="profile" [ngTemplateOutletContext]="{$implicit: about.beTranslator}" />
             }
             @case ('pt-br-translator') {
-              @if (ready.users[ready.about.ptBrTranslator]; as user) {
-                <app-user [user]="user" />
-              }
+              <ng-container
+                [ngTemplateOutlet]="profile"
+                [ngTemplateOutletContext]="{$implicit: about.ptBrTranslator}"
+              />
             }
             @case ('github') {
               <i class="bi bi-github me-1" aria-hidden="true"></i>
@@ -58,19 +57,19 @@
               <a [href]="repository">{{ repository }}</a>
             }
             @case ('total-pictures') {
-              {{ ready.about.totalPictures | number }}
+              {{ about.totalPictures | number }}
             }
             @case ('total-vehicles') {
-              {{ ready.about.totalItems }}
+              {{ about.totalItems }}
             }
             @case ('total-size') {
-              {{ ready.about.picturesSize * 1024 * 1024 | bytes: 1 }}
+              {{ about.picturesSize * 1024 * 1024 | bytes: 1 }}
             }
             @case ('total-users') {
-              {{ ready.about.totalUsers }}
+              {{ about.totalUsers }}
             }
             @case ('total-comments') {
-              {{ ready.about.totalComments }}
+              {{ about.totalComments }}
             }
             @default {
               <!-- Unreachable: every placeholder: link in aboutText (about.ts) matches

@@ -34,7 +34,7 @@ func TestStatisticsPulse(t *testing.T) {
 
 	ctx := t.Context()
 
-	ctxTimeout, cancel := context.WithTimeout(ctx, 5000*time.Second)
+	ctxTimeout, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	statisticsClient := pb.NewStatisticsClient(conn)

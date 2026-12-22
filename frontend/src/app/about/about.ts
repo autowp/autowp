@@ -2,7 +2,7 @@ import type {OnInit} from '@angular/core';
 import type {User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
-import {DecimalPipe} from '@angular/common';
+import {DecimalPipe, NgTemplateOutlet} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
@@ -11,6 +11,7 @@ import {Empty} from '@ngx-grpc/well-known-types';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage} from 'app/grpc';
 import {NgMathPipesModule} from 'ngx-pipes';
 import {RemarkComponent, RemarkNodeComponent, RemarkTemplateDirective} from 'ngx-remark';
@@ -50,8 +51,8 @@ If you have questions about advertising, link exchange or promoting your product
 
 As it happens, we like to indulge our vanity with big numbers, and to show them off to everyone. Some of them, for your attention:
 
-* the site has more than [total-pictures](placeholder:total-pictures) images, [total-vehicles](placeholder:total-vehicles) cars, amounting to roughly [total-size](placeholder:total-size) of data
-* about [total-users](placeholder:total-users) users are registered, who have left more than [total-comments](placeholder:total-comments) comments
+* the site has [total-pictures](placeholder:total-pictures) images, [total-vehicles](placeholder:total-vehicles) cars, amounting to roughly [total-size](placeholder:total-size) of data
+* [total-users](placeholder:total-users) users are registered, who have left [total-comments](placeholder:total-comments) comments
 
 ### Development
 
@@ -74,11 +75,13 @@ The site's source code is open, so that anyone willing has the opportunity to in
 ### Support the project
 
 You can support our project by [finances](/donate) or [moral](/feedback).
-Take part in [the translation of the site](https://github.com/autowp/autowp-frontend/tree/master/src/locale) into other languages.`;
+Take part in [the translation of the site](https://github.com/autowp/autowp/tree/master/frontend/src/locale) into other languages.`;
 
 @Component({
   selector: 'app-about',
   imports: [
+    NgTemplateOutlet,
+    ResourceStatus,
     DecimalPipe,
     NgMathPipesModule,
     RemarkComponent,
@@ -136,13 +139,9 @@ export class About implements OnInit {
     },
   });
 
-  // Gates the template on both resources being ready before rendering any of the markdown below,
-  // since it reads both aboutData()/usersResource.value() while rendering placeholder nodes.
-  protected readonly ready = computed(() => {
-    const about = this.aboutResource.value();
-    const users = this.usersResource.value();
-    return about && users ? {about, users} : undefined;
-  });
+  protected readonly users = computed<Record<string, User>>(() =>
+    this.usersResource.hasValue() ? this.usersResource.value() : {},
+  );
 
   protected readonly errorMessage = errorMessage;
 

@@ -11,7 +11,10 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
-const topUploadersLimit = 20
+const (
+	topUploadersLimit = 20
+	pulseLeaders      = 10
+)
 
 type PulseGrouping int
 
@@ -38,7 +41,9 @@ func (s *Repository) TotalUsers(ctx context.Context) (int64, error) {
 }
 
 func (s *Repository) TotalItems(ctx context.Context) (int64, error) {
-	result, err := s.db.From(schema.ItemTable).CountContext(ctx)
+	result, err := s.db.From(schema.ItemTable).
+		Where(schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDVehicle)).
+		CountContext(ctx)
 
 	return result, errutil.Wrap(err, "statistics.TotalItems: count rows")
 }
@@ -57,7 +62,9 @@ func (s *Repository) PictureStats(ctx context.Context) (schema.PictureStatistics
 	found, err := s.db.Select(
 		goqu.COUNT(goqu.Star()).As("count"),
 		goqu.L("SUM(?) / 1024 / 1024", schema.PictureTable.Col(schema.PictureTableFilesizeColName)).As("size"),
-	).From(schema.PictureTable).ScanStructContext(ctx, &row)
+	).From(schema.PictureTable).
+		Where(schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted)).
+		ScanStructContext(ctx, &row)
 	if err != nil {
 		return schema.PictureStatisticsRow{}, fmt.Errorf("statistics.PictureStats: scan result: %w", err)
 	}
@@ -79,7 +86,7 @@ func (s *Repository) Contributors(ctx context.Context) ([]string, error) {
 			schema.UserTableGreenCol.IsTrue(),
 			goqu.Or(schema.UserTableIdentityCol.IsNull(), schema.UserTableIdentityCol.Neq("autowp")),
 			schema.UserTableLastOnlineCol.Gt(goqu.L("CURRENT_DATE - INTERVAL '6 MONTH'")),
-		).ScanValsContext(ctx, &contributors)
+		).Order(schema.UserTableIDCol.Asc()).ScanValsContext(ctx, &contributors)
 	if err != nil {
 		return nil, fmt.Errorf("statistics.Contributors: scan rows: %w", err)
 	}
@@ -89,7 +96,7 @@ func (s *Repository) Contributors(ctx context.Context) ([]string, error) {
 	err = s.db.Select(schema.UserTableIDCol).
 		From(schema.UserTable).
 		Where(schema.UserTableDeletedCol.IsFalse()).
-		Order(schema.UserTablePicturesTotalCol.Desc()).
+		Order(schema.UserTablePicturesTotalCol.Desc().NullsLast(), schema.UserTableIDCol.Asc()).
 		Limit(topUploadersLimit).ScanValsContext(ctx, &picturesUsers)
 	if err != nil {
 		return nil, fmt.Errorf("statistics.Contributors: scan rows: %w", err)
@@ -126,22 +133,35 @@ func (s *Repository) Pulse(
 		dateFormat = "YYYY-MM-DD HH24"
 	}
 
-	const dateAlias = "date"
+	const (
+		dateAlias  = "date"
+		totalAlias = "total"
+		valueAlias = "value"
+		rankAlias  = "position"
+	)
 
+	// Group before ranking so the window operates on period totals, not individual events.
+	user := schema.LogEventTableUserIDCol
+	date := goqu.Func("TO_CHAR", goqu.Func("timezone", "UTC", schema.LogEventTableCreatedAtCol), dateFormat)
+	totals := s.db.Select(user, date.As(dateAlias), goqu.COUNT(goqu.Star()).As(valueAlias),
+		goqu.SUM(goqu.COUNT(goqu.Star())).Over(goqu.W().PartitionBy(user)).As(totalAlias)).
+		From(schema.LogEventTable).
+		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(user))).
+		Where(schema.LogEventTableCreatedAtCol.Gte(from), schema.LogEventTableCreatedAtCol.Lt(to),
+			schema.UserTableDeletedCol.IsFalse()).GroupBy(user, goqu.C(dateAlias))
+
+	id := goqu.C(schema.LogEventTableUserIDColName)
+	rank := goqu.DENSE_RANK().Over(goqu.W().OrderBy(goqu.C(totalAlias).Desc(), id.Asc()))
+	ranked := s.db.From(totals.As("totals")).Select(goqu.Star(), rank.As(rankAlias))
+
+	// User ID zero represents the combined activity outside the top ten.
+	series := goqu.Case().When(goqu.C(rankAlias).Lte(pulseLeaders), id).Else(0)
 	rows := make([]schema.StatisticsPulseRow, 0)
 
-	err := s.db.Select(
-		schema.LogEventTableUserIDCol.As("user_id"),
-		goqu.Func("TO_CHAR", schema.LogEventTableCreatedAtCol, dateFormat).As(dateAlias),
-		goqu.COUNT(goqu.Star()).As("value"),
-	).From(schema.LogEventTable).
-		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.LogEventTableUserIDCol))).
-		Where(
-			schema.LogEventTableCreatedAtCol.Gte(from),
-			schema.LogEventTableCreatedAtCol.Lt(to),
-			schema.UserTableDeletedCol.IsFalse(),
-		).
-		GroupBy(schema.LogEventTableUserIDCol, goqu.C(dateAlias)).ScanStructsContext(ctx, &rows)
+	err := s.db.From(ranked.As("ranked")).Select(series.As(schema.LogEventTableUserIDColName), goqu.C(dateAlias),
+		goqu.SUM(goqu.C(valueAlias)).As(valueAlias)).
+		GroupBy(series, goqu.C(dateAlias)).Order(goqu.MIN(goqu.C(rankAlias)).Asc(), goqu.C(dateAlias).Asc()).
+		ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("statistics.Pulse: scan rows: %w", err)
 	}

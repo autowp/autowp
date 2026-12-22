@@ -14645,7 +14645,7 @@ All values entered here are displayed on the site, in the specifications, are us
         </context-group>
         <target state="translated">参加比赛</target>
       </trans-unit>
-      <trans-unit id="5678902802693351106" datatype="html">
+      <trans-unit id="8051941226775245544" datatype="html">
         <source>### People
 
 Our project owes its existence to the people who come here and contribute their time and knowledge.
@@ -14672,8 +14672,8 @@ If you have questions about advertising, link exchange or promoting your product
 
 As it happens, we like to indulge our vanity with big numbers, and to show them off to everyone. Some of them, for your attention:
 
-* the site has more than [total-pictures](placeholder:total-pictures) images, [total-vehicles](placeholder:total-vehicles) cars, amounting to roughly [total-size](placeholder:total-size) of data
-* about [total-users](placeholder:total-users) users are registered, who have left more than [total-comments](placeholder:total-comments) comments
+* the site has [total-pictures](placeholder:total-pictures) images, [total-vehicles](placeholder:total-vehicles) cars, amounting to roughly [total-size](placeholder:total-size) of data
+* [total-users](placeholder:total-users) users are registered, who have left [total-comments](placeholder:total-comments) comments
 
 ### Development
 
@@ -14696,7 +14696,7 @@ The site&apos;s source code is open, so that anyone willing has the opportunity 
 ### Support the project
 
 You can support our project by [finances](/donate) or [moral](/feedback).
-Take part in [the translation of the site](https://github.com/autowp/autowp-frontend/tree/master/src/locale) into other languages.</source>
+Take part in [the translation of the site](https://github.com/autowp/autowp/tree/master/frontend/src/locale) into other languages.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/about/about.ts</context>
           <context context-type="linenumber">23,73</context>
@@ -14727,8 +14727,8 @@ Take part in [the translation of the site](https://github.com/autowp/autowp-fron
 
 我们喜欢用大数字来满足自己的虚荣心，并向所有人展示这些数字。请看其中一些：
 
-* 网站上有超过 [total-pictures](placeholder:total-pictures) 张图片，[total-vehicles](placeholder:total-vehicles) 辆汽车，数据量约为 [total-size](placeholder:total-size)
-* 已注册约 [total-users](placeholder:total-users) 名用户，发表了超过 [total-comments](placeholder:total-comments) 条评论
+* 网站上有[total-pictures](placeholder:total-pictures) 张图片，[total-vehicles](placeholder:total-vehicles) 辆汽车，数据量约为 [total-size](placeholder:total-size)
+* 已注册[total-users](placeholder:total-users) 名用户，发表了[total-comments](placeholder:total-comments) 条评论
 
 ### 开发
 
@@ -14751,7 +14751,7 @@ Take part in [the translation of the site](https://github.com/autowp/autowp-fron
 ### 支持本项目
 
 您可以通过[资金](/donate)或[精神](/feedback)方式支持我们的项目。
-参与将[网站翻译](https://github.com/autowp/autowp-frontend/tree/master/src/locale)成其他语言。</target>
+参与将[网站翻译](https://github.com/autowp/autowp/tree/master/frontend/src/locale)成其他语言。</target>
       </trans-unit>
       <trans-unit id="uploadRequirements" datatype="html">
         <source>If you have images that you haven&apos;t found on this site and they match the site&apos;s subject matter, you can add them to our catalogue using the form below.

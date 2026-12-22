@@ -1327,7 +1327,7 @@
           <context context-type="linenumber">13,17</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="5678902802693351106" datatype="html">
+      <trans-unit id="8051941226775245544" datatype="html">
         <source>### People
 
 Our project owes its existence to the people who come here and contribute their time and knowledge.
@@ -1354,8 +1354,8 @@ If you have questions about advertising, link exchange or promoting your product
 
 As it happens, we like to indulge our vanity with big numbers, and to show them off to everyone. Some of them, for your attention:
 
-* the site has more than [total-pictures](placeholder:total-pictures) images, [total-vehicles](placeholder:total-vehicles) cars, amounting to roughly [total-size](placeholder:total-size) of data
-* about [total-users](placeholder:total-users) users are registered, who have left more than [total-comments](placeholder:total-comments) comments
+* the site has [total-pictures](placeholder:total-pictures) images, [total-vehicles](placeholder:total-vehicles) cars, amounting to roughly [total-size](placeholder:total-size) of data
+* [total-users](placeholder:total-users) users are registered, who have left [total-comments](placeholder:total-comments) comments
 
 ### Development
 
@@ -1378,7 +1378,7 @@ The site&apos;s source code is open, so that anyone willing has the opportunity 
 ### Support the project
 
 You can support our project by [finances](/donate) or [moral](/feedback).
-Take part in [the translation of the site](https://github.com/autowp/autowp-frontend/tree/master/src/locale) into other languages.</source>
+Take part in [the translation of the site](https://github.com/autowp/autowp/tree/master/frontend/src/locale) into other languages.</source>
         <target state="translated">### Menschen
 
 Unser Projekt verdankt seine Existenz den Menschen, die hierherkommen und ihre Zeit und ihr Wissen einbringen.
@@ -1405,8 +1405,8 @@ Wenn du Fragen zu Werbung, Linktausch oder anderweitiger Bewerbung deines Produk
 
 Wie es so ist, schmeicheln wir gern unserer Eitelkeit mit großen Zahlen und zeigen sie allen. Einige davon zu deiner Beachtung:
 
-* die Seite hat mehr als [total-pictures](placeholder:total-pictures) Bilder, [total-vehicles](placeholder:total-vehicles) Fahrzeuge, was etwa [total-size](placeholder:total-size) an Daten entspricht
-* etwa [total-users](placeholder:total-users) Nutzer sind registriert, die mehr als [total-comments](placeholder:total-comments) Kommentare hinterlassen haben
+* die Seite hat [total-pictures](placeholder:total-pictures) Bilder, [total-vehicles](placeholder:total-vehicles) Fahrzeuge, was [total-size](placeholder:total-size) an Daten entspricht
+* [total-users](placeholder:total-users) Nutzer sind registriert, die [total-comments](placeholder:total-comments) Kommentare hinterlassen haben
 
 ### Entwicklung
 
@@ -1429,7 +1429,7 @@ Der Quellcode der Seite ist offen, sodass jeder, der möchte, die Möglichkeit h
 ### Unterstütze das Projekt
 
 Du kannst unser Projekt [finances](/donate) oder [moral](/feedback) unterstützen.
-Beteilige dich an [the translation of the site](https://github.com/autowp/autowp-frontend/tree/master/src/locale) in andere Sprachen.</target>
+Beteilige dich an [the translation of the site](https://github.com/autowp/autowp/tree/master/frontend/src/locale) in andere Sprachen.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/about/about.ts</context>
           <context context-type="linenumber">27,77</context>
