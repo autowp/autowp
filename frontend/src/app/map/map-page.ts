@@ -25,6 +25,7 @@ import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {LeafletModule} from '@bluehalo/ngx-leaflet';
 import {MapGetPicturePointsRequest, MapGetPointsRequest} from '@grpc/spec.pb';
 import {MapClient} from '@grpc/spec.pbsc';
+import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {divIcon, icon, latLng, marker, Popup, tileLayer} from 'leaflet';
@@ -57,7 +58,7 @@ const DEFAULT_ZOOM = 4;
 // the URL readable.
 const CENTER_QUERY_PARAM_PRECISION = 5;
 
-function parseQueryParamNumber(value: null | string, fallback: number, min: number, max: number): number {
+function parseQueryParamNumber(value: null | string, fallback: number, min = -Infinity, max = Infinity): number {
   if (!value) {
     return fallback;
   }
@@ -123,6 +124,7 @@ export class MapPage implements OnDestroy, OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #viewContainerRef = inject(ViewContainerRef);
   readonly #toastService = inject(ToastsService);
+  readonly #languageService = inject(LanguageService);
   readonly #mapClient = inject(MapClient);
   readonly #cdr = inject(ChangeDetectorRef);
   readonly #document = inject(DOCUMENT);
@@ -173,8 +175,8 @@ export class MapPage implements OnDestroy, OnInit {
 
     return latLng(
       parseQueryParamNumber(params.get('lat'), DEFAULT_CENTER_LAT, -90, 90),
-      parseQueryParamNumber(params.get('lng'), DEFAULT_CENTER_LNG, -180, 180),
-    );
+      parseQueryParamNumber(params.get('lng'), DEFAULT_CENTER_LNG),
+    ).wrap();
   }
 
   private initialZoom(): number {
@@ -190,7 +192,7 @@ export class MapPage implements OnDestroy, OnInit {
   // query-param state stays current too, so the Objects/Pictures links' queryParamsHandling="merge"
   // below keeps picking up the latest lat/lng/zoom automatically.
   private updateUrlFromMap(lmap: Map): void {
-    const center = lmap.getCenter();
+    const center = lmap.getCenter().wrap();
 
     void this.#router.navigate([], {
       queryParams: {
@@ -246,11 +248,13 @@ export class MapPage implements OnDestroy, OnInit {
       );
     }
 
-    return this.#mapClient.getPoints(new MapGetPointsRequest({bounds, pointsOnly: false})).pipe(
-      tap((response) => {
-        this.renderData(response.points ?? []);
-      }),
-    );
+    return this.#mapClient
+      .getPoints(new MapGetPointsRequest({bounds, language: this.#languageService.language, pointsOnly: false}))
+      .pipe(
+        tap((response) => {
+          this.renderData(response.points ?? []);
+        }),
+      );
   }
 
   protected retryMarkers(): void {

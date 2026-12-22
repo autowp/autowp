@@ -174,11 +174,27 @@ func (s *Server) pointsWithContent(
 	rows []maps.ItemPoint,
 	lang string,
 ) ([]*pb.MapPoint, error) {
+	imageIDs := make([]int, 0, len(rows))
+	for _, row := range rows {
+		if row.ImageID.Valid {
+			imageIDs = append(imageIDs, int(row.ImageID.Int64))
+		}
+	}
+
+	thumbs, err := s.thumbnails(ctx, imageIDs)
+	if err != nil {
+		return nil, err
+	}
+
 	nameFormatter := items.NewItemNameFormatter(s.i18n)
 
-	mapPoints := make([]*pb.MapPoint, 0)
+	mapPoints := make([]*pb.MapPoint, 0, len(rows))
 
 	for _, row := range rows {
+		if !row.Point.Valid {
+			continue
+		}
+
 		var beginYear int32
 		if row.BeginYear.Valid {
 			beginYear = row.BeginYear.Int32
@@ -204,42 +220,30 @@ func (s *Server) pointsWithContent(
 			return nil, fmt.Errorf("maps.pointsWithContent: FormatText: %w", err)
 		}
 
-		if row.Point.Valid {
-			mapPoint := &pb.MapPoint{
-				Id: fmt.Sprintf("factory%d", row.ID),
-				Location: &latlng.LatLng{
-					Latitude:  row.Point.Point.Y(),
-					Longitude: row.Point.Point.X(),
-				},
-				Name: nameText,
-			}
-
-			switch row.ItemTypeID {
-			case schema.ItemTableItemTypeIDFactory:
-				mapPoint.Url = frontend.FactoryRoute(row.ID)
-			case schema.ItemTableItemTypeIDMuseum:
-				mapPoint.Url = frontend.MuseumRoute(row.ID)
-			case schema.ItemTableItemTypeIDVehicle, schema.ItemTableItemTypeIDEngine,
-				schema.ItemTableItemTypeIDCategory, schema.ItemTableItemTypeIDTwins,
-				schema.ItemTableItemTypeIDBrand, schema.ItemTableItemTypeIDPerson, schema.ItemTableItemTypeIDCopyright:
-			}
-
-			imageID, err := s.repository.ItemImageID(ctx, row.ID)
-			if err != nil {
-				return nil, fmt.Errorf("maps.pointsWithContent: ItemImageID: %w", err)
-			}
-
-			if imageID.Valid {
-				image, err := s.imageStorage.FormattedImage(ctx, int(imageID.Int64), "picture-thumb-medium")
-				if err != nil {
-					return nil, fmt.Errorf("maps.pointsWithContent: FormattedImage: %w", err)
-				}
-
-				mapPoint.Image = imagemapper.FromStorage(image)
-			}
-
-			mapPoints = append(mapPoints, mapPoint)
+		mapPoint := &pb.MapPoint{
+			Id: fmt.Sprintf("factory%d", row.ID),
+			Location: &latlng.LatLng{
+				Latitude:  row.Point.Point.Y(),
+				Longitude: row.Point.Point.X(),
+			},
+			Name: nameText,
 		}
+
+		switch row.ItemTypeID {
+		case schema.ItemTableItemTypeIDFactory:
+			mapPoint.Url = frontend.FactoryRoute(row.ID)
+		case schema.ItemTableItemTypeIDMuseum:
+			mapPoint.Url = frontend.MuseumRoute(row.ID)
+		case schema.ItemTableItemTypeIDVehicle, schema.ItemTableItemTypeIDEngine,
+			schema.ItemTableItemTypeIDCategory, schema.ItemTableItemTypeIDTwins,
+			schema.ItemTableItemTypeIDBrand, schema.ItemTableItemTypeIDPerson, schema.ItemTableItemTypeIDCopyright:
+		}
+
+		if image, ok := thumbs[int(row.ImageID.Int64)]; row.ImageID.Valid && ok {
+			mapPoint.Image = imagemapper.FromStorage(&image)
+		}
+
+		mapPoints = append(mapPoints, mapPoint)
 	}
 
 	return mapPoints, nil
@@ -259,15 +263,9 @@ func (s *Server) singlePicturePoints(ctx context.Context, ids []int) ([]*pb.MapP
 		}
 	}
 
-	thumbs := make(map[int]storage.Image)
-
-	if len(imageIDs) > 0 {
-		var err error
-
-		thumbs, err = s.imageStorage.FormattedImages(ctx, imageIDs, "picture-thumb-medium")
-		if err != nil {
-			return nil, fmt.Errorf("maps.singlePicturePoints: FormattedImages: %w", err)
-		}
+	thumbs, err := s.thumbnails(ctx, imageIDs)
+	if err != nil {
+		return nil, err
 	}
 
 	points := make([]*pb.MapPicturePoint, 0, len(pictureRows))
@@ -294,4 +292,17 @@ func (s *Server) singlePicturePoints(ctx context.Context, ids []int) ([]*pb.MapP
 	}
 
 	return points, nil
+}
+
+func (s *Server) thumbnails(ctx context.Context, imageIDs []int) (map[int]storage.Image, error) {
+	if len(imageIDs) == 0 {
+		return map[int]storage.Image{}, nil
+	}
+
+	images, err := s.imageStorage.FormattedImages(ctx, imageIDs, "picture-thumb-medium")
+	if err != nil {
+		return nil, fmt.Errorf("maps.thumbnails: FormattedImages: %w", err)
+	}
+
+	return images, nil
 }

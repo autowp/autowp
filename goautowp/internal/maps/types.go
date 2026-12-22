@@ -7,6 +7,7 @@ import (
 )
 
 type ItemPoint struct {
+	ImageID    sql.NullInt64
 	Point      schema.NullPoint
 	ID         int64
 	Name       string

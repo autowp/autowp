@@ -30,9 +30,9 @@
     }
   </ul>
 }
-@if (itemsResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (items(); as data) {
+<app-resource-status [resource]="factoryResource" />
+<app-resource-status [resource]="itemsResource" />
+@if (items(); as data) {
   @for (item of data.items; track item.id) {
     <app-catalogue-list-item [item]="item" />
   } @empty {

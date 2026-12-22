@@ -102,6 +102,17 @@ func (s *Repository) ItemPointsWithContent(
 		return nil, fmt.Errorf("maps.ItemPointsWithContent: SelectExpr: %w", err)
 	}
 
+	previewImage := s.db.From(schema.PictureItemTable).
+		Select(schema.PictureTableImageIDCol).
+		Join(schema.PictureTable, goqu.On(schema.PictureTableIDCol.Eq(schema.PictureItemTablePictureIDCol))).
+		Where(
+			schema.PictureItemTableItemIDCol.Eq(schema.ItemTableIDCol),
+			schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted),
+			schema.PictureTableImageIDCol.IsNotNull(),
+		).
+		Order(schema.PictureTableIDCol.Asc()).
+		Limit(1)
+
 	rows, err := items.LeftJoinItemLanguageCache(
 		sqSelect.
 			SelectAppend(
@@ -111,6 +122,7 @@ func (s *Repository) ItemPointsWithContent(
 				schema.ItemTableEndYearCol,
 				schema.ItemTableItemTypeIDCol,
 				schema.ItemTableTodayCol,
+				previewImage,
 			).
 			Join(schema.ItemTable, goqu.On(schema.ItemPointTableItemIDCol.Eq(schema.ItemTableIDCol))),
 		schema.ItemTableName,
@@ -136,6 +148,7 @@ func (s *Repository) ItemPointsWithContent(
 			&row.EndYear,
 			&row.ItemTypeID,
 			&row.Today,
+			&row.ImageID,
 		); err != nil {
 			return nil, fmt.Errorf("maps.ItemPointsWithContent: scan row: %w", err)
 		}
@@ -144,24 +157,6 @@ func (s *Repository) ItemPointsWithContent(
 	}
 
 	return result, errutil.Wrap(rows.Err(), "maps.ItemPointsWithContent: iterate rows")
-}
-
-func (s *Repository) ItemImageID(ctx context.Context, id int64) (sql.NullInt64, error) {
-	var imageID sql.NullInt64
-
-	_, err := s.db.Select(schema.PictureTableImageIDCol).
-		From(schema.PictureTable).
-		Join(schema.PictureItemTable, goqu.On(schema.PictureTableIDCol.Eq(schema.PictureItemTablePictureIDCol))).
-		Where(
-			schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted),
-			schema.PictureItemTableItemIDCol.Eq(id),
-		).
-		ScanValContext(ctx, &imageID)
-	if err != nil {
-		return imageID, fmt.Errorf("maps.ItemImageID: scan result: %w", err)
-	}
-
-	return imageID, nil
 }
 
 func (s *Repository) IndividualPictureIDs(

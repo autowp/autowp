@@ -21,9 +21,9 @@
       <a i18n [routerLink]="['/moder/items/item', item.id]">edit</a>
     </p>
   }
-  @if (item.location?.latitude && item.location.longitude) {
+  @if (item.location; as location) {
     @defer {
-      <app-museum-map [latitude]="item.location.latitude" [longitude]="item.location.longitude" />
+      <app-museum-map [latitude]="location.latitude" [longitude]="location.longitude" />
     } @placeholder {
       <div class="mb-4 w-100 location-map"></div>
     }

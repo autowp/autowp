@@ -23,14 +23,15 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 
 import {catalogueListItem} from '../../catalogue/catalogue-list';
 import {Paginator} from '../../paginator/paginator/paginator';
 @Component({
   selector: 'app-factory-items',
-  imports: [RouterLink, Paginator, CatalogueItemCard],
+  imports: [RouterLink, Paginator, CatalogueItemCard, ResourceStatus],
   templateUrl: './factory-items.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -136,7 +137,7 @@ export class FactoryItems {
   });
 
   protected readonly items = computed(() => {
-    const data = this.itemsResource.value();
+    const data = this.itemsResource.hasValue() ? this.itemsResource.value() : undefined;
     if (!data) {
       return null;
     }
@@ -146,8 +147,6 @@ export class FactoryItems {
       paginator: data.paginator,
     };
   });
-
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     effect(() => {

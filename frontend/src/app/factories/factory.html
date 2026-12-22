@@ -28,9 +28,9 @@
     }
   </div>
 
-  @if (factory.location?.latitude && factory.location.longitude) {
+  @if (factory.location; as location) {
     @defer {
-      <app-factory-map [latitude]="factory.location.latitude" [longitude]="factory.location.longitude" />
+      <app-factory-map [latitude]="location.latitude" [longitude]="location.longitude" />
     } @placeholder {
       <div class="mb-4 w-100 location-map"></div>
     }
@@ -63,12 +63,12 @@
         @for (item of factory.relatedGroupPictures || []; track item) {
           <div class="col-6 col-md-4 col-lg-3">
             <div class="card mb-4">
-              <a [routerLink]="item.route">
+              @if (item.src) {
                 <img class="card-img-top" alt="" loading="lazy" [src]="item.src" />
-              </a>
+              }
               <div class="card-body">
                 <h5 class="card-title">
-                  <a [routerLink]="item.route" [innerHTML]="item.nameHtml"></a>
+                  <a class="stretched-link" [routerLink]="item.route" [innerHTML]="item.nameHtml"></a>
                 </h5>
               </div>
             </div>
