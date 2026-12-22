@@ -29,6 +29,7 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	"github.com/gin-gonic/gin"
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -50,6 +51,7 @@ const (
 )
 
 var (
+	errTokenGeneration          = errors.New("could not generate identification token")
 	errChatIDNotProvide         = errors.New("`chat_id` not provided")
 	errUpdateMessageMissing     = errors.New("update.message is nil")
 	errUpdateMessageChatMissing = errors.New("update.message.chat is nil")
@@ -98,63 +100,11 @@ func (s *Service) NotifyMessage(
 	fromID, userID int64,
 	text string,
 ) error {
-	fromName := "New personal message"
+	return s.notifyChats(ctx, fromID, userID, text, 0)
+}
 
-	if fromID > 0 {
-		success, err := s.db.Select(schema.UserTableNameCol).
-			From(schema.UserTable).
-			Where(schema.UserTableIDCol.Eq(fromID)).
-			ScanValContext(ctx, &fromName)
-		if err != nil {
-			return fmt.Errorf("telegram.NotifyMessage: scan result: %w", err)
-		}
-
-		if !success {
-			return sql.ErrNoRows
-		}
-	}
-
-	var chatIDs []int64
-
-	err := s.db.Select(schema.TelegramChatTableChatIDCol).
-		From(schema.TelegramChatTable).
-		Where(
-			schema.TelegramChatTableUserIDCol.Eq(userID),
-			schema.TelegramChatTableMessagesCol.IsTrue(),
-		).
-		ScanValsContext(ctx, &chatIDs)
-	if err != nil {
-		return fmt.Errorf("telegram.NotifyMessage: scan rows: %w", err)
-	}
-
-	for _, chatID := range chatIDs {
-		uri, err := s.getURIByChatID(ctx, chatID)
-		if err != nil {
-			return err
-		}
-
-		uri.Path = "/account/messages"
-
-		if fromID <= 0 {
-			q := uri.Query()
-			q.Add("folder", "system")
-			uri.RawQuery = q.Encode()
-		}
-
-		telegramMessage := fmt.Sprintf(
-			"%s: \n%s\n\n%s",
-			fromName,
-			text,
-			uri.String(),
-		)
-
-		err = s.sendMessage(ctx, telegramMessage, chatID)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+func (s *Service) NotifyAchievement(ctx context.Context, messageID, userID int64, text string) error {
+	return s.notifyChats(ctx, 0, userID, text, messageID)
 }
 
 func (s *Service) NotifyPicture(
@@ -172,21 +122,9 @@ func (s *Service) NotifyPicture(
 		return fmt.Errorf("telegram.NotifyPicture: IDsSelect: %w", err)
 	}
 
-	var chatIDs []int64
-
-	err = s.db.Select(schema.TelegramBrandTableChatIDCol).From(schema.TelegramBrandTable).Where(
-		schema.TelegramBrandTableItemIDCol.In(itemIDsSelect),
-		schema.TelegramBrandTableNewCol.IsTrue(),
-		schema.TelegramBrandTableChatIDCol.NotIn(
-			s.db.Select(schema.TelegramChatTableChatIDCol).
-				From(schema.TelegramChatTable).
-				Join(schema.PictureTable, goqu.On(schema.TelegramChatTableUserIDCol.Eq(schema.PictureTableOwnerIDCol))).
-				Where(schema.PictureTableIDCol.Eq(picture.ID)),
-		),
-		schema.TelegramBrandTableChatIDCol.IsNotNull(),
-	).ScanValsContext(ctx, &chatIDs)
+	chatIDs, err := s.newPictureChats(ctx, picture.ID, itemIDsSelect)
 	if err != nil {
-		return fmt.Errorf("telegram.NotifyPicture: scan rows: %w", err)
+		return err
 	}
 
 	ctx = context.WithoutCancel(ctx)
@@ -337,24 +275,9 @@ func (s *Service) NotifyInbox(ctx context.Context, pictureID int64) error {
 			return fmt.Errorf("telegram.NotifyInbox: Picture: %w", err)
 		}
 
-		var chatIDs []int64
-
-		sqSelect := s.db.Select(schema.TelegramBrandTableChatIDCol).
-			From(schema.TelegramBrandTable).
-			Join(schema.TelegramChatTable, goqu.On(schema.TelegramBrandTableChatIDCol.Eq(schema.TelegramChatTableChatIDCol))).
-			Join(schema.UserTable, goqu.On(schema.TelegramChatTableUserIDCol.Eq(schema.UserTableIDCol))).
-			Where(
-				schema.TelegramBrandTableItemIDCol.In(brandIDs),
-				schema.TelegramBrandTableInboxCol.IsTrue(),
-				schema.UserTableDeletedCol.IsFalse(),
-			)
-		if picture.OwnerID.Valid {
-			sqSelect = sqSelect.Where(schema.UserTableIDCol.Neq(picture.OwnerID.Int64))
-		}
-
-		err = sqSelect.ScanValsContext(ctx, &chatIDs)
+		chatIDs, err := s.inboxPictureChats(ctx, picture.OwnerID, brandIDs)
 		if err != nil {
-			return fmt.Errorf("telegram.NotifyInbox: scan rows: %w", err)
+			return err
 		}
 
 		for _, chatID := range chatIDs {
@@ -371,6 +294,127 @@ func (s *Service) NotifyInbox(ctx context.Context, pictureID int64) error {
 	}
 
 	return nil
+}
+
+func (s *Service) newPictureChats(
+	ctx context.Context,
+	pictureID int64,
+	itemIDsSelect *goqu.SelectDataset,
+) ([]int64, error) {
+	var chatIDs []int64
+
+	err := s.db.Select(schema.TelegramBrandTableChatIDCol).Distinct().From(schema.TelegramBrandTable).Where(
+		schema.TelegramBrandTableItemIDCol.In(itemIDsSelect),
+		schema.TelegramBrandTableNewCol.IsTrue(),
+		schema.TelegramBrandTableChatIDCol.NotIn(
+			s.db.Select(schema.TelegramChatTableChatIDCol).
+				From(schema.TelegramChatTable).
+				Join(schema.PictureTable, goqu.On(schema.TelegramChatTableUserIDCol.Eq(schema.PictureTableOwnerIDCol))).
+				Where(schema.PictureTableIDCol.Eq(pictureID)),
+		),
+		schema.TelegramBrandTableChatIDCol.IsNotNull(),
+	).ScanValsContext(ctx, &chatIDs)
+
+	return chatIDs, errutil.Wrap(err, "select new picture chats")
+}
+
+func (s *Service) inboxPictureChats(ctx context.Context, ownerID sql.NullInt64, brandIDs []int64) ([]int64, error) {
+	var chatIDs []int64
+
+	sqSelect := s.db.Select(schema.TelegramBrandTableChatIDCol).Distinct().
+		From(schema.TelegramBrandTable).
+		Join(schema.TelegramChatTable, goqu.On(schema.TelegramBrandTableChatIDCol.Eq(schema.TelegramChatTableChatIDCol))).
+		Join(schema.UserTable, goqu.On(schema.TelegramChatTableUserIDCol.Eq(schema.UserTableIDCol))).
+		Where(
+			schema.TelegramBrandTableItemIDCol.In(brandIDs),
+			schema.TelegramBrandTableInboxCol.IsTrue(),
+			schema.UserTableDeletedCol.IsFalse(),
+		)
+	if ownerID.Valid {
+		sqSelect = sqSelect.Where(schema.UserTableIDCol.Neq(ownerID.Int64))
+	}
+
+	err := sqSelect.ScanValsContext(ctx, &chatIDs)
+
+	return chatIDs, errutil.Wrap(err, "select inbox picture chats")
+}
+
+func (s *Service) notifyChats(ctx context.Context, fromID, userID int64, text string, messageID int64) error {
+	fromName := "New personal message"
+
+	if fromID > 0 {
+		success, err := s.db.Select(schema.UserTableNameCol).
+			From(schema.UserTable).
+			Where(schema.UserTableIDCol.Eq(fromID)).
+			ScanValContext(ctx, &fromName)
+		if err != nil {
+			return fmt.Errorf("telegram.NotifyMessage: scan result: %w", err)
+		}
+
+		if !success {
+			return sql.ErrNoRows
+		}
+	}
+
+	var chatIDs []int64
+
+	chats := s.db.Select(schema.TelegramChatTableChatIDCol).From(schema.TelegramChatTable).
+		Where(schema.TelegramChatTableUserIDCol.Eq(userID), schema.TelegramChatTableMessagesCol.IsTrue())
+	if messageID != 0 {
+		delivered := s.db.From(schema.AchievementChatDeliveryTable).Select(schema.AchievementChatDeliveryChat).
+			Where(schema.AchievementChatDeliveryMessage.Eq(messageID))
+		chats = chats.Where(schema.TelegramChatTableChatIDCol.NotIn(delivered))
+	}
+
+	err := chats.ScanValsContext(ctx, &chatIDs)
+	if err != nil {
+		return fmt.Errorf("telegram.NotifyMessage: scan rows: %w", err)
+	}
+
+	// Allow unrelated chats to make progress while a Telegram request times out.
+	const parallelChats = 4
+
+	var workers errgroup.Group
+	workers.SetLimit(parallelChats)
+
+	for _, chatID := range chatIDs {
+		workers.Go(func() error {
+			uri, err := s.getURIByChatID(ctx, chatID)
+			if err != nil {
+				return err
+			}
+
+			uri.Path = "/account/messages"
+			if fromID == 0 {
+				q := uri.Query()
+				q.Set("folder", "system")
+				uri.RawQuery = q.Encode()
+			}
+
+			if err := s.sendMessage(
+				ctx,
+				fmt.Sprintf("%s: \n%s\n\n%s", fromName, text, uri.String()),
+				chatID,
+			); err != nil {
+				return err
+			}
+
+			if messageID == 0 {
+				return nil
+			}
+
+			checkpoint, cancel := context.WithTimeout(context.WithoutCancel(ctx), telegramTimeout)
+			defer cancel()
+
+			_, err = s.db.Insert(schema.AchievementChatDeliveryTable).
+				Cols(schema.AchievementChatDeliveryMessage.GetCol(), schema.AchievementChatDeliveryChat.GetCol()).
+				Vals(goqu.Vals{messageID, chatID}).OnConflict(goqu.DoNothing()).Executor().ExecContext(checkpoint)
+
+			return errutil.Wrap(err, "record achievement chat delivery")
+		})
+	}
+
+	return errutil.Wrap(workers.Wait(), "notify Telegram chats")
 }
 
 func (s *Service) enableMockMode() {
@@ -595,45 +639,47 @@ func (s *Service) handleMessagesCommand(ctx context.Context, update *tgbotapi.Up
 
 	chatID := update.Message.Chat.ID
 
-	var exists bool
+	var enabled bool
 
-	success, err := s.db.Select(goqu.V(true)).
-		From(schema.TelegramChatTable).
-		Join(schema.UserTable, goqu.On(schema.TelegramChatTableUserIDCol.Eq(schema.UserTableIDCol))).
-		Where(
-			schema.UserTableDeletedCol.IsFalse(),
-			schema.TelegramChatTableChatIDCol.Eq(chatID),
-		).ScanValContext(ctx, &exists)
-	if err != nil {
-		return fmt.Errorf("telegram.handleMessagesCommand: scan result: %w", err)
+	activeUsers := s.db.From(schema.UserTable).Select(schema.UserTableIDCol).Where(schema.UserTableDeletedCol.IsFalse())
+	chat := goqu.And(schema.TelegramChatTableChatIDCol.Eq(chatID), schema.TelegramChatTableUserIDCol.In(activeUsers))
+
+	var (
+		found bool
+		err   error
+	)
+
+	switch arg := strings.ToLower(strings.TrimSpace(update.Message.CommandArguments())); arg {
+	case "":
+		found, err = s.db.From(schema.TelegramChatTable).
+			Select(schema.TelegramChatTableMessagesCol).
+			Where(chat).
+			ScanValContext(ctx, &enabled)
+	case "on", "off":
+		found, err = s.db.Update(schema.TelegramChatTable).
+			Set(goqu.Record{schema.TelegramChatTableMessagesColName: arg == "on"}).
+			Where(chat).
+			Returning(schema.TelegramChatTableMessagesCol).
+			Executor().
+			ScanValContext(ctx, &enabled)
+	default:
+		return s.replyWithMessage(update, "Use /messages on or /messages off.")
 	}
 
-	if !success || !exists {
+	if err != nil {
+		return fmt.Errorf("read or update message subscription: %w", err)
+	}
+
+	if !found {
 		return s.replyWithMessage(
 			update,
-			fmt.Sprintf(
-				"You need to identify your account with /%s command to use that service",
-				commandMe,
-			),
+			fmt.Sprintf("You need to identify your account with /%s command to use that service", commandMe),
 		)
-	}
-
-	value := update.Message.CommandArguments() == "on"
-	ctx = context.WithoutCancel(ctx)
-
-	_, err = s.db.Update(schema.TelegramChatTable).
-		Set(goqu.Record{
-			schema.TelegramChatTableMessagesColName: value,
-		}).
-		Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("telegram.handleMessagesCommand: execute statement: %w", err)
 	}
 
 	cmd := update.Message.Command()
 
-	if value {
+	if enabled {
 		return s.replyWithMessage(
 			update,
 			fmt.Sprintf(
@@ -681,21 +727,20 @@ func (s *Service) handleMeCommand(ctx context.Context, update *tgbotapi.Update) 
 	cmd := update.Message.Command()
 	chatID := update.Message.Chat.ID
 
-	var telegramChatRow schema.TelegramChatRow
-
-	telegramChatRowFound, err := s.db.Select(
-		schema.TelegramChatTableChatIDCol,
-		schema.TelegramChatTableUserIDCol,
-		schema.TelegramChatTableTokenCol,
-	).
-		From(schema.TelegramChatTable).
-		Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
-		ScanStructContext(ctx, &telegramChatRow)
-	if err != nil {
-		return fmt.Errorf("telegram.handleMeCommand: scan result: %w", err)
-	}
-
 	if len(args) == 0 {
+		var telegramChatRow schema.TelegramChatRow
+
+		telegramChatRowFound, err := s.db.Select(
+			schema.TelegramChatTableChatIDCol,
+			schema.TelegramChatTableUserIDCol,
+		).
+			From(schema.TelegramChatTable).
+			Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
+			ScanStructContext(ctx, &telegramChatRow)
+		if err != nil {
+			return fmt.Errorf("telegram.handleMeCommand: scan result: %w", err)
+		}
+
 		return s.replyWithIdentity(ctx, update, cmd, telegramChatRow, telegramChatRowFound)
 	}
 
@@ -704,9 +749,15 @@ func (s *Service) handleMeCommand(ctx context.Context, update *tgbotapi.Update) 
 		return s.replyWithMessage(update, err.Error())
 	}
 
+	if userID <= 0 {
+		return s.replyWithMessage(update, "Invalid account ID")
+	}
+
+	notDeleted := false
+
 	userRow, err := s.userRepository.User(
 		ctx,
-		&query.UserListOptions{ID: userID},
+		&query.UserListOptions{ID: userID, Deleted: &notDeleted},
 		users.UserFields{},
 		users.OrderByNone,
 	)
@@ -722,30 +773,51 @@ func (s *Service) handleMeCommand(ctx context.Context, update *tgbotapi.Update) 
 		return s.requestIdentification(ctx, update, cmd, chatID, userRow)
 	}
 
-	token := args[1]
-
-	if !telegramChatRowFound || !telegramChatRow.Token.Valid ||
-		!strings.EqualFold(telegramChatRow.Token.String, token) {
-		return s.replyWithMessage(
-			update,
-			fmt.Sprintf("Token not matched. Try again with `/%s %d`", cmd, userRow.ID),
-		)
+	matched, err := s.confirmIdentity(ctx, chatID, userRow.ID, args[1])
+	if err != nil {
+		return err
 	}
 
-	ctx = context.WithoutCancel(ctx)
-
-	_, err = s.db.Update(schema.TelegramChatTable).
-		Set(goqu.Record{
-			schema.TelegramChatTableTokenColName:  nil,
-			schema.TelegramChatTableUserIDColName: userRow.ID,
-		}).
-		Where(schema.TelegramChatTableChatIDCol.Eq(chatID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("telegram.handleMeCommand: execute statement: %w", err)
+	if !matched {
+		return s.replyWithMessage(update, fmt.Sprintf("Token not matched. Try again with `/%s %d`", cmd, userRow.ID))
 	}
 
 	return s.replyWithMessage(update, fmt.Sprintf("Complete. Nice to see you, `%s`", userRow.Name))
+}
+
+func (s *Service) confirmIdentity(ctx context.Context, chatID, userID int64, token string) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin Telegram identification: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var active int64
+
+	found, err := tx.From(schema.UserTable).
+		Select(schema.UserTableIDCol).
+		Where(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse()).
+		ForShare(goqu.Wait).
+		ScanValContext(ctx, &active)
+	if err != nil {
+		return false, fmt.Errorf("check Telegram account: %w", err)
+	}
+
+	if !found {
+		return false, nil
+	}
+
+	found, err = tx.Update(schema.TelegramChatTable).Set(goqu.Record{
+		schema.TelegramChatTableTokenColName: nil, schema.TelegramChatPendingUserColName: nil,
+		schema.TelegramChatExpiresColName: nil, schema.TelegramChatTableUserIDColName: userID,
+	}).Where(schema.TelegramChatTableChatIDCol.Eq(chatID), schema.TelegramChatPendingUserCol.Eq(userID),
+		schema.TelegramChatTableTokenCol.Eq(strings.ToLower(token)), schema.TelegramChatExpiresCol.Gt(schema.Now())).
+		Returning(schema.TelegramChatTableUserIDCol).Executor().ScanValContext(ctx, &active)
+	if err != nil {
+		return false, fmt.Errorf("confirm Telegram identity: %w", err)
+	}
+
+	return found, errutil.Wrap(tx.Commit(), "commit Telegram identification")
 }
 
 func (s *Service) handleUpdate(ctx context.Context, update *tgbotapi.Update) error {
@@ -773,17 +845,23 @@ func (s *Service) requestIdentification(
 	userRow *schema.UsersRow,
 ) error {
 	token := GenerateSecureToken(tokenLength)
-	ctx = context.WithoutCancel(ctx)
+	if token == "" {
+		return errTokenGeneration
+	}
 
 	_, err := s.db.Insert(schema.TelegramChatTable).
 		Rows(goqu.Record{
 			schema.TelegramChatTableTokenColName:  token,
+			schema.TelegramChatPendingUserColName: userRow.ID,
+			schema.TelegramChatExpiresColName:     goqu.L("CURRENT_TIMESTAMP + INTERVAL '15 minutes'"),
 			schema.TelegramChatTableChatIDColName: chatID,
 		}).
 		OnConflict(goqu.DoUpdate(
 			schema.TelegramChatTableChatIDColName,
 			goqu.Record{
-				schema.TelegramChatTableTokenColName: schema.Excluded(schema.TelegramChatTableTokenColName),
+				schema.TelegramChatTableTokenColName:  schema.Excluded(schema.TelegramChatTableTokenColName),
+				schema.TelegramChatPendingUserColName: schema.Excluded(schema.TelegramChatPendingUserColName),
+				schema.TelegramChatExpiresColName:     schema.Excluded(schema.TelegramChatExpiresColName),
 			},
 		)).
 		Executor().ExecContext(ctx)

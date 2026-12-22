@@ -129,7 +129,12 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, shutdown 
 				"achievement-notification-consumer":  false,
 			} {
 				workers.run(&workers.background, name, func() error {
-					messages.RunAchievementDelivery(workerCtx, s.container.Config().RabbitMQ, publish)
+					messages.RunAchievementDelivery(
+						workerCtx,
+						s.container.Config().RabbitMQ,
+						publish,
+						s.notifyAchievement,
+					)
 
 					return nil
 				})
@@ -851,4 +856,13 @@ func (s *Application) AuditImages(ctx context.Context, dir string, out io.Writer
 	}
 
 	return errutil.Wrap(images.Audit(ctx, dir, out), "audit images")
+}
+
+func (s *Application) notifyAchievement(ctx context.Context, id, recipient int64, text string) error {
+	tg, err := s.container.TelegramService(ctx)
+	if err != nil {
+		return err
+	}
+
+	return errutil.Wrap(tg.NotifyAchievement(ctx, id, recipient, text), "notify achievement chats")
 }

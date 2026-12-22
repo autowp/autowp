@@ -458,6 +458,17 @@ func (s *Repository) GetDialogbox(
 	return s.getBox(ctx, userID, paginator, Options{AllMessagesLink: false})
 }
 
+func (s *Repository) PurgeSubmissions(ctx context.Context) error {
+	const retention = 7 * 24 * time.Hour
+
+	_, err := s.db.Delete(schema.MessageSubmissionTable).
+		Where(schema.MessageSubmissionCreated.Lt(time.Now().Add(-retention))).
+		Executor().
+		ExecContext(ctx)
+
+	return errutil.Wrap(err, "purge expired message submissions")
+}
+
 func (s *Repository) Recycle(ctx context.Context) (int64, error) {
 	res, err := s.db.Delete(schema.PersonalMessageTable).Where(
 		schema.PersonalMessageTableDeletedByToCol.IsTrue(),

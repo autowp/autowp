@@ -27,9 +27,16 @@ var (
 	errNotificationFailed  = errors.New("notification failed")
 )
 
-func (s *Repository) RunAchievementDelivery(ctx context.Context, broker string, publish bool) {
+type AchievementDelivery func(context.Context, int64, int64, string) error
+
+func (s *Repository) RunAchievementDelivery(
+	ctx context.Context,
+	broker string,
+	publish bool,
+	notify AchievementDelivery,
+) {
 	for ctx.Err() == nil {
-		err := s.connectDelivery(ctx, broker, publish)
+		err := s.connectDelivery(ctx, broker, publish, notify)
 		if ctx.Err() != nil {
 			break
 		}
@@ -44,7 +51,12 @@ func (s *Repository) RunAchievementDelivery(ctx context.Context, broker string, 
 	}
 }
 
-func (s *Repository) connectDelivery(ctx context.Context, broker string, publish bool) error {
+func (s *Repository) connectDelivery(
+	ctx context.Context,
+	broker string,
+	publish bool,
+	notify AchievementDelivery,
+) error {
 	conn, err := util.DialRabbitMQ(ctx, broker)
 	if err != nil {
 		return fmt.Errorf("dial achievement notifications: %w", err)
@@ -53,7 +65,7 @@ func (s *Repository) connectDelivery(ctx context.Context, broker string, publish
 
 	if !publish {
 		return errutil.Wrap(
-			jobqueue.Consume(ctx, conn, achievementQueue, 0, s.deliverAchievement),
+			jobqueue.Consume(ctx, conn, achievementQueue, 0, s.achievementHandler(notify)),
 			"consume achievement notifications",
 		)
 	}
@@ -128,7 +140,32 @@ func (s *Repository) publishAchievement(
 	return true, errutil.Wrap(tx.Commit(), "commit notification publish")
 }
 
-func (s *Repository) deliverAchievement(ctx context.Context, msg amqp.Delivery) error {
+func (s *Repository) achievementHandler(notify AchievementDelivery) jobqueue.Handler {
+	const attempts = 3
+
+	return func(ctx context.Context, msg amqp.Delivery) error {
+		var err error
+
+		for attempt := range attempts {
+			if attempt > 0 {
+				select {
+				case <-ctx.Done():
+					return fmt.Errorf("retry canceled: %w", ctx.Err())
+				case <-time.After(time.Second * time.Duration(attempt)):
+				}
+			}
+
+			err = s.deliverAchievement(ctx, msg, notify)
+			if err == nil || errors.Is(err, errInvalidNotification) || ctx.Err() != nil {
+				return err
+			}
+		}
+
+		return err
+	}
+}
+
+func (s *Repository) deliverAchievement(ctx context.Context, msg amqp.Delivery, notify AchievementDelivery) error {
 	var id int64
 	if json.Unmarshal(msg.Body, &id) != nil || id <= 0 {
 		return errInvalidNotification
@@ -157,7 +194,7 @@ func (s *Repository) deliverAchievement(ctx context.Context, msg amqp.Delivery) 
 	}
 
 	if found {
-		if err := s.createMessageCallback(sendCtx, 0, row.ToUserID, row.Contents); err != nil {
+		if err := notify(sendCtx, id, row.ToUserID, row.Contents); err != nil {
 			// Telegram transport errors may contain the bot token. The lease
 			// expires automatically if this process stops before releasing it.
 			_, releaseErr := s.db.Update(schema.AchievementNotificationTable).

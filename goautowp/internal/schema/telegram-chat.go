@@ -11,6 +11,8 @@ const (
 
 	TelegramChatTableChatIDColName   = "chat_id"
 	TelegramChatTableUserIDColName   = "user_id"
+	TelegramChatPendingUserColName   = "pending_user_id"
+	TelegramChatExpiresColName       = "token_expires_at"
 	TelegramChatTableTokenColName    = "token"
 	TelegramChatTableMessagesColName = "messages"
 )
@@ -19,6 +21,8 @@ var (
 	TelegramChatTable            = goqu.T(TelegramChatTableName)
 	TelegramChatTableChatIDCol   = TelegramChatTable.Col(TelegramChatTableChatIDColName)
 	TelegramChatTableUserIDCol   = TelegramChatTable.Col(TelegramChatTableUserIDColName)
+	TelegramChatPendingUserCol   = TelegramChatTable.Col(TelegramChatPendingUserColName)
+	TelegramChatExpiresCol       = TelegramChatTable.Col(TelegramChatExpiresColName)
 	TelegramChatTableTokenCol    = TelegramChatTable.Col(TelegramChatTableTokenColName)
 	TelegramChatTableMessagesCol = TelegramChatTable.Col(TelegramChatTableMessagesColName)
 )

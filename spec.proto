@@ -2564,7 +2564,7 @@ message Message {
 
 message CreateMessageRequest {
   Message message = 1;
-  // Reuse this UUID when retrying the same submission.
+  // Reuse this UUID when retrying the same submission. Deduplication is guaranteed for seven days.
   string request_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 

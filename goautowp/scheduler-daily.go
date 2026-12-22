@@ -30,6 +30,7 @@ func (s *Application) SchedulerDaily(ctx context.Context) error {
 		dailyAction("DeleteUnused", container.UsersRepository, (*users.Repository).DeleteUnused),
 		dailyCount("AnonymizeOldContentIPs", container.UsersRepository, (*users.Repository).AnonymizeOldContentIPs),
 		dailyCount("PurgeOldConsentLog", container.UsersRepository, (*users.Repository).PurgeOldConsentLog),
+		dailyAction("PurgeSubmissions", container.MessagingRepository, (*messaging.Repository).PurgeSubmissions),
 		dailyCount("Recycle", container.MessagingRepository, (*messaging.Repository).Recycle),
 		dailyCount("RecycleSystem", container.MessagingRepository, (*messaging.Repository).RecycleSystem),
 		dailyCount(

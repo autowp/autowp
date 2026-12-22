@@ -34,7 +34,9 @@ func Consume(ctx context.Context, conn *amqp.Connection, name string, delay time
 	}
 	defer util.Close(failed)
 
-	msgs, err := ch.ConsumeWithContext(ctx, name, "", false, false, false, false, nil)
+	// The loop handles cancellation and closes this dedicated channel. Avoid a
+	// concurrent basic.cancel RPC racing channel.close on the same AMQP channel.
+	msgs, err := ch.Consume(name, "", false, false, false, false, nil)
 	if err != nil {
 		return fmt.Errorf("consume jobs: %w", err)
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/i18nbundle"
@@ -313,28 +314,58 @@ func TestAchievementDelivery(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, sent)
 
-	delivery, found, err := ch.Get(queue, true)
-	require.NoError(t, err)
-	require.True(t, found)
-	require.JSONEq(t, "500", string(delivery.Body))
+	// A second delivery of the same job must see the completed first delivery.
+	require.NoError(t, publisher.Publish(ctx, []byte("500")))
 
-	repo.createMessageCallback = func(context.Context, int64, int64, string) error { return context.DeadlineExceeded }
-	require.ErrorIs(t, repo.deliverAchievement(ctx, delivery), errNotificationFailed)
+	consumerCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 
-	calls := 0
-
-	repo.createMessageCallback = func(_ context.Context, from, to int64, text string) error {
+	calls, handled := 0, 0
+	handler := repo.achievementHandler(func(_ context.Context, id, recipient int64, text string) error {
 		calls++
+		if calls == 1 {
+			return context.DeadlineExceeded
+		}
 
-		require.Zero(t, from)
-		require.EqualValues(t, 7, to)
+		require.EqualValues(t, 500, id)
+		require.EqualValues(t, 7, recipient)
 		require.Equal(t, "award", text)
 
 		return nil
-	}
-	for range 2 {
-		require.NoError(t, repo.deliverAchievement(ctx, delivery))
-	}
+	})
+	err = jobqueue.Consume(consumerCtx, conn, queue, 0, func(ctx context.Context, d amqp.Delivery) error {
+		if err := handler(ctx, d); err != nil {
+			return err
+		}
 
-	require.Equal(t, 1, calls)
+		handled++
+		if handled == 2 {
+			cancel()
+		}
+
+		return nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, handled)
+	require.Equal(t, 2, calls)
+
+	_, err = ch.QueueDelete(queue+".failed", true, true, false)
+	require.NoError(t, err)
+}
+
+func TestPurgeMessageSubmissions(t *testing.T) {
+	t.Parallel()
+	repo, pool := newDialogBatchRepository(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE message_submission (LIKE public.message_submission INCLUDING ALL);
+ INSERT INTO message_submission(sender_id,request_id,recipient_id,text_hash,created_at)
+ VALUES (1,gen_random_uuid(),2,'test',now()-interval '8 days'),
+ (2,gen_random_uuid(),1,'test',now()-interval '6 days');`)
+	require.NoError(t, err)
+	require.NoError(t, repo.PurgeSubmissions(ctx))
+
+	var sender int
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT sender_id FROM message_submission").Scan(&sender))
+	require.Equal(t, 2, sender)
 }
