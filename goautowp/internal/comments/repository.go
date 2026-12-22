@@ -34,11 +34,12 @@ var (
 	errArticleNotFound   = errors.New("article not found")
 	ErrMessageNotFound   = errors.New("message not found")
 	ErrMessageIsDeleted  = errors.New("message is deleted")
+	ErrInvalidVote       = errors.New("vote must be -1 or 1")
 	ErrVoteLimit         = errors.New("today vote limit reached")
 	errInvalidType       = errors.New("invalid type")
 	errPictureNotFound   = errors.New("picture not found")
 	errItemNotFound      = errors.New("item not found")
-	errSelfVote          = errors.New("self-vote forbidden")
+	ErrSelfVote          = errors.New("self-vote forbidden")
 	errFailedToBuildURL  = errors.New("failed to build URL")
 	errNoRowsReturned    = errors.New("no rows returned")
 	ErrPictureRemoved    = errors.New("picture is removed")
@@ -445,10 +446,8 @@ func (s *Repository) UserVote(ctx context.Context, userID, commentID int64) (int
 }
 
 func (s *Repository) VoteComment(ctx context.Context, userID, commentID int64, vote int32) (int32, error) {
-	if vote > 0 {
-		vote = 1
-	} else {
-		vote = -1
+	if vote != 1 && vote != -1 {
+		return 0, ErrInvalidVote
 	}
 
 	var total int32
@@ -469,23 +468,40 @@ func (s *Repository) VoteComment(ctx context.Context, userID, commentID int64, v
 		}
 
 		if row.AuthorID.Int64 == userID {
-			return errSelfVote
+			return ErrSelfVote
 		}
 
-		changed, err := saveVote(ctx, tx, userID, commentID, vote)
+		// Read after taking the comment lock so the previous vote includes any
+		// transaction we waited for.
+		var previous int32
+
+		_, err = tx.From(schema.CommentVoteTable).Select(schema.CommentVoteTableVoteCol).
+			Where(schema.CommentVoteTableCommentIDCol.Eq(commentID), schema.CommentVoteTableUserIDCol.Eq(userID)).
+			ScanValContext(ctx, &previous)
 		if err != nil {
-			return err
+			return fmt.Errorf("read previous vote: %w", err)
 		}
 
-		if !changed {
+		if previous == vote {
 			total = row.Vote
 
 			return nil
 		}
 
-		total, err = updateVote(ctx, tx, commentID)
+		if err := saveVote(ctx, tx, userID, commentID, vote); err != nil {
+			return err
+		}
 
-		return err
+		_, err = tx.Update(schema.CommentMessageTable).Set(goqu.Record{
+			schema.CommentMessageTableVoteColName: goqu.L(
+				"? + ?",
+				schema.CommentMessageTableVoteCol,
+				int64(vote)-int64(previous),
+			),
+		}).Where(schema.CommentMessageTableIDCol.Eq(commentID)).Returning(schema.CommentMessageTableVoteCol).
+			Executor().ScanValContext(ctx, &total)
+
+		return errutil.Wrap(err, "apply comment vote delta")
 	})
 	if err != nil {
 		return 0, err
@@ -494,8 +510,8 @@ func (s *Repository) VoteComment(ctx context.Context, userID, commentID int64, v
 	return total, nil
 }
 
-func saveVote(ctx context.Context, tx *goqu.TxDatabase, userID, commentID int64, vote int32) (bool, error) {
-	res, err := tx.Insert(schema.CommentVoteTable).Rows(goqu.Record{
+func saveVote(ctx context.Context, tx *goqu.TxDatabase, userID, commentID int64, vote int32) error {
+	_, err := tx.Insert(schema.CommentVoteTable).Rows(goqu.Record{
 		schema.CommentVoteTableCommentIDColName: commentID,
 		schema.CommentVoteTableUserIDColName:    userID,
 		schema.CommentVoteTableVoteColName:      vote,
@@ -504,18 +520,9 @@ func saveVote(ctx context.Context, tx *goqu.TxDatabase, userID, commentID int64,
 		goqu.Record{
 			schema.CommentVoteTableVoteColName: vote,
 		},
-	).Where(schema.CommentVoteTableVoteCol.Neq(vote))).Executor().ExecContext(ctx)
+	)).Executor().ExecContext(ctx)
 	if err != nil {
-		return false, fmt.Errorf("save vote: %w", err)
-	}
-
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("check vote change: %w", err)
-	}
-
-	if n == 0 {
-		return false, nil
+		return fmt.Errorf("save vote: %w", err)
 	}
 
 	var remaining int
@@ -527,14 +534,14 @@ func saveVote(ctx context.Context, tx *goqu.TxDatabase, userID, commentID int64,
 		Executor().
 		ScanValContext(ctx, &remaining)
 	if err != nil {
-		return false, fmt.Errorf("charge vote: %w", err)
+		return fmt.Errorf("charge vote: %w", err)
 	}
 
 	if !found {
-		return false, ErrVoteLimit
+		return ErrVoteLimit
 	}
 
-	return true, nil
+	return nil
 }
 
 func completeMessage(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
@@ -1570,29 +1577,6 @@ func refreshTopic(ctx context.Context, tx *goqu.TxDatabase, commentType schema.C
 	}
 
 	return errutil.Wrap(err, "comments.updateTopicStat: execute statement")
-}
-
-func updateVote(ctx context.Context, tx *goqu.TxDatabase, commentID int64) (int32, error) {
-	var count int32
-
-	success, err := tx.Select(goqu.SUM(schema.CommentVoteTableVoteCol)).
-		From(schema.CommentVoteTable).
-		Where(schema.CommentVoteTableCommentIDCol.Eq(commentID)).
-		Executor().ScanValContext(ctx, &count)
-	if err != nil {
-		return 0, fmt.Errorf("comments.updateVote: scan result: %w", err)
-	}
-
-	if !success {
-		return 0, sql.ErrNoRows
-	}
-
-	_, err = tx.Update(schema.CommentMessageTable).
-		Set(goqu.Record{schema.CommentMessageTableVoteColName: count}).
-		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-		Executor().ExecContext(ctx)
-
-	return count, errutil.Wrap(err, "comments.updateVote: execute statement")
 }
 
 func (s *Repository) userURL(userID int64, identity *string, lang string) (string, error) {

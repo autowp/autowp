@@ -315,7 +315,15 @@ func (s *Server) VoteComment(
 	}
 
 	votes, err := s.repository.VoteComment(ctx, userCtx.UserID, in.GetCommentId(), in.GetVote())
-	if errors.Is(err, comments.ErrVoteLimit) {
+	if errors.Is(err, comments.ErrInvalidVote) {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	if errors.Is(err, comments.ErrSelfVote) || errors.Is(err, comments.ErrVoteLimit) {
 		return nil, status.Error(codes.PermissionDenied, err.Error())
 	}
 
@@ -569,6 +577,10 @@ func (s *Server) GetMessages(
 	if isModer {
 		if err := s.applyModeratorFilters(ctx, in, &options); err != nil {
 			return nil, err
+		}
+
+		if in.GetUserIdentity() != "" && options.UserID == 0 {
+			return &pb.CommentMessages{Paginator: &pb.Pages{}}, nil
 		}
 	} else if in.GetItemId() == 0 && in.GetUserId() == 0 {
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)

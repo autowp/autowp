@@ -295,6 +295,9 @@ func TestVoteComment(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	adminCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken)
+	_, err = client.VoteComment(adminCtx, &pb.CommentsVoteCommentRequest{CommentId: commentItem.GetId()})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	// vote comment
 	_, err = client.VoteComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
@@ -323,15 +326,12 @@ func TestVoteComment(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	// vote negative
-	_, err = client.VoteComment(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.CommentsVoteCommentRequest{
-			CommentId: commentItem.GetId(),
-			Vote:      -1,
-		},
+	negative, err := client.VoteComment(
+		adminCtx,
+		&pb.CommentsVoteCommentRequest{CommentId: commentItem.GetId(), Vote: -1},
 	)
 	require.NoError(t, err)
+	require.EqualValues(t, -1, negative.GetVotes())
 
 	// delete comment - author self-delete is covered by TestDeleteOwnComment; here a moderator
 	// removes it so the comment survives as a tombstone for the vote/restore checks below.
@@ -344,15 +344,8 @@ func TestVoteComment(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	// vote deleted comment
-	_, err = client.VoteComment(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.CommentsVoteCommentRequest{
-			CommentId: commentItem.GetId(),
-			Vote:      1,
-		},
-	)
-	require.Error(t, err)
+	_, err = client.VoteComment(adminCtx, &pb.CommentsVoteCommentRequest{CommentId: commentItem.GetId(), Vote: 1})
+	require.Equal(t, codes.NotFound, status.Code(err))
 
 	// restore comment
 	_, err = client.SetDeleted(
@@ -555,16 +548,13 @@ func TestMessagesByUserIdentity(t *testing.T) {
 		adminPassword,
 	)
 
-	_, err = client.GetMessages(
+	result, err := client.GetMessages(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token),
-		&pb.GetMessagesRequest{
-			ItemId:       1,
-			TypeId:       pb.CommentsType_ITEM_TYPE_ID,
-			UserIdentity: "test",
-			Page:         2,
-		},
+		&pb.GetMessagesRequest{UserIdentity: "missing-identity-for-comments"},
 	)
 	require.NoError(t, err)
+	require.Empty(t, result.GetItems())
+	require.Zero(t, result.GetPaginator().GetTotalItemCount())
 }
 
 //nolint:paralleltest // Moves comments between shared topics.

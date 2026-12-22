@@ -169,7 +169,7 @@ func (s *Repository) User(
 func (s *Repository) UserIDByIdentity(ctx context.Context, identity string) (int64, error) {
 	var userID int64
 
-	success, err := s.db.From(schema.UserTable).
+	success, err := s.db.From(schema.UserTable).Select(schema.UserTableIDCol).
 		Where(schema.UserTableIdentityCol.Eq(identity)).
 		ScanValContext(ctx, &userID)
 	if err != nil {
