@@ -78,9 +78,16 @@ func TestExtractMessageConcurrentReads(t *testing.T) {
 	gate := &queryLogger{}
 	unblock := blockQueries(t, gate, 4)
 
-	var active, maximum atomic.Int64
+	var (
+		tree            atomic.Bool
+		active, maximum atomic.Int64
+	)
 
 	db.Logger(&queryLogger{beforeQuery: func() {
+		if !tree.Swap(true) {
+			return
+		}
+
 		current := active.Add(1)
 		defer active.Add(-1)
 
@@ -134,7 +141,10 @@ func TestExtractMessageConcurrentReads(t *testing.T) {
 func TestExtractMessagePermissionsAndFields(t *testing.T) {
 	t.Parallel()
 
-	server, row, _, _ := newTestExtractor(t)
+	server, row, _, pool := newTestExtractor(t)
+	_, err := pool.ExecContext(t.Context(), "UPDATE comment_message SET parent_id=3 WHERE id=4")
+	require.NoError(t, err)
+
 	fields := allCommentMessageFields()
 	actual, err := server.Extract(t.Context(), row, 0, nil, false, fields)
 	require.NoError(t, err)
@@ -148,7 +158,8 @@ func TestExtractMessagePermissionsAndFields(t *testing.T) {
 	require.Empty(t, deleted.GetText())
 	require.Empty(t, deleted.GetPreview())
 	require.Empty(t, deleted.GetRoute())
-	require.Nil(t, deleted.GetReplies())
+	require.Len(t, deleted.GetReplies(), 1)
+	require.EqualValues(t, 4, deleted.GetReplies()[0].GetId())
 	require.Zero(t, deleted.GetVote())
 
 	empty, err := New(nil, nil).Extract(t.Context(), row, 7, nil, false, nil)
@@ -178,8 +189,11 @@ func TestExtractMessageCancellation(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
+		fields := allCommentMessageFields()
+		fields.Replies = false
+
 		_, extractErr := server.Extract(ctx, row, 7,
-			[]string{users.RoleModer}, true, allCommentMessageFields())
+			[]string{users.RoleModer}, true, fields)
 		done <- extractErr
 	}()
 

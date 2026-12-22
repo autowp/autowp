@@ -92,7 +92,7 @@ func TestGetMessagesBatchMatchesIndividualReads(t *testing.T) {
 			db.Logger(nil)
 			require.True(t, proto.Equal(expected, actual), "fields=%v roles=%v", fields, roles)
 
-			requireMessageQueryCount(t, fields, request, logger)
+			requireMessageQueryCount(t, fields, request, logger, len(roles) > 0)
 		}
 	}
 
@@ -110,12 +110,19 @@ func requireMessageQueryCount(
 	t *testing.T,
 	fields *pb.CommentMessageFields,
 	request *pb.GetMessagesRequest,
-	logger *queryLogger,
+	logger *queryLogger, moder bool,
 ) {
 	t.Helper()
 
-	if fields.GetIsNew() && !fields.GetReplies() {
+	if fields.GetIsNew() {
 		want := 4 // count + page + two batches
+		if fields.GetReplies() {
+			want += 2 // tree and picture routes
+			if moder {
+				want++
+			} // picture statuses
+		}
+
 		if request.GetItemId() > 0 {
 			want++
 		} // subscription update
@@ -141,10 +148,10 @@ func TestGetMessagesParallelAndSubscriptionFailureBoundary(t *testing.T) {
 	defer cancel()
 
 	gate := &queryLogger{}
-	unblock := blockQueries(t, gate, 4)
+	unblock := blockQueries(t, gate, 2)
 	logger := &queryLogger{}
 	logger.beforeQuery = func() {
-		// Count and page are sequential; the next four route reads must start together.
+		// Count and page are sequential; the route and status batches must start together.
 		if logger.queries.Load() > 2 {
 			gate.Printf("")
 		}

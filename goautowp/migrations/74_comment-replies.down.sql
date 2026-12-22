@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY comment_message_replies;

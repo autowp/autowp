@@ -1293,72 +1293,13 @@ func itemMessageRoute(itemID int64, itemTypeID schema.ItemTableItemTypeID) ([]st
 }
 
 func (s *Repository) MessageRowRoute(
-	ctx context.Context, typeID schema.CommentMessageType, itemID, messageID int64,
+	ctx context.Context,
+	kind schema.CommentMessageType,
+	itemID, messageID int64,
 ) ([]string, error) {
-	var result []string
+	routes, err := s.MessageRoutes(ctx, []*schema.CommentMessageRow{{TypeID: kind, ItemID: itemID, ID: messageID}})
 
-	switch typeID {
-	case schema.CommentMessageTypeIDPictures:
-		var identity string
-
-		success, err := s.db.Select(schema.PictureTableIdentityCol).From(schema.PictureTable).
-			Where(schema.PictureTableIDCol.Eq(itemID)).
-			ScanValContext(ctx, &identity)
-		if err != nil {
-			return nil, fmt.Errorf("comments.MessageRowRoute: load picture identity: %w", err)
-		}
-
-		if !success {
-			return nil, fmt.Errorf(idErrorFormat, errPictureNotFound, itemID)
-		}
-
-		result = frontend.PictureRoute(identity)
-
-	case schema.CommentMessageTypeIDItems:
-		var itemTypeID schema.ItemTableItemTypeID
-
-		success, err := s.db.Select(schema.ItemTableItemTypeIDCol).
-			From(schema.ItemTable).
-			Where(schema.ItemTableIDCol.Eq(itemID)).
-			ScanValContext(ctx, &itemTypeID)
-		if err != nil {
-			return nil, fmt.Errorf("comments.MessageRowRoute: load item type: %w", err)
-		}
-
-		if !success {
-			return nil, fmt.Errorf(idErrorFormat, errItemNotFound, itemID)
-		}
-
-		return itemMessageRoute(itemID, itemTypeID)
-
-	case schema.CommentMessageTypeIDVotings:
-		result = frontend.VotingRoute(itemID)
-
-	case schema.CommentMessageTypeIDArticles:
-		var catname string
-
-		success, err := s.db.Select(schema.ArticleTableCatnameCol).
-			From(schema.ArticleTable).
-			Where(schema.ArticleTableIDCol.Eq(itemID)).
-			ScanValContext(ctx, &catname)
-		if err != nil {
-			return nil, fmt.Errorf("comments.MessageRowRoute: load article slug: %w", err)
-		}
-
-		if !success {
-			return nil, fmt.Errorf(idErrorFormat, errArticleNotFound, itemID)
-		}
-
-		result = frontend.ArticleRoute(catname)
-
-	case schema.CommentMessageTypeIDForums:
-		result = frontend.ForumsMessageRoute(messageID)
-
-	default:
-		return nil, fmt.Errorf(idErrorFormat, errUnknownTypeID, typeID)
-	}
-
-	return result, nil
+	return routes[messageID], err
 }
 
 func (s *Repository) Paginator(request Request) *util.Paginator {

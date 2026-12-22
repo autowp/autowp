@@ -1,8 +1,10 @@
 package commentextractor
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/comments"
@@ -17,8 +19,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const maxReplies = 500
-
 type Extractor struct {
 	repository         *comments.Repository
 	picturesRepository *pictures.Repository
@@ -30,6 +30,8 @@ func New(repository *comments.Repository, picturesRepository *pictures.Repositor
 
 type commentMessageState struct {
 	isNew    map[int64]bool
+	routes   map[int64][]string
+	statuses map[int64]schema.PictureStatus
 	userVote map[int64]int32
 }
 
@@ -37,14 +39,135 @@ func (s *Extractor) Extract(
 	ctx context.Context, row *schema.CommentMessageRow, userID int64, roles []string, canViewIP bool,
 	fields *pb.CommentMessageFields,
 ) (*pb.CommentMessage, error) {
-	return s.extractWithState(ctx, row, userID, roles, canViewIP, fields, nil)
+	messages, err := s.ExtractRows(ctx, []*schema.CommentMessageRow{row}, userID, roles, canViewIP, fields)
+	if err != nil {
+		return nil, err
+	}
+
+	return messages[0], nil
 }
 
 func (s *Extractor) ExtractRows(
 	ctx context.Context, rows []*schema.CommentMessageRow, userID int64, roles []string,
 	canViewIP bool, fields *pb.CommentMessageFields,
 ) ([]*pb.CommentMessage, error) {
+	roots := len(rows)
+	if fields.GetReplies() {
+		ids := make([]int64, roots)
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+
+		replies, err := s.repository.ReplyRows(
+			ctx,
+			ids,
+			comments.Request{
+				FetchMessage: fields.GetText() || fields.GetPreview(),
+				FetchVote:    fields.GetVote(),
+				FetchIP:      canViewIP,
+			},
+		)
+		if err != nil {
+			return nil, fmt.Errorf("load replies: %w", err)
+		}
+
+		rows = slices.Concat(rows, replies)
+	}
+
+	state, err := s.readState(ctx, rows, userID, roles, fields)
+	if err != nil {
+		return nil, err
+	}
+
+	msgs := make([]*pb.CommentMessage, len(rows))
+	for i, row := range rows {
+		msgs[i], err = state.message(row, roles, canViewIP, fields)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if fields.GetReplies() {
+		attachReplies(msgs)
+	}
+
+	return msgs[:roots], nil
+}
+
+func attachReplies(msgs []*pb.CommentMessage) {
+	byID := make(map[int64]*pb.CommentMessage, len(msgs))
+	for _, msg := range msgs {
+		byID[msg.GetId()] = msg
+	}
+
+	children := make(map[int64][]*pb.CommentMessage)
+
+	for _, msg := range msgs {
+		parent := byID[msg.GetParentId()]
+		if parent != nil && parent.GetTypeId() == msg.GetTypeId() && parent.GetItemId() == msg.GetItemId() {
+			children[parent.GetId()] = append(children[parent.GetId()], msg)
+		}
+	}
+	// A page may contain both a parent and one of its descendants.
+	// Consume each branch once and ignore back edges in malformed threads.
+	visiting := make(map[int64]bool)
+
+	var attach func(*pb.CommentMessage)
+
+	attach = func(msg *pb.CommentMessage) {
+		id := msg.GetId()
+		replies := children[id]
+		delete(children, id)
+		visiting[id] = true
+
+		slices.SortFunc(replies, func(a, b *pb.CommentMessage) int {
+			if diff := b.GetCreateTime().AsTime().Compare(a.GetCreateTime().AsTime()); diff != 0 {
+				return diff
+			}
+
+			return cmp.Compare(b.GetId(), a.GetId())
+		})
+
+		for _, child := range replies {
+			if !visiting[child.GetId()] && len(msg.GetReplies()) < comments.MaxReplies {
+				attach(child)
+				msg.Replies = append(msg.Replies, child)
+			}
+		}
+
+		delete(visiting, id)
+	}
+	for _, msg := range msgs {
+		attach(msg)
+	}
+}
+
+func (s *Extractor) readState(
+	ctx context.Context,
+	rows []*schema.CommentMessageRow,
+	userID int64,
+	roles []string,
+	fields *pb.CommentMessageFields,
+) (*commentMessageState, error) {
 	state := &commentMessageState{}
+
+	var (
+		visible         []*schema.CommentMessageRow
+		pictureIDs, ids []int64
+	)
+
+	for _, row := range rows {
+		if row.Deleted && !util.Contains(roles, users.RoleCommentsModer) {
+			continue
+		}
+
+		visible = append(visible, row)
+
+		ids = append(ids, row.ID)
+		if row.TypeID == schema.CommentMessageTypeIDPictures {
+			pictureIDs = append(pictureIDs, row.ItemID)
+		}
+	}
 
 	var reads []func(context.Context) error
 	if fields.GetIsNew() && userID > 0 {
@@ -58,13 +181,6 @@ func (s *Extractor) ExtractRows(
 	}
 
 	if fields.GetUserVote() && userID != 0 {
-		ids := make([]int64, 0, len(rows))
-		for _, row := range rows {
-			if !row.Deleted || util.Contains(roles, users.RoleCommentsModer) {
-				ids = append(ids, row.ID)
-			}
-		}
-
 		reads = append(reads, func(ctx context.Context) error {
 			var err error
 
@@ -74,44 +190,42 @@ func (s *Extractor) ExtractRows(
 		})
 	}
 
-	if err := extraction.Run(ctx, reads); err != nil {
-		return nil, fmt.Errorf("commentextractor.ExtractRows: %w", err)
-	}
+	if fields.GetRoute() {
+		reads = append(reads, func(ctx context.Context) error {
+			var err error
 
-	msgs := make([]*pb.CommentMessage, len(rows))
+			state.routes, err = s.repository.MessageRoutes(ctx, visible)
 
-	lookups := make([]func(context.Context) error, 0, len(rows))
-	for index, row := range rows {
-		lookups = append(lookups, func(ctx context.Context) error {
-			msg, err := s.extractWithState(ctx, row,
-				userID, roles, canViewIP, fields, state)
-			if err != nil {
-				return err
-			}
-
-			msgs[index] = msg
-
-			return nil
+			return errutil.Wrap(err, "resolve comment routes")
 		})
 	}
 
-	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, fmt.Errorf("commentextractor.ExtractRows: %w", err)
+	if fields.GetStatus() && util.Contains(roles, users.RoleModer) && len(pictureIDs) > 0 {
+		reads = append(reads, func(ctx context.Context) error {
+			var err error
+
+			state.statuses, err = s.picturesRepository.Statuses(ctx, pictureIDs)
+
+			return errutil.Wrap(err, "load picture statuses")
+		})
 	}
 
-	return msgs, nil
+	if err := extraction.Run(ctx, reads); err != nil {
+		return nil, fmt.Errorf("extract comments: %w", err)
+	}
+
+	return state, nil
 }
 
-func (s *Extractor) extractWithState(
-	ctx context.Context, row *schema.CommentMessageRow, userID int64, roles []string, canViewIP bool,
-	fields *pb.CommentMessageFields, state *commentMessageState,
+func (state *commentMessageState) message(
+	row *schema.CommentMessageRow,
+	roles []string,
+	canViewIP bool,
+	fields *pb.CommentMessageFields,
 ) (*pb.CommentMessage, error) {
-	canRemove := util.Contains(roles, users.RoleCommentsModer)
-	isModer := util.Contains(roles, users.RoleModer)
-
 	typeID, err := commentmapper.TypeToProto(row.TypeID)
 	if err != nil {
-		return nil, fmt.Errorf("commentextractor.extractWithState: TypeToProto: %w", err)
+		return nil, fmt.Errorf("commentextractor.message: TypeToProto: %w", err)
 	}
 
 	parentID := row.ParentID.Int64
@@ -121,23 +235,7 @@ func (s *Extractor) extractWithState(
 
 	ma, err := commentmapper.ModeratorAttentionToProto(row.ModeratorAttention)
 	if err != nil {
-		return nil, fmt.Errorf("commentextractor.extractWithState: ModeratorAttentionToProto: %w", err)
-	}
-
-	var lookups []func(context.Context) error
-
-	isNew := false
-
-	if state != nil && state.isNew != nil {
-		isNew = state.isNew[row.ID]
-	} else if fields.GetIsNew() && userID > 0 {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			isNew, err = s.repository.IsNewMessage(ctx, row.TypeID, row.ItemID, row.CreatedAt, userID)
-
-			return errutil.Wrap(err, "commentextractor.extractWithState: IsNewMessage")
-		})
+		return nil, fmt.Errorf("commentextractor.message: ModeratorAttentionToProto: %w", err)
 	}
 
 	authorID := row.AuthorID.Int64
@@ -147,36 +245,30 @@ func (s *Extractor) extractWithState(
 
 	content := &pb.CommentMessage{}
 
-	if canRemove || !row.Deleted {
-		lookups = s.appendContentLookups(lookups, content, row, fields, userID, state)
-		if fields.GetReplies() {
-			lookups = append(lookups, func(ctx context.Context) error {
-				var err error
+	if !row.Deleted || util.Contains(roles, users.RoleCommentsModer) {
+		content.Route = state.routes[row.ID]
 
-				content.Replies, err = s.messageReplies(ctx, row, fields, canViewIP, userID, roles)
-
-				return err
-			})
+		content.UserVote = state.userVote[row.ID]
+		if row.TypeID == schema.CommentMessageTypeIDPictures {
+			if status, ok := state.statuses[row.ItemID]; ok {
+				content.PictureStatus = picturemapper.StatusToProto(status)
+			}
 		}
 
-		if fields.GetStatus() && isModer && row.TypeID == schema.CommentMessageTypeIDPictures {
-			lookups = append(lookups, func(ctx context.Context) error {
-				ps, err := s.picturesRepository.Status(ctx, row.ItemID)
-				if err != nil {
-					return fmt.Errorf("commentextractor.extractWithState: Status: %w", err)
-				}
-
-				content.PictureStatus = picturemapper.StatusToProto(ps)
-
-				return nil
-			})
+		if fields.GetText() {
+			content.Text = row.Message
 		}
-	}
 
-	// Reuse the bounded lookup runner. Recursive replies inherit its context
-	// marker and execute their reads inline, so depth cannot multiply concurrency.
-	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, fmt.Errorf("commentextractor.extractWithState: %w", err)
+		if fields.GetVote() {
+			content.Vote = row.Vote
+		}
+
+		if fields.GetPreview() {
+			content.Preview = util.GetTextPreview(
+				row.Message,
+				util.TextPreviewOptions{Maxlines: 1, Maxlength: comments.CommentMessagePreviewLength},
+			)
+		}
 	}
 
 	ip := visibleCommentIP(row, canViewIP)
@@ -194,7 +286,7 @@ func (s *Extractor) extractWithState(
 	content.UpdateTime = updateTime
 	content.Deleted = row.Deleted
 	content.ModeratorAttention = ma
-	content.IsNew = isNew
+	content.IsNew = state.isNew[row.ID]
 	content.AuthorId = authorID
 	content.IpAddress = ip
 
@@ -208,101 +300,4 @@ func visibleCommentIP(row *schema.CommentMessageRow, canViewIP bool) string {
 	}
 
 	return ip
-}
-
-func (s *Extractor) appendContentLookups(
-	lookups []func(context.Context) error,
-	content *pb.CommentMessage,
-	row *schema.CommentMessageRow,
-	fields *pb.CommentMessageFields,
-	userID int64,
-	state *commentMessageState,
-) []func(context.Context) error {
-	if fields.GetPreview() {
-		content.Preview = util.GetTextPreview(row.Message, util.TextPreviewOptions{
-			Maxlines:  1,
-			Maxlength: comments.CommentMessagePreviewLength,
-		})
-	}
-
-	if fields.GetRoute() {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			content.Route, err = s.repository.MessageRowRoute(ctx, row.TypeID, row.ItemID, row.ID)
-			if err != nil {
-				return fmt.Errorf("resolve comment route: %w", err)
-			}
-
-			return nil
-		})
-	}
-
-	if fields.GetText() {
-		content.Text = row.Message
-	}
-
-	if fields.GetVote() {
-		content.Vote = row.Vote
-	}
-
-	if state != nil && state.userVote != nil {
-		content.UserVote = state.userVote[row.ID]
-	} else if fields.GetUserVote() && userID != 0 {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			content.UserVote, err = s.repository.UserVote(ctx, userID, row.ID)
-			if err != nil {
-				return fmt.Errorf("load comment vote: %w", err)
-			}
-
-			return nil
-		})
-	}
-
-	return lookups
-}
-
-func (s *Extractor) messageReplies(
-	ctx context.Context,
-	row *schema.CommentMessageRow,
-	fields *pb.CommentMessageFields,
-	canViewIP bool,
-	userID int64,
-	roles []string,
-) ([]*pb.CommentMessage, error) {
-	rows, _, err := s.repository.Messages(ctx, comments.Request{
-		ItemID:       row.ItemID,
-		TypeID:       row.TypeID,
-		ParentID:     row.ID,
-		PerPage:      maxReplies,
-		OrderBy:      comments.OrderByDateDesc,
-		FetchMessage: fields.GetPreview() || fields.GetText(),
-		FetchVote:    fields.GetVote(),
-		FetchIP:      canViewIP,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("load replies: %w", err)
-	}
-
-	replies := make([]*pb.CommentMessage, 0)
-
-	for _, row := range rows {
-		msg, err := s.Extract(
-			ctx,
-			row,
-			userID,
-			roles,
-			canViewIP,
-			fields,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		replies = append(replies, msg)
-	}
-
-	return replies, nil
 }

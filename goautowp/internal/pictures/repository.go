@@ -280,6 +280,27 @@ func (s *Repository) IncView(_ context.Context, id int64) error {
 	return s.viewRecorder.record(id)
 }
 
+func (s *Repository) Statuses(ctx context.Context, ids []int64) (map[int64]schema.PictureStatus, error) {
+	result := make(map[int64]schema.PictureStatus)
+	if len(ids) == 0 {
+		return result, nil
+	}
+
+	var rows []schema.PictureRow
+
+	err := s.db.From(schema.PictureTable).Select(schema.PictureTableIDCol, schema.PictureTableStatusCol).
+		Where(schema.PictureTableIDCol.In(ids)).ScanStructsContext(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("load picture statuses: %w", err)
+	}
+
+	for _, row := range rows {
+		result[row.ID] = row.Status
+	}
+
+	return result, nil
+}
+
 func (s *Repository) Status(ctx context.Context, id int64) (schema.PictureStatus, error) {
 	var status schema.PictureStatus
 
