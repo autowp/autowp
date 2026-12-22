@@ -322,39 +322,38 @@ func TestPictureBroadcastContinuesAfterError(t *testing.T) {
 
 	svc, pool := chatFixture(t)
 	svc.botClient = telegramRequest(func(req *http.Request) (*http.Response, error) {
-		if strings.HasSuffix(req.URL.Path, "/sendMessage") {
-			if err := req.ParseForm(); err != nil {
-				return nil, fmt.Errorf("read send: %w", err)
-			}
-
-			if _, err := pool.ExecContext(req.Context(), "SELECT 1"); err != nil {
-				return nil, fmt.Errorf("database unavailable during send: %w", err)
-			}
-
-			if req.Form.Get("chat_id") == "1" {
-				require.Contains(t, req.Form.Get("text"), "https://wheelsage.org/")
-			}
-
-			if !strings.Contains(req.Form.Get("text"), "example") {
-				return nil, errUnexpectedChat
-			}
-
-			if req.Form.Get("chat_id") == "1" && attempts.Add(1) == 1 {
-				return &http.Response{StatusCode: http.StatusTooManyRequests, Body: io.NopCloser(strings.NewReader(
-					`{"ok":false,"error_code":429,"description":"rate limit","parameters":{"retry_after":600}}`))}, nil
-			}
-
-			if _, ok := req.Context().Deadline(); !ok {
-				return nil, context.DeadlineExceeded
-			}
-
-			sent.Add(1)
+		if !strings.HasSuffix(req.URL.Path, "/sendMessage") {
+			return broadcastSuccess(), nil
 		}
 
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`)),
-		}, nil
+		if err := req.ParseForm(); err != nil {
+			return nil, fmt.Errorf("read send: %w", err)
+		}
+
+		if _, err := pool.ExecContext(req.Context(), "SELECT 1"); err != nil {
+			return nil, fmt.Errorf("database unavailable during send: %w", err)
+		}
+
+		if req.Form.Get("chat_id") == "1" {
+			require.Contains(t, req.Form.Get("text"), "https://wheelsage.org/")
+		}
+
+		if !strings.Contains(req.Form.Get("text"), "example") {
+			return nil, errUnexpectedChat
+		}
+
+		if req.Form.Get("chat_id") == "1" && attempts.Add(1) == 1 {
+			return &http.Response{StatusCode: http.StatusTooManyRequests, Body: io.NopCloser(strings.NewReader(
+				`{"ok":false,"error_code":429,"description":"rate limit","parameters":{"retry_after":600}}`))}, nil
+		}
+
+		if _, ok := req.Context().Deadline(); !ok {
+			return nil, context.DeadlineExceeded
+		}
+
+		sent.Add(1)
+
+		return broadcastSuccess(), nil
 	})
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -656,4 +655,8 @@ func TestSubscriptionBrandResolution(t *testing.T) {
 			}
 		}
 	}
+}
+
+func broadcastSuccess() *http.Response {
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`))}
 }

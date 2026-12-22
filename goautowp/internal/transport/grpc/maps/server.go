@@ -190,26 +190,11 @@ func (s *Server) pointsWithContent(
 			continue
 		}
 
-		var beginYear int32
-		if row.BeginYear.Valid {
-			beginYear = row.BeginYear.Int32
-		}
-
-		var endYear int32
-		if row.EndYear.Valid {
-			endYear = row.EndYear.Int32
-		}
-
-		var todayRef *bool
-		if row.Today.Valid {
-			todayRef = &row.Today.Bool
-		}
-
 		nameText, err := nameFormatter.FormatText(items.ItemNameFormatterOptions{
 			Name:      row.Name,
-			BeginYear: beginYear,
-			EndYear:   endYear,
-			Today:     todayRef,
+			BeginYear: util.NullInt32ToScalar(row.BeginYear),
+			EndYear:   util.NullInt32ToScalar(row.EndYear),
+			Today:     util.NullBoolToBoolPtr(row.Today),
 		}, lang)
 		if err != nil {
 			return nil, fmt.Errorf("maps.pointsWithContent: FormatText: %w", err)

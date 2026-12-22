@@ -114,71 +114,9 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, shutdown 
 		}
 
 		if options.GRPC {
-			commentsRepo, err := s.container.CommentsRepository(ctx)
-			if err != nil {
+			if err := s.startNotificationWorkers(ctx, workerCtx, workers, repository); err != nil {
 				return err
 			}
-
-			messages, err := s.container.MessagingRepository(ctx)
-			if err != nil {
-				return err
-			}
-
-			for name, publish := range map[string]bool{
-				"achievement-notification-publisher": true,
-				"achievement-notification-consumer":  false,
-			} {
-				workers.run(&workers.background, name, func() error {
-					messages.RunAchievementDelivery(
-						workerCtx,
-						s.container.Config().RabbitMQ,
-						publish,
-						s.notifyAchievement,
-					)
-
-					return nil
-				})
-			}
-
-			tg, err := s.container.TelegramService(ctx)
-			if err != nil {
-				return err
-			}
-
-			for name, publish := range map[string]bool{
-				"picture-notification-publisher": true,
-				"picture-notification-consumer":  false,
-			} {
-				workers.run(&workers.background, name, func() error {
-					tg.RunPictureDelivery(workerCtx, s.container.Config().RabbitMQ, publish)
-
-					return nil
-				})
-			}
-
-			for name, publish := range map[string]bool{
-				"message-notification-publisher": true,
-				"message-notification-consumer":  false,
-			} {
-				workers.run(&workers.background, name, func() error {
-					tg.RunMessageDelivery(workerCtx, s.container.Config().RabbitMQ, publish)
-
-					return nil
-				})
-			}
-
-			worker := pictures.CleanupWorker{Pictures: repository, Comments: commentsRepo, Queue: "author-cleanup"}
-
-			workers.run(&workers.background, "author-cleanup-publisher", func() error {
-				worker.Run(workerCtx, true)
-
-				return nil
-			})
-			workers.run(&workers.background, "author-cleanup-consumer", func() error {
-				worker.Run(workerCtx, false)
-
-				return nil
-			})
 		}
 
 		// Flush the last views only after the HTTP/gRPC workers have drained their requests.
@@ -883,6 +821,78 @@ func (s *Application) AuditImages(ctx context.Context, dir string, out io.Writer
 	}
 
 	return errutil.Wrap(images.Audit(ctx, dir, out), "audit images")
+}
+
+func (s *Application) startNotificationWorkers(
+	ctx, workerCtx context.Context, workers *serviceWorkers, repository *pictures.Repository,
+) error {
+	commentsRepo, err := s.container.CommentsRepository(ctx)
+	if err != nil {
+		return err
+	}
+
+	messages, err := s.container.MessagingRepository(ctx)
+	if err != nil {
+		return err
+	}
+
+	for name, publish := range map[string]bool{
+		"achievement-notification-publisher": true,
+		"achievement-notification-consumer":  false,
+	} {
+		workers.run(&workers.background, name, func() error {
+			messages.RunAchievementDelivery(
+				workerCtx,
+				s.container.Config().RabbitMQ,
+				publish,
+				s.notifyAchievement,
+			)
+
+			return nil
+		})
+	}
+
+	tg, err := s.container.TelegramService(ctx)
+	if err != nil {
+		return err
+	}
+
+	for name, publish := range map[string]bool{
+		"picture-notification-publisher": true,
+		"picture-notification-consumer":  false,
+	} {
+		workers.run(&workers.background, name, func() error {
+			tg.RunPictureDelivery(workerCtx, s.container.Config().RabbitMQ, publish)
+
+			return nil
+		})
+	}
+
+	for name, publish := range map[string]bool{
+		"message-notification-publisher": true,
+		"message-notification-consumer":  false,
+	} {
+		workers.run(&workers.background, name, func() error {
+			tg.RunMessageDelivery(workerCtx, s.container.Config().RabbitMQ, publish)
+
+			return nil
+		})
+	}
+
+	worker := pictures.CleanupWorker{Pictures: repository, Comments: commentsRepo, Queue: "author-cleanup"}
+
+	workers.run(&workers.background, "author-cleanup-publisher", func() error {
+		worker.Run(workerCtx, true)
+
+		return nil
+	})
+	workers.run(&workers.background, "author-cleanup-consumer", func() error {
+		worker.Run(workerCtx, false)
+
+		return nil
+	})
+
+	return nil
 }
 
 func (s *Application) notifyAchievement(ctx context.Context, id, recipient int64, text string) error {

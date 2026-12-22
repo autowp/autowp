@@ -15,6 +15,7 @@ import (
 	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -148,32 +149,7 @@ func (s *Service) finishDelivery(
 	}
 
 	if sendErr != nil && !errors.Is(sendErr, errBlockedChat) {
-		var until any = time.Now().Add(time.Minute)
-
-		parked := errors.Is(sendErr, errTelegramRejected) || errors.Is(sendErr, errLegacyPictureJob)
-		if parked {
-			until = nil
-		} else if delay, ok := errors.AsType[*jobqueue.RetryAfterError](sendErr); ok {
-			until = delay.Until
-		}
-
-		result, err := s.db.Update(outbox.Table).Set(goqu.Record{
-			outbox.PublishedName: parked, outbox.LeaseName: until,
-		}).Where(owned).Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("record deferred or parked notification: %w", err)
-		}
-
-		affected, err := result.RowsAffected()
-		if err != nil {
-			return fmt.Errorf("count owned notification updates: %w", err)
-		}
-
-		if parked && affected > 0 {
-			return sendErr
-		}
-
-		return nil
+		return s.deferDelivery(ctx, outbox, owned, sendErr)
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -198,4 +174,45 @@ func (s *Service) finishDelivery(
 	}
 
 	return errutil.Wrap(tx.Commit(), "commit notification delivery")
+}
+
+func (s *Service) deferDelivery(
+	ctx context.Context,
+	outbox jobqueue.Outbox,
+	owned exp.Expression,
+	sendErr error,
+) error {
+	parked, until := notificationRetry(sendErr)
+
+	result, err := s.db.Update(outbox.Table).Set(goqu.Record{
+		outbox.PublishedName: parked, outbox.LeaseName: until,
+	}).Where(owned).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("record deferred or parked notification: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count owned notification updates: %w", err)
+	}
+
+	if parked && affected > 0 {
+		return sendErr
+	}
+
+	return nil
+}
+
+func notificationRetry(sendErr error) (bool, *time.Time) {
+	if errors.Is(sendErr, errTelegramRejected) || errors.Is(sendErr, errLegacyPictureJob) {
+		return true, nil
+	}
+
+	if delay, ok := errors.AsType[*jobqueue.RetryAfterError](sendErr); ok {
+		return false, &delay.Until
+	}
+
+	until := time.Now().Add(time.Minute)
+
+	return false, &until
 }
