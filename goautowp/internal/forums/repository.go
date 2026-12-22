@@ -565,7 +565,7 @@ func (s *Repository) Topics(ctx context.Context, opts TopicOptions) ([]*schema.F
 	}
 
 	if !opts.Brief {
-		if err := s.prepareTopics(ctx, rows, opts.UserID); err != nil {
+		if err := s.prepareTopics(ctx, rows, opts.UserID, opts.Subscription); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -708,39 +708,45 @@ func (s *Repository) setStatus(ctx context.Context, id int64, status string) err
 	return s.UpdateTopic(ctx, id, TopicUpdate{Status: &status})
 }
 
-func (s *Repository) prepareTopics(ctx context.Context, topics []*schema.ForumsTopicRow, userID int64) error {
-	if len(topics) == 0 {
+func (s *Repository) prepareTopics(
+	ctx context.Context,
+	topics []*schema.ForumsTopicRow,
+	userID int64,
+	subscribed bool,
+) error {
+	if len(topics) == 0 || userID == 0 {
 		return nil
 	}
 
-	ids := make([]int64, 0, len(topics))
-	for _, topic := range topics {
-		ids = append(ids, topic.ID)
+	ids := make([]int64, len(topics))
+	for i, topic := range topics {
+		ids[i] = topic.ID
 	}
 
 	var (
-		stats         map[int64]comments.TopicStat
+		unread        map[int64]int32
 		subscriptions map[int64]bool
 	)
 
-	lookups := []func(context.Context) error{
-		func(ctx context.Context) error {
-			var err error
+	lookups := []func(context.Context) error{func(ctx context.Context) error {
+		var err error
 
-			stats, err = s.commentsRepository.TopicsStatForUser(ctx, schema.CommentMessageTypeIDForums, ids, userID)
+		unread, err = s.unreadCounts(ctx, ids, userID)
 
-			return errutil.Wrap(err, "forums.prepareTopics: TopicsStatForUser")
-		},
-	}
-	if userID > 0 {
+		return err
+	}}
+	if !subscribed {
 		lookups = append(lookups, func(ctx context.Context) error {
 			var err error
 
 			subscriptions, err = s.commentsRepository.SubscribedTopics(
-				ctx, userID, schema.CommentMessageTypeIDForums, ids,
+				ctx,
+				userID,
+				schema.CommentMessageTypeIDForums,
+				ids,
 			)
 
-			return errutil.Wrap(err, "forums.prepareTopics: SubscribedTopics")
+			return errutil.Wrap(err, "load topic subscriptions")
 		})
 	}
 
@@ -749,69 +755,52 @@ func (s *Repository) prepareTopics(ctx context.Context, topics []*schema.ForumsT
 	}
 
 	for _, topic := range topics {
-		topic.Messages = stats[topic.ID].Messages
-		if userID > 0 {
-			topic.NewMessages = stats[topic.ID].NewMessages
-			topic.Subscription = subscriptions[topic.ID]
+		topic.NewMessages = topic.Messages
+		if count, ok := unread[topic.ID]; ok {
+			topic.NewMessages = min(count, topic.Messages)
 		}
+
+		topic.Subscription = subscribed || subscriptions[topic.ID]
 	}
 
 	return nil
 }
 
-func (s *Repository) prepareTopic(ctx context.Context, topic *schema.ForumsTopicRow, userID int64) error {
-	return runLookups(ctx, s.topicLookups(topic, userID))
+// An absent view means every message is new. Keep viewed topics with zero unread messages.
+func (s *Repository) unreadCounts(ctx context.Context, ids []int64, userID int64) (map[int64]int32, error) {
+	item := schema.CommentTopicViewTableItemIDCol
+
+	var rows []struct {
+		ID     int64 `db:"item_id"`
+		Unread int32 `db:"unread"`
+	}
+
+	err := s.db.From(schema.CommentTopicViewTable).LeftJoin(schema.CommentMessageTable, goqu.On(
+		schema.CommentMessageTableTypeIDCol.Eq(schema.CommentTopicViewTableTypeIDCol),
+		schema.CommentMessageTableItemIDCol.Eq(item),
+		schema.CommentMessageTableDatetimeCol.Gt(schema.CommentTopicViewTableTimestampCol))).
+		Select(item, goqu.COUNT(schema.CommentMessageTableDatetimeCol).As("unread")).
+		Where(schema.CommentTopicViewTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums), item.In(ids),
+			schema.CommentTopicViewTableUserIDCol.Eq(userID)).GroupBy(item).ScanStructsContext(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("read unread message counts: %w", err)
+	}
+
+	result := make(map[int64]int32, len(rows))
+	for _, row := range rows {
+		result[row.ID] = row.Unread
+	}
+
+	return result, nil
 }
 
-// Single-topic reads use the same bounded runner as list batches. Each lookup
-// owns distinct fields, read only after all lookups finish.
-func (s *Repository) topicLookups(topic *schema.ForumsTopicRow, userID int64) []func(context.Context) error {
-	if userID > 0 {
-		return []func(context.Context) error{
-			func(ctx context.Context) error {
-				stat, err := s.commentsRepository.TopicStatForUser(
-					ctx, schema.CommentMessageTypeIDForums, topic.ID, userID,
-				)
-				if err != nil {
-					return fmt.Errorf("forums.topicLookups: TopicStatForUser: %w", err)
-				}
-
-				topic.Messages = stat.Messages
-				topic.NewMessages = stat.NewMessages
-
-				return nil
-			},
-			func(ctx context.Context) error {
-				subscription, err := s.commentsRepository.IsSubscribed(
-					ctx, userID, schema.CommentMessageTypeIDForums, topic.ID,
-				)
-				if err != nil {
-					return fmt.Errorf("forums.topicLookups: IsSubscribed: %w", err)
-				}
-
-				topic.Subscription = subscription
-
-				return nil
-			},
-		}
-	}
-
-	return []func(context.Context) error{
-		func(ctx context.Context) error {
-			messages, err := s.commentsRepository.TopicStat(ctx, schema.CommentMessageTypeIDForums, topic.ID)
-			if err != nil {
-				return fmt.Errorf("forums.topicLookups: TopicStat: %w", err)
-			}
-
-			topic.Messages = messages
-
-			return nil
-		},
-	}
+func (s *Repository) prepareTopic(ctx context.Context, topic *schema.ForumsTopicRow, userID int64) error {
+	return s.prepareTopics(ctx, []*schema.ForumsTopicRow{topic}, userID, false)
 }
 
 func (s *Repository) topicsSelect(isModerator bool) *goqu.SelectDataset {
 	sqSelect := s.db.Select(
+		schema.CommentTopicTableMessagesCol,
 		schema.ForumsTopicsTableIDCol,
 		schema.ForumsTopicsTableNameCol,
 		schema.ForumsTopicsTableStatusCol,

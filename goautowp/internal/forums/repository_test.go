@@ -95,7 +95,7 @@ func TestForumsTopicsConcurrentReads(t *testing.T) {
 
 	db.Logger(nil)
 	require.EqualValues(t, 2, maximum.Load())
-	require.EqualValues(t, 5, seen.Load(), "count, page, statistics, unread counts and subscriptions")
+	require.EqualValues(t, 4, seen.Load(), "count, page, unread counts and subscriptions")
 
 	expected, expectedPages, err := server.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 1})
 	require.NoError(t, err)
@@ -123,7 +123,7 @@ func TestForumsTopicsConcurrentReads(t *testing.T) {
 
 	db.Logger(gate)
 
-	topic := &schema.ForumsTopicRow{ID: 12}
+	topic := &schema.ForumsTopicRow{ID: 12, Messages: 3}
 
 	go func() { done <- server.prepareTopic(ctx, topic, 7) }()
 
@@ -139,7 +139,19 @@ func TestForumsTopicsConcurrentReads(t *testing.T) {
 func TestForumsTopicsFiltersAndPages(t *testing.T) {
 	t.Parallel()
 
-	server, _, _ := newForumsParallelTestServer(t)
+	server, db, _ := newForumsParallelTestServer(t)
+	count, err := server.GetUserSummary(t.Context(), 7, false)
+	require.NoError(t, err)
+	require.Equal(t, 6, count)
+
+	logger := &queryLogger{}
+	db.Logger(logger)
+
+	_, _, err = server.Topics(t.Context(), TopicOptions{UserID: 7, Subscription: true})
+	require.NoError(t, err)
+	require.EqualValues(t, 3, logger.queries.Load())
+	db.Logger(nil)
+
 	for _, testCase := range []struct {
 		userID                  int64
 		moderator, subscription bool

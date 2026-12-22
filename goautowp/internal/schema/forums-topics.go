@@ -48,7 +48,7 @@ type ForumsTopicRow struct {
 	CreatedAt    time.Time `db:"created_at"`
 	UserID       int64     `db:"author_id"`
 	ThemeID      int64     `db:"theme_id"`
-	Messages     int32     `db:"-"`
+	Messages     int32     `db:"messages"`
 	NewMessages  int32     `db:"-"`
 	Subscription bool      `db:"-"`
 }
