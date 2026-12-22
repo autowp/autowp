@@ -25,6 +25,7 @@ import (
 const (
 	commentFollowupTimeout = 30 * time.Second
 	idErrorFormat          = "%w: `%v`"
+	incrementSQL           = "? + 1"
 	notExistsSQL           = "NOT EXISTS (?)"
 )
 
@@ -601,7 +602,7 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 			}
 		}
 
-		if err := refreshForumMessages(ctx, tx, opts.TypeID, opts.ItemID); err != nil {
+		if err := updateForumMessages(ctx, tx, opts.TypeID, opts.ItemID, true); err != nil {
 			return err
 		}
 
@@ -716,13 +717,18 @@ func insertComment(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) (i
 	}
 
 	if opts.ParentID > 0 {
-		err = updateMessageRepliesCount(ctx, tx, opts.ParentID)
+		_, err = tx.Update(schema.CommentMessageTable).Set(goqu.Record{
+			schema.CommentMessageTableRepliesCountColName: goqu.L(
+				incrementSQL,
+				schema.CommentMessageTableRepliesCountCol,
+			),
+		}).Where(schema.CommentMessageTableIDCol.Eq(opts.ParentID)).Executor().ExecContext(ctx)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("increment replies: %w", err)
 		}
 	}
 
-	err = refreshTopic(ctx, tx, opts.TypeID, opts.ItemID)
+	err = incrementTopic(ctx, tx, opts.TypeID, opts.ItemID)
 	if err != nil {
 		return 0, err
 	}
@@ -1532,6 +1538,48 @@ func lockTopic(ctx context.Context, tx *goqu.TxDatabase, kind schema.CommentMess
 	return errutil.Wrap(err, "lock comment topic")
 }
 
+func incrementTopic(ctx context.Context, tx *goqu.TxDatabase, kind schema.CommentMessageType, id int64) error {
+	if err := lockTopic(ctx, tx, kind, id); err != nil {
+		return err
+	}
+
+	_, err := tx.Insert(schema.CommentTopicTable).Rows(goqu.Record{
+		schema.CommentTopicTableItemIDColName:     id,
+		schema.CommentTopicTableTypeIDColName:     kind,
+		schema.CommentTopicTableLastUpdateColName: schema.Now(),
+		schema.CommentTopicTableMessagesColName:   1,
+	}).OnConflict(goqu.DoUpdate(schema.CommentTopicTableItemIDColName+","+schema.CommentTopicTableTypeIDColName,
+		goqu.Record{
+			schema.CommentTopicTableLastUpdateColName: goqu.Func(
+				"GREATEST",
+				schema.CommentTopicTableLastUpdateCol,
+				schema.Now(),
+			),
+			schema.CommentTopicTableMessagesColName: goqu.L(incrementSQL, schema.CommentTopicTableMessagesCol),
+		})).Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "increment topic statistics")
+}
+
+func retireEmptyForum(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
+	// A move may already own the topic and be waiting for our message lock.
+	var locked int64
+
+	_, err := tx.From(schema.ForumsTopicsTable).Select(schema.ForumsTopicsTableIDCol).
+		Where(schema.ForumsTopicsTableIDCol.Eq(id)).ForUpdate(goqu.NoWait).ScanValContext(ctx, &locked)
+	if err != nil {
+		return fmt.Errorf("lock empty topic: %w", err)
+	}
+
+	_, err = tx.Update(schema.ForumsTopicsTable).Set(goqu.Record{
+		schema.ForumsTopicsTableStatusColName:    schema.ForumsTopicStatusDeleted,
+		schema.ForumsTopicsTableDeletedAtColName: schema.Now(),
+	}).Where(schema.ForumsTopicsTableIDCol.Eq(id), schema.ForumsTopicsTableStatusCol.Neq(schema.ForumsTopicStatusDeleted)).
+		Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "retire empty forum topic")
+}
+
 func refreshTopic(ctx context.Context, tx *goqu.TxDatabase, commentType schema.CommentMessageType, itemID int64) error {
 	if err := lockTopic(ctx, tx, commentType, itemID); err != nil {
 		return err
@@ -1561,6 +1609,12 @@ func refreshTopic(ctx context.Context, tx *goqu.TxDatabase, commentType schema.C
 	}
 
 	if st.MessagesCount <= 0 {
+		if commentType == schema.CommentMessageTypeIDForums {
+			if err := retireEmptyForum(ctx, tx, itemID); err != nil {
+				return err
+			}
+		}
+
 		_, err = tx.Delete(schema.CommentTopicTable).Where(
 			schema.CommentTopicTableTypeIDCol.Eq(commentType),
 			schema.CommentTopicTableItemIDCol.Eq(itemID),
@@ -1733,10 +1787,16 @@ func deleteLeafComment(ctx context.Context, tx *goqu.TxDatabase, row schema.Comm
 		return err
 	}
 
-	return refreshForumMessages(ctx, tx, row.TypeID, row.ItemID)
+	return updateForumMessages(ctx, tx, row.TypeID, row.ItemID, false)
 }
 
-func refreshForumMessages(ctx context.Context, tx *goqu.TxDatabase, kind schema.CommentMessageType, id int64) error {
+func updateForumMessages(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	kind schema.CommentMessageType,
+	id int64,
+	added bool,
+) error {
 	if kind != schema.CommentMessageTypeIDForums {
 		return nil
 	}
@@ -1755,7 +1815,24 @@ func refreshForumMessages(ctx context.Context, tx *goqu.TxDatabase, kind schema.
 		return nil
 	}
 
-	return errutil.Wrap(forumstats.Refresh(ctx, tx, theme.Int64), "refresh forum message counts")
+	if !added {
+		return errutil.Wrap(forumstats.Refresh(ctx, tx, theme.Int64), "refresh forum message counts")
+	}
+
+	themes, err := forumstats.LockThemes(ctx, tx, theme.Int64)
+	if err != nil {
+		return fmt.Errorf("lock forum ancestors: %w", err)
+	}
+
+	if len(themes) == 0 {
+		return nil
+	}
+
+	_, err = tx.Update(schema.ForumsThemesTable).Set(goqu.Record{
+		schema.ForumsThemesTableMessagesColName: goqu.L(incrementSQL, schema.ForumsThemesTableMessagesCol),
+	}).Where(schema.ForumsThemesTableIDCol.In(themes)).Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "increment forum message counts")
 }
 
 func (s *Repository) columns(fetchMessage, fetchVote, fetchIP bool) []any {

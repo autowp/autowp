@@ -107,6 +107,6 @@ export class Forums {
   }
 
   protected reload() {
-    this.topicsResource.reload();
+    this.dataResource.reload();
   }
 }

@@ -155,6 +155,12 @@ func TestMoveNestedReply(t *testing.T) {
 		CountContext(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+	require.NoError(t, repo.MoveMessage(ctx, parent, schema.CommentMessageTypeIDPictures, dst))
+	count, err = db.From(schema.ForumsTopicsTable).Where(schema.ForumsTopicsTableIDCol.Eq(topic),
+		schema.ForumsTopicsTableStatusCol.Eq(schema.ForumsTopicStatusDeleted),
+		schema.ForumsTopicsTableDeletedAtCol.IsNotNull()).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 }
 
 func checkCanceledMove(t *testing.T, repo *Repository, db *goqu.Database, topic, root, dst int64) {

@@ -125,7 +125,7 @@ func TestDeleteModeratedTopicRollsBack(t *testing.T) {
 		schema.CommentMessageTableModeratorAttentionColName: schema.CommentMessageModeratorAttentionRequired,
 	}).Where(schema.CommentMessageTableItemIDCol.Eq(14)).Executor().ExecContext(ctx)
 	require.NoError(t, err)
-	require.ErrorIs(t, repo.Delete(ctx, 14), errCantDeleteTopicWithModeratorAttention)
+	require.ErrorIs(t, repo.Delete(ctx, 14), ErrCantDeleteTopicWithModeratorAttention)
 
 	var status schema.ForumsTopicStatus
 
@@ -154,7 +154,7 @@ func TestMoveAndChangeTopicStatus(t *testing.T) {
 	theme = 1
 	state = string(schema.ForumsTopicStatusDeleted)
 
-	require.ErrorIs(t, repo.UpdateTopic(ctx, 14, change), errCantDeleteTopicWithModeratorAttention)
+	require.ErrorIs(t, repo.UpdateTopic(ctx, 14, change), ErrCantDeleteTopicWithModeratorAttention)
 	count, err := db.From(schema.ForumsTopicsTable).Where(schema.ForumsTopicsTableIDCol.Eq(14),
 		schema.ForumsTopicsTableThemeIDCol.Eq(2),
 		schema.ForumsTopicsTableStatusCol.Eq(schema.ForumsTopicStatusClosed)).
@@ -180,4 +180,14 @@ func TestForumMoveDestination(t *testing.T) {
 	row, err := repo.Topic(ctx, 1, 0, true)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, row.ThemeID)
+}
+
+func TestRepeatedDeletionKeepsPurgeDate(t *testing.T) {
+	t.Parallel()
+	repo, _ := maintenanceForum(t)
+	ctx := t.Context()
+	require.NoError(t, repo.Delete(ctx, 14))
+	removed, err := repo.purgeTopic(ctx, 14)
+	require.NoError(t, err)
+	require.True(t, removed)
 }

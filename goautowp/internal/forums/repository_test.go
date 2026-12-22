@@ -409,6 +409,26 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 	check(2)
 	require.NoError(t, repo.commentsRepository.DeleteMessageByAuthor(ctx, replyID, reply.UserID))
 	check(1)
+
+	var first int64
+
+	found, err := db.From(schema.CommentMessageTable).
+		Select(schema.CommentMessageTableIDCol).
+		ScanValContext(ctx, &first)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.NoError(t, repo.commentsRepository.DeleteMessageByAuthor(ctx, first, reply.UserID))
+	check(0)
+
+	count, err = db.From(schema.ForumsTopicsTable).Where(schema.ForumsTopicsTableIDCol.Eq(id),
+		schema.ForumsTopicsTableStatusCol.Eq(schema.ForumsTopicStatusDeleted),
+		schema.ForumsTopicsTableDeletedAtCol.IsNotNull()).
+		CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	count, err = db.From(schema.ForumsThemesTable).Where(schema.ForumsThemesTableTopicsCol.Eq(0)).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
 }
 
 func TestForumSummaryOrder(t *testing.T) {

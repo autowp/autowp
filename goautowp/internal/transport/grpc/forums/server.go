@@ -67,7 +67,9 @@ func (s *Server) GetUserSummary(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	subscriptionsCount, err := util.CountResult32(s.forums.GetUserSummary(ctx, userCtx.UserID))
+	subscriptionsCount, err := util.CountResult32(
+		s.forums.GetUserSummary(ctx, userCtx.UserID, util.Contains(userCtx.Roles, users.RoleForumsModer)),
+	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -255,7 +257,8 @@ func (s *Server) UpdateTopic(
 			return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 		}
 
-		if errors.Is(err, forums.ErrTopicsInThemeDisabled) {
+		if errors.Is(err, forums.ErrTopicsInThemeDisabled) ||
+			errors.Is(err, forums.ErrCantDeleteTopicWithModeratorAttention) {
 			return nil, status.Error(codes.FailedPrecondition, err.Error())
 		}
 

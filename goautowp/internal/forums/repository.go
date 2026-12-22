@@ -20,7 +20,7 @@ import (
 var (
 	errNoRowsReturned                        = errors.New("no rows returned")
 	ErrTopicsInThemeDisabled                 = errors.New("topics in this theme is disabled")
-	errCantDeleteTopicWithModeratorAttention = errors.New(
+	ErrCantDeleteTopicWithModeratorAttention = errors.New(
 		"cannot delete topic with moderator attention requirement",
 	)
 )
@@ -42,21 +42,15 @@ func NewRepository(db *goqu.Database, commentsRepository *comments.Repository) *
 	}
 }
 
-func (s *Repository) GetUserSummary(ctx context.Context, userID int64) (int, error) {
-	result, err := s.db.From(schema.ForumsTopicsTable).
-		Join(
-			schema.CommentTopicSubscribeTable,
-			goqu.On(schema.ForumsTopicsTableIDCol.Eq(schema.CommentTopicSubscribeTableItemIDCol)),
-		).
-		Join(
-			schema.CommentTopicTable,
-			goqu.On(schema.ForumsTopicsTableIDCol.Eq(schema.CommentTopicTableItemIDCol)),
-		).
-		Where(
-			schema.CommentTopicSubscribeTableUserIDCol.Eq(userID),
-			schema.CommentTopicTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
-			schema.CommentTopicSubscribeTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
-		).CountContext(ctx)
+func subscribedTopics(ds *goqu.SelectDataset, userID int64) *goqu.SelectDataset {
+	return ds.Join(schema.CommentTopicSubscribeTable, goqu.On(
+		schema.ForumsTopicsTableIDCol.Eq(schema.CommentTopicSubscribeTableItemIDCol),
+		schema.CommentTopicSubscribeTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
+		schema.CommentTopicSubscribeTableUserIDCol.Eq(userID)))
+}
+
+func (s *Repository) GetUserSummary(ctx context.Context, userID int64, moder bool) (int, error) {
+	result, err := subscribedTopics(s.topicsSelect(moder), userID).CountContext(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("forums.GetUserSummary: count rows: %w", err)
 	}
@@ -214,7 +208,10 @@ func (change TopicUpdate) record() (goqu.Record, bool) {
 
 		rec[schema.ForumsTopicsTableDeletedAtColName] = nil
 		if deleting {
-			rec[schema.ForumsTopicsTableDeletedAtColName] = schema.Now()
+			rec[schema.ForumsTopicsTableDeletedAtColName] = goqu.COALESCE(
+				schema.ForumsTopicsTableDeletedAtCol,
+				schema.Now(),
+			)
 		}
 	}
 
@@ -309,7 +306,7 @@ func checkTopicDeletion(ctx context.Context, tx *goqu.TxDatabase, id int64) erro
 	}
 
 	if attention {
-		return errCantDeleteTopicWithModeratorAttention
+		return ErrCantDeleteTopicWithModeratorAttention
 	}
 
 	return nil
@@ -542,14 +539,7 @@ func (s *Repository) Topics(ctx context.Context, opts TopicOptions) ([]*schema.F
 	}
 
 	if opts.Subscription {
-		sqSelect = sqSelect.Join(
-			schema.CommentTopicSubscribeTable,
-			goqu.On(
-				schema.ForumsTopicsTableIDCol.Eq(schema.CommentTopicSubscribeTableItemIDCol),
-				schema.CommentTopicSubscribeTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
-			),
-		).
-			Where(schema.CommentTopicSubscribeTableUserIDCol.Eq(opts.UserID))
+		sqSelect = subscribedTopics(sqSelect, opts.UserID)
 	}
 
 	if opts.Brief {

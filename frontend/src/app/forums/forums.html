@@ -36,7 +36,7 @@
         <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
       } @else if (topicsResource.value(); as topics) {
         <app-forums-topic-list
-          [refreshing]="topicsResource.isLoading()"
+          [refreshing]="dataResource.isLoading() || topicsResource.isLoading()"
           [topics]="topics.items || []"
           (reload)="reload()"
         />
