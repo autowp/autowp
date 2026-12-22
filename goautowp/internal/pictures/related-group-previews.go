@@ -89,8 +89,6 @@ func (s *Repository) CategoryPreviews(ctx context.Context, ids []int64) (map[int
 	cache := options.PictureItem.ItemParentCacheAncestorAlias(options.PictureItemAlias(query.PictureAlias, 0))
 	groupID := goqu.T(cache).Col(schema.ItemParentCacheTableParentIDColName)
 
-	selection = selection.OrderAppend(goqu.T(query.PictureAlias).Col(schema.PictureTableIDColName).Asc())
-
 	return scanGroupPreviews(ctx, selection, groupID)
 }
 

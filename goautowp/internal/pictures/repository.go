@@ -2645,20 +2645,21 @@ func orderBySelectedPerspectives(
 		perspectives = specsTopPerspectives
 	}
 
-	orderExprs := make([]exp.OrderedExpression, 0, len(perspectives))
 	piAlias := options.PictureItemAlias(alias, 0)
+	perspective := goqu.T(piAlias).Col(schema.PictureItemTablePerspectiveIDColName)
+	priority := goqu.Case()
 
-	for _, pid := range perspectives {
-		var expr exp.Comparable = goqu.T(piAlias).Col(schema.PictureItemTablePerspectiveIDColName)
-
-		if groupBy {
-			expr = goqu.MAX(expr)
-		}
-
-		orderExprs = append(orderExprs, goqu.L("?", expr.Eq(pid)).Desc())
+	for index, pid := range perspectives {
+		priority = priority.When(perspective.Eq(pid), index)
 	}
 
-	sqSelect = sqSelect.Order(orderExprs...)
+	// A picture may have several matching links. Rank it by its best perspective.
+	var rank exp.Orderable = priority.Else(len(perspectives))
+	if groupBy {
+		rank = goqu.MIN(rank)
+	}
+
+	sqSelect = sqSelect.Order(rank.Asc(), goqu.T(alias).Col(schema.PictureTableIDColName).Asc())
 
 	return sqSelect, groupBy, nil
 }

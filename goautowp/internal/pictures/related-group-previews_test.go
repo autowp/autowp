@@ -112,6 +112,16 @@ func TestRelatedGroupPreviewsBatchSelection(t *testing.T) {
 	require.EqualValues(t, 5, categories[20].ID)
 	require.NotNil(t, categories[10])
 
+	_, err = database.ExecContext(
+		t.Context(),
+		`INSERT INTO picture_item VALUES (1,12,$1,1),(1,13,999,1),(2,12,$1,1)`,
+		schema.Perspective3Div4Left,
+	)
+	require.NoError(t, err)
+	tied, err := repository.CategoryPreviews(t.Context(), []int64{10})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tied[10].ID, "the best matching perspective wins, followed by the lowest picture ID")
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
