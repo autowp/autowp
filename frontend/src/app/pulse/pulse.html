@@ -10,38 +10,48 @@
   <h1 i18n>Pulse</h1>
 </div>
 
-<div>
-  <div class="nav nav-pills mb-4">
-    @for (period of periods; track period.value) {
-      <a class="nav-link" href="#" [class.active]="period.active" (click)="selectPeriod(period)">{{ period.name }}</a>
-    }
-  </div>
-
-  @if (dataResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (dataResource.isLoading()) {
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-  } @else {
-    @if (gridResource.hasValue() ? gridResource.value() : undefined; as gridData) {
-      <canvas
-        baseChart
-        width="400"
-        height="150"
-        type="bar"
-        [datasets]="gridData.data"
-        [labels]="labels() || undefined"
-        [options]="chartOptions"
-        [legend]="false"
-      ></canvas>
-    }
-    @if (legend(); as legend) {
-      <div class="d-flex flex-wrap gap-2">
-        @for (item of legend; track item) {
-          @if (item.user$ | async; as user) {
-            <app-user [user]="user" />
-          }
-        }
-      </div>
-    }
+<div class="nav nav-pills mb-4">
+  @for (option of periods; track option.value) {
+    <button
+      type="button"
+      class="nav-link"
+      [class.active]="option.value === period()"
+      [attr.aria-pressed]="option.value === period()"
+      (click)="period.set(option.value)"
+    >
+      {{ option.name }}
+    </button>
   }
 </div>
+
+<app-resource-status [resource]="dataResource" [empty]="dataResource.hasValue() && !series().length" />
+@if (dataData(); as pulse) {
+  @if (series().length) {
+    <canvas
+      baseChart
+      width="400"
+      height="150"
+      type="bar"
+      aria-label="Pulse"
+      i18n-aria-label
+      role="img"
+      [datasets]="datasets()"
+      [labels]="pulse.labels"
+      [options]="chartOptions"
+      [legend]="false"
+    ></canvas>
+    <div class="d-flex flex-wrap gap-2">
+      @for (item of series(); track item.userId) {
+        <span class="d-inline-flex align-items-center gap-1">
+          <span class="bi bi-square-fill" aria-hidden="true" [style.color]="item.color"></span>
+          @if (item.user; as user) {
+            <app-user [user]="user" />
+          } @else {
+            {{ item.label }}
+          }
+        </span>
+      }
+    </div>
+    <app-resource-status [resource]="usersResource" />
+  }
+}

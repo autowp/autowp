@@ -17140,6 +17140,14 @@ Use o mesmo botão, formulário ou o mesmo endereço para denunciar material que
         </context-group>
         <target state="translated">Fotos em que esta pessoa aparece</target>
       </trans-unit>
+      <trans-unit id="1501018765302594308" datatype="html">
+        <source>Other participants</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/pulse/pulse.ts</context>
+          <context context-type="linenumber">78</context>
+        </context-group>
+        <target state="translated">Outros participantes</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

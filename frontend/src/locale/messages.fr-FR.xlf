@@ -17162,6 +17162,14 @@ Supprimer l'utilisateur
         </context-group>
         <target state="translated">Photos où figure cette personne</target>
       </trans-unit>
+      <trans-unit id="1501018765302594308" datatype="html">
+        <source>Other participants</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/pulse/pulse.ts</context>
+          <context context-type="linenumber">78</context>
+        </context-group>
+        <target state="translated">Autres participants</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
