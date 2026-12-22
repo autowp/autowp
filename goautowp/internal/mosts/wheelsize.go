@@ -29,10 +29,41 @@ func (s Wheelsize) Items(
 	db *goqu.Database,
 	attrsRepository *attrs.Repository,
 	listOptions *query.ItemListOptions,
-	_ string,
+	lang string,
 ) (*MostData, error) {
-	wheel := s.Rear
+	selects := make([]*goqu.SelectDataset, 0, 2)
 
+	for _, axis := range []WheelAxis{s.Front, s.Rear} {
+		axisSelect, err := s.axisSelect(ctx, db, attrsRepository, listOptions, axis)
+		if err != nil {
+			return nil, err
+		}
+
+		selects = append(selects, axisSelect)
+	}
+
+	ids, err := rankedIDs(ctx, db, selects, s.OrderAsc, listOptions.Limit)
+	if err != nil {
+		return nil, err
+	}
+
+	values, err := ratingValues(ctx, attrsRepository, ids, lang, s.Front.Tyrewidth, s.Front.Tyreseries, s.Front.Radius,
+		s.Rear.Tyrewidth, s.Rear.Tyreseries, s.Rear.Radius)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]MostDataCar, 0, len(ids))
+	for _, id := range ids {
+		result = append(result, MostDataCar{ItemID: id, ValueHTML: s.wheelSizeText(values[id])})
+	}
+
+	return &MostData{Cars: result}, nil
+}
+
+func (s Wheelsize) axisSelect(ctx context.Context, db *goqu.Database, attrsRepository *attrs.Repository,
+	listOptions *query.ItemListOptions, wheel WheelAxis,
+) (*goqu.SelectDataset, error) {
 	tyrewidth, err := attrsRepository.Attribute(ctx, wheel.Tyrewidth)
 	if err != nil {
 		return nil, fmt.Errorf("mosts.Wheelsize.Items: tyre width Attribute: %w", err)
@@ -94,7 +125,7 @@ func (s Wheelsize) Items(
 		itemIDCol   = iAliasTable.Col(schema.ItemTableIDColName)
 	)
 
-	orderCol := goqu.L("2*?*?/100+?*25.4", tyrewidthValCol, tyreseriesValCol, radiusValCol)
+	orderCol := goqu.L("0.02 * ? * ? + ? * 25.4", tyrewidthValCol, tyreseriesValCol, radiusValCol)
 	orderExpr := orderCol.Desc()
 
 	if s.OrderAsc {
@@ -106,87 +137,47 @@ func (s Wheelsize) Items(
 		return nil, fmt.Errorf("mosts.Wheelsize.Items: Select: %w", err)
 	}
 
-	var itemIDs []int64
-
-	err = sqSelect.
-		Select(itemIDCol).
+	return sqSelect.
+		Select(itemIDCol, orderCol.As(scoreAlias)).
 		Join(tyrewidthValueTable.Table.As(tyrewidthAlias), goqu.On(
 			itemIDCol.Eq(tyrewidthAliasTable.Col(tyrewidthValueTable.ItemIDColName)),
 			tyrewidthAliasTable.Col(tyrewidthValueTable.AttributeIDColName).Eq(wheel.Tyrewidth),
 			tyrewidthValCol.Gt(0),
 		)).
 		Join(tyreseriesValueTable.Table.As(tyreseriesAlias), goqu.On(
-			itemIDCol.Eq(tyreseriesAliasTable.Col(tyrewidthValueTable.ItemIDColName)),
+			itemIDCol.Eq(tyreseriesAliasTable.Col(tyreseriesValueTable.ItemIDColName)),
 			tyreseriesAliasTable.Col(tyreseriesValueTable.AttributeIDColName).Eq(wheel.Tyreseries),
 			tyreseriesValCol.Gt(0),
 		)).
 		Join(radiusValueTable.Table.As(radiusAlias), goqu.On(
-			itemIDCol.Eq(radiusAliasTable.Col(tyrewidthValueTable.ItemIDColName)),
+			itemIDCol.Eq(radiusAliasTable.Col(radiusValueTable.ItemIDColName)),
 			radiusAliasTable.Col(radiusValueTable.AttributeIDColName).Eq(wheel.Radius),
 			radiusValCol.Gt(0),
 		)).
 		Order(orderExpr, itemIDCol.Asc()).
 		GroupBy(itemIDCol, tyrewidthValCol, tyreseriesValCol, radiusValCol).
-		Limit(uint(listOptions.Limit)).
-		ScanValsContext(ctx, &itemIDs)
-	if err != nil {
-		return nil, fmt.Errorf("mosts.Wheelsize.Items: scan rows: %w", err)
-	}
-
-	result := make([]MostDataCar, 0)
-
-	for _, itemID := range itemIDs {
-		valueHTML, err := s.wheelSizeText(ctx, attrsRepository, itemID)
-		if err != nil {
-			return nil, err
-		}
-
-		result = append(result, MostDataCar{
-			ItemID:    itemID,
-			ValueHTML: valueHTML,
-		})
-	}
-
-	return &MostData{
-		UnitID: 0,
-		Cars:   result,
-	}, nil
+		Limit(uint(listOptions.Limit)), nil
 }
 
-func (s Wheelsize) wheelSizeText(
-	ctx context.Context,
-	attrsRepository *attrs.Repository,
-	itemID int64,
-) (string, error) {
+func (s Wheelsize) wheelSizeText(values itemValues) string {
 	text := make([]string, 0, 2)
 
 	for _, wheel := range []WheelAxis{s.Front, s.Rear} {
-		tyrewidth, err := attrsRepository.ActualValue(ctx, wheel.Tyrewidth, itemID)
-		if err != nil {
-			return "", fmt.Errorf("mosts.wheelSizeText: load tyre width: %w", err)
+		size := attrs.WheelSize{
+			Width:  values[wheel.Tyrewidth].Value.IntValue,
+			Series: values[wheel.Tyreseries].Value.IntValue,
+			Radius: values[wheel.Radius].Value.FloatValue,
 		}
 
-		tyreseries, err := attrsRepository.ActualValue(ctx, wheel.Tyreseries, itemID)
-		if err != nil {
-			return "", fmt.Errorf("mosts.wheelSizeText: load tyre series: %w", err)
+		if size.Width <= 0 || size.Series <= 0 || size.Radius <= 0 {
+			continue
 		}
 
-		radius, err := attrsRepository.ActualValue(ctx, wheel.Radius, itemID)
-		if err != nil {
-			return "", fmt.Errorf("mosts.wheelSizeText: load radius: %w", err)
-		}
-
-		wheelObj := attrs.WheelSize{
-			Width:  tyrewidth.IntValue,
-			Series: tyreseries.IntValue,
-			Radius: radius.FloatValue,
-		}
-
-		value := wheelObj.TyreName()
-		if len(value) > 0 && slices.Index(text, value) == -1 {
+		value := size.TyreName()
+		if !slices.Contains(text, value) {
 			text = append(text, value)
 		}
 	}
 
-	return strings.Join(text, htmlLineBreak), nil
+	return strings.Join(text, htmlLineBreak)
 }

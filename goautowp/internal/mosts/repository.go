@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/autowp/goautowp/internal/attrs"
 	"github.com/autowp/goautowp/internal/items"
@@ -92,7 +93,6 @@ func (s *Repository) Items(
 
 	var (
 		carType   *schema.VehicleTypeRow
-		cYear     YearsRange
 		carTypeID int64
 		err       error
 	)
@@ -111,15 +111,9 @@ func (s *Repository) Items(
 		}
 	}
 
-	yearIndex := slices.IndexFunc(years, func(r YearsRange) bool {
-		return options.Years == r.Folder
-	})
-	if yearIndex == -1 && len(options.Years) > 0 {
-		return nil, 0, fmt.Errorf("%w: %s", ErrYearsRangeNotFound, options.Years)
-	}
-
-	if yearIndex != -1 {
-		cYear = years[yearIndex]
+	cYear, err := resolvePeriod(options.Years, time.Now().Year())
+	if err != nil {
+		return nil, 0, err
 	}
 
 	if carType != nil {
@@ -158,17 +152,6 @@ func (s *Repository) Items(
 	}
 
 	return res, data.UnitID, nil
-}
-
-func (s *Repository) YearsMenu() []YearsRange {
-	yearsMenu := make([]YearsRange, len(years), len(years)+1)
-	copy(yearsMenu, years)
-	yearsMenu = append(yearsMenu, YearsRange{
-		Name:   "mosts/period/all-time",
-		Folder: "",
-	})
-
-	return yearsMenu
 }
 
 type RatingsMenuItem struct {
@@ -290,4 +273,38 @@ func (s *Repository) ratingItems(
 	}
 
 	return res, nil
+}
+
+const scoreAlias = "size_value"
+
+// Rank each model once, using its best score across the two measurements.
+func rankedIDs(
+	ctx context.Context,
+	db *goqu.Database,
+	selects []*goqu.SelectDataset,
+	ascending bool,
+	limit uint32,
+) ([]int64, error) {
+	score := goqu.C(scoreAlias)
+
+	order := goqu.MAX(score).Desc()
+	if ascending {
+		order = goqu.MIN(score).Asc()
+	}
+
+	id := goqu.C(schema.ItemTableIDColName)
+
+	var ids []int64
+
+	err := db.Select(id).
+		From(selects[0].UnionAll(selects[1]).As("measurements")).
+		GroupBy(id).
+		Order(order, id.Asc()).
+		Limit(uint(limit)).
+		ScanValsContext(ctx, &ids)
+	if err != nil {
+		return nil, fmt.Errorf("mosts.rankedIDs: %w", err)
+	}
+
+	return ids, nil
 }

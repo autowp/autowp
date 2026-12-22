@@ -11,6 +11,7 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {
   getMostsPeriodsTranslation,
   getMostsRatingParamsTranslation,
@@ -19,7 +20,7 @@ import {
   getUnitNameTranslation,
   getVehicleTypeRpTranslation,
 } from '@utils/translations';
-import {errorMessage, isNotFoundError} from 'app/grpc';
+import {isNotFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {map} from 'rxjs';
 
@@ -49,7 +50,7 @@ function vehicleTypesToList(vehicleTypes: MostsVehicleType[]): MostsVehicleTypeT
 
 @Component({
   selector: 'app-mosts-contents',
-  imports: [NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, RouterLink, NgbTooltip, RemarkModule],
+  imports: [NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, RouterLink, NgbTooltip, RemarkModule, ResourceStatus],
   templateUrl: './mosts-contents.html',
   styleUrl: './mosts-contents.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -90,7 +91,12 @@ export class MostsContents implements OnInit {
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty route parameter selects the first rating.
   protected readonly ratingCatnameNormalized = computed(() => this.ratingCatname() || this.ratings()?.[0]?.catname);
 
-  protected readonly errorMessage = errorMessage;
+  protected readonly selectedPeriod = computed(() => {
+    const folder = this.yearsCatname() ?? '';
+    const period = this.years()?.find((year) => year.catname === folder);
+    // Historical partial decades remain addressable after the menu advances.
+    return getMostsPeriodsTranslation(period?.name ?? `mosts/period/${folder}`);
+  });
 
   constructor() {
     // A rating or years range the backend doesn't know is a bad URL, not a failure worth an error
@@ -178,6 +184,15 @@ export class MostsContents implements OnInit {
           )
           .pipe(map((response) => response.items ?? [])),
     });
+  }
+
+  protected ratingLink(rating: string, type = this.typeCatname(), years = this.yearsCatname()): string[] {
+    const route = [...this.prefix(), rating];
+    if (type) {
+      route.push(type);
+      if (years) route.push(years);
+    }
+    return route;
   }
 
   protected getUnitAbbrTranslation(id: string): string {

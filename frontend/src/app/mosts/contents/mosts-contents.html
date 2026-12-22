@@ -1,95 +1,83 @@
+<app-resource-status [resource]="menuResource" />
 @if (ratingCatnameNormalized(); as ratingCatname) {
-  <h1 class="mb-4 mosts-header">
-    <span class="me-2" i18n>Most</span>
-    @if (ratings(); as ratings) {
-      <div class="d-inline-block me-2" ngbDropdown>
-        <a href="#" ngbDropdownToggle (click)="(false)">
-          @for (rating of ratings; track rating) {
-            @if (rating.catname === ratingCatname) {
-              <span>{{ getMostsRatingsTranslation(rating.name) }}</span>
-            }
-          }
-          <i class="bi bi-caret-down" aria-hidden="true"></i>
-        </a>
-        <div ngbDropdownMenu class="rating-options">
-          @for (rating of ratings; track rating) {
-            <a
-              class="dropdown-item"
-              [class.active]="rating.catname === ratingCatname"
-              [routerLink]="prefix().concat([rating.catname])"
-              >{{ getMostsRatingsTranslation(rating.name) }}</a
-            >
-          }
-        </div>
-      </div>
-    }
-    <span class="me-2" i18n>among</span>
-    @if (vehicleTypes(); as vehicleTypes) {
-      <div class="d-inline-block me-2" ngbDropdown>
-        <a href="#" ngbDropdownToggle (click)="(false)">
-          @if (typeCatname(); as typeCatname) {
-            @for (type of vehicleTypes; track type) {
-              @if (type.catname === typeCatname) {
-                <span>{{ type.nameTranslated }}</span>
+  @if (menuData()) {
+    <h1 class="mb-4 mosts-header">
+      <span class="me-2" i18n>Most</span>
+      @if (ratings(); as ratings) {
+        <div class="d-inline-block me-2" ngbDropdown>
+          <a href="#" ngbDropdownToggle (click)="(false)">
+            @for (rating of ratings; track rating) {
+              @if (rating.catname === ratingCatname) {
+                <span>{{ getMostsRatingsTranslation(rating.name) }}</span>
               }
             }
-          } @else {
-            <span i18n>Vehicle</span>
-          }
-          <i class="bi bi-caret-down" aria-hidden="true"></i>
-        </a>
-        <div ngbDropdownMenu class="rating-options">
-          @for (type of vehicleTypes; track type) {
-            <a
-              class="dropdown-item"
-              [class.active]="type.catname === typeCatname()"
-              [routerLink]="prefix().concat([ratingCatname, type.catname])"
-              >{{ type.nameTranslated }}</a
-            >
-          }
-        </div>
-      </div>
-    }
-
-    @if (years(); as years) {
-      <div class="d-inline-block" ngbDropdown>
-        <a href="#" ngbDropdownToggle (click)="(false)">
-          @for (year of years; track year) {
-            @if (year.catname ? year.catname === yearsCatname() : !yearsCatname()) {
-              <span>{{ getMostsPeriodsTranslation(year.name) }}</span>
-            }
-          }
-          <i class="bi bi-caret-down" aria-hidden="true"></i>
-        </a>
-        @if (defaultTypeCatname(); as defaultTypeCatname) {
+            <i class="bi bi-caret-down" aria-hidden="true"></i>
+          </a>
           <div ngbDropdownMenu class="rating-options">
-            @if (typeCatname(); as typeCatname) {
-              @for (year of years; track year) {
-                <a
-                  class="dropdown-item"
-                  [class.active]="year.catname ? year.catname === yearsCatname() : !yearsCatname()"
-                  [routerLink]="prefix().concat([ratingCatname, typeCatname, year.catname ? year.catname : ''])"
-                  >{{ getMostsPeriodsTranslation(year.name) }}</a
-                >
-              }
-            } @else {
-              @for (year of years; track year) {
-                <a
-                  class="dropdown-item"
-                  [class.active]="year.catname ? year.catname === yearsCatname() : !yearsCatname()"
-                  [routerLink]="prefix().concat([ratingCatname, defaultTypeCatname, year.catname ? year.catname : ''])"
-                  >{{ getMostsPeriodsTranslation(year.name) }}</a
-                >
-              }
+            @for (rating of ratings; track rating) {
+              <a
+                class="dropdown-item"
+                [class.active]="rating.catname === ratingCatname"
+                [routerLink]="ratingLink(rating.catname)"
+                >{{ getMostsRatingsTranslation(rating.name) }}</a
+              >
             }
           </div>
-        }
-      </div>
-    }
-  </h1>
-  @if (itemsResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (itemsResource.value(); as items) {
+        </div>
+      }
+      <span class="me-2" i18n>among</span>
+      @if (vehicleTypes(); as vehicleTypes) {
+        <div class="d-inline-block me-2" ngbDropdown>
+          <a href="#" ngbDropdownToggle (click)="(false)">
+            @if (typeCatname(); as typeCatname) {
+              @for (type of vehicleTypes; track type) {
+                @if (type.catname === typeCatname) {
+                  <span>{{ type.nameTranslated }}</span>
+                }
+              }
+            } @else {
+              <span i18n>Vehicle</span>
+            }
+            <i class="bi bi-caret-down" aria-hidden="true"></i>
+          </a>
+          <div ngbDropdownMenu class="rating-options">
+            @for (type of vehicleTypes; track type) {
+              <a
+                class="dropdown-item"
+                [class.active]="type.catname === typeCatname()"
+                [routerLink]="ratingLink(ratingCatname, type.catname)"
+                >{{ type.nameTranslated }}</a
+              >
+            }
+          </div>
+        </div>
+      }
+
+      @if (years(); as years) {
+        <div class="d-inline-block" ngbDropdown>
+          <a href="#" ngbDropdownToggle (click)="(false)">
+            <span>{{ selectedPeriod() }}</span>
+            <i class="bi bi-caret-down" aria-hidden="true"></i>
+          </a>
+          @if (typeCatname() || defaultTypeCatname(); as type) {
+            <div ngbDropdownMenu class="rating-options">
+              @for (year of years; track year.catname) {
+                <a
+                  class="dropdown-item"
+                  [class.active]="year.catname === (yearsCatname() ?? '')"
+                  [routerLink]="ratingLink(ratingCatname, type, year.catname)"
+                  >{{ getMostsPeriodsTranslation(year.name) }}</a
+                >
+              }
+            </div>
+          }
+        </div>
+      }
+    </h1>
+  }
+  <app-resource-status [resource]="itemsResource" />
+  @if (itemsResource.hasValue()) {
+    @let items = itemsResource.value();
     @for (item of items; track item; let first = $first) {
       <div class="row">
         <div class="col-md-9">
@@ -141,17 +129,8 @@
           </h3>
         </div>
       </div>
+    } @empty {
+      <p i18n>Nothing found</p>
     }
-  } @else {
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
-} @else if (menuResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (menuResource.isLoading()) {
-  <!--
-    The rating shown - and with it everything above - comes from the menu when the URL doesn't name
-    one (plain /mosts), so without these two branches the page stayed completely blank while the
-    menu loaded, and stayed blank for good if it failed.
-  -->
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

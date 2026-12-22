@@ -56,9 +56,7 @@ func (s Acceleration) Items(
 		},
 	}
 
-	const valueColumnAlias = "size_value"
-
-	valueColumnAliasCol := goqu.C(valueColumnAlias)
+	scoreCol := goqu.C(scoreAlias)
 
 	const alias = "axis"
 
@@ -69,7 +67,7 @@ func (s Acceleration) Items(
 	selects := make([]*goqu.SelectDataset, 0, len(axises))
 
 	for _, axis := range axises {
-		if !axis.Attr.TypeID.Valid {
+		if axis.Attr == nil || !axis.Attr.TypeID.Valid {
 			return nil, errUnexpectedAttributeType
 		}
 
@@ -91,43 +89,27 @@ func (s Acceleration) Items(
 		}
 
 		axisSelect := sqSelect.
-			Select(itemIDCol, valueColumn.As(valueColumnAlias)).
+			Select(itemIDCol, valueColumn.As(scoreAlias)).
 			Join(attrValuesTable.Table.As(alias), goqu.On(itemIDCol.Eq(aliasTable.Col(attrValuesTable.ItemIDColName)))).
 			Where(
 				aliasTable.Col(attrValuesTable.AttributeIDColName).Eq(axis.Attr.ID),
 				valueCol.Gt(0),
 			).
-			GroupBy(itemIDCol, goqu.C(valueColumnAlias)).
+			GroupBy(itemIDCol, goqu.C(scoreAlias)).
 			Limit(uint(listOptions.Limit))
 
 		if s.OrderAsc {
-			axisSelect = axisSelect.Order(valueColumnAliasCol.Asc(), itemIDCol.Asc())
+			axisSelect = axisSelect.Order(scoreCol.Asc(), itemIDCol.Asc())
 		} else {
-			axisSelect = axisSelect.Order(valueColumnAliasCol.Desc(), itemIDCol.Asc())
+			axisSelect = axisSelect.Order(scoreCol.Desc(), itemIDCol.Asc())
 		}
 
 		selects = append(selects, axisSelect)
 	}
 
-	const tblAlias = "tbl"
-
-	tblValueCol := goqu.T(tblAlias).Col(valueColumnAlias)
-
-	orderExpr := goqu.MAX(tblValueCol).Desc()
-	if s.OrderAsc {
-		orderExpr = goqu.MIN(tblValueCol).Asc()
-	}
-
-	var itemIDs []int64
-
-	err = db.Select(schema.ItemTableIDColName).
-		From(selects[0].UnionAll(selects[1]).As(tblAlias)).
-		GroupBy(schema.ItemTableIDColName).
-		Order(orderExpr, goqu.C(schema.ItemTableIDColName).Asc()).
-		Limit(uint(listOptions.Limit)).
-		ScanValsContext(ctx, &itemIDs)
+	itemIDs, err := rankedIDs(ctx, db, selects, s.OrderAsc, listOptions.Limit)
 	if err != nil {
-		return nil, fmt.Errorf("mosts.Acceleration.Items: scan rows: %w", err)
+		return nil, err
 	}
 
 	localizer := attrsRepository.Localizer(lang)
@@ -142,14 +124,14 @@ func (s Acceleration) Items(
 		return nil, fmt.Errorf("localize acceleration to 60 mph: %w", err)
 	}
 
+	values, err := ratingValues(ctx, attrsRepository, itemIDs, lang, s.To100kmhAttribute, s.To60mphAttribute)
+	if err != nil {
+		return nil, err
+	}
+
 	result := make([]MostDataCar, 0, len(itemIDs))
-
 	for _, itemID := range itemIDs {
-		valueHTML, err := s.text(ctx, attrsRepository, itemID, lang, kmh, mph)
-		if err != nil {
-			return nil, err
-		}
-
+		valueHTML := s.text(values[itemID], kmh, mph)
 		result = append(result, MostDataCar{
 			ItemID:    itemID,
 			ValueHTML: valueHTML,
@@ -162,9 +144,7 @@ func (s Acceleration) Items(
 	}, nil
 }
 
-func (s Acceleration) text(
-	ctx context.Context, attrsRepository *attrs.Repository, itemID int64, lang, kmh, mph string,
-) (string, error) {
+func (s Acceleration) text(values itemValues, kmh, mph string) string {
 	text := make([]string, 0)
 
 	axises := []struct {
@@ -182,15 +162,11 @@ func (s Acceleration) text(
 	}
 
 	for _, axis := range axises {
-		_, value, err := attrsRepository.ActualValueText(ctx, axis.Attr, itemID, lang)
-		if err != nil {
-			return "", fmt.Errorf("mosts.text: ActualValueText: %w", err)
-		}
-
-		if len(value) > 0 {
-			text = append(text, value+` <span class="unit">`+html.EscapeString(axis.Unit)+"</span>")
+		value := values[axis.Attr]
+		if value.Value.Valid && !value.Value.IsEmpty && value.Value.FloatValue > 0 {
+			text = append(text, value.Text+` <span class="unit">`+html.EscapeString(axis.Unit)+"</span>")
 		}
 	}
 
-	return strings.Join(text, htmlLineBreak), nil
+	return strings.Join(text, htmlLineBreak)
 }

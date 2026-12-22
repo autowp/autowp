@@ -823,7 +823,14 @@ export function getItemTypeTranslation(id: number, type: string): string {
 }
 
 export function getMostsPeriodsTranslation(id: string): string {
-  return mostsPeriods[id] ?? id;
+  const translated = mostsPeriods[id];
+  if (translated) return translated;
+
+  const range = /^mosts\/period\/((\d{2})\d{2})-(\d{2})$/u.exec(id);
+  if (!range?.[1] || !range[2] || !range[3]) return id;
+
+  const end = `${range[2]}${range[3]}`;
+  return range[1] === end ? end : `${range[1]}–${end}`;
 }
 
 export function getMostsRatingParamsTranslation(id: string): string {

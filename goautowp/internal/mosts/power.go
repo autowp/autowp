@@ -88,41 +88,24 @@ func (s Power) Items(
 		return nil, err
 	}
 
-	attributes := [...]int64{
-		s.TurboAttribute,
-		s.VolumeAttribute,
-		s.CylindersLayoutAttribute,
-		s.CylindersCountAttribute,
-		s.ValvePerCylinderAttribute,
+	ids := make([]int64, len(ranked))
+	for index, car := range ranked {
+		ids[index] = car.ID
 	}
 
-	requests := make([]schema.AttrsValueRow, 0, len(ranked)*len(attributes))
-	for _, car := range ranked {
-		for _, attribute := range attributes {
-			requests = append(
-				requests,
-				schema.AttrsValueRow{ItemID: car.ID, AttributeID: attribute},
-			)
-		}
-	}
-
-	details, err := attrsRepository.ActualValuesText(ctx, requests, lang)
+	values, err := ratingValues(ctx, attrsRepository, ids, lang, s.TurboAttribute, s.VolumeAttribute,
+		s.CylindersLayoutAttribute, s.CylindersCountAttribute, s.ValvePerCylinderAttribute)
 	if err != nil {
-		return nil, fmt.Errorf("mosts.Power.Items: load engine details: %w", err)
+		return nil, err
 	}
 
 	printer := message.NewPrinter(language.Make(lang))
 
 	result := make([]MostDataCar, 0, len(ranked))
-	for index, car := range ranked {
-		values := make(map[int64]attrs.ValueText, len(attributes))
-		for offset, attribute := range attributes {
-			values[attribute] = details[index*len(attributes)+offset]
-		}
-
+	for _, car := range ranked {
 		result = append(result, MostDataCar{
 			ItemID:    car.ID,
-			ValueHTML: s.formatEngine(labels, printer.Sprint(number.Decimal(car.Power)), values),
+			ValueHTML: s.formatEngine(labels, printer.Sprint(number.Decimal(car.Power)), values[car.ID]),
 		})
 	}
 
@@ -135,7 +118,7 @@ func (s Power) Items(
 func (s Power) formatEngine(
 	labels powerLabels,
 	power string,
-	values map[int64]attrs.ValueText,
+	values itemValues,
 ) string {
 	turbo := values[s.TurboAttribute]
 	cyl := s.cylinders(

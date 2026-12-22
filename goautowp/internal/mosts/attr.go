@@ -79,14 +79,14 @@ func (s Attr) Items(
 		return nil, fmt.Errorf("mosts.Attr.Items: scan rows: %w", err)
 	}
 
+	values, err := ratingValues(ctx, attrsRepository, itemIDs, lang, attribute.ID)
+	if err != nil {
+		return nil, err
+	}
+
 	result := make([]MostDataCar, 0, len(itemIDs))
-
 	for _, itemID := range itemIDs {
-		_, valueText, err := attrsRepository.ActualValueText(ctx, attribute.ID, itemID, lang)
-		if err != nil {
-			return nil, fmt.Errorf("mosts.Attr.Items: ActualValueText: %w", err)
-		}
-
+		valueText := values[itemID][attribute.ID].Text
 		result = append(result, MostDataCar{
 			ItemID:    itemID,
 			ValueHTML: html.EscapeString(valueText),
@@ -97,4 +97,37 @@ func (s Attr) Items(
 		UnitID: util.NullInt64ToScalar(attribute.UnitID),
 		Cars:   result,
 	}, nil
+}
+
+type itemValues map[int64]attrs.ValueText
+
+func ratingValues(
+	ctx context.Context,
+	repository *attrs.Repository,
+	ids []int64,
+	lang string,
+	attributes ...int64,
+) (map[int64]itemValues, error) {
+	requests := make([]schema.AttrsValueRow, 0, len(ids)*len(attributes))
+	for _, id := range ids {
+		for _, attribute := range attributes {
+			requests = append(requests, schema.AttrsValueRow{ItemID: id, AttributeID: attribute})
+		}
+	}
+
+	details, err := repository.ActualValuesText(ctx, requests, lang)
+	if err != nil {
+		return nil, fmt.Errorf("mosts.ratingValues: %w", err)
+	}
+
+	values := make(map[int64]itemValues, len(ids))
+	for index, request := range requests {
+		if values[request.ItemID] == nil {
+			values[request.ItemID] = make(itemValues, len(attributes))
+		}
+
+		values[request.ItemID][request.AttributeID] = details[index]
+	}
+
+	return values, nil
 }

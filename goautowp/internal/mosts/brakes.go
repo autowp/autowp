@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"html"
-	"maps"
 	"slices"
 	"strings"
 
@@ -39,18 +38,17 @@ func (s Brakes) Items(
 	const (
 		diameterAlias  = "diameter"
 		thicknessAlias = "thickness"
-		sizeAlias      = "size_value"
 	)
 
 	diameterAliasTable := goqu.T(diameterAlias)
 	thicknessAliasTable := goqu.T(thicknessAlias)
 	iAliasTable := goqu.T(query.ItemAlias)
 	itemIDCol := iAliasTable.Col(schema.ItemTableIDColName)
-	sizeAliasCol := goqu.T(sizeAlias)
+	scoreCol := goqu.C(scoreAlias)
 
-	orderExp := sizeAliasCol.Desc()
+	orderExp := scoreCol.Desc()
 	if s.OrderAsc {
-		orderExp = sizeAliasCol.Asc()
+		orderExp = scoreCol.Asc()
 	}
 
 	selects := make([]*goqu.SelectDataset, 0)
@@ -94,7 +92,7 @@ func (s Brakes) Items(
 			goqu.L("? * ?",
 				diameterAliasTable.Col(diameterValueTable.ValueColName),
 				thicknessAliasTable.Col(thicknessValueTable.ValueColName),
-			).As(sizeAlias),
+			).As(scoreAlias),
 		).
 			Join(diameterValueTable.Table.As(diameterAlias), goqu.On(
 				itemIDCol.Eq(diameterAliasTable.Col(diameterValueTable.ItemIDColName)),
@@ -106,34 +104,16 @@ func (s Brakes) Items(
 				thicknessAliasTable.Col(thicknessValueTable.AttributeIDColName).Eq(axis.Thickness),
 				thicknessAliasTable.Col(thicknessValueTable.ValueColName).Gt(0),
 			)).
-			GroupBy(itemIDCol, sizeAliasCol).
+			GroupBy(itemIDCol, scoreCol).
 			Order(orderExp, itemIDCol.Asc()).
 			Limit(uint(listOptions.Limit))
 
 		selects = append(selects, axisSelect)
 	}
 
-	unionSelect := selects[0].UnionAll(selects[1])
-
-	const unionAlias = "tbl"
-
-	unionAliasTable := goqu.T(unionAlias)
-
-	orderExpr := goqu.MAX(unionAliasTable.Col(sizeAlias)).Desc()
-	if s.OrderAsc {
-		orderExpr = goqu.MIN(unionAliasTable.Col(sizeAlias)).Asc()
-	}
-
-	var itemIDs []int64
-
-	err := db.Select(schema.ItemTableIDColName).
-		From(unionSelect.As(unionAlias)).
-		GroupBy(schema.ItemTableIDColName).
-		Order(orderExpr, unionAliasTable.Col(schema.ItemTableIDColName).Asc()).
-		Limit(uint(listOptions.Limit)).
-		ScanValsContext(ctx, &itemIDs)
+	itemIDs, err := rankedIDs(ctx, db, selects, s.OrderAsc, listOptions.Limit)
 	if err != nil {
-		return nil, fmt.Errorf("mosts.Brakes.Items: scan rows: %w", err)
+		return nil, err
 	}
 
 	unit, err := attrsRepository.Localizer(lang).Localize(&i18n.LocalizeConfig{MessageID: "specs/unit/1/abbr"})
@@ -141,14 +121,23 @@ func (s Brakes) Items(
 		return nil, fmt.Errorf("localize millimeters: %w", err)
 	}
 
+	values, err := ratingValues(
+		ctx,
+		attrsRepository,
+		itemIDs,
+		lang,
+		front.Diameter,
+		front.Thickness,
+		rear.Diameter,
+		rear.Thickness,
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	result := make([]MostDataCar, 0, len(itemIDs))
-
 	for _, itemID := range itemIDs {
-		valueHTML, err := s.brakesHTML(ctx, attrsRepository, itemID, lang, unit)
-		if err != nil {
-			return nil, err
-		}
-
+		valueHTML := s.brakesHTML(values[itemID], unit)
 		result = append(result, MostDataCar{
 			ItemID:    itemID,
 			ValueHTML: valueHTML,
@@ -161,31 +150,23 @@ func (s Brakes) Items(
 	}, nil
 }
 
-func (s Brakes) brakesHTML(
-	ctx context.Context, attrsRepository *attrs.Repository, itemID int64, lang, unit string,
-) (string, error) {
-	axises := []BrakesAxis{s.Front, s.Rear}
+func (s Brakes) brakesHTML(values itemValues, unit string) string {
+	text := make([]string, 0, 2)
 
-	text := make(map[string]bool, len(axises))
+	for _, axis := range []BrakesAxis{s.Front, s.Rear} {
+		diameter := values[axis.Diameter]
 
-	for _, axis := range axises {
-		_, diameterValue, err := attrsRepository.ActualValueText(ctx, axis.Diameter, itemID, lang)
-		if err != nil {
-			return "", fmt.Errorf("mosts.brakesHTML: ActualValueText: %w", err)
+		thickness := values[axis.Thickness]
+		if diameter.Value.FloatValue <= 0 || thickness.Value.FloatValue <= 0 {
+			continue
 		}
 
-		_, thicknessValue, err := attrsRepository.ActualValueText(ctx, axis.Thickness, itemID, lang)
-		if err != nil {
-			return "", fmt.Errorf("mosts.brakesHTML: ActualValueText: %w", err)
-		}
-
-		if len(diameterValue) > 0 || len(thicknessValue) > 0 {
-			value := html.EscapeString(diameterValue) + " × " + html.EscapeString(thicknessValue) +
-				` <span class="unit">` + html.EscapeString(unit) + `</span>`
-
-			text[value] = true
+		value := html.EscapeString(diameter.Text) + " × " + html.EscapeString(thickness.Text) +
+			` <span class="unit">` + html.EscapeString(unit) + `</span>`
+		if !slices.Contains(text, value) {
+			text = append(text, value)
 		}
 	}
 
-	return strings.Join(slices.Collect(maps.Keys(text)), htmlLineBreak), nil
+	return strings.Join(text, htmlLineBreak)
 }
