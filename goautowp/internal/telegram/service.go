@@ -89,7 +89,7 @@ func NewService(
 }
 
 func (s *Service) WebhookInfo(ctx context.Context) error {
-	bot, err := s.getBotAPI(ctx)
+	bot, err := s.botForRequest(ctx)
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (s *Service) WebhookInfo(ctx context.Context) error {
 }
 
 func (s *Service) RegisterWebhook(ctx context.Context) error {
-	bot, err := s.getBotAPI(ctx)
+	bot, err := s.botForRequest(ctx)
 	if err != nil {
 		return err
 	}
@@ -121,6 +121,8 @@ func (s *Service) RegisterWebhook(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("telegram.RegisterWebhook: NewWebhook: %w", safeTelegramError(err))
 	}
+
+	wh.AllowedUpdates = []string{"message", "my_chat_member"}
 
 	res, err := bot.Request(wh)
 	if err != nil {
@@ -167,19 +169,7 @@ func (s *Service) SetupRouter(router *gin.Engine) {
 			return
 		}
 
-		if update.Message == nil { // ignore any non-Message updates
-			ctx.String(http.StatusOK, "empty update")
-
-			return
-		}
-
-		if !update.Message.IsCommand() { // ignore any non-command Messages
-			ctx.String(http.StatusOK, "is not command")
-
-			return
-		}
-
-		err = s.handleUpdate(ctx.Request.Context(), update)
+		err = s.dispatchUpdate(ctx.Request.Context(), update)
 		if err != nil {
 			logging.Errorf("telegram webhook error: %s", err.Error())
 			ctx.Status(http.StatusInternalServerError)
@@ -326,6 +316,18 @@ func (s *Service) getBotAPI(ctx context.Context) (*tgbotapi.BotAPI, error) {
 	return s.botAPI, nil
 }
 
+func (s *Service) botForRequest(ctx context.Context) (*tgbotapi.BotAPI, error) {
+	bot, err := s.getBotAPI(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	scoped := *bot
+	scoped.Client = s.clientWithContext(ctx)
+
+	return &scoped, nil
+}
+
 func (s *Service) chatURI(language string) *url.URL {
 	if language != "" {
 		if uri, err := s.hostsManager.URIByLanguage(language); err == nil && uri.Host != "" {
@@ -360,7 +362,7 @@ func (s *Service) sendMessage(ctx context.Context, text string, chat int64) erro
 var errBlockedChat = errors.New("telegram chat unavailable")
 
 func (s *Service) sendToChat(ctx context.Context, text string, chat int64) error {
-	bot, err := s.getBotAPI(ctx)
+	bot, err := s.botForRequest(ctx)
 	if err != nil {
 		return err
 	}
@@ -371,22 +373,36 @@ func (s *Service) sendToChat(ctx context.Context, text string, chat int64) error
 
 	mc := tgbotapi.NewMessage(chat, text)
 
-	// Bind only this send to the caller's deadline. Other goroutines share bot.
-	sender := *bot
-	sender.Client = s.clientWithContext(ctx)
+	_, err = bot.Send(mc)
 
-	_, err = sender.Send(mc)
+	return errutil.Wrap(chatSendError(err), "telegram.sendMessage: Send")
+}
 
+func chatSendError(err error) error {
 	var apiErr *tgbotapi.Error
-	if errors.As(err, &apiErr) && apiErr.Code == http.StatusForbidden &&
-		(strings.Contains(apiErr.Message, "deactivated") || strings.Contains(apiErr.Message, "blocked")) {
-		return errBlockedChat
+	if errors.As(err, &apiErr) {
+		if apiErr.MigrateToChatID < 0 {
+			return &groupMovedError{to: apiErr.MigrateToChatID}
+		}
+
+		if apiErr.Code == http.StatusForbidden {
+			for _, reason := range []string{"deactivated", "blocked", "bot was kicked", "bot is not a member"} {
+				if strings.Contains(apiErr.Message, reason) {
+					return errBlockedChat
+				}
+			}
+		}
 	}
 
-	return errutil.Wrap(safeTelegramError(err), "telegram.sendMessage: Send")
+	if apiErr != nil && (apiErr.Code == http.StatusBadRequest || apiErr.Code == http.StatusForbidden) {
+		return errors.Join(errReplyRejected, safeTelegramError(err))
+	}
+
+	return safeTelegramError(err)
 }
 
 var (
+	errReplyRejected    = errors.New("telegram refused delivery to chat")
 	errTelegramRequest  = errors.New("telegram request failed")
 	errTelegramRejected = errors.New("telegram request rejected")
 )
@@ -455,20 +471,27 @@ func (s *Service) replyWithMessage(ctx context.Context, update *tgbotapi.Update,
 		return nil
 	}
 
-	bot, err := s.getBotAPI(ctx)
-	if err != nil {
-		return err
+	chat := update.Message.Chat.ID
+
+	err := s.sendToChat(ctx, text, chat)
+	if moved, ok := errors.AsType[*groupMovedError](err); ok && chat < 0 {
+		if err := s.migrateGroup(ctx, chat, moved.to); err != nil {
+			return err
+		}
+
+		chat = moved.to
+		err = s.sendToChat(ctx, text, chat)
 	}
 
-	sender := *bot
-	sender.Client = s.clientWithContext(ctx)
-	_, err = sender.Send(tgbotapi.MessageConfig{
-		ChatID:                update.Message.Chat.ID,
-		Text:                  text,
-		DisableWebPagePreview: false,
-	})
+	if errors.Is(err, errBlockedChat) {
+		return s.unsubscribeChat(ctx, chat)
+	}
+	// The command has finished. Telegram cannot deliver this reply to the chat.
+	if errors.Is(err, errReplyRejected) {
+		return nil
+	}
 
-	return errutil.Wrap(safeTelegramError(err), "telegram.replyWithMessage: Send")
+	return err
 }
 
 func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Update) error {
@@ -790,6 +813,29 @@ func confirmIdentity(ctx context.Context, tx *goqu.TxDatabase, chatID, userID in
 	}
 
 	return found, nil
+}
+
+func (s *Service) dispatchUpdate(ctx context.Context, update *tgbotapi.Update) error {
+	if change := update.MyChatMember; change != nil && (change.Chat.IsGroup() || change.Chat.IsSuperGroup()) &&
+		(change.NewChatMember.Status == "left" || change.NewChatMember.Status == "kicked") {
+		return s.removeGroup(ctx, change.Chat.ID, update.UpdateID)
+	}
+
+	msg := update.Message
+	if msg == nil || msg.Chat == nil {
+		return nil
+	}
+
+	switch {
+	case msg.MigrateToChatID != 0:
+		return s.migrateGroup(ctx, msg.Chat.ID, msg.MigrateToChatID)
+	case msg.MigrateFromChatID != 0:
+		return s.migrateGroup(ctx, msg.MigrateFromChatID, msg.Chat.ID)
+	case msg.IsCommand():
+		return s.handleUpdate(ctx, update)
+	default:
+		return nil
+	}
 }
 
 func (s *Service) handleUpdate(ctx context.Context, update *tgbotapi.Update) error {

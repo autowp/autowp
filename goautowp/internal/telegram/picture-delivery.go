@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
@@ -75,5 +76,10 @@ func (s *Service) sendPictureJob(ctx context.Context, job deliveryJob) error {
 	sendCtx, cancel := context.WithTimeout(ctx, telegramTimeout)
 	defer cancel()
 
-	return s.sendToChat(sendCtx, frontend.PictureURL(uri, target.Identity), job.Chat)
+	err = s.sendToChat(sendCtx, frontend.PictureURL(uri, target.Identity), job.Chat)
+	if moved, ok := errors.AsType[*groupMovedError](err); ok && job.Chat < 0 {
+		return s.migrateGroup(ctx, job.Chat, moved.to)
+	}
+
+	return err
 }

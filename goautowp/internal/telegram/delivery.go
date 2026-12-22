@@ -150,6 +150,11 @@ func (s *Service) finishDelivery(
 ) error {
 	owned := goqu.And(outbox.Key.Eq(id), outbox.Table.Col(outbox.LeaseName).Eq(job.Lease))
 
+	// A webhook or another worker may have moved this picture to a new chat.
+	if job.Picture.Valid {
+		owned = goqu.And(owned, schema.TelegramPictureDeliveryChat.Eq(job.Chat))
+	}
+
 	if sendErr != nil && !errors.Is(sendErr, errBlockedChat) {
 		var until any = time.Now().Add(time.Minute)
 
