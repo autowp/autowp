@@ -53,7 +53,7 @@
               <span class="bi bi-hand-thumbs-down" aria-hidden="true"></span>
             </strong>
           }
-          <a [routerLink]="comment.route">{{ comment.preview }}</a>
+          <a [routerLink]="comment.route" [fragment]="`msg${comment.id}`">{{ comment.preview }}</a>
         </li>
       }
     </ul>

@@ -82,7 +82,8 @@
     </form>
   </div>
   <div class="col-md-8">
-    @if (data$ | async; as data) {
+    <app-resource-status [resource]="journal" />
+    @if (data(); as data) {
       <h2>
         <ng-container i18n>Comments</ng-container>&ngsp;
         @if (data.paginator; as paginator) {
@@ -111,7 +112,9 @@
                 <span class="badge text-bg-danger me-1" i18n>Deleting</span>
               }
             }
-            <a class="me-1" [routerLink]="comment.comment.route">{{ comment.comment.preview }}</a>
+            <a class="me-1" [routerLink]="comment.comment.route" [fragment]="`msg${comment.comment.id}`">{{
+              comment.comment.preview
+            }}</a>
             @if (comment.user$ | async; as user) {
               <app-user [user]="user" />
             }

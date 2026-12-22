@@ -1,11 +1,10 @@
 import type {OnInit} from '@angular/core';
-import type {User as APIUser2, CommentMessage, Item, Pages, User} from '@grpc/spec.pb';
+import type {Item, User} from '@grpc/spec.pb';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
-import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
-import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal} from '@angular/core';
+import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
@@ -23,17 +22,17 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {createUserTypeahead} from 'app/users/user-typeahead';
-import {catchError, combineLatest, distinctUntilChanged, EMPTY, map, of, switchMap} from 'rxjs';
+import {catchError, distinctUntilChanged, EMPTY, map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
-import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
 import {createItemTypeahead} from '../item-typeahead';
 
 @Component({
   selector: 'app-moder-comments',
-  imports: [RouterLink, NgbTypeahead, UserLink, Paginator, AsyncPipe, FormField],
+  imports: [ResourceStatus, RouterLink, NgbTypeahead, UserLink, Paginator, AsyncPipe, FormField],
   templateUrl: './moder-comments.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -43,7 +42,7 @@ export class ModerComments implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #router = inject(Router);
-  readonly #toastService = inject(ToastsService);
+
   readonly #commentsClient = inject(CommentsClient);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
@@ -65,29 +64,22 @@ export class ModerComments implements OnInit {
     distinctUntilChanged(),
   );
 
-  readonly #moderatorAttention$: Observable<ModeratorAttention> = this.#route.queryParamMap.pipe(
-    map((params) => {
-      const value = Number.parseInt(params.get('moderator_attention') ?? '', 10);
-      return Number.isNaN(value) ? ModeratorAttention.NONE : value;
-    }),
-    distinctUntilChanged(),
-  );
-
   readonly #picturesOfItemID$ = this.#route.queryParamMap.pipe(
     map((params) => params.get('pictures_of_item_id')),
     distinctUntilChanged(),
   );
 
-  readonly #page$ = this.#route.queryParamMap.pipe(
-    map((params) => Number.parseInt(params.get('page') ?? '', 10) || 0),
-    distinctUntilChanged(),
-  );
-
-  protected readonly data$: Observable<{
-    comments: {comment: CommentMessage; user$: Observable<APIUser2 | null>}[];
-    paginator?: Pages | undefined;
-  }> = combineLatest([this.userID$, this.#moderatorAttention$, this.#picturesOfItemID$, this.#page$]).pipe(
-    switchMap(([userID, moderatorAttention, picturesOfItemID, page]) => {
+  readonly #params = toSignal(this.#route.queryParamMap, {requireSync: true});
+  protected readonly journal = rxResource({
+    params: this.#params,
+    stream: ({params}) => {
+      const userID = params.get('user_id');
+      const picturesOfItemID = params.get('pictures_of_item_id');
+      const page = Number.parseInt(params.get('page') ?? '', 10) || 0;
+      const moderatorAttention =
+        [ModeratorAttention.REQUIRED, ModeratorAttention.COMPLETE].find(
+          (value) => String(value) === params.get('moderator_attention'),
+        ) ?? ModeratorAttention.NONE;
       this.moderatorAttention().value.set(String(moderatorAttention));
       this.itemID.set(picturesOfItemID);
 
@@ -103,27 +95,25 @@ export class ModerComments implements OnInit {
           moderatorAttention,
           order: GetMessagesRequest.Order.DATE_DESC,
           page,
-          picturesOfItemId: this.itemID() ?? undefined,
+          picturesOfItemId: picturesOfItemID ?? undefined,
           userId: userID ?? undefined,
         }),
       );
-    }),
-    catchError((error: unknown) => {
-      this.#toastService.handleError(error);
-
-      return EMPTY;
-    }),
-    map((response) => ({
+    },
+  });
+  protected readonly data = computed(() => {
+    if (!this.journal.hasValue()) return undefined;
+    const response = this.journal.value();
+    return {
       comments: (response.items ?? []).map((comment) => ({
         comment,
         // Authenticated lookup: this is a moderation screen, where an admin is meant to see a
         // deleted account's name rather than the stub the cacheable anonymous lookup returns.
-        user$: this.#userService.getUser$(comment.authorId, {authenticated: true}),
+        user$: this.#userService.getUser$(comment.authorId, {authenticated: true}).pipe(catchError(() => of(null))),
       })),
       paginator: response.paginator,
-    })),
-  );
-
+    };
+  });
   protected readonly ModeratorAttention = ModeratorAttention;
 
   ngOnInit(): void {

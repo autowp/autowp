@@ -4021,6 +4021,14 @@ Alcuni di essi scoperti da altri visitatori possono essere trovati [here](/accou
         </context-group>
         <target state="translated">Invio</target>
       </trans-unit>
+      <trans-unit id="4108478337308251505" datatype="html">
+        <source>Fixed</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/comments/form/comments-form.ts</context>
+          <context context-type="linenumber">58</context>
+        </context-group>
+        <target state="translated">Corretto</target>
+      </trans-unit>
       <trans-unit id="358462242581945792" datatype="html">
         <source>Anonymous</source>
         <context-group purpose="location">

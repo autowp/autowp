@@ -2,9 +2,18 @@ import type {OnInit, ResourceRef} from '@angular/core';
 import type {CommentMessage, CommentMessages, Pages} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
-import {ChangeDetectionStrategy, Component, inject, Injector, input} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
-import {Router} from '@angular/router';
+import {ViewportScroller} from '@angular/common';
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  Injector,
+  input,
+} from '@angular/core';
+import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
+import {ActivatedRoute, Router} from '@angular/router';
 import {
   CommentMessageFields,
   CommentsType,
@@ -16,10 +25,9 @@ import {CommentsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {errorMessage} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
-import {catchError, EMPTY, ignoreElements, map, merge, of} from 'rxjs';
+import {catchError, concat, defer, EMPTY, ignoreElements, map, of} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
-import {ToastsService} from '../../toasts/toasts.service';
 import {CommentsForm} from '../form/comments-form';
 import {CommentsList} from '../list/comments-list';
 @Component({
@@ -31,7 +39,9 @@ import {CommentsList} from '../list/comments-list';
 export class Comments implements OnInit {
   readonly #router = inject(Router);
   protected readonly auth = inject(AuthService);
-  readonly #toastService = inject(ToastsService);
+  readonly #destroyRef = inject(DestroyRef);
+  readonly #fragment = toSignal(inject(ActivatedRoute).fragment);
+  readonly #scroller = inject(ViewportScroller);
   readonly #commentsGrpc = inject(CommentsClient);
   readonly #injector = inject(Injector);
 
@@ -91,19 +101,14 @@ export class Comments implements OnInit {
           return of(undefined);
         }
 
-        // Fires the "mark as viewed" call concurrently via merge()+ignoreElements() rather than
-        // subscribing to it manually inside a tap() - a manual subscribe() nested in a pipe
-        // operator escapes the outer Observable's subscription/cancellation lifecycle. Errors are
-        // swallowed here: a failed view-tracking call shouldn't break the comments load itself,
-        // which is what a bare, unhandled .subscribe() effectively did before too.
         const view$ = authenticated
-          ? this.#commentsGrpc.view(new CommentsViewRequest({itemId: itemID, typeId: typeID})).pipe(
+          ? defer(() => this.#commentsGrpc.view(new CommentsViewRequest({itemId: itemID, typeId: typeID}))).pipe(
               ignoreElements(),
               catchError(() => EMPTY),
             )
           : EMPTY;
 
-        return merge(
+        return concat(
           this.load$(itemID, typeID, limit, page).pipe(
             map((response) => ({
               messages: response.items ?? [],
@@ -114,10 +119,21 @@ export class Comments implements OnInit {
         );
       },
     });
+    afterRenderEffect(
+      () => {
+        const fragment = this.#fragment();
+        if (fragment?.startsWith('msg') && this.dataResource.hasValue() && this.dataResource.value().messages.length) {
+          this.#scroller.scrollToAnchor(fragment);
+        }
+      },
+      {injector: this.#injector},
+    );
   }
 
   protected onSent(id: string) {
     const limit = this.limit();
+    const itemID = this.itemID();
+    const typeID = this.typeID();
     if (!limit) {
       this.dataResource.reload();
       return;
@@ -126,17 +142,18 @@ export class Comments implements OnInit {
     this.#commentsGrpc
       .getMessagePage(new GetMessagePageRequest({messageId: id, perPage: limit}))
       .pipe(
-        catchError((error: unknown) => {
-          this.#toastService.handleError(error);
-          return of(undefined);
-        }),
+        takeUntilDestroyed(this.#destroyRef),
+        catchError(() => of(undefined)),
       )
       .subscribe((response) => {
+        if (this.itemID() !== itemID || this.typeID() !== typeID) return;
         if (!response) {
+          this.dataResource.reload();
           return;
         }
         if (this.page() !== response.page) {
           void this.#router.navigate([], {
+            fragment: 'msg' + id,
             queryParams: {page: response.page},
             queryParamsHandling: 'merge',
           });

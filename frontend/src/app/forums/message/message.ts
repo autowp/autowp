@@ -46,6 +46,7 @@ export class Message {
         return;
       }
       void this.#router.navigate(['/forums/topic', message.itemId], {
+        fragment: 'msg' + (this.#messageID() ?? ''),
         queryParams: {page: message.page},
         replaceUrl: true,
       });

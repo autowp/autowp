@@ -1,5 +1,5 @@
 <form class="add-message" method="post" novalidate (submit)="$event.preventDefault(); sendMessage()">
-  <fieldset>
+  <fieldset [disabled]="form().submitting()">
     <legend i18n>Add comment</legend>
     <div class="mb-3">
       <div class="controls">
@@ -20,7 +20,9 @@
     <div class="mb-3">
       <div class="controls checkbox">
         <div class="float-end cancel">
-          <button type="button" class="btn btn-sm btn-warning" i18n (click)="cancel()">Cancel</button>
+          <button type="button" class="btn btn-sm btn-warning" [disabled]="form().submitting()" (click)="cancel()">
+            <ng-container i18n>Cancel</ng-container>
+          </button>
         </div>
         <label>
           <input type="checkbox" [formField]="form.moderator_attention" />&ngsp;
@@ -29,7 +31,9 @@
       </div>
     </div>
     <div>
-      <button type="submit" class="btn btn-primary" i18n [disabled]="form().submitting()">Send</button>
+      <button type="submit" class="btn btn-primary" [disabled]="form().submitting() || form().invalid()">
+        <ng-container i18n>Send</ng-container>
+      </button>
     </div>
   </fieldset>
 </form>

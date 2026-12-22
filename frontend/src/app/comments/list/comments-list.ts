@@ -17,7 +17,7 @@ import {
   signal,
 } from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, maxLength, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
 import {
   CommentMessage,
@@ -38,12 +38,13 @@ import {getModalComponentRef} from '@utils/modal-component-ref';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {UserText} from '@utils/user-text/user-text';
-import {catchError, EMPTY, firstValueFrom, map, of, switchMap} from 'rxjs';
+import {catchError, firstValueFrom, map, of} from 'rxjs';
 
 import {ReportButton} from '../../report/report-button';
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
 import {CommentsForm} from '../form/comments-form';
+import {validateComment} from '../validate-comment';
 import {CommentsVotes} from '../votes/comments-votes';
 export interface CommentInList extends CommentMessage {
   resolve?: boolean;
@@ -121,6 +122,7 @@ export class CommentsList implements OnInit {
   protected readonly ModeratorAttention = ModeratorAttention;
   protected readonly ContentReportEntityType = ContentReportEntityType;
 
+  protected readonly voting = signal<ReadonlySet<string>>(new Set());
   constructor() {
     effect(() => {
       const ids = new Set(this.messages().map((message) => message.id));
@@ -157,40 +159,29 @@ export class CommentsList implements OnInit {
     });
   }
 
-  protected vote(message: CommentMessage, value: number) {
-    this.#commentsGrpc
-      .voteComment(
-        new CommentsVoteCommentRequest({
-          commentId: message.id,
-          vote: value,
-        }),
-      )
-      .pipe(
-        catchError((error: unknown) => {
-          this.#toastService.handleError(error);
-          return EMPTY;
-        }),
-        switchMap(() => {
-          message.userVote = value;
-
-          return this.#commentsGrpc.getMessage(
-            new GetMessageRequest({fields: new CommentMessageFields({vote: true}), id: message.id}),
-          );
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: (response) => {
-          message.vote = response.vote;
-          this.#cdr.markForCheck();
-        },
+  protected async vote(message: CommentMessage, value: -1 | 1) {
+    const id = message.id;
+    if (this.voting().has(id) || message.deleted || message.userVote === value) return;
+    this.voting.update((ids) => new Set(ids).add(id));
+    try {
+      const result = await firstValueFrom(
+        this.#commentsGrpc.voteComment(new CommentsVoteCommentRequest({commentId: id, vote: value})),
+      );
+      const current = this.messages().find((m) => m.id === id);
+      if (current) {
+        current.userVote = value;
+        current.vote = result.votes;
+      }
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.voting.update((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
       });
-
-    return false;
+    }
   }
-
   protected setIsDeleted(message: CommentMessage, value: boolean) {
     this.#commentsGrpc
       .setDeleted(
@@ -222,7 +213,7 @@ export class CommentsList implements OnInit {
     const editForm = form(
       signal(message.text),
       (path) => {
-        maxLength(path, 16000);
+        validate(path, ({value}) => validateComment(value()));
         disabled(path, {when: ({state}) => state.submitting()});
       },
       {injector: this.#injector},
@@ -286,7 +277,6 @@ export class CommentsList implements OnInit {
     });
     const componentRef = getModalComponentRef<CommentsVotes>(modalRef);
     componentRef.setInput('messageID', message.id);
-    return false;
   }
 
   protected onSent(id: string) {

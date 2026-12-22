@@ -1,6 +1,7 @@
 @for (row of rows(); track row.message.id) {
   <div
     class="message"
+    [id]="`msg${row.message.id}`"
     [class.moderator-attention]="row.message.moderatorAttention"
     [class.deleted]="row.message.deleted"
   >
@@ -19,7 +20,11 @@
     <div class="photo">
       @if (row.user; as user) {
         @if (!user.deleted) {
-          <a class="photo" [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`]">
+          <a
+            class="photo"
+            [attr.aria-label]="user.name"
+            [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`]"
+          >
             @if (user.avatar) {
               <img alt="" class="rounded" loading="lazy" [src]="user.avatar.src" />
             }
@@ -70,27 +75,34 @@
         <p class="alert alert-warning deleted-message" i18n>Message deleted by site administration</p>
       }
       <div>
-        @if (row.canVote) {
+        @if (row.canVote && !row.message.deleted) {
           <span class="vote">
             <button
               type="button"
               class="vote-up p-0 border-0 bg-transparent"
               aria-label="Like"
               i18n-aria-label
+              [disabled]="voting().has(row.message.id)"
               [attr.aria-pressed]="row.message.userVote > 0"
               [class.active]="row.message.userVote > 0"
               (click)="vote(row.message, 1)"
             >
               <i class="bi bi-hand-thumbs-up-fill me-1" aria-hidden="true"></i>
             </button>
-            <a href="#" class="value me-1" [class.zero]="row.message.vote === 0" (click)="showVotes(row.message)">
+            <button
+              type="button"
+              class="btn btn-link p-0 border-0 value me-1"
+              [class.zero]="row.message.vote === 0"
+              (click)="showVotes(row.message)"
+            >
               {{ (row.message.vote > 0 ? '+' : '') + row.message.vote }}
-            </a>
+            </button>
             <button
               type="button"
               class="vote-down p-0 border-0 bg-transparent"
               aria-label="Dislike"
               i18n-aria-label
+              [disabled]="voting().has(row.message.id)"
               [attr.aria-pressed]="row.message.userVote < 0"
               [class.active]="row.message.userVote < 0"
               (click)="vote(row.message, -1)"
@@ -101,14 +113,20 @@
         } @else if (row.message.vote !== 0) {
           <span class="vote">
             <i class="bi bi-hand-thumbs-up me-1" aria-hidden="true"></i>
-            <a href="#" class="value me-1" (click)="showVotes(row.message)" (keyup.enter)="showVotes(row.message)">{{
-              row.message.vote
-            }}</a>
+            <button type="button" class="btn btn-link p-0 border-0 value me-1" (click)="showVotes(row.message)">
+              {{ row.message.vote }}
+            </button>
             <i class="bi bi-hand-thumbs-down me-1" aria-hidden="true"></i>
           </span>
         }
         @if (!closed() && authenticated() && deep() < 21 && !row.message.deleted) {
-          <button type="button" class="btn btn-sm btn-primary reply me-1" (click)="reply(row.message, false)">
+          <button
+            type="button"
+            aria-label="reply"
+            i18n-aria-label
+            class="btn btn-sm btn-primary reply me-1"
+            (click)="reply(row.message, false)"
+          >
             <i class="bi bi-reply me-1" aria-hidden="true"></i>
             <span class="d-none d-md-inline" i18n>reply</span>
           </button>

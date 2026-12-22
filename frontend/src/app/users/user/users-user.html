@@ -180,7 +180,7 @@
                 <ul>
                   @for (comment of comments; track comment.id) {
                     <li>
-                      <a [routerLink]="comment.route">{{ comment.preview }}</a>
+                      <a [routerLink]="comment.route" [fragment]="`msg${comment.id}`">{{ comment.preview }}</a>
                     </li>
                   }
                   <li>&#xa0;…</li>
