@@ -1,28 +1,29 @@
 import type {OnInit} from '@angular/core';
-import type {Theme} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {GetThemeRequest, GetTopicRequest, ListThemesRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
+import {GetTopicRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
 import {ForumsClient} from '@grpc/spec.pbsc';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {getForumsThemeTranslation} from '@utils/translations';
-import {catchError, distinctUntilChanged, EMPTY, map, of, shareReplay, switchMap} from 'rxjs';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
+import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
+import {forumId, moveThemes} from '../move-themes';
 
 @Component({
   selector: 'app-forums-move-topic',
-  imports: [RouterLink, AsyncPipe],
+  imports: [ResourceStatus, RouterLink],
   templateUrl: './forums-move-topic.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ForumsMoveTopic implements OnInit {
+  readonly #destroyRef = inject(DestroyRef);
   readonly #router = inject(Router);
   readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
@@ -30,55 +31,54 @@ export class ForumsMoveTopic implements OnInit {
   readonly #toastService = inject(ToastsService);
   readonly #grpc = inject(ForumsClient);
 
-  protected readonly themes$: Observable<Theme[]> = this.#grpc.listThemes(new ListThemesRequest({})).pipe(
-    catchError((response: unknown) => {
-      this.#toastService.handleError(response);
-      return EMPTY;
-    }),
-    map((response) => response.items ?? []),
+  readonly #topicID = toSignal(this.#route.queryParamMap.pipe(map((params) => forumId(params.get('topic_id')))), {
+    requireSync: true,
+  });
+  protected readonly pending = signal(false);
+  protected readonly topicResource = rxResource({
+    params: () => ({id: this.#topicID()}),
+    stream: ({params: {id}}) => (id ? this.#grpc.getTopic(new GetTopicRequest({id})) : notFoundError()),
+  });
+  protected readonly topicData = computed(() =>
+    this.topicResource.hasValue() ? this.topicResource.value() : undefined,
+  );
+  protected readonly themes = moveThemes(() => true);
+  protected readonly source = computed(() =>
+    this.themes.hasValue()
+      ? this.themes.value().find((entry) => entry.theme.id === this.topicData()?.themeId)
+      : undefined,
   );
 
-  protected readonly topic$ = this.#route.queryParamMap.pipe(
-    map((params) => params.get('topic_id')),
-    distinctUntilChanged(),
-    switchMap((topicID) => (topicID ? this.#grpc.getTopic(new GetTopicRequest({id: topicID})) : of(null))),
-    catchError(() => {
-      this.#notFound.report();
-      return EMPTY;
-    }),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
-
-  protected readonly theme$ = this.topic$.pipe(
-    switchMap((topic) => (topic?.themeId ? this.#grpc.getTheme(new GetThemeRequest({id: topic.themeId})) : of(null))),
-  );
+  constructor() {
+    effect(() => {
+      if (isNotFoundError(this.topicResource.error())) this.#notFound.report();
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.FORUM_MOVE});
   }
 
-  protected selectTheme(topic: Topic, theme: Theme) {
-    this.#grpc
-      .updateTopic(
-        new UpdateTopicRequest({
-          updateMask: new FieldMask({paths: ['theme_id']}),
-          topic: new Topic({
-            id: topic.id,
-            themeId: theme.id,
+  protected async selectTheme(topic: Topic, themeId: string) {
+    if (this.pending() || topic.themeId === themeId) return;
+    this.pending.set(true);
+    try {
+      await firstValueFrom(
+        this.#grpc.updateTopic(
+          new UpdateTopicRequest({
+            updateMask: new FieldMask({paths: ['theme_id']}),
+            topic: new Topic({id: topic.id, themeId}),
           }),
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          void this.#router.navigate(['/forums/topic', topic.id]);
-        },
-      });
-  }
-
-  protected getForumsThemeTranslation(id: string): string {
-    return getForumsThemeTranslation(id);
+        ),
+      );
+    } catch (error) {
+      this.#toastService.handleError(error);
+      this.pending.set(false);
+      return;
+    }
+    if (!this.#destroyRef.destroyed && this.#topicID() === topic.id) {
+      await this.#router.navigate(['/forums/topic', topic.id]);
+    }
+    this.pending.set(false);
   }
 }

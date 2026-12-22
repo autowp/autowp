@@ -15,7 +15,8 @@ func maintenanceForum(t *testing.T) (*Repository, *goqu.Database) {
 	repo, db, pool := newForumsParallelTestServer(t)
 	_, err := pool.ExecContext(t.Context(), `
 		ALTER TABLE forums_topics ADD COLUMN deleted_at timestamptz;
-		ALTER TABLE forums_themes ADD COLUMN topics integer, ADD COLUMN messages integer;
+		ALTER TABLE forums_themes ADD COLUMN disable_topics boolean DEFAULT false,
+ ADD COLUMN topics integer, ADD COLUMN messages integer;
 		ALTER TABLE comment_message ADD COLUMN moderator_attention integer DEFAULT 0;
 		CREATE TEMP TABLE forums_theme_parent (forum_theme_id integer, parent_id integer);`)
 	require.NoError(t, err)
@@ -161,4 +162,22 @@ func TestMoveAndChangeTopicStatus(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
 	checkThemeCounts(t, db, 12, 14)
+}
+
+func TestForumMoveDestination(t *testing.T) {
+	t.Parallel()
+	repo, db := maintenanceForum(t)
+	ctx := t.Context()
+	_, err := db.Update(schema.ForumsThemesTable).
+		Set(goqu.Record{schema.ForumsThemesTableDisableTopicsColName: true}).
+		Where(schema.ForumsThemesTableIDCol.Eq(2)).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+
+	destination := int64(2)
+	require.ErrorIs(t, repo.UpdateTopic(ctx, 1, TopicUpdate{ThemeID: &destination}), ErrTopicsInThemeDisabled)
+	row, err := repo.Topic(ctx, 1, 0, true)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, row.ThemeID)
 }

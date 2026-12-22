@@ -127,10 +127,18 @@ func TestGetLastTopicAndLastMessage(t *testing.T) {
 
 	topics, err := client.ListTopics(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token),
-		&pb.ListTopicsRequest{ThemeId: 2, Page: 1},
+		&pb.ListTopicsRequest{ThemeId: 2, Page: 1, IncludeLastMessage: true},
 	)
 	require.NoError(t, err)
 	require.NotEmpty(t, topics.GetItems())
+	require.Equal(t, message.GetId(), topics.GetItems()[0].GetLastMessage().GetId())
+
+	themes, err := client.ListThemes(ctx, &pb.ListThemesRequest{IncludeSummary: true})
+	require.NoError(t, err)
+	require.NotEmpty(t, themes.GetItems())
+
+	_, err = client.ListTopics(ctx, &pb.ListTopicsRequest{ThemeId: -1})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 func TestGetUserSummary(t *testing.T) {
@@ -216,6 +224,15 @@ func TestUpdateTopicStatus(t *testing.T) {
 		},
 	)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = client.UpdateTopic(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
+		&pb.UpdateTopicRequest{
+			Topic:      &pb.Topic{Id: 999999999, ThemeId: 2},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"theme_id"}},
+		},
+	)
+	require.Equal(t, codes.NotFound, status.Code(err))
 
 	var themeID int64
 

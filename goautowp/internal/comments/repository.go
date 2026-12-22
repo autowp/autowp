@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -32,6 +31,7 @@ const (
 )
 
 var (
+	ErrInvalidPageSize   = errors.New("invalid page size")
 	errUnknownTypeID     = errors.New("unknown type_id")
 	errArticleNotFound   = errors.New("article not found")
 	ErrMessageNotFound   = errors.New("message not found")
@@ -1355,67 +1355,55 @@ func (s *Repository) Count(
 func (s *Repository) MessagePage(
 	ctx context.Context, messageID int64, perPage int32,
 ) (int64, schema.CommentMessageType, int32, error) {
-	var (
-		err     error
-		success bool
-	)
-
-	row := struct {
-		TypeID   schema.CommentMessageType `db:"type_id"`
-		ItemID   int64                     `db:"item_id"`
-		ParentID sql.NullInt64             `db:"parent_id"`
-		Datetime time.Time                 `db:"datetime"`
-	}{}
-
-	success, err = s.db.Select(
-		schema.CommentMessageTableTypeIDCol,
-		schema.CommentMessageTableItemIDCol,
-		schema.CommentMessageTableParentIDCol,
-		schema.CommentMessageTableDatetimeCol,
-	).
-		From(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableIDCol.Eq(messageID)).
-		ScanStructContext(ctx, &row)
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("comments.MessagePage: scan result: %w", err)
+	if perPage <= 0 {
+		return 0, 0, 0, ErrInvalidPageSize
 	}
 
-	if !success {
+	const name = "ancestors"
+
+	ancestors := goqu.T(name)
+	messages := s.db.From(schema.CommentMessageTable).Select(schema.CommentMessageTableIDCol,
+		schema.CommentMessageTableParentIDCol, schema.CommentMessageTableTypeIDCol,
+		schema.CommentMessageTableItemIDCol, schema.CommentMessageTableDatetimeCol)
+	item := ancestors.Col(schema.CommentMessageTableItemIDColName)
+	kind := ancestors.Col(schema.CommentMessageTableTypeIDColName)
+	parent := ancestors.Col(schema.CommentMessageTableParentIDColName)
+	seed := messages.Where(schema.CommentMessageTableIDCol.Eq(messageID))
+	step := messages.Join(ancestors, goqu.On(schema.CommentMessageTableIDCol.Eq(parent),
+		schema.CommentMessageTableItemIDCol.Eq(item), schema.CommentMessageTableTypeIDCol.Eq(kind)))
+	// UNION stops malformed cycles. Compare both keys used by OrderByDateAsc.
+	earlier := s.db.From(schema.CommentMessageTable).Select(goqu.COUNT(goqu.Star())).Where(
+		schema.CommentMessageTableItemIDCol.Eq(item), schema.CommentMessageTableTypeIDCol.Eq(kind),
+		schema.CommentMessageTableParentIDCol.IsNull(),
+		goqu.L(
+			"(?, ?) < (?, ?)",
+			schema.CommentMessageTableDatetimeCol,
+			schema.CommentMessageTableIDCol,
+			ancestors.Col(
+				schema.CommentMessageTableDatetimeColName,
+			),
+			ancestors.Col(schema.CommentMessageTableIDColName),
+		))
+
+	var row struct {
+		ItemID  int64                     `db:"item_id"`
+		TypeID  schema.CommentMessageType `db:"type_id"`
+		Earlier int64                     `db:"earlier"`
+	}
+
+	found, err := s.db.From(ancestors).WithRecursive(name, seed.Union(step)).
+		Select(item, kind, earlier.As("earlier")).Where(parent.IsNull()).ScanStructContext(ctx, &row)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("comments.MessagePage: find root: %w", err)
+	}
+
+	if !found {
 		return 0, 0, 0, ErrMessageNotFound
 	}
 
-	parentRow := struct {
-		ParentID sql.NullInt64 `db:"parent_id"`
-		Datetime time.Time     `db:"datetime"`
-	}{}
-	parentRow.ParentID = row.ParentID
-	parentRow.Datetime = row.Datetime
+	page, err := util.Count32(row.Earlier/int64(perPage) + 1)
 
-	for success && parentRow.ParentID.Valid {
-		success, err = s.db.Select(schema.CommentMessageTableParentIDCol, schema.CommentMessageTableDatetimeCol).
-			From(schema.CommentMessageTable).
-			Where(
-				schema.CommentMessageTableItemIDCol.Eq(row.ItemID),
-				schema.CommentMessageTableTypeIDCol.Eq(row.TypeID),
-				schema.CommentMessageTableIDCol.Eq(parentRow.ParentID.Int64),
-			).
-			ScanStructContext(ctx, &parentRow)
-		if err != nil {
-			return 0, 0, 0, fmt.Errorf("comments.MessagePage: scan result: %w", err)
-		}
-	}
-
-	count, err := s.db.From(schema.CommentMessageTable).Where(
-		schema.CommentMessageTableItemIDCol.Eq(row.ItemID),
-		schema.CommentMessageTableTypeIDCol.Eq(row.TypeID),
-		schema.CommentMessageTableDatetimeCol.Lt(parentRow.Datetime),
-		schema.CommentMessageTableParentIDCol.IsNull(),
-	).CountContext(ctx)
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("comments.MessagePage: count rows: %w", err)
-	}
-
-	return row.ItemID, row.TypeID, int32(math.Ceil(float64(count+1) / float64(perPage))), nil
+	return row.ItemID, row.TypeID, page, errutil.Wrap(err, "comments.MessagePage: page")
 }
 
 // FindCommentsContaining returns ids of non-deleted comments (any type - pictures, forums, items,

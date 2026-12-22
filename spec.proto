@@ -1290,6 +1290,8 @@ message ListTopicsRequest {
   int64 theme_id = 1 [(google.api.field_behavior) = OPTIONAL];
   int32 page = 2 [(google.api.field_behavior) = OPTIONAL];
   bool subscription = 3 [(google.api.field_behavior) = OPTIONAL];
+  bool brief = 4;
+  bool include_last_message = 5;
 }
 
 message GetTopicRequest {
@@ -1298,6 +1300,8 @@ message GetTopicRequest {
 
 message ListThemesRequest {
   int64 theme_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  bool include_summary = 2;
+  bool recursive = 3;
 }
 
 message Theme {
@@ -1307,6 +1311,8 @@ message Theme {
   int32 messages_count = 4;
   bool disable_topics = 5;
   string description = 6;
+  repeated Theme subthemes = 7;
+  Topic last_topic = 8;
 }
 
 message ListThemesResponse {
@@ -1323,6 +1329,7 @@ message Topic {
   int64 user_id = 7;
   int64 theme_id = 8;
   bool subscription = 9;
+  CommentMessage last_message = 10;
 }
 
 message ListTopicsResponse {

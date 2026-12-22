@@ -1,4 +1,4 @@
-@let topic = topic$ | async;
+@let topic = topicData();
 
 <nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
@@ -10,8 +10,8 @@
     </li>
     @if (topic) {
       <li class="breadcrumb-item">
-        @if (theme$ | async; as theme) {
-          <a [routerLink]="['/forums', theme.id]">{{ getForumsThemeTranslation(theme.name) }}</a>
+        @if (source(); as origin) {
+          <a [routerLink]="['/forums', origin.theme.id]">{{ origin.label }}</a>
         }
       </li>
       <li class="breadcrumb-item">
@@ -25,18 +25,23 @@
   <h1 i18n>Move</h1>
 </div>
 
+<app-resource-status [resource]="topicResource" />
 @if (topic) {
-  @for (theme of themes$ | async; track theme.id) {
-    <div>
-      <button
-        class="btn btn-secondary"
-        type="submit"
-        name="theme_id"
-        [disabled]="topic.themeId === theme.id"
-        (click)="selectTheme(topic, theme)"
-      >
-        {{ getForumsThemeTranslation(theme.name) }}
-      </button>
-    </div>
+  <app-resource-status [resource]="themes" />
+  @if (themes.hasValue()) {
+    @for (entry of themes.value(); track entry.theme.id) {
+      @if (!entry.theme.disableTopics) {
+        <div>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            [disabled]="pending() || topic.themeId === entry.theme.id"
+            (click)="selectTheme(topic, entry.theme.id)"
+          >
+            {{ entry.label }}
+          </button>
+        </div>
+      }
+    }
   }
 }

@@ -13,26 +13,33 @@
   <h1 i18n>Move</h1>
 </div>
 
-@if (messageID$ | async; as messageID) {
-  @if (themeID$ | async) {
-    <div>
-      @for (topic of topics$ | async; track topic.id) {
+@if (selection().messageId; as messageID) {
+  @if (selection().themeId) {
+    <app-resource-status [resource]="topics" [empty]="topics.hasValue() && !topics.value().items?.length" />
+    @if (topics.hasValue()) {
+      @for (topic of topics.value().items; track topic.id) {
         <p>
-          <button type="button" class="btn btn-link" (click)="selectTopic(`${messageID}`, topic)">
+          <button type="button" class="btn btn-link" [disabled]="pending()" (click)="selectTopic(messageID, topic.id)">
             {{ topic.name }}
           </button>
         </p>
       }
-    </div>
-  } @else {
-    <ul>
-      @for (theme of themes$ | async; track theme.id) {
-        <li>
-          <a queryParamsHandling="merge" [routerLink]="['.']" [queryParams]="{theme_id: theme.id}">{{
-            getForumsThemeTranslation(theme.name)
-          }}</a>
-        </li>
+      @if (topics.value().paginator; as pages) {
+        <app-paginator [data]="pages" />
       }
-    </ul>
+    }
+  } @else {
+    <app-resource-status [resource]="themes" />
+    @if (themes.hasValue()) {
+      <ul>
+        @for (entry of themes.value(); track entry.theme.id) {
+          @if (!entry.theme.disableTopics) {
+            <li>
+              <a routerLink="." [queryParams]="{message_id: messageID, theme_id: entry.theme.id}">{{ entry.label }}</a>
+            </li>
+          }
+        }
+      </ul>
+    }
   }
 }

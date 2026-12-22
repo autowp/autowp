@@ -2,6 +2,8 @@ package forums
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -207,12 +209,20 @@ func (s *Server) UpdateTopic(
 	}
 
 	values := in.GetTopic()
+	if values.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid topic id")
+	}
+
 	maskPaths := in.GetUpdateMask().GetPaths()
 
 	var change forums.TopicUpdate
 
 	if util.Contains(maskPaths, "theme_id") {
 		theme := values.GetThemeId()
+		if theme <= 0 {
+			return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+		}
+
 		change.ThemeID = &theme
 	}
 
@@ -229,6 +239,14 @@ func (s *Server) UpdateTopic(
 	}
 
 	if err := s.forums.UpdateTopic(ctx, values.GetId(), change); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+		}
+
+		if errors.Is(err, forums.ErrTopicsInThemeDisabled) {
+			return nil, status.Error(codes.FailedPrecondition, err.Error())
+		}
+
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
@@ -294,19 +312,23 @@ func (s *Server) ListThemes(
 
 	isModerator := util.Contains(userCtx.Roles, users.RoleForumsModer)
 
-	themes, err := s.forums.Themes(ctx, in.GetThemeId(), isModerator)
+	if in.GetThemeId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	themes, err := s.forums.Themes(ctx, isModerator)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	result := make([]*pb.Theme, len(themes))
-	for idx, theme := range themes {
-		result[idx] = convertTheme(theme)
+	result := themeTree(themes, in)
+	if in.GetIncludeSummary() {
+		if err := s.summarize(ctx, result, isModerator); err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
 	}
 
-	return &pb.ListThemesResponse{
-		Items: result,
-	}, nil
+	return &pb.ListThemesResponse{Items: result}, nil
 }
 
 func (s *Server) GetLastTopic(
@@ -376,21 +398,31 @@ func (s *Server) ListTopics(
 
 	isModerator := util.Contains(userCtx.Roles, users.RoleForumsModer)
 
-	topics, pages, err := s.forums.Topics(
-		ctx,
-		in.GetThemeId(),
-		userCtx.UserID,
-		isModerator,
-		in.GetSubscription(),
-		in.GetPage(),
-	)
+	if in.GetThemeId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	topics, pages, err := s.forums.Topics(ctx, forums.TopicOptions{
+		ThemeID: in.GetThemeId(), UserID: userCtx.UserID, Moderator: isModerator,
+		Subscription: in.GetSubscription(), Page: in.GetPage(), Brief: in.GetBrief(),
+	})
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	result := make([]*pb.Topic, len(topics))
 	for idx, topic := range topics {
-		result[idx] = convertTopic(topic)
+		if in.GetBrief() {
+			result[idx] = &pb.Topic{Id: topic.ID, Name: topic.Name}
+		} else {
+			result[idx] = convertTopic(topic)
+		}
+	}
+
+	if in.GetIncludeLastMessage() {
+		if err := s.attachLastMessages(ctx, result, isModerator); err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
 	}
 
 	return &pb.ListTopicsResponse{
@@ -424,4 +456,85 @@ func (s *Server) GetTopic(
 	}
 
 	return convertTopic(topic), nil
+}
+
+func (s *Server) summarize(ctx context.Context, themes []*pb.Theme, moder bool) error {
+	ids := make([]int64, 0, len(themes))
+
+	byID := make(map[int64]*pb.Theme, len(themes))
+	for _, theme := range themes {
+		ids = append(ids, theme.GetId())
+		byID[theme.GetId()] = theme
+	}
+
+	rows, err := s.forums.LastTopics(ctx, ids, moder)
+	if err != nil {
+		return fmt.Errorf("last topics: %w", err)
+	}
+
+	topics := make([]*pb.Topic, 0, len(rows))
+	for _, row := range rows {
+		topic := &pb.Topic{Id: row.ID, Name: row.Name}
+		byID[row.ParentID].LastTopic = topic
+		topics = append(topics, topic)
+	}
+
+	return s.attachLastMessages(ctx, topics, moder)
+}
+
+func (s *Server) attachLastMessages(ctx context.Context, topics []*pb.Topic, moder bool) error {
+	ids := make([]int64, 0, len(topics))
+	for _, topic := range topics {
+		ids = append(ids, topic.GetId())
+	}
+
+	rows, err := s.forums.LastMessages(ctx, ids, moder)
+	if err != nil {
+		return fmt.Errorf("last messages: %w", err)
+	}
+
+	byID := make(map[int64]*pb.CommentMessage, len(rows))
+	for _, row := range rows {
+		byID[row.ItemID] = &pb.CommentMessage{
+			Id:         row.ID,
+			ItemId:     row.ItemID,
+			TypeId:     pb.CommentsType_FORUMS_TYPE_ID,
+			AuthorId:   row.AuthorID.Int64,
+			CreateTime: timestamppb.New(row.CreatedAt),
+		}
+	}
+
+	for _, topic := range topics {
+		topic.LastMessage = byID[topic.GetId()]
+	}
+
+	return nil
+}
+
+// Build the visible hierarchy without walking it once per parent.
+func themeTree(rows []*schema.ForumsThemeRow, in *pb.ListThemesRequest) []*pb.Theme {
+	children := make(map[int64][]*pb.Theme)
+
+	for _, row := range rows {
+		parent := row.ParentID.Int64
+		children[parent] = append(children[parent], convertTheme(row))
+	}
+
+	result := children[in.GetThemeId()]
+	if in.GetRecursive() {
+		for _, siblings := range children {
+			for _, theme := range siblings {
+				// Never link back into the requested root, even for malformed parent cycles.
+				if theme.GetId() != in.GetThemeId() {
+					theme.Subthemes = children[theme.GetId()]
+				}
+			}
+		}
+	} else if in.GetIncludeSummary() {
+		for _, theme := range result {
+			theme.Subthemes = children[theme.GetId()]
+		}
+	}
+
+	return result
 }

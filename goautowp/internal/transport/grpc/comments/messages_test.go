@@ -13,6 +13,8 @@ import (
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -246,4 +248,23 @@ func TestGetMessagesBatchCancellation(t *testing.T) {
 	cancel()
 	require.ErrorIs(t, <-done, context.Canceled)
 	require.Zero(t, logger.updates.Load())
+}
+
+func TestGetMessagePage(t *testing.T) {
+	t.Parallel()
+	server, _, _ := newTestServer(t)
+
+	ctx := t.Context()
+	for _, size := range []int32{0, -1} {
+		_, err := server.GetMessagePage(ctx, &pb.GetMessagePageRequest{MessageId: 4, PerPage: size})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	_, err := server.GetMessagePage(ctx, &pb.GetMessagePageRequest{MessageId: 99, PerPage: 1})
+	require.Equal(t, codes.NotFound, status.Code(err))
+	page, err := server.GetMessagePage(ctx, &pb.GetMessagePageRequest{MessageId: 4, PerPage: 1})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, page.GetPage())
+	require.EqualValues(t, 10, page.GetItemId())
+	require.NotEqual(t, pb.CommentsType_FORUMS_TYPE_ID, page.GetTypeId())
 }

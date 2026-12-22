@@ -86,7 +86,7 @@ func TestForumsTopicsConcurrentReads(t *testing.T) {
 	go func() {
 		var extractErr error
 
-		actual, pages, extractErr = server.Topics(ctx, 1, 7, false, false, 1)
+		actual, pages, extractErr = server.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 1})
 		done <- extractErr
 	}()
 
@@ -97,8 +97,7 @@ func TestForumsTopicsConcurrentReads(t *testing.T) {
 	require.EqualValues(t, 2, maximum.Load())
 	require.EqualValues(t, 5, seen.Load(), "count, page, statistics, unread counts and subscriptions")
 
-	expected, expectedPages, err := server.Topics(ctx,
-		1, 7, false, false, 1)
+	expected, expectedPages, err := server.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 1})
 	require.NoError(t, err)
 	require.Equal(t, expected, actual)
 	require.Equal(t, expectedPages, pages)
@@ -155,8 +154,10 @@ func TestForumsTopicsFiltersAndPages(t *testing.T) {
 		{themeID: 2, ids: []int64{}, total: 0},
 		{themeID: 2, moderator: true, ids: []int64{13}, total: 1},
 	} {
-		rows, pages, err := server.Topics(t.Context(), testCase.themeID, testCase.userID,
-			testCase.moderator, testCase.subscription, testCase.page)
+		rows, pages, err := server.Topics(t.Context(), TopicOptions{
+			ThemeID: testCase.themeID, UserID: testCase.userID,
+			Moderator: testCase.moderator, Subscription: testCase.subscription, Page: testCase.page,
+		})
 		require.NoError(t, err)
 		require.NotNil(t, rows)
 
@@ -197,7 +198,7 @@ func TestForumsTopicsCancellation(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, _, extractErr := server.Topics(ctx, 1, 7, false, false, 1)
+		_, _, extractErr := server.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 1})
 		done <- extractErr
 	}()
 
@@ -226,7 +227,7 @@ func TestForumsTopicsReadFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
-	rows, pages, err := server.Topics(ctx, 1, 7, false, false, 1)
+	rows, pages, err := server.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 1})
 	require.ErrorContains(t, err, "user_id")
 	require.Nil(t, rows)
 	require.Nil(t, pages)
@@ -408,4 +409,39 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 	check(2)
 	require.NoError(t, repo.commentsRepository.DeleteMessageByAuthor(ctx, replyID, reply.UserID))
 	check(1)
+}
+
+func TestForumSummaryOrder(t *testing.T) {
+	t.Parallel()
+	repo, db, pool := newForumsParallelTestServer(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE forums_theme_parent(forum_theme_id bigint,parent_id bigint);
+ INSERT INTO forums_theme_parent VALUES(1,1),(2,1);
+ ALTER TABLE comment_message ADD COLUMN id bigint DEFAULT 1, ADD COLUMN author_id bigint;
+ INSERT INTO comment_message(type_id,item_id,datetime,id) VALUES(5,12,'2020-01-04',2);
+ UPDATE comment_topic SET last_update='2020-01-01';`)
+	require.NoError(t, err)
+
+	logger := &queryLogger{}
+	db.Logger(logger)
+
+	topics, err := repo.LastTopics(ctx, []int64{1, 2}, false)
+	require.NoError(t, err)
+	require.Len(t, topics, 1)
+	require.EqualValues(t, 12, topics[0].ID)
+
+	messages, err := repo.LastMessages(ctx, []int64{12, 13, 14}, false)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	require.EqualValues(t, 2, messages[0].ID)
+	require.EqualValues(t, 2, logger.queries.Load())
+	logger.queries.Store(0)
+
+	rows, pages, err := repo.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 2, Brief: true})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, pages.PageCount)
+	require.Len(t, rows, 2)
+	require.EqualValues(t, 2, rows[0].ID)
+	require.EqualValues(t, 2, logger.queries.Load())
 }

@@ -464,6 +464,14 @@ func (s *Server) GetMessagePage(
 	ctx context.Context, in *pb.GetMessagePageRequest,
 ) (*pb.CommentMessagePage, error) {
 	itemID, typeID, page, err := s.repository.MessagePage(ctx, in.GetMessageId(), in.GetPerPage())
+	if errors.Is(err, comments.ErrInvalidPageSize) {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	if errors.Is(err, comments.ErrMessageNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
