@@ -90,16 +90,11 @@ func (s *Repository) Voting(
 
 	const maxPercents = 100
 
-	var minVotesPercent float32
-	if maxVotes > 0 {
-		minVotesPercent = float32(math.Ceil(maxPercents * float64(minVotes) / float64(maxVotes)))
-	}
-
 	for _, variant := range vvRows {
 		if maxVotes > 0 {
 			variant.Percent = maxPercents * float32(variant.Votes) / float32(maxVotes)
-			variant.IsMax = variant.Percent >= maxPercents-1
-			variant.IsMin = variant.Percent <= minVotesPercent
+			variant.IsMax = variant.Votes == maxVotes
+			variant.IsMin = variant.Votes == minVotes && minVotes < maxVotes
 		}
 	}
 
@@ -119,6 +114,7 @@ func (s *Repository) Votes(ctx context.Context, id int32) ([]int64, error) {
 	err := s.db.Select(schema.VotingVariantVoteTableUserIDCol).
 		From(schema.VotingVariantVoteTable).
 		Where(schema.VotingVariantVoteTableVotingVariantIDCol.Eq(id)).
+		Order(schema.VotingVariantVoteTableUserIDCol.Asc()).
 		ScanValsContext(ctx, &ids)
 
 	return ids, errutil.Wrap(err, "votings.Votes: scan rows")

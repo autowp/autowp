@@ -1,20 +1,21 @@
 import type {Voting, VotingVariant} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, effect, inject, linkedSignal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {CommentsType, CreateVoteRequest, VotingRequest} from '@grpc/spec.pb';
 import {VotingsClient} from '@grpc/spec.pbsc';
 import {NgbModal, NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
-import {AuthService} from '@services/auth-service';
+import {authenticatedParams, AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {getModalComponentRef} from '@utils/modal-component-ref';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {timestampToDate} from '@utils/timestamp';
-import {errorMessage, isNotFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Comments} from '../comments/comments/comments';
@@ -23,7 +24,7 @@ import {VotingVotes} from './votes/voting-votes';
 
 @Component({
   selector: 'app-voting',
-  imports: [RouterLink, FormField, NgbProgressbar, Comments, DatePipe],
+  imports: [ResourceStatus, RouterLink, FormField, NgbProgressbar, Comments, DatePipe],
   templateUrl: './voting-page.html',
   styleUrl: './voting-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,25 +32,38 @@ import {VotingVotes} from './votes/voting-votes';
 export class VotingPage {
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
-  protected readonly auth = inject(AuthService);
+  readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
   readonly #modalService = inject(NgbModal);
   readonly #toastService = inject(ToastsService);
   readonly #votingClient = inject(VotingsClient);
 
   readonly #votingID = toSignal(
-    this.#route.paramMap.pipe(map((params) => Number.parseInt(params.get('id') ?? '', 10))),
-    {
-      requireSync: true,
-    },
+    this.#route.paramMap.pipe(
+      map((params) => {
+        const raw = params.get('id') ?? '';
+        const id = Number(raw);
+        return /^\d+$/.test(raw) && id > 0 && id <= 2_147_483_647 ? id : 0;
+      }),
+    ),
+    {requireSync: true},
   );
+  readonly #request = computed(() => authenticatedParams(this.#authenticated(), {id: this.#votingID()}));
 
   protected readonly votingResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: `voting-${this.#votingID()}`,
-    params: () => this.#votingID(),
-    stream: ({params: id}) => this.#votingClient.getVoting(new VotingRequest({id})),
+    id: `voting-${this.#votingID()}${this.#authenticated() ? '-auth' : ''}`,
+    params: () => this.#request(),
+    stream: ({params: {id}}) => (id ? this.#votingClient.getVoting(new VotingRequest({id})) : notFoundError()),
   });
+
+  // Keep the last server snapshot if refreshing the results fails after a confirmed vote.
+  protected readonly submitted = linkedSignal({
+    source: this.#request,
+    computation: (): undefined | Voting => undefined,
+  });
+  protected readonly poll = computed(() =>
+    this.votingResource.hasValue() ? this.votingResource.value() : this.submitted(),
+  );
 
   readonly #voteModel = linkedSignal(() => ({
     id: this.#votingID(),
@@ -64,8 +78,6 @@ export class VotingPage {
   });
 
   protected readonly CommentsType = CommentsType;
-
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     effect(() => {
@@ -90,7 +102,8 @@ export class VotingPage {
   }
 
   protected vote(voting: Voting): void {
-    if (!this.isVariantSelected(voting)) return;
+    const request = this.#request();
+    if (!request?.authenticated || this.submitted() || !this.isVariantSelected(voting)) return;
     void submit(this.voteForm, async () => {
       const model = this.#voteModel();
       const ids = voting.multivariant
@@ -100,7 +113,10 @@ export class VotingPage {
         await firstValueFrom(
           this.#votingClient.vote(new CreateVoteRequest({vote: {id: voting.id, votingVariantVoteIds: ids}})),
         );
-        this.votingResource.reload();
+        if (request === this.#request()) {
+          this.submitted.set(voting);
+          this.votingResource.reload();
+        }
       } catch (error: unknown) {
         this.#toastService.handleError(error);
       }
@@ -125,7 +141,7 @@ export class VotingPage {
     return voting.multivariant ? model.variants.some((variant) => variant.selected) : Number(model.selected) > 0;
   }
 
-  protected showWhoVoted(voting: Voting, variant: VotingVariant) {
+  protected showWhoVoted(voting: Voting, variant: VotingVariant): void {
     const modalRef = this.#modalService.open(VotingVotes, {
       centered: true,
       size: 'lg',
@@ -134,7 +150,5 @@ export class VotingPage {
     const componentRef = getModalComponentRef<VotingVotes>(modalRef);
     componentRef.setInput('votingID', voting.id);
     componentRef.setInput('variantID', variant.id);
-
-    return false;
   }
 }

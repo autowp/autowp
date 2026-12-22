@@ -17170,6 +17170,14 @@ Supprimer l'utilisateur
         </context-group>
         <target state="translated">Autres participants</target>
       </trans-unit>
+      <trans-unit id="3924949707052090401" datatype="html">
+        <source>Your vote was recorded. These results are from before your vote.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/voting/voting-page.html</context>
+          <context context-type="linenumber">22</context>
+        </context-group>
+        <target state="translated">Votre vote a été enregistré. Les résultats affichés sont ceux qui précèdent votre vote.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

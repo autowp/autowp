@@ -6,72 +6,78 @@
   </ol>
 </nav>
 
-@if (votingResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (votingResource.value(); as voting) {
+@if (votingResource.status() === 'idle') {
+  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+} @else {
+  <app-resource-status [resource]="votingResource" />
+}
+@if (poll(); as voting) {
   <div class="page-header">
     <h1>{{ voting.name }}</h1>
   </div>
-  @if (voting) {
-    <div class="card card-body mb-4">
-      <p class="voting-text">{{ voting.text }}</p>
-      <hr />
-      @if (voting.canVote) {
-        <form (submit)="vote(voting); $event.preventDefault()">
-          <ul class="unstyled">
-            @for (variant of voting.variants; track variant.id) {
-              <li>
-                @if (voting.multivariant) {
-                  @if (voteForm.variants[$index]; as row) {
-                    <label class="checkbox inline">
-                      <input type="checkbox" [formField]="row.selected" />&ngsp; {{ variant.name }}
-                    </label>
-                  }
-                } @else {
-                  <label class="radio inline">
-                    <input type="radio" [value]="variant.id.toString()" [formField]="voteForm.selected" />&ngsp;
-                    {{ variant.name }}
+  <div class="card card-body mb-4">
+    <p class="voting-text">{{ voting.text }}</p>
+    <hr />
+    @if (submitted() && votingResource.error()) {
+      <p i18n>Your vote was recorded. These results are from before your vote.</p>
+    }
+    @if (voting.canVote && !submitted()) {
+      <form (submit)="vote(voting); $event.preventDefault()">
+        <ul class="unstyled">
+          @for (variant of voting.variants; track variant.id) {
+            <li>
+              @if (voting.multivariant) {
+                @if (voteForm.variants[$index]; as row) {
+                  <label class="checkbox inline">
+                    <input type="checkbox" [formField]="row.selected" />&ngsp; {{ variant.name }}
                   </label>
                 }
-                @if (variant.text) {
-                  <p class="text-info">{{ variant.text }}</p>
-                }
-              </li>
-            }
-          </ul>
-          <button
-            type="submit"
-            class="btn btn-primary"
-            [disabled]="!isVariantSelected(voting) || voteForm().submitting()"
+              } @else {
+                <label class="radio inline">
+                  <input type="radio" [value]="variant.id.toString()" [formField]="voteForm.selected" />&ngsp;
+                  {{ variant.name }}
+                </label>
+              }
+              @if (variant.text) {
+                <p class="text-info">{{ variant.text }}</p>
+              }
+            </li>
+          }
+        </ul>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="!isVariantSelected(voting) || voteForm().submitting()"
+        >
+          <ng-container i18n>Vote</ng-container>
+        </button>
+      </form>
+    } @else if (!votingResource.isLoading()) {
+      @for (variant of voting.variants; track variant.id) {
+        <div class="mb-3">
+          @if (variant.votes > 0) {
+            <p class="float-end">
+              <button type="button" class="btn btn-link p-0" (click)="showWhoVoted(voting, variant)">
+                <ng-container i18n>Who voted?</ng-container>
+              </button>
+            </p>
+          }
+          {{ variant.name }}
+          @if (variant.text) {
+            <p class="text-info">{{ variant.text }}</p>
+          }
+          <ngb-progressbar
+            class="clear-both"
+            [type]="variant.isMax ? 'success' : variant.isMin ? 'danger' : 'primary'"
+            [value]="variant.percent"
+            >{{ variant.votes > 0 ? variant.votes : '' }}</ngb-progressbar
           >
-            <ng-container i18n>Vote</ng-container>
-          </button>
-        </form>
-      } @else {
-        @for (variant of voting.variants; track variant.id) {
-          <div class="mb-3">
-            @if (variant.votes > 0) {
-              <p class="float-end">
-                <a class="who-vote" href="#" i18n (click)="showWhoVoted(voting, variant)">Who voted?</a>
-              </p>
-            }
-            {{ variant.name }}
-            @if (variant.text) {
-              <p class="text-info">{{ variant.text }}</p>
-            }
-            <ngb-progressbar
-              class="clear-both"
-              [type]="variant.isMax ? 'success' : variant.isMin ? 'danger' : 'primary'"
-              [value]="variant.percent"
-              >{{ variant.votes > 0 ? variant.votes : '' }}</ngb-progressbar
-            >
-          </div>
-        }
+        </div>
       }
-    </div>
-  }
+    }
+  </div>
 
-  @if (voting && voting.beginDate && voting.endDate) {
+  @if (voting.beginDate && voting.endDate) {
     <p i18n>
       Voting during {{ beginDate(voting) | date: 'mediumDate' }} to
       {{ endDate(voting) | date: 'mediumDate' }}

@@ -72,6 +72,7 @@ func (s *Server) GetVoting(ctx context.Context, in *pb.VotingRequest) (*pb.Votin
 		CanVote:      voting.CanVote,
 		Multivariant: voting.Multivariant,
 		Name:         voting.Name,
+		Text:         util.NullStringToString(voting.Text),
 		Variants:     res,
 	}, nil
 }

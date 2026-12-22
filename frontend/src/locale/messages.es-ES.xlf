@@ -17150,6 +17150,14 @@ Utilice el mismo botón, formulario o la misma dirección para denunciar materia
         </context-group>
         <target state="translated">Otros participantes</target>
       </trans-unit>
+      <trans-unit id="3924949707052090401" datatype="html">
+        <source>Your vote was recorded. These results are from before your vote.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/voting/voting-page.html</context>
+          <context context-type="linenumber">22</context>
+        </context-group>
+        <target state="translated">Tu voto se ha registrado. Se muestran los resultados anteriores a tu voto.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

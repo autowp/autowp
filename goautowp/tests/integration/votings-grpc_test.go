@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -46,7 +47,9 @@ func TestConcurrentPollBallots(t *testing.T) {
 
 	found, err := db.Insert(schema.VotingTable).
 		Rows(schema.VotingRow{
-			Name: "Concurrent ballots", BeginDate: time.Now().Add(-time.Hour), EndDate: time.Now().Add(time.Hour),
+			Name:      "Concurrent ballots",
+			Text:      sql.NullString{String: "Choose one option", Valid: true},
+			BeginDate: time.Now().Add(-time.Hour), EndDate: time.Now().Add(time.Hour),
 		}).
 		Returning(schema.VotingTableIDCol).
 		Executor().
@@ -86,6 +89,11 @@ func TestConcurrentPollBallots(t *testing.T) {
 
 	client := pb.NewVotingsClient(conn)
 	request := &pb.VotingRequest{Id: id}
+	guest, err := client.GetVoting(t.Context(), request)
+	require.NoError(t, err)
+	require.False(t, guest.GetCanVote())
+	require.Equal(t, "Choose one option", guest.GetText())
+
 	poll, err := client.GetVoting(ctx, request)
 	require.NoError(t, err)
 	require.True(t, poll.GetCanVote())

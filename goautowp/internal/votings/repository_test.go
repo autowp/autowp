@@ -108,3 +108,53 @@ func TestBallotRollback(t *testing.T) {
 		require.Zero(t, variant.Votes)
 	}
 }
+
+func TestVotingExactExtremes(t *testing.T) {
+	t.Parallel()
+	repo := pollFixture(t)
+	ctx := t.Context()
+	_, err := repo.db.ExecContext(ctx, `
+ UPDATE voting_variant SET votes = 1000 WHERE voting_id=1;
+ INSERT INTO voting_variant(id,voting_id,name,position,votes) VALUES
+ (12,1,'C',3,999),(13,1,'D',4,12),(14,1,'E',5,11),(15,1,'F',6,11);
+ INSERT INTO voting_variant_vote(voting_variant_id,user_id) VALUES (10,9),(10,3),(10,5);`)
+	require.NoError(t, err)
+	_, variants, err := repo.Voting(ctx, 1, 0)
+	require.NoError(t, err)
+	require.Len(t, variants, 6)
+
+	for i, variant := range variants {
+		require.Equal(t, i < 2, variant.IsMax)
+		require.Equal(t, i >= 4, variant.IsMin)
+	}
+
+	require.InDelta(t, 99.9, variants[2].Percent, 0.001)
+
+	voters, err := repo.Votes(ctx, 10)
+	require.NoError(t, err)
+	require.Equal(t, []int64{3, 5, 9}, voters)
+}
+
+func TestVotingTie(t *testing.T) {
+	t.Parallel()
+	repo := pollFixture(t)
+	ctx := t.Context()
+	_, variants, err := repo.Voting(ctx, 1, 0)
+	require.NoError(t, err)
+	require.Len(t, variants, 2)
+
+	for _, variant := range variants {
+		require.False(t, variant.IsMax)
+		require.False(t, variant.IsMin)
+	}
+
+	_, err = repo.db.ExecContext(ctx, "UPDATE voting_variant SET votes=5 WHERE voting_id=1")
+	require.NoError(t, err)
+	_, variants, err = repo.Voting(ctx, 1, 0)
+	require.NoError(t, err)
+
+	for _, variant := range variants {
+		require.True(t, variant.IsMax)
+		require.False(t, variant.IsMin)
+	}
+}
