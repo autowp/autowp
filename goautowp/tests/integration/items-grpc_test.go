@@ -2297,6 +2297,47 @@ func TestGetItemsFirstChars(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Empty(t, emptyRes.GetItems())
+
+	_, err = client.UpdateItemLanguage(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
+		&pb.ItemLanguage{ItemId: personID, Language: schema.RussianLanguageCode, Name: "Александр"},
+	)
+	require.NoError(t, err)
+	checkPersonInitials(t, client, personID)
+}
+
+func checkPersonInitials(t *testing.T, client pb.ItemsClient, personID int64) {
+	t.Helper()
+	ctx := t.Context()
+	alphabet, err := client.GetItemsFirstChars(ctx, &pb.ItemsFirstCharsRequest{
+		Options: &pb.ItemListOptions{Id: personID}, Language: schema.RussianLanguageCode,
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"А"}, alphabet.GetCyrillic())
+	require.Empty(t, alphabet.GetLatin())
+
+	for _, test := range []struct {
+		initial     string
+		anyLanguage bool
+		count       int
+	}{{"А", false, 1}, {"Z", false, 0}, {"Z", true, 1}, {"%", false, 0}, {"_", false, 0}} {
+		response, err := client.List(ctx, &pb.ItemsRequest{
+			Language:      schema.RussianLanguageCode,
+			Limit:         1,
+			SkipPaginator: true,
+			Options: &pb.ItemListOptions{
+				Id:                       personID,
+				NameFirstChar:            test.initial,
+				NameFirstCharAnyLanguage: test.anyLanguage,
+			},
+		})
+		require.NoError(t, err)
+		require.Nil(t, response.GetPaginator())
+		require.Len(t, response.GetItems(), test.count, test.initial)
+	}
+
+	_, err = client.List(ctx, &pb.ItemsRequest{Options: &pb.ItemListOptions{Id: personID, NameFirstChar: "AB"}})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 func TestBrandSections(t *testing.T) {

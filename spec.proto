@@ -1924,6 +1924,7 @@ message ItemListOptions {
   bool no_vehicle_type = 34;
   ItemVehicleTypeListOptions item_vehicle_type = 35;
   string name_first_char = 38;
+  bool name_first_char_any_language = 39;
 }
 
 message ItemsFirstCharsRequest {

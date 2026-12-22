@@ -1392,31 +1392,23 @@ func brandInitial(row *Item) (string, BrandsListCategory) {
 // ItemsFirstChars returns the sorted, deduplicated set of first characters (uppercased) of
 // the NameOnly (locale-priority resolved name, with fallback) of every item matching options.
 func (s *Repository) ItemsFirstChars(ctx context.Context, options *query.ItemListOptions) ([]string, error) {
-	rows, _, err := s.List(ctx, options, &ItemFields{NameOnly: true}, OrderByNone, false)
+	options = options.Clone()
+	options.Language = NormalizeCacheLanguage(options.Language)
+
+	selection, err := options.Select(s.db, query.ItemAlias)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("select items for alphabet: %w", err)
 	}
 
-	charsSet := make(map[string]struct{})
+	name := goqu.T(itemLanguageCacheJoinAlias(query.ItemAlias)).Col(schema.ItemLanguageCacheTableNameColName)
 
-	for _, row := range rows {
-		name := row.NameOnly
-		if len(name) == 0 {
-			continue
-		}
+	var chars []string
 
-		char := strings.ToUpper(string([]rune(name)[0:1]))
-		charsSet[char] = struct{}{}
-	}
+	err = LeftJoinItemLanguageCache(selection, query.ItemAlias, options.Language).
+		Select(query.NameInitial(name).As("initial")).Distinct().
+		Where(name.Neq("")).Order(goqu.C("initial").Asc()).ScanValsContext(ctx, &chars)
 
-	chars := make([]string, 0, len(charsSet))
-	for char := range charsSet {
-		chars = append(chars, char)
-	}
-
-	slices.Sort(chars)
-
-	return chars, nil
+	return chars, errutil.Wrap(err, "load item initials")
 }
 
 func (s *Repository) RefreshItemParentAllAuto(ctx context.Context) error {

@@ -28,6 +28,11 @@ func (s *Repository) listSelect(
 		return nil, nil, fmt.Errorf("%w: NameOnly for SortByName", errFieldsIsRequired)
 	}
 
+	if options.NameFirstChar != "" {
+		options = options.Clone()
+		options.Language = NormalizeCacheLanguage(options.Language)
+	}
+
 	if canAggregateDescendantPictures(options, fields, orderBy) {
 		options = options.Clone()
 		options.AggregateDescendantPictures = true

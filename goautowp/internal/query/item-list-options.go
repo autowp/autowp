@@ -89,6 +89,7 @@ type ItemListOptions struct {
 	AttrsUserValuesCountGte      int
 	YearsRange                   YearsRange
 	NameFirstChar                string
+	NameFirstCharAnyLanguage     bool
 }
 
 func ItemParentNoParentAlias(alias string) string {
@@ -532,37 +533,33 @@ func (s *ItemListOptions) applyName(
 	return sqSelect
 }
 
-func (s *ItemListOptions) applyNameFirstChar(
-	alias string, sqSelect *goqu.SelectDataset,
-) *goqu.SelectDataset {
-	if len(s.NameFirstChar) == 0 {
+// NameInitial is shared by the alphabet and its filter. Compare a literal character, including % and _.
+func NameInitial(name exp.IdentifierExpression) exp.SQLFunctionExpression {
+	return goqu.Func("UPPER", goqu.Func("LEFT", name, 1))
+}
+
+func (s *ItemListOptions) applyNameFirstChar(alias string, sqSelect *goqu.SelectDataset) *goqu.SelectDataset {
+	if s.NameFirstChar == "" {
 		return sqSelect
 	}
 
-	subSelect := sqSelect.ClearSelect().
-		ClearLimit().
-		ClearOffset().
-		ClearOrder().
-		ClearWhere().
-		GroupBy().
-		FromSelf()
+	names := goqu.T(alias + "_initial")
+	id := goqu.T(alias).Col(schema.ItemTableIDColName)
 
-	ilfcAlias := "ilfc"
-	ilfcAliasTable := goqu.T(ilfcAlias)
+	initial := goqu.Func("UPPER", goqu.V(s.NameFirstChar))
+	if s.NameFirstCharAnyLanguage {
+		// The moderation alphabet includes every translation.
+		return sqSelect.Where(goqu.Exists(goqu.From(schema.ItemLanguageTable.As(names)).Select(goqu.V(1)).Where(
+			names.Col(schema.ItemLanguageTableItemIDColName).Eq(id),
+			NameInitial(names.Col(schema.ItemLanguageTableNameColName)).Eq(initial),
+		)))
+	}
 
-	// WHERE EXISTS(SELECT item_id FROM item_language WHERE item.id = item_id AND name ILIKE ?)
-	return sqSelect.Where(
-		goqu.Exists(
-			subSelect.
-				From(schema.ItemLanguageTable.As(ilfcAlias)).
-				Where(
-					goqu.T(alias).Col(schema.ItemTableIDColName).Eq(
-						ilfcAliasTable.Col(schema.ItemLanguageTableItemIDColName),
-					),
-					ilfcAliasTable.Col(schema.ItemLanguageTableNameColName).ILike(s.NameFirstChar+"%"),
-				),
-		),
-	)
+	return sqSelect.Join(schema.ItemLanguageCacheTable.As(names), goqu.On(
+		names.Col(schema.ItemLanguageCacheTableItemIDColName).Eq(id),
+		names.Col(schema.ItemLanguageCacheTableLanguageColName).Eq(s.Language),
+		NameInitial(names.Col(schema.ItemLanguageCacheTableNameColName)).Eq(initial),
+	))
 }
 
 func (s *ItemListOptions) applyExcludeSelfAndChilds(

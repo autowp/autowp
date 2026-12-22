@@ -2,6 +2,7 @@ package querymapper
 
 import (
 	"errors"
+	"unicode/utf8"
 
 	"cloud.google.com/go/civil"
 	"github.com/autowp/goautowp/api/pb"
@@ -330,7 +331,13 @@ func ItemParentCacheListOptionsFromProto(
 	return &result, nil
 }
 
+var errInvalidInitial = errors.New("name_first_char must contain a single character")
+
 func ItemListOptionsFromProto(in *pb.ItemListOptions) (*query.ItemListOptions, error) {
+	if utf8.RuneCountInString(in.GetNameFirstChar()) > 1 {
+		return nil, errInvalidInitial
+	}
+
 	if in == nil {
 		return nil, nil //nolint:nilnil // Preserve omitted query options.
 	}
@@ -338,28 +345,29 @@ func ItemListOptionsFromProto(in *pb.ItemListOptions) (*query.ItemListOptions, e
 	var err error
 
 	result := query.ItemListOptions{
-		NoParents:             in.GetNoParent(),
-		Catname:               in.GetCatname(),
-		IsConcept:             in.GetIsConcept(),
-		IsNotConcept:          in.GetIsNotConcept(),
-		IsNotConceptInherited: in.GetIsNotConceptInherited(),
-		Name:                  in.GetName(),
-		NameExclude:           in.GetNameExclude(),
-		ItemID:                in.GetId(),
-		EngineItemID:          in.GetEngineId(),
-		IsGroup:               in.GetIsGroup(),
-		Autocomplete:          in.GetAutocomplete(),
-		SuggestionsTo:         in.GetSuggestionsTo(),
-		ExcludeSelfAndChilds:  in.GetExcludeSelfAndChilds(),
-		Dateless:              in.GetDateless(),
-		Dateful:               in.GetDateful(),
-		SpecID:                in.GetSpecId(),
-		BeginYear:             in.GetBeginYear(),
-		EndYear:               in.GetEndYear(),
-		Text:                  in.GetText(),
-		NoVehicleType:         in.GetNoVehicleType(),
-		ItemVehicleType:       ItemVehicleTypeListOptionsFromProto(in.GetItemVehicleType()),
-		NameFirstChar:         in.GetNameFirstChar(),
+		NoParents:                in.GetNoParent(),
+		Catname:                  in.GetCatname(),
+		IsConcept:                in.GetIsConcept(),
+		IsNotConcept:             in.GetIsNotConcept(),
+		IsNotConceptInherited:    in.GetIsNotConceptInherited(),
+		Name:                     in.GetName(),
+		NameExclude:              in.GetNameExclude(),
+		ItemID:                   in.GetId(),
+		EngineItemID:             in.GetEngineId(),
+		IsGroup:                  in.GetIsGroup(),
+		Autocomplete:             in.GetAutocomplete(),
+		SuggestionsTo:            in.GetSuggestionsTo(),
+		ExcludeSelfAndChilds:     in.GetExcludeSelfAndChilds(),
+		Dateless:                 in.GetDateless(),
+		Dateful:                  in.GetDateful(),
+		SpecID:                   in.GetSpecId(),
+		BeginYear:                in.GetBeginYear(),
+		EndYear:                  in.GetEndYear(),
+		Text:                     in.GetText(),
+		NoVehicleType:            in.GetNoVehicleType(),
+		ItemVehicleType:          ItemVehicleTypeListOptionsFromProto(in.GetItemVehicleType()),
+		NameFirstChar:            in.GetNameFirstChar(),
+		NameFirstCharAnyLanguage: in.GetNameFirstCharAnyLanguage(),
 	}
 
 	result.ItemParentCacheAncestor, err = ItemParentCacheListOptionsFromProto(in.GetAncestor())

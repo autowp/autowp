@@ -19,9 +19,8 @@
   </li>
 </ul>
 
-@if (charGroupsResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (charGroupsResource.value(); as groups) {
+<app-resource-status [resource]="charGroupsResource" />
+@if (charGroupsResource.hasValue() && charGroupsResource.value(); as groups) {
   @for (group of [groups.latin, groups.cyrillic, groups.han, groups.numbers, groups.other]; track group) {
     @if (group.length) {
       <div class="btn-group mb-2">
@@ -39,9 +38,8 @@
   }
 }
 
-@if (dataResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (dataResource.value(); as data) {
+<app-resource-status [resource]="dataResource" />
+@if (dataResource.hasValue() && dataResource.value(); as data) {
   @for (item of data.items; track item.id) {
     <app-catalogue-list-item [item]="item" />
   } @empty {

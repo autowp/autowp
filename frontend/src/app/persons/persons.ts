@@ -25,14 +25,14 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
-import {errorMessage} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {map} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
 
 @Component({
   selector: 'app-persons',
-  imports: [RouterLink, Paginator, CatalogueItemCard],
+  imports: [ResourceStatus, RouterLink, Paginator, CatalogueItemCard],
   templateUrl: './persons.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -134,8 +134,6 @@ export class Persons implements OnInit {
         );
     },
   });
-
-  protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.PERSONS});

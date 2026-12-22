@@ -42,7 +42,7 @@ export class ModerItemsAlpha implements OnInit {
               fields: new ItemFields({nameHtml: true}),
               language: this.#languageService.language,
               limit: 40,
-              options: new ItemListOptions({nameFirstChar: char}),
+              options: new ItemListOptions({nameFirstChar: char, nameFirstCharAnyLanguage: true}),
               page,
             }),
           )
