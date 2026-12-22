@@ -314,6 +314,26 @@ func (s *Repository) CreateMessage(
 	return s.Send(ctx, fromUserID, toUserID, text, SendOptions{})
 }
 
+func (s *Repository) StoreTemplateTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	userID int64,
+	lang, key string,
+	data map[string]any,
+) (func(), error) {
+	text, err := s.i18n.Localizer(lang).
+		Localize(&i18n.LocalizeConfig{DefaultMessage: &i18n.Message{ID: key}, TemplateData: data})
+	if err != nil {
+		return nil, fmt.Errorf("localize notification: %w", err)
+	}
+
+	if err := lockParticipants(ctx, tx, 0, userID); err != nil {
+		return nil, err
+	}
+
+	return s.StoreSystemMessageTx(ctx, tx, userID, text)
+}
+
 // StoreSystemMessageTx inserts a system message for a recipient already locked by the caller.
 // Invoke the returned notification only after commit.
 func (s *Repository) StoreSystemMessageTx(

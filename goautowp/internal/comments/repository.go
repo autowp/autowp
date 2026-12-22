@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -44,7 +42,7 @@ var (
 	errFailedToBuildURL  = errors.New("failed to build URL")
 	errNoRowsReturned    = errors.New("no rows returned")
 	ErrPictureRemoved    = errors.New("picture is removed")
-	errForumsTopicClosed = errors.New("forum topic is closed")
+	ErrForumsTopicClosed = errors.New("forum topic is closed")
 	ErrNotMessageAuthor  = errors.New("not the message author")
 	ErrMessageLocked     = errors.New("message is locked by a moderator")
 )
@@ -421,27 +419,6 @@ func (s *Repository) DeleteMessageByAuthor(ctx context.Context, commentID, byUse
 	})
 }
 
-func (s *Repository) GetCommentType(
-	ctx context.Context,
-	commentID int64,
-) (schema.CommentMessageType, error) {
-	var commentType schema.CommentMessageType
-
-	success, err := s.db.Select(schema.CommentMessageTableTypeIDCol).
-		From(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-		ScanValContext(ctx, &commentType)
-	if err != nil {
-		return commentType, fmt.Errorf("comments.GetCommentType: scan result: %w", err)
-	}
-
-	if !success {
-		return commentType, sql.ErrNoRows
-	}
-
-	return commentType, nil
-}
-
 func (s *Repository) UserVote(ctx context.Context, userID, commentID int64) (int32, error) {
 	var vote int32
 
@@ -577,6 +554,7 @@ type AddOptions struct {
 	ModeratorAttention bool
 	ResolveParent      bool
 	RecordActivity     bool
+	Notify             bool
 }
 
 func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
@@ -611,6 +589,12 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 				opts.TypeID == schema.CommentMessageTypeIDForums,
 			); err != nil {
 				return fmt.Errorf("record comment activity: %w", err)
+			}
+		}
+
+		if opts.Notify {
+			if err := queueNotifications(ctx, tx, messageID, opts); err != nil {
+				return err
 			}
 		}
 
@@ -800,7 +784,7 @@ func (s *Repository) AssertItem(
 		}
 
 		if topicStatus != schema.ForumsTopicStatusNormal {
-			return errForumsTopicClosed
+			return ErrForumsTopicClosed
 		}
 
 		return nil
@@ -814,205 +798,6 @@ func (s *Repository) AssertItem(
 	}
 
 	return errutil.Wrap(err, "comments.AssertItem: scan result")
-}
-
-func (s *Repository) NotifyAboutReply(ctx context.Context, messageID int64) error {
-	st := struct {
-		AuthorID       int64          `db:"author_id"`
-		ParentAuthorID int64          `db:"parent_author_id"`
-		AuthorIdentity sql.NullString `db:"identity"`
-		ParentLanguage string         `db:"language"`
-	}{}
-
-	cm1 := "cm1"
-	cm1Table := goqu.T(cm1)
-	pm := "pm"
-	pmTable := goqu.T(pm)
-	u1 := "u1"
-	u1Table := goqu.T(u1)
-	pu := "pu"
-	puTable := goqu.T(pu)
-
-	success, err := s.db.Select(
-		cm1Table.Col(schema.CommentMessageTableAuthorIDColName),
-		pmTable.Col(schema.CommentMessageTableAuthorIDColName).As("parent_author_id"),
-		u1Table.Col(schema.UserTableIdentityColName),
-		puTable.Col(schema.UserTableLanguageColName),
-	).
-		From(schema.CommentMessageTable.As(cm1)).
-		Join(schema.CommentMessageTable.As(pm), goqu.On(
-			cm1Table.Col(schema.CommentMessageTableParentIDColName).Eq(
-				pmTable.Col(schema.CommentMessageTableIDColName),
-			),
-		)).
-		Join(schema.UserTable.As(u1), goqu.On(
-			cm1Table.Col(schema.CommentMessageTableAuthorIDColName).
-				Eq(u1Table.Col(schema.UserTableIDColName)),
-		),
-		).
-		Join(schema.UserTable.As(pu), goqu.On(
-			pmTable.Col(schema.CommentMessageTableAuthorIDColName).
-				Eq(puTable.Col(schema.UserTableIDColName)),
-		),
-		).
-		Where(
-			cm1Table.Col(schema.CommentMessageTableIDColName).Eq(messageID),
-			cm1Table.Col(schema.CommentMessageTableAuthorIDColName).
-				Neq(pmTable.Col(schema.CommentMessageTableAuthorIDColName)),
-			puTable.Col(schema.UserTableDeletedColName).IsFalse(),
-		).
-		Executor().ScanStructContext(ctx, &st)
-	if err != nil {
-		return fmt.Errorf("comments.NotifyAboutReply: scan result: %w", err)
-	}
-
-	if !success {
-		return nil
-	}
-
-	var ai *string
-	if st.AuthorIdentity.Valid {
-		ai = &st.AuthorIdentity.String
-	}
-
-	userURL, err := s.userURL(st.AuthorID, ai, st.ParentLanguage)
-	if err != nil {
-		return err
-	}
-
-	uri, err := s.hostManager.URIByLanguage(st.ParentLanguage)
-	if err != nil {
-		return fmt.Errorf("comments.NotifyAboutReply: URIByLanguage: %w", err)
-	}
-
-	messageURL, err := s.messageURL(ctx, messageID, uri)
-	if err != nil {
-		return err
-	}
-
-	return errutil.Wrap(s.messageRepository.CreateMessageFromTemplate(
-		ctx, 0, st.ParentAuthorID, "pm/user-%s-replies-to-you-%s", map[string]any{
-			"Name":    userURL,
-			"Message": messageURL,
-		},
-		st.ParentLanguage,
-	), "comments.NotifyAboutReply: CreateMessageFromTemplate")
-}
-
-func (s *Repository) NotifySubscribers(ctx context.Context, messageID int64) error {
-	var authorIdentity sql.NullString
-
-	st := struct {
-		ItemID   int64                     `db:"item_id"`
-		TypeID   schema.CommentMessageType `db:"type_id"`
-		AuthorID sql.NullInt64             `db:"author_id"`
-	}{}
-
-	success, err := s.db.Select(schema.CommentMessageTableItemIDCol, schema.CommentMessageTableTypeIDCol,
-		schema.CommentMessageTableAuthorIDCol).
-		From(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableIDCol.Eq(messageID)).
-		ScanStructContext(ctx, &st)
-	if err != nil {
-		return fmt.Errorf("comments.NotifySubscribers: scan result: %w", err)
-	}
-
-	if !success {
-		return sql.ErrNoRows
-	}
-
-	if !st.AuthorID.Valid {
-		return nil
-	}
-
-	success, err = s.db.Select(schema.UserTableIdentityCol).
-		From(schema.UserTable).
-		Where(schema.UserTableIDCol.Eq(st.AuthorID.Int64)).
-		ScanValContext(ctx, &authorIdentity)
-	if err != nil {
-		return fmt.Errorf("comments.NotifySubscribers: scan result: %w", err)
-	}
-
-	if !success {
-		return sql.ErrNoRows
-	}
-
-	var au *string
-	if authorIdentity.Valid {
-		au = &authorIdentity.String
-	}
-
-	ids, err := s.getSubscribersIDs(ctx, st.TypeID, st.ItemID, true)
-	if err != nil {
-		return err
-	}
-
-	filteredIDs, err := s.notificationRecipients(ctx, ids, st.AuthorID.Int64)
-	if err != nil {
-		return err
-	}
-
-	if len(filteredIDs) == 0 {
-		return nil
-	}
-
-	subscribers, err := s.db.Select(schema.UserTableIDCol, schema.UserTableLanguageCol).
-		From(schema.UserTable).
-		Where(
-			schema.UserTableIDCol.In(filteredIDs),
-			schema.UserTableIDCol.Neq(st.AuthorID.Int64),
-		).
-		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
-	if err != nil {
-		return fmt.Errorf("comments.NotifySubscribers: query rows: %w", err)
-	}
-
-	defer util.Close(subscribers)
-
-	var (
-		subscriberID       int64
-		subscriberLanguage string
-	)
-
-	for subscribers.Next() {
-		err = subscribers.Scan(&subscriberID, &subscriberLanguage)
-		if err != nil {
-			return fmt.Errorf("comments.NotifySubscribers: scan row: %w", err)
-		}
-
-		userURL, err := s.userURL(st.AuthorID.Int64, au, subscriberLanguage)
-		if err != nil {
-			return err
-		}
-
-		uri, err := s.hostManager.URIByLanguage(subscriberLanguage)
-		if err != nil {
-			return fmt.Errorf("comments.NotifySubscribers: URIByLanguage: %w", err)
-		}
-
-		messageURL, err := s.messageURL(ctx, messageID, uri)
-		if err != nil {
-			return err
-		}
-
-		err = s.messageRepository.CreateMessageFromTemplate(
-			ctx, 0, subscriberID, "pm/user-%s-post-new-message-%s", map[string]any{
-				"Name":    userURL,
-				"Message": messageURL,
-			},
-			subscriberLanguage,
-		)
-		if err != nil {
-			return fmt.Errorf("comments.NotifySubscribers: CreateMessageFromTemplate: %w", err)
-		}
-
-		err = s.SetSubscriptionSent(ctx, st.TypeID, st.ItemID, subscriberID, true)
-		if err != nil {
-			return err
-		}
-	}
-
-	return errutil.Wrap(subscribers.Err(), "comments.NotifySubscribers: iterate rows")
 }
 
 func (s *Repository) CleanupDeleted(ctx context.Context) (int64, error) {
@@ -1095,7 +880,7 @@ func (s *Repository) SetSubscriptionSent(
 	sent bool,
 ) error {
 	_, err := s.db.Update(schema.CommentTopicSubscribeTable).
-		Set(goqu.Record{"sent": sent}).
+		Set(goqu.Record{schema.CommentTopicSubscribeTableSentColName: sent}).
 		Where(
 			schema.CommentTopicSubscribeTableTypeIDCol.Eq(typeID),
 			schema.CommentTopicSubscribeTableItemIDCol.Eq(itemID),
@@ -1862,134 +1647,6 @@ func updateVote(ctx context.Context, tx *goqu.TxDatabase, commentID int64) (int3
 	return count, errutil.Wrap(err, "comments.updateVote: execute statement")
 }
 
-func (s *Repository) getSubscribersIDs(
-	ctx context.Context,
-	typeID schema.CommentMessageType,
-	itemID int64,
-	onlyAwaiting bool,
-) ([]int64, error) {
-	sel := s.db.Select(schema.CommentTopicSubscribeTableUserIDCol).
-		From(schema.CommentTopicSubscribeTable).
-		Where(
-			schema.CommentTopicSubscribeTableTypeIDCol.Eq(typeID),
-			schema.CommentTopicSubscribeTableItemIDCol.Eq(itemID),
-		)
-
-	if onlyAwaiting {
-		sel = sel.Where(goqu.L("NOT sent"))
-	}
-
-	result := make([]int64, 0)
-
-	err := sel.Executor().ScanValsContext(ctx, &result)
-
-	return result, errutil.Wrap(err, "comments.getSubscribersIDs: scan rows")
-}
-
-func (s *Repository) messageURL(
-	ctx context.Context,
-	messageID int64,
-	uri *url.URL,
-) (string, error) {
-	st := struct {
-		ItemID int64                     `db:"item_id"`
-		TypeID schema.CommentMessageType `db:"type_id"`
-	}{}
-
-	success, err := s.db.Select(schema.CommentMessageTableItemIDCol, schema.CommentMessageTableTypeIDCol).
-		From(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableIDCol.Eq(messageID)).
-		ScanStructContext(ctx, &st)
-	if err != nil {
-		return "", fmt.Errorf("comments.messageURL: scan result: %w", err)
-	}
-
-	if !success {
-		return "", sql.ErrNoRows
-	}
-
-	route, err := s.messageRowRoute(ctx, st.TypeID, st.ItemID)
-	if err != nil {
-		return "", err
-	}
-
-	route[0] = strings.TrimLeft(route[0], "/")
-
-	for idx, val := range route {
-		route[idx] = url.QueryEscape(val)
-	}
-
-	uri.Path = "/" + strings.Join(route, "/")
-	uri.Fragment = "msg" + strconv.FormatInt(messageID, 10)
-
-	return uri.String(), nil
-}
-
-func (s *Repository) messageRowRoute(
-	ctx context.Context, typeID schema.CommentMessageType, itemID int64,
-) ([]string, error) {
-	switch typeID {
-	case schema.CommentMessageTypeIDPictures:
-		var identity string
-
-		success, err := s.db.Select(schema.PictureTableIdentityCol).
-			From(schema.PictureTable).
-			Where(schema.PictureTableIDCol.Eq(itemID)).
-			ScanValContext(ctx, &identity)
-		if err != nil {
-			return nil, fmt.Errorf("comments.messageRowRoute: load picture identity: %w", err)
-		}
-
-		if !success {
-			return nil, sql.ErrNoRows
-		}
-
-		return frontend.PictureRoute(identity), nil
-
-	case schema.CommentMessageTypeIDItems:
-		var itemTypeID schema.ItemTableItemTypeID
-
-		success, err := s.db.Select(schema.ItemTableItemTypeIDCol).
-			From(schema.ItemTable).
-			Where(schema.ItemTableIDCol.Eq(itemID)).
-			ScanValContext(ctx, &itemTypeID)
-		if err != nil {
-			return nil, fmt.Errorf("comments.messageRowRoute: load item type: %w", err)
-		}
-
-		if !success {
-			return nil, sql.ErrNoRows
-		}
-
-		return itemMessageRoute(itemID, itemTypeID)
-
-	case schema.CommentMessageTypeIDVotings:
-		return frontend.VotingRoute(itemID), nil
-
-	case schema.CommentMessageTypeIDArticles:
-		var catname string
-
-		success, err := s.db.Select(schema.ArticleTableCatnameCol).
-			From(schema.ArticleTable).
-			Where(schema.ArticleTableIDCol.Eq(itemID)).
-			ScanValContext(ctx, &catname)
-		if err != nil {
-			return nil, fmt.Errorf("comments.messageRowRoute: load article slug: %w", err)
-		}
-
-		if !success {
-			return nil, sql.ErrNoRows
-		}
-
-		return frontend.ArticleRoute(catname), nil
-
-	case schema.CommentMessageTypeIDForums:
-		return frontend.ForumsMessageRoute(itemID), nil
-	}
-
-	return nil, fmt.Errorf(idErrorFormat, errUnknownTypeID, typeID)
-}
-
 func (s *Repository) userURL(userID int64, identity *string, lang string) (string, error) {
 	uri, err := s.hostManager.URIByLanguage(lang)
 	if err != nil {
@@ -2222,24 +1879,6 @@ func (s *Repository) unreadTopicCounts(
 	return unread, nil
 }
 
-func (s *Repository) notificationRecipients(ctx context.Context, ids []int64, authorID int64) ([]int64, error) {
-	filteredIDs := make([]int64, 0)
-
-	for _, id := range ids {
-		prefs, err := s.userRepository.UserPreferences(ctx, id, authorID)
-		if err != nil {
-			return nil, fmt.Errorf("read notification preferences: %w", err)
-		}
-
-		// Blacklisting a user implies not wanting reply-comment notifications from them either.
-		if !prefs.DisableCommentsNotifications && !prefs.Blacklist {
-			filteredIDs = append(filteredIDs, id)
-		}
-	}
-
-	return filteredIDs, nil
-}
-
 func checkPicture(ctx context.Context, ds *goqu.SelectDataset, id int64) error {
 	var pictureStatus schema.PictureStatus
 
@@ -2279,7 +1918,7 @@ func lockCommentTarget(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions
 		}
 
 		if !found || status != schema.ForumsTopicStatusNormal {
-			return errForumsTopicClosed
+			return ErrForumsTopicClosed
 		}
 	}
 

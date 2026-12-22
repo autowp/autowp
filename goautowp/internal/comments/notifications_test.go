@@ -1,0 +1,177 @@
+package comments
+
+import (
+	"database/sql"
+	"testing"
+
+	"github.com/autowp/goautowp/internal/config"
+	"github.com/autowp/goautowp/internal/hosts"
+	"github.com/autowp/goautowp/internal/i18nbundle"
+	"github.com/autowp/goautowp/internal/jobqueue"
+	"github.com/autowp/goautowp/internal/messaging"
+	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/util"
+	"github.com/doug-martin/goqu/v9"
+	"github.com/google/uuid"
+	amqp "github.com/rabbitmq/amqp091-go"
+	"github.com/stretchr/testify/require"
+)
+
+func TestNotificationDelivery(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	cfg := config.LoadConfig("../..")
+	pool, err := sql.Open("postgres", cfg.PostgresDSN)
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	_, err = pool.ExecContext(ctx, `
+ CREATE TEMP TABLE users(id int,identity text,language text default 'en',deleted boolean default false);
+ CREATE TEMP TABLE comment_message(id int,author_id int,item_id int default 55,type_id int default 5,
+ deleted boolean default false);
+ CREATE TEMP TABLE comment_notification(LIKE public.comment_notification INCLUDING ALL);
+ CREATE TEMP TABLE comment_notification_recipient(LIKE public.comment_notification_recipient INCLUDING ALL);
+ CREATE TEMP TABLE comment_topic_subscribe(LIKE public.comment_topic_subscribe INCLUDING ALL);
+ CREATE TEMP TABLE user_user_preferences(user_id int,to_user_id int,blacklist boolean,
+ disable_comments_notifications boolean);
+ CREATE TEMP TABLE personal_message(LIKE public.personal_message INCLUDING ALL);
+ CREATE TEMP TABLE telegram_chat(LIKE public.telegram_chat INCLUDING ALL);
+ CREATE TEMP TABLE telegram_message_delivery(LIKE public.telegram_message_delivery INCLUDING ALL);
+ INSERT INTO users(id) SELECT generate_series(1,6);
+ INSERT INTO comment_message(id,author_id) VALUES(99,2),(100,1),(101,1),(102,3);
+ INSERT INTO comment_topic_subscribe(type_id,item_id,user_id) SELECT 5,55,generate_series(1,6);
+ INSERT INTO user_user_preferences VALUES(3,1,true,false),(4,1,false,true);
+ ALTER TABLE personal_message ADD CONSTRAINT fail_one CHECK(to_user_id<>5);`)
+	require.NoError(t, err)
+
+	db := goqu.New("postgres", pool)
+	bundle, err := i18nbundle.New()
+	require.NoError(t, err)
+
+	repo := NewRepository(db, nil, messaging.NewRepository(db, nil, bundle), hosts.NewManager(cfg.Languages), nil)
+	queue := func(id, parent int64) {
+		require.NoError(t, repo.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
+			return queueNotifications(
+				ctx,
+				tx,
+				id,
+				AddOptions{TypeID: schema.CommentMessageTypeIDForums, ItemID: 55, UserID: 1, ParentID: parent},
+			)
+		}))
+	}
+	queue(100, 99)
+	queue(101, 102)
+	deliverFirstJob(t, repo, cfg.RabbitMQ)
+
+	table := schema.CommentNotification
+	retry, err := db.From(table).Where(
+		schema.CommentNotificationID.Eq(100),
+		table.Col(schema.CommentNotificationPublishedName).IsFalse(),
+		table.Col(schema.CommentNotificationAttemptsName).Eq(1),
+		table.Col(schema.CommentNotificationLeaseName).Gt(schema.Now()),
+	).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, retry)
+
+	var recipients []int64
+
+	read := func() []int64 {
+		recipients = nil
+		require.NoError(t, db.From(schema.PersonalMessageTable).Select(schema.PersonalMessageTableToUserIDCol).
+			Order(schema.PersonalMessageTableToUserIDCol.Asc()).ScanValsContext(ctx, &recipients))
+
+		return recipients
+	}
+	require.Equal(t, []int64{2, 6}, read())
+
+	var text string
+
+	found, err := db.From(schema.PersonalMessageTable).Select(schema.PersonalMessageTableContentsCol).
+		Where(schema.PersonalMessageTableToUserIDCol.Eq(2)).ScanValContext(ctx, &text)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Contains(t, text, "/forums/message/100#msg100")
+	require.Contains(t, text, "replies to you")
+
+	_, err = pool.ExecContext(ctx, "ALTER TABLE personal_message DROP CONSTRAINT fail_one")
+	require.NoError(t, err)
+	require.NoError(t, repo.DeliverNotifications(ctx, 100))
+	require.NoError(t, repo.DeliverNotifications(ctx, 100))
+	require.NoError(t, repo.DeliverNotifications(ctx, 101))
+	require.Equal(t, []int64{2, 5, 6}, read())
+}
+
+func TestConcurrentCommentNotifications(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo, db := createRepository(t)
+	subscriber := createRandomUser(ctx, t, db)
+	opts := AddOptions{
+		TypeID: schema.CommentMessageTypeIDPictures, ItemID: createTestPicture(t, db),
+		UserID: createRandomUser(ctx, t, db), Notify: true, Message: "Post", RemoteAddr: "127.0.0.1",
+	}
+	require.NoError(t, repo.Subscribe(ctx, subscriber, opts.TypeID, opts.ItemID))
+	first, err := repo.Add(ctx, opts)
+	require.NoError(t, err)
+	second, err := repo.Add(ctx, opts)
+	require.NoError(t, err)
+
+	start := make(chan struct{})
+	done := make(chan error, 3)
+
+	for _, id := range []int64{first, second, first} {
+		go func() {
+			<-start
+
+			done <- repo.DeliverNotifications(ctx, id)
+		}()
+	}
+
+	close(start)
+
+	for range 3 {
+		require.NoError(t, <-done)
+	}
+
+	count, err := db.From(schema.PersonalMessageTable).
+		Where(schema.PersonalMessageTableToUserIDCol.Eq(subscriber)).CountContext(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+}
+
+func deliverFirstJob(t *testing.T, repo *Repository, broker string) {
+	t.Helper()
+
+	ctx := t.Context()
+	conn, err := amqp.Dial(broker)
+	require.NoError(t, err)
+
+	defer util.Close(conn)
+
+	outbox := repo.notificationOutbox()
+	outbox.Queue = uuid.NewString()
+	ch, err := jobqueue.Open(conn, outbox.Queue)
+	require.NoError(t, err)
+
+	defer util.Close(ch)
+	defer func() {
+		_, deleteErr := ch.QueueDelete(outbox.Queue, false, false, false)
+		require.NoError(t, deleteErr)
+	}()
+
+	publisher, err := jobqueue.NewPublisher(conn, outbox.Queue)
+	require.NoError(t, err)
+
+	defer util.Close(publisher)
+
+	sent, err := outbox.PublishNext(ctx, publisher.Publish)
+	require.NoError(t, err)
+	require.True(t, sent)
+
+	msg, ok, err := ch.Get(outbox.Queue, false)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, repo.handleNotification(ctx, msg))
+	require.NoError(t, msg.Ack(false))
+}

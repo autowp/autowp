@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
-	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -27,8 +25,7 @@ import (
 )
 
 const (
-	commentMessageField        = "message"
-	commentNotificationTimeout = 30 * time.Second
+	commentMessageField = "message"
 )
 
 type Server struct {
@@ -284,23 +281,21 @@ func (s *Server) MoveComment(
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	commentType, err := s.repository.GetCommentType(ctx, in.GetCommentId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.Internal, err.Error())
+	kind, err := commentmapper.TypeFromProto(in.GetTypeId())
+	if err != nil || kind == 0 || in.GetCommentId() <= 0 || in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	if commentType != schema.CommentMessageTypeIDForums {
-		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
-	commentsType, err := commentmapper.TypeFromProto(in.GetTypeId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.Internal, err.Error())
-	}
-
-	err = s.repository.MoveMessage(ctx, in.GetCommentId(), commentsType, in.GetItemId())
-	if err != nil {
-		return &emptypb.Empty{}, status.Error(codes.Internal, err.Error())
+	err = s.repository.MoveMessage(ctx, in.GetCommentId(), kind, in.GetItemId())
+	switch {
+	case errors.Is(err, comments.ErrMessageNotFound), errors.Is(err, sql.ErrNoRows):
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	case errors.Is(err, comments.ErrNonForumMessage):
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	case errors.Is(err, comments.ErrForumsTopicClosed), errors.Is(err, comments.ErrPictureRemoved):
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	case err != nil:
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &emptypb.Empty{}, nil
@@ -409,8 +404,8 @@ func (s *Server) Add(
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	// Picture status is checked under a row lock in Add.
-	if commentsType != schema.CommentMessageTypeIDPictures {
+	// Picture and forum topic status are checked under a row lock in Add.
+	if commentsType != schema.CommentMessageTypeIDPictures && commentsType != schema.CommentMessageTypeIDForums {
 		if err := s.repository.AssertItem(ctx, commentsType, in.GetItemId()); err != nil {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		}
@@ -426,7 +421,12 @@ func (s *Server) Add(
 		ModeratorAttention: in.GetModeratorAttention(),
 		ResolveParent:      in.GetResolve() && util.Contains(userCtx.Roles, users.RoleModer),
 		RecordActivity:     true,
+		Notify:             true,
 	})
+	if errors.Is(err, comments.ErrForumsTopicClosed) {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+
 	if commentsType == schema.CommentMessageTypeIDPictures &&
 		(errors.Is(err, comments.ErrPictureRemoved) || errors.Is(err, sql.ErrNoRows)) {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
@@ -440,24 +440,9 @@ func (s *Server) Add(
 		return nil, status.Errorf(codes.Internal, "Message add failed")
 	}
 
-	if in.GetParentId() > 0 {
-		notify(ctx, messageID, s.repository.NotifyAboutReply, "notify about reply")
-	}
-
-	notify(ctx, messageID, s.repository.NotifySubscribers, "notify comment subscribers")
-
 	return &pb.AddCommentResponse{
 		Id: messageID,
 	}, nil
-}
-
-func notify(ctx context.Context, id int64, send func(context.Context, int64) error, operation string) {
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentNotificationTimeout)
-	defer cancel()
-
-	if err := send(followup, id); err != nil {
-		slog.ErrorContext(followup, operation, "comment_id", id, "error", err)
-	}
 }
 
 func (s *Server) GetMessagePage(
@@ -538,6 +523,10 @@ func (s *Server) GetMessages(
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
+	}
+
+	if in.GetItemId() < 0 || in.GetUserId() < 0 || in.GetParentId() < 0 || in.GetPicturesOfItemId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)

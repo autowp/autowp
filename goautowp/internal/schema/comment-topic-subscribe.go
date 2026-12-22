@@ -12,6 +12,7 @@ const (
 
 var (
 	CommentTopicSubscribeTable          = goqu.T(CommentTopicSubscribeTableName)
+	CommentTopicSubscribeTableSentCol   = CommentTopicSubscribeTable.Col(CommentTopicSubscribeTableSentColName)
 	CommentTopicSubscribeTableItemIDCol = CommentTopicSubscribeTable.Col(
 		CommentTopicSubscribeTableItemIDColName,
 	)

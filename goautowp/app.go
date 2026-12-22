@@ -837,6 +837,17 @@ func (s *Application) startNotificationWorkers(
 	}
 
 	for name, publish := range map[string]bool{
+		"comment-notification-publisher": true,
+		"comment-notification-consumer":  false,
+	} {
+		workers.run(&workers.background, name, func() error {
+			commentsRepo.RunNotifications(workerCtx, s.container.Config().RabbitMQ, publish)
+
+			return nil
+		})
+	}
+
+	for name, publish := range map[string]bool{
 		"achievement-notification-publisher": true,
 		"achievement-notification-consumer":  false,
 	} {

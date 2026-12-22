@@ -3,6 +3,7 @@ package comments
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/autowp/goautowp/internal/errutil"
@@ -10,6 +11,8 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 )
+
+var ErrNonForumMessage = errors.New("only forum messages can be moved")
 
 type messageMove struct {
 	id, source, destination int64
@@ -30,10 +33,12 @@ func (s *Repository) MoveMessage(
 }
 
 func (m messageMove) run(ctx context.Context, tx *goqu.TxDatabase) error {
-	found, err := tx.Select(schema.CommentMessageTableItemIDCol).From(schema.CommentMessageTable).
-		Where(schema.CommentMessageTableIDCol.Eq(m.id),
-			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums)).
-		ScanValContext(ctx, &m.source)
+	var row schema.CommentMessageRow
+
+	found, err := tx.Select(schema.CommentMessageTableItemIDCol, schema.CommentMessageTableTypeIDCol).
+		From(schema.CommentMessageTable).
+		Where(schema.CommentMessageTableIDCol.Eq(m.id)).
+		ScanStructContext(ctx, &row)
 	if err != nil {
 		return fmt.Errorf("find source topic: %w", err)
 	}
@@ -42,6 +47,11 @@ func (m messageMove) run(ctx context.Context, tx *goqu.TxDatabase) error {
 		return ErrMessageNotFound
 	}
 
+	if row.TypeID != schema.CommentMessageTypeIDForums {
+		return ErrNonForumMessage
+	}
+
+	m.source = row.ItemID
 	if m.kind == schema.CommentMessageTypeIDForums && m.destination == m.source {
 		return nil
 	}
@@ -107,7 +117,7 @@ func (m messageMove) lockTopics(ctx context.Context, tx *goqu.TxDatabase) ([]int
 	for _, topic := range topics {
 		if topic.Status == schema.ForumsTopicStatusDeleted ||
 			(topic.ID != m.source && topic.Status != schema.ForumsTopicStatusNormal) {
-			return nil, errForumsTopicClosed
+			return nil, ErrForumsTopicClosed
 		}
 
 		if topic.Theme.Valid {

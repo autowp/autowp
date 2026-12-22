@@ -8,7 +8,9 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
@@ -195,6 +197,11 @@ func TestCommentReplyNotificationShouldBeDelivered(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NotEmpty(t, response.GetId())
+
+	repo, err := cnt.CommentsRepository(ctx)
+	require.NoError(t, err)
+	require.NoError(t, repo.DeliverNotifications(ctx, response.GetId()))
+	require.NoError(t, repo.DeliverNotifications(ctx, response.GetId()))
 
 	messagesClient := pb.NewMessagingClient(conn)
 	messages, err := messagesClient.GetMessages(
@@ -768,4 +775,16 @@ func TestAddCommentToDeletedOrNotExistentParent(t *testing.T) {
 		},
 	)
 	require.Error(t, err)
+}
+
+func TestNegativeMessageFilters(t *testing.T) {
+	t.Parallel()
+
+	server := pb.NewCommentsClient(conn)
+	for _, request := range []*pb.GetMessagesRequest{
+		{ItemId: -1}, {UserId: -1}, {ItemId: 1, ParentId: -1}, {UserId: 1, PicturesOfItemId: -1},
+	} {
+		_, err := server.GetMessages(t.Context(), request)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
 }

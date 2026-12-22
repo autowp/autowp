@@ -67,8 +67,7 @@ func createRandomUser(ctx context.Context, t *testing.T, db *goqu.Database) int6
 func createTestPicture(t *testing.T, db *goqu.Database) int64 {
 	t.Helper()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
-	identity := "t" + strconv.Itoa(int(random.Uint32()%100000))
+	identity := "t" + uuid.NewString()[:8]
 
 	var pgIP schema.NullInet
 
@@ -286,7 +285,7 @@ func TestAssertItemRejectsClosedForumsTopic(t *testing.T) {
 	require.NoError(t, err)
 
 	err = repo.AssertItem(ctx, schema.CommentMessageTypeIDForums, topicID)
-	require.ErrorIs(t, err, errForumsTopicClosed)
+	require.ErrorIs(t, err, ErrForumsTopicClosed)
 }
 
 func TestTopAuthorsAndAuthorsFansExcludeDeletedUsers(t *testing.T) {
