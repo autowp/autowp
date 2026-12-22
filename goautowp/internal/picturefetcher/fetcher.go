@@ -3,14 +3,11 @@ package picturefetcher
 import (
 	"context"
 	"fmt"
-	"math"
 	"slices"
 
-	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/autowp/goautowp/internal/util"
 )
 
 const largeFormatThreshold = 30
@@ -62,217 +59,165 @@ func New(
 	}
 }
 
-func (s *Fetcher) Fetch(
-	ctx context.Context, item schema.ItemRow, options Options,
-) (*Result, error) {
-	totalPictures, err := util.CountResult32(s.totalPictures(ctx, item.ID, options))
+func (s *Fetcher) Fetch(ctx context.Context, item schema.ItemRow, options Options) (*Result, error) {
+	results, err := s.FetchBatch(ctx, []schema.ItemRow{item}, options)
 	if err != nil {
-		return nil, fmt.Errorf("picturefetcher.Fetch: CountResult32: %w", err)
-	}
-
-	var (
-		useLargeFormat bool
-		pPageID        int32
-	)
-
-	if options.PerspectivePageID > 0 {
-		pPageID = options.PerspectivePageID
-	} else {
-		useLargeFormat = totalPictures > largeFormatThreshold
-		if useLargeFormat {
-			pPageID = 5
-		} else {
-			pPageID = 4
-		}
-	}
-
-	perspectiveGroupIDs, err := s.picturesRepository.PerspectivePageGroupIDs(ctx, pPageID)
-	if err != nil {
-		return nil, fmt.Errorf("picturefetcher.Fetch: PerspectivePageGroupIDs: %w", err)
-	}
-
-	selection := s.pictureSelect(item.ID, options.ListOptions, options.OnlyExactlyPictures, nil)
-
-	candidates, err := s.picturesRepository.PerspectiveCandidates(ctx, selection, perspectiveGroupIDs)
-	if err != nil {
-		return nil, fmt.Errorf("fetch preview perspectives: %w", err)
-	}
-
-	rows, usedIDs := selectPerspectives(perspectiveGroupIDs, candidates)
-
-	if err := s.fillMissingPerspectives(ctx, item, options, rows, usedIDs); err != nil {
 		return nil, err
 	}
 
-	result := make([]*Picture, 0)
+	return results[0], nil
+}
 
-	var emptyPictures uint32
+// FetchBatch shares the count and candidate queries across items using the same layout.
+func (s *Fetcher) FetchBatch(ctx context.Context, items []schema.ItemRow, options Options) ([]*Result, error) {
+	selection := pictures.NewPreviewSelection(options.ListOptions, options.OnlyExactlyPictures)
 
-	for _, picture := range rows {
+	ids := make([]int64, 0, len(items))
+	for _, item := range items {
+		if item.ID > 0 {
+			ids = append(ids, item.ID)
+		}
+	}
+
+	counts, err := s.picturesRepository.PreviewCounts(ctx, selection, ids)
+	if err != nil {
+		return nil, fmt.Errorf("fetch preview counts: %w", err)
+	}
+
+	results := make([]*Result, len(items))
+	pages := make(map[int32][]int)
+
+	for index, item := range items {
+		total := counts[item.ID]
+		page := options.PerspectivePageID
+
+		large := page <= 0 && total > largeFormatThreshold
+		if page <= 0 {
+			page = 4
+			if large {
+				page = 5
+			}
+		}
+
+		results[index] = &Result{TotalPictures: total, LargeFormat: large}
+		pages[page] = append(pages[page], index)
+	}
+
+	for page, indices := range pages {
+		groups, err := s.picturesRepository.PerspectivePageGroupIDs(ctx, page)
+		if err != nil {
+			return nil, fmt.Errorf("load preview groups: %w", err)
+		}
+
+		batch := make([]previewItem, 0, len(indices))
+		for _, index := range indices {
+			batch = append(batch, previewItem{items[index], results[index]})
+		}
+
+		if err := s.fillPage(ctx, selection, batch, groups); err != nil {
+			return nil, err
+		}
+	}
+
+	return results, nil
+}
+
+type previewItem struct {
+	item   schema.ItemRow
+	result *Result
+}
+
+func (s *Fetcher) fillPage(
+	ctx context.Context,
+	selection pictures.PreviewSelection,
+	batch []previewItem,
+	groups []int32,
+) error {
+	var ids []int64
+
+	for _, entry := range batch {
+		if entry.result.TotalPictures > 0 {
+			ids = append(ids, entry.item.ID)
+		}
+	}
+
+	candidates, err := s.picturesRepository.PreviewCandidates(ctx, selection, ids, groups, len(groups))
+	if err != nil {
+		return fmt.Errorf("load ranked perspectives: %w", err)
+	}
+
+	var missing []int64
+
+	for _, entry := range batch {
+		rows, used := selectPerspectives(groups, candidates[entry.item.ID])
+
+		entry.result.Pictures = make([]*Picture, len(rows))
+		for index, row := range rows {
+			if row != nil {
+				entry.result.Pictures[index] = &Picture{Row: row}
+			}
+		}
+
+		if len(used) < len(groups) && len(used) < int(entry.result.TotalPictures) {
+			missing = append(missing, entry.item.ID)
+		}
+	}
+
+	extra, err := s.picturesRepository.PreviewCandidates(ctx, selection, missing, nil, len(groups))
+	if err != nil {
+		return fmt.Errorf("load additional previews: %w", err)
+	}
+
+	var engines []int64
+
+	for _, entry := range batch {
+		entry.fillSlots(extra[entry.item.ID][0], false)
+
+		if entry.item.ItemTypeID == schema.ItemTableItemTypeIDEngine && slices.Contains(entry.result.Pictures, nil) {
+			engines = append(engines, entry.item.ID)
+		}
+	}
+
+	hoods, err := s.picturesRepository.EnginePreviews(ctx, engines, len(groups))
+	if err != nil {
+		return fmt.Errorf("load engine previews: %w", err)
+	}
+
+	for _, entry := range batch {
+		entry.fillSlots(hoods[entry.item.ID][0], true)
+	}
+
+	return nil
+}
+
+func (entry previewItem) fillSlots(rows []*schema.PictureRow, hood bool) {
+	if len(rows) == 0 {
+		return
+	}
+
+	used := make(map[int64]bool)
+
+	for _, picture := range entry.result.Pictures {
 		if picture != nil {
-			result = append(result, &Picture{
-				Row: picture,
-			})
-		} else {
-			result = append(result, nil)
-			emptyPictures++
+			used[picture.Row.ID] = true
 		}
 	}
 
-	if err := s.fillEnginePictures(ctx, item, result, emptyPictures); err != nil {
-		return nil, err
-	}
-
-	return &Result{
-		LargeFormat:   useLargeFormat,
-		Pictures:      result,
-		TotalPictures: totalPictures,
-	}, nil
-}
-
-func (s *Fetcher) pictureSelect(
-	itemID int64,
-	listOptions *query.PictureListOptions,
-	onlyExactlyPictures bool,
-	exclude []int64,
-) *query.PictureListOptions {
-	sqSelect := query.PictureListOptions{}
-	if listOptions != nil {
-		sqSelect = *listOptions.Clone()
-	}
-
-	if sqSelect.PictureItem == nil {
-		sqSelect.PictureItem = &query.PictureItemListOptions{}
-	}
-
-	if onlyExactlyPictures {
-		sqSelect.PictureItem.ItemID = itemID
-	} else {
-		if sqSelect.PictureItem.ItemParentCacheAncestor == nil {
-			sqSelect.PictureItem.ItemParentCacheAncestor = &query.ItemParentCacheListOptions{}
+	for index, picture := range entry.result.Pictures {
+		if picture != nil {
+			continue
 		}
 
-		sqSelect.PictureItem.ItemParentCacheAncestor.ParentID = itemID
-		sqSelect.PictureItem.ItemParentCacheAncestor.ItemsByItemID = &query.ItemListOptions{} // to order by is_concept
-	}
+		for len(rows) > 0 {
+			row := rows[0]
+			rows = rows[1:]
 
-	sqSelect.ExcludeIDs = slices.Concat(sqSelect.ExcludeIDs, exclude)
+			if !used[row.ID] {
+				entry.result.Pictures[index] = &Picture{Row: row, IsVehicleHood: hood}
+				used[row.ID] = true
 
-	return &sqSelect
-}
-
-func (s *Fetcher) totalPictures(
-	ctx context.Context, itemID int64, options Options,
-) (int, error) {
-	if itemID == 0 {
-		return 0, nil
-	}
-
-	result, err := s.picturesRepository.Count(
-		ctx,
-		s.pictureSelect(itemID, options.ListOptions, options.OnlyExactlyPictures, nil),
-	)
-
-	return result, errutil.Wrap(err, "picturefetcher.totalPictures: Count")
-}
-
-func (s *Fetcher) fillEnginePictures(
-	ctx context.Context,
-	item schema.ItemRow,
-	result []*Picture,
-	emptyPictures uint32,
-) error {
-	if emptyPictures > 0 && (item.ItemTypeID == schema.ItemTableItemTypeIDEngine) {
-		exclude := make([]int64, 0, len(result))
-		for _, picture := range result {
-			if picture != nil {
-				exclude = append(exclude, picture.Row.ID)
-			}
-		}
-
-		pictureRows, _, err := s.picturesRepository.Pictures(ctx, &query.PictureListOptions{
-			Status: schema.PictureStatusAccepted,
-			PictureItem: &query.PictureItemListOptions{
-				PerspectiveID: schema.PerspectiveIDUnderTheHood,
-				Item: &query.ItemListOptions{
-					EngineItem: &query.ItemListOptions{
-						ItemParentCacheAncestor: &query.ItemParentCacheListOptions{
-							ParentID: item.ID,
-						},
-					},
-				},
-			},
-			Limit:      emptyPictures,
-			ExcludeIDs: exclude,
-		}, nil, pictures.OrderByResolutionDesc, false)
-		if err != nil {
-			return fmt.Errorf("load engine pictures: %w", err)
-		}
-
-		extraPicIdx := 0
-
-		for idx, picture := range result {
-			if picture != nil {
-				continue
-			}
-
-			if len(pictureRows) <= extraPicIdx {
 				break
 			}
-
-			pictureRow := pictureRows[extraPicIdx]
-			extraPicIdx++
-			result[idx] = &Picture{
-				Row:           pictureRow,
-				IsVehicleHood: true,
-			}
 		}
 	}
-
-	return nil
-}
-
-func (s *Fetcher) fillMissingPerspectives(
-	ctx context.Context,
-	item schema.ItemRow,
-	options Options,
-	rows []*schema.PictureRow,
-	usedIDs []int64,
-) error {
-	needMore := len(rows) - len(usedIDs)
-
-	if needMore > math.MaxInt32 {
-		return util.ErrInvalidPagination
-	}
-
-	if needMore > 0 {
-		sqSelect := s.pictureSelect(
-			item.ID,
-			options.ListOptions,
-			options.OnlyExactlyPictures,
-			usedIDs,
-		)
-
-		sqSelect.Limit = uint32(needMore)
-
-		morePictures, _, err := s.picturesRepository.Pictures(
-			ctx, sqSelect, nil, pictures.OrderByPerspectivesGroupPerspectives, false,
-		)
-		if err != nil {
-			return fmt.Errorf("fill missing perspectives: %w", err)
-		}
-
-		for key, picture := range rows {
-			if len(morePictures) == 0 {
-				break
-			}
-
-			if picture == nil {
-				rows[key] = morePictures[0]
-				morePictures = morePictures[1:]
-			}
-		}
-	}
-
-	return nil
 }

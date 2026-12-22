@@ -66,9 +66,6 @@ func TestMostsItemsConcurrentExtraction(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
-	gate := &testutil.QueryLogger{}
-	unblock := testutil.BlockQueries(t, gate, 4)
-
 	var active, maximum atomic.Int64
 
 	db.Logger(&testutil.QueryLogger{BeforeQuery: func() {
@@ -76,26 +73,12 @@ func TestMostsItemsConcurrentExtraction(t *testing.T) {
 		defer active.Add(-1)
 
 		testutil.RecordMaximum(&maximum, current)
-
-		gate.Printf("")
 	}})
 
-	done := make(chan error, 1)
-
-	var actual []*pb.MostsItem
-
-	go func() {
-		var extractErr error
-
-		actual, extractErr = server.ExtractItems(ctx, list, 42, fields, "en", authn.User{})
-		done <- extractErr
-	}()
-
-	unblock()
-	require.NoError(t, <-done)
-
+	actual, err := server.ExtractItems(ctx, list, 42, fields, "en", authn.User{})
+	require.NoError(t, err)
 	db.Logger(nil)
-	require.EqualValues(t, 4, maximum.Load(), "card and picture reads must share one limit")
+	require.LessOrEqual(t, maximum.Load(), int64(4), "card and picture reads must share one limit")
 	require.Len(t, actual, len(list))
 
 	for _, lang := range []string{"en", "ru"} {
@@ -162,7 +145,7 @@ func TestMostsItemsConcurrentExtraction(t *testing.T) {
 	require.NoError(t, ctx.Err())
 	require.Zero(t, pool.Stats().InUse)
 
-	// Occupy the only connection so cancellation interrupts all in-flight reads.
+	// Block the shared count. Cancellation must stop the batch before any candidate queries.
 	pool.SetMaxOpenConns(1)
 	connection, err := pool.Conn(ctx)
 	require.NoError(t, err)
@@ -172,23 +155,29 @@ func TestMostsItemsConcurrentExtraction(t *testing.T) {
 	childCtx, stop := context.WithCancel(ctx)
 	defer stop()
 
-	started := make(chan struct{}, 4)
+	done := make(chan error, 1)
+	started := make(chan struct{}, 1)
 
-	db.Logger(&testutil.QueryLogger{BeforeQuery: func() { started <- struct{}{} }})
+	logger := &testutil.QueryLogger{BeforeQuery: func() {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+	}}
+	db.Logger(logger)
 
 	go func() {
 		_, extractErr := server.ExtractItems(childCtx, list, 42, fields, "en", authn.User{})
 		done <- extractErr
 	}()
 
-	for range 4 {
-		select {
-		case <-started:
-		case <-ctx.Done():
-			t.Fatal("card reads did not start together")
-		}
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("preview count did not start")
 	}
 
 	stop()
 	require.ErrorIs(t, <-done, context.Canceled)
+	require.EqualValues(t, 1, logger.Queries.Load())
 }

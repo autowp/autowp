@@ -13,26 +13,18 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ExtractPreviewPicturesBatch keeps perspective selection per item, then shares
-// picture extraction across the whole list, with one batch per thumbnail size.
+// ExtractPreviewPicturesBatch shares selection and thumbnail extraction across the list.
 func (s *Extractor) ExtractPreviewPicturesBatch(
 	ctx context.Context, rows []*items.Item, fields *pb.ItemFields, lang string, userCtx authn.User,
 ) ([]*pb.PreviewPictures, error) {
-	selections := make([]*picturefetcher.Result, len(rows))
-
-	lookups := make([]func(context.Context) error, 0, len(rows))
+	itemsToFetch := make([]schema.ItemRow, len(rows))
 	for index, row := range rows {
-		lookups = append(lookups, func(ctx context.Context) error {
-			var err error
-
-			selections[index], err = s.fetchPreviewPictures(ctx, fields, row)
-
-			return err
-		})
+		itemsToFetch[index] = row.ItemRow
 	}
 
-	if err := extraction.Run(ctx, lookups); err != nil {
-		return nil, fmt.Errorf("itemextractor.ExtractPreviewPicturesBatch: %w", err)
+	selections, err := s.fetchPreviewPictures(ctx, fields, itemsToFetch)
+	if err != nil {
+		return nil, err
 	}
 
 	return extractPreviewPictureGroups(ctx, selections, fields.GetPreviewPictures().GetPictures().GetFields(),

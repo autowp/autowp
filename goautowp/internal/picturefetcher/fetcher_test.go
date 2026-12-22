@@ -69,4 +69,77 @@ func TestEnginePerspectiveSelection(t *testing.T) {
 			require.Equal(t, index == 3, picture.IsVehicleHood)
 		}
 	}
+
+	_, err = pool.ExecContext(t.Context(), `
+ INSERT INTO item SELECT i,NULL,false FROM generate_series(100,199) i;
+ INSERT INTO item_parent_cache SELECT i,i,false,false FROM generate_series(100,199) i;
+ INSERT INTO picture_item SELECT 1,i,1,1 FROM generate_series(100,199) i;
+ INSERT INTO picture_item SELECT 2,i,NULL,1 FROM generate_series(100,199) i;
+ INSERT INTO item VALUES (40,NULL,false),(50,40,false);
+ INSERT INTO item_parent_cache VALUES(40,40,false,false);
+ INSERT INTO picture_item VALUES(1,60,NULL,2),(1,61,9,1),(1,62,9,1);`)
+	require.NoError(t, err)
+	_, err = pool.ExecContext(
+		t.Context(),
+		"INSERT INTO picture_item VALUES(4,50,$1,1)",
+		schema.PerspectiveIDUnderTheHood,
+	)
+	require.NoError(t, err)
+
+	fetcher := picturefetcher.New(pictures.NewRepository(pictures.RepositoryDependencies{DB: db}))
+	checkPreviewBatch(t, fetcher, logger.Queries.Load)
+}
+
+func checkPreviewBatch(t *testing.T, fetcher *picturefetcher.Fetcher, queries func() int64) {
+	t.Helper()
+
+	ctx := t.Context()
+	options := picturefetcher.Options{PerspectivePageID: 4, ListOptions: &query.PictureListOptions{
+		Status:      schema.PictureStatusAccepted,
+		PictureItem: &query.PictureItemListOptions{TypeID: schema.PictureItemTypeContent},
+	}}
+
+	batch := make([]schema.ItemRow, 100)
+	for i := range batch {
+		batch[i].ID = int64(i + 100)
+	}
+
+	before := queries()
+	results, err := fetcher.FetchBatch(ctx, batch, options)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, queries()-before, "one count, layout, perspectives and fallback for the whole page")
+	require.Len(t, results, 100)
+
+	for _, result := range results {
+		require.EqualValues(t, 2, result.TotalPictures)
+		require.EqualValues(t, 1, result.Pictures[0].Row.ID)
+		require.EqualValues(t, 2, result.Pictures[1].Row.ID)
+		require.Nil(t, result.Pictures[2])
+	}
+
+	before = queries()
+	empty, err := fetcher.Fetch(ctx, schema.ItemRow{ID: 99}, options)
+	require.NoError(t, err)
+	require.Zero(t, empty.TotalPictures)
+	require.EqualValues(t, 1, queries()-before, "empty items only need a count after loading the layout")
+
+	engine, err := fetcher.Fetch(ctx, schema.ItemRow{ID: 40, ItemTypeID: schema.ItemTableItemTypeIDEngine}, options)
+	require.NoError(t, err)
+	require.Zero(t, engine.TotalPictures)
+	require.True(t, engine.Pictures[0].IsVehicleHood)
+	require.EqualValues(t, 4, engine.Pictures[0].Row.ID)
+
+	options.OnlyExactlyPictures = true
+	options.ListOptions.PictureItem = &query.PictureItemListOptions{
+		TypeID: schema.PictureItemTypeAuthor,
+		PictureItemByPictureID: &query.PictureItemListOptions{
+			TypeID:        schema.PictureItemTypeContent,
+			PerspectiveID: schema.PerspectiveCutaway,
+		},
+	}
+	author, err := fetcher.Fetch(ctx, schema.ItemRow{ID: 60}, options)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, author.TotalPictures)
+	require.EqualValues(t, 1, author.Pictures[0].Row.ID)
+	require.Nil(t, author.Pictures[1])
 }

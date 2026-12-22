@@ -54,7 +54,8 @@ func (s *PictureItemListOptions) Clone() *PictureItemListOptions {
 }
 
 func (s *PictureItemListOptions) IsPictureIDUnique() bool {
-	return s.ItemID != 0 && s.TypeID != 0
+	return s.ItemID != 0 && s.TypeID != 0 && s.ItemParentCacheAncestor == nil && s.PictureItemByPictureID == nil &&
+		s.PictureItemByItemID == nil
 }
 
 func (s *PictureItemListOptions) IsItemIDUnique() bool {

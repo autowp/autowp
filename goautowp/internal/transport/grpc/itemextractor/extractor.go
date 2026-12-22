@@ -1218,12 +1218,12 @@ func previewPictureFields(requested *pb.PictureFields, thumbLarge bool) *pb.Pict
 func (s *Extractor) extractPreviewPictures(
 	ctx context.Context, fields *pb.ItemFields, row *items.Item, lang string, userCtx authn.User,
 ) (*pb.PreviewPictures, error) {
-	result, err := s.fetchPreviewPictures(ctx, fields, row)
+	results, err := s.fetchPreviewPictures(ctx, fields, []schema.ItemRow{row.ItemRow})
 	if err != nil {
 		return nil, err
 	}
 
-	if result == nil {
+	if len(results) == 0 {
 		return nil, nil //nolint:nilnil // No optional picture data to include.
 	}
 
@@ -1231,7 +1231,7 @@ func (s *Extractor) extractPreviewPictures(
 
 	extractedPics, err := extractPreviewPictureBatches(
 		ctx,
-		result,
+		results[0],
 		fields.GetPreviewPictures().GetPictures().GetFields(),
 		func(ctx context.Context, rows []*schema.PictureRow, fields *pb.PictureFields) ([]*pb.Picture, error) {
 			return pictureExtractor.ExtractRows(ctx, rows, fields, lang, userCtx)
@@ -1242,18 +1242,18 @@ func (s *Extractor) extractPreviewPictures(
 	}
 
 	return &pb.PreviewPictures{
-		LargeFormat:   result.LargeFormat,
+		LargeFormat:   results[0].LargeFormat,
 		Pictures:      extractedPics,
-		TotalPictures: result.TotalPictures,
+		TotalPictures: results[0].TotalPictures,
 	}, nil
 }
 
 func (s *Extractor) fetchPreviewPictures(
-	ctx context.Context, fields *pb.ItemFields, row *items.Item,
-) (*picturefetcher.Result, error) {
+	ctx context.Context, fields *pb.ItemFields, rows []schema.ItemRow,
+) ([]*picturefetcher.Result, error) {
 	pps := fields.GetPreviewPictures()
 	if pps == nil {
-		return nil, nil //nolint:nilnil // No optional picture data to include.
+		return nil, nil
 	}
 
 	pictureRepository, err := s.dependencies.PicturesRepository(ctx)
@@ -1278,7 +1278,7 @@ func (s *Extractor) fetchPreviewPictures(
 		return nil, fmt.Errorf("itemextractor.fetchPreviewPictures: PictureListOptionsFromProto: %w", err)
 	}
 
-	result, err := cFetcher.Fetch(ctx, row.ItemRow, picturefetcher.Options{
+	result, err := cFetcher.FetchBatch(ctx, rows, picturefetcher.Options{
 		ListOptions:         listOptions,
 		OnlyExactlyPictures: pps.GetOnlyExactlyPictures(),
 		PerspectivePageID:   pps.GetPerspectivePageId(),
