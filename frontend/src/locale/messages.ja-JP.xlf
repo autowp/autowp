@@ -10099,7 +10099,7 @@ GDPR のもとで、あなたには、自分のデータにアクセスする権
           <context context-type="linenumber">10,15</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="5222437664095346882" datatype="html">
+      <trans-unit id="6288520704206027839" datatype="html">
         <source>[Telegram](https://telegram.org/) - is primarily a system of instant messaging, like WhatsApp or Viber.
 
 In addition to the messaging and file transfer, there are many other possibilities, which will go to the description of a lot of time.
@@ -10119,7 +10119,7 @@ Join them is very simple - just click the link and follow the instructions:
 
 To make you WheelsAge surfing more convenient we just created a &quot;bot&quot; for [telegram](https://telegram.org/) app. We hope it could be useful and easy to use.
 
-The bot name: [@autowp_bot](tg:msg).
+The bot name: [@autowp_bot](https://t.me/autowp_bot).
 
 In short, the bot is a kind of telegram user, which can send you notifications from the site as messages.
 
@@ -10191,7 +10191,7 @@ Where `ХХХХХХХХХХХХХХХХ` - code that will be sent to you via [th
 
 WheelsAge の閲覧をより便利にするため、[telegram](https://telegram.org/) アプリ用の「ボット」を作成しました。役立ち、使いやすいものであることを願っています。
 
-ボット名: [@autowp_bot](tg:msg)。
+ボット名: [@autowp_bot](https://t.me/autowp_bot)。
 
 簡単に言うと、ボットは一種の Telegram ユーザーで、サイトからの通知をメッセージとして送ってくれます。
 

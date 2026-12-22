@@ -17,6 +17,7 @@ import (
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/hosts"
+	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/messaging"
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
@@ -157,7 +158,9 @@ func TestRetryRemainingAchievementChats(t *testing.T) {
 			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`)),
 		}, nil
 	})
-	require.Error(t, svc.NotifyAchievement(t.Context(), 42, 7, "award"))
+	delay, ok := errors.AsType[*jobqueue.RetryAfterError](svc.NotifyAchievement(t.Context(), 42, 7, "award"))
+	require.True(t, ok)
+	require.True(t, delay.Until.After(time.Now()))
 	require.NoError(t, svc.NotifyAchievement(t.Context(), 42, 7, "award"))
 	require.NoError(t, svc.NotifyAchievement(t.Context(), 42, 7, "award"))
 	require.EqualValues(t, 1, first.Load())
@@ -246,6 +249,67 @@ func TestIdentityUpdateReplay(t *testing.T) {
 	reply, err = svc.identityUpdate(ctx, 103, chat, 7, []string{token})
 	require.NoError(t, err)
 	require.Contains(t, reply, "Token not matched")
+}
+
+func TestStaleIdentityDeliveries(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE telegram_identity_update (LIKE public.telegram_identity_update INCLUDING ALL);
+ CREATE TEMP TABLE telegram_message_delivery (LIKE public.telegram_message_delivery INCLUDING ALL);
+ CREATE TEMP TABLE personal_message (LIKE public.personal_message INCLUDING ALL);
+ ALTER TABLE users ADD COLUMN name text DEFAULT 'Driver';`)
+	require.NoError(t, err)
+
+	svc.messagingRepository = messaging.NewRepository(svc.db, nil, nil)
+
+	const chat = 5000000000
+
+	request := func(update int) int64 {
+		t.Helper()
+
+		_, err := svc.identityUpdate(ctx, update, chat, 7, nil)
+		require.NoError(t, err)
+
+		var id int64
+		require.NoError(
+			t,
+			pool.QueryRowContext(ctx, "SELECT max(id) FROM telegram_message_delivery WHERE chat_id=$1", chat).Scan(&id),
+		)
+
+		return id
+	}
+
+	var sends int
+
+	svc.botClient = telegramRequest(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/sendMessage") {
+			sends++
+		}
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`)),
+		}, nil
+	})
+	deliver := func(id int64) {
+		t.Helper()
+		require.NoError(t, svc.deliverMessage(ctx, amqp.Delivery{Body: []byte(strconv.FormatInt(id, 10))}))
+	}
+	oldID := request(201)
+	currentID := request(202)
+
+	deliver(oldID)
+	require.Zero(t, sends)
+	deliver(currentID)
+	require.Equal(t, 1, sends)
+
+	expiredID := request(203)
+	_, err = pool.ExecContext(ctx, "UPDATE telegram_chat SET token_expires_at=now() WHERE chat_id=$1", chat)
+	require.NoError(t, err)
+	deliver(expiredID)
+	require.Equal(t, 1, sends)
 }
 
 func TestPictureBroadcastContinuesAfterError(t *testing.T) {
@@ -525,6 +589,21 @@ func TestSubscriptionBrandResolution(t *testing.T) {
  INSERT INTO item_language VALUES(1,'A_B'),(1,'A_B'),(2,'AxB'),(1,'Shared'),(2,'Shared'),(3,'Vehicle');`)
 	require.NoError(t, err)
 
+	var reply string
+
+	svc.mockModeEnabled = false
+	svc.botClient = telegramRequest(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/sendMessage") {
+			require.NoError(t, req.ParseForm())
+			reply = req.Form.Get("text")
+		}
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`)),
+		}, nil
+	})
+
 	for i, cmd := range []string{"new", "inbox"} {
 		for j, arg := range []string{"Shared", "%", "#3", "a_b", "#2"} {
 			update := &tgbotapi.Update{
@@ -556,6 +635,17 @@ func TestSubscriptionBrandResolution(t *testing.T) {
 			switch j {
 			case 3:
 				require.Equal(t, []int64{1}, ids)
+
+				original := reply
+				require.Contains(t, original, "subscribed to")
+
+				_, err = pool.ExecContext(ctx, "UPDATE item_language SET name='Renamed' WHERE name='A_B'")
+				require.NoError(t, err)
+				require.NoError(t, svc.handleUpdate(ctx, update))
+				require.Equal(t, original, reply)
+
+				_, err = pool.ExecContext(ctx, "UPDATE item_language SET name='A_B' WHERE name='Renamed'")
+				require.NoError(t, err)
 			case 4:
 				require.Equal(t, []int64{1, 2}, ids)
 			default:

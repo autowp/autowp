@@ -19,6 +19,18 @@ func (s *Service) brandCommand(ctx context.Context, update *tgbotapi.Update, arg
 		return s.replyWithMessage(ctx, update, fmt.Sprintf("Please, type brand name. For Example /%s BMW", cmd))
 	}
 
+	var enabled bool
+
+	found, err := s.db.From(schema.TelegramSubscriptionUpdateTable).Select(schema.TelegramSubscriptionUpdateEnabledCol).
+		Where(schema.TelegramSubscriptionUpdateIDCol.Eq(update.UpdateID)).ScanValContext(ctx, &enabled)
+	if err != nil {
+		return fmt.Errorf("read previous subscription result: %w", err)
+	}
+
+	if found {
+		return s.replyBrandSubscription(ctx, update, args, enabled)
+	}
+
 	brands := s.db.From(schema.ItemTable).
 		Select(schema.ItemTableIDCol).
 		Where(schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDBrand))
@@ -65,6 +77,15 @@ func (s *Service) changeBrandSubscription(
 		return err
 	}
 
+	return s.replyBrandSubscription(ctx, update, name, enabled)
+}
+
+func (s *Service) replyBrandSubscription(
+	ctx context.Context,
+	update *tgbotapi.Update,
+	name string,
+	enabled bool,
+) error {
 	if enabled {
 		return s.replyWithMessage(ctx, update, fmt.Sprintf("Successful subscribed to `%s`", name))
 	}

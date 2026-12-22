@@ -238,7 +238,7 @@ func (s *Service) NotifyAchievement(ctx context.Context, messageID, userID int64
 				body,
 				chatID,
 			); err != nil {
-				if delay, ok := errors.AsType[*jobqueue.RetryAfterError](err); ok {
+				if delay := achievementRetry(err); delay != nil {
 					retryMu.Lock()
 					if latestRetry == nil || latestRetry.Until.Before(delay.Until) {
 						latestRetry = delay
@@ -267,6 +267,19 @@ func (s *Service) NotifyAchievement(ctx context.Context, messageID, userID int64
 	}
 
 	return errutil.Wrap(err, "notify Telegram chats")
+}
+
+// The achievement outbox schedules its next attempt from this deadline.
+func achievementRetry(err error) *jobqueue.RetryAfterError {
+	if delay, ok := errors.AsType[*jobqueue.RetryAfterError](err); ok {
+		return delay
+	}
+
+	if errors.Is(err, errTelegramRequest) || errors.Is(err, context.DeadlineExceeded) {
+		return &jobqueue.RetryAfterError{Until: time.Now().Add(time.Minute)}
+	}
+
+	return nil
 }
 
 func (s *Service) messageBody(language, fromName, text string, system bool) string {
@@ -827,7 +840,7 @@ func (s *Service) requestIdentification(
 	}
 
 	notify, err := s.messagingRepository.StoreSystemMessageTx(ctx, tx, userID, fmt.Sprintf(
-		"To complete identifications type `/%s %d %s` to @autowp_bot", commandMe, userID, token))
+		identityMessagePrefix+"%d %s"+identityMessageSuffix, userID, token))
 
 	return notify, errutil.Wrap(err, "store identification message")
 }
