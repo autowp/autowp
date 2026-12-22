@@ -58,6 +58,10 @@ func (s *Server) GetItems(
 	ctx context.Context,
 	in *pb.MostsItemsRequest,
 ) (*pb.MostsItems, error) {
+	if in.GetBrandId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
@@ -104,7 +108,8 @@ func (s *Server) GetItems(
 		// walked by crawlers all the time, and answering Internal both hides real failures in the
 		// noise and makes the frontend render an error page (HTTP 200) where it should render a
 		// 404.
-		if errors.Is(err, mosts.ErrRatingNotFound) || errors.Is(err, mosts.ErrYearsRangeNotFound) {
+		if errors.Is(err, mosts.ErrRatingNotFound) || errors.Is(err, mosts.ErrYearsRangeNotFound) ||
+			errors.Is(err, mosts.ErrVehicleTypeNotFound) {
 			return nil, status.Error(codes.NotFound, err.Error())
 		}
 
@@ -120,6 +125,10 @@ func (s *Server) GetItems(
 }
 
 func (s *Server) GetMenu(ctx context.Context, in *pb.MostsMenuRequest) (*pb.MostsMenu, error) {
+	if in.GetBrandId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	yearsListItems := s.repository.YearsMenu()
 
 	yearsRanges := make([]*pb.YearsRange, 0, len(yearsListItems))

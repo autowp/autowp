@@ -71,7 +71,7 @@ func (s Attr) Items(
 			valueTable.ValueCol.IsNotNull(),
 		).
 		GroupBy(itemIDCol, valueTable.ValueCol).
-		Order(orderExp).
+		Order(orderExp, itemIDCol.Asc()).
 		Limit(uint(listOptions.Limit))
 
 	err = sqSelect.ScanValsContext(ctx, &itemIDs)

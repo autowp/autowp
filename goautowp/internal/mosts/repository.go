@@ -2,6 +2,7 @@ package mosts
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -18,8 +19,8 @@ const htmlLineBreak = "<br />"
 const mostsLimit = 7
 
 var (
-	// ErrRatingNotFound and ErrYearsRangeNotFound identify unknown URL parameters
-	// that the gRPC handler maps to NOT_FOUND.
+	// ErrVehicleTypeNotFound identifies an unknown vehicle type in the rating URL.
+	ErrVehicleTypeNotFound = errors.New("unknown vehicle type")
 	ErrRatingNotFound      = errors.New("unknown rating")
 	ErrYearsRangeNotFound  = errors.New("years range not found")
 	errLanguageNotProvided = errors.New("language not provided")
@@ -101,6 +102,10 @@ func (s *Repository) Items(
 			ctx,
 			&query.VehicleTypeListOptions{Catname: options.CarType},
 		)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, 0, fmt.Errorf("%w: %s", ErrVehicleTypeNotFound, options.CarType)
+		}
+
 		if err != nil {
 			return nil, 0, fmt.Errorf("mosts.Repository.Items: VehicleType: %w", err)
 		}

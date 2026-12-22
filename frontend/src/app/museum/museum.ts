@@ -20,6 +20,7 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {map, of, switchMap} from 'rxjs';
@@ -29,7 +30,7 @@ import {Thumbnail} from '../thumbnail/thumbnail/thumbnail';
 import {MuseumMap} from './map/museum-map';
 @Component({
   selector: 'app-museum',
-  imports: [RouterLink, Comments, Thumbnail, RemarkModule, MuseumMap],
+  imports: [RouterLink, Comments, Thumbnail, RemarkModule, MuseumMap, ResourceStatus],
   templateUrl: './museum.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

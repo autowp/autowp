@@ -101,9 +101,9 @@ func (s Acceleration) Items(
 			Limit(uint(listOptions.Limit))
 
 		if s.OrderAsc {
-			axisSelect = axisSelect.Order(valueColumnAliasCol.Asc())
+			axisSelect = axisSelect.Order(valueColumnAliasCol.Asc(), itemIDCol.Asc())
 		} else {
-			axisSelect = axisSelect.Order(valueColumnAliasCol.Desc())
+			axisSelect = axisSelect.Order(valueColumnAliasCol.Desc(), itemIDCol.Asc())
 		}
 
 		selects = append(selects, axisSelect)
@@ -113,16 +113,17 @@ func (s Acceleration) Items(
 
 	tblValueCol := goqu.T(tblAlias).Col(valueColumnAlias)
 
-	orderExpr := tblValueCol.Desc()
+	orderExpr := goqu.MAX(tblValueCol).Desc()
 	if s.OrderAsc {
-		orderExpr = tblValueCol.Asc()
+		orderExpr = goqu.MIN(tblValueCol).Asc()
 	}
 
 	var itemIDs []int64
 
 	err = db.Select(schema.ItemTableIDColName).
 		From(selects[0].UnionAll(selects[1]).As(tblAlias)).
-		Order(orderExpr).
+		GroupBy(schema.ItemTableIDColName).
+		Order(orderExpr, goqu.C(schema.ItemTableIDColName).Asc()).
 		Limit(uint(listOptions.Limit)).
 		ScanValsContext(ctx, &itemIDs)
 	if err != nil {

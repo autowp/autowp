@@ -12,6 +12,9 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
+	"golang.org/x/text/number"
 )
 
 const cm3PerLiter = 1000
@@ -60,19 +63,22 @@ func (s Power) Items(
 	iAliasTable := goqu.T(query.ItemAlias)
 	itemIDCol := iAliasTable.Col(schema.ItemTableIDColName)
 
-	var itemIDs []int64
+	var ranked []struct {
+		ID    int64 `db:"id"`
+		Power int32 `db:"value"`
+	}
 
 	err = sqSelect.
-		Select(itemIDCol).
+		Select(itemIDCol, valueTable.ValueCol).
 		Join(valueTable.Table, goqu.On(itemIDCol.Eq(valueTable.ItemIDCol))).
 		Where(
 			valueTable.AttributeIDCol.Eq(s.PowerAttribute),
 			valueTable.ValueCol.Gt(0),
 		).
-		Order(orderExpr).
+		Order(orderExpr, itemIDCol.Asc()).
 		GroupBy(itemIDCol, valueTable.ValueCol).
 		Limit(uint(listOptions.Limit)).
-		ScanValsContext(ctx, &itemIDs)
+		ScanStructsContext(ctx, &ranked)
 	if err != nil {
 		return nil, fmt.Errorf("mosts.Power.Items: scan rows: %w", err)
 	}
@@ -82,62 +88,41 @@ func (s Power) Items(
 		return nil, err
 	}
 
-	result := make([]MostDataCar, 0, len(itemIDs))
+	attributes := [...]int64{
+		s.TurboAttribute,
+		s.VolumeAttribute,
+		s.CylindersLayoutAttribute,
+		s.CylindersCountAttribute,
+		s.ValvePerCylinderAttribute,
+	}
 
-	for _, itemID := range itemIDs {
-		_, value, err := attrsRepository.ActualValueText(ctx, s.PowerAttribute, itemID, lang)
-		if err != nil {
-			return nil, fmt.Errorf("mosts.Power.Items: load power: %w", err)
+	requests := make([]schema.AttrsValueRow, 0, len(ranked)*len(attributes))
+	for _, car := range ranked {
+		for _, attribute := range attributes {
+			requests = append(
+				requests,
+				schema.AttrsValueRow{ItemID: car.ID, AttributeID: attribute},
+			)
 		}
+	}
 
-		turboValue, turbo, err := attrsRepository.ActualValueText(
-			ctx,
-			s.TurboAttribute,
-			itemID,
-			lang,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("mosts.Power.Items: load turbo: %w", err)
+	details, err := attrsRepository.ActualValuesText(ctx, requests, lang)
+	if err != nil {
+		return nil, fmt.Errorf("mosts.Power.Items: load engine details: %w", err)
+	}
+
+	printer := message.NewPrinter(language.Make(lang))
+
+	result := make([]MostDataCar, 0, len(ranked))
+	for index, car := range ranked {
+		values := make(map[int64]attrs.ValueText, len(attributes))
+		for offset, attribute := range attributes {
+			values[attribute] = details[index*len(attributes)+offset]
 		}
-
-		turbo = labels.turboDescription(turbo, turboValue.ListValue)
-
-		volume, err := attrsRepository.ActualValue(ctx, s.VolumeAttribute, itemID)
-		if err != nil {
-			return nil, fmt.Errorf("mosts.Power.Items: load volume: %w", err)
-		}
-
-		_, cylindersLayout, err := attrsRepository.ActualValueText(
-			ctx,
-			s.CylindersLayoutAttribute,
-			itemID,
-			lang,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("mosts.Power.Items: load cylinder layout: %w", err)
-		}
-
-		cylindersCount, err := attrsRepository.ActualValue(ctx, s.CylindersCountAttribute, itemID)
-		if err != nil {
-			return nil, fmt.Errorf("mosts.Power.Items: load cylinder count: %w", err)
-		}
-
-		valvePerCylinder, err := attrsRepository.ActualValue(
-			ctx,
-			s.ValvePerCylinderAttribute,
-			itemID,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("mosts.Power.Items: load valves per cylinder: %w", err)
-		}
-
-		cyl := s.cylinders(cylindersLayout, cylindersCount.IntValue, valvePerCylinder.IntValue)
-
-		valueHTML := labels.formatPower(value, cyl, turbo, volume.IntValue)
 
 		result = append(result, MostDataCar{
-			ItemID:    itemID,
-			ValueHTML: valueHTML,
+			ItemID:    car.ID,
+			ValueHTML: s.formatEngine(labels, printer.Sprint(number.Decimal(car.Power)), values),
 		})
 	}
 
@@ -145,6 +130,26 @@ func (s Power) Items(
 		UnitID: 0,
 		Cars:   result,
 	}, nil
+}
+
+func (s Power) formatEngine(
+	labels powerLabels,
+	power string,
+	values map[int64]attrs.ValueText,
+) string {
+	turbo := values[s.TurboAttribute]
+	cyl := s.cylinders(
+		values[s.CylindersLayoutAttribute].Text,
+		values[s.CylindersCountAttribute].Value.IntValue,
+		values[s.ValvePerCylinderAttribute].Value.IntValue,
+	)
+
+	return labels.formatPower(
+		power,
+		cyl,
+		labels.turboDescription(turbo.Text, turbo.Value.ListValue),
+		values[s.VolumeAttribute].Value.IntValue,
+	)
 }
 
 func (l powerLabels) turboDescription(turbo string, ids []int64) string {

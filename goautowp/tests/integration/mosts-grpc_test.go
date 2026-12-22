@@ -8,7 +8,9 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 func TestMostsMenu(t *testing.T) {
@@ -22,6 +24,24 @@ func TestMostsMenu(t *testing.T) {
 	require.NotEmpty(t, res.GetYears())
 	require.NotEmpty(t, res.GetVehicleTypes())
 	require.NotEmpty(t, res.GetRatings())
+}
+
+func TestMostsInvalidFilters(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewMostsClient(conn)
+	ctx := t.Context()
+
+	_, err := client.GetMenu(ctx, &pb.MostsMenuRequest{BrandId: -1})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = client.GetItems(ctx, &pb.MostsItemsRequest{Language: "en", RatingCatname: "mighty", BrandId: -1})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = client.GetItems(ctx, &pb.MostsItemsRequest{
+		Language: "en", RatingCatname: "mighty", TypeCatname: "missing-type",
+	})
+	require.Equal(t, codes.NotFound, status.Code(err))
 }
 
 func TestMostsRatings(t *testing.T) {
@@ -171,6 +191,9 @@ func mostsRatingCases() []ratingCase {
 						FloatValue: 1,
 					},
 				},
+				{AttributeId: schema.AccelerationTo60MphAttr, Value: &pb.AttrValueValue{
+					Type: pb.AttrAttributeType_FLOAT, Valid: true, FloatValue: 2,
+				}},
 			},
 			values2: []*pb.AttrUserValue{
 				{
@@ -182,7 +205,8 @@ func mostsRatingCases() []ratingCase {
 					},
 				},
 			},
-			value1: `1.0 <span class="unit">` + "s to\u00a0100\u00a0km/h" + `</span>`,
+			value1: `1.0 <span class="unit">` + "s to\u00a0100\u00a0km/h" + `</span>` +
+				`<br />2.0 <span class="unit">` + "s to\u00a060\u00a0mph" + `</span>`,
 			value2: `10.0 <span class="unit">` + "s to\u00a060\u00a0mph" + `</span>`,
 		},
 		{

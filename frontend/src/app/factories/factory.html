@@ -41,7 +41,9 @@
     <remark class="card card-body" [markdown]="factory.description" />
   }
 }
-@if (picturesData(); as pictures) {
+<app-resource-status [resource]="picturesResource" />
+@if (picturesResource.hasValue()) {
+  @let pictures = picturesResource.value();
   @if ((pictures.items || []).length > 0) {
     <div>
       <h3 i18n>Pictures</h3>

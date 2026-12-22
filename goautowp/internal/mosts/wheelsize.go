@@ -125,7 +125,7 @@ func (s Wheelsize) Items(
 			radiusAliasTable.Col(radiusValueTable.AttributeIDColName).Eq(wheel.Radius),
 			radiusValCol.Gt(0),
 		)).
-		Order(orderExpr).
+		Order(orderExpr, itemIDCol.Asc()).
 		GroupBy(itemIDCol, tyrewidthValCol, tyreseriesValCol, radiusValCol).
 		Limit(uint(listOptions.Limit)).
 		ScanValsContext(ctx, &itemIDs)

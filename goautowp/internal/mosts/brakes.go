@@ -107,7 +107,7 @@ func (s Brakes) Items(
 				thicknessAliasTable.Col(thicknessValueTable.ValueColName).Gt(0),
 			)).
 			GroupBy(itemIDCol, sizeAliasCol).
-			Order(orderExp).
+			Order(orderExp, itemIDCol.Asc()).
 			Limit(uint(listOptions.Limit))
 
 		selects = append(selects, axisSelect)
@@ -129,7 +129,7 @@ func (s Brakes) Items(
 	err := db.Select(schema.ItemTableIDColName).
 		From(unionSelect.As(unionAlias)).
 		GroupBy(schema.ItemTableIDColName).
-		Order(orderExpr).
+		Order(orderExpr, unionAliasTable.Col(schema.ItemTableIDColName).Asc()).
 		Limit(uint(listOptions.Limit)).
 		ScanValsContext(ctx, &itemIDs)
 	if err != nil {
