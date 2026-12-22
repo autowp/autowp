@@ -46,7 +46,7 @@ func newDescendantPicturesExtractor(t *testing.T) (*descendantPictureFixture, *g
 	}, db, pool
 }
 
-func legacyDescendantPictures(
+func individualDescendantPictures(
 	t *testing.T,
 	extractor *descendantPictureFixture,
 	id int64,
@@ -72,6 +72,7 @@ func legacyDescendantPictures(
 	}
 
 	options.PictureItem.ItemParentCacheAncestor.ParentID = id
+	options.Limit = request.GetLimit()
 	rows, _, err := repository.Pictures(
 		t.Context(),
 		options,
@@ -100,55 +101,80 @@ func TestItemParentDescendantPicturesBatchMatchesIndividualReads(t *testing.T) {
 		pb.PicturesRequest_ORDER_CREATED_AT_DESC, pb.PicturesRequest_ORDER_CREATED_AT_ASC,
 		pb.PicturesRequest_ORDER_RESOLUTION_DESC, pb.PicturesRequest_ORDER_RESOLUTION_ASC,
 	} {
-		for _, options := range []*pb.PictureListOptions{
-			nil,
-			{Status: pb.PictureStatus_PICTURE_STATUS_ACCEPTED},
-			{
-				Ids:         []int64{1, 3, 5, 6, 7},
-				PictureItem: &pb.PictureItemListOptions{TypeId: pb.PictureItemType_PICTURE_ITEM_CONTENT},
-			},
-		} {
-			request := &pb.PicturesRequest{
-				Options: options,
-				Order:   order,
-				Limit:   1,
-				Fields:  &pb.PictureFields{Rights: true, Subscribed: true},
+		for _, limit := range []uint32{0, 1, 2} {
+			for _, options := range []*pb.PictureListOptions{
+				nil,
+				{Status: pb.PictureStatus_PICTURE_STATUS_ACCEPTED},
+				{
+					Ids:         []int64{1, 3, 5, 6, 7},
+					PictureItem: &pb.PictureItemListOptions{TypeId: pb.PictureItemType_PICTURE_ITEM_CONTENT},
+				},
+			} {
+				request := &pb.PicturesRequest{
+					Options: options,
+					Order:   order,
+					Limit:   limit,
+					Fields:  &pb.PictureFields{Rights: true, Subscribed: true},
+				}
+				checkDescendantPictures(t, extractor, db, rows, request)
 			}
-			fields := &pb.ItemParentFields{ChildDescendantPictures: request}
-			original := proto.Clone(fields)
-
-			expected := make([]*pb.PicturesList, len(rows))
-			for index, row := range rows {
-				expected[index] = legacyDescendantPictures(t, extractor, row.ItemID, request, "en")
-			}
-
-			logger := &testutil.QueryLogger{}
-			db.Logger(logger)
-
-			result, err := extractor.ExtractRows(t.Context(), rows, fields, "en", authn.User{UserID: 7})
-			require.NoError(t, err)
-			db.Logger(nil)
-
-			wantQueries := descendantPictureQueryCount(expected)
-
-			require.EqualValues(t, wantQueries, logger.Queries.Load())
-
-			for index, row := range result {
-				require.Equal(t, rows[index].ItemID, row.GetItemId())
-				require.True(t, proto.Equal(expected[index], row.GetChildDescendantPictures()))
-			}
-
-			require.NotNil(t, result[3].GetChildDescendantPictures().GetItems())
-			require.Empty(t, result[3].GetChildDescendantPictures().GetItems())
-			require.Greater(
-				t,
-				len(result[1].GetChildDescendantPictures().GetItems()),
-				1,
-				"retain the original ignored request limit",
-			)
-			require.True(t, proto.Equal(original, fields))
 		}
 	}
+}
+
+func checkDescendantPictures(
+	t *testing.T,
+	extractor *descendantPictureFixture,
+	db *goqu.Database,
+	rows []*items.ItemParent,
+	request *pb.PicturesRequest,
+) {
+	t.Helper()
+
+	limit := request.GetLimit()
+	fields := &pb.ItemParentFields{ChildDescendantPictures: request}
+	original := proto.Clone(fields)
+
+	expected := make([]*pb.PicturesList, len(rows))
+	for index, row := range rows {
+		expected[index] = individualDescendantPictures(t, extractor, row.ItemID, request, "en")
+	}
+
+	logger := &testutil.QueryLogger{}
+	db.Logger(logger)
+
+	result, err := extractor.ExtractRows(t.Context(), rows, fields, "en", authn.User{UserID: 7})
+	require.NoError(t, err)
+	db.Logger(nil)
+
+	wantQueries := descendantPictureQueryCount(expected)
+
+	require.EqualValues(t, wantQueries, logger.Queries.Load())
+
+	for index, row := range result {
+		require.Equal(t, rows[index].ItemID, row.GetItemId())
+		require.True(
+			t,
+			proto.Equal(expected[index], row.GetChildDescendantPictures()),
+			"item %d, order %s, limit %d: want %v, got %v",
+			row.GetItemId(),
+			request.GetOrder(),
+			limit,
+			expected[index],
+			row.GetChildDescendantPictures(),
+		)
+	}
+
+	require.NotNil(t, result[3].GetChildDescendantPictures().GetItems())
+	require.Empty(t, result[3].GetChildDescendantPictures().GetItems())
+
+	if limit == 0 {
+		require.Greater(t, len(result[1].GetChildDescendantPictures().GetItems()), 1)
+	} else {
+		require.Len(t, result[1].GetChildDescendantPictures().GetItems(), int(limit))
+	}
+
+	require.True(t, proto.Equal(original, fields))
 }
 
 func descendantPictureQueryCount(expected []*pb.PicturesList) int {
