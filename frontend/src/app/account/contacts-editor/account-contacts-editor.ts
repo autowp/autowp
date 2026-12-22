@@ -1,6 +1,6 @@
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {ChangeDetectionStrategy, Component, effect, inject, input, output, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, effect, inject, input, signal} from '@angular/core';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {UpdateUserRequest, User, UserContact, UserContactPlatform} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
@@ -11,7 +11,7 @@ import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {firstValueFrom} from 'rxjs';
 
-import {extractFieldViolations, fieldViolations2InvalidParams} from '../../grpc';
+import {extractFieldViolations} from '../../grpc';
 import {ToastsService} from '../../toasts/toasts.service';
 
 type ContactError = 'bad-format' | 'not-a-profile' | 'wrong-platform';
@@ -27,7 +27,6 @@ export class AccountContactsEditor {
   readonly #toastService = inject(ToastsService);
 
   readonly user = input.required<User>();
-  readonly saved = output();
 
   protected readonly platforms = SOCIAL_PLATFORMS;
   protected readonly UNSPECIFIED = UserContactPlatform.USER_CONTACT_PLATFORM_UNSPECIFIED;
@@ -124,10 +123,12 @@ export class AccountContactsEditor {
     }
 
     const contacts: UserContact[] = [];
-    for (const row of this.contactsForm.rows) {
-      const platform = numericEnumValue(UserContactPlatform, Number(row.platform().value()), this.UNSPECIFIED);
-      const value = row.value().value().trim();
+    const indices: number[] = [];
+    for (const [index, row] of this.#model().rows.entries()) {
+      const platform = numericEnumValue(UserContactPlatform, Number(row.platform), this.UNSPECIFIED);
+      const value = row.value.trim();
       if (value && platform !== this.UNSPECIFIED) {
+        indices.push(index);
         contacts.push(new UserContact({platform, username: value}));
       }
     }
@@ -143,13 +144,17 @@ export class AccountContactsEditor {
           ),
         );
         this.#toastService.success($localize`Data saved`);
-        this.saved.emit();
       } catch (error: unknown) {
-        if (error instanceof GrpcStatusEvent) {
-          this.invalidParams.set(fieldViolations2InvalidParams(extractFieldViolations(error)));
-        } else {
-          this.#toastService.handleError(error);
+        const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
+        const errors: InvalidParams = {};
+        for (const violation of violations) {
+          const match = /^contacts\[(\d+)\]$/u.exec(violation.field);
+          const index = match ? indices[Number(match[1])] : undefined;
+          if (index !== undefined) errors[`contacts[${index}]`] = {message: violation.description};
         }
+        this.invalidParams.set(errors);
+        if (!violations.length || Object.keys(errors).length !== violations.length)
+          this.#toastService.handleError(error);
       }
     });
   }

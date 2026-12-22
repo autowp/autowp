@@ -1,18 +1,8 @@
-import type {ElementRef, OnInit} from '@angular/core';
+import type {OnInit} from '@angular/core';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {AsyncPipe} from '@angular/common';
 import {HttpClient, HttpErrorResponse} from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  linkedSignal,
-  signal,
-  viewChild,
-} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {form, FormField, submit} from '@angular/forms/signals';
 import {environment} from '@environment/environment';
@@ -30,14 +20,14 @@ import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
-import {catchError, EMPTY, firstValueFrom, of, switchMap, tap} from 'rxjs';
+import {firstValueFrom, map, of, tap} from 'rxjs';
 
 import {extractFieldViolations, fieldViolations2InvalidParams} from '../../grpc';
 import {ToastsService} from '../../toasts/toasts.service';
 import {AccountContactsEditor} from '../contacts-editor/account-contacts-editor';
 @Component({
   selector: 'app-account-profile',
-  imports: [ResourceStatus, FormField, AsyncPipe, InvalidParamsPipe, RemarkModule, AccountContactsEditor],
+  imports: [ResourceStatus, FormField, InvalidParamsPipe, RemarkModule, AccountContactsEditor],
   templateUrl: './account-profile.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -55,12 +45,12 @@ export class AccountProfile implements OnInit {
   protected readonly settingsInvalidParams = signal<InvalidParams>({});
   protected readonly photoInvalidParams = signal<InvalidParams>({});
 
-  private readonly input = viewChild<ElementRef<HTMLInputElement>>('input');
+  protected readonly changingPhoto = signal(false);
 
   protected readonly changeProfileUrl =
     environment.keycloak.url.replace(/\/$/, '') + '/realms/' + environment.keycloak.realm + '/account/#/personal-info';
 
-  protected readonly timezones$ = this.#timezone.timezones$;
+  protected readonly timezoneResource = rxResource({stream: () => this.#timezone.timezones$});
 
   protected readonly languages: {name: string; value: string}[] = environment.languages.map((language) => ({
     name: language.name,
@@ -98,7 +88,24 @@ export class AccountProfile implements OnInit {
 
   protected readonly votesPerDay = computed(() => +(this.user()?.votesPerDay ?? 0) || 0);
   protected readonly votesLeft = computed(() => +(this.user()?.votesLeft ?? 0) || 0);
-  protected readonly photo = computed(() => this.user()?.img);
+  readonly #changedPhoto = signal<undefined | {id: string; removed: boolean}>(undefined);
+  protected readonly photoResource = rxResource({
+    params: () => {
+      const user = this.user();
+      const change = this.#changedPhoto();
+      return change?.id === user?.id ? change : undefined;
+    },
+    stream: ({params}) =>
+      params.removed
+        ? of(null)
+        : this.#usersClient
+            .me(new MeRequest({fields: new UserFields({img: true})}))
+            .pipe(map((user) => user.img ?? null)),
+  });
+  protected readonly photo = computed(() => {
+    if (this.#changedPhoto()?.id !== this.user()?.id) return this.user()?.img;
+    return this.photoResource.hasValue() ? this.photoResource.value() : undefined;
+  });
 
   readonly #model = linkedSignal(() => ({
     language: this.user()?.language ?? '',
@@ -116,10 +123,6 @@ export class AccountProfile implements OnInit {
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.ACCOUNT_PROFILE});
-  }
-
-  protected reload(): void {
-    this.userResource.reload();
   }
 
   private showSavedMessage() {
@@ -158,58 +161,28 @@ export class AccountProfile implements OnInit {
     });
   }
 
-  protected resetPhoto(id: string) {
-    this.#usersClient.deleteUserPhoto(new DeleteUserPhotoRequest({id})).subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
-      },
-      next: () => {
-        this.userResource.reload();
-      },
-    });
-  }
-
-  protected onChange(user: User, event: Event) {
-    const file = (event.target as HTMLInputElement).files?.item(0);
-    if (!file) return;
-
-    const formData: FormData = new FormData();
-    formData.append('photo', file);
-
-    return this.#http
-      .request('POST', '/api/user/' + user.id + '/photo', {body: formData})
-      .pipe(
-        catchError((response: unknown) => {
-          const input = this.input();
-          if (input) {
-            input.nativeElement.value = '';
-          }
-          if (response instanceof HttpErrorResponse && response.status === 400) {
-            // HttpErrorResponse.error is `any` - the backend error body's shape is only known by
-            // convention (a `invalid_params` field), not typed by Angular.
-            const body = response.error as {invalid_params: InvalidParams};
-            this.photoInvalidParams.set(body.invalid_params);
-            return EMPTY;
-          }
-
-          this.#toastService.handleError(response);
-          return EMPTY;
-        }),
-        tap(() => {
-          const input = this.input();
-          if (input) {
-            input.nativeElement.value = '';
-          }
-        }),
-        switchMap(() => this.#usersClient.me(new MeRequest({fields: new UserFields({img: true})}))),
-        catchError((response: unknown) => {
-          this.#toastService.handleError(response);
-          return EMPTY;
-        }),
-        tap(() => {
-          this.userResource.reload();
-        }),
-      )
-      .subscribe();
+  protected async changePhoto(id: string, input?: HTMLInputElement) {
+    const file = input?.files?.item(0);
+    if (this.changingPhoto() || this.photoResource.isLoading() || (input && !file)) return;
+    this.changingPhoto.set(true);
+    this.photoInvalidParams.set({});
+    try {
+      if (file) {
+        const body = new FormData();
+        body.append('photo', file);
+        await firstValueFrom(this.#http.post('/api/user/' + id + '/photo', body));
+      } else {
+        await firstValueFrom(this.#usersClient.deleteUserPhoto(new DeleteUserPhotoRequest({id})));
+      }
+      this.#changedPhoto.set({id, removed: !file});
+      this.showSavedMessage();
+    } catch (error: unknown) {
+      const body = error instanceof HttpErrorResponse ? (error.error as null | {invalid_params?: InvalidParams}) : null;
+      if (body?.invalid_params?.['photo']) this.photoInvalidParams.set(body.invalid_params);
+      else this.#toastService.handleError(error);
+    } finally {
+      if (input) input.value = '';
+      this.changingPhoto.set(false);
+    }
   }
 }

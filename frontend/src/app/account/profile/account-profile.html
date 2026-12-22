@@ -12,6 +12,7 @@
   <h2 i18n>Photo</h2>
   <div class="card card-body mb-4">
     <remark i18n-markdown markdown="You can upload photo or use [Gravatar](https://gravatar.com/)" />
+    <app-resource-status [resource]="photoResource" />
     @if (photo(); as photo) {
       <div>
         <img alt="" class="mb-4" [src]="photo.src" />
@@ -26,7 +27,8 @@
           type="file"
           accept="image/*"
           class="form-control"
-          (change)="onChange(user, $event)"
+          [disabled]="changingPhoto() || photoResource.isLoading()"
+          (change)="changePhoto(user.id, input)"
         />
         @for (message of photoInvalidParams() | invalidParams: 'photo'; track message) {
           <p class="invalid-feedback d-block">{{ message }}</p>
@@ -34,7 +36,12 @@
       </div>
       <div class="col-6">
         @if (photo()) {
-          <button type="submit" class="btn btn-danger" (click)="resetPhoto(user.id)">
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="changingPhoto() || photoResource.isLoading()"
+            (click)="changePhoto(user.id)"
+          >
             <i class="bi bi-x" aria-hidden="true"></i>
             &ngsp;<ng-container i18n>Delete photo</ng-container>
           </button>
@@ -45,12 +52,12 @@
 
   <h2 i18n>Profiles on other sites</h2>
   <div class="card card-body mb-4">
-    <app-account-contacts-editor [user]="user" (saved)="reload()" />
+    <app-account-contacts-editor [user]="user" />
   </div>
 
   <h2 i18n>Other</h2>
   <div class="card card-body mb-4">
-    @if (votesLeft()) {
+    @if (votesPerDay() || votesLeft()) {
       <p><ng-container i18n>Votes per day</ng-container>: {{ votesPerDay() }}</p>
       <p><ng-container i18n>Votes left</ng-container>: {{ votesLeft() }}</p>
     }
@@ -78,16 +85,19 @@
       <div class="mb-3 row">
         <label class="col-md-3 col-form-label" for="timezone" i18n>Timezone</label>
         <div class="col-md-9">
-          <select
-            id="timezone"
-            class="form-select"
-            [formField]="form.timezone"
-            [class.is-invalid]="settingsInvalidParams()['timezone']"
-          >
-            @for (timezone of timezones$ | async; track timezone) {
-              <option [value]="timezone">{{ timezone }}</option>
-            }
-          </select>
+          <app-resource-status [resource]="timezoneResource" />
+          @if (timezoneResource.hasValue()) {
+            <select
+              id="timezone"
+              class="form-select"
+              [formField]="form.timezone"
+              [class.is-invalid]="settingsInvalidParams()['timezone']"
+            >
+              @for (timezone of timezoneResource.value(); track timezone) {
+                <option [value]="timezone">{{ timezone }}</option>
+              }
+            </select>
+          }
           @for (message of settingsInvalidParams() | invalidParams: 'timezone'; track message) {
             <p class="invalid-feedback">{{ message }}</p>
           }
@@ -96,7 +106,11 @@
 
       <div class="row">
         <div class="col-md-9 offset-md-3">
-          <button type="submit" class="btn btn-primary" [disabled]="form().submitting() || form().invalid()">
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="!timezoneResource.hasValue() || form().submitting() || form().invalid()"
+          >
             <ng-container i18n>send</ng-container>
           </button>
         </div>
