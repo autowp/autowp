@@ -9,6 +9,7 @@
         }
         @if (data.messages) {
           <app-comments-list
+            [closed]="closed()"
             [itemID]="itemID"
             [typeID]="typeID"
             [messages]="data.messages"
@@ -23,9 +24,9 @@
         <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
       }
 
-      @if (authenticated()) {
+      @if (!closed() && authenticated()) {
         <app-comments-form [itemID]="itemID" [typeID]="typeID" (sent)="onSent($event)" />
-      } @else {
+      } @else if (!closed()) {
         <remark
           class="alert alert-block alert-info d-block"
           i18n-markdown

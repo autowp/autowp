@@ -15,6 +15,7 @@ export class ForumsTopicList {
 
   readonly topics = input.required<Topic[]>();
 
+  readonly refreshing = input(false);
   readonly showSubscribe = input(false);
 
   readonly reload = output();

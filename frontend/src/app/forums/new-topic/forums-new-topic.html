@@ -23,7 +23,7 @@
     <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
   } @else if (themeResource.isLoading()) {
     <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-  } @else if (themeResource.value(); as theme) {
+  } @else if (themeData(); as theme) {
     <form method="post" class="form-horizontal" novalidate (submit)="$event.preventDefault(); submit(theme)">
       <div class="mb-3 row">
         <label class="col-md-2 col-form-label" for="name" i18n>Subject</label>
@@ -36,6 +36,9 @@
             [class.is-invalid]="invalidParams() && invalidParams()['name']"
             [formField]="form.name"
           />
+          <small class="form-text" [class.text-danger]="form.name().invalid() && form.name().touched()"
+            >{{ nameLength() }} / 100</small
+          >
           @for (message of invalidParams() | invalidParams: 'name'; track message) {
             <p class="invalid-feedback">{{ message }}</p>
           }
@@ -52,6 +55,9 @@
             [class.is-invalid]="invalidParams() && invalidParams()['message']"
             [formField]="form.message"
           ></textarea>
+          <small class="form-text" [class.text-danger]="form.message().invalid() && form.message().touched()"
+            >{{ messageLength() }} / 16384</small
+          >
           @for (message of invalidParams() | invalidParams: 'message'; track message) {
             <p class="invalid-feedback">{{ message }}</p>
           }

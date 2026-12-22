@@ -35,7 +35,11 @@
       @if (topicsResource.error(); as error) {
         <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
       } @else if (topicsResource.value(); as topics) {
-        <app-forums-topic-list [topics]="topics.items || []" (reload)="reload()" />
+        <app-forums-topic-list
+          [refreshing]="topicsResource.isLoading()"
+          [topics]="topics.items || []"
+          (reload)="reload()"
+        />
         @if (topics.paginator) {
           <app-paginator [data]="topics.paginator" />
         }

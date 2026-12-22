@@ -1,7 +1,7 @@
 import type {OnInit, ResourceRef} from '@angular/core';
 import type {User} from '@grpc/spec.pb';
 
-import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {CommentsType, CommentsUnSubscribeRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
@@ -12,6 +12,7 @@ import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator'
 import {timestampToDate} from '@utils/timestamp';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
+import {firstValueFrom} from 'rxjs';
 
 @Component({
   // Attribute selector on tr, not an element selector - see the identical note on
@@ -32,9 +33,11 @@ export class ForumsTopicListItem implements OnInit {
   // A required input isn't readable at construction time, so (like Comments) these
   // resources are built in ngOnInit() with an explicit injector rather than as field initializers.
   readonly topic = input.required<Topic>();
+  readonly refreshing = input(false);
   readonly showSubscribe = input(false);
   readonly forumAdmin = input(false);
 
+  protected readonly pending = signal(false);
   readonly reload = output();
 
   protected authorResource!: ResourceRef<null | undefined | User>;
@@ -72,75 +75,28 @@ export class ForumsTopicListItem implements OnInit {
     });
   }
 
-  protected unsubscribe() {
-    this.#comments
-      .unSubscribe(
-        new CommentsUnSubscribeRequest({
-          itemId: this.topic().id,
-          typeId: CommentsType.FORUMS_TYPE_ID,
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          this.reload.emit();
-        },
-      });
-  }
-
-  protected openTopic() {
-    this.#grpc
-      .updateTopic(
-        new UpdateTopicRequest({
-          topic: new Topic({id: this.topic().id, status: 'normal'}),
-          updateMask: new FieldMask({paths: ['status']}),
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          this.topic().status = 'normal';
-        },
-      });
-  }
-
-  protected closeTopic() {
-    this.#grpc
-      .updateTopic(
-        new UpdateTopicRequest({
-          topic: new Topic({id: this.topic().id, status: 'closed'}),
-          updateMask: new FieldMask({paths: ['status']}),
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          this.topic().status = 'closed';
-        },
-      });
-  }
-
-  protected deleteTopic() {
-    this.#grpc
-      .updateTopic(
-        new UpdateTopicRequest({
-          topic: new Topic({id: this.topic().id, status: 'deleted'}),
-          updateMask: new FieldMask({paths: ['status']}),
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          this.reload.emit();
-        },
-      });
+  protected async change(action: 'closed' | 'deleted' | 'normal' | 'unsubscribe') {
+    if (this.pending() || this.refreshing()) return;
+    this.pending.set(true);
+    const id = this.topic().id;
+    try {
+      const request =
+        action === 'unsubscribe'
+          ? this.#comments.unSubscribe(
+              new CommentsUnSubscribeRequest({itemId: id, typeId: CommentsType.FORUMS_TYPE_ID}),
+            )
+          : this.#grpc.updateTopic(
+              new UpdateTopicRequest({
+                topic: new Topic({id, status: action}),
+                updateMask: new FieldMask({paths: ['status']}),
+              }),
+            );
+      await firstValueFrom(request);
+      this.reload.emit();
+    } catch (error) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.pending.set(false);
+    }
   }
 }

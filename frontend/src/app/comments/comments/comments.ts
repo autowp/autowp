@@ -35,6 +35,7 @@ export class Comments implements OnInit {
   readonly #commentsGrpc = inject(CommentsClient);
   readonly #injector = inject(Injector);
 
+  readonly closed = input(false);
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
   readonly limit = input<null | number>();

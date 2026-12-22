@@ -42,14 +42,28 @@
 </td>
 @if (showSubscribe()) {
   <td>
-    <button type="button" class="btn btn-sm btn-warning" i18n (click)="unsubscribe()">Unsubscribe</button>
+    <button
+      type="button"
+      class="btn btn-sm btn-warning"
+      [disabled]="pending() || refreshing()"
+      (click)="change('unsubscribe')"
+    >
+      <ng-container i18n>Unsubscribe</ng-container>
+    </button>
   </td>
 }
 @if (forumAdmin()) {
   <td>
     <div class="btn-group">
       @if (topic().status === 'closed') {
-        <button type="button" i18n-title title="open" class="btn btn-sm btn-warning open" (click)="openTopic()">
+        <button
+          type="button"
+          i18n-title
+          title="open"
+          class="btn btn-sm btn-warning open"
+          [disabled]="pending() || refreshing()"
+          (click)="change('normal')"
+        >
           <i class="bi bi-check-circle" aria-hidden="true"></i>
         </button>
       } @else {
@@ -58,7 +72,8 @@
           i18n-title
           title="close"
           class="btn btn-sm btn-warning close-topic"
-          (click)="closeTopic()"
+          [disabled]="pending() || refreshing()"
+          (click)="change('closed')"
         >
           <i class="bi bi-x-circle-fill" aria-hidden="true"></i>
         </button>
@@ -72,7 +87,14 @@
       >
         <i class="bi bi-arrows-move" aria-hidden="true"></i>
       </a>
-      <button type="button" i18n-title title="delete" class="btn btn-sm btn-danger delete ms-1" (click)="deleteTopic()">
+      <button
+        type="button"
+        i18n-title
+        title="delete"
+        class="btn btn-sm btn-danger delete ms-1"
+        [disabled]="pending() || refreshing()"
+        (click)="change('deleted')"
+      >
         <i class="bi bi-slash-circle" aria-hidden="true"></i>
       </button>
     </div>

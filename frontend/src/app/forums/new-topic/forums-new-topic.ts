@@ -5,7 +5,7 @@ import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {form, FormField, maxLength, submit} from '@angular/forms/signals';
+import {form, FormField, submit, validate} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {CreateTopicRequest, GetThemeRequest, Topic} from '@grpc/spec.pb';
 import {ForumsClient} from '@grpc/spec.pbsc';
@@ -39,7 +39,6 @@ export class ForumsNewTopic implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #forums = inject(ForumsClient);
-  readonly #grpc = inject(ForumsClient);
 
   readonly #model = signal({
     message: '',
@@ -47,9 +46,11 @@ export class ForumsNewTopic implements OnInit {
     name: '',
     subscription: false,
   });
+  protected readonly nameLength = computed(() => Array.from(this.#model().name.trim()).length);
+  protected readonly messageLength = computed(() => Array.from(this.#model().message.trim()).length);
   protected readonly form = form(this.#model, (path) => {
-    maxLength(path.name, 100);
-    maxLength(path.message, 4096);
+    validate(path.name, () => validateText(this.nameLength(), 100));
+    validate(path.message, () => validateText(this.messageLength(), 16384));
   });
   protected readonly invalidParams = signal<InvalidParams>({});
 
@@ -63,7 +64,7 @@ export class ForumsNewTopic implements OnInit {
       if (!themeID) {
         return notFoundError();
       }
-      return this.#grpc.getTheme(new GetThemeRequest({id: themeID}));
+      return this.#forums.getTheme(new GetThemeRequest({id: themeID}));
     },
   });
 
@@ -80,7 +81,7 @@ export class ForumsNewTopic implements OnInit {
 
   constructor() {
     effect(() => {
-      if (isNotFoundError(this.themeResource.error())) {
+      if (this.themeData()?.disableTopics || isNotFoundError(this.themeResource.error())) {
         this.#notFound.report();
       }
     });
@@ -91,6 +92,7 @@ export class ForumsNewTopic implements OnInit {
   }
 
   protected submit(theme: Theme) {
+    if (theme.disableTopics) return;
     void submit(this.form, async () => {
       this.invalidParams.set({});
 
@@ -123,4 +125,9 @@ export class ForumsNewTopic implements OnInit {
   protected getForumsThemeTranslation(id: string): string {
     return getForumsThemeTranslation(id);
   }
+}
+
+function validateText(length: number, limit: number) {
+  if (!length) return {kind: 'required'};
+  return length > limit ? {kind: 'tooLong'} : undefined;
 }

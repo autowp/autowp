@@ -7,13 +7,15 @@ import {ActivatedRoute, RouterLink} from '@angular/router';
 import {GetThemeRequest, ListThemesRequest, ListTopicsRequest} from '@grpc/spec.pb';
 import {ForumsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
+import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {getForumsThemeTranslation} from '@utils/translations';
-import {errorMessage} from 'app/grpc';
+import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {combineLatest, map} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
+import {forumId} from './move-themes';
 import {ForumsThemeSummary} from './theme-summary/forums-theme-summary';
 import {ForumsTopicList} from './topic-list/forums-topic-list';
 
@@ -25,6 +27,7 @@ import {ForumsTopicList} from './topic-list/forums-topic-list';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Forums {
+  readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #auth = inject(AuthService);
@@ -43,12 +46,13 @@ export class Forums {
     id: `forums-data-${this.#themeID() ?? ''}${this.#auth.authenticated() ? '-auth' : ''}`,
     params: () => authenticatedParams(this.#auth.authenticated(), {themeID: this.#themeID()}),
     stream: ({params: {themeID}}) => {
-      if (!themeID) {
+      if (themeID === null) {
         return this.#grpc
           .listThemes(new ListThemesRequest({includeSummary: true}))
           .pipe(map((response) => ({theme: null, themes: response.items ?? []})));
       }
 
+      if (!forumId(themeID)) return notFoundError();
       return combineLatest([
         this.#grpc.getTheme(new GetThemeRequest({id: themeID})),
         this.#grpc.listThemes(new ListThemesRequest({includeSummary: true, themeId: themeID})),
@@ -78,6 +82,10 @@ export class Forums {
 
   constructor() {
     effect(() => {
+      if (isNotFoundError(this.dataResource.error())) {
+        this.#notFound.report();
+        return;
+      }
       const data = this.dataData();
       if (!data) {
         return;

@@ -66,6 +66,7 @@ export class CommentsList implements OnInit {
   readonly #injector = inject(Injector);
   readonly #cdr = inject(ChangeDetectorRef);
 
+  readonly closed = input(false);
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
   readonly messages = input.required<CommentInList[]>();

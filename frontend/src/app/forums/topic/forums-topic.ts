@@ -1,7 +1,7 @@
 import type {Topic} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 
-import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
@@ -18,7 +18,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {getForumsThemeTranslation} from '@utils/translations';
 import {errorMessage, isNotFoundError} from 'app/grpc';
-import {map} from 'rxjs';
+import {firstValueFrom, map} from 'rxjs';
 
 import {Comments} from '../../comments/comments/comments';
 import {ToastsService} from '../../toasts/toasts.service';
@@ -38,6 +38,7 @@ export class ForumsTopic {
   readonly #comments = inject(CommentsClient);
   readonly #grpc = inject(ForumsClient);
 
+  protected readonly pending = signal(false);
   protected readonly limit = MESSAGES_PER_PAGE;
   protected readonly authenticated = this.auth.authenticated;
   readonly page = input(Number.NaN, {
@@ -97,44 +98,21 @@ export class ForumsTopic {
     });
   }
 
-  protected subscribe(topic: Topic) {
-    this.#comments
-      .subscribe(
-        new CommentsSubscribeRequest({
-          itemId: topic.id,
-          typeId: CommentsType.FORUMS_TYPE_ID,
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          if (this.topicData() === topic) {
-            this.topicResource.reload();
-          }
-        },
-      });
-  }
-
-  protected unsubscribe(topic: Topic) {
-    this.#comments
-      .unSubscribe(
-        new CommentsUnSubscribeRequest({
-          itemId: topic.id,
-          typeId: CommentsType.FORUMS_TYPE_ID,
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          if (this.topicData() === topic) {
-            this.topicResource.reload();
-          }
-        },
-      });
+  protected async toggleSubscription(topic: Topic) {
+    if (this.pending() || this.topicResource.isLoading()) return;
+    this.pending.set(true);
+    const params = {itemId: topic.id, typeId: CommentsType.FORUMS_TYPE_ID};
+    try {
+      const request = topic.subscription
+        ? this.#comments.unSubscribe(new CommentsUnSubscribeRequest(params))
+        : this.#comments.subscribe(new CommentsSubscribeRequest(params));
+      await firstValueFrom(request);
+      if (this.topicData() === topic) this.topicResource.reload();
+    } catch (error) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.pending.set(false);
+    }
   }
 
   protected getForumsThemeTranslation(id: string): string {
