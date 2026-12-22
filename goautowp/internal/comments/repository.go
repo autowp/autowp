@@ -802,7 +802,7 @@ func (s *Repository) AssertItem(
 
 	case schema.CommentMessageTypeIDArticles:
 		success, err = s.db.Select(goqu.L("1")).From(schema.ArticleTable).
-			Where(schema.ArticleTableIDCol.Eq(itemID)).ScanValContext(ctx, &val)
+			Where(schema.ArticleTableIDCol.Eq(itemID), schema.ArticleTableEnabledCol).ScanValContext(ctx, &val)
 
 	case schema.CommentMessageTypeIDForums:
 		var topicStatus schema.ForumsTopicStatus

@@ -580,3 +580,16 @@ func TestMessageRoutesSkipMissingTargets(t *testing.T) {
 	_, err = repo.MessageRowRoute(t.Context(), schema.CommentMessageTypeIDArticles, -1, 1)
 	require.ErrorIs(t, err, errFailedToBuildURL)
 }
+
+func TestAssertItemRejectsDisabledArticle(t *testing.T) {
+	t.Parallel()
+	pool := temporaryCommentsDB(t)
+	_, err := pool.ExecContext(t.Context(), `
+ CREATE TEMP TABLE article(id integer PRIMARY KEY, enabled boolean);
+ INSERT INTO article VALUES (1,false),(2,true)`)
+	require.NoError(t, err)
+
+	repo := &Repository{db: goqu.New("postgres", pool)}
+	require.ErrorIs(t, repo.AssertItem(t.Context(), schema.CommentMessageTypeIDArticles, 1), sql.ErrNoRows)
+	require.NoError(t, repo.AssertItem(t.Context(), schema.CommentMessageTypeIDArticles, 2))
+}
