@@ -24,22 +24,17 @@ import (
 
 const (
 	commentFollowupTimeout = 30 * time.Second
-	idErrorFormat          = "%w: `%v`"
 	incrementSQL           = "? + 1"
 	notExistsSQL           = "NOT EXISTS (?)"
 )
 
 var (
 	ErrInvalidPageSize   = errors.New("invalid page size")
-	errUnknownTypeID     = errors.New("unknown type_id")
-	errArticleNotFound   = errors.New("article not found")
 	ErrMessageNotFound   = errors.New("message not found")
 	ErrMessageIsDeleted  = errors.New("message is deleted")
 	ErrInvalidVote       = errors.New("vote must be -1 or 1")
 	ErrVoteLimit         = errors.New("today vote limit reached")
 	errInvalidType       = errors.New("invalid type")
-	errPictureNotFound   = errors.New("picture not found")
-	errItemNotFound      = errors.New("item not found")
 	ErrSelfVote          = errors.New("self-vote forbidden")
 	errFailedToBuildURL  = errors.New("failed to build URL")
 	errNoRowsReturned    = errors.New("no rows returned")
@@ -1334,8 +1329,16 @@ func (s *Repository) MessageRowRoute(
 	itemID, messageID int64,
 ) ([]string, error) {
 	routes, err := s.MessageRoutes(ctx, []*schema.CommentMessageRow{{TypeID: kind, ItemID: itemID, ID: messageID}})
+	if err != nil {
+		return nil, err
+	}
 
-	return routes[messageID], err
+	route, ok := routes[messageID]
+	if !ok {
+		return nil, fmt.Errorf("%w: message %d", errFailedToBuildURL, messageID)
+	}
+
+	return route, nil
 }
 
 func (s *Repository) Paginator(request Request) *util.Paginator {

@@ -2,7 +2,7 @@ import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core'
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {Meta} from '@angular/platform-browser';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {ArticleByCatnameRequest} from '@grpc/spec.pb';
+import {ArticleByCatnameRequest, CommentsType} from '@grpc/spec.pb';
 import {ArticlesClient} from '@grpc/spec.pbsc';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -10,9 +10,11 @@ import {PageId} from '@services/page-id';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
+import {Comments} from '../../comments/comments/comments';
+
 @Component({
   selector: 'app-articles-article',
-  imports: [RouterLink],
+  imports: [RouterLink, Comments],
   templateUrl: './articles-article.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -43,6 +45,7 @@ export class ArticlesArticle {
     },
   });
 
+  protected readonly CommentsType = CommentsType;
   protected readonly errorMessage = errorMessage;
 
   constructor() {

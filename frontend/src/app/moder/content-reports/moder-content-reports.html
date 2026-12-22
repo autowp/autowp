@@ -65,6 +65,8 @@
               <a [routerLink]="link.route" [fragment]="`msg${row.report.entityId}`">{{
                 link.preview || `#${row.report.entityId}`
               }}</a>
+            } @else if (link) {
+              <span class="text-muted">{{ link.preview || `#${row.report.entityId}` }}</span>
             } @else if (!commentsResource.hasValue()) {
               <span class="text-muted">{{ `#${row.report.entityId}` }}</span>
             } @else {

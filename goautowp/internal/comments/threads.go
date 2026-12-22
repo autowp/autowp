@@ -133,35 +133,24 @@ func (s *Repository) MessageRoutes(ctx context.Context, rows []*schema.CommentMe
 		id := row.ItemID
 		switch row.TypeID {
 		case schema.CommentMessageTypeIDPictures:
-			identity, ok := pictures[id]
-			if !ok {
-				return nil, fmt.Errorf(idErrorFormat, errPictureNotFound, id)
+			if identity, ok := pictures[id]; ok {
+				routes[row.ID] = frontend.PictureRoute(identity)
 			}
-
-			routes[row.ID] = frontend.PictureRoute(identity)
 		case schema.CommentMessageTypeIDItems:
-			kind, ok := items[id]
-			if !ok {
-				return nil, fmt.Errorf(idErrorFormat, errItemNotFound, id)
-			}
-
-			routes[row.ID], err = itemMessageRoute(id, kind)
-			if err != nil {
-				return nil, err
+			if route, routeErr := itemMessageRoute(id, items[id]); routeErr == nil {
+				routes[row.ID] = route
 			}
 		case schema.CommentMessageTypeIDArticles:
-			slug, ok := articles[id]
-			if !ok {
-				return nil, fmt.Errorf(idErrorFormat, errArticleNotFound, id)
+			if slug, ok := articles[id]; ok {
+				routes[row.ID] = frontend.ArticleRoute(slug)
 			}
-
-			routes[row.ID] = frontend.ArticleRoute(slug)
 		case schema.CommentMessageTypeIDForums:
 			routes[row.ID] = frontend.ForumsMessageRoute(row.ID)
 		case schema.CommentMessageTypeIDVotings:
 			routes[row.ID] = frontend.VotingRoute(id)
 		default:
-			return nil, fmt.Errorf(idErrorFormat, errUnknownTypeID, row.TypeID)
+			// A legacy target without a route must not hide other previews.
+			continue
 		}
 	}
 

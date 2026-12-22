@@ -563,3 +563,20 @@ func TestPictureCommentFilterCountsEachMessageOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, pages.TotalItemCount)
 }
+
+func TestMessageRoutesSkipMissingTargets(t *testing.T) {
+	t.Parallel()
+	repo, _ := createRepository(t)
+	routes, err := repo.MessageRoutes(t.Context(), []*schema.CommentMessageRow{
+		{ID: 1, TypeID: schema.CommentMessageTypeIDArticles, ItemID: -1},
+		{ID: 2, TypeID: schema.CommentMessageTypeIDForums, ItemID: 1},
+		{ID: 3, TypeID: schema.CommentMessageTypeIDItems, ItemID: -1},
+		{ID: 4, TypeID: schema.CommentMessageTypeIDPictures, ItemID: -1},
+	})
+	require.NoError(t, err)
+	require.Len(t, routes, 1)
+	require.NotEmpty(t, routes[2])
+
+	_, err = repo.MessageRowRoute(t.Context(), schema.CommentMessageTypeIDArticles, -1, 1)
+	require.ErrorIs(t, err, errFailedToBuildURL)
+}

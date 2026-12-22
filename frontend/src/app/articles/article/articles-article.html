@@ -20,4 +20,5 @@
   <div class="card card-body">
     <div class="article clearfix" [innerHTML]="article.html"></div>
   </div>
+  <app-comments [itemID]="article.id" [typeID]="CommentsType.ARTICLES_TYPE_ID" />
 }
