@@ -6,6 +6,8 @@ import (
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/maps"
+	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres"
 	_ "github.com/lib/pq"
@@ -48,4 +50,33 @@ func TestItemPointsWithContentPreviews(t *testing.T) {
 			require.False(t, row.ImageID.Valid)
 		}
 	}
+}
+
+func TestPicturesRecheckApproval(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	db, pool, _ := testutil.NewPostgres(t, "../..")
+	_, err := pool.ExecContext(ctx, `
+		CREATE TEMP TABLE picture (id bigint, identity text, image_id bigint, status text, point geography);
+		INSERT INTO picture VALUES
+			(1, 'kept', 101, 'accepted', 'SRID=4326;POINT(1 1)'),
+			(2, 'withdrawn', 102, 'accepted', 'SRID=4326;POINT(2 2)');
+	`)
+	require.NoError(t, err)
+
+	repository := maps.NewRepository(db)
+	ids, err := repository.IndividualPictureIDs(ctx, 0, 0, 3, 3)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []int{1, 2}, ids)
+
+	_, err = db.Update(schema.PictureTable).
+		Set(goqu.Record{schema.PictureTableStatusColName: schema.PictureStatusInbox}).
+		Where(schema.PictureTableIDCol.Eq(2)).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+
+	rows, err := repository.Pictures(ctx, ids)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "kept", rows[0].Identity)
 }

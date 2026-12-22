@@ -31,8 +31,20 @@
       >Pictures</a
     >
   </div>
-  <button type="button" class="btn btn-secondary" (click)="toggleFullscreen()">
-    <i class="bi" [class.bi-fullscreen]="!isFullscreen()" [class.bi-fullscreen-exit]="isFullscreen()"></i>
+  <button
+    type="button"
+    class="btn btn-secondary"
+    aria-label="Fullscreen map"
+    i18n-aria-label="@@mapFullscreen"
+    [attr.aria-pressed]="isFullscreen()"
+    (click)="toggleFullscreen()"
+  >
+    <i
+      class="bi"
+      aria-hidden="true"
+      [class.bi-fullscreen]="!isFullscreen()"
+      [class.bi-fullscreen-exit]="isFullscreen()"
+    ></i>
   </button>
 </div>
 

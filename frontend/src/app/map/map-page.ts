@@ -68,8 +68,19 @@ function parseQueryParamNumber(value: null | string, fallback: number, min = -In
   return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
 
-function createMarker(lat: number, lng: number): Marker {
-  return marker([lat, lng], {
+// Leaflet repeats tiles horizontally, but positions markers at their literal longitude.
+function visiblePositions(bounds: LatLngBounds, location: {latitude: number; longitude: number}): LatLng[] {
+  const first = Math.ceil((bounds.getWest() - location.longitude) / 360);
+  const last = Math.floor((bounds.getEast() - location.longitude) / 360);
+  const positions: LatLng[] = [];
+  for (let copy = first; copy <= last; copy++) {
+    positions.push(latLng(location.latitude, location.longitude + copy * 360));
+  }
+  return positions;
+}
+
+function createMarker(position: LatLng): Marker {
+  return marker(position, {
     icon: icon({
       iconAnchor: [13, 41],
       iconSize: [25, 41],
@@ -91,12 +102,10 @@ function clusterSize(count: number): number {
   return 30;
 }
 
-function createClusterMarker(cluster: MapPictureCluster, onClick: () => void): Marker {
-  const lat = cluster.location?.latitude ?? 0;
-  const lng = cluster.location?.longitude ?? 0;
+function createClusterMarker(cluster: MapPictureCluster, position: LatLng, onClick: () => void): Marker {
   const size = clusterSize(cluster.count);
 
-  const m = marker([lat, lng], {
+  const m = marker(position, {
     icon: divIcon({
       className: 'map-cluster',
       html: `<span>${cluster.count}</span>`,
@@ -224,7 +233,7 @@ export class MapPage implements OnDestroy, OnInit {
               }
 
               this.loadFailed.set(false);
-              return this.loadMarkers(mode, bounds.toBBoxString()).pipe(
+              return this.loadMarkers(mode, bounds).pipe(
                 catchError((error: unknown) => {
                   this.loadFailed.set(true);
                   this.#toastService.handleError(error);
@@ -239,11 +248,12 @@ export class MapPage implements OnDestroy, OnInit {
       .subscribe();
   }
 
-  private loadMarkers(mode: MapMode, bounds: string): Observable<MapPicturePoints | MapPoints> {
+  private loadMarkers(mode: MapMode, viewport: LatLngBounds): Observable<MapPicturePoints | MapPoints> {
+    const bounds = viewport.toBBoxString();
     if (mode === 'pictures') {
       return this.#mapClient.getPicturePoints(new MapGetPicturePointsRequest({bounds})).pipe(
         tap((response) => {
-          this.renderPictureData(response.points ?? []);
+          this.renderPictureData(response.points ?? [], viewport);
         }),
       );
     }
@@ -252,7 +262,7 @@ export class MapPage implements OnDestroy, OnInit {
       .getPoints(new MapGetPointsRequest({bounds, language: this.#languageService.language, pointsOnly: false}))
       .pipe(
         tap((response) => {
-          this.renderData(response.points ?? []);
+          this.renderData(response.points ?? [], viewport);
         }),
       );
   }
@@ -303,12 +313,13 @@ export class MapPage implements OnDestroy, OnInit {
     this.markers = [];
   }
 
-  private renderData(data: MapPoint[]) {
+  private renderData(data: MapPoint[], bounds: LatLngBounds) {
     this.clearMarkers();
 
     for (const item of data) {
-      if (item.location) {
-        const m = createMarker(item.location.latitude, item.location.longitude);
+      if (!item.location) continue;
+      for (const position of visiblePositions(bounds, item.location)) {
+        const m = createMarker(position);
 
         const popup = new Popup();
         m.on('click', () => {
@@ -338,41 +349,40 @@ export class MapPage implements OnDestroy, OnInit {
     this.#cdr.markForCheck();
   }
 
-  private renderPictureData(points: MapPicturePoint[]) {
+  private renderPictureData(points: MapPicturePoint[], bounds: LatLngBounds) {
     this.clearMarkers();
 
-    for (const point of points) {
-      if (point.picture) {
-        this.markers.push(this.createPictureMarker(point.picture));
-      } else if (point.cluster) {
-        const cluster = point.cluster;
+    for (const {picture, cluster} of points) {
+      const location = picture?.location ?? cluster?.location;
+      if (!location) continue;
 
-        this.markers.push(
-          createClusterMarker(cluster, () => {
-            if (!this.#map || !cluster.location) {
-              return;
-            }
-
-            // Already as zoomed in as the tile layer allows: setView below would be a no-op
-            // and leave the cluster's pictures permanently unreachable, since the viewport
-            // (and so the backend's grid cell size, which is derived from it) can't shrink any
-            // further. Fall back to explicitly resolving the cluster instead of zooming.
-            if (this.#map.getZoom() >= this.#map.getMaxZoom()) {
-              this.resolveStuckCluster(cluster);
-
-              return;
-            }
-
-            this.#map.setView(
-              [cluster.location.latitude, cluster.location.longitude],
-              Math.min(this.#map.getZoom() + CLUSTER_ZOOM_STEP, this.#map.getMaxZoom()),
-            );
-          }),
-        );
+      for (const position of visiblePositions(bounds, location)) {
+        if (picture) {
+          this.markers.push(this.createPictureMarker(picture, position));
+        } else if (cluster) {
+          this.markers.push(
+            createClusterMarker(cluster, position, () => {
+              this.openCluster(position);
+            }),
+          );
+        }
       }
     }
 
     this.#cdr.markForCheck();
+  }
+
+  private openCluster(position: LatLng): void {
+    if (!this.#map) return;
+
+    const zoom = this.#map.getZoom();
+    const maxZoom = this.#map.getMaxZoom();
+    if (zoom >= maxZoom) {
+      this.resolveStuckCluster(position);
+      return;
+    }
+
+    this.#map.setView(position, Math.min(zoom + CLUSTER_ZOOM_STEP, maxZoom));
   }
 
   // Re-queries a small, fixed-size box around a cluster that can no longer be split apart by
@@ -380,16 +390,13 @@ export class MapPage implements OnDestroy, OnInit {
   // still reachable. Passes individual: true so the backend skips grid clustering for this
   // request entirely - re-clustering that same tiny box with the usual grid could still fragment
   // it into several small sub-clusters instead of a flat, browsable list.
-  private resolveStuckCluster(cluster: MapPictureCluster): void {
-    if (!cluster.location) {
-      return;
-    }
-
+  private resolveStuckCluster(position: LatLng): void {
+    const center = position.wrap();
     const bounds = [
-      cluster.location.longitude - CLUSTER_RESOLVE_DELTA,
-      cluster.location.latitude - CLUSTER_RESOLVE_DELTA,
-      cluster.location.longitude + CLUSTER_RESOLVE_DELTA,
-      cluster.location.latitude + CLUSTER_RESOLVE_DELTA,
+      center.lng - CLUSTER_RESOLVE_DELTA,
+      center.lat - CLUSTER_RESOLVE_DELTA,
+      center.lng + CLUSTER_RESOLVE_DELTA,
+      center.lat + CLUSTER_RESOLVE_DELTA,
     ].join(',');
 
     this.#clusterRequest?.unsubscribe();
@@ -401,13 +408,13 @@ export class MapPage implements OnDestroy, OnInit {
           this.#toastService.handleError(response);
         },
         next: (response) => {
-          this.showClusterResolutionPopup(cluster, response.points ?? []);
+          this.showClusterResolutionPopup(position, response.points ?? []);
         },
       });
   }
 
-  private showClusterResolutionPopup(cluster: MapPictureCluster, points: MapPicturePoint[]): void {
-    if (!this.#map || !cluster.location) {
+  private showClusterResolutionPopup(position: LatLng, points: MapPicturePoint[]): void {
+    if (!this.#map) {
       return;
     }
 
@@ -433,10 +440,7 @@ export class MapPage implements OnDestroy, OnInit {
       }
     }
 
-    new Popup()
-      .setLatLng([cluster.location.latitude, cluster.location.longitude])
-      .setContent(container)
-      .openOn(this.#map);
+    new Popup().setLatLng(position).setContent(container).openOn(this.#map);
   }
 
   // Real <a href> elements (built via the DOM API, not string interpolation, to avoid any HTML-
@@ -461,9 +465,7 @@ export class MapPage implements OnDestroy, OnInit {
     });
   }
 
-  private createPictureMarker(picture: MapSinglePicture): Marker {
-    const lat = picture.location?.latitude ?? 0;
-    const lng = picture.location?.longitude ?? 0;
+  private createPictureMarker(picture: MapSinglePicture, position: LatLng): Marker {
     const thumb = picture.thumb;
 
     const link = this.#document.createElement('a');
@@ -487,7 +489,7 @@ export class MapPage implements OnDestroy, OnInit {
       img.src = 'assets/marker-icon.png';
     }
 
-    return marker([lat, lng], {
+    return marker(position, {
       icon: divIcon({className: 'map-picture-marker-icon', html: link, iconAnchor, iconSize}),
     });
   }

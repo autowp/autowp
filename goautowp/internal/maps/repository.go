@@ -222,7 +222,10 @@ func (s *Repository) Pictures(ctx context.Context, ids []int) ([]Picture, error)
 		schema.PictureTableImageIDCol,
 	).
 		From(schema.PictureTable).
-		Where(schema.PictureTableIDCol.In(ids)).
+		Where(
+			schema.PictureTableIDCol.In(ids),
+			schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted),
+		).
 		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("maps.Pictures: query rows: %w", err)

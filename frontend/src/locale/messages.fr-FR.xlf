@@ -17138,6 +17138,14 @@ Supprimer l'utilisateur
         <source>Clear user filter</source>
         <target>Effacer le filtre par utilisateur</target>
       </trans-unit>
+      <trans-unit id="mapFullscreen" datatype="html">
+        <source>Fullscreen map</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/map/map-page.html</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+        <target state="translated">Carte en plein écran</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

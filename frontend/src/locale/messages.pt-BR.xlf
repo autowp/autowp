@@ -17116,6 +17116,14 @@ Use o mesmo botão, formulário ou o mesmo endereço para denunciar material que
         <source>Clear user filter</source>
         <target>Limpar filtro de usuário</target>
       </trans-unit>
+      <trans-unit id="mapFullscreen" datatype="html">
+        <source>Fullscreen map</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/map/map-page.html</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+        <target state="translated">Mapa em tela cheia</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
