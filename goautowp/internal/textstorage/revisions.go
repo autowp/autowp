@@ -6,45 +6,61 @@ import (
 	"fmt"
 
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/doug-martin/goqu/v9"
 )
 
 var ErrRevisionNotFound = errors.New("text revision not found")
 
-func (s *Repository) LatestRevision(ctx context.Context, id int64) (int64, error) {
-	var revision int64
+type Revision struct {
+	schema.TextstorageRevisionRow
 
-	found, err := s.db.Select(schema.TextstorageTextTableRevisionCol).
-		From(schema.TextstorageTextTable).
-		Where(schema.TextstorageTextTableIDCol.Eq(id)).
-		ScanValContext(ctx, &revision)
-	if err != nil {
-		return 0, fmt.Errorf("textstorage.LatestRevision: scan result: %w", err)
-	}
-
-	if !found {
-		return 0, ErrTextNotFound
-	}
-
-	return revision, nil
+	Number int64 `db:"revision"`
+	Latest int64 `db:"latest"`
 }
 
-func (s *Repository) Revision(ctx context.Context, id, revision int64) (schema.TextstorageRevisionRow, error) {
-	var row schema.TextstorageRevisionRow
+// History reads the requested revision and its predecessor from the same snapshot.
+// For non-moderators the query can only return the latest text.
+func (s *Repository) History(ctx context.Context, id, requested int64, moder bool) ([]Revision, error) {
+	if requested < 0 {
+		return nil, ErrRevisionNotFound
+	}
 
-	found, err := s.db.Select(schema.TextstorageRevisionTableTextCol, schema.TextstorageRevisionTableUserIDCol).
-		From(schema.TextstorageRevisionTable).
-		Where(
-			schema.TextstorageRevisionTableTextIDCol.Eq(id),
-			schema.TextstorageRevisionTableRevisionCol.Eq(revision),
-		).
-		ScanStructContext(ctx, &row)
+	latest := schema.TextstorageTextTableRevisionCol
+	revision := schema.TextstorageRevisionTableRevisionCol
+	target := goqu.COALESCE(goqu.Func("NULLIF", requested, 0), latest)
+
+	condition := goqu.Or(revision.Eq(latest))
+	if moder {
+		condition = goqu.Or(revision.Eq(target), revision.Eq(goqu.L("? - 1", target)))
+	}
+
+	var rows []Revision
+
+	err := s.db.Select(latest.As("latest"), revision,
+		schema.TextstorageRevisionTableTextCol, schema.TextstorageRevisionTableUserIDCol).
+		From(schema.TextstorageTextTable).
+		Join(schema.TextstorageRevisionTable,
+			goqu.On(schema.TextstorageRevisionTableTextIDCol.Eq(schema.TextstorageTextTableIDCol), condition)).
+		Where(schema.TextstorageTextTableIDCol.Eq(id)).
+		Order(revision.Desc()).
+		ScanStructsContext(ctx, &rows)
 	if err != nil {
-		return schema.TextstorageRevisionRow{}, fmt.Errorf("textstorage.Revision: scan result: %w", err)
+		return nil, fmt.Errorf("read text history: %w", err)
 	}
 
-	if !found {
-		return schema.TextstorageRevisionRow{}, ErrRevisionNotFound
+	if len(rows) == 0 {
+		return nil, ErrRevisionNotFound
 	}
 
-	return row, nil
+	current := rows[0]
+	if requested == 0 {
+		requested = current.Latest
+	}
+
+	if requested < 1 || requested > current.Latest ||
+		moder && (current.Number != requested || requested > 1 && len(rows) < 2) {
+		return nil, ErrRevisionNotFound
+	}
+
+	return rows, nil
 }

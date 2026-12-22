@@ -31,28 +31,18 @@ func (s *Server) GetText(ctx context.Context, in *pb.GetTextRequest) (*pb.GetTex
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	lastRevision, err := s.repository.LatestRevision(ctx, in.GetId())
-	if err != nil {
-		return nil, textError(err)
-	}
-
-	currentRevision := in.GetRevision()
-	if currentRevision == 0 {
-		currentRevision = lastRevision
-	}
-
-	if currentRevision < 1 || currentRevision > lastRevision {
-		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
-	}
-
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
-	if currentRevision != lastRevision && !isModer {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
 
-	current, err := s.repository.Revision(ctx, in.GetId(), currentRevision)
+	rows, err := s.repository.History(ctx, in.GetId(), in.GetRevision(), isModer)
 	if err != nil {
 		return nil, textError(err)
+	}
+
+	current := rows[0]
+
+	currentRevision := current.Number
+	if !isModer && in.GetRevision() != 0 && in.GetRevision() != currentRevision {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	result := &pb.GetTextResponse{
@@ -63,15 +53,11 @@ func (s *Server) GetText(ctx context.Context, in *pb.GetTextRequest) (*pb.GetTex
 	}
 
 	if currentRevision > 1 {
-		previous, err := s.repository.Revision(ctx, in.GetId(), currentRevision-1)
-		if err != nil {
-			return nil, textError(err)
-		}
-
+		previous := rows[1]
 		result.Prev = &pb.TextRevision{Text: previous.Text, Revision: currentRevision - 1, UserId: previous.UserID}
 	}
 
-	if currentRevision < lastRevision {
+	if currentRevision < current.Latest {
 		result.Next = &pb.TextRevision{Revision: currentRevision + 1}
 	}
 
