@@ -616,7 +616,14 @@ func canAggregateDescendantPictures(options *query.ItemListOptions, fields *Item
 func (s *Repository) List(
 	ctx context.Context, options *query.ItemListOptions, fields *ItemFields, orderBy OrderBy, pagination bool,
 ) ([]*Item, *util.Pages, error) {
-	selection, pages, err := s.listSelect(ctx, options, fields, orderBy, pagination, false)
+	selection, pages, err := s.listSelect(
+		ctx,
+		options,
+		fields,
+		orderBy,
+		pagination,
+		!pagination && options.Limit == 1 && options.Page <= 1,
+	)
 	if err != nil {
 		return nil, nil, err
 	}

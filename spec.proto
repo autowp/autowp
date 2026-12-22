@@ -1825,6 +1825,7 @@ message ItemsRequest {
   uint32 limit = 6;
   Order order = 9;
   uint32 page = 11;
+  bool skip_paginator = 12;
 }
 
 message PictureItemListOptions {

@@ -118,6 +118,7 @@ export class CatalogueIndex {
             fields,
             language: this.#languageService.language,
             limit: 1,
+            skipPaginator: true,
             options: new ItemListOptions({
               catname,
               typeId: ItemType.ITEM_TYPE_BRAND,

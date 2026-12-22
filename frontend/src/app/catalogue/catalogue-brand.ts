@@ -12,7 +12,8 @@ import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 
 export function createCatalogueBrand(
-  section: 'cars' | 'concepts' | 'engines' | 'mixed' | 'mixed-gallery' | 'mixed-picture' | 'mosts' | 'recent',
+  section:
+    'cars' | 'concepts' | 'cutaway' | 'engines' | 'mixed' | 'mixed-gallery' | 'mixed-picture' | 'mosts' | 'recent',
   perspective?: string,
 ) {
   const route = inject(ActivatedRoute);
@@ -43,6 +44,7 @@ export function createCatalogueBrand(
             }),
             language: languageService.language,
             limit: 1,
+            skipPaginator: true,
             options: new ItemListOptions({
               catname: name,
               typeId: ItemType.ITEM_TYPE_BRAND,

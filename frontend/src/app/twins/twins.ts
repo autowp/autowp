@@ -77,6 +77,7 @@ export class Twins {
             }),
             language: this.#languageService.language,
             limit: 1,
+            skipPaginator: true,
             options: new ItemListOptions({
               catname: brand,
               typeId: ItemType.ITEM_TYPE_BRAND,

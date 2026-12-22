@@ -550,7 +550,7 @@ func (s *Server) List(ctx context.Context, in *pb.ItemsRequest) (*pb.ItemList, e
 
 	order, options.SortByName = itemmapper.OrderFromProto(in.GetOrder())
 
-	res, pages, err := s.repository.List(ctx, options, fields, order, true)
+	res, pages, err := s.repository.List(ctx, options, fields, order, !in.GetSkipPaginator())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
