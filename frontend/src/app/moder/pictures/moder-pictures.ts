@@ -156,7 +156,7 @@ export class ModerPictures implements OnInit {
 
   protected readonly hasSelectedItem = signal(false);
   protected readonly bulkUpdating = signal(false);
-  #selected: string[] = [];
+  readonly #selected = new Set<string>();
 
   protected readonly status = signal<null | string>(null);
   protected readonly statusOptions = [
@@ -501,7 +501,7 @@ export class ModerPictures implements OnInit {
         );
         this.addedFrom().value.set(params.get('added_from') ?? '');
 
-        this.#selected = [];
+        this.#selected.clear();
         this.hasSelectedItem.set(false);
 
         const statuses = this.convertStatuses(this.status());
@@ -600,7 +600,7 @@ export class ModerPictures implements OnInit {
         }),
         map((response) => {
           const pictures = (response.items ?? []).map((picture) =>
-            Object.assign(picture, {selected: this.#selected.includes(picture.id)}),
+            Object.assign(picture, {selected: this.#selected.has(picture.id)}),
           );
           return {
             chunks: chunkBy<Picture>(pictures, 3),
@@ -648,14 +648,11 @@ export class ModerPictures implements OnInit {
 
   protected onPictureSelect(active: boolean, picture: Picture) {
     if (active) {
-      this.#selected.push(picture.id);
+      this.#selected.add(picture.id);
     } else {
-      const index = this.#selected.indexOf(picture.id);
-      if (index > -1) {
-        this.#selected.splice(index, 1);
-      }
+      this.#selected.delete(picture.id);
     }
-    this.hasSelectedItem.set(this.#selected.length > 0);
+    this.hasSelectedItem.set(this.#selected.size > 0);
   }
 
   // Accept a bare string too: on a deep link the query params seed these controls with "#<id>"
@@ -758,7 +755,7 @@ export class ModerPictures implements OnInit {
       return;
     }
 
-    const selected = pictures.filter((picture) => this.#selected.includes(picture.id));
+    const selected = pictures.filter((picture) => this.#selected.has(picture.id));
     if (selected.length === 0) {
       return;
     }
@@ -785,9 +782,8 @@ export class ModerPictures implements OnInit {
         }),
       )
       .subscribe((completedIds) => {
-        const completed = new Set(completedIds);
-        this.#selected = this.#selected.filter((id) => !completed.has(id));
-        this.hasSelectedItem.set(this.#selected.length > 0);
+        for (const id of completedIds) this.#selected.delete(id);
+        this.hasSelectedItem.set(this.#selected.size > 0);
         this.dataResource.reload();
       });
   }
@@ -802,7 +798,7 @@ export class ModerPictures implements OnInit {
     componentRef.setInput('pictureIds', [...this.#selected]);
 
     componentRef.instance.applied.subscribe(() => {
-      this.#selected = [];
+      this.#selected.clear();
       this.hasSelectedItem.set(false);
       this.dataResource.reload();
     });
