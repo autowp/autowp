@@ -24,8 +24,8 @@ import {
   CommentsSetDeletedRequest,
   CommentsVoteCommentRequest,
   ContentReportEntityType,
-  EditCommentRequest,
   ModeratorAttention,
+  UpdateCommentRequest,
 } from '@grpc/spec.pb';
 import {CommentsClient} from '@grpc/spec.pbsc';
 import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
@@ -248,8 +248,8 @@ export class CommentsList implements OnInit {
     void submit(editForm, async () => {
       try {
         const response = await firstValueFrom(
-          this.#commentsGrpc.editComment(
-            new EditCommentRequest({
+          this.#commentsGrpc.updateComment(
+            new UpdateCommentRequest({
               comment: new CommentMessage({id: message.id, text: editForm().value().trim()}),
               updateMask: new FieldMask({paths: ['text']}),
             }),

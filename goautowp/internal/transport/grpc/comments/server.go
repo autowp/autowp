@@ -150,16 +150,7 @@ func (s *Server) SetDeleted(
 	return &emptypb.Empty{}, nil
 }
 
-func (s *Server) UpdateComment(ctx context.Context, in *pb.UpdateCommentRequest) (*emptypb.Empty, error) {
-	_, err := s.EditComment(ctx, &pb.EditCommentRequest{Comment: in.GetComment(), UpdateMask: in.GetUpdateMask()})
-	if err != nil {
-		return nil, err
-	}
-
-	return &emptypb.Empty{}, nil
-}
-
-func (s *Server) EditComment(ctx context.Context, in *pb.EditCommentRequest) (*pb.EditCommentResponse, error) {
+func (s *Server) UpdateComment(ctx context.Context, in *pb.UpdateCommentRequest) (*pb.UpdateCommentResponse, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
@@ -175,7 +166,7 @@ func (s *Server) EditComment(ctx context.Context, in *pb.EditCommentRequest) (*p
 	}
 
 	if !util.Contains(in.GetUpdateMask().GetPaths(), "text") {
-		return &pb.EditCommentResponse{}, nil
+		return &pb.UpdateCommentResponse{}, nil
 	}
 
 	message, problems, err := commentMessageInputFilter.IsValidString(comment.GetText())
@@ -200,7 +191,7 @@ func (s *Server) EditComment(ctx context.Context, in *pb.EditCommentRequest) (*p
 		return nil, commentWriteError(err)
 	}
 
-	response := &pb.EditCommentResponse{Text: message}
+	response := &pb.UpdateCommentResponse{Text: message}
 	if updated.Valid {
 		response.UpdateTime = timestamppb.New(updated.Time)
 	}

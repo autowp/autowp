@@ -2,11 +2,13 @@ package integration
 
 import (
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
+	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -463,34 +465,38 @@ func TestUpdateOwnComment(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	_, err = client.UpdateComment(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
-		&pb.UpdateCommentRequest{
-			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Text: "second revision"},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"text"}},
-		},
-	)
-	require.NoError(t, err)
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken)
+	update := func(text string) *pb.UpdateCommentResponse {
+		t.Helper()
 
-	msg, err := client.GetMessage(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
-		&pb.GetMessageRequest{
-			Id:     commentItem.GetId(),
-			Fields: &pb.CommentMessageFields{Text: true},
-		},
-	)
-	require.NoError(t, err)
-	require.Equal(t, "second revision", msg.GetText())
-
-	edited, err := client.EditComment(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
-		&pb.EditCommentRequest{
-			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Text: "  third revision  "},
+		result, updateErr := client.UpdateComment(authCtx, &pb.UpdateCommentRequest{
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Text: text},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"text"}},
 		})
+		require.NoError(t, updateErr)
+
+		return result
+	}
+	silent := update("  second revision  ")
+	require.Equal(t, "second revision", silent.GetText())
+	require.Nil(t, silent.GetUpdateTime())
+
+	// Move the original post outside the silent edit window.
+	_, err = goquDB.Update(schema.CommentMessageTable).Set(goqu.Record{
+		schema.CommentMessageTableDatetimeColName: time.Now().Add(-time.Hour),
+	}).Where(schema.CommentMessageTableIDCol.Eq(commentItem.GetId())).Executor().ExecContext(ctx)
 	require.NoError(t, err)
+
+	edited := update("  third revision  ")
 	require.Equal(t, "third revision", edited.GetText())
-	require.Nil(t, edited.GetUpdateTime())
+	require.NotNil(t, edited.GetUpdateTime())
+
+	msg, err := client.GetMessage(authCtx, &pb.GetMessageRequest{
+		Id: commentItem.GetId(), Fields: &pb.CommentMessageFields{Text: true},
+	})
+	require.NoError(t, err)
+	require.Equal(t, edited.GetText(), msg.GetText())
+	require.Equal(t, edited.GetUpdateTime().AsTime(), msg.GetUpdateTime().AsTime())
 }
 
 func TestCompleteComment(t *testing.T) {
