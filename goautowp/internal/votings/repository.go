@@ -46,33 +46,62 @@ func (s *Repository) Voting(
 	id int32,
 	userID int64,
 ) (*Voting, []*VotingVariant, error) {
-	var st Voting
+	var rows []struct {
+		schema.VotingRow
 
-	success, err := s.db.Select(schema.VotingTableIDCol, schema.VotingTableNameCol, schema.VotingTableTextCol,
-		schema.VotingTableMultivariantCol, schema.VotingTableBeginDateCol, schema.VotingTableEndDateCol).
-		From(schema.VotingTable).
-		Where(schema.VotingTableIDCol.Eq(id)).
-		ScanStructContext(ctx, &st)
-	if err != nil {
-		return nil, nil, fmt.Errorf("votings.Voting: scan result: %w", err)
+		VariantID    sql.NullInt32  `db:"variant_id"`
+		VariantName  sql.NullString `db:"variant_name"`
+		VariantText  sql.NullString `db:"variant_text"`
+		VariantVotes sql.NullInt32  `db:"variant_votes"`
+		Voted        bool           `db:"voted"`
 	}
 
-	if !success {
+	err := s.db.Select(schema.VotingTableIDCol, schema.VotingTableNameCol, schema.VotingTableTextCol,
+		schema.VotingTableMultivariantCol, schema.VotingTableBeginDateCol, schema.VotingTableEndDateCol,
+		schema.VotingVariantTableIDCol.As("variant_id"), schema.VotingVariantTableNameCol.As("variant_name"),
+		schema.VotingVariantTableTextCol.As("variant_text"), schema.VotingVariantTableVotesCol.As("variant_votes"),
+		goqu.L("? IS NOT NULL", schema.VotingVariantVoteTableUserIDCol).As("voted")).
+		From(schema.VotingTable).
+		LeftJoin(schema.VotingVariantTable, goqu.On(schema.VotingVariantTableVotingIDCol.Eq(schema.VotingTableIDCol))).
+		LeftJoin(schema.VotingVariantVoteTable, goqu.On(
+			schema.VotingVariantVoteTableVotingVariantIDCol.Eq(schema.VotingVariantTableIDCol),
+			schema.VotingVariantVoteTableUserIDCol.Eq(userID))).
+		Where(schema.VotingTableIDCol.Eq(id)).
+		Order(schema.VotingVariantTablePositionCol.Asc(), schema.VotingVariantTableIDCol.Asc()).
+		ScanStructsContext(ctx, &rows)
+	if err != nil {
+		return nil, nil, fmt.Errorf("votings.Voting: scan poll: %w", err)
+	}
+
+	if len(rows) == 0 {
 		return nil, nil, sql.ErrNoRows
 	}
 
-	var vvRows []*VotingVariant
+	st := Voting{VotingRow: rows[0].VotingRow}
+	st.CanVote = eligible(&st.VotingRow, userID)
 
-	err = s.db.Select(schema.VotingVariantTableIDCol, schema.VotingVariantTableNameCol,
-		schema.VotingVariantTableTextCol, schema.VotingVariantTableVotesCol).
-		From(schema.VotingVariantTable).
-		Where(schema.VotingVariantTableVotingIDCol.Eq(st.ID)).
-		Order(schema.VotingVariantTablePositionCol.Asc()).
-		ScanStructsContext(ctx, &vvRows)
-	if err != nil {
-		return nil, nil, fmt.Errorf("votings.Voting: scan rows: %w", err)
+	vvRows := make([]*VotingVariant, 0, len(rows))
+	for _, row := range rows {
+		if row.Voted {
+			st.CanVote = false
+		}
+
+		if row.VariantID.Valid {
+			vvRows = append(vvRows, &VotingVariant{
+				ID:    row.VariantID.Int32,
+				Name:  row.VariantName.String,
+				Text:  row.VariantText,
+				Votes: row.VariantVotes.Int32,
+			})
+		}
 	}
 
+	st.MaxVotes = rankVariants(vvRows)
+
+	return &st, vvRows, nil
+}
+
+func rankVariants(vvRows []*VotingVariant) int32 {
 	var (
 		maxVotes int32
 		minVotes int32 = math.MaxInt32
@@ -98,14 +127,7 @@ func (s *Repository) Voting(
 		}
 	}
 
-	st.MaxVotes = maxVotes
-
-	st.CanVote, err = canVote(ctx, s.db.From(schema.VotingVariantVoteTable), &st.VotingRow, userID)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return &st, vvRows, nil
+	return maxVotes
 }
 
 func (s *Repository) Votes(ctx context.Context, id int32) ([]int64, error) {
@@ -200,18 +222,14 @@ func saveBallot(ctx context.Context, tx *goqu.TxDatabase, voting schema.VotingRo
 	return updateVotingVotesCount(ctx, tx, voting.ID)
 }
 
-func canVote(ctx context.Context, votes *goqu.SelectDataset, voting *schema.VotingRow, userID int64) (bool, error) {
-	if userID == 0 || voting == nil {
-		return false, nil
-	}
-
+func eligible(voting *schema.VotingRow, userID int64) bool {
 	now := time.Now()
 
-	if voting.BeginDate.After(now) {
-		return false, nil
-	}
+	return userID > 0 && !voting.BeginDate.After(now) && !voting.EndDate.Before(now)
+}
 
-	if voting.EndDate.Before(now) {
+func canVote(ctx context.Context, votes *goqu.SelectDataset, voting *schema.VotingRow, userID int64) (bool, error) {
+	if !eligible(voting, userID) {
 		return false, nil
 	}
 
@@ -233,9 +251,7 @@ func canVote(ctx context.Context, votes *goqu.SelectDataset, voting *schema.Voti
 func updateVariantVotesCount(ctx context.Context, tx *goqu.TxDatabase, variantIDs []int32) error {
 	_, err := tx.Update(schema.VotingVariantTable).
 		Set(goqu.Record{
-			schema.VotingVariantTableVotesColName: tx.Select(goqu.COUNT(goqu.Star())).
-				From(schema.VotingVariantVoteTable).
-				Where(schema.VotingVariantVoteTableVotingVariantIDCol.Eq(schema.VotingVariantTableIDCol)),
+			schema.VotingVariantTableVotesColName: goqu.L("? + 1", schema.VotingVariantTableVotesCol),
 		}).
 		Where(schema.VotingVariantTableIDCol.In(variantIDs)).
 		Executor().ExecContext(ctx)
@@ -245,12 +261,7 @@ func updateVariantVotesCount(ctx context.Context, tx *goqu.TxDatabase, variantID
 
 func updateVotingVotesCount(ctx context.Context, tx *goqu.TxDatabase, votingID int32) error {
 	_, err := tx.Update(schema.VotingTable).Set(goqu.Record{
-		schema.VotingTableVotesColName: tx.Select(goqu.COUNT(goqu.DISTINCT(schema.VotingVariantVoteTableUserIDCol))).
-			From(schema.VotingVariantVoteTable).
-			Join(schema.VotingVariantTable, goqu.On(
-				schema.VotingVariantVoteTableVotingVariantIDCol.Eq(schema.VotingVariantTableIDCol),
-			)).
-			Where(schema.VotingVariantTableVotingIDCol.Eq(schema.VotingTableIDCol)),
+		schema.VotingTableVotesColName: goqu.L("? + 1", schema.VotingTable.Col(schema.VotingTableVotesColName)),
 	}).Where(schema.VotingTableIDCol.Eq(votingID)).
 		Executor().ExecContext(ctx)
 
