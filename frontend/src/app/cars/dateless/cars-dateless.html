@@ -19,6 +19,8 @@
     <div class="col-md-8 offset-md-2">
       @for (item of data.items; track item.id) {
         <app-item [item]="item" />
+      } @empty {
+        <p class="text-muted" i18n>Nothing found</p>
       }
 
       @if (data.paginator) {

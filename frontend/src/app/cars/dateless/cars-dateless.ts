@@ -8,6 +8,7 @@ import {
   ItemFields,
   ItemListOptions,
   ItemsRequest,
+  ItemType,
   PictureItemListOptions,
   PictureItemType,
   PictureListOptions,
@@ -63,9 +64,6 @@ export class CarsDateless implements OnInit {
             childsCount: true,
             description: true,
             design: true,
-            engineVehicles: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true, route: true}),
-            }),
             route: true,
             nameDefault: true,
             nameHtml: true,
@@ -83,6 +81,7 @@ export class CarsDateless implements OnInit {
           limit: 10,
           options: new ItemListOptions({
             dateless: true,
+            typeId: ItemType.ITEM_TYPE_VEHICLE,
           }),
           order: ItemsRequest.Order.AGE,
           page,
@@ -93,6 +92,6 @@ export class CarsDateless implements OnInit {
   protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
-    this.#pageEnv.set({pageId: PageId.HOME});
+    this.#pageEnv.set({pageId: PageId.CATALOGUE_CARS});
   }
 }
