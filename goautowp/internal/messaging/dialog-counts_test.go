@@ -180,5 +180,11 @@ func TestInboxReplyAvailability(t *testing.T) {
 		for _, row := range rows {
 			require.Equal(t, row.DialogWithUserID == 9 || (admin && row.DialogWithUserID == 8), row.CanReply)
 		}
+
+		for recipient, expected := range map[int64]bool{8: admin, 9: true, 10: false, 11: false} {
+			allowed, err := repo.CanSendTo(ctx, 7, recipient, admin)
+			require.NoError(t, err)
+			require.Equal(t, expected, allowed)
+		}
 	}
 }

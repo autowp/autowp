@@ -264,8 +264,10 @@ func TestProgressOmitsUnstartedAndMaxedSeries(t *testing.T) {
 	ctx := t.Context()
 	userID := createRandomUser(t, db)
 
+	counters := db.From(schema.UserAchievementProgressTable)
+
 	// No activity at all yet: no progress entries.
-	progress, err := repo.Progress(ctx, userID, map[string]bool{})
+	progress, err := readProgress(ctx, counters, userID, map[string]bool{})
 	require.NoError(t, err)
 	require.Empty(t, progress)
 
@@ -273,7 +275,7 @@ func TestProgressOmitsUnstartedAndMaxedSeries(t *testing.T) {
 		require.NoError(t, repo.GrantCommentPosted(ctx, userID))
 	}
 
-	progress, err = repo.Progress(ctx, userID, map[string]bool{})
+	progress, err = readProgress(ctx, counters, userID, map[string]bool{})
 	require.NoError(t, err)
 	require.Len(t, progress, 1)
 	require.Equal(t, "commentator-bronze", progress[0].Code)
@@ -282,13 +284,13 @@ func TestProgressOmitsUnstartedAndMaxedSeries(t *testing.T) {
 
 	// Once the bronze tier is (simulated as) earned, progress should point at the
 	// next tier instead.
-	progress, err = repo.Progress(ctx, userID, map[string]bool{"commentator-bronze": true})
+	progress, err = readProgress(ctx, counters, userID, map[string]bool{"commentator-bronze": true})
 	require.NoError(t, err)
 	require.Len(t, progress, 1)
 	require.Equal(t, "commentator-silver", progress[0].Code)
 
 	// If every tier in the series is already earned, no progress entry remains.
-	progress, err = repo.Progress(ctx, userID, map[string]bool{
+	progress, err = readProgress(ctx, counters, userID, map[string]bool{
 		"commentator-bronze":   true,
 		"commentator-silver":   true,
 		"commentator-gold":     true,

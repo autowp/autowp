@@ -14,7 +14,6 @@ import (
 
 const (
 	testWaitTimeout   = time.Second
-	testPollInterval  = 10 * time.Millisecond
 	testNoMsgDeadline = 200 * time.Millisecond
 )
 
@@ -58,12 +57,12 @@ func TestHubBroadcastFiltersByUserID(t *testing.T) {
 	defer func() { require.NoError(t, connB.Close()) }()
 	defer func() { require.NoError(t, respB.Body.Close()) }()
 
-	require.Eventually(t, func() bool {
-		hub.mu.Lock()
-		defer hub.mu.Unlock()
-
-		return len(hub.clients[1]) == 1 && len(hub.clients[2]) == 1
-	}, testWaitTimeout, testPollInterval)
+	for _, conn := range []*websocket.Conn{connA, connB} {
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(testWaitTimeout)))
+		_, msg, err := conn.ReadMessage()
+		require.NoError(t, err)
+		require.Equal(t, messagesChangedFrame, msg)
+	}
 
 	hub.Broadcast([]int64{1})
 

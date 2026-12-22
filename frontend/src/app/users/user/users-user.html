@@ -42,14 +42,15 @@
         }
         <p i18n>Database id: {{ user.id }}</p>
         <app-social-contact-list [contacts]="user.contacts ?? []" />
-        @if (user && isNotMe()) {
+        @if (!user.deleted && isNotMe()) {
           <app-resource-status [resource]="userPreferencesResource" />
           @if (blockedByTargetData()) {
             <p class="text-muted">
               <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>
               <ng-container i18n>This user does not accept messages from you</ng-container>
             </p>
-          } @else if (authenticated() === false || blockedByTargetData() === false) {
+          }
+          @if (authenticated() === false || blockedByTargetData() === false || isAdmin()) {
             <p>
               <i class="bi bi-reply me-1" aria-hidden="true"></i>
               <a href="#" i18n (click)="openMessageForm(user)">Send personal message</a>
@@ -264,19 +265,17 @@
                   </button>
                 </p>
               }
-              @if (canDeleteUser(); as canDeleteUser) {
-                @if (canDeleteUser) {
-                  <p>
-                    <button
-                      type="button"
-                      class="btn btn-danger btn-block btn-delete-user"
-                      i18n
-                      (click)="deleteUser(user)"
-                    >
-                      Delete user
-                    </button>
-                  </p>
-                }
+              @if (isAdmin()) {
+                <p>
+                  <button
+                    type="button"
+                    class="btn btn-danger btn-block btn-delete-user"
+                    i18n
+                    (click)="deleteUser(user)"
+                  >
+                    Delete user
+                  </button>
+                </p>
               }
               @if (user.lastIp) {
                 <p><ng-container i18n>Last visit from IP-address:</ng-container> {{ user.lastIp }}</p>

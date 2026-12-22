@@ -80,7 +80,7 @@ export class UsersUser {
 
   protected readonly banPeriods = banPeriods;
   protected readonly banForm = createBanForm();
-  protected readonly canDeleteUser = this.#auth.hasRole(Role.ADMIN);
+  protected readonly isAdmin = this.#auth.hasRole(Role.ADMIN);
   protected readonly canViewIp = this.#auth.hasRole(Role.MODER);
   protected readonly canBan = this.#auth.hasRole(Role.USERS_MODER);
   protected readonly isModer = this.#auth.hasRole(Role.MODER);

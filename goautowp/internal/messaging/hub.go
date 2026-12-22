@@ -61,6 +61,8 @@ func (h *Hub) Register(userID int64, conn *websocket.Conn) *Client {
 	}
 
 	h.clients[userID][client] = struct{}{}
+	// Refresh changes missed before this connection was registered.
+	client.send <- messagesChangedFrame
 
 	return client
 }

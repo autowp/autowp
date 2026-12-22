@@ -280,7 +280,7 @@ type SeriesProgress struct {
 	Threshold int64
 }
 
-// Progress computes, for each tiered series, the next not-yet-earned tier and how close
+// readProgress computes, for each tiered series, the next not-yet-earned tier and how close
 // userID is to it — one query against the persisted user_achievement_progress counters,
 // not four live COUNTs against source tables. A series is omitted entirely if the user
 // has no counter row at all (never done that action) — this is what keeps a random
@@ -289,13 +289,12 @@ type SeriesProgress struct {
 // appears for users who've actually moderated. Also omitted if every tier in the series is already earned
 // (maxed out). "Top pictures contributor" and "Veteran" are intentionally not part of
 // this (rank-relative / date-based, no clean incremental "current/threshold" to show).
-func (s *Repository) Progress(
-	ctx context.Context, userID int64, earnedCodes map[string]bool,
+func readProgress(
+	ctx context.Context, countersQuery *goqu.SelectDataset, userID int64, earnedCodes map[string]bool,
 ) ([]SeriesProgress, error) {
 	var counters []schema.UserAchievementProgressRow
 
-	err := s.db.Select(schema.UserAchievementProgressTableMetricCol, schema.UserAchievementProgressTableCountCol).
-		From(schema.UserAchievementProgressTable).
+	err := countersQuery.Select(schema.UserAchievementProgressTableMetricCol, schema.UserAchievementProgressTableCountCol).
 		Join(schema.UserTable, goqu.On(schema.UserAchievementProgressTableUserIDCol.Eq(schema.UserTableIDCol))).
 		Where(schema.UserTableDeletedCol.IsFalse(), schema.UserAchievementProgressTableUserIDCol.Eq(userID)).
 		ScanStructsContext(ctx, &counters)
@@ -341,9 +340,15 @@ type UserAchievementsResult struct {
 }
 
 func (s *Repository) UserAchievements(ctx context.Context, userID int64) (*UserAchievementsResult, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin achievement snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	var earned []schema.UserAchievementCodeRow
 
-	err := s.db.Select(schema.AchievementTableCodeCol, schema.UserAchievementTableCreatedAtCol).
+	err = tx.Select(schema.AchievementTableCodeCol, schema.UserAchievementTableCreatedAtCol).
 		From(schema.UserAchievementTable).
 		Join(schema.AchievementTable, goqu.On(schema.UserAchievementTableAchievementIDCol.Eq(schema.AchievementTableIDCol))).
 		Join(schema.UserTable, goqu.On(schema.UserAchievementTableUserIDCol.Eq(schema.UserTableIDCol))).
@@ -359,9 +364,13 @@ func (s *Repository) UserAchievements(ctx context.Context, userID int64) (*UserA
 		earnedCodes[row.Code] = true
 	}
 
-	progress, err := s.Progress(ctx, userID, earnedCodes)
+	progress, err := readProgress(ctx, tx.From(schema.UserAchievementProgressTable), userID, earnedCodes)
 	if err != nil {
 		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("finish achievement snapshot: %w", err)
 	}
 
 	return &UserAchievementsResult{Earned: withoutSupersededTiers(earned, earnedCodes), Progress: progress}, nil

@@ -17,7 +17,7 @@ import {MessageDialogService} from 'app/message-dialog/message-dialog.service';
 import {Paginator} from 'app/paginator/paginator/paginator';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
-import {map, of, switchMap, tap, timer} from 'rxjs';
+import {finalize, map, of, switchMap, tap, timer} from 'rxjs';
 
 @Component({
   selector: 'app-account-messages',
@@ -35,8 +35,12 @@ export class AccountMessages {
 
   readonly #auth = inject(AuthService);
   readonly #revision = signal(0);
+  protected readonly clearing = signal(false);
   readonly folder = input('inbox', {
-    transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? 'inbox',
+    transform: (value: RouteParam) => {
+      const folder = Array.isArray(value) ? value[0] : value;
+      return folder === 'sent' || folder === 'system' || folder === 'dialog' ? folder : 'inbox';
+    },
   });
   readonly page = input(1, {
     transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
@@ -133,14 +137,23 @@ export class AccountMessages {
   }
 
   protected clearFolder(folder: string) {
-    this.#messageService.clearFolder$(folder).subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
-      },
-      next: () => {
-        this.#revision.update((value) => value + 1);
-      },
-    });
+    if (this.clearing()) return;
+    this.clearing.set(true);
+    this.#messageService
+      .clearFolder$(folder)
+      .pipe(
+        finalize(() => {
+          this.clearing.set(false);
+        }),
+      )
+      .subscribe({
+        error: (response: unknown) => {
+          this.#toastService.handleError(response);
+        },
+        next: () => {
+          this.#revision.update((value) => value + 1);
+        },
+      });
   }
 
   protected openMessageForm(folder: string, userId: string) {

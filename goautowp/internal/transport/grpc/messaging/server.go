@@ -222,11 +222,13 @@ func (s *Server) GetMessages(
 	var sendingBlocked bool
 
 	admin := util.Contains(userCtx.Roles, users.RoleAdmin)
-	if in.GetFolder() == "dialog" && in.GetUserId() != 0 && !admin {
-		sendingBlocked, err = s.repository.IsBlacklisted(ctx, in.GetUserId(), userCtx.UserID)
+	if in.GetFolder() == "dialog" && in.GetUserId() != 0 {
+		allowed, err := s.repository.CanSendTo(ctx, userCtx.UserID, in.GetUserId(), admin)
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
 		}
+
+		sendingBlocked = !allowed
 	}
 
 	var (
@@ -269,7 +271,7 @@ func (s *Server) GetMessages(
 			Text:            msg.Text,
 			IsNew:           msg.IsNew,
 			CanDelete:       msg.CanDelete,
-			CanReply:        msg.CanReply,
+			CanReply:        msg.CanReply && !sendingBlocked,
 			CreateTime:      timestamppb.New(msg.Date),
 			AllMessagesLink: msg.AllMessagesLink,
 			DialogCount:     msg.DialogCount,

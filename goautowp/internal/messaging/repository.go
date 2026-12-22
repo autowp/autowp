@@ -311,6 +311,17 @@ func (s *Repository) IsBlacklisted(
 	return isBlacklisted(ctx, s.db.From(schema.UserUserPreferencesTable), byUserID, targetUserID)
 }
 
+func (s *Repository) CanSendTo(ctx context.Context, userID, recipientID int64, admin bool) (bool, error) {
+	var id int64
+
+	found, err := s.replyRecipients(userID, admin).Where(schema.UserTableIDCol.Eq(recipientID)).ScanValContext(ctx, &id)
+	if err != nil {
+		return false, fmt.Errorf("load dialog recipient: %w", err)
+	}
+
+	return found, nil
+}
+
 func (s *Repository) GetInbox(
 	ctx context.Context,
 	userID int64,
@@ -730,13 +741,7 @@ func (s *Repository) setInboxReplyAvailability(
 		return nil
 	}
 
-	active := s.db.From(schema.UserTable).Select(schema.UserTableIDCol).
-		Where(schema.UserTableIDCol.In(slices.Collect(maps.Keys(peers))), schema.UserTableDeletedCol.IsFalse())
-	if !admin {
-		blocked := s.db.From(schema.UserUserPreferencesTable).Select(schema.UserUserPreferencesTableUserIDCol).
-			Where(schema.UserUserPreferencesTableToUserIDCol.Eq(userID), schema.UserUserPreferencesTableBlacklistCol.IsTrue())
-		active = active.Where(schema.UserTableIDCol.NotIn(blocked))
-	}
+	active := s.replyRecipients(userID, admin).Where(schema.UserTableIDCol.In(slices.Collect(maps.Keys(peers))))
 
 	var ids []int64
 	if err := active.ScanValsContext(ctx, &ids); err != nil {
@@ -752,6 +757,18 @@ func (s *Repository) setInboxReplyAvailability(
 	}
 
 	return nil
+}
+
+func (s *Repository) replyRecipients(userID int64, admin bool) *goqu.SelectDataset {
+	active := s.db.From(schema.UserTable).Select(schema.UserTableIDCol).
+		Where(schema.UserTableDeletedCol.IsFalse())
+	if !admin {
+		blocked := s.db.From(schema.UserUserPreferencesTable).Select(schema.UserUserPreferencesTableUserIDCol).
+			Where(schema.UserUserPreferencesTableToUserIDCol.Eq(userID), schema.UserUserPreferencesTableBlacklistCol.IsTrue())
+		active = active.Where(schema.UserTableIDCol.NotIn(blocked))
+	}
+
+	return active
 }
 
 func dialogPartnerID(userID int64, msg schema.PersonalMessageRow) int64 {

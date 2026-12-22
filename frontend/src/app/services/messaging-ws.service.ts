@@ -11,7 +11,7 @@ import {AuthService} from './auth-service';
 const RECONNECT_DELAY_MS = 3000;
 
 // Live push companion to MessageService: the backend sends a fixed, content-free
-// {"type":"messages"} frame over /ws/messages whenever a personal-messages list
+// {"type":"messages"} frame over /ws/messages on registration and whenever a personal-messages list
 // changed (send/delete/clear) for the connected user, and nothing else — the payload
 // itself is discarded, subscribers only care that *something* happened.
 //

@@ -14,13 +14,13 @@
     @if (data.paginator && data.paginator.totalItemCount) {
       @if (folder === 'sent') {
         <div class="mb-4">
-          <button type="button" class="btn btn-danger" i18n (click)="clearFolder('sent')">
+          <button type="button" class="btn btn-danger" i18n [disabled]="clearing()" (click)="clearFolder('sent')">
             Delete all sent messages
           </button>
         </div>
       } @else if (folder === 'system') {
         <div class="mb-4">
-          <button type="button" class="btn btn-danger" i18n (click)="clearFolder('system')">
+          <button type="button" class="btn btn-danger" i18n [disabled]="clearing()" (click)="clearFolder('system')">
             Delete all system notifications
           </button>
         </div>
