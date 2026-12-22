@@ -1,71 +1,84 @@
 import type {OnInit} from '@angular/core';
-import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
-import {form, FormField, maxLength, submit} from '@angular/forms/signals';
-import {Router} from '@angular/router';
 import {DeleteUserRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
 import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {AuthService} from '@services/auth-service';
+import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {browserWindow} from '@utils/browser-window';
+import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
 
-import {extractFieldViolations, fieldViolations2InvalidParams} from '../../grpc';
 import {ToastsService} from '../../toasts/toasts.service';
 
 @Component({
   selector: 'app-account-delete',
-  imports: [FormField, InvalidParamsPipe, RemarkModule],
+  imports: [RemarkModule],
   templateUrl: './account-delete.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountDelete implements OnInit {
-  readonly #router = inject(Router);
   readonly #auth = inject(AuthService);
+  readonly #keycloak = inject(Keycloak);
+  readonly #language = inject(LanguageService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #usersGrpc = inject(UsersClient);
-
-  readonly #model = signal({
-    password_old: '',
-  });
-  protected readonly form = form(this.#model, (path) => {
-    maxLength(path.password_old, 50);
-  });
-  protected readonly invalidParams = signal<InvalidParams>({});
+  readonly #window = browserWindow();
+  protected readonly user = this.#auth.user;
+  protected readonly pending = signal(false);
+  // This flag selects the confirmation UI only. The API checks the signed login time.
+  protected readonly confirmedUser = signal(
+    this.#window ? new URL(this.#window.location.href).searchParams.get('confirm') : null,
+  );
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.ACCOUNT_DELETE});
   }
 
-  protected submit() {
-    void submit(this.form, async () => {
-      try {
-        const user = await firstValueFrom(this.#auth.user$);
-        if (!user) {
-          return;
-        }
-        await firstValueFrom(
-          this.#usersGrpc.deleteUser(
-            new DeleteUserRequest({
-              password: this.#model().password_old,
-              userId: user.id,
-            }),
-          ),
-        );
-        await firstValueFrom(this.#auth.signOut$(), {defaultValue: undefined});
-        void this.#router.navigate(['/account/delete/deleted']);
-      } catch (error: unknown) {
-        this.#toastService.handleError(error);
-        if (error instanceof GrpcStatusEvent && error.statusCode === 3) {
-          const fieldViolations = extractFieldViolations(error);
-          this.invalidParams.set(fieldViolations2InvalidParams(fieldViolations));
-        }
-      }
-    });
+  protected async signIn() {
+    const user = this.user();
+    if (!this.#window || !user || this.pending()) return;
+    this.pending.set(true);
+    const redirect = new URL(this.#window.location.href);
+    redirect.searchParams.set('confirm', user.id);
+    try {
+      await this.#keycloak.login({
+        prompt: 'login',
+        maxAge: 0,
+        locale: this.#language.language,
+        redirectUri: redirect.href,
+      });
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+      this.pending.set(false);
+    }
+  }
+
+  protected async remove() {
+    const user = this.user();
+    if (!this.#window || !user || this.pending()) return;
+    if (this.confirmedUser() !== user.id) return;
+    this.pending.set(true);
+    try {
+      await firstValueFrom(this.#usersGrpc.deleteUser(new DeleteUserRequest({userId: user.id})));
+    } catch (error: unknown) {
+      if (error instanceof GrpcStatusEvent && error.statusCode === 9) this.confirmedUser.set(null);
+      this.#toastService.handleError(error);
+      this.pending.set(false);
+      return;
+    }
+
+    const redirectUri = new URL('account/delete/deleted', this.#window.document.baseURI).href;
+    try {
+      await this.#keycloak.logout({redirectUri});
+    } catch {
+      void this.#keycloak.clearToken();
+      this.#window.location.replace(redirectUri);
+    }
   }
 }

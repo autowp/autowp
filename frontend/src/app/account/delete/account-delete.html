@@ -11,29 +11,18 @@ By clicking the red button, all data concerning you will be anonymized or delete
 This process is irreversible, so think it over carefully and don't make a hasty decision."
   />
   <hr />
-  <form class="form-horizontal" novalidate (submit)="$event.preventDefault(); submit()">
-    <div class="mb-3 row">
-      <label class="col-md-2 col-form-label" for="password_old" i18n="@@user/password">Password</label>
-      <div class="col-md-10">
-        <input
-          id="password_old"
-          type="password"
-          size="50"
-          class="form-control"
-          [class.is-invalid]="invalidParams() && invalidParams()['password_old']"
-          [formField]="form.password_old"
-        />
-        @for (message of invalidParams() | invalidParams: 'password_old'; track message) {
-          <p class="invalid-feedback">{{ message }}</p>
-        }
-      </div>
-    </div>
-    <div class="row">
-      <div class="col-md-10 offset-md-2">
-        <button type="submit" class="btn btn-primary" [disabled]="form().submitting() || form().invalid()">
-          <ng-container i18n>send</ng-container>
-        </button>
-      </div>
-    </div>
-  </form>
+  @if (user(); as current) {
+    <p>{{ current.name }}</p>
+    @if (confirmedUser() === current.id) {
+      <button type="button" class="btn btn-danger" [disabled]="pending()" (click)="remove()">
+        <ng-container i18n>Confirm deletion</ng-container>
+      </button>
+    } @else {
+      <button type="button" class="btn btn-primary" [disabled]="pending()" (click)="signIn()">
+        <ng-container i18n="@@login/sign-in">Sign in</ng-container>
+      </button>
+    }
+  } @else {
+    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+  }
 </div>

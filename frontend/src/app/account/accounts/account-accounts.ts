@@ -9,13 +9,12 @@ import {Empty} from '@ngx-grpc/well-known-types';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {RemarkModule} from 'ngx-remark';
-import {map, tap} from 'rxjs';
+import {finalize, map, tap} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
 @Component({
   selector: 'app-account-accounts',
-  imports: [ResourceStatus, RemarkModule],
+  imports: [ResourceStatus],
   templateUrl: './account-accounts.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -39,23 +38,31 @@ export class AccountAccounts implements OnInit {
     this.accountsResource.hasValue() ? this.accountsResource.value() : undefined,
   );
 
-  protected readonly disconnectFailed = signal(false);
+  protected readonly removing = signal(false);
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.ACCOUNT});
   }
 
   protected remove(account: AccountsAccount) {
-    this.#usersClient.deleteUserAccount(new DeleteUserAccountRequest({id: account.id})).subscribe({
-      error: (response: unknown) => {
-        this.disconnectFailed.set(true);
-        this.#toastService.handleError(response);
-      },
-      next: () => {
-        this.#toastService.success($localize`Account removed`);
+    if (this.removing() || this.accountsResource.isLoading()) return;
+    this.removing.set(true);
+    this.#usersClient
+      .deleteUserAccount(new DeleteUserAccountRequest({id: account.id}))
+      .pipe(
+        finalize(() => {
+          this.removing.set(false);
+        }),
+      )
+      .subscribe({
+        error: (response: unknown) => {
+          this.#toastService.handleError(response);
+        },
+        next: () => {
+          this.#toastService.success($localize`Account removed`);
 
-        this.accountsResource.reload();
-      },
-    });
+          this.accountsResource.reload();
+        },
+      });
   }
 }

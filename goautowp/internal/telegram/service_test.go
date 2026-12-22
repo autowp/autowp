@@ -53,7 +53,6 @@ func TestInboxCommand(t *testing.T) {
 
 	usersRepo := users.NewRepository(
 		goquDB,
-		"",
 		cfg.Languages,
 		client,
 		cfg.Keycloak,

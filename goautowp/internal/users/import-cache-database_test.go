@@ -72,7 +72,7 @@ func TestUserImportCacheInvalidatesPersistentIdentityChanges(t *testing.T) {
 				(SELECT COALESCE(MAX(id), 0) + 1000 FROM public.users), false)`)
 			require.NoError(t, err)
 
-			repository := users.NewRepository(db, "", map[string]config.LanguageConfig{
+			repository := users.NewRepository(db, map[string]config.LanguageConfig{
 				"en": {Timezone: "UTC"},
 			}, gocloak.NewClient(keycloakServer.URL), config.KeycloakConfig{
 				Realm: "test", ClientID: "test", ClientSecret: "test",

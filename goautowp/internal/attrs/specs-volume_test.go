@@ -20,7 +20,7 @@ func TestSpecsVolumeStaysFreshAfterUserValueChanges(t *testing.T) {
 	t.Parallel()
 
 	repo, db := createRepositoryWithCallback(t, nil, users.InvalidateSpecsVolumeTx)
-	usersRepo := users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil)
+	usersRepo := users.NewRepository(db, nil, nil, config.KeycloakConfig{}, 0, nil)
 
 	ctx := t.Context()
 	userID := createRandomUser(t, db)

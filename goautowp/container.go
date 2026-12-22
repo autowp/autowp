@@ -1704,7 +1704,6 @@ func (s *Container) usersRepositoryLocked(ctx context.Context) (*users.Repositor
 
 		s.usersRepository = users.NewRepository(
 			db,
-			cfg.UsersSalt,
 			cfg.Languages,
 			s.keycloakLocked(),
 			cfg.Keycloak,
@@ -1935,11 +1934,6 @@ func (s *Container) usersGRPCServerLocked(ctx context.Context) (*usersgrpc.Serve
 			return nil, err
 		}
 
-		events, err := s.eventsLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		auth, err := s.authLocked(ctx)
 		if err != nil {
 			return nil, err
@@ -1953,7 +1947,6 @@ func (s *Container) usersGRPCServerLocked(ctx context.Context) (*usersgrpc.Serve
 		s.usersGrpcServer = usersgrpc.NewServer(
 			auth,
 			userRepository,
-			events,
 			cfg.Languages,
 			cfg.Captcha,
 			userExtractor,

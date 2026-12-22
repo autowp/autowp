@@ -13,7 +13,6 @@ import (
 
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/image/sampler"
-	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/transport/http/httperrors"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
@@ -168,7 +167,7 @@ func (s *Server) postPhotoAction(ctx *gin.Context) {
 
 	err = s.repository.SetUserPhoto(ctx.Request.Context(), userCtx.UserID, handle)
 	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
+		if errors.Is(err, users.ErrUserNotFound) {
 			ctx.Status(http.StatusNotFound)
 
 			return

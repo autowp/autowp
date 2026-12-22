@@ -1843,14 +1843,6 @@
         </context-group>
         <target state="translated">Conta removida</target>
       </trans-unit>
-      <trans-unit id="user/password" datatype="html">
-        <source>Password</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/delete/account-delete.html</context>
-          <context context-type="linenumber">16,20</context>
-        </context-group>
-        <target state="translated">Senha</target>
-      </trans-unit>
       <trans-unit id="4904034081851745592" datatype="html">
         <source>send</source>
         <context-group purpose="location">
@@ -14803,18 +14795,6 @@ Requisitos para as imagens adicionadas:
 **Pedimos encarecidamente** que, antes de adicionar imagens, você verifique se elas já não estão no catálogo.
 
 Chamamos sua atenção para o fato de que a adição de imagens é moderada. Ou seja, todas as imagens serão revisadas pelos principais membros do site antes de serem adicionadas ao catálogo.</target>
-      </trans-unit>
-      <trans-unit id="6709402656112567179" datatype="html">
-        <source>Failed to delete the account.
-
-This can happen if the linked account is your only way to sign in, i.e. no e-mail or other accounts are set.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/accounts/account-accounts.html</context>
-          <context context-type="linenumber">39,45</context>
-        </context-group>
-        <target state="translated">Não foi possível excluir a conta.
-
-Isso pode acontecer se a conta vinculada for sua única forma de login, ou seja, nenhum e-mail ou outra conta está definido.</target>
       </trans-unit>
       <trans-unit id="7077499683201547335" datatype="html">
         <source>model</source>

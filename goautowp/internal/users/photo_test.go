@@ -39,7 +39,17 @@ func TestConcurrentPhotoReplacement(t *testing.T) {
 	require.True(t, ok)
 
 	defer func() {
-		_, err := db.Delete(schema.UserTable).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
+		_, err := db.Delete(schema.LogEventUserTable).
+			Where(schema.LogEventUserTable.Col(schema.LogEventUserTableUserIDColName).Eq(userID)).
+			Executor().
+			ExecContext(ctx)
+		require.NoError(t, err)
+		_, err = db.Delete(schema.LogEventTable).
+			Where(schema.LogEventTableUserIDCol.Eq(userID)).
+			Executor().
+			ExecContext(ctx)
+		require.NoError(t, err)
+		_, err = db.Delete(schema.UserTable).Where(schema.UserTableIDCol.Eq(userID)).Executor().ExecContext(ctx)
 		require.NoError(t, err)
 	}()
 
@@ -75,7 +85,7 @@ func TestConcurrentPhotoReplacement(t *testing.T) {
 
 	updated := current()
 	require.NotEqual(t, old, updated)
-	deleted, err := repo.deletePhotoIfCurrent(ctx, userID, old)
+	deleted, err := repo.deletePhotoIfCurrent(ctx, userID, userID, old)
 	require.NoError(t, err)
 	require.False(t, deleted)
 	require.Equal(t, updated, current())
@@ -86,7 +96,11 @@ func TestConcurrentPhotoReplacement(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, body.Close())
 
-	deleted, err = repo.DeletePhoto(ctx, userID)
+	_, err = repo.DeletePhoto(ctx, userID, -1)
+	require.Error(t, err)
+	require.Equal(t, updated, current())
+
+	deleted, err = repo.DeletePhoto(ctx, userID, userID)
 	require.NoError(t, err)
 	require.True(t, deleted)
 

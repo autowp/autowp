@@ -39,7 +39,7 @@ func TestEnsureUserImportedCreatesAndSynchronizesUser(t *testing.T) {
 	}))
 	defer server.Close()
 
-	repository := users.NewRepository(db, "", map[string]config.LanguageConfig{
+	repository := users.NewRepository(db, map[string]config.LanguageConfig{
 		"en": {Timezone: "UTC"},
 	}, gocloak.NewClient(server.URL), config.KeycloakConfig{Realm: "test"}, 0, nil)
 	claims := users.Claims{

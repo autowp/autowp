@@ -1731,18 +1731,6 @@ Beteilige dich an [the translation of the site](https://github.com/autowp/autowp
           <context context-type="linenumber">16,17</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="6709402656112567179" datatype="html">
-        <source>Failed to delete the account.
-
-This can happen if the linked account is your only way to sign in, i.e. no e-mail or other accounts are set.</source>
-        <target state="translated">Das Konto konnte nicht gelöscht werden.
-
-Das kann passieren, wenn das verknüpfte Konto Ihre einzige Anmeldemöglichkeit ist, d. h. keine E-Mail-Adresse und keine weiteren Konten hinterlegt sind.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/accounts/account-accounts.html</context>
-          <context context-type="linenumber">39,45</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="8648013142848402213" datatype="html">
         <source>Account removed</source>
         <target state="translated">Konto entfernt</target>
@@ -1769,14 +1757,6 @@ Dieser Vorgang ist unumkehrbar. Überlegen Sie es sich daher gut und treffen Sie
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/account/delete/account-delete.html</context>
           <context context-type="linenumber">7,15</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="user/password" datatype="html">
-        <source>Password</source>
-        <target state="translated">Passwort</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/delete/account-delete.html</context>
-          <context context-type="linenumber">16,20</context>
         </context-group>
       </trans-unit>
       <trans-unit id="4904034081851745592" datatype="html">

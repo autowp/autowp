@@ -58,7 +58,6 @@ func TestExportCompensatesFailedBinding(t *testing.T) {
 
 	repo := users.NewRepository(
 		db,
-		"",
 		nil,
 		gocloak.NewClient(server.URL),
 		config.KeycloakConfig{Realm: "test"},

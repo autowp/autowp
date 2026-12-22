@@ -4,11 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
-	"github.com/autowp/goautowp/internal/audit"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
@@ -29,7 +28,6 @@ type Server struct {
 
 	auth           *authn.Service
 	userRepository *users.Repository
-	events         *audit.Recorder
 	languages      map[string]config.LanguageConfig
 	captcha        bool
 	userExtractor  *userextractor.Extractor
@@ -38,7 +36,6 @@ type Server struct {
 func NewServer(
 	auth *authn.Service,
 	userRepository *users.Repository,
-	events *audit.Recorder,
 	languages map[string]config.LanguageConfig,
 	captcha bool,
 	userExtractor *userextractor.Extractor,
@@ -46,7 +43,6 @@ func NewServer(
 	return &Server{
 		auth:           auth,
 		userRepository: userRepository,
-		events:         events,
 		languages:      languages,
 		captcha:        captcha,
 		userExtractor:  userExtractor,
@@ -118,22 +114,16 @@ func (s *Server) DeleteUser(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if !util.Contains(userCtx.Roles, users.RoleAdmin) {
-		if userCtx.UserID != in.GetUserId() {
-			return nil, status.Errorf(codes.Internal, "Forbidden")
-		}
+	if in.GetUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
 
-		match, err := s.userRepository.PasswordMatch(ctx, in.GetUserId(), in.GetPassword())
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+	if userCtx.UserID == in.GetUserId() {
+		if !recentLogin(userCtx.AuthTime, time.Now()) {
+			return nil, status.Error(codes.FailedPrecondition, "recent sign-in required")
 		}
-
-		if !match {
-			return nil, grpcerrors.FieldViolations([]*errdetails.BadRequest_FieldViolation{{
-				Field:       "oldPassword",
-				Description: "Password is incorrect",
-			}})
-		}
+	} else if !util.Contains(userCtx.Roles, users.RoleAdmin) {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
 	if _, err = s.userRepository.DeleteUserBy(ctx, in.GetUserId(), userCtx.UserID); err != nil {
@@ -141,6 +131,12 @@ func (s *Server) DeleteUser(
 	}
 
 	return &emptypb.Empty{}, nil
+}
+
+func recentLogin(authTime int64, now time.Time) bool {
+	const freshness = 5 * time.Minute
+
+	return authTime > 0 && authTime <= now.Unix() && authTime >= now.Add(-freshness).Unix()
 }
 
 func (s *Server) DisableUserCommentsNotifications(
@@ -295,17 +291,7 @@ func (s *Server) GetAccounts(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	rows, err := s.userRepository.UserAccounts(ctx, userCtx.UserID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	user, err := s.userRepository.User(
-		ctx,
-		&query.UserListOptions{ID: userCtx.UserID},
-		users.UserFields{},
-		users.OrderByNone,
-	)
+	rows, email, err := s.userRepository.UserAccounts(ctx, userCtx.UserID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -314,7 +300,7 @@ func (s *Server) GetAccounts(
 
 	for _, row := range rows {
 		if row.ServiceID != users.KeycloakExternalAccountID {
-			canRemove := users.CanRemoveAccount(user.EMail, rows, row)
+			canRemove := users.CanRemoveAccount(email, rows, row)
 			accounts = append(accounts, &pb.AccountsAccount{
 				Icon: "fa fa-" + strings.ReplaceAll(
 					row.ServiceID,
@@ -347,6 +333,10 @@ func (s *Server) DeleteUserAccount(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	err = s.userRepository.RemoveUserAccount(ctx, userCtx.UserID, in.GetId())
 	switch {
 	case errors.Is(err, users.ErrAccountRequired):
@@ -369,28 +359,25 @@ func (s *Server) DeleteUserPhoto(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	if !util.Contains(userCtx.Roles, users.RoleUsersModer) {
-		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	if userCtx.UserID == 0 {
+		return nil, status.Error(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if in.GetId() == 0 {
-		return nil, status.Errorf(codes.InvalidArgument, "id is zero")
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	success, err := s.userRepository.DeletePhoto(ctx, in.GetId())
+	if in.GetId() != userCtx.UserID && !util.Contains(userCtx.Roles, users.RoleUsersModer) {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	_, err = s.userRepository.DeletePhoto(ctx, in.GetId(), userCtx.UserID)
+	if errors.Is(err, users.ErrUserNotFound) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if success {
-		err = s.events.Add(ctx, audit.Event{
-			UserID:  userCtx.UserID,
-			Message: fmt.Sprintf("Удаление фотографии пользователя №%d", in.GetId()),
-			Users:   []int64{in.GetId()},
-		})
-		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
 	}
 
 	return &emptypb.Empty{}, nil

@@ -3,17 +3,18 @@
 </div>
 <app-resource-status [resource]="accountsResource" [empty]="accounts()?.length === 0" />
 @if (accounts(); as accounts) {
-  @if (accounts.length > 0 && !disconnectFailed()) {
+  @if (accounts.length > 0) {
     <div class="card card-body mb-4">
       @for (account of accounts; track account.id) {
         <div>
           <p>
             @if (account.canRemove) {
               <button
-                type="submit"
+                type="button"
                 class="btn btn-sm btn-danger me-3"
                 i18n-title
                 title="Remove"
+                [disabled]="removing() || accountsResource.isLoading()"
                 (click)="remove(account)"
               >
                 <i class="bi bi-x" aria-hidden="true"></i>
@@ -30,15 +31,4 @@
       }
     </div>
   }
-}
-
-@if (disconnectFailed()) {
-  <div class="card card-body">
-    <remark
-      i18n-markdown
-      markdown="Failed to delete the account.
-
-This can happen if the linked account is your only way to sign in, i.e. no e-mail or other accounts are set."
-    />
-  </div>
 }

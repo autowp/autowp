@@ -13,6 +13,7 @@ import (
 
 	"github.com/Nerzal/gocloak/v14"
 	"github.com/Nerzal/gocloak/v14/pkg/jwx"
+	"github.com/autowp/goautowp/internal/audit"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/image/sampler"
@@ -114,7 +115,6 @@ const (
 // Repository Main Object.
 type Repository struct {
 	db              *goqu.Database
-	usersSalt       string
 	languages       map[string]config.LanguageConfig
 	keycloak        *gocloak.GoCloak
 	keycloakConfig  config.KeycloakConfig
@@ -133,7 +133,6 @@ type UserPreferences struct {
 // NewRepository constructor.
 func NewRepository(
 	db *goqu.Database,
-	usersSalt string,
 	languages map[string]config.LanguageConfig,
 	keyCloak *gocloak.GoCloak,
 	keyCloakConfig config.KeycloakConfig,
@@ -142,7 +141,6 @@ func NewRepository(
 ) *Repository {
 	return &Repository{
 		db:              db,
-		usersSalt:       usersSalt,
 		languages:       languages,
 		keycloak:        keyCloak,
 		keycloakConfig:  keyCloakConfig,
@@ -289,6 +287,7 @@ func (s *Repository) Users(
 		sqSelect = sqSelect.Order(
 			aliasTable.Col(schema.UserTableDeletedColName).Asc(),
 			aliasTable.Col(schema.UserTableNameColName).Asc(),
+			aliasTable.Col(schema.UserTableIDColName).Asc(),
 		)
 	}
 
@@ -344,28 +343,6 @@ func (s *Repository) Users(
 	}
 
 	return result, pages, nil
-}
-
-func (s *Repository) PasswordMatch(
-	ctx context.Context,
-	userID int64,
-	password string,
-) (bool, error) {
-	var exists bool
-
-	succcess, err := s.db.Select(goqu.V(1)).
-		From(schema.UserTable).
-		Where(
-			schema.UserTablePasswordCol.Eq(goqu.Func("MD5", goqu.Func("CONCAT", s.usersSalt, password))),
-			schema.UserTableIDCol.Eq(userID),
-			schema.UserTableDeletedCol.IsFalse(),
-		).
-		ScanValContext(ctx, &exists)
-	if err != nil {
-		return false, fmt.Errorf("users.PasswordMatch: scan result: %w", err)
-	}
-
-	return succcess && exists, nil
 }
 
 // ResetDailyVotes computes and applies both values in one statement. Inactive
@@ -699,20 +676,37 @@ func (s *Repository) RefreshPicturesCount(ctx context.Context, userID int64) err
 }
 
 func (s *Repository) UserAccounts(
-	ctx context.Context,
-	userID int64,
-) ([]*schema.UserAccountRow, error) {
-	var rows []*schema.UserAccountRow
+	ctx context.Context, userID int64,
+) ([]*schema.UserAccountRow, *string, error) {
+	var rows []struct {
+		schema.UserAccountRow
 
-	err := s.db.Select(goqu.Star()).
-		From(schema.UserAccountTable).
+		Email *string `db:"email"`
+	}
+
+	err := s.db.From(schema.UserAccountTable).
+		Select(schema.UserAccountTable.All(), schema.UserTableEmailCol.As("email")).
+		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.UserAccountTableUserIDCol))).
 		Where(schema.UserAccountTableUserIDCol.Eq(userID)).
+		Order(schema.UserAccountTableIDCol.Asc()).
 		ScanStructsContext(ctx, &rows)
+	if err != nil {
+		return nil, nil, fmt.Errorf("users.UserAccounts: %w", err)
+	}
 
-	return rows, errutil.Wrap(err, "users.UserAccounts: scan rows")
+	accounts := make([]*schema.UserAccountRow, len(rows))
+
+	var email *string
+
+	for i := range rows {
+		accounts[i] = &rows[i].UserAccountRow
+		email = rows[i].Email
+	}
+
+	return accounts, email, nil
 }
 
-func (s *Repository) DeletePhoto(ctx context.Context, userID int64) (bool, error) {
+func (s *Repository) DeletePhoto(ctx context.Context, userID, actor int64) (bool, error) {
 	row, err := s.User(ctx, &query.UserListOptions{ID: userID}, UserFields{}, OrderByNone)
 	if err != nil {
 		return false, err
@@ -722,7 +716,7 @@ func (s *Repository) DeletePhoto(ctx context.Context, userID int64) (bool, error
 		return false, nil
 	}
 
-	return s.deletePhotoIfCurrent(ctx, userID, *row.Img)
+	return s.deletePhotoIfCurrent(ctx, userID, actor, *row.Img)
 }
 
 func (s *Repository) SetUserPhoto(ctx context.Context, userID int64, file io.ReadSeeker) error {
@@ -1092,8 +1086,14 @@ func (s *Repository) registerVisit(ctx context.Context, userID int64, ip net.IP)
 	return until, nil
 }
 
-func (s *Repository) deletePhotoIfCurrent(ctx context.Context, userID int64, imageID int) (bool, error) {
-	res, err := s.db.Update(schema.UserTable).Set(goqu.Record{schema.UserTableImgColName: nil}).
+func (s *Repository) deletePhotoIfCurrent(ctx context.Context, userID, actor int64, imageID int) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin avatar removal: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.Update(schema.UserTable).Set(goqu.Record{schema.UserTableImgColName: nil}).
 		Where(schema.UserTableIDCol.Eq(userID), schema.UserTableImgCol.Eq(imageID)).Executor().ExecContext(ctx)
 	if err != nil {
 		return false, fmt.Errorf("detach avatar: %w", err)
@@ -1108,7 +1108,27 @@ func (s *Repository) deletePhotoIfCurrent(ctx context.Context, userID int64, ima
 		return false, nil
 	}
 
-	return true, errutil.Wrap(s.imageStorage.RemoveDetached(ctx, imageID), "delete avatar")
+	if err := audit.AddTx(
+		ctx,
+		tx,
+		audit.Event{
+			UserID:  actor,
+			Message: fmt.Sprintf("Удаление фотографии пользователя №%d", userID),
+			Users:   []int64{userID},
+		},
+	); err != nil {
+		return false, fmt.Errorf("record avatar removal: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit avatar removal: %w", err)
+	}
+
+	if err := s.imageStorage.RemoveDetached(ctx, imageID); err != nil {
+		logging.Errorf("remove detached avatar %d of user %d: %s", imageID, userID, err)
+	}
+
+	return true, nil
 }
 
 func (s *Repository) updateVolumeBatch(ctx context.Context, lastID int64) (int64, error) {

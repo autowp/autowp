@@ -140,9 +140,10 @@ func (s *Service) ValidateToken(
 	}
 
 	return User{
-		UserID: id,
-		Roles:  claims.ResourceAccess.Autowp.Roles,
-		IP:     ip,
+		AuthTime: int64(claims.AuthTime),
+		UserID:   id,
+		Roles:    claims.ResourceAccess.Autowp.Roles,
+		IP:       ip,
 	}, nil
 }
 

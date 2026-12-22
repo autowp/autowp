@@ -294,14 +294,15 @@ func TestCreateUpdateDeleteUser(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, adminToken)
 
-	_, err = client.DeleteUser(
-		metadata.AppendToOutgoingContext(
-			ctx,
-			authn.AuthorizationHeader,
-			bearerPrefix+adminToken.AccessToken,
-		),
-		&pb.DeleteUserRequest{UserId: me.GetId(), Password: password},
-	)
+	self := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	_, err = client.DeleteUserPhoto(self, &pb.DeleteUserPhotoRequest{Id: me.GetId()})
+	require.NoError(t, err)
+	updated, err := client.Me(self, &pb.MeRequest{Fields: &pb.UserFields{Img: true}})
+	require.NoError(t, err)
+	require.Nil(t, updated.GetImg())
+	fresh := browserLogin(t, userEmail, password)
+	confirmed := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+fresh)
+	_, err = client.DeleteUser(confirmed, &pb.DeleteUserRequest{UserId: me.GetId()})
 	require.NoError(t, err)
 
 	_, err = pb.NewMessagingClient(conn).CreateMessage(
@@ -563,4 +564,34 @@ func TestUpdateUser(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Europe/Dublin", res.GetTimezone())
 	require.Equal(t, schema.RussianLanguageCode, res.GetLanguage())
+}
+
+func TestAccountMutationTargets(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewUsersClient(conn)
+	token, id := registerRandomUser(t)
+
+	ctx := metadata.AppendToOutgoingContext(t.Context(), authn.AuthorizationHeader, bearerPrefix+token)
+	for _, invalid := range []int64{0, -1} {
+		_, err := client.DeleteUser(ctx, &pb.DeleteUserRequest{UserId: invalid})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.DeleteUserPhoto(ctx, &pb.DeleteUserPhotoRequest{Id: invalid})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.DeleteUserAccount(ctx, &pb.DeleteUserAccountRequest{Id: invalid})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	_, err := client.DeleteUserPhoto(ctx, &pb.DeleteUserPhotoRequest{Id: id + 1})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	_, err = client.DeleteUser(ctx, &pb.DeleteUserRequest{UserId: id + 1})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+
+	cfg := cnt.Config()
+	admin, err := cnt.Keycloak().
+		Login(t.Context(), keycloakClientID, "", cfg.Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+	adminCtx := metadata.AppendToOutgoingContext(t.Context(), authn.AuthorizationHeader, bearerPrefix+admin.AccessToken)
+	_, err = client.DeleteUser(adminCtx, &pb.DeleteUserRequest{UserId: id})
+	require.NoError(t, err)
 }

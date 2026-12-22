@@ -13,7 +13,7 @@ func TestLimitedUserLists(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, pool, counter := newUsersTestDB(t)
-	repo := users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil)
+	repo := users.NewRepository(db, nil, nil, config.KeycloakConfig{}, 0, nil)
 	_, err := pool.ExecContext(ctx, `CREATE TEMP TABLE users (LIKE public.users INCLUDING ALL);
  INSERT INTO users (id,name,reg_date,specs_volume,pictures_total) OVERRIDING SYSTEM VALUE VALUES
  (3,'B',NOW(),10,20),(2,'A',NOW(),20,10),(1,'A',NOW(),20,10)`)

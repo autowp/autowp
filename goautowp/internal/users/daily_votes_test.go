@@ -12,7 +12,7 @@ func TestResetDailyVotes(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, pool, _ := newUsersTestDB(t)
-	repo := users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil)
+	repo := users.NewRepository(db, nil, nil, config.KeycloakConfig{}, 0, nil)
 	_, err := pool.ExecContext(ctx, `CREATE TEMP TABLE users (LIKE public.users INCLUDING ALL);
  INSERT INTO users (id,name,last_online,reg_date,votes_per_day,votes_left,deleted)
  OVERRIDING SYSTEM VALUE VALUES

@@ -42,7 +42,6 @@ func createRepository(t *testing.T) (*Repository, *goqu.Database) {
 
 	usersRepository := users.NewRepository(
 		goquDB,
-		cfg.UsersSalt,
 		cfg.Languages,
 		client,
 		cfg.Keycloak,

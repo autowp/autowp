@@ -110,7 +110,6 @@ func createRepositoryWithCallback(
 
 	usersRepository := users.NewRepository(
 		goquDB,
-		cfg.UsersSalt,
 		cfg.Languages,
 		client,
 		cfg.Keycloak,

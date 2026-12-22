@@ -37,7 +37,7 @@ func TestProfileContactRollback(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, _, logger := testutil.NewPostgres(t, "../..")
-	repo := users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil)
+	repo := users.NewRepository(db, nil, nil, config.KeycloakConfig{}, 0, nil)
 	row := schema.UsersRow{ID: profileUser(t, db), Timezone: "Europe/Paris"}
 	original := schema.UserContactRow{Platform: schema.UserContactPlatformGitHub, Username: "original"}
 	require.NoError(t, repo.UpdateUser(ctx, row, []string{"contacts"}, []schema.UserContactRow{original}))
@@ -89,7 +89,7 @@ func TestLinkedAccountRemoval(t *testing.T) {
 	db, pool, _ := newUsersTestDB(t)
 	pool.SetMaxOpenConns(3)
 
-	repo := users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil)
+	repo := users.NewRepository(db, nil, nil, config.KeycloakConfig{}, 0, nil)
 	owner, other := profileUser(t, db), profileUser(t, db)
 	link := func(userID int64, service string) int64 {
 		t.Helper()
@@ -106,6 +106,12 @@ func TestLinkedAccountRemoval(t *testing.T) {
 		return id
 	}
 	first, second := link(owner, "github"), link(owner, "google")
+	linked, _, err := repo.UserAccounts(ctx, owner)
+	require.NoError(t, err)
+	require.Len(t, linked, 2)
+	require.Equal(t, first, linked[0].ID)
+	require.Equal(t, second, linked[1].ID)
+
 	protected := link(other, users.KeycloakExternalAccountID)
 	require.ErrorIs(t, repo.RemoveUserAccount(ctx, other, first), sql.ErrNoRows)
 	require.ErrorIs(t, repo.RemoveUserAccount(ctx, other, protected), users.ErrAccountRequired)
@@ -124,7 +130,7 @@ func TestLinkedAccountRemoval(t *testing.T) {
 	require.NoError(t, successErr)
 	require.ErrorIs(t, deniedErr, users.ErrAccountRequired)
 
-	accounts, err := repo.UserAccounts(ctx, owner)
+	accounts, _, err := repo.UserAccounts(ctx, owner)
 	require.NoError(t, err)
 	require.Len(t, accounts, 1)
 
@@ -133,7 +139,7 @@ func TestLinkedAccountRemoval(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, deleted)
 
-		accounts, err := repo.UserAccounts(ctx, id)
+		accounts, _, err := repo.UserAccounts(ctx, id)
 		require.NoError(t, err)
 		require.Empty(t, accounts)
 	}

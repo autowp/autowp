@@ -1,7 +1,7 @@
 import type {User} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
@@ -268,6 +268,8 @@ export class UsersUser {
 
   protected readonly errorMessage = errorMessage;
 
+  protected readonly deleting = signal(false);
+
   constructor() {
     effect(() => {
       if (isNotFoundError(this.userResource.error())) {
@@ -349,39 +351,26 @@ export class UsersUser {
     });
   }
 
-  protected deletePhoto(user: User) {
-    if (!this.#window?.confirm('Are you sure?')) {
-      return;
-    }
-
-    this.#usersGrpc.deleteUserPhoto(new DeleteUserPhotoRequest({id: user.id})).subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
-      },
-      next: () => {
-        this.userResource.reload();
-      },
-    });
+  protected async deletePhoto(user: User) {
+    await this.deleteResource(user, true);
   }
-
-  protected deleteUser(user: User) {
-    if (!this.#window?.confirm('Are you sure?')) {
-      return;
+  protected async deleteUser(user: User) {
+    await this.deleteResource(user, false);
+  }
+  private async deleteResource(user: User, photo: boolean) {
+    if (this.deleting() || this.userResource.isLoading() || !this.#window?.confirm($localize`Confirm deletion`)) return;
+    this.deleting.set(true);
+    try {
+      const request = photo
+        ? this.#usersGrpc.deleteUserPhoto(new DeleteUserPhotoRequest({id: user.id}))
+        : this.#usersGrpc.deleteUser(new DeleteUserRequest({userId: user.id}));
+      await firstValueFrom(request);
+      if (this.userData() === user) this.userResource.reload();
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.deleting.set(false);
     }
-    this.#usersGrpc
-      .deleteUser(
-        new DeleteUserRequest({
-          userId: user.id,
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          this.userResource.reload();
-        },
-      });
   }
 
   protected removeFromBlacklist(ip: string) {

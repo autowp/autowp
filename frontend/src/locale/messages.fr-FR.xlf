@@ -1843,14 +1843,6 @@
         </context-group>
         <target state="translated">Compte supprimé</target>
       </trans-unit>
-      <trans-unit id="user/password" datatype="html">
-        <source>Password</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/delete/account-delete.html</context>
-          <context context-type="linenumber">16,20</context>
-        </context-group>
-        <target state="translated">Mot de passe</target>
-      </trans-unit>
       <trans-unit id="4904034081851745592" datatype="html">
         <source>send</source>
         <context-group purpose="location">
@@ -14824,18 +14816,6 @@ Exigences pour les images ajoutées :
 **Nous vous demandons instamment**, avant d'ajouter des images, de vous assurer qu'elles ne figurent pas déjà dans le catalogue.
 
 Nous attirons votre attention sur le fait que l'ajout d'images est modéré. C'est-à-dire que toutes les images seront examinées par les principaux membres du site avant d'être ajoutées au catalogue.</target>
-      </trans-unit>
-      <trans-unit id="6709402656112567179" datatype="html">
-        <source>Failed to delete the account.
-
-This can happen if the linked account is your only way to sign in, i.e. no e-mail or other accounts are set.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/accounts/account-accounts.html</context>
-          <context context-type="linenumber">39,45</context>
-        </context-group>
-        <target state="translated">Échec de la suppression du compte.
-
-Cela peut se produire si le compte lié est votre seul moyen de connexion, c'est-à-dire qu'aucun e-mail ou autre compte n'est défini.</target>
       </trans-unit>
       <trans-unit id="7077499683201547335" datatype="html">
         <source>model</source>

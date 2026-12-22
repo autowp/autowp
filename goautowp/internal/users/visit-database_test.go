@@ -25,7 +25,7 @@ func newVisitTestRepository(t *testing.T) (*users.Repository, *sql.DB, *queryCou
 	`)
 	require.NoError(t, err)
 
-	return users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil), database, logger
+	return users.NewRepository(db, nil, nil, config.KeycloakConfig{}, 0, nil), database, logger
 }
 
 func visitTestState(t *testing.T, database *sql.DB, userID int64) (time.Time, string) {

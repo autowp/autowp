@@ -261,6 +261,7 @@
                     type="button"
                     class="btn btn-warning btn-block btn-delete-photo"
                     i18n
+                    [disabled]="deleting() || userResource.isLoading()"
                     (click)="deletePhoto(user)"
                   >
                     Delete user photo
@@ -273,6 +274,7 @@
                     type="button"
                     class="btn btn-danger btn-block btn-delete-user"
                     i18n
+                    [disabled]="deleting() || userResource.isLoading()"
                     (click)="deleteUser(user)"
                   >
                     Delete user

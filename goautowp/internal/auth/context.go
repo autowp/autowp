@@ -9,9 +9,10 @@ type userKey struct{}
 
 // User is the authenticated identity attached to one request.
 type User struct {
-	UserID int64
-	Roles  []string
-	IP     net.IP
+	AuthTime int64
+	UserID   int64
+	Roles    []string
+	IP       net.IP
 }
 
 // WithUser caches a verified identity for downstream handlers and middleware.

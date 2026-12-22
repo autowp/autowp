@@ -1843,14 +1843,6 @@
         </context-group>
         <target state="final">Обліковий запис видалений</target>
       </trans-unit>
-      <trans-unit id="user/password" datatype="html" approved="yes">
-        <source>Password</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/delete/account-delete.html</context>
-          <context context-type="linenumber">16,20</context>
-        </context-group>
-        <target state="final">Пароль</target>
-      </trans-unit>
       <trans-unit id="4904034081851745592" datatype="html">
         <source>send</source>
         <context-group purpose="location">
@@ -14807,18 +14799,6 @@ Please note that adding pictures is moderated. That is, all pictures will be rev
 **Наполеглива прохання**, перед додаванням зображень, переконатися в їхній відсутності в каталозі.
 
 Звертаємо вашу увагу на те, що додавання картинок модерується. Тобто всі картинки перед додаванням до каталогу будуть перевірені провідними учасниками сайту.</target>
-      </trans-unit>
-      <trans-unit id="6709402656112567179" datatype="html">
-        <source>Failed to delete the account.
-
-This can happen if the linked account is your only way to sign in, i.e. no e-mail or other accounts are set.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/account/accounts/account-accounts.html</context>
-          <context context-type="linenumber">39,45</context>
-        </context-group>
-        <target state="translated">Не вдалося видалити обліковий запис.
-
-Таке буває, якщо прив'язаний обліковий запис є єдиним способом авторизації, тобто не задано e-mail або інші облікові записи.</target>
       </trans-unit>
       <trans-unit id="7077499683201547335" datatype="html">
         <source>model</source>

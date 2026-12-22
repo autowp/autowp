@@ -67,7 +67,7 @@ func newTrafficTopTestServer(t *testing.T) (*Server, *sql.DB, *queryLogger) {
 
 	return NewServer(
 		&authn.Service{},
-		users.NewRepository(db, "", nil, nil, config.KeycloakConfig{}, 0, nil),
+		users.NewRepository(db, nil, nil, config.KeycloakConfig{}, 0, nil),
 		userextractor.New(nil, nil),
 		traf,
 	), pool, logger
