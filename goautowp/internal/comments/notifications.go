@@ -128,7 +128,7 @@ func (s *Repository) handleNotification(ctx context.Context, msg amqp.Delivery) 
 	retry := s.db.Update(table).Where(schema.CommentNotificationID.Eq(id))
 
 	if !errors.Is(err, errRecipientsPending) {
-		updates[schema.CommentNotificationAttemptsName] = goqu.L("? + 1", attempts)
+		updates[schema.CommentNotificationAttemptsName] = goqu.L(incrementSQL, attempts)
 		retry = retry.Where(attempts.Lt(maxNotificationRetries))
 	}
 
@@ -191,22 +191,12 @@ func (s *Repository) DeliverNotifications(ctx context.Context, id int64) error {
 	return errutil.Wrap(err, "finish comment notifications")
 }
 
+const recipientBatchSize = 100
+
 func (s *Repository) sendNotifications(ctx context.Context, post *notification) error {
-	var recipients []recipient
-
-	err := s.db.From(schema.CommentNotificationRecipient).
-		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.CommentRecipientUser))).
-		Select(schema.CommentRecipientUser, schema.CommentRecipientAttempts,
-			schema.CommentRecipientReply, schema.UserTableLanguageCol).
-		Where(schema.CommentRecipientComment.Eq(post.ID), schema.UserTableDeletedCol.IsFalse()).
-		Order(schema.CommentRecipientAttempts.Asc(), schema.CommentRecipientUser.Asc()).
-		ScanStructsContext(ctx, &recipients)
-	if err != nil {
-		return fmt.Errorf("load recipients: %w", err)
-	}
-
-	if len(recipients) == 0 {
-		return nil
+	recipients, err := s.recipientBatch(ctx, post.ID, 0)
+	if err != nil || len(recipients) == 0 {
+		return err
 	}
 
 	route, err := s.MessageRowRoute(ctx, post.TypeID, post.ItemID, post.ID)
@@ -216,23 +206,72 @@ func (s *Repository) sendNotifications(ctx context.Context, post *notification) 
 
 	post.Path = strings.Join(route, "/")
 
-	return s.deliverRecipients(ctx, post, recipients)
+	var delivery deliveryProgress
+	for {
+		if err := s.deliverRecipients(ctx, post, recipients, &delivery); err != nil {
+			return err
+		}
+
+		if len(recipients) < recipientBatchSize {
+			break
+		}
+
+		if ctx.Err() != nil {
+			return errRecipientsPending
+		}
+
+		after := recipients[len(recipients)-1].ID
+
+		recipients, err = s.recipientBatch(ctx, post.ID, after)
+		if err != nil {
+			return err
+		}
+	}
+
+	if delivery.pending {
+		return errRecipientsPending
+	}
+
+	if delivery.exhausted {
+		return errRecipientsExhausted
+	}
+
+	return nil
 }
 
-func (s *Repository) deliverRecipients(ctx context.Context, post *notification, recipients []recipient) error {
-	pending, exhausted := false, false
+type deliveryProgress struct{ pending, exhausted bool }
 
-	for i, target := range recipients {
+func (s *Repository) recipientBatch(ctx context.Context, id, after int64) ([]recipient, error) {
+	var recipients []recipient
+
+	err := s.db.From(schema.CommentNotificationRecipient).
+		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.CommentRecipientUser))).
+		Select(schema.CommentRecipientUser, schema.CommentRecipientAttempts,
+			schema.CommentRecipientReply, schema.UserTableLanguageCol).
+		Where(schema.CommentRecipientComment.Eq(id), schema.CommentRecipientUser.Gt(after),
+			schema.UserTableDeletedCol.IsFalse()).
+		Order(schema.CommentRecipientUser.Asc()).Limit(recipientBatchSize).
+		ScanStructsContext(ctx, &recipients)
+	if err != nil {
+		return nil, fmt.Errorf("load recipients: %w", err)
+	}
+
+	return recipients, nil
+}
+
+func (s *Repository) deliverRecipients(
+	ctx context.Context,
+	post *notification,
+	recipients []recipient,
+	delivery *deliveryProgress,
+) error {
+	for _, target := range recipients {
 		if ctx.Err() != nil {
-			if i > 0 {
-				return errors.Join(errRecipientsPending, ctx.Err())
-			}
-
-			return fmt.Errorf("interrupt notifications: %w", ctx.Err())
+			return errors.Join(errRecipientsPending, ctx.Err())
 		}
 
 		if target.Attempts > maxNotificationRetries {
-			exhausted = true
+			delivery.exhausted = true
 
 			continue
 		}
@@ -265,18 +304,10 @@ func (s *Repository) deliverRecipients(ctx context.Context, post *notification, 
 		)
 
 		if attempt > maxNotificationRetries {
-			exhausted = true
+			delivery.exhausted = true
 		} else {
-			pending = true
+			delivery.pending = true
 		}
-	}
-
-	if pending {
-		return errRecipientsPending
-	}
-
-	if exhausted {
-		return errRecipientsExhausted
 	}
 
 	return nil
@@ -312,6 +343,16 @@ func shouldNotify(tx *goqu.TxDatabase, post *notification, userID int64) exp.Lit
 		schema.CommentTopicViewTableUserIDCol.Eq(userID), schema.CommentTopicViewTableTypeIDCol.Eq(post.TypeID),
 		schema.CommentTopicViewTableItemIDCol.Eq(post.ItemID),
 		schema.CommentTopicViewTableTimestampCol.Gte(post.CreatedAt))
+
+	if post.TypeID == schema.CommentMessageTypeIDForums {
+		topic := tx.From(schema.ForumsTopicsTable).
+			Select(goqu.V(1)).
+			Where(schema.ForumsTopicsTableIDCol.Eq(post.ItemID),
+				schema.ForumsTopicsTableStatusCol.Neq(schema.ForumsTopicStatusDeleted)).
+			ForShare(goqu.Wait)
+
+		return goqu.L("NOT EXISTS ? AND NOT EXISTS ? AND EXISTS ?", muted, read, topic)
+	}
 
 	return goqu.L("NOT EXISTS ? AND NOT EXISTS ?", muted, read)
 }

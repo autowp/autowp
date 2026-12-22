@@ -3,6 +3,8 @@ package comments
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/autowp/goautowp/internal/frontend"
 	"github.com/autowp/goautowp/internal/schema"
@@ -64,7 +66,15 @@ func routeKeys[T any](
 		Value T     `db:"value"`
 	}
 
-	err := db.From(table).Select(id, key.As("value")).Where(id.In(ids)).ScanStructsContext(ctx, &rows)
+	unique := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		unique[id] = struct{}{}
+	}
+
+	err := db.From(table).
+		Select(id, key.As("value")).
+		Where(id.In(slices.Collect(maps.Keys(unique)))).
+		ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("read comment route keys: %w", err)
 	}

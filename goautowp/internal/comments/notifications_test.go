@@ -27,6 +27,8 @@ func TestNotificationDelivery(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
 
 	_, err = pool.ExecContext(ctx, `
+ CREATE TEMP TABLE forums_topics(id bigint,status text);
+ INSERT INTO forums_topics VALUES (55,'normal');
  CREATE TEMP TABLE users(id int,identity text,language text default 'en',deleted boolean default false);
  CREATE TEMP TABLE comment_topic_view(LIKE public.comment_topic_view INCLUDING ALL);
  CREATE TEMP TABLE comment_message(id int,datetime timestamptz default now(),author_id int,
@@ -139,6 +141,24 @@ func TestNotificationDelivery(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorIs(t, repo.DeliverNotifications(ctx, 103), errRecipientsExhausted)
 	require.Equal(t, []int64{2, 5, 5, 6}, read())
+
+	_, err = pool.ExecContext(ctx, `
+ INSERT INTO comment_message(id,author_id) VALUES(104,1),(105,1);
+ INSERT INTO users(id) SELECT generate_series(10,110);
+ INSERT INTO comment_topic_subscribe(type_id,item_id,user_id) SELECT 5,55,generate_series(10,110);`)
+	require.NoError(t, err)
+	queue(104, 99)
+
+	_, err = pool.ExecContext(ctx, "UPDATE forums_topics SET status='deleted'")
+	require.NoError(t, err)
+	require.NoError(t, repo.DeliverNotifications(ctx, 104))
+	require.Len(t, read(), 4)
+
+	_, err = pool.ExecContext(ctx, "UPDATE forums_topics SET status='closed'")
+	require.NoError(t, err)
+	queue(105, 99)
+	require.NoError(t, repo.DeliverNotifications(ctx, 105))
+	require.Len(t, read(), 106)
 }
 
 func TestConcurrentCommentNotifications(t *testing.T) {
