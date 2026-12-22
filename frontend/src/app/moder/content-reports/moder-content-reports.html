@@ -41,6 +41,8 @@
 
 <app-resource-status [resource]="dataResource" />
 @if (data(); as data) {
+  <app-resource-status [resource]="usersResource" />
+  <app-resource-status [resource]="commentsResource" />
   <ul class="list-group mb-3">
     @for (row of data.reports; track row.report.id) {
       <li class="list-group-item">
@@ -58,8 +60,13 @@
             <span class="text-muted" i18n>(picture)</span>
           } @else if (row.report.entityType === ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_COMMENT) {
             <i class="bi bi-chat" aria-hidden="true"></i>
-            @if (getCommentLink$(row.report.entityId) | async; as link) {
-              <a [routerLink]="link.route">{{ link.preview }}</a>
+            @let link = comments()?.get(row.report.entityId);
+            @if (link && link.route.length) {
+              <a [routerLink]="link.route" [fragment]="`msg${row.report.entityId}`">{{
+                link.preview || `#${row.report.entityId}`
+              }}</a>
+            } @else if (!commentsResource.hasValue()) {
+              <span class="text-muted">{{ `#${row.report.entityId}` }}</span>
             } @else {
               <span class="text-muted">{{ `#${row.report.entityId}` }}</span>&ngsp;
               <span class="text-muted" i18n>(comment not found)</span>
@@ -80,8 +87,10 @@
 
         <p class="mb-2 small text-muted">
           <ng-container i18n>Reported by:</ng-container>&ngsp;
-          @if (row.reporter; as reporter) {
+          @if (users()?.get(row.report.reporterId); as reporter) {
             <app-user [user]="reporter" />
+          } @else if (row.report.reporterId !== '0') {
+            #{{ row.report.reporterId }}
           } @else {
             <ng-container i18n>anonymous</ng-container>
           }
@@ -97,12 +106,14 @@
               i18n-placeholder
               placeholder="Resolution note"
               [formField]="row.resolution"
+              [class.is-invalid]="row.resolution().invalid()"
+              [attr.aria-describedby]="`resolution-limit-${row.report.id}`"
             />
             <button
               type="button"
               class="btn btn-success"
               i18n
-              [disabled]="row.resolution().submitting()"
+              [disabled]="row.resolution().submitting() || row.resolution().invalid()"
               (click)="resolve(row, true)"
             >
               Accept
@@ -111,17 +122,22 @@
               type="button"
               class="btn btn-outline-danger"
               i18n
-              [disabled]="row.resolution().submitting()"
+              [disabled]="row.resolution().submitting() || row.resolution().invalid()"
               (click)="resolve(row, false)"
             >
               Reject
             </button>
           </div>
+          <small [id]="`resolution-limit-${row.report.id}`" [class.text-danger]="row.resolution().invalid()"
+            >{{ length(row.resolution().value()) }} / {{ limit }}</small
+          >
         } @else {
           <p class="mb-0 small text-muted">
             <ng-container i18n="@@moder-content-report-resolved-by">Resolved by</ng-container>&ngsp;
-            @if (row.resolvedBy; as resolvedBy) {
+            @if (users()?.get(row.report.resolvedBy); as resolvedBy) {
               <app-user [user]="resolvedBy" />
+            } @else if (row.report.resolvedBy !== '0') {
+              #{{ row.report.resolvedBy }}
             }
             @if (timestampToDate(row.report.resolveTime); as resolveTime) {
               <ng-container>,&ngsp;{{ resolveTime | date: 'short' }}</ng-container>

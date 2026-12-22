@@ -3,6 +3,7 @@ package autowp
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/contentreport"
@@ -154,25 +155,12 @@ func (s *Server) GetContentReports(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	var statusFilter schema.ContentReportStatus
-
-	switch in.GetStatus() {
-	case pb.ContentReportStatus_CONTENT_REPORT_STATUS_OPEN:
-		statusFilter = schema.ContentReportStatusOpen
-	case pb.ContentReportStatus_CONTENT_REPORT_STATUS_ACCEPTED:
-		statusFilter = schema.ContentReportStatusAccepted
-	case pb.ContentReportStatus_CONTENT_REPORT_STATUS_REJECTED:
-		statusFilter = schema.ContentReportStatusRejected
-	case pb.ContentReportStatus_CONTENT_REPORT_STATUS_UNSPECIFIED:
+	filters, err := reportFilters(in)
+	if err != nil {
+		return nil, err
 	}
 
-	entityTypeFilter, _ := reportEntityTypeFromGRPC(in.GetEntityType())
-
-	rows, pages, err := s.contentReports.List(ctx, contentreport.ListOptions{
-		Status:     statusFilter,
-		EntityType: entityTypeFilter,
-		Page:       in.GetPage(),
-	})
+	rows, pages, err := s.contentReports.List(ctx, filters)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -204,16 +192,17 @@ func (s *Server) ResolveContentReport(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetId() == 0 {
+	if in.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
-	if err := validateResolution(in.GetResolution()); err != nil {
+	resolution := strings.TrimSpace(in.GetResolution())
+	if err := validateResolution(resolution); err != nil {
 		return nil, err
 	}
 
 	_, ok, err := s.contentReports.Resolve(
-		ctx, in.GetId(), userCtx.UserID, in.GetAccepted(), in.GetResolution(),
+		ctx, in.GetId(), userCtx.UserID, in.GetAccepted(), resolution,
 	)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -268,4 +257,27 @@ func contentReportRowToGRPC(row schema.ContentReportRow) *pb.ContentReport {
 	}
 
 	return out
+}
+
+func reportFilters(in *pb.ContentReportsRequest) (contentreport.ListOptions, error) {
+	var statusFilter schema.ContentReportStatus
+
+	switch in.GetStatus() {
+	case pb.ContentReportStatus_CONTENT_REPORT_STATUS_OPEN:
+		statusFilter = schema.ContentReportStatusOpen
+	case pb.ContentReportStatus_CONTENT_REPORT_STATUS_ACCEPTED:
+		statusFilter = schema.ContentReportStatusAccepted
+	case pb.ContentReportStatus_CONTENT_REPORT_STATUS_REJECTED:
+		statusFilter = schema.ContentReportStatusRejected
+	case pb.ContentReportStatus_CONTENT_REPORT_STATUS_UNSPECIFIED:
+	default:
+		return contentreport.ListOptions{}, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	entityTypeFilter, valid := reportEntityTypeFromGRPC(in.GetEntityType())
+	if !valid && in.GetEntityType() != pb.ContentReportEntityType_CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED {
+		return contentreport.ListOptions{}, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	return contentreport.ListOptions{Status: statusFilter, EntityType: entityTypeFilter, Page: in.GetPage()}, nil
 }

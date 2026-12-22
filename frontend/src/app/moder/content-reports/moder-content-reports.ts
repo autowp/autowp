@@ -1,13 +1,12 @@
 import type {OnInit} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
-import type {ContentReport, User} from '@grpc/spec.pb';
+import type {ContentReport} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe, DatePipe} from '@angular/common';
+import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, maxLength, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {
   CommentMessageFields,
@@ -15,7 +14,7 @@ import {
   ContentReportReason,
   ContentReportsRequest,
   ContentReportStatus,
-  GetMessageRequest,
+  GetMessagesRequest,
   ResolveContentReportRequest,
 } from '@grpc/spec.pb';
 import {AutowpClient, CommentsClient} from '@grpc/spec.pbsc';
@@ -25,26 +24,20 @@ import {UserService} from '@services/user';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {timestampToDate} from '@utils/timestamp';
-import {catchError, defer, firstValueFrom, map, of, shareReplay, switchMap, throwError} from 'rxjs';
+import {catchError, defer, firstValueFrom, map, throwError} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
+import {reportMessageLimit} from '../../report/report-validation';
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
 interface ContentReportInList {
   readonly report: ContentReport;
-  readonly reporter: null | User;
   readonly resolution: FieldTree<string>;
-  readonly resolvedBy: null | User;
-}
-
-interface CommentLink {
-  readonly preview: string;
-  readonly route: string[];
 }
 
 @Component({
   selector: 'app-moder-content-reports',
-  imports: [ResourceStatus, FormField, RouterLink, UserLink, Paginator, AsyncPipe, DatePipe],
+  imports: [ResourceStatus, FormField, RouterLink, UserLink, Paginator, DatePipe],
   templateUrl: './moder-content-reports.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -102,15 +95,7 @@ export class ModerContentReports implements OnInit {
 
           return throwError(() => error);
         }),
-        switchMap((response) =>
-          this.#userService
-            .getUserMap$(
-              (response.items ?? []).flatMap((report) => [report.reporterId, report.resolvedBy]),
-              {authenticated: true},
-            )
-            .pipe(map((users) => ({response, users}))),
-        ),
-        map(({response, users}) => {
+        map((response) => {
           const previousForms = new Map(this.#rowForms);
           this.#rowForms.clear();
           return {
@@ -121,18 +106,15 @@ export class ModerContentReports implements OnInit {
                 form(
                   signal(''),
                   (path) => {
-                    maxLength(path, 2000);
+                    validate(path, ({value}) =>
+                      this.length(value()) > reportMessageLimit ? {kind: 'tooLong'} : undefined,
+                    );
                     disabled(path, {when: ({state}) => state.submitting()});
                   },
                   {injector: this.#injector},
                 );
               this.#rowForms.set(report.id, resolution);
-              return {
-                report,
-                reporter: users.get(report.reporterId) ?? null,
-                resolution,
-                resolvedBy: users.get(report.resolvedBy) ?? null,
-              };
+              return {report, resolution};
             }),
           };
         }),
@@ -140,7 +122,42 @@ export class ModerContentReports implements OnInit {
   });
   protected readonly data = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
 
-  readonly #commentLinkCache = new Map<string, Observable<CommentLink | null>>();
+  protected readonly limit = reportMessageLimit;
+  protected readonly usersResource = rxResource({
+    params: () => {
+      const ids = this.data()
+        ?.reports.flatMap(({report}) => [report.reporterId, report.resolvedBy])
+        .filter((id) => id && id !== '0');
+      return ids?.length ? ids : undefined;
+    },
+    stream: ({params}) => this.#userService.getUserMap$(params, {authenticated: true}),
+  });
+  protected readonly commentsResource = rxResource({
+    params: () => {
+      const ids = new Set(
+        this.data()
+          ?.reports.filter(
+            ({report}) => report.entityType === ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_COMMENT,
+          )
+          .map(({report}) => report.entityId),
+      );
+      return ids.size ? [...ids] : undefined;
+    },
+    stream: ({params: ids}) =>
+      this.#commentsClient
+        .getMessages(
+          new GetMessagesRequest({
+            ids,
+            limit: ids.length,
+            fields: new CommentMessageFields({preview: true, route: true}),
+          }),
+        )
+        .pipe(map((response) => new Map(response.items?.map((message) => [message.id, message])))),
+  });
+  protected readonly users = computed(() => (this.usersResource.hasValue() ? this.usersResource.value() : undefined));
+  protected readonly comments = computed(() =>
+    this.commentsResource.hasValue() ? this.commentsResource.value() : undefined,
+  );
 
   protected readonly ContentReportEntityType = ContentReportEntityType;
   protected readonly ContentReportReason = ContentReportReason;
@@ -156,22 +173,8 @@ export class ModerContentReports implements OnInit {
 
   protected readonly timestampToDate = timestampToDate;
 
-  protected getCommentLink$(id: string): Observable<CommentLink | null> {
-    let o$ = this.#commentLinkCache.get(id);
-    if (!o$) {
-      o$ = this.#commentsClient
-        .getMessage(new GetMessageRequest({fields: new CommentMessageFields({preview: true, route: true}), id}))
-        .pipe(
-          map((message): CommentLink | null =>
-            message.route.length > 0 ? {preview: message.preview, route: message.route} : null,
-          ),
-          catchError(() => of(null)),
-          shareReplay({bufferSize: 1, refCount: false}),
-        );
-      this.#commentLinkCache.set(id, o$);
-    }
-
-    return o$;
+  protected length(text: string) {
+    return Array.from(text.trim()).length;
   }
 
   ngOnInit(): void {

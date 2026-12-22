@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/autowp/goautowp/api/pb"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -23,4 +24,15 @@ func TestValidateResolution(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, detail.GetFieldViolations(), 1)
 	require.Equal(t, "resolution", detail.GetFieldViolations()[0].GetField())
+}
+
+func TestReportFilters(t *testing.T) {
+	t.Parallel()
+
+	_, err := reportFilters(&pb.ContentReportsRequest{})
+	require.NoError(t, err)
+	_, err = reportFilters(&pb.ContentReportsRequest{Status: -1})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = reportFilters(&pb.ContentReportsRequest{EntityType: 99})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
