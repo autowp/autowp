@@ -8,6 +8,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/extraction"
@@ -90,6 +91,9 @@ func TestItemExtractorParallelHeavyFields(t *testing.T) {
 
 	extractor := fixture.Extractor
 
+	rows := make([]*items.Item, 0, 2)
+	expectedItems := make([]*pb.Item, 0, 2)
+
 	for _, itemID := range []int64{vehicleID, engineID} {
 		row, err := repository.Item(ctx, &query.ItemListOptions{
 			ItemID: itemID, Language: schema.EnglishLanguageCode,
@@ -106,6 +110,10 @@ func TestItemExtractorParallelHeavyFields(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, proto.Equal(expected, actual),
 			"parallel extraction differs for item %d\nexpected: %s\nactual: %s", itemID, expected, actual)
+
+		rows = append(rows, row)
+		expectedItems = append(expectedItems, expected)
+
 		require.NotEmpty(t, actual.GetLogo120().GetSrc())
 		require.NotEmpty(t, actual.GetBrandicon().GetSrc())
 
@@ -118,6 +126,14 @@ func TestItemExtractorParallelHeavyFields(t *testing.T) {
 		} else {
 			require.NotEmpty(t, actual.GetEngineVehicles())
 		}
+	}
+
+	result, err := extractor.ExtractList(ctx, rows, fields, schema.EnglishLanguageCode, authn.User{})
+	require.NoError(t, err)
+	require.Len(t, result, len(expectedItems))
+
+	for index, expected := range expectedItems {
+		require.True(t, proto.Equal(expected, result[index]), "list differs at position %d", index)
 	}
 
 	require.True(t, proto.Equal(requested, fields), "extraction must not mutate requested fields")

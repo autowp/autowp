@@ -178,6 +178,7 @@ type PictureItemOrderBy = int
 const (
 	PictureItemOrderByNone PictureItemOrderBy = iota
 	PictureItemOrderByFrontPerspectivesFirst
+	PictureItemOrderByLikes
 )
 
 const (
@@ -1682,7 +1683,7 @@ func (s *Repository) PictureItem(
 }
 
 func (s *Repository) PictureItemsBatch(
-	ctx context.Context, options []*query.PictureItemListOptions, limit uint32,
+	ctx context.Context, options []*query.PictureItemListOptions, order PictureItemOrderBy, limit uint32,
 ) ([]*schema.PictureItemRow, error) {
 	var (
 		rows     []*schema.PictureItemRow
@@ -1693,7 +1694,7 @@ func (s *Repository) PictureItemsBatch(
 	for _, cOptions := range options {
 		prev := sqSelect
 
-		sqSelect, err = s.PictureItemSelect(cOptions)
+		sqSelect, err = s.orderedPictureItems(cOptions, order)
 		if err != nil {
 			return nil, err
 		}
@@ -1711,7 +1712,9 @@ func (s *Repository) PictureItemsBatch(
 		return rows, nil
 	}
 
-	err = sqSelect.ScanStructsContext(ctx, &rows)
+	// Scan through the executor so goqu does not reorder only the first
+	// UNION branch's columns to match the destination struct.
+	err = sqSelect.Executor().ScanStructsContext(ctx, &rows)
 
 	return rows, errutil.Wrap(err, "pictures.PictureItemsBatch: scan rows")
 }
@@ -1724,28 +1727,9 @@ func (s *Repository) PictureItems(
 ) ([]*schema.PictureItemRow, error) {
 	var rows []*schema.PictureItemRow
 
-	sqSelect, err := s.PictureItemSelect(options)
+	sqSelect, err := s.orderedPictureItems(options, order)
 	if err != nil {
 		return nil, err
-	}
-
-	switch order {
-	case PictureItemOrderByNone:
-	case PictureItemOrderByFrontPerspectivesFirst:
-		perspectives := frontPerspectives
-
-		orderExprs := make([]exp.OrderedExpression, 0, len(perspectives))
-
-		for _, pid := range perspectives {
-			orderExprs = append(orderExprs, goqu.L(
-				"?",
-				goqu.T(query.PictureItemAlias).
-					Col(schema.PictureItemTablePerspectiveIDColName).
-					Eq(pid),
-			).Desc())
-		}
-
-		sqSelect = sqSelect.Order(orderExprs...)
 	}
 
 	if limit > 0 {
@@ -2414,6 +2398,63 @@ func updatePictureSummary(ctx context.Context, tx *goqu.TxDatabase, id int64, su
 	return errutil.Wrap(err, "pictures.updatePictureSummary: execute statement")
 }
 
+func (s *Repository) orderedPictureItems(
+	options *query.PictureItemListOptions, order PictureItemOrderBy,
+) (*goqu.SelectDataset, error) {
+	if order == PictureItemOrderByLikes && options.Pictures == nil {
+		copyOptions := *options
+		copyOptions.Pictures = &query.PictureListOptions{}
+		options = &copyOptions
+	}
+
+	sqSelect, err := s.PictureItemSelect(options)
+	if err != nil {
+		return nil, err
+	}
+
+	switch order {
+	case PictureItemOrderByNone:
+	case PictureItemOrderByLikes:
+		sqSelect = orderByPictureLikes(sqSelect, query.AppendPictureAlias(query.PictureItemAlias), false)
+	case PictureItemOrderByFrontPerspectivesFirst:
+		perspectives := frontPerspectives
+
+		orderExprs := make([]exp.OrderedExpression, 0, len(perspectives))
+
+		for _, pid := range perspectives {
+			orderExprs = append(orderExprs, goqu.L(
+				"?",
+				goqu.T(query.PictureItemAlias).
+					Col(schema.PictureItemTablePerspectiveIDColName).
+					Eq(pid),
+			).Desc())
+		}
+
+		sqSelect = sqSelect.Order(orderExprs...)
+	}
+
+	return sqSelect, nil
+}
+
+func orderByPictureLikes(sqSelect *goqu.SelectDataset, alias string, grouped bool) *goqu.SelectDataset {
+	picture := goqu.T(alias)
+	votes := goqu.T(alias + "pvs")
+	positive := votes.Col(schema.PictureVoteSummaryTablePositiveColName)
+
+	sqSelect = sqSelect.LeftJoin(schema.PictureVoteSummaryTable.As(alias+"pvs"), goqu.On(
+		picture.Col(schema.PictureTableIDColName).Eq(votes.Col(schema.PictureVoteSummaryTablePictureIDColName)),
+	))
+	if grouped {
+		sqSelect = sqSelect.GroupBy(positive)
+	}
+
+	return sqSelect.Order(
+		positive.Desc().NullsLast(),
+		picture.Col(schema.PictureTableCreatedAtColName).Desc().NullsLast(),
+		picture.Col(schema.PictureTableIDColName).Desc(),
+	)
+}
+
 func (s *Repository) orderBy(
 	sqSelect *goqu.SelectDataset, options *query.PictureListOptions, order OrderBy, groupBy bool,
 ) (*goqu.SelectDataset, bool, error) {
@@ -2461,20 +2502,7 @@ func (s *Repository) orderBy(
 		)
 
 	case OrderByLikes:
-		pvsAlias := alias + "pvs"
-		col := goqu.T(pvsAlias).Col(schema.PictureVoteSummaryTablePositiveColName)
-		sqSelect = sqSelect.
-			LeftJoin(schema.PictureVoteSummaryTable.As(pvsAlias), goqu.On(
-				aliasTable.Col(schema.PictureTableIDColName).Eq(
-					goqu.T(pvsAlias).Col(schema.PictureVoteSummaryTablePictureIDColName),
-				),
-			)).
-			GroupBy(col).
-			Order(
-				col.Desc().NullsLast(),
-				aliasTable.Col(schema.PictureTableCreatedAtColName).Desc().NullsLast(),
-				aliasTable.Col(schema.PictureTableIDColName).Desc(),
-			)
+		sqSelect = orderByPictureLikes(sqSelect, alias, true)
 		groupBy = true
 	case OrderByDislikes:
 		pvsAlias := alias + "pvs"

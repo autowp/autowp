@@ -427,7 +427,7 @@ func (s *Extractor) preloadPictureItems(
 			optionsArr = append(optionsArr, &cOptions)
 		}
 
-		rows, err = picturesRepository.PictureItemsBatch(ctx, optionsArr, limit)
+		rows, err = picturesRepository.PictureItemsBatch(ctx, optionsArr, order, limit)
 		if err != nil {
 			return nil, fmt.Errorf("itemextractor.preloadPictureItems: PictureItemsBatch: %w", err)
 		}

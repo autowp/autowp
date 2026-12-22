@@ -14,6 +14,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/autowp/goautowp/internal/transport/extraction"
+	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 )
@@ -139,4 +140,39 @@ func TestPictureItemExtractorParallelPreloads(t *testing.T) {
 	result, err := extractor.ExtractRows(canceledCtx, rows, fields, schema.EnglishLanguageCode, authn.User{})
 	require.ErrorIs(t, err, context.Canceled)
 	require.Nil(t, result)
+}
+
+func TestFactoryPicturesByLikes(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	fixture, db := newPreloadTestExtractor(t)
+	first := createTestItem(t, fixture, schema.ItemTableItemTypeIDFactory, false, "First factory")
+	second := createTestItem(t, fixture, schema.ItemTableItemTypeIDFactory, false, "Second factory")
+	popular := createTestPicture(t, fixture, first, 0)
+	createTestPicture(t, fixture, first, 0)
+	other := createTestPicture(t, fixture, second, 0)
+	_, err := db.Insert(schema.PictureVoteSummaryTable).Cols(
+		schema.PictureVoteSummaryTablePictureIDColName, schema.PictureVoteSummaryTablePositiveColName,
+	).Vals(goqu.Vals{popular, 5}).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+
+	accepted := &pb.PictureListOptions{Status: pb.PictureStatus_PICTURE_STATUS_ACCEPTED}
+	request := &pb.PictureItemsRequest{
+		Order:   pb.PictureItemsRequest_ORDER_LIKES,
+		Limit:   1,
+		Options: &pb.PictureItemListOptions{Pictures: accepted},
+		Fields: &pb.PictureItemFields{Picture: &pb.PicturesRequest{
+			Options: accepted, Fields: &pb.PictureFields{ThumbMedium: true},
+		}},
+	}
+	rows, err := fixture.preloadPictureItems(ctx, request, []int64{second, first}, "en", authn.User{})
+	require.NoError(t, err)
+
+	for itemID, pictureID := range map[int64]int64{first: popular, second: other} {
+		require.Len(t, rows[itemID], 1)
+		picture := rows[itemID][0].GetPicture()
+		require.Equal(t, pictureID, picture.GetId())
+		require.NotEmpty(t, picture.GetThumbMedium().GetSrc())
+	}
 }

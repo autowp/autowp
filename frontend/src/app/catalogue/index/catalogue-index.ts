@@ -15,7 +15,9 @@ import {
   ItemsRequest,
   ItemType,
   PictureFields,
+  PictureItemFields,
   PictureItemListOptions,
+  PictureItemsRequest,
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
@@ -27,10 +29,11 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getCatalogueSectionsTranslation} from '@utils/translations';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
-import {catchError, forkJoin, map, of, switchMap} from 'rxjs';
+import {map, of, switchMap} from 'rxjs';
 
 import {chunk} from '../../chunk';
 import {CatalogueIndexPictures} from './pictures/catalogue-index-pictures';
@@ -39,7 +42,7 @@ const RECENT_PICTURES_ACCEPTED_IN_DAYS = 365;
 
 @Component({
   selector: 'app-catalogue-index',
-  imports: [RouterLink, RemarkModule, CatalogueIndexPictures, NgbTooltip],
+  imports: [RouterLink, RemarkModule, CatalogueIndexPictures, NgbTooltip, ResourceStatus],
   templateUrl: './catalogue-index.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -194,9 +197,6 @@ export class CatalogueIndex {
       ),
   });
 
-  // Fetches each factory's picture with forkJoin inside the same stream, rather than storing a
-  // per-item Observable for the template to subscribe lazily via `| async` (the previous shape
-  // here, which raced SSR's whenStable() check the same way the Articles list author lookup did).
   protected readonly factoriesResource = rxResource({
     id: `catalogue-brand-factories-${this.#catname() ?? ''}`,
     params: () => this.brandData(),
@@ -204,7 +204,23 @@ export class CatalogueIndex {
       this.#itemsClient
         .list(
           new ItemsRequest({
-            fields: new ItemFields({nameHtml: true}),
+            fields: new ItemFields({
+              nameHtml: true,
+              nameText: true,
+              pictureItems: new PictureItemsRequest({
+                fields: new PictureItemFields({
+                  picture: new PicturesRequest({
+                    fields: new PictureFields({thumbMedium: true}),
+                    options: new PictureListOptions({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
+                  }),
+                }),
+                limit: 1,
+                options: new PictureItemListOptions({
+                  pictures: new PictureListOptions({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
+                }),
+                order: PictureItemsRequest.Order.ORDER_LIKES,
+              }),
+            }),
             language: this.#languageService.language,
             limit: 4,
             options: new ItemListOptions({
@@ -223,35 +239,9 @@ export class CatalogueIndex {
           }),
         )
         .pipe(
-          switchMap((response) => {
-            const items = response.items ?? [];
-            if (items.length === 0) {
-              return of([]);
-            }
-
-            return forkJoin(
-              items.map((item) =>
-                this.#picturesClient
-                  .getPicture(
-                    new PicturesRequest({
-                      fields: new PictureFields({thumbMedium: true}),
-                      language: this.#languageService.language,
-                      options: new PictureListOptions({
-                        pictureItem: new PictureItemListOptions({itemId: item.id}),
-                        status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-                      }),
-                      order: PicturesRequest.Order.ORDER_LIKES,
-                    }),
-                  )
-                  .pipe(
-                    map((picture) => ({item, picture})),
-                    // A factory without an accepted picture yet shouldn't take down every other
-                    // factory's picture in the same batch.
-                    catchError(() => of({item, picture: null})),
-                  ),
-              ),
-            );
-          }),
+          map((response) =>
+            (response.items ?? []).map((item) => ({item, picture: item.pictureItems?.items?.[0]?.picture})),
+          ),
         ),
   });
 

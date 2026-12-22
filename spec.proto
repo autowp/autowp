@@ -2392,6 +2392,7 @@ message PictureItemsRequest {
   enum Order {
     NONE = 0;
     FRONT_PERSPECTIVES_FIRST = 1;
+    ORDER_LIKES = 2;
   }
 
   PictureItemListOptions options = 1;

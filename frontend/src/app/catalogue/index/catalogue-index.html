@@ -24,7 +24,9 @@
           &ngsp;<ng-container i18n>Chronological</ng-container>
         </a>
       </li>
-      @if (recentPicturesCountResource.value(); as recentPicturesCount) {
+      @if (recentPicturesCountResource.error()) {
+        <li class="nav-item"><app-resource-status [resource]="recentPicturesCountResource" /></li>
+      } @else if (recentPicturesCountResource.value(); as recentPicturesCount) {
         <li class="nav-item">
           <a
             class="nav-link"
@@ -151,7 +153,6 @@
   } @else {
     <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
-
   @if (factoriesResource.error(); as error) {
     <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
   } @else if (factoriesResource.value(); as factories) {
@@ -166,8 +167,8 @@
                   <a class="d-block rounded mb-4" [routerLink]="['/factories', factory.item.id]">
                     <img
                       class="rounded w-100 border border-light"
-                      alt=""
                       loading="lazy"
+                      [alt]="factory.item.nameText"
                       [src]="picture.thumbMedium.src"
                     />
                   </a>
@@ -182,13 +183,11 @@
   } @else {
     <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
-
   @defer (on viewport) {
     <app-catalogue-index-pictures [itemID]="brand.id" />
   } @placeholder {
     <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
   }
-
   @if (linksResource.error(); as error) {
     <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
   } @else if (linksResource.value(); as links) {

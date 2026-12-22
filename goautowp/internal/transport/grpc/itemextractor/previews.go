@@ -10,6 +10,7 @@ import (
 	"github.com/autowp/goautowp/internal/picturefetcher"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/extraction"
+	"google.golang.org/protobuf/proto"
 )
 
 // ExtractPreviewPicturesBatch keeps perspective selection per item, then shares
@@ -135,4 +136,32 @@ func runPreviewLookups(ctx context.Context, lookups []func(context.Context) erro
 	}
 
 	return nil
+}
+
+// ExtractList shares thumbnail and relation lookups across a page without changing row order.
+func (s *Extractor) ExtractList(
+	ctx context.Context, rows []*items.Item, fields *pb.ItemFields, lang string, userCtx authn.User,
+) ([]*pb.Item, error) {
+	if len(rows) < 2 || fields.GetPreviewPictures() == nil {
+		return s.ExtractRows(ctx, rows, fields, lang, userCtx)
+	}
+
+	previews, err := s.ExtractPreviewPicturesBatch(ctx, rows, fields, lang, userCtx)
+	if err != nil {
+		return nil, err
+	}
+
+	selected := proto.CloneOf(fields)
+	selected.PreviewPictures = nil
+
+	result, err := s.ExtractRows(ctx, rows, selected, lang, userCtx)
+	if err != nil {
+		return nil, err
+	}
+
+	for index, item := range result {
+		item.PreviewPictures = previews[index]
+	}
+
+	return result, nil
 }

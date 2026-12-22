@@ -8,6 +8,8 @@ import (
 
 func ItemsOrderFromProto(order pb.PictureItemsRequest_Order) pictures.PictureItemOrderBy {
 	switch order {
+	case pb.PictureItemsRequest_ORDER_LIKES:
+		return pictures.PictureItemOrderByLikes
 	case pb.PictureItemsRequest_NONE:
 		return pictures.PictureItemOrderByNone
 	case pb.PictureItemsRequest_FRONT_PERSPECTIVES_FIRST:

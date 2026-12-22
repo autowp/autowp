@@ -555,12 +555,9 @@ func (s *Server) List(ctx context.Context, in *pb.ItemsRequest) (*pb.ItemList, e
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	is := make([]*pb.Item, len(res))
-	for idx, i := range res {
-		is[idx], err = s.extractor.Extract(ctx, i, in.GetFields(), in.GetLanguage(), userCtx)
-		if err != nil {
-			return nil, fmt.Errorf("items.List: Extract: %w", err)
-		}
+	extracted, err := s.extractor.ExtractList(ctx, res, in.GetFields(), in.GetLanguage(), userCtx)
+	if err != nil {
+		return nil, fmt.Errorf("items.List: ExtractList: %w", err)
 	}
 
 	var paginator *pb.Pages
@@ -573,7 +570,7 @@ func (s *Server) List(ctx context.Context, in *pb.ItemsRequest) (*pb.ItemList, e
 	}
 
 	return &pb.ItemList{
-		Items:     is,
+		Items:     extracted,
 		Paginator: paginator,
 	}, nil
 }
