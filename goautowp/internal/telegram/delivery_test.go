@@ -21,6 +21,7 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	"github.com/gin-gonic/gin"
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/stretchr/testify/require"
 )
 
@@ -84,12 +85,12 @@ func TestChatConfirmationAndSettings(t *testing.T) {
 	confirm(chatID, 7, true)
 	confirm(chatID, 7, false)
 
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		arg     string
 		enabled bool
 	}{{"of", true}, {"", true}, {"OFF", false}, {"typo", false}, {"On", true}} {
 		update := &tgbotapi.Update{Message: &tgbotapi.Message{
-			Chat: &tgbotapi.Chat{ID: chatID}, Text: strings.TrimSpace("/messages " + tc.arg),
+			MessageID: i + 1, Chat: &tgbotapi.Chat{ID: chatID}, Text: strings.TrimSpace("/messages " + tc.arg),
 			Entities: []tgbotapi.MessageEntity{{Type: "bot_command", Length: len("/messages")}},
 		}}
 		require.NoError(t, svc.handleMessagesCommand(ctx, update))
@@ -101,6 +102,23 @@ func TestChatConfirmationAndSettings(t *testing.T) {
 		)
 		require.Equal(t, tc.enabled, enabled)
 	}
+
+	replay := &tgbotapi.Update{
+		Message: &tgbotapi.Message{
+			MessageID: 3,
+			Chat:      &tgbotapi.Chat{ID: chatID},
+			Text:      "/messages off",
+			Entities:  []tgbotapi.MessageEntity{{Type: "bot_command", Length: len("/messages")}},
+		},
+	}
+	require.NoError(t, svc.handleMessagesCommand(ctx, replay))
+
+	var enabled bool
+	require.NoError(
+		t,
+		pool.QueryRowContext(ctx, "SELECT messages FROM telegram_chat WHERE chat_id=$1", chatID).Scan(&enabled),
+	)
+	require.True(t, enabled)
 }
 
 func TestRetryRemainingAchievementChats(t *testing.T) {
@@ -151,16 +169,21 @@ func TestDistinctPictureChats(t *testing.T) {
 	_, err := pool.ExecContext(ctx, `
  CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL);
  CREATE TEMP TABLE picture (id bigint PRIMARY KEY, owner_id bigint);
- INSERT INTO telegram_brand(chat_id,item_id,inbox,new) VALUES (5000000000,1,true,true),(5000000000,2,true,true),(5000000002,2,true,true);`)
+ INSERT INTO telegram_brand(chat_id,item_id,inbox,new) VALUES
+ (5000000000,1,true,true),(5000000000,2,true,true),(5000000002,2,true,true);`)
 	require.NoError(t, err)
 
 	brands := svc.db.From(schema.TelegramBrandTable).Select(schema.TelegramBrandTableItemIDCol)
-	ids, err := svc.newPictureChats(ctx, 1, brands)
+
+	var ids []notificationChat
+
+	err = svc.newPictureChats(1, brands).ScanStructsContext(ctx, &ids)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []pictureChat{{ID: 5000000000, Language: "en"}, {ID: 5000000002}}, ids)
-	ids, err = svc.inboxPictureChats(ctx, sql.NullInt64{}, []int64{1, 2})
+	require.ElementsMatch(t, []notificationChat{{ID: 5000000000, Language: "en"}, {ID: 5000000002}}, ids)
+	ids = nil
+	err = svc.inboxPictureChats(sql.NullInt64{}, []int64{1, 2}).ScanStructsContext(ctx, &ids)
 	require.NoError(t, err)
-	require.Equal(t, []pictureChat{{ID: 5000000000, Language: "en"}}, ids)
+	require.Equal(t, []notificationChat{{ID: 5000000000, Language: "en"}}, ids)
 }
 
 func TestIdentityUpdateReplay(t *testing.T) {
@@ -205,16 +228,18 @@ func TestIdentityUpdateReplay(t *testing.T) {
 func TestPictureBroadcastContinuesAfterError(t *testing.T) {
 	t.Parallel()
 
-	var sent atomic.Int32
+	var sent, attempts atomic.Int32
 
-	svc := &Service{botClient: telegramRequest(func(req *http.Request) (*http.Response, error) {
+	svc, pool := chatFixture(t)
+	svc.botClient = telegramRequest(func(req *http.Request) (*http.Response, error) {
 		if strings.HasSuffix(req.URL.Path, "/sendMessage") {
 			if err := req.ParseForm(); err != nil {
 				return nil, fmt.Errorf("read send: %w", err)
 			}
 
-			if req.Form.Get("chat_id") == "1" {
-				return nil, io.ErrUnexpectedEOF
+			if req.Form.Get("chat_id") == "1" && attempts.Add(1) == 1 {
+				return &http.Response{StatusCode: http.StatusTooManyRequests, Body: io.NopCloser(strings.NewReader(
+					`{"ok":false,"error_code":429,"description":"rate limit","parameters":{"retry_after":600}}`))}, nil
 			}
 
 			if _, ok := req.Context().Deadline(); !ok {
@@ -228,17 +253,40 @@ func TestPictureBroadcastContinuesAfterError(t *testing.T) {
 			StatusCode: http.StatusOK,
 			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`)),
 		}, nil
-	})}
+	})
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
-	require.ErrorIs(
-		t,
-		svc.broadcastPicture(ctx, []pictureChat{{ID: 1}, {ID: 2}, {ID: 3}}, "example"),
-		errTelegramRequest,
+	_, err := pool.ExecContext(
+		ctx,
+		"CREATE TEMP TABLE telegram_picture_delivery (LIKE public.telegram_picture_delivery INCLUDING ALL)",
 	)
+	require.NoError(t, err)
+
+	recipients := svc.db.From(goqu.L("(VALUES (1,''),(-2,''),(3,'')) AS c(chat_id,language)")).
+		Select(goqu.C("chat_id"), goqu.C("language"))
+	require.NoError(t, svc.enqueuePicture(ctx, recipients, "example"))
+
+	for _, body := range []string{"1", "2", "3", "2", "1"} {
+		require.NoError(t, svc.deliverPicture(ctx, amqp.Delivery{Body: []byte(body)}))
+	}
+
 	require.EqualValues(t, 2, sent.Load())
+
+	var pending int
+	require.NoError(
+		t,
+		pool.QueryRowContext(ctx, `SELECT count(*) FROM telegram_picture_delivery
+ WHERE lease_until>now()+interval '9 minutes' AND NOT published`).
+			Scan(&pending),
+	)
+	require.Equal(t, 1, pending)
+
+	_, err = pool.ExecContext(ctx, "UPDATE telegram_picture_delivery SET lease_until=now()")
+	require.NoError(t, err)
+	require.NoError(t, svc.deliverPicture(ctx, amqp.Delivery{Body: []byte("1")}))
+	require.EqualValues(t, 3, sent.Load())
 }
 
 func TestWebhookTransportError(t *testing.T) {

@@ -286,7 +286,8 @@ func TestAchievementDelivery(t *testing.T) {
  INSERT INTO personal_message(id,to_user_id,contents,deleted_by_to) VALUES (500,7,'award',false);
  INSERT INTO achievement_notification(message_id) VALUES(500);`)
 	require.NoError(t, err)
-	sent, err := repo.publishAchievement(ctx, func(context.Context, []byte) error { return context.DeadlineExceeded })
+	sent, err := repo.achievementOutbox().
+		PublishNext(ctx, func(context.Context, []byte) error { return context.DeadlineExceeded })
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.False(t, sent)
 
@@ -310,7 +311,7 @@ func TestAchievementDelivery(t *testing.T) {
 
 	defer util.Close(publisher)
 
-	sent, err = repo.publishAchievement(ctx, publisher.Publish)
+	sent, err = repo.achievementOutbox().PublishNext(ctx, publisher.Publish)
 	require.NoError(t, err)
 	require.True(t, sent)
 
@@ -351,6 +352,41 @@ func TestAchievementDelivery(t *testing.T) {
 
 	_, err = ch.QueueDelete(queue+".failed", true, true, false)
 	require.NoError(t, err)
+}
+
+func TestAchievementRateLimit(t *testing.T) {
+	t.Parallel()
+	repo, pool := newDialogBatchRepository(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+        CREATE TEMP TABLE achievement_notification (LIKE public.achievement_notification INCLUDING ALL);
+        INSERT INTO personal_message(id,to_user_id,contents,deleted_by_to) VALUES (500,7,'award',false);
+        INSERT INTO achievement_notification(message_id,published) VALUES(500,true);`)
+	require.NoError(t, err)
+
+	until := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
+	calls := 0
+	handler := repo.achievementHandler(func(context.Context, int64, int64, string) error {
+		calls++
+
+		return &jobqueue.RetryAfterError{Until: until}
+	})
+	msg := amqp.Delivery{Body: []byte("500")}
+	require.NoError(t, handler(ctx, msg))
+	require.NoError(t, handler(ctx, msg))
+	require.Equal(t, 1, calls)
+
+	var due time.Time
+	require.NoError(
+		t,
+		pool.QueryRowContext(ctx, "SELECT lease_until FROM achievement_notification WHERE NOT published").Scan(&due),
+	)
+	require.True(t, until.Equal(due))
+
+	sent, err := repo.achievementOutbox().
+		PublishNext(ctx, func(context.Context, []byte) error { return context.Canceled })
+	require.NoError(t, err)
+	require.False(t, sent)
 }
 
 func TestPurgeMessageSubmissions(t *testing.T) {

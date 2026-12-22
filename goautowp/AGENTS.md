@@ -277,6 +277,8 @@ picture-item and distance dependencies. All extractor tests have left the applic
 - **`internal/schema/`** — typed constants for every Postgres table/column plus enum-like ID types (e.g.
   `schema.AttrsAttributeTypeIDString`, `schema.ItemTableItemTypeIDBrand`). Query code should build
   goqu expressions against these constants instead of hardcoding table/column strings.
+  Build column identifiers from their owning table. Use table-specific column-name constants only
+  with that table or its aliases, even when another table uses the same SQL name.
 - **`internal/validation/`** — shared input filters and validators used by request handlers.
 - **`internal/query/`** and **`internal/filter/`** — shared query-building and filter-parsing helpers used across
   repositories for paginated/filtered list endpoints.

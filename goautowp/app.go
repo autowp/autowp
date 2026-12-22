@@ -140,6 +140,22 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, shutdown 
 				})
 			}
 
+			tg, err := s.container.TelegramService(ctx)
+			if err != nil {
+				return err
+			}
+
+			for name, publish := range map[string]bool{
+				"picture-notification-publisher": true,
+				"picture-notification-consumer":  false,
+			} {
+				workers.run(&workers.background, name, func() error {
+					tg.RunPictureDelivery(workerCtx, s.container.Config().RabbitMQ, publish)
+
+					return nil
+				})
+			}
+
 			worker := pictures.CleanupWorker{Pictures: repository, Comments: commentsRepo, Queue: "author-cleanup"}
 
 			workers.run(&workers.background, "author-cleanup-publisher", func() error {
@@ -666,7 +682,7 @@ func (s *Application) TelegramWebhookInfo(ctx context.Context) error {
 		return err
 	}
 
-	return errutil.Wrap(telegram.WebhookInfo(), "goautowp.TelegramWebhookInfo: WebhookInfo")
+	return errutil.Wrap(telegram.WebhookInfo(ctx), "goautowp.TelegramWebhookInfo: WebhookInfo")
 }
 
 func (s *Application) TelegramRegisterWebhook(ctx context.Context) error {
@@ -675,7 +691,7 @@ func (s *Application) TelegramRegisterWebhook(ctx context.Context) error {
 		return err
 	}
 
-	return errutil.Wrap(telegram.RegisterWebhook(), "goautowp.TelegramRegisterWebhook: RegisterWebhook")
+	return errutil.Wrap(telegram.RegisterWebhook(ctx), "goautowp.TelegramRegisterWebhook: RegisterWebhook")
 }
 
 func (s *Application) SpecsRefreshUsersConflicts(ctx context.Context) error {

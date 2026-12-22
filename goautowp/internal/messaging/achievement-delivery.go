@@ -9,9 +9,7 @@ import (
 
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/jobqueue"
-	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -35,109 +33,18 @@ func (s *Repository) RunAchievementDelivery(
 	publish bool,
 	notify AchievementDelivery,
 ) {
-	for ctx.Err() == nil {
-		err := s.connectDelivery(ctx, broker, publish, notify)
-		if ctx.Err() != nil {
-			break
-		}
-
-		logging.Errorf("achievement notifications disconnected (publisher=%t): %v", publish, err)
-
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(notificationPoll):
-		}
-	}
+	s.achievementOutbox().Run(ctx, broker, publish, s.achievementHandler(notify))
 }
 
-func (s *Repository) connectDelivery(
-	ctx context.Context,
-	broker string,
-	publish bool,
-	notify AchievementDelivery,
-) error {
-	conn, err := util.DialRabbitMQ(ctx, broker)
-	if err != nil {
-		return fmt.Errorf("dial achievement notifications: %w", err)
+func (s *Repository) achievementOutbox() jobqueue.Outbox {
+	return jobqueue.Outbox{
+		DB:            s.db,
+		Table:         schema.AchievementNotificationTable,
+		Key:           schema.AchievementNotificationMessage,
+		Queue:         achievementQueue,
+		PublishedName: schema.AchievementNotificationPublishedColName,
+		LeaseName:     schema.AchievementNotificationLeaseColName,
 	}
-	defer util.Close(conn)
-
-	if !publish {
-		return errutil.Wrap(
-			jobqueue.Consume(ctx, conn, achievementQueue, 0, s.achievementHandler(notify)),
-			"consume achievement notifications",
-		)
-	}
-
-	sender, err := jobqueue.NewPublisher(conn, achievementQueue)
-	if err != nil {
-		return fmt.Errorf("open achievement publisher: %w", err)
-	}
-	defer util.Close(sender)
-
-	for ctx.Err() == nil {
-		sent, err := s.publishAchievement(ctx, sender.Publish)
-		if err != nil {
-			return err
-		}
-
-		if !sent {
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-time.After(notificationPoll):
-			}
-		}
-	}
-
-	return nil
-}
-
-func (s *Repository) publishAchievement(
-	ctx context.Context,
-	publish func(context.Context, []byte) error,
-) (bool, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, fmt.Errorf("begin notification publish: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var id int64
-
-	table := schema.AchievementNotificationTable
-	key := schema.AchievementNotificationMessage
-
-	found, err := tx.From(table).Select(key).Where(schema.AchievementNotificationPublished.IsFalse()).
-		Order(key.Asc()).Limit(1).ForUpdate(goqu.SkipLocked).ScanValContext(ctx, &id)
-	if err != nil {
-		return false, fmt.Errorf("claim notification: %w", err)
-	}
-
-	if !found {
-		return false, nil
-	}
-
-	body, err := json.Marshal(id)
-	if err != nil {
-		return false, fmt.Errorf("encode notification: %w", err)
-	}
-
-	if err := publish(ctx, body); err != nil {
-		return false, fmt.Errorf("publish notification: %w", err)
-	}
-
-	_, err = tx.Update(table).
-		Set(goqu.Record{schema.AchievementNotificationPublishedColName: true}).
-		Where(key.Eq(id)).
-		Executor().
-		ExecContext(ctx)
-	if err != nil {
-		return false, fmt.Errorf("mark notification published: %w", err)
-	}
-
-	return true, errutil.Wrap(tx.Commit(), "commit notification publish")
 }
 
 func (s *Repository) achievementHandler(notify AchievementDelivery) jobqueue.Handler {
@@ -195,6 +102,14 @@ func (s *Repository) deliverAchievement(ctx context.Context, msg amqp.Delivery, 
 
 	if found {
 		if err := notify(sendCtx, id, row.ToUserID, row.Contents); err != nil {
+			if delay, ok := errors.AsType[*jobqueue.RetryAfterError](err); ok {
+				_, rescheduleErr := s.db.Update(schema.AchievementNotificationTable).Set(goqu.Record{
+					schema.AchievementNotificationLeaseColName:     delay.Until,
+					schema.AchievementNotificationPublishedColName: false,
+				}).Where(owned).Executor().ExecContext(ctx)
+
+				return errutil.Wrap(rescheduleErr, "defer rate-limited achievement")
+			}
 			// Telegram transport errors may contain the bot token. The lease
 			// expires automatically if this process stops before releasing it.
 			_, releaseErr := s.db.Update(schema.AchievementNotificationTable).
@@ -235,7 +150,9 @@ func (s *Repository) claimDelivery(ctx context.Context, id int64) (time.Time, er
 			return expires, nil
 		}
 
-		exists, err := s.db.From(table).Where(key.Eq(id)).CountContext(ctx)
+		exists, err := s.db.From(table).
+			Where(key.Eq(id), schema.AchievementNotificationPublished.IsTrue()).
+			CountContext(ctx)
 		if err != nil {
 			return time.Time{}, fmt.Errorf("check pending delivery: %w", err)
 		}

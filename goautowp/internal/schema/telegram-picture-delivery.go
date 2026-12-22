@@ -1,0 +1,19 @@
+package schema
+
+import "github.com/doug-martin/goqu/v9"
+
+const (
+	TelegramPictureDeliveryChatName      = "chat_id"
+	TelegramPictureDeliveryLanguageName  = "language"
+	TelegramPictureDeliveryPublishedName = "published"
+	TelegramPictureDeliveryLeaseName     = "lease_until"
+)
+
+var (
+	TelegramPictureDelivery         = goqu.T("telegram_picture_delivery")
+	TelegramPictureDeliveryID       = TelegramPictureDelivery.Col("id")
+	TelegramPictureDeliveryChat     = TelegramPictureDelivery.Col(TelegramPictureDeliveryChatName)
+	TelegramPictureDeliveryLanguage = TelegramPictureDelivery.Col(TelegramPictureDeliveryLanguageName)
+	TelegramPictureDeliveryIdentity = TelegramPictureDelivery.Col("picture_identity")
+	TelegramPictureDeliveryLease    = TelegramPictureDelivery.Col(TelegramPictureDeliveryLeaseName)
+)

@@ -2386,6 +2386,8 @@ func (s *Server) notifyAccepted(
 	var result error
 
 	if isFirstTimeAccepted {
+		result = s.telegramService.NotifyPicture(ctx, pic, s.itemRepository)
+
 		err := s.sendLocalizedMessage(
 			ctx, userID, pic.OwnerID, "pm/your-picture-accepted-%s",
 			func(lang string) (map[string]any, error) {
@@ -2399,7 +2401,7 @@ func (s *Server) notifyAccepted(
 				}, nil
 			})
 		if err != nil {
-			result = fmt.Errorf("sendLocalizedMessage: %w", err)
+			result = errors.Join(result, fmt.Errorf("sendLocalizedMessage: %w", err))
 		}
 	}
 
@@ -2414,10 +2416,6 @@ func (s *Server) notifyAccepted(
 		})
 	if err != nil {
 		result = errors.Join(result, fmt.Errorf("sendMessage: %w", err))
-	}
-
-	if isFirstTimeAccepted {
-		result = errors.Join(result, s.telegramService.NotifyPicture(ctx, pic, s.itemRepository))
 	}
 
 	return result

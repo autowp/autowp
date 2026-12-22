@@ -33,7 +33,7 @@ var (
 	ImageTableCropTopCol    = ImageTable.Col(ImageTableCropTopColName)
 	ImageTableCropWidthCol  = ImageTable.Col(ImageTableCropWidthColName)
 	ImageTableCropHeightCol = ImageTable.Col(ImageTableCropHeightColName)
-	ImageTableEXIFCol       = ImageTableCropLeftCol.Col(ImageTableEXIFColName)
+	ImageTableEXIFCol       = ImageTable.Col(ImageTableEXIFColName)
 )
 
 type ImageRow struct {
