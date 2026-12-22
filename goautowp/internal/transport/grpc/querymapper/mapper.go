@@ -331,9 +331,15 @@ func ItemParentCacheListOptionsFromProto(
 	return &result, nil
 }
 
+var errConflictingItemIDs = errors.New("ids and related_groups_of are mutually exclusive")
+
 var errInvalidInitial = errors.New("name_first_char must contain a single character")
 
 func ItemListOptionsFromProto(in *pb.ItemListOptions) (*query.ItemListOptions, error) {
+	if len(in.GetIds()) > 0 && in.GetRelatedGroupsOf() != 0 {
+		return nil, errConflictingItemIDs
+	}
+
 	if utf8.RuneCountInString(in.GetNameFirstChar()) > 1 {
 		return nil, errInvalidInitial
 	}
@@ -353,6 +359,7 @@ func ItemListOptionsFromProto(in *pb.ItemListOptions) (*query.ItemListOptions, e
 		Name:                     in.GetName(),
 		NameExclude:              in.GetNameExclude(),
 		ItemID:                   in.GetId(),
+		ItemIDs:                  in.GetIds(),
 		EngineItemID:             in.GetEngineId(),
 		IsGroup:                  in.GetIsGroup(),
 		Autocomplete:             in.GetAutocomplete(),

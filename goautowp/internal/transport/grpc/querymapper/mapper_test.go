@@ -30,3 +30,15 @@ func TestPictureDates(t *testing.T) {
 		require.Equal(t, want, options.AddedFrom)
 	}
 }
+
+func TestItemBatchIDs(t *testing.T) {
+	t.Parallel()
+
+	request := &pb.ItemListOptions{Ids: []int64{10, 20}}
+	options, err := querymapper.ItemListOptionsFromProto(request)
+	require.NoError(t, err)
+	require.Equal(t, request.GetIds(), options.ItemIDs)
+	request.RelatedGroupsOf = 5
+	_, err = querymapper.ItemListOptionsFromProto(request)
+	require.Error(t, err)
+}

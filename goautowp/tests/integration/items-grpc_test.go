@@ -221,6 +221,45 @@ func TestSuppressAuthor(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestDatelessItemBatch(t *testing.T) {
+	t.Parallel()
+
+	random := newFixtureRand()
+	vehicle := createItem(
+		t,
+		&pb.Item{Name: fmt.Sprintf("dateless-%d", random.Int()), ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE},
+	)
+	brand := createItem(t, &pb.Item{
+		Name: fmt.Sprintf("brand-%d", random.Int()), Catname: fmt.Sprintf("brand-%d", random.Int()),
+		ItemTypeId: pb.ItemType_ITEM_TYPE_BRAND, IsGroup: true,
+	})
+
+	client := pb.NewItemsClient(conn)
+	request := &pb.ItemsRequest{
+		Options:       &pb.ItemListOptions{Ids: []int64{vehicle, brand, vehicle}},
+		Fields:        &pb.ItemFields{NameHtml: true},
+		Language:      schema.EnglishLanguageCode,
+		SkipPaginator: true,
+		Limit:         3,
+	}
+	result, err := client.List(t.Context(), request)
+	require.NoError(t, err)
+	require.Nil(t, result.GetPaginator())
+	require.Len(t, result.GetItems(), 2)
+	require.ElementsMatch(
+		t,
+		[]int64{vehicle, brand},
+		[]int64{result.GetItems()[0].GetId(), result.GetItems()[1].GetId()},
+	)
+
+	request.Options.Dateless = true
+	request.Options.TypeId = pb.ItemType_ITEM_TYPE_VEHICLE
+	result, err = client.List(t.Context(), request)
+	require.NoError(t, err)
+	require.Len(t, result.GetItems(), 1)
+	require.Equal(t, vehicle, result.GetItems()[0].GetId())
+}
+
 func TestTopCategoriesList(t *testing.T) {
 	t.Parallel()
 
