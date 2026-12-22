@@ -18,11 +18,9 @@ import (
 	"github.com/autowp/goautowp/internal/hosts"
 	"github.com/autowp/goautowp/internal/i18nbundle"
 	"github.com/autowp/goautowp/internal/image/storage"
-	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/messaging"
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/autowp/goautowp/internal/textstorage"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // enable postgres dialect
@@ -62,23 +60,11 @@ func TestInboxCommand(t *testing.T) {
 		cfg.MessageInterval,
 		imageStorage,
 	)
-	textStorageRepo := textstorage.New(goquDB)
-	itemParentLanguageRepository := items.NewItemParentLanguageRepository(goquDB, cfg.ContentLanguages)
-	itemRepo := items.NewRepository(
-		goquDB,
-		cfg.MostsMinCarsCount,
-		itemParentLanguageRepository,
-		textStorageRepo,
-		imageStorage,
-	)
 	i18n, err := i18nbundle.New()
 	require.NoError(t, err)
 
 	messagingRepo := messaging.NewRepository(
 		goquDB,
-		func(_ context.Context, _, _ int64, _ string) error {
-			return nil
-		},
 		func(_ context.Context, _ []int64) error {
 			return nil
 		},
@@ -91,7 +77,6 @@ func TestInboxCommand(t *testing.T) {
 		goquDB,
 		hosts.NewManager(cfg.Languages),
 		usersRepo,
-		itemRepo,
 		messagingRepo,
 	)
 	repository.enableMockMode()

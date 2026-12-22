@@ -38,7 +38,7 @@ func newMessageSummaryTestServer(t *testing.T) (*Server, *sql.DB, *testutil.Quer
  `)
 	require.NoError(t, err)
 
-	repository := messaging.NewRepository(goquDB, nil, nil, nil)
+	repository := messaging.NewRepository(goquDB, nil, nil)
 
 	return NewServer(repository, &authn.Service{}), database, logger
 }

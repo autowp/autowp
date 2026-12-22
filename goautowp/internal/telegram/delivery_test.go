@@ -214,11 +214,12 @@ func TestIdentityUpdateReplay(t *testing.T) {
 	ctx := t.Context()
 	_, err := pool.ExecContext(ctx, `
         CREATE TEMP TABLE telegram_identity_update (LIKE public.telegram_identity_update INCLUDING ALL);
+        CREATE TEMP TABLE telegram_message_delivery (LIKE public.telegram_message_delivery INCLUDING ALL);
         CREATE TEMP TABLE personal_message (LIKE public.personal_message INCLUDING ALL);
         ALTER TABLE users ADD COLUMN name text DEFAULT 'Driver';`)
 	require.NoError(t, err)
 
-	svc.messagingRepository = messaging.NewRepository(svc.db, nil, nil, nil)
+	svc.messagingRepository = messaging.NewRepository(svc.db, nil, nil)
 
 	const chat = 5000000000
 
@@ -263,6 +264,10 @@ func TestPictureBroadcastContinuesAfterError(t *testing.T) {
 				return nil, fmt.Errorf("database unavailable during send: %w", err)
 			}
 
+			if req.Form.Get("chat_id") == "1" {
+				require.Contains(t, req.Form.Get("text"), "https://wheelsage.org/")
+			}
+
 			if !strings.Contains(req.Form.Get("text"), "example") {
 				return nil, errUnexpectedChat
 			}
@@ -290,6 +295,7 @@ func TestPictureBroadcastContinuesAfterError(t *testing.T) {
 
 	pictureFixture(t, pool)
 	_, err := pool.ExecContext(ctx, `
+ INSERT INTO telegram_chat(chat_id,user_id) VALUES(1,7); UPDATE users SET language='unknown' WHERE id=7;
  INSERT INTO telegram_brand(chat_id,item_id,new) VALUES(1,1,true),(-2,1,true),(3,1,true);
  INSERT INTO telegram_picture_delivery(chat_id,language,picture_identity,picture_id,event_status)
  VALUES(1,'','old',7,'accepted'),(-2,'','old',7,'accepted'),(3,'','old',7,'accepted');`)
@@ -446,4 +452,115 @@ func TestLegacyPictureJobIsParked(t *testing.T) {
 			Scan(&parked),
 	)
 	require.True(t, parked)
+}
+
+func TestMessageDeliveryRetry(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE personal_message (LIKE public.personal_message INCLUDING ALL);
+ CREATE TEMP TABLE telegram_message_delivery (LIKE public.telegram_message_delivery INCLUDING ALL);
+ ALTER TABLE users ADD COLUMN name text DEFAULT 'Driver';`)
+	require.NoError(t, err)
+
+	repo := messaging.NewRepository(svc.db, nil, nil)
+	require.NoError(t, repo.Send(ctx, 8, 7, "hello", messaging.SendOptions{Admin: true}))
+
+	var ids []int64
+	require.NoError(t, svc.db.From(schema.TelegramMessageDelivery).Select(schema.TelegramMessageDeliveryID).
+		Order(schema.TelegramMessageDeliveryChat.Asc()).ScanValsContext(ctx, &ids))
+	require.Len(t, ids, 2)
+
+	attempts := map[string]int{}
+	svc.botClient = telegramRequest(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/sendMessage") {
+			require.NoError(t, req.ParseForm())
+			chat := req.Form.Get("chat_id")
+			attempts[chat]++
+
+			require.Contains(t, req.Form.Get("text"), "Driver: \nhello")
+			require.NotContains(t, req.Form.Get("text"), "folder=system")
+
+			if chat == "5000000000" && attempts[chat] == 1 {
+				return nil, io.ErrUnexpectedEOF
+			}
+		}
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":{}}`)),
+		}, nil
+	})
+	deliver := func(id int64) {
+		t.Helper()
+		require.NoError(t, svc.deliverMessage(ctx, amqp.Delivery{Body: []byte(strconv.FormatInt(id, 10))}))
+	}
+	deliver(ids[0])
+	deliver(ids[1])
+	deliver(ids[0])
+	deliver(ids[1])
+	require.Equal(t, map[string]int{"5000000000": 1, "5000000001": 1}, attempts)
+
+	_, err = pool.ExecContext(ctx, "UPDATE telegram_message_delivery SET lease_until=now()")
+	require.NoError(t, err)
+	deliver(ids[0])
+	require.Equal(t, map[string]int{"5000000000": 2, "5000000001": 1}, attempts)
+
+	count, err := svc.db.From(schema.TelegramMessageDelivery).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
+}
+
+func TestSubscriptionBrandResolution(t *testing.T) {
+	t.Parallel()
+	svc, pool := chatFixture(t)
+	ctx := t.Context()
+	_, err := pool.ExecContext(ctx, `
+ CREATE TEMP TABLE item(id bigint PRIMARY KEY,item_type_id int);
+ CREATE TEMP TABLE item_language(item_id bigint,name text);
+ CREATE TEMP TABLE telegram_brand (LIKE public.telegram_brand INCLUDING ALL);
+ CREATE TEMP TABLE telegram_subscription_update (LIKE public.telegram_subscription_update INCLUDING ALL);
+ INSERT INTO item VALUES(1,5),(2,5),(3,1);
+ INSERT INTO item_language VALUES(1,'A_B'),(1,'A_B'),(2,'AxB'),(1,'Shared'),(2,'Shared'),(3,'Vehicle');`)
+	require.NoError(t, err)
+
+	for i, cmd := range []string{"new", "inbox"} {
+		for j, arg := range []string{"Shared", "%", "#3", "a_b", "#2"} {
+			update := &tgbotapi.Update{
+				UpdateID: 10*i + j + 1,
+				Message: &tgbotapi.Message{
+					Chat:     &tgbotapi.Chat{ID: 5000000000},
+					Text:     "/" + cmd + " " + arg,
+					Entities: []tgbotapi.MessageEntity{{Type: "bot_command", Length: len(cmd) + 1}},
+				},
+			}
+			require.NoError(t, svc.handleUpdate(ctx, update))
+
+			var ids []int64
+
+			col := schema.TelegramBrandTableNewCol
+			if cmd == "inbox" {
+				col = schema.TelegramBrandTableInboxCol
+			}
+
+			require.NoError(
+				t,
+				svc.db.From(schema.TelegramBrandTable).
+					Select(schema.TelegramBrandTableItemIDCol).
+					Where(col.IsTrue()).
+					Order(schema.TelegramBrandTableItemIDCol.Asc()).
+					ScanValsContext(ctx, &ids),
+			)
+
+			switch j {
+			case 3:
+				require.Equal(t, []int64{1}, ids)
+			case 4:
+				require.Equal(t, []int64{1, 2}, ids)
+			default:
+				require.Empty(t, ids)
+			}
+		}
+	}
 }

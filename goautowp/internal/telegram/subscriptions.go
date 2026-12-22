@@ -3,6 +3,8 @@ package telegram
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/autowp/goautowp/internal/errutil"
@@ -10,6 +12,47 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
+
+func (s *Service) brandCommand(ctx context.Context, update *tgbotapi.Update, args, column string) error {
+	cmd := update.Message.Command()
+	if args == "" {
+		return s.replyWithMessage(ctx, update, fmt.Sprintf("Please, type brand name. For Example /%s BMW", cmd))
+	}
+
+	brands := s.db.From(schema.ItemTable).
+		Select(schema.ItemTableIDCol).
+		Where(schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDBrand))
+	if id, err := strconv.ParseInt(strings.TrimPrefix(args, "#"), 10, 64); strings.HasPrefix(args, "#") && err == nil {
+		brands = brands.Where(schema.ItemTableIDCol.Eq(id))
+	} else {
+		brands = brands.Join(schema.ItemLanguageTable, goqu.On(schema.ItemLanguageTableItemIDCol.Eq(schema.ItemTableIDCol))).
+			Where(goqu.Func("LOWER", schema.ItemLanguageTableNameCol).Eq(goqu.Func("LOWER", args))).
+			Distinct()
+	}
+
+	const maxSuggestions = 20
+
+	var ids []int64
+	if err := brands.Order(schema.ItemTableIDCol.Asc()).Limit(maxSuggestions).ScanValsContext(ctx, &ids); err != nil {
+		return fmt.Errorf("resolve subscription brand: %w", err)
+	}
+
+	switch len(ids) {
+	case 0:
+		return s.replyWithMessage(ctx, update, fmt.Sprintf(`Brand "%s" not found`, args))
+	case 1:
+		return s.changeBrandSubscription(ctx, update, ids[0], args, column)
+	default:
+		var reply strings.Builder
+		reply.WriteString("Multiple brands match. Specify the catalogue ID:")
+
+		for _, id := range ids {
+			_, _ = fmt.Fprintf(&reply, "\n/%s #%d", cmd, id)
+		}
+
+		return s.replyWithMessage(ctx, update, reply.String())
+	}
+}
 
 func (s *Service) changeBrandSubscription(
 	ctx context.Context,

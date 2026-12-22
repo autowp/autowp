@@ -18,7 +18,6 @@ import (
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/hosts"
-	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/messaging"
@@ -67,7 +66,6 @@ type Service struct {
 	botLock             chan struct{}
 	botClient           tgbotapi.HTTPClient
 	userRepository      *users.Repository
-	itemRepository      *items.Repository
 	messagingRepository *messaging.Repository
 	mockModeEnabled     bool
 }
@@ -77,7 +75,6 @@ func NewService(
 	db *goqu.Database,
 	hostsManager *hosts.Manager,
 	userRepository *users.Repository,
-	itemRepository *items.Repository,
 	messagingRepository *messaging.Repository,
 ) *Service {
 	return &Service{
@@ -86,22 +83,9 @@ func NewService(
 		db:                  db,
 		hostsManager:        hostsManager,
 		userRepository:      userRepository,
-		itemRepository:      itemRepository,
 		messagingRepository: messagingRepository,
 		mockModeEnabled:     false,
 	}
-}
-
-func (s *Service) NotifyMessage(
-	ctx context.Context,
-	fromID, userID int64,
-	text string,
-) error {
-	return s.notifyChats(ctx, fromID, userID, text, 0)
-}
-
-func (s *Service) NotifyAchievement(ctx context.Context, messageID, userID int64, text string) error {
-	return s.notifyChats(ctx, 0, userID, text, messageID)
 }
 
 func (s *Service) WebhookInfo(ctx context.Context) error {
@@ -214,23 +198,7 @@ type notificationChat struct {
 
 const parallelChats = 4
 
-func (s *Service) notifyChats(ctx context.Context, fromID, userID int64, text string, messageID int64) error {
-	fromName := "New personal message"
-
-	if fromID > 0 {
-		success, err := s.db.Select(schema.UserTableNameCol).
-			From(schema.UserTable).
-			Where(schema.UserTableIDCol.Eq(fromID)).
-			ScanValContext(ctx, &fromName)
-		if err != nil {
-			return fmt.Errorf("telegram.NotifyMessage: scan result: %w", err)
-		}
-
-		if !success {
-			return sql.ErrNoRows
-		}
-	}
-
+func (s *Service) NotifyAchievement(ctx context.Context, messageID, userID int64, text string) error {
 	var chatsWithLanguage []notificationChat
 
 	chats := s.db.Select(schema.TelegramChatTableChatIDCol, schema.UserTableLanguageCol).
@@ -240,11 +208,9 @@ func (s *Service) notifyChats(ctx context.Context, fromID, userID int64, text st
 			schema.TelegramChatTableChatIDCol.Gt(0), schema.TelegramChatTableUserIDCol.Eq(userID),
 			schema.TelegramChatTableMessagesCol.IsTrue(),
 		)
-	if messageID != 0 {
-		delivered := s.db.From(schema.AchievementChatDeliveryTable).Select(schema.AchievementChatDeliveryChat).
-			Where(schema.AchievementChatDeliveryMessage.Eq(messageID))
-		chats = chats.Where(schema.TelegramChatTableChatIDCol.NotIn(delivered))
-	}
+	delivered := s.db.From(schema.AchievementChatDeliveryTable).Select(schema.AchievementChatDeliveryChat).
+		Where(schema.AchievementChatDeliveryMessage.Eq(messageID))
+	chats = chats.Where(schema.TelegramChatTableChatIDCol.NotIn(delivered))
 
 	err := chats.ScanStructsContext(ctx, &chatsWithLanguage)
 	if err != nil {
@@ -265,10 +231,7 @@ func (s *Service) notifyChats(ctx context.Context, fromID, userID int64, text st
 		chatID := chat.ID
 
 		workers.Go(func() error {
-			body, err := s.messageBody(chat.Language, fromName, text, fromID == 0)
-			if err != nil {
-				return err
-			}
+			body := s.messageBody(chat.Language, "New personal message", text, true)
 
 			if err := s.sendMessage(
 				ctx,
@@ -286,14 +249,10 @@ func (s *Service) notifyChats(ctx context.Context, fromID, userID int64, text st
 				return err
 			}
 
-			if messageID == 0 {
-				return nil
-			}
-
 			checkpoint, cancel := context.WithTimeout(context.WithoutCancel(ctx), telegramTimeout)
 			defer cancel()
 
-			_, err = s.db.Insert(schema.AchievementChatDeliveryTable).
+			_, err := s.db.Insert(schema.AchievementChatDeliveryTable).
 				Cols(schema.AchievementChatDeliveryMessage.GetCol(), schema.AchievementChatDeliveryChat.GetCol()).
 				Vals(goqu.Vals{messageID, chatID}).OnConflict(goqu.DoNothing()).Executor().ExecContext(checkpoint)
 
@@ -310,11 +269,8 @@ func (s *Service) notifyChats(ctx context.Context, fromID, userID int64, text st
 	return errutil.Wrap(err, "notify Telegram chats")
 }
 
-func (s *Service) messageBody(language, fromName, text string, system bool) (string, error) {
-	uri, err := s.chatURI(language)
-	if err != nil {
-		return "", err
-	}
+func (s *Service) messageBody(language, fromName, text string, system bool) string {
+	uri := s.chatURI(language)
 
 	uri.Path = "/account/messages"
 	if system {
@@ -323,7 +279,7 @@ func (s *Service) messageBody(language, fromName, text string, system bool) (str
 		uri.RawQuery = q.Encode()
 	}
 
-	return fmt.Sprintf("%s: \n%s\n\n%s", fromName, text, uri.String()), nil
+	return fmt.Sprintf("%s: \n%s\n\n%s", fromName, text, uri.String())
 }
 
 func (s *Service) enableMockMode() {
@@ -357,14 +313,14 @@ func (s *Service) getBotAPI(ctx context.Context) (*tgbotapi.BotAPI, error) {
 	return s.botAPI, nil
 }
 
-func (s *Service) chatURI(language string) (*url.URL, error) {
-	if language == "" {
-		return &url.URL{Scheme: "https", Host: "wheelsage.org"}, nil
+func (s *Service) chatURI(language string) *url.URL {
+	if language != "" {
+		if uri, err := s.hostsManager.URIByLanguage(language); err == nil && uri.Host != "" {
+			return uri
+		}
 	}
 
-	uri, err := s.hostsManager.URIByLanguage(language)
-
-	return uri, errutil.Wrap(err, "resolve Telegram language")
+	return &url.URL{Scheme: "https", Host: "wheelsage.org"}
 }
 
 type telegramRequest func(*http.Request) (*http.Response, error)
@@ -513,7 +469,6 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 
 	chatID := update.Message.Chat.ID
 	args := strings.TrimSpace(update.Message.CommandArguments())
-	cmd := update.Message.Command()
 
 	var exists bool
 
@@ -538,26 +493,7 @@ func (s *Service) handleInboxCommand(ctx context.Context, update *tgbotapi.Updat
 		)
 	}
 
-	if len(args) == 0 {
-		return s.replyWithMessage(ctx,
-			update,
-			fmt.Sprintf("Please, type brand name. For Example /%s BMW", cmd),
-		)
-	}
-
-	brandRow, err := s.itemRepository.Item(ctx, &query.ItemListOptions{
-		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-		Name:   args,
-	}, &items.ItemFields{NameOnly: true})
-	if errors.Is(err, items.ErrItemNotFound) {
-		return s.replyWithMessage(ctx, update, fmt.Sprintf(`Brand "%s" not found`, args))
-	}
-
-	if err != nil {
-		return fmt.Errorf("telegram.handleInboxCommand: Item: %w", err)
-	}
-
-	return s.changeBrandSubscription(ctx, update, brandRow.ID, brandRow.NameOnly, schema.TelegramBrandTableInboxColName)
+	return s.brandCommand(ctx, update, args, schema.TelegramBrandTableInboxColName)
 }
 
 func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update) error {
@@ -570,28 +506,8 @@ func (s *Service) handleNewCommand(ctx context.Context, update *tgbotapi.Update)
 	}
 
 	args := strings.TrimSpace(update.Message.CommandArguments())
-	cmd := update.Message.Command()
 
-	if len(args) == 0 {
-		return s.replyWithMessage(ctx,
-			update,
-			fmt.Sprintf("Please, type brand name. For Example /%s BMW", cmd),
-		)
-	}
-
-	brandRow, err := s.itemRepository.Item(ctx, &query.ItemListOptions{
-		TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-		Name:   args,
-	}, &items.ItemFields{NameOnly: true})
-	if err != nil {
-		if errors.Is(err, items.ErrItemNotFound) {
-			return s.replyWithMessage(ctx, update, fmt.Sprintf(`Brand "%s" not found`, args))
-		}
-
-		return fmt.Errorf("telegram.handleNewCommand: Item: %w", err)
-	}
-
-	return s.changeBrandSubscription(ctx, update, brandRow.ID, brandRow.NameOnly, schema.TelegramBrandTableNewColName)
+	return s.brandCommand(ctx, update, args, schema.TelegramBrandTableNewColName)
 }
 
 func (s *Service) handleMessagesCommand(ctx context.Context, update *tgbotapi.Update) error {

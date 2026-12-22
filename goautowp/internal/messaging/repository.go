@@ -42,10 +42,9 @@ const (
 )
 
 type Repository struct {
-	db                    *goqu.Database
-	createMessageCallback CreateMessageCallback
-	listChangedCallback   ListChangedCallback
-	i18n                  *i18nbundle.I18n
+	db                  *goqu.Database
+	listChangedCallback ListChangedCallback
+	i18n                *i18nbundle.I18n
 }
 
 type Message struct {
@@ -62,8 +61,6 @@ type Message struct {
 	DialogWithUserID int64
 }
 
-type CreateMessageCallback func(ctx context.Context, fromUserID, toUserID int64, text string) error
-
 // ListChangedCallback is invoked after a message create/read/delete/clear commits, naming the
 // users whose message list just changed (for a live-reload notification, not for
 // delivering message content).
@@ -71,15 +68,13 @@ type ListChangedCallback func(ctx context.Context, userIDs []int64) error
 
 func NewRepository(
 	db *goqu.Database,
-	createMessageCallback CreateMessageCallback,
 	listChangedCallback ListChangedCallback,
 	i18n *i18nbundle.I18n,
 ) *Repository {
 	return &Repository{
-		db:                    db,
-		createMessageCallback: createMessageCallback,
-		listChangedCallback:   listChangedCallback,
-		i18n:                  i18n,
+		db:                  db,
+		listChangedCallback: listChangedCallback,
+		i18n:                i18n,
 	}
 }
 
@@ -327,11 +322,11 @@ func (s *Repository) StoreSystemMessageTx(
 	userID int64,
 	text string,
 ) (func(), error) {
-	if err := insertMessages(ctx, tx, []goqu.Record{messageRecord(0, userID, text)}); err != nil {
+	if err := storeMessageTx(ctx, tx, 0, userID, text); err != nil {
 		return nil, err
 	}
 
-	return func() { s.notifyCreated(ctx, 0, userID, text) }, nil
+	return func() { s.notifyCreated(ctx, 0, userID) }, nil
 }
 
 type SendOptions struct {
@@ -383,7 +378,7 @@ func (s *Repository) Send(ctx context.Context, fromUserID, toUserID int64, text 
 		}
 	}
 
-	if err := insertMessages(ctx, tx, []goqu.Record{messageRecord(fromUserID, toUserID, text)}); err != nil {
+	if err := storeMessageTx(ctx, tx, fromUserID, toUserID, text); err != nil {
 		return err
 	}
 
@@ -391,7 +386,7 @@ func (s *Repository) Send(ctx context.Context, fromUserID, toUserID int64, text 
 		return fmt.Errorf("commit message: %w", err)
 	}
 	// Persistence is final. A failed notification must not invite a second send.
-	s.notifyCreated(ctx, fromUserID, toUserID, text)
+	s.notifyCreated(ctx, fromUserID, toUserID)
 
 	return nil
 }
@@ -561,7 +556,7 @@ func isBlacklisted(ctx context.Context, query *goqu.SelectDataset, byUserID, tar
 	return success && blacklisted, nil
 }
 
-func (s *Repository) notifyCreated(ctx context.Context, fromID, toID int64, text string) {
+func (s *Repository) notifyCreated(ctx context.Context, fromID, toID int64) {
 	const timeout = 30 * time.Second
 
 	notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
@@ -575,13 +570,6 @@ func (s *Repository) notifyCreated(ctx context.Context, fromID, toID int64, text
 	if s.listChangedCallback != nil {
 		if err := s.listChangedCallback(notify, ids); err != nil {
 			logging.Errorf("publish message list change: %s", err)
-		}
-	}
-
-	if s.createMessageCallback != nil {
-		if err := s.createMessageCallback(notify, fromID, toID, text); err != nil {
-			// Telegram transport errors may contain the bot token in the request URL.
-			logging.Errorf("message notification failed for user %d (%T)", toID, err)
 		}
 	}
 }
@@ -852,13 +840,31 @@ func messageRecord(fromUserID, toUserID int64, text string) goqu.Record {
 	}
 }
 
-func insertMessages(ctx context.Context, tx *goqu.TxDatabase, rows []goqu.Record) error {
-	_, err := tx.Insert(schema.PersonalMessageTable).Rows(rows).Executor().ExecContext(ctx)
+func storeMessageTx(ctx context.Context, tx *goqu.TxDatabase, fromID, toID int64, text string) error {
+	var messageID int64
+
+	_, err := tx.Insert(schema.PersonalMessageTable).
+		Rows(messageRecord(fromID, toID, text)).
+		Returning(schema.PersonalMessageTableIDCol).
+		Executor().
+		ScanValContext(ctx, &messageID)
 	if err != nil {
-		return fmt.Errorf("messaging.CreateMessage: execute statement: %w", err)
+		return fmt.Errorf("store message: %w", err)
 	}
 
-	return nil
+	chats := tx.From(schema.TelegramChatTable).Select(goqu.V(messageID), schema.TelegramChatTableChatIDCol).
+		Where(
+			schema.TelegramChatTableUserIDCol.Eq(toID),
+			schema.TelegramChatTableMessagesCol.IsTrue(),
+			schema.TelegramChatTableChatIDCol.Gt(0),
+		)
+	_, err = tx.Insert(schema.TelegramMessageDelivery).
+		Cols(schema.TelegramMessageDeliveryMessage.GetCol(), schema.TelegramMessageDeliveryChat.GetCol()).
+		FromQuery(chats).
+		Executor().
+		ExecContext(ctx)
+
+	return errutil.Wrap(err, "queue personal message notifications")
 }
 
 func reserveSubmission(

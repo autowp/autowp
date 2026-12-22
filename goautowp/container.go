@@ -1619,11 +1619,6 @@ func (s *Container) telegramServiceLocked(ctx context.Context) (*telegram.Servic
 			return nil, err
 		}
 
-		itemRepository, err := s.itemsRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		messagingRepository, err := s.messagingRepositoryLocked(ctx)
 		if err != nil {
 			return nil, err
@@ -1634,7 +1629,6 @@ func (s *Container) telegramServiceLocked(ctx context.Context) (*telegram.Servic
 			db,
 			s.hostsManagerLocked(),
 			userRepository,
-			itemRepository,
 			messagingRepository,
 		)
 	}
@@ -2573,14 +2567,6 @@ func (s *Container) messagingRepositoryLocked(ctx context.Context) (*messaging.R
 
 		s.messagingRepository = messaging.NewRepository(
 			db,
-			func(ctx context.Context, fromUserID, toUserID int64, text string) error {
-				tg, err := s.TelegramService(ctx)
-				if err != nil {
-					return err
-				}
-
-				return tg.NotifyMessage(ctx, fromUserID, toUserID, text)
-			},
 			func(ctx context.Context, userIDs []int64) error {
 				// Best-effort: a missed live-reload ping isn't worth failing the
 				// underlying message operation over.

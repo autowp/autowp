@@ -44,7 +44,7 @@ func newDialogBatchRepository(t *testing.T) (*Repository, *sql.DB) {
  `)
 	require.NoError(t, err)
 
-	return NewRepository(goqu.New("postgres", pool), nil, nil, nil), pool
+	return NewRepository(goqu.New("postgres", pool), nil, nil), pool
 }
 
 func TestPrepareListBatchesDialogCounts(t *testing.T) {

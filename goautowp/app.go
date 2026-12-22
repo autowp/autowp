@@ -156,6 +156,17 @@ func (s *Application) Serve(ctx context.Context, options ServeOptions, shutdown 
 				})
 			}
 
+			for name, publish := range map[string]bool{
+				"message-notification-publisher": true,
+				"message-notification-consumer":  false,
+			} {
+				workers.run(&workers.background, name, func() error {
+					tg.RunMessageDelivery(workerCtx, s.container.Config().RabbitMQ, publish)
+
+					return nil
+				})
+			}
+
 			worker := pictures.CleanupWorker{Pictures: repository, Comments: commentsRepo, Queue: "author-cleanup"}
 
 			workers.run(&workers.background, "author-cleanup-publisher", func() error {

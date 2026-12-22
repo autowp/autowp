@@ -38,9 +38,7 @@ func createRepository(t *testing.T) *Repository {
 	i18n, err := i18nbundle.New()
 	require.NoError(t, err)
 
-	repo := NewRepository(goquDB, func(_ context.Context, _, _ int64, _ string) error {
-		return nil
-	}, func(_ context.Context, _ []int64) error {
+	repo := NewRepository(goquDB, func(_ context.Context, _ []int64) error {
 		return nil
 	}, i18n)
 
@@ -215,7 +213,7 @@ func TestCreatedMessageSurvivesNotificationFailure(t *testing.T) {
 
 	from, to := createRandomUser(t, repo), createRandomUser(t, repo)
 
-	var telegram, redis int
+	var redis int
 
 	repo.listChangedCallback = func(notify context.Context, ids []int64) error {
 		redis++
@@ -226,20 +224,11 @@ func TestCreatedMessageSurvivesNotificationFailure(t *testing.T) {
 
 		return context.DeadlineExceeded
 	}
-	repo.createMessageCallback = func(notify context.Context, _, _ int64, _ string) error {
-		telegram++
-		_, bounded := notify.Deadline()
-		require.True(t, bounded)
-		require.NoError(t, notify.Err())
-
-		return context.DeadlineExceeded
-	}
 	text := strings.Repeat("Я🚗", MaxText/2)
 	require.ErrorIs(t, repo.CreateMessage(ctx, from, to, text+"Ж"), errTooLongMessage)
 	require.NoError(t, repo.CreateMessage(ctx, from, to, "  "+text+"  "))
 	require.ErrorIs(t, repo.CreateMessage(ctx, from, to, text), context.Canceled)
 	require.Equal(t, 1, redis)
-	require.Equal(t, 1, telegram)
 	count, err := repo.GetDialogCount(t.Context(), from, to)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
@@ -253,7 +242,7 @@ func TestRetryMessageSubmission(t *testing.T) {
 
 	var notifications atomic.Int32
 
-	repo.createMessageCallback = func(context.Context, int64, int64, string) error {
+	repo.listChangedCallback = func(context.Context, []int64) error {
 		notifications.Add(1)
 
 		return nil
