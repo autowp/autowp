@@ -12,7 +12,9 @@
   </h1>
 </div>
 
-@if (brands$ | async; as brands) {
+<app-resource-status [resource]="brandsResource" />
+@if (brandsResource.hasValue()) {
+  @let brands = brandsResource.value();
   <div class="brand-icons row">
     @for (brand of brands.items; track brand.id) {
       <div class="col-12 col-sm-6 col-md-4 col-lg-4">
@@ -36,6 +38,4 @@
       </div>
     }
   </div>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

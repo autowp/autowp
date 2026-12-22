@@ -1,8 +1,7 @@
 import type {OnInit} from '@angular/core';
-import type {TwinsBrandsList, TwinsBrandsListItem} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
+import type {TwinsBrandsListItem} from '@grpc/spec.pb';
 
-import {AsyncPipe, DOCUMENT} from '@angular/common';
+import {DOCUMENT} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
@@ -12,6 +11,7 @@ import {Empty} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 
 function addCSS(document: Document, url: string) {
   const cssId = 'brands-css';
@@ -29,7 +29,7 @@ function addCSS(document: Document, url: string) {
 
 @Component({
   selector: 'app-twins-index',
-  imports: [RouterLink, AsyncPipe],
+  imports: [ResourceStatus, RouterLink],
   templateUrl: './twins-index.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -39,9 +39,11 @@ export class TwinsIndex implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #document = inject(DOCUMENT);
 
-  protected readonly brands$: Observable<TwinsBrandsList> = this.#itemsClient.getTwinsBrandsList(
-    new GetTwinsBrandsListRequest({language: this.#languageService.language}),
-  );
+  protected readonly brandsResource = rxResource({
+    id: 'twins-index-brands',
+    stream: () =>
+      this.#itemsClient.getTwinsBrandsList(new GetTwinsBrandsListRequest({language: this.#languageService.language})),
+  });
 
   protected readonly iconsResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.

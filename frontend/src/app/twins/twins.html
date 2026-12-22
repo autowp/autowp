@@ -12,16 +12,14 @@
 <div class="page-header mb-4">
   @if (brandData(); as brand) {
     <h1>{{ brand.nameOnly }}</h1>
-  } @else {
+  } @else if (!currentBrandCatname()) {
     <h1 i18n>All groups</h1>
   }
 </div>
 
-@if (dataResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (dataResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (data(); as data) {
+<app-resource-status [resource]="brandResource" />
+<app-resource-status [resource]="dataResource" />
+@if (data(); as data) {
   @for (group of data.groups; track group) {
     <div>
       <h3 [innerHtml]="group.item.nameHtml"></h3>

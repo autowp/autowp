@@ -1,11 +1,7 @@
-@if (groupResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (groupResource.value(); as group) {
+@if (groupData(); as group) {
   <div class="page-header">
     <h2 i18n>Specifications of {{ group.nameText }}</h2>
   </div>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }
 
 <app-resource-status [resource]="htmlResource" />

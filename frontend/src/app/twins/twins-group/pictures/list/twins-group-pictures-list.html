@@ -1,12 +1,10 @@
-@if (groupResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (groupResource.value(); as group) {
+@if (groupData(); as group) {
   <div class="page-header">
     <h2 i18n>All pictures of {{ group.nameText }}</h2>
   </div>
-  @if (picturesResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (picturesResource.value(); as data) {
+  <app-resource-status [resource]="picturesResource" />
+  @if (picturesResource.hasValue()) {
+    @let data = picturesResource.value();
     <div class="row">
       @for (picture of data.items || []; track picture) {
         <div class="col-lg-3 col-md-3">

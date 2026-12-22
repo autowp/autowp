@@ -1,8 +1,4 @@
-@if (groupResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (groupResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (groupResource.value(); as group) {
+@if (groupData(); as group) {
   @if (identity(); as identity) {
     <app-gallery
       [filter]="{itemID: group.id}"

@@ -13,6 +13,8 @@ import {
   ItemsRequest,
   ItemType,
   PictureFields,
+  PictureItemListOptions,
+  PictureItemType,
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
@@ -20,10 +22,12 @@ import {
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage} from 'app/grpc';
-import {map, of} from 'rxjs';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
+import {map, of, switchMap} from 'rxjs';
 
 import {chunkBy} from '../chunk';
 import {Paginator} from '../paginator/paginator/paginator';
@@ -35,11 +39,12 @@ interface ChunkedGroup {
 
 @Component({
   selector: 'app-twins',
-  imports: [RouterLink, Paginator],
+  imports: [ResourceStatus, RouterLink, Paginator],
   templateUrl: './twins.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Twins {
+  readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #auth = inject(AuthService);
@@ -57,9 +62,6 @@ export class Twins {
   });
 
   protected readonly brandResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    // Stays a soft null when there's no brand catname or it doesn't resolve to one - /twins with
-    // no brand is a valid "all brands" view, not an error, so this never redirects to /error-404.
     id: `twins-brand-${this.currentBrandCatname() ?? ''}`,
     params: () => this.currentBrandCatname(),
     stream: ({params: brand}) => {
@@ -81,14 +83,10 @@ export class Twins {
             }),
           }),
         )
-        .pipe(map((response) => (response.items && response.items.length > 0 ? response.items[0] : null)));
+        .pipe(switchMap(({items}) => (items?.[0] ? of(items[0]) : notFoundError())));
     },
   });
 
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that, so dataResource's params() and the constructor effect() below don't blow
-  // up on a brandResource error (which the template has no dedicated slot for - it just degrades
-  // to the "no brand" branches, same as while brandResource is still loading).
   protected readonly brandData = computed(() =>
     this.brandResource.hasValue() ? this.brandResource.value() : undefined,
   );
@@ -107,6 +105,7 @@ export class Twins {
         new ItemsRequest({
           fields: new ItemFields({
             acceptedPicturesCount: true,
+            acceptedPicturesContentOnly: true,
             commentsCount: true,
             hasChildSpecs: true,
             itemParentChilds: new ItemParentsRequest({
@@ -118,6 +117,7 @@ export class Twins {
                   }),
                   limit: 1,
                   options: new PictureListOptions({
+                    pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
                     status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                   }),
                   order: PicturesRequest.Order.ORDER_FRONT_PERSPECTIVES,
@@ -148,7 +148,7 @@ export class Twins {
   });
 
   protected readonly data = computed(() => {
-    const response = this.dataResource.value();
+    const response = this.dataResource.hasValue() ? this.dataResource.value() : undefined;
     if (!response) {
       return null;
     }
@@ -163,10 +163,13 @@ export class Twins {
     };
   });
 
-  protected readonly errorMessage = errorMessage;
-
   constructor() {
     effect(() => {
+      if (isNotFoundError(this.brandResource.error())) {
+        this.#notFound.report();
+        return;
+      }
+
       const brand = this.brandData();
       if (brand === undefined) {
         return;
@@ -184,12 +187,13 @@ export class Twins {
   }
 
   private static hasMoreImages(group: Item): boolean {
-    let count = 0;
+    const shown = new Set<string>();
     for (const itemParent of group.itemParentChilds?.items ?? []) {
-      if (itemParent.childDescendantPictures?.items?.length) {
-        count++;
+      const picture = itemParent.childDescendantPictures?.items?.[0];
+      if (picture?.thumbMedium) {
+        shown.add(picture.id);
       }
     }
-    return group.acceptedPicturesCount > count;
+    return group.acceptedPicturesCount > shown.size;
   }
 }

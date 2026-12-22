@@ -11,17 +11,12 @@
   </nav>
 }
 
-@if (groupResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (groupResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (groupResource.value(); as group) {
+<app-resource-status [resource]="groupResource" />
+@if (groupData(); as group) {
   @if (!pageEnv.layoutParams().isGalleryPage) {
-    @if (group) {
-      <div class="page-header mb-4">
-        <h1 [innerHTML]="group.nameHtml"></h1>
-      </div>
-    }
+    <div class="page-header mb-4">
+      <h1 [innerHTML]="group.nameHtml"></h1>
+    </div>
     <ul class="nav nav-pills mb-4">
       <li class="nav-item">
         <a class="nav-link" routerLink="." routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}">
