@@ -191,49 +191,49 @@
                       <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>
                       <ng-container i18n>move to</ng-container> …
                     </a>
-                    @if (lastItem(); as lastItem) {
-                      @if (
-                        item.type === PictureItemType.PICTURE_ITEM_CONTENT &&
-                        ((lastItem.item && !lastItem.hasItem) || (item.itemParentCacheAncestors?.items || []).length)
-                      ) {
-                        <div class="btn-group" ngbDropdown placement="bottom-right">
-                          <button type="button" class="btn btn-secondary" ngbDropdownToggle>
-                            <span class="caret" aria-hidden="true"></span>
-                            <span class="visually-hidden"><ng-container i18n>Toggle Dropdown</ng-container></span>
-                          </button>
-                          <div class="dropdown-menu" ngbDropdownMenu>
-                            @if (lastItem.item && !lastItem.hasItem) {
-                              <button
-                                type="button"
-                                class="dropdown-item"
-                                (click)="moveItem(`${picture.id}`, item.type, item.itemId, lastItem.item.id)"
-                              >
-                                <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>
-                                <ng-container i18n>move to</ng-container>&ngsp;
-                                <span [innerHTML]="lastItem.item.nameHtml"></span>
-                              </button>
-                            }
-                            @for (
-                              itemParentCache of item.itemParentCacheAncestors?.items || [];
-                              track itemParentCache.parentId
-                            ) {
-                              <a
-                                class="dropdown-item"
-                                [routerLink]="['/moder/pictures', picture.id, 'move']"
-                                [queryParams]="{
-                                  src_item_id: item.itemId,
-                                  src_type: item.type,
-                                  brand_id: itemParentCache.parentId,
-                                }"
-                              >
-                                <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>
-                                <ng-container i18n>move to</ng-container>&ngsp;
-                                <span [innerHTML]="itemParentCache.parentItem?.nameHtml"></span> …
-                              </a>
-                            }
-                          </div>
+                    @let recent = lastItem();
+                    @if (
+                      item.type === PictureItemType.PICTURE_ITEM_CONTENT &&
+                      (canAddContent() || (item.itemParentCacheAncestors?.items || []).length)
+                    ) {
+                      <div class="btn-group" ngbDropdown placement="bottom-right">
+                        <button type="button" class="btn btn-secondary" ngbDropdownToggle>
+                          <span class="caret" aria-hidden="true"></span>
+                          <span class="visually-hidden"><ng-container i18n>Toggle Dropdown</ng-container></span>
+                        </button>
+                        <div class="dropdown-menu" ngbDropdownMenu>
+                          @if (recent && canAddContent()) {
+                            <button
+                              type="button"
+                              class="dropdown-item"
+                              [disabled]="pictureItemLoading() || pictureResource.isLoading()"
+                              (click)="moveItem(`${picture.id}`, item.type, item.itemId, recent.id)"
+                            >
+                              <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>
+                              <ng-container i18n>move to</ng-container>&ngsp;
+                              <span [innerHTML]="recent.nameHtml"></span>
+                            </button>
+                          }
+                          @for (
+                            itemParentCache of item.itemParentCacheAncestors?.items || [];
+                            track itemParentCache.parentId
+                          ) {
+                            <a
+                              class="dropdown-item"
+                              [routerLink]="['/moder/pictures', picture.id, 'move']"
+                              [queryParams]="{
+                                src_item_id: item.itemId,
+                                src_type: item.type,
+                                brand_id: itemParentCache.parentId,
+                              }"
+                            >
+                              <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>
+                              <ng-container i18n>move to</ng-container>&ngsp;
+                              <span [innerHTML]="itemParentCache.parentItem?.nameHtml"></span> …
+                            </a>
+                          }
                         </div>
-                      }
+                      </div>
                     }
                   </div>
                 </td>
@@ -243,6 +243,7 @@
                     class="btn btn-danger m-0"
                     aria-label="Delete"
                     i18n-aria-label
+                    [disabled]="pictureItemLoading() || pictureResource.isLoading()"
                     (click)="deletePictureItem(item)"
                   >
                     <span class="bi bi-x me-1" aria-hidden="true"></span>
@@ -257,33 +258,46 @@
     @if (picture.rights?.move) {
       <div>
         @if (lastItem(); as lastItem) {
-          @if (lastItem.item && !lastItem.hasItem) {
-            @if (lastItem.item.itemTypeId !== ItemType.ITEM_TYPE_COPYRIGHT) {
-              <div>
-                <button type="button" class="btn btn-secondary" (click)="addItem(`${picture.id}`, lastItem.item, 1)">
-                  <i class="bi bi-plus me-1" aria-hidden="true"></i>
-                  <ng-container i18n>add to (content)</ng-container>
-                  <span [innerHTML]="lastItem.item.nameHtml"></span>
-                </button>
-              </div>
-            }
-            @if (lastItem.item.itemTypeId === ItemType.ITEM_TYPE_PERSON) {
-              <div>
-                <button type="button" class="btn btn-secondary" (click)="addItem(`${picture.id}`, lastItem.item, 2)">
-                  <i class="bi bi-plus me-1" aria-hidden="true"></i>
-                  <ng-container i18n>add to (author)</ng-container>
-                  <span [innerHTML]="lastItem.item.nameHtml"></span>
-                </button>
-              </div>
-            } @else if (lastItem.item.itemTypeId === ItemType.ITEM_TYPE_COPYRIGHT) {
-              <div>
-                <button type="button" class="btn btn-secondary" (click)="addItem(`${picture.id}`, lastItem.item, 3)">
-                  <i class="bi bi-plus me-1" aria-hidden="true"></i>
-                  <ng-container i18n>add to (copyrights)</ng-container>
-                  <span [innerHTML]="lastItem.item.nameHtml"></span>
-                </button>
-              </div>
-            }
+          @if (canAddContent()) {
+            <div>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                [disabled]="pictureItemLoading() || pictureResource.isLoading()"
+                (click)="addItem(`${picture.id}`, lastItem, PictureItemType.PICTURE_ITEM_CONTENT)"
+              >
+                <i class="bi bi-plus me-1" aria-hidden="true"></i>
+                <ng-container i18n>add to (content)</ng-container>
+                <span [innerHTML]="lastItem.nameHtml"></span>
+              </button>
+            </div>
+          }
+          @if (!hasAuthor() && lastItem.itemTypeId === ItemType.ITEM_TYPE_PERSON) {
+            <div>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                [disabled]="pictureItemLoading() || pictureResource.isLoading()"
+                (click)="addItem(`${picture.id}`, lastItem, PictureItemType.PICTURE_ITEM_AUTHOR)"
+              >
+                <i class="bi bi-plus me-1" aria-hidden="true"></i>
+                <ng-container i18n>add to (author)</ng-container>
+                <span [innerHTML]="lastItem.nameHtml"></span>
+              </button>
+            </div>
+          } @else if (!hasCopyright() && lastItem.itemTypeId === ItemType.ITEM_TYPE_COPYRIGHT) {
+            <div>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                [disabled]="pictureItemLoading() || pictureResource.isLoading()"
+                (click)="addItem(`${picture.id}`, lastItem, PictureItemType.PICTURE_ITEM_COPYRIGHTS)"
+              >
+                <i class="bi bi-plus me-1" aria-hidden="true"></i>
+                <ng-container i18n>add to (copyrights)</ng-container>
+                <span [innerHTML]="lastItem.nameHtml"></span>
+              </button>
+            </div>
           }
         }
         <div>
@@ -310,7 +324,8 @@
                 <div class="row">
                   <div class="col-3">
                     <input
-                      type="number"
+                      type="text"
+                      inputmode="numeric"
                       id="taken_year"
                       placeholder="Year"
                       i18n-placeholder
@@ -335,7 +350,15 @@
                   </div>
                   <div class="col-3">
                     <label class="visually-hidden" for="taken_day" i18n>Day</label>
-                    <select id="taken_day" title="Day" i18n-title class="form-select" [formField]="settingsForm.day">
+                    <select
+                      id="taken_day"
+                      title="Day"
+                      i18n-title
+                      class="form-select"
+                      [formField]="settingsForm.day"
+                      [attr.aria-invalid]="settingsForm.day().invalid()"
+                      [class.is-invalid]="settingsForm.day().invalid()"
+                    >
                       @for (day of dayOptions; track day.value) {
                         <option [value]="day.value">{{ day.name }}</option>
                       }
@@ -389,9 +412,10 @@
           >
             <ng-container i18n>Submit</ng-container>
           </button>
-          @if (picture.copyrightsTextId) {
+          <app-resource-status [resource]="historyResource" />
+          @if (historyId()) {
             <p>
-              <a i18n [routerLink]="['/info/text', picture.copyrightsTextId]">History</a>
+              <a i18n [routerLink]="['/info/text', historyId()]">History</a>
             </p>
           }
           @if (copyrightsLoading()) {
@@ -469,13 +493,23 @@
                 }}</a>
               </p>
               @if (picture.rights?.accept) {
-                <button type="button" class="btn btn-success" (click)="acceptReplace(picture.id)">
+                <button
+                  type="button"
+                  class="btn btn-success"
+                  [disabled]="replaceLoading() || pictureResource.isLoading()"
+                  (click)="decideReplacement(picture.id, true)"
+                >
                   <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>
                   <ng-container i18n>Accept and remove double</ng-container>
                 </button>
               }
               @if (picture.rights?.accept) {
-                <button type="button" class="btn btn-warning" (click)="cancelReplace(picture.id)">
+                <button
+                  type="button"
+                  class="btn btn-warning"
+                  [disabled]="replaceLoading() || pictureResource.isLoading()"
+                  (click)="decideReplacement(picture.id, false)"
+                >
                   <i class="bi bi-x me-1" aria-hidden="true"></i>
                   <ng-container i18n>Cancel replacement</ng-container>
                 </button>
@@ -634,22 +668,26 @@
             }
           </div>
         }
-        @if ((picture.dfDistances?.items || []).length) {
+        <app-resource-status [resource]="similarResource" />
+        @if (similar()?.length) {
           <h3><ng-container i18n>Similar picture</ng-container></h3>
           <div class="card card-body mb-4">
-            @for (dfDistance of picture.dfDistances?.items || []; track dfDistance.dstPictureId) {
+            @for (dfDistance of similar(); track dfDistance.dstPictureId) {
               <p class="alert alert-warning" role="alert">
                 <span class="bi bi-file-earmark-image me-1" aria-hidden="true"></span>
-                <a i18n [routerLink]="['/moder/pictures', dfDistance.dstPictureId]"
-                  >Similar picture: {{ dfDistance.distance }}</a
-                >
-              </p>
-              <p>
                 <a [routerLink]="['/moder/pictures', dfDistance.dstPictureId]">
-                  <img alt="" class="rounded border border-light" [src]="dfDistance.dstPicture?.thumbMedium?.src" />
+                  <ng-container i18n>Similar picture: {{ dfDistance.distance }}</ng-container>
+                  @if (dfDistance.dstPicture?.thumbMedium?.src; as src) {
+                    <img alt="" class="d-block mt-2 rounded border border-light" [src]="src" />
+                  }
                 </a>
               </p>
-              <button type="button" class="btn btn-warning" (click)="cancelSimilar(dfDistance)">
+              <button
+                type="button"
+                class="btn btn-warning"
+                [disabled]="similarLoading() || pictureResource.isLoading()"
+                (click)="cancelSimilar(dfDistance)"
+              >
                 <ng-container i18n>That is not similar</ng-container>
               </button>
             }

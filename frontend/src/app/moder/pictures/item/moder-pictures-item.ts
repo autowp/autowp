@@ -2,7 +2,7 @@ import type {DfDistance, Item, PictureItem, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, maxLength, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
@@ -59,7 +59,7 @@ import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
-import {isNotFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {MarkdownEdit} from 'app/markdown-edit/markdown-edit/markdown-edit';
 import {PictureModerVote} from 'app/picture-moder-vote/picture-moder-vote/picture-moder-vote';
 import {ToastsService} from 'app/toasts/toasts.service';
@@ -84,6 +84,32 @@ import {sprintf} from 'sprintf-js';
 
 import {monthOptions} from '../../month-options';
 import {ModerPicturesPerspectivePicker} from '../perspective-picker/moder-pictures-perspective-picker';
+function settings(picture: Picture) {
+  return {
+    year: picture.takenDate?.year ? String(picture.takenDate.year) : '',
+    month: String(picture.takenDate?.month ?? 0),
+    day: String(picture.takenDate?.day ?? 0),
+    specialName: picture.specialName,
+  };
+}
+
+function validDay(year: number, month: number, day: number): boolean {
+  if (!day) return true;
+  if (!month) return false;
+  const date = new Date(0);
+  date.setUTCFullYear(year || 2000, month - 1, day);
+  return date.getUTCDate() === day;
+}
+
+function similarFields() {
+  return new DfDistanceRequest({
+    fields: new DfDistanceFields({
+      dstPicture: new PicturesRequest({fields: new PictureFields({thumbMedium: true})}),
+    }),
+    limit: 1,
+  });
+}
+
 @Component({
   selector: 'app-moder-pictures-item',
   imports: [
@@ -149,14 +175,16 @@ export class ModerPicturesItem {
     {requireSync: true},
   );
 
+  #loaded?: Picture;
   readonly #settingsModel = signal({year: '', month: '0', day: '0', specialName: ''});
   protected readonly settingsForm = form(this.#settingsModel, (path) => {
     maxLength(path.specialName, 255);
     maxLength(path.year, 4);
     validate(path.year, ({value}) =>
-      value() !== '' && (!/^\d{4}$/.test(value()) || Number(value()) < 1800 || Number(value()) > 2030)
-        ? {kind: 'year'}
-        : undefined,
+      value() !== '' && (!/^\d{1,4}$/u.test(value()) || Number(value()) < 1) ? {kind: 'year'} : undefined,
+    );
+    validate(path.day, ({value, valueOf}) =>
+      validDay(Number(valueOf(path.year)), Number(valueOf(path.month)), Number(value())) ? undefined : {kind: 'day'},
     );
     disabled(path, {when: () => this.specialNameLoading()});
   });
@@ -179,56 +207,51 @@ export class ModerPicturesItem {
     params: () => this.id(),
     stream: ({params: id}) =>
       defer(() =>
-        this.#picturesClient.getPicture(
-          new PicturesRequest({
-            fields: new PictureFields({
-              acceptedCount: true,
-              copyrights: true,
-              dfDistance: new DfDistanceRequest({
-                fields: new DfDistanceFields({
-                  dstPicture: new PicturesRequest({
-                    fields: new PictureFields({thumbMedium: true}),
-                  }),
-                }),
-                limit: 1,
-              }),
-              exif: true,
-              image: true,
-              isLast: true,
-              moderVoted: true,
-              pictureItem: new PictureItemsRequest({
-                fields: new PictureItemFields({
-                  item: new ItemsRequest({
-                    fields: new ItemFields({
-                      nameHtml: true,
-                    }),
-                  }),
-                  itemParentCacheAncestor: new ItemParentCacheRequest({
-                    fields: new ItemParentCacheFields({
-                      parentItem: new ItemsRequest({
-                        fields: new ItemFields({nameHtml: true}),
+        !/^[1-9]\d*$/u.test(id)
+          ? notFoundError()
+          : this.#picturesClient.getPicture(
+              new PicturesRequest({
+                fields: new PictureFields({
+                  acceptedCount: true,
+                  copyrights: true,
+                  dfDistance: similarFields(),
+                  exif: true,
+                  image: true,
+                  isLast: true,
+                  moderVoted: true,
+                  pictureItem: new PictureItemsRequest({
+                    fields: new PictureItemFields({
+                      item: new ItemsRequest({
+                        fields: new ItemFields({
+                          nameHtml: true,
+                        }),
                       }),
-                    }),
-                    options: new ItemParentCacheListOptions({
-                      itemsByParentId: new ItemListOptions({
-                        typeId: ItemType.ITEM_TYPE_BRAND,
+                      itemParentCacheAncestor: new ItemParentCacheRequest({
+                        fields: new ItemParentCacheFields({
+                          parentItem: new ItemsRequest({
+                            fields: new ItemFields({nameHtml: true}),
+                          }),
+                        }),
+                        options: new ItemParentCacheListOptions({
+                          itemsByParentId: new ItemListOptions({
+                            typeId: ItemType.ITEM_TYPE_BRAND,
+                          }),
+                        }),
                       }),
                     }),
                   }),
+                  pictureModerVotes: new PictureModerVoteRequest(),
+                  replaceable: new PicturesRequest(),
+                  rights: true,
+                  siblings: new PicturesRequest({fields: new PictureFields({nameText: true})}),
+                  specialName: true,
+                  thumbMedium: true,
+                  views: true,
                 }),
+                language: this.#languageService.language,
+                options: new PictureListOptions({id}),
               }),
-              pictureModerVotes: new PictureModerVoteRequest(),
-              replaceable: new PicturesRequest(),
-              rights: true,
-              siblings: new PicturesRequest({fields: new PictureFields({nameText: true})}),
-              specialName: true,
-              thumbMedium: true,
-              views: true,
-            }),
-            language: this.#languageService.language,
-            options: new PictureListOptions({id}),
-          }),
-        ),
+            ),
       ).pipe(
         catchError((error: unknown) => {
           if (isNotFoundError(error)) this.#notFound.report();
@@ -236,14 +259,7 @@ export class ModerPicturesItem {
           return throwError(() => error);
         }),
         tap((picture) => {
-          this.#copyrightsModel.set(picture.copyrights);
-          this.#settingsModel.set({
-            year: picture.takenDate?.year ? String(picture.takenDate.year) : '',
-            month: String(picture.takenDate?.month ?? 0),
-            day: String(picture.takenDate?.day ?? 0),
-            specialName: picture.specialName,
-          });
-          this.#licenseModel.set({license: String(picture.license), sourceUrl: picture.sourceUrl});
+          this.populateForms(picture);
         }),
       ),
   });
@@ -278,69 +294,75 @@ export class ModerPicturesItem {
   protected readonly owner = computed(() => (this.ownerResource.hasValue() ? this.ownerResource.value() : undefined));
 
   protected readonly ipResource = rxResource({
-    params: () => this.picture() ?? null,
-    stream: ({params}) =>
-      params === null
-        ? of(undefined)
-        : defer(() => {
-            const picture = params;
-            return defer(() => {
-              if (!picture.ipAddress) {
-                return of(null);
-              }
-              return this.#ipService
-                .getIp$(picture.ipAddress, ['blacklist', 'rights'])
-                .pipe(catchError(() => of(null)));
-            });
-          }),
+    params: () => {
+      const ip = this.picture()?.ipAddress;
+      return ip === '' ? undefined : ip;
+    },
+    stream: ({params: ip}) => this.#ipService.getIp$(ip, ['blacklist', 'rights']).pipe(catchError(() => of(null))),
   });
   protected readonly ip = computed(() => (this.ipResource.hasValue() ? this.ipResource.value() : undefined));
 
+  readonly #lastItemId = linkedSignal(() => {
+    if (!this.picture()?.rights?.move) return undefined;
+    try {
+      return this.#window?.localStorage.getItem('last_item') ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
   protected readonly lastItemResource = rxResource({
-    params: () => (this.picture()?.rights?.move ? (this.picture() ?? null) : null),
-    stream: ({params}) =>
-      params === null
-        ? of(undefined)
-        : defer(() => {
-            const picture = params;
-            return defer(() => {
-              const localStorage = this.#window?.localStorage;
-              if (!localStorage) {
-                return of({hasItem: false, item: null});
-              }
-
-              const lastItemId = localStorage.getItem('last_item');
-              if (!lastItemId) {
-                return of({hasItem: false, item: null});
-              }
-
-              return this.#itemsClient
-                .item(
-                  new ItemRequest({
-                    fields: new ItemFields({nameHtml: true}),
-                    id: lastItemId,
-                    language: this.#languageService.language,
-                  }),
-                )
-                .pipe(
-                  catchError((error: unknown) => {
-                    if (isNotFoundError(error)) {
-                      return of(null);
-                    }
-                    console.error(error);
-                    return throwError(() => error);
-                  }),
-                  map((item) => ({
-                    hasItem: item !== null && this.hasItem(picture.pictureItems?.items ?? [], item.id),
-                    item,
-                  })),
-                );
-            });
-          }),
+    params: this.#lastItemId,
+    stream: ({params: id}) =>
+      this.#itemsClient.item(
+        new ItemRequest({
+          fields: new ItemFields({nameHtml: true}),
+          id,
+          language: this.#languageService.language,
+        }),
+      ),
   });
   protected readonly lastItem = computed(() =>
     this.lastItemResource.hasValue() ? this.lastItemResource.value() : undefined,
   );
+  protected readonly canAddContent = computed(() => {
+    const item = this.lastItem();
+    return (
+      !!item && item.itemTypeId !== ItemType.ITEM_TYPE_COPYRIGHT && !this.hasItem(PictureItemType.PICTURE_ITEM_CONTENT)
+    );
+  });
+  protected readonly hasAuthor = computed(() => this.hasItem(PictureItemType.PICTURE_ITEM_AUTHOR));
+  protected readonly hasCopyright = computed(() => this.hasItem(PictureItemType.PICTURE_ITEM_COPYRIGHTS));
+
+  readonly #hiddenMatch = linkedSignal({source: this.picture, computation: (): string | undefined => undefined});
+  readonly #historyLookup = linkedSignal({source: this.picture, computation: (): string | undefined => undefined});
+  protected readonly similarResource = rxResource({
+    params: this.#hiddenMatch,
+    stream: ({params: id}) =>
+      this.#picturesClient.getPicture(
+        new PicturesRequest({
+          options: new PictureListOptions({id}),
+          fields: new PictureFields({dfDistance: similarFields()}),
+        }),
+      ),
+  });
+  protected readonly similar = computed(() => {
+    if (this.#hiddenMatch())
+      return !this.similarResource.isLoading() && this.similarResource.hasValue()
+        ? this.similarResource.value().dfDistances?.items
+        : undefined;
+    return this.picture()?.dfDistances?.items;
+  });
+
+  protected readonly historyResource = rxResource({
+    params: this.#historyLookup,
+    stream: ({params: id}) =>
+      this.#picturesClient.getPicture(new PicturesRequest({options: new PictureListOptions({id})})),
+  });
+  protected readonly historyId = computed(() => {
+    const id = this.picture()?.copyrightsTextId;
+    if (id) return id;
+    return this.historyResource.hasValue() ? this.historyResource.value().copyrightsTextId : 0;
+  });
 
   protected readonly banPeriods = banPeriods;
   protected readonly banForm = createBanForm();
@@ -383,81 +405,116 @@ export class ModerPicturesItem {
     this.pictureResource.reload();
   }
 
-  private hasItem(items: PictureItem[], itemId: string): boolean {
-    let found = false;
-    for (const item of items) {
-      if (item.itemId === itemId) {
-        found = true;
+  private populateForms(picture: Picture) {
+    const previous = this.#loaded?.id === picture.id ? this.#loaded : undefined;
+    const model = this.#settingsModel();
+    const next = settings(picture);
+    if (previous) {
+      const old = settings(previous);
+      if (model.specialName !== old.specialName) next.specialName = model.specialName;
+      if (model.year !== old.year || model.month !== old.month || model.day !== old.day) {
+        next.year = model.year;
+        next.month = model.month;
+        next.day = model.day;
       }
     }
+    this.#settingsModel.set(next);
+    if (!previous || previous.copyrights === this.#copyrightsModel()) this.#copyrightsModel.set(picture.copyrights);
+    const draft = this.#licenseModel();
+    this.#licenseModel.set({
+      license: previous && String(previous.license) !== draft.license ? draft.license : String(picture.license),
+      sourceUrl: previous && previous.sourceUrl !== draft.sourceUrl ? draft.sourceUrl : picture.sourceUrl,
+    });
+    this.#loaded = picture;
+  }
 
-    return found;
+  private hasItem(type: PictureItemType): boolean {
+    const id = this.lastItem()?.id;
+    return !!this.picture()?.pictureItems?.items?.some((item) => item.itemId === id && item.type === type);
+  }
+
+  private rememberItem(id: string) {
+    this.#lastItemId.set(id);
+    try {
+      this.#window?.localStorage.setItem('last_item', id);
+    } catch {
+      // Storage can be unavailable in private browsing.
+    }
+  }
+
+  private async changeLink(id: string, request: Observable<unknown>, lastItem?: string) {
+    if (this.pictureItemLoading() || this.pictureResource.isLoading() || this.id() !== id) return;
+    this.pictureItemLoading.set(true);
+    try {
+      await firstValueFrom(request);
+      if (id !== this.id()) return;
+      if (lastItem) this.rememberItem(lastItem);
+      this.pictureResource.reload();
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.pictureItemLoading.set(false);
+    }
   }
 
   protected addItem(id: string, item: Item, type: PictureItemType) {
-    this.pictureItemLoading.set(true);
-    this.#picturesClient
-      .createPictureItem(
+    void this.changeLink(
+      id,
+      this.#picturesClient.createPictureItem(
         new CreatePictureItemRequest({
           itemId: item.id,
           pictureId: id,
-          type: type,
+          type,
         }),
-      )
-      .pipe(
-        catchError((error: unknown) => {
-          this.pictureItemLoading.set(false);
-          this.#toastService.handleError(error);
-          return EMPTY;
-        }),
-      )
-      .subscribe({
-        next: () => {
-          localStorage.setItem('last_item', item.id);
-          this.pictureResource.reload();
-          this.pictureItemLoading.set(false);
-        },
-      });
+      ),
+      item.id,
+    );
   }
 
   protected moveItem(id: string, type: PictureItemType, srcItemId: string, dstItemId: string) {
-    this.pictureItemLoading.set(true);
-    this.#picturesClient
-      .setPictureItemItemID(
+    void this.changeLink(
+      id,
+      this.#picturesClient.setPictureItemItemID(
         new SetPictureItemItemIDRequest({
           itemId: srcItemId,
           newItemId: dstItemId,
           pictureId: id,
-          type: type,
+          type,
         }),
-      )
-      .pipe(
-        catchError((error: unknown) => {
-          this.pictureItemLoading.set(false);
-          this.#toastService.handleError(error);
-          return EMPTY;
+      ),
+      dstItemId,
+    );
+  }
+
+  protected deletePictureItem(item: PictureItem) {
+    void this.changeLink(
+      item.pictureId,
+      this.#picturesClient.deletePictureItem(
+        new DeletePictureItemRequest({
+          itemId: item.itemId,
+          pictureId: item.pictureId,
+          type: item.type,
         }),
-      )
-      .subscribe({
-        next: () => {
-          localStorage.setItem('last_item', dstItemId);
-          this.pictureResource.reload();
-          this.pictureItemLoading.set(false);
-        },
-      });
+      ),
+    );
   }
 
   protected saveSpecialName(picture: Picture) {
     if (this.specialNameLoading() || this.settingsForm().invalid()) return;
     const model = this.#settingsModel();
     const takenDate = {year: Number(model.year), month: Number(model.month), day: Number(model.day)};
+    const old = settings(picture);
+    const paths = [];
+    if (model.specialName !== old.specialName) paths.push('special_name');
+    if (model.year !== old.year || model.month !== old.month || model.day !== old.day) paths.push('taken_date');
+    if (!paths.length) return;
     const patch = new Picture({id: picture.id, specialName: model.specialName, takenDate});
     this.specialNameLoading.set(true);
     this.#picturesClient
       .updatePicture(
         new UpdatePictureRequest({
           picture: patch,
-          updateMask: new FieldMask({paths: ['special_name', 'taken_date']}),
+          updateMask: new FieldMask({paths}),
         }),
       )
       .pipe(
@@ -498,6 +555,8 @@ export class ModerPicturesItem {
       .subscribe({
         next: () => {
           picture.copyrights = copyrights;
+          if (!picture.copyrightsTextId && copyrights && this.picture() === picture)
+            this.#historyLookup.set(picture.id);
           this.copyrightsLoading.set(false);
         },
       });
@@ -522,13 +581,17 @@ export class ModerPicturesItem {
 
     const license = this.selectedLicense();
     const sourceUrl = this.#licenseModel().sourceUrl;
+    const paths = [];
+    if (license !== picture.license) paths.push('license');
+    if (sourceUrl !== picture.sourceUrl) paths.push('source_url');
+    if (!paths.length) return;
     this.licenseLoading.set(true);
 
     this.#picturesClient
       .updatePicture(
         new UpdatePictureRequest({
           picture: new Picture({id: picture.id, license, sourceUrl}),
-          updateMask: new FieldMask({paths: ['license', 'source_url']}),
+          updateMask: new FieldMask({paths}),
         }),
       )
       .pipe(
@@ -663,6 +726,7 @@ export class ModerPicturesItem {
   }
 
   protected cancelSimilar(dfDistance: DfDistance) {
+    if (this.similarLoading() || this.similarResource.isLoading() || this.pictureResource.isLoading()) return;
     this.similarLoading.set(true);
     this.#picturesClient
       .deleteSimilar(new DeleteSimilarRequest({id: dfDistance.srcPictureId, similarPictureId: dfDistance.dstPictureId}))
@@ -675,74 +739,29 @@ export class ModerPicturesItem {
       )
       .subscribe({
         next: () => {
-          this.pictureResource.reload();
+          if (this.picture()?.id === dfDistance.srcPictureId) {
+            if (this.#hiddenMatch()) this.similarResource.reload();
+            else this.#hiddenMatch.set(dfDistance.srcPictureId);
+          }
           this.similarLoading.set(false);
         },
       });
   }
 
-  protected deletePictureItem(item: PictureItem) {
-    this.pictureItemLoading.set(true);
-    this.#picturesClient
-      .deletePictureItem(
-        new DeletePictureItemRequest({
-          itemId: item.itemId,
-          pictureId: item.pictureId,
-          type: item.type,
-        }),
-      )
-      .pipe(
-        catchError((error: unknown) => {
-          this.pictureItemLoading.set(false);
-          this.#toastService.handleError(error);
-          return EMPTY;
-        }),
-      )
-      .subscribe({
-        next: () => {
-          this.pictureResource.reload();
-          this.pictureItemLoading.set(false);
-        },
-      });
-  }
-
-  protected cancelReplace(id: string) {
+  protected async decideReplacement(id: string, accept: boolean) {
+    if (this.replaceLoading() || this.pictureResource.isLoading() || id !== this.id()) return;
     this.replaceLoading.set(true);
-
-    this.#picturesClient
-      .clearReplacePicture(new PictureIDRequest({id}))
-      .pipe(
-        catchError((error: unknown) => {
-          this.replaceLoading.set(false);
-          this.#toastService.handleError(error);
-          return EMPTY;
-        }),
-      )
-      .subscribe({
-        next: () => {
-          this.replaceLoading.set(false);
-          this.pictureResource.reload();
-        },
-      });
-  }
-
-  protected acceptReplace(id: string) {
-    this.replaceLoading.set(true);
-    this.#picturesClient
-      .acceptReplacePicture(new PictureIDRequest({id}))
-      .pipe(
-        catchError((error: unknown) => {
-          this.replaceLoading.set(false);
-          this.#toastService.handleError(error);
-          return EMPTY;
-        }),
-      )
-      .subscribe({
-        next: () => {
-          this.pictureResource.reload();
-          this.replaceLoading.set(false);
-        },
-      });
+    try {
+      const request = new PictureIDRequest({id});
+      await firstValueFrom(
+        accept ? this.#picturesClient.acceptReplacePicture(request) : this.#picturesClient.clearReplacePicture(request),
+      );
+      if (id === this.id()) this.pictureResource.reload();
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.replaceLoading.set(false);
+    }
   }
 
   protected removeFromBlacklist(ip: string) {
@@ -756,7 +775,7 @@ export class ModerPicturesItem {
       )
       .subscribe({
         next: () => {
-          this.pictureResource.reload();
+          this.ipResource.reload();
         },
       });
   }
@@ -775,7 +794,7 @@ export class ModerPicturesItem {
             }),
           ),
         );
-        this.pictureResource.reload();
+        this.ipResource.reload();
       } catch (error: unknown) {
         this.#toastService.handleError(error);
       }
