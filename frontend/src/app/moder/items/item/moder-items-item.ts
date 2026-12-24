@@ -233,37 +233,22 @@ export class ModerItemsItem {
   protected readonly tree = computed(() => (this.treeResource.hasValue() ? this.treeResource.value() : undefined));
 
   protected readonly randomPictureResource = rxResource({
-    params: () => this.item() ?? null,
-    stream: ({params}) =>
-      params === null
-        ? of(undefined)
-        : defer(() => {
-            const item = params;
-            return defer(() =>
-              this.#picturesClient.getPicture(
-                new PicturesRequest({
-                  fields: new PictureFields({thumbMedium: true}),
-                  limit: 1,
-                  options: new PictureListOptions({
-                    pictureItem: new PictureItemListOptions({
-                      itemParentCacheAncestor: new ItemParentCacheListOptions({
-                        parentId: item.id,
-                      }),
-                    }),
-                  }),
-                  order: PicturesRequest.Order.ORDER_CREATED_AT_DESC,
-                }),
-              ),
-            ).pipe(
-              catchError((error: unknown) => {
-                if (isNotFoundError(error)) {
-                  return of(undefined);
-                }
-                console.error(error);
-                return throwError(() => error);
+    params: () => this.item()?.id,
+    stream: ({params: id}) =>
+      this.#picturesClient
+        .getPicture(
+          new PicturesRequest({
+            fields: new PictureFields({thumbMedium: true}),
+            limit: 1,
+            options: new PictureListOptions({
+              pictureItem: new PictureItemListOptions({
+                itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: id}),
               }),
-            );
+            }),
+            order: PicturesRequest.Order.ORDER_CREATED_AT_DESC,
           }),
+        )
+        .pipe(catchError((error: unknown) => (isNotFoundError(error) ? of(undefined) : throwError(() => error)))),
   });
   protected readonly randomPicture = computed(() =>
     this.randomPictureResource.hasValue() ? this.randomPictureResource.value() : undefined,
