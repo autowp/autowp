@@ -7,19 +7,21 @@ import (
 // Keep the queued format independent of database projections. Omitted nullable
 // values must remain distinct from explicit zeros and false when rendering a diff.
 type notificationPayload struct {
-	Item     *notificationItem `json:"item"`
-	From     *notificationItem `json:"from,omitempty"`
-	To       *notificationItem `json:"to,omitempty"`
-	Previous *notificationItem `json:"previous,omitempty"`
-	OldName  string            `json:"old_name,omitempty"`
-	NewName  string            `json:"new_name,omitempty"`
-	Language string            `json:"language,omitempty"`
-	Changes  []string          `json:"changes,omitempty"`
+	EngineNames map[int64]map[string]string `json:"engine_names,omitempty"`
+	Item        *notificationItem           `json:"item"`
+	From        *notificationItem           `json:"from,omitempty"`
+	To          *notificationItem           `json:"to,omitempty"`
+	Previous    *notificationItem           `json:"previous,omitempty"`
+	OldName     string                      `json:"old_name,omitempty"`
+	NewName     string                      `json:"new_name,omitempty"`
+	Language    string                      `json:"language,omitempty"`
+	Changes     []string                    `json:"changes,omitempty"`
 }
 
 func (event Notification) payload() notificationPayload {
 	return notificationPayload{
-		Item: snapshotItem(event.Item), From: snapshotItem(event.From), To: snapshotItem(event.To),
+		EngineNames: event.EngineNames,
+		Item:        snapshotItem(event.Item), From: snapshotItem(event.From), To: snapshotItem(event.To),
 		Previous: snapshotItem(event.Previous), OldName: event.OldName, NewName: event.NewName,
 		Language: event.Language, Changes: event.Changes,
 	}
@@ -27,7 +29,8 @@ func (event Notification) payload() notificationPayload {
 
 func (p notificationPayload) event() Notification {
 	return Notification{
-		Item: p.Item.item(), From: p.From.item(), To: p.To.item(), Previous: p.Previous.item(),
+		EngineNames: p.EngineNames,
+		Item:        p.Item.item(), From: p.From.item(), To: p.To.item(), Previous: p.Previous.item(),
 		OldName: p.OldName, NewName: p.NewName, Language: p.Language, Changes: p.Changes,
 	}
 }

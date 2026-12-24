@@ -877,6 +877,14 @@ func TestHierarchyNotifications(t *testing.T) {
 	}
 	beforeFirst, beforeSecond := count(first), count(second)
 
+	// A short remaining budget must leave the entire page available for another run.
+	short, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+
+	require.NoError(t, srv.NotificationDelivery().DeliverNotifications(short, ids[0]))
+	require.Equal(t, beforeSecond, count(second))
+	require.NoError(t, repo.UserItemUnsubscribe(ctx, dest, first))
+
 	require.NoError(t, srv.NotificationDelivery().DeliverNotifications(ctx, ids[0]))
 	require.Equal(t, beforeFirst, count(first))
 	require.Equal(t, beforeSecond+1, count(second))
@@ -885,6 +893,25 @@ func TestHierarchyNotifications(t *testing.T) {
 	require.NoError(t, srv.NotificationDelivery().DeliverNotifications(ctx, ids[0]))
 	require.Equal(t, beforeFirst+1, count(first))
 	require.Equal(t, beforeSecond+1, count(second))
+
+	_, err = client.MoveItemParent(ctx, &pb.MoveItemParentRequest{ItemId: child, ParentId: dest, DestParentId: source})
+	require.NoError(t, err)
+
+	ids = nil
+	require.NoError(t, db.From(schema.ItemRecipient).Select(schema.ItemRecipientEventCol).
+		Where(schema.ItemRecipientUserCol.In(first, second)).ScanValsContext(ctx, &ids))
+	require.Len(t, ids, 2)
+	require.NoError(t, repo.UserItemUnsubscribe(ctx, source, first))
+	require.NoError(t, repo.UserItemUnsubscribe(ctx, child, first))
+	require.NoError(t, repo.UserItemUnsubscribe(ctx, dest, second))
+	require.NoError(t, repo.UserItemSubscribe(ctx, dest, second))
+	require.NoError(t, srv.NotificationDelivery().DeliverNotifications(ctx, ids[0]))
+	require.Equal(t, beforeFirst+1, count(first))
+	require.Equal(t, beforeSecond+1, count(second))
+
+	pending, err := db.From(schema.ItemNotification).Where(schema.ItemNotificationIDCol.Eq(ids[0])).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, pending)
 }
 
 func TestHierarchyGroupCount(t *testing.T) {

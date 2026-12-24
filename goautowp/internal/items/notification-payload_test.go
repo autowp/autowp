@@ -12,6 +12,7 @@ func TestNotificationPayload(t *testing.T) {
 	t.Parallel()
 
 	event := Notification{
+		EngineNames: map[int64]map[string]string{456: {"ru": "Двигатель", "en": "Engine"}},
 		Item: &Item{
 			ID:       123,
 			Today:    sql.NullBool{Valid: true},

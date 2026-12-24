@@ -20,7 +20,7 @@ func (s *Server) NotificationDelivery() items.NotificationDelivery {
 }
 
 func (s *Server) notificationText(
-	ctx context.Context,
+	_ context.Context,
 	row items.NotificationRow,
 	event items.Notification,
 	lang string,
@@ -56,7 +56,7 @@ func (s *Server) notificationText(
 		data["ParentItemModerURL"] = data[prefix+"URL"]
 	}
 
-	key, err := s.notificationTemplate(ctx, event, lang, data)
+	key, err := s.notificationTemplate(event, lang, data)
 	if err != nil {
 		return "", err
 	}
@@ -68,7 +68,6 @@ func (s *Server) notificationText(
 }
 
 func (s *Server) notificationTemplate(
-	ctx context.Context,
 	event items.Notification,
 	lang string,
 	data map[string]any,
@@ -82,7 +81,7 @@ func (s *Server) notificationTemplate(
 		return "pm/user-%s-adds-item-%s-%s-to-item-%s-%s", nil
 	case event.Previous != nil:
 		changes, err := s.buildChangesMessage(
-			ctx, event.Previous.ItemRow, event.Item.ItemRow, event.OldName, event.NewName, lang,
+			event, lang,
 		)
 		if err != nil {
 			return "", err

@@ -261,18 +261,21 @@ func (s *Repository) SystemMessagesTx(
 		return nil, fmt.Errorf("schedule achievement notifications: %w", err)
 	}
 
-	return func() {
-		if s.listChangedCallback == nil {
-			return
-		}
+	return func() { s.NotifyRecipients(ctx, recipients) }, nil
+}
 
-		notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), listChangeTimeout)
-		defer cancel()
+// NotifyRecipients publishes one change for a committed batch, even on worker cancellation.
+func (s *Repository) NotifyRecipients(ctx context.Context, recipients []int64) {
+	if len(recipients) == 0 || s.listChangedCallback == nil {
+		return
+	}
 
-		if err := s.listChangedCallback(notify, recipients); err != nil {
-			logging.Errorf("publish achievement message changes: %v", err)
-		}
-	}, nil
+	notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), listChangeTimeout)
+	defer cancel()
+
+	if err := s.listChangedCallback(notify, recipients); err != nil {
+		logging.Errorf("publish message changes: %v", err)
+	}
 }
 
 // ModerationAppealMessageID is the standard "a moderator did this, here is how to contest it"
@@ -327,20 +330,20 @@ func (s *Repository) StoreTemplateTx(
 		return nil, fmt.Errorf("localize notification: %w", err)
 	}
 
-	return s.StoreNotificationTx(ctx, tx, userID, text)
-}
-
-func (s *Repository) StoreNotificationTx(
-	ctx context.Context,
-	tx *goqu.TxDatabase,
-	userID int64,
-	text string,
-) (func(), error) {
-	if err := lockParticipants(ctx, tx, 0, userID); err != nil {
+	if err := s.StoreNotificationTx(ctx, tx, userID, text); err != nil {
 		return nil, err
 	}
 
-	return s.StoreSystemMessageTx(ctx, tx, userID, text)
+	return func() { s.notifyCreated(ctx, 0, userID) }, nil
+}
+
+// StoreNotificationTx requires a call to NotifyRecipients after commit.
+func (s *Repository) StoreNotificationTx(ctx context.Context, tx *goqu.TxDatabase, userID int64, text string) error {
+	if err := lockParticipants(ctx, tx, 0, userID); err != nil {
+		return err
+	}
+
+	return storeMessageTx(ctx, tx, 0, userID, text)
 }
 
 // StoreSystemMessageTx inserts a system message for a recipient already locked by the caller.

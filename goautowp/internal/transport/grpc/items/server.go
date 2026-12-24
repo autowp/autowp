@@ -3055,8 +3055,10 @@ func (s *Server) stringChange(
 }
 
 func (s *Server) buildChangesMessage(
-	ctx context.Context, oldData, newData schema.ItemRow, oldName, newName, lang string,
+	event items.Notification, lang string,
 ) ([]string, error) {
+	oldData, newData := event.Previous.ItemRow, event.Item.ItemRow
+	oldName, newName := event.OldName, event.NewName
 	changes := make([]string, 0)
 
 	change, err := s.stringChange(
@@ -3223,7 +3225,7 @@ func (s *Server) buildChangesMessage(
 
 	changes = appendChange(changes, change)
 
-	changes, err = s.appendSpecChange(ctx, changes, oldData, newData, lang)
+	changes, err = s.appendSpecChange(changes, event, lang)
 	if err != nil {
 		return nil, err
 	}
@@ -3248,7 +3250,7 @@ func (s *Server) buildChangesMessage(
 
 	changes = appendChange(changes, change)
 
-	changes, err = s.appendEngineChange(ctx, changes, oldData, newData, lang)
+	changes, err = s.appendEngineChange(changes, event, lang)
 	if err != nil {
 		return nil, err
 	}
@@ -3354,40 +3356,13 @@ func (s *Server) itemChangeMessage(changes []string, item *items.Item) (string, 
 	return message, nil
 }
 
-func (s *Server) appendEngineChange(
-	ctx context.Context,
-	changes []string,
-	oldData, newData schema.ItemRow,
-	lang string,
-) ([]string, error) {
+func (s *Server) appendEngineChange(changes []string, event items.Notification, lang string) ([]string, error) {
+	oldData, newData := event.Previous, event.Item
 	if oldData.EngineItemID.Valid != newData.EngineItemID.Valid ||
 		(oldData.EngineItemID.Valid &&
 			newData.EngineItemID.Valid && oldData.EngineItemID.Int64 != newData.EngineItemID.Int64) {
-		from := ""
-		to := ""
-
-		if oldData.EngineItemID.Valid && oldData.EngineItemID.Int64 > 0 {
-			engine, err := s.repository.Item(ctx, &query.ItemListOptions{
-				ItemID: oldData.EngineItemID.Int64,
-			}, &items.ItemFields{NameOnly: true})
-			if err != nil {
-				return nil, fmt.Errorf("load previous engine: %w", err)
-			}
-
-			from = engine.NameOnly
-		}
-
-		if newData.EngineItemID.Valid && newData.EngineItemID.Int64 > 0 {
-			engine, err := s.repository.Item(ctx, &query.ItemListOptions{
-				ItemID: newData.EngineItemID.Int64,
-			}, &items.ItemFields{NameOnly: true})
-			if err != nil {
-				return nil, fmt.Errorf("load new engine: %w", err)
-			}
-
-			to = engine.NameOnly
-		}
-
+		from := event.EngineName(oldData.EngineItemID.Int64, lang)
+		to := event.EngineName(newData.EngineItemID.Int64, lang)
 		localizer := s.i18n.Localizer(lang)
 
 		change, err := localizer.Localize(&i18n.LocalizeConfig{
@@ -3440,32 +3415,11 @@ func (s *Server) attachCarTreeChildren(
 	return next, nil
 }
 
-func (s *Server) appendSpecChange(
-	ctx context.Context, changes []string, oldData, newData schema.ItemRow, lang string,
-) ([]string, error) {
+func (s *Server) appendSpecChange(changes []string, event items.Notification, lang string) ([]string, error) {
+	oldData, newData := event.Previous, event.Item
 	if oldData.SpecID.Valid != newData.SpecID.Valid ||
 		(oldData.SpecID.Valid && newData.SpecID.Valid && oldData.SpecID.Int32 != newData.SpecID.Int32) {
-		from := ""
-		to := ""
-
-		if oldData.SpecID.Valid {
-			spec, err := s.repository.Spec(ctx, oldData.SpecID.Int32)
-			if err != nil {
-				return nil, fmt.Errorf("load previous specification: %w", err)
-			}
-
-			from = spec.ShortName
-		}
-
-		if newData.SpecID.Valid {
-			spec, err := s.repository.Spec(ctx, newData.SpecID.Int32)
-			if err != nil {
-				return nil, fmt.Errorf("load updated specification: %w", err)
-			}
-
-			to = spec.ShortName
-		}
-
+		from, to := oldData.SpecShortName, newData.SpecShortName
 		localizer := s.i18n.Localizer(lang)
 
 		change, err := localizer.Localize(&i18n.LocalizeConfig{
@@ -3502,17 +3456,12 @@ func (s *Server) recordMetadataChange(
 		return status.Errorf(codes.Internal, "%v", err)
 	}
 
-	reader := *s
-	reader.repository = write.edit.Repository
+	event := items.Notification{Item: item, Previous: oldData, OldName: oldName, NewName: newName}
+	if err := write.edit.SnapshotEngines(ctx, &event); err != nil {
+		return status.Errorf(codes.Internal, "%v", err)
+	}
 
-	changes, err := reader.buildChangesMessage(
-		ctx,
-		oldData.ItemRow,
-		item.ItemRow,
-		oldName,
-		newName,
-		audit.DefaultLanguage,
-	)
+	changes, err := s.buildChangesMessage(event, audit.DefaultLanguage)
 	if err != nil {
 		return status.Errorf(codes.Internal, "%v", err)
 	}
@@ -3531,9 +3480,7 @@ func (s *Server) recordMetadataChange(
 		return status.Errorf(codes.Internal, "%v", err)
 	}
 
-	return errutil.Wrap(write.edit.QueueNotification(ctx, userID, items.Notification{
-		Item: item, Previous: oldData, OldName: oldName, NewName: newName,
-	}), "queue metadata change")
+	return errutil.Wrap(write.edit.QueueNotification(ctx, userID, event), "queue metadata change")
 }
 
 func hierarchyError(err error) error {
@@ -3777,7 +3724,7 @@ func (s *Server) updateMetadata(
 	item, err := write.edit.Item(
 		ctx,
 		&query.ItemListOptions{ItemID: values.GetId(), Language: audit.DefaultLanguage},
-		&items.ItemFields{Meta: true},
+		&items.ItemFields{Meta: true, NameText: true},
 	)
 	if err != nil {
 		if errors.Is(err, items.ErrItemNotFound) {
