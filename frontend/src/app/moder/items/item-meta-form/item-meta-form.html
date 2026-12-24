@@ -477,6 +477,11 @@
       <label class="col-md-2 col-form-label" for="point"><ng-container i18n>Point</ng-container></label>
       <div class="col-md-10 coords">
         <app-map-point id="point" [formField]="point" />
+        @if (point().invalid()) {
+          <p role="alert" class="text-danger">
+            <ng-container i18n>Latitude</ng-container>: −90…90, <ng-container i18n>Longitude</ng-container>: −180…180
+          </p>
+        }
       </div>
     </div>
   }

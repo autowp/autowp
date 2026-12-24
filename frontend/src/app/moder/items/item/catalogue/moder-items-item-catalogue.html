@@ -14,6 +14,9 @@
       </div>
     }
     @if (canMove(); as canMove) {
+      <app-resource-status [resource]="parentsResource" />
+      <app-resource-status [resource]="childsResource" />
+      <app-resource-status [resource]="suggestionsResource" />
       <table class="table">
         <caption i18n>
           Catalogue
@@ -77,10 +80,15 @@
                               brand of suggestionsResource.hasValue() ? suggestionsResource.value() : [];
                               track brand.id
                             ) {
-                              <a class="dropdown-item" href="#" (click)="addParent(item, brand.id)">
+                              <button
+                                type="button"
+                                class="dropdown-item"
+                                [disabled]="busy()"
+                                (click)="addParent(item, brand.id)"
+                              >
                                 <i class="bi bi-plus me-1" aria-hidden="true"></i>
                                 <span i18n>Brand {{ brand.nameText }}</span>
-                              </a>
+                              </button>
                             }
                           </ng-container>
                         </div>
@@ -91,7 +99,7 @@
               </td>
             </tr>
           }
-          @for (parentsItem of parentsResource.hasValue() ? parentsResource.value() : []; track parentsItem) {
+          @for (parentsItem of parentsResource.hasValue() ? parentsResource.value()?.items : []; track parentsItem) {
             <tr>
               <td>
                 <i class="bi bi-arrow-up me-1" aria-hidden="true"></i>
@@ -127,14 +135,20 @@
               @if (canMove) {
                 <td>
                   <button
-                    type="submit"
+                    type="button"
                     class="btn btn-sm btn-danger"
-                    (click)="deleteParent(item, parentsItem.parentId)"
+                    [disabled]="busy()"
+                    (click)="deleteRelation(item.id, parentsItem.parentId)"
                   >
-                    <i class="bi bi-x me-1" aria-hidden="true"></i>
+                    <span class="visually-hidden" i18n>Remove</span><i class="bi bi-x me-1" aria-hidden="true"></i>
                   </button>
                 </td>
               }
+            </tr>
+          }
+          @if (parentsResource.hasValue() ? parentsResource.value()?.paginator : undefined; as paginator) {
+            <tr>
+              <td colspan="4"><app-paginator [data]="paginator" [pageParam]="parentsParam" /></td>
             </tr>
           }
           <tr class="success">
@@ -148,7 +162,7 @@
               <td></td>
             }
           </tr>
-          @for (childsItem of childsResource.hasValue() ? childsResource.value() : []; track childsItem) {
+          @for (childsItem of childsResource.hasValue() ? childsResource.value()?.items : []; track childsItem) {
             <tr>
               <td>
                 <i class="bi bi-arrow-down me-1" aria-hidden="true"></i>
@@ -190,11 +204,21 @@
               </td>
               @if (canMove) {
                 <td>
-                  <button type="button" class="btn btn-sm btn-danger" (click)="deleteChild(item, childsItem.itemId)">
-                    <i class="bi bi-x me-1" aria-hidden="true"></i>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    [disabled]="busy()"
+                    (click)="deleteRelation(childsItem.itemId, item.id)"
+                  >
+                    <span class="visually-hidden" i18n>Remove</span><i class="bi bi-x me-1" aria-hidden="true"></i>
                   </button>
                 </td>
               }
+            </tr>
+          }
+          @if (childsResource.hasValue() ? childsResource.value()?.paginator : undefined; as paginator) {
+            <tr>
+              <td colspan="4"><app-paginator [data]="paginator" [pageParam]="childrenParam" /></td>
             </tr>
           }
           @if (item.isGroup && canMove) {

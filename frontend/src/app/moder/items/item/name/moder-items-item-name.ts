@@ -2,11 +2,11 @@ import type {FieldTree} from '@angular/forms/signals';
 import type {Item} from '@grpc/spec.pb';
 
 import {UpperCasePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, Injector, input, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, Injector, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {applyEach, disabled, form, FormField, maxLength, submit} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {GetItemLanguagesRequest, ItemLanguage} from '@grpc/spec.pb';
+import {GetItemLanguagesRequest, ItemLanguage, SaveItemLanguagesRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbNav, NgbNavContent, NgbNavItem, NgbNavLink, NgbNavLinkBase, NgbNavOutlet} from '@ng-bootstrap/ng-bootstrap';
 import {ContentLanguageService} from '@services/content-language';
@@ -43,6 +43,7 @@ export class ModerItemsItemName {
   readonly #contentLanguage = inject(ContentLanguageService);
   readonly #itemsClient = inject(ItemsClient);
 
+  readonly saved = output<number>();
   readonly item = input.required<Item>();
 
   protected readonly languages$ = this.#contentLanguage.languages$.pipe(
@@ -68,11 +69,11 @@ export class ModerItemsItemName {
   );
 
   protected readonly editFormResource = rxResource({
-    params: () => this.item(),
-    stream: ({params: item}) =>
+    params: () => this.item().id,
+    stream: ({params: id}) =>
       combineLatest([
-        of(item.id),
-        this.#itemsClient.getItemLanguages(new GetItemLanguagesRequest({itemId: item.id})),
+        of(id),
+        this.#itemsClient.getItemLanguages(new GetItemLanguagesRequest({itemId: id})),
         this.languages$,
       ]).pipe(
         map(([itemId, {items}, languages]) => {
@@ -84,20 +85,19 @@ export class ModerItemsItemName {
             languages.set(value.language, value);
           }
 
-          return form(
-            signal<LanguagesFormValue>({
-              languages: Array.from(languages.values()).map(
-                ({itemId, language, name, text, textId, fullText, fullTextId}) => ({
-                  itemId,
-                  language,
-                  name,
-                  text,
-                  textId,
-                  fullText,
-                  fullTextId,
-                }),
-              ),
+          const original = Array.from(languages.values()).map(
+            ({itemId, language, name, text, textId, fullText, fullTextId}) => ({
+              itemId,
+              language,
+              name,
+              text,
+              textId,
+              fullText,
+              fullTextId,
             }),
+          );
+          const editForm = form(
+            signal<LanguagesFormValue>({languages: original}),
             (path) => {
               applyEach(path.languages, (language) => {
                 maxLength(language.name, 255);
@@ -106,6 +106,7 @@ export class ModerItemsItemName {
             },
             {injector: this.#injector},
           );
+          return {editForm, original, itemId};
         }),
       ),
   });
@@ -113,19 +114,45 @@ export class ModerItemsItemName {
   protected saveLanguages(editForm: FieldTree<LanguagesFormValue>): void {
     void submit(editForm, async () => {
       const value = editForm().value();
-      const results = await Promise.all(
-        value.languages.map(async (language) => {
-          try {
-            await firstValueFrom(this.#itemsClient.updateItemLanguage(new ItemLanguage(language)));
-            return true;
-          } catch (error: unknown) {
-            this.#toasts.handleError(error);
-            return false;
-          }
-        }),
-      );
-      if (results.every(Boolean)) {
-        editForm().reset(value);
+
+      if (!this.editFormResource.hasValue()) return;
+      const data = this.editFormResource.value();
+      if (data.editForm !== editForm) return;
+      const changes: SaveItemLanguagesRequest.Change[] = [];
+      for (const [index, row] of value.languages.entries()) {
+        const previous = data.original[index];
+        if (
+          !previous ||
+          (row.name === previous.name && row.text === previous.text && row.fullText === previous.fullText)
+        )
+          continue;
+        changes.push(
+          new SaveItemLanguagesRequest.Change({previous: new ItemLanguage(previous), value: new ItemLanguage(row)}),
+        );
+      }
+      if (!changes.length) return;
+      try {
+        const result = await firstValueFrom(
+          this.#itemsClient.saveItemLanguages(new SaveItemLanguagesRequest({itemId: data.itemId, changes})),
+        );
+        if (!this.editFormResource.hasValue() || this.editFormResource.value() !== data) return;
+        const rows = new Map((result.items ?? []).map((row) => [row.language, row]));
+        data.original = data.original.map(({itemId, language}) => {
+          const row = rows.get(language);
+          return {
+            itemId,
+            language,
+            name: row?.name ?? '',
+            text: row?.text ?? '',
+            fullText: row?.fullText ?? '',
+            textId: row?.textId ?? 0,
+            fullTextId: row?.fullTextId ?? 0,
+          };
+        });
+        editForm().reset({languages: data.original});
+        this.saved.emit(rows.size);
+      } catch (error: unknown) {
+        this.#toasts.handleError(error);
       }
     });
   }

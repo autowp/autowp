@@ -145,16 +145,8 @@ func (v *itemValidation) validateDependentFields() {
 		item.SpecId = 0
 	}
 
-	touchesLocation := v.includes(locationField)
-	isLocationlessType := !util.Contains(
-		[]pb.ItemType{pb.ItemType_ITEM_TYPE_FACTORY, pb.ItemType_ITEM_TYPE_MUSEUM},
-		item.GetItemTypeId(),
-	)
-
-	if touchesLocation && isLocationlessType {
-		if item.GetLocation() != nil {
-			v.add(locationField, "location can be used only for factory or museum")
-		}
+	if v.includes(locationField) {
+		v.validateLocation()
 	}
 
 	touchesFullName := v.includes(fullNameField)
@@ -630,5 +622,24 @@ func (v *itemValidation) rejectVehicleFields() {
 	if v.includes(producedExactlyField) &&
 		item.GetProducedExactly() {
 		v.add(producedExactlyField, "produced_exactly can be used only for vehicle or engine")
+	}
+}
+
+func (v *itemValidation) validateLocation() {
+	location := v.item.GetLocation()
+	if location == nil {
+		return
+	}
+
+	if v.item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_FACTORY &&
+		v.item.GetItemTypeId() != pb.ItemType_ITEM_TYPE_MUSEUM {
+		v.add(locationField, "location can be used only for factory or museum")
+
+		return
+	}
+
+	lat, lon := location.GetLatitude(), location.GetLongitude()
+	if !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+		v.add(locationField, "invalid coordinates")
 	}
 }

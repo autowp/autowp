@@ -15,6 +15,13 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
+type Editor func(
+	context.Context,
+	int64,
+	func(context.Context, *goqu.TxDatabase, int64) error,
+	func(*Edit) error,
+) error
+
 type Edit struct {
 	*Repository
 
@@ -31,7 +38,32 @@ func (s *Repository) WithEdit(
 	refresh func(context.Context, *goqu.TxDatabase, int64) error,
 	apply func(*Edit) error,
 ) error {
+	return s.withEdit(ctx, id, refresh, apply, false)
+}
+
+func (s *Repository) WithHierarchyEdit(
+	ctx context.Context,
+	id int64,
+	refresh func(context.Context, *goqu.TxDatabase, int64) error,
+	apply func(*Edit) error,
+) error {
+	return s.withEdit(ctx, id, refresh, apply, true)
+}
+
+func (s *Repository) withEdit(
+	ctx context.Context,
+	id int64,
+	refresh func(context.Context, *goqu.TxDatabase, int64) error,
+	apply func(*Edit) error,
+	hierarchy bool,
+) error {
 	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
+		if hierarchy {
+			if err := lockHierarchy(ctx, tx); err != nil {
+				return err
+			}
+		}
+
 		edit := s.edit(tx)
 		if id != 0 {
 			// Take the table lock before the item lock in the same order as ChangeParent.
@@ -473,3 +505,5 @@ func affectsInheritance(mask []string) bool {
 
 	return false
 }
+
+func (s *Edit) LanguageStorage() *textstorage.Repository { return s.textStorageRepository }

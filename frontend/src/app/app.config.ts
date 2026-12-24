@@ -34,7 +34,6 @@ import {AppContactsService} from '@services/contacts';
 import {ContentLanguageService} from '@services/content-language';
 import {GrpcBannedInterceptor} from '@services/grpc-banned.interceptor';
 import {IpService} from '@services/ip';
-import {ItemService} from '@services/item';
 import {LanguageService} from '@services/language';
 import {MessageService} from '@services/message';
 import {PageService} from '@services/page';
@@ -170,7 +169,6 @@ export const appConfig: ApplicationConfig = {
     UserActivityService,
     AuthService,
     PictureService,
-    ItemService,
     ReCaptchaService,
     MessageService,
     PageService,

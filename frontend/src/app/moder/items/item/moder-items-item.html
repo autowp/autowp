@@ -72,7 +72,7 @@
     </div>
   </div>
 
-  @if (tab(); as activeTab) {
+  @if (activeTab(); as activeTab) {
     <div class="nav nav-pills section-spacing">
       <a class="nav-link me-1" routerLink="." [class.active]="activeTab === 'meta'" [queryParams]="{tab: 'meta'}">
         <span class="glyphicon glyphicon-pencil me-1"></span>
@@ -169,16 +169,16 @@
     </div>
 
     @if (metaTab.visible && activeTab === 'meta') {
-      <app-moder-items-item-meta [item]="item" />
+      <app-moder-items-item-meta [item]="item" (saved)="itemResource.reload()" />
     }
     @if (nameTab.visible && activeTab === 'name') {
-      <app-moder-items-item-name [item]="item" />
+      <app-moder-items-item-name [item]="item" (saved)="nameTab.count = $event" />
     }
     @if (logoTab.visible && activeTab === 'logo') {
       <app-moder-items-item-logo [item]="item" (itemUpdated)="itemResource.reload()" />
     }
     @if (catalogueTab.visible && activeTab === 'catalogue') {
-      <app-moder-items-item-catalogue [item]="item" />
+      <app-moder-items-item-catalogue [item]="item" (saved)="itemResource.reload()" />
     }
     @if (vehiclesTab.visible && activeTab === 'vehicles') {
       <app-moder-items-item-vehicles [itemId]="item.id" />
@@ -195,7 +195,7 @@
       <app-moder-items-item-pictures [item]="item" />
     }
     @if (linksTab.visible && activeTab === 'links') {
-      <app-moder-items-item-links [item]="item" />
+      <app-moder-items-item-links [item]="item" (saved)="linksTab.count = $event" />
     }
     @if (gdprTab.visible && activeTab === 'gdpr') {
       <app-moder-items-item-gdpr [item]="item" (suppressed)="itemResource.reload()" />

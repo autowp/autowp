@@ -1,11 +1,11 @@
 import type {OnInit, ResourceRef} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
-import type {Item, ItemLinks} from '@grpc/spec.pb';
+import type {Item} from '@grpc/spec.pb';
 
-import {ChangeDetectionStrategy, Component, inject, Injector, input, linkedSignal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, Injector, input, linkedSignal, output} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
-import {ItemLink, ItemLinkListOptions, ItemLinkRequest, ItemLinksRequest} from '@grpc/spec.pb';
+import {ItemLink, ItemLinkListOptions, ItemLinks, ItemLinksRequest, SaveItemLinksRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
 import {errorMessage} from 'app/grpc';
@@ -29,6 +29,7 @@ export class ModerItemsItemLinks implements OnInit {
   readonly #toastService = inject(ToastsService);
   readonly #injector = inject(Injector);
 
+  readonly saved = output<number>();
   readonly item = input.required<Item>();
 
   protected readonly canEditMeta = this.#auth.hasRole(Role.CARS_MODER);
@@ -73,52 +74,33 @@ export class ModerItemsItemLinks implements OnInit {
   protected saveLinks(itemId: string): void {
     void submit(this.editForm, async () => {
       const value = this.editForm().value();
-      const operations: Promise<boolean>[] = value.links.map(async (link) => {
-        try {
-          if (link.url) {
-            await firstValueFrom(this.#itemsClient.updateItemLink(new ItemLink({...link, itemId})));
-          } else {
-            await firstValueFrom(this.#itemsClient.deleteItemLink(new ItemLinkRequest({id: link.id})));
-            if (this.item().id === itemId) {
-              this.editForm().value.update((draft) => ({
-                ...draft,
-                links: draft.links.filter((row) => row.id !== link.id),
-              }));
-            }
-          }
-          return true;
-        } catch (error: unknown) {
-          this.#toastService.handleError(error);
-          return false;
-        }
-      });
-      if (value.newLink.url) {
-        operations.push(
-          (async () => {
-            try {
-              const response = await firstValueFrom(
-                this.#itemsClient.createItemLink(new ItemLink({...value.newLink, itemId})),
-              );
-              if (this.item().id === itemId) {
-                // Keep the successful create in the draft even if another row failed. A retry
-                // updates this row by id instead of creating the same link again.
-                this.editForm().value.update((draft) => ({
-                  ...draft,
-                  links: [...draft.links, {...value.newLink, id: response.id}],
-                  newLink: {name: '', type: 'default', url: ''},
-                }));
-              }
-              return true;
-            } catch (error: unknown) {
-              this.#toastService.handleError(error);
-              return false;
-            }
-          })(),
+
+      if (!this.linksResource.hasValue()) return;
+      const before = new Map((this.linksResource.value().items ?? []).map((link) => [link.id, link]));
+      const changes: SaveItemLinksRequest.Change[] = [];
+      for (const row of value.links) {
+        const previous = before.get(row.id);
+        if (!previous || (row.url === previous.url && row.name === previous.name && row.type === previous.type))
+          continue;
+        changes.push(
+          new SaveItemLinksRequest.Change({
+            previous: new ItemLink(previous),
+            value: row.url ? new ItemLink({...row, itemId}) : undefined,
+          }),
         );
       }
-      const results = await Promise.all(operations);
-      if (results.every(Boolean) && this.item().id === itemId) {
-        this.linksResource.reload();
+      if (value.newLink.url)
+        changes.push(new SaveItemLinksRequest.Change({value: new ItemLink({...value.newLink, itemId})}));
+      if (!changes.length) return;
+      try {
+        const result = await firstValueFrom(
+          this.#itemsClient.saveItemLinks(new SaveItemLinksRequest({itemId, changes})),
+        );
+        if (this.item().id !== itemId) return;
+        this.linksResource.set(new ItemLinks({items: result.items ?? []}));
+        this.saved.emit(result.items?.length ?? 0);
+      } catch (error: unknown) {
+        this.#toastService.handleError(error);
       }
     });
   }

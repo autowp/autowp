@@ -68,3 +68,12 @@ func (s *Repository) linkTarget(id int64) *goqu.SelectDataset {
 		Where(schema.ItemTableIDCol.Eq(id)).
 		ForKeyShare(goqu.Wait)
 }
+
+func (s *Edit) LockedLinks(ctx context.Context, id int64) ([]*schema.LinkRow, error) {
+	var rows []*schema.LinkRow
+
+	err := s.tx.From(schema.ItemLinkTable).Where(schema.ItemLinkTableItemIDCol.Eq(id)).
+		Order(schema.ItemLinkTableIDCol.Asc()).ForUpdate(goqu.Wait).ScanStructsContext(ctx, &rows)
+
+	return rows, errutil.Wrap(err, "lock item links")
+}

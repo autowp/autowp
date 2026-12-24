@@ -29,7 +29,7 @@ import {map, shareReplay} from 'rxjs';
 
 import {VehicleTypesModal} from '../../../components/vehicle-types-modal/vehicle-types-modal';
 import {monthOptions} from '../../month-options';
-import {MapPoint} from './map-point/map-point';
+import {MapPoint, validPoint} from './map-point/map-point';
 
 type isConceptValue = 'inherited' | boolean;
 type specValue = 'inherited' | null | number;
@@ -89,7 +89,7 @@ interface ItemMetaModel {
   model_years: {begin_year: string; begin_year_fraction: string; end_year: string; end_year_fraction: string};
   name: string;
   pictures: {id: string; selected: boolean}[];
-  point: {lat: number; lng: number};
+  point: {lat: null | number; lng: null | number};
   produced: {count: string; exactly: string};
   spec_id: string;
   vehicle_type_id: string[];
@@ -315,7 +315,7 @@ export class ItemMetaForm {
         year: item.endYear ? String(item.endYear) : '',
         today: item.today ? String(item.today.value) : '',
       },
-      point: {lat: item.location?.latitude ?? 0, lng: item.location?.longitude ?? 0},
+      point: {lat: item.location?.latitude ?? null, lng: item.location?.longitude ?? null},
       items: this.items().map((child) => ({id: child.id, selected: false})),
       pictures: this.pictures().map((picture) => ({id: picture.pictureId, selected: false})),
     };
@@ -341,6 +341,7 @@ export class ItemMetaForm {
     });
     hidden(path.begin, {when: () => this.item().itemTypeId === ItemType.ITEM_TYPE_COPYRIGHT});
     hidden(path.end, {when: () => this.item().itemTypeId === ItemType.ITEM_TYPE_COPYRIGHT});
+    validate(path.point, ({value}) => (validPoint(value()) ? null : {kind: 'coordinates'}));
     hidden(path.point, {
       when: () => ![ItemType.ITEM_TYPE_FACTORY, ItemType.ITEM_TYPE_MUSEUM].includes(this.item().itemTypeId),
     });
@@ -397,7 +398,7 @@ export class ItemMetaForm {
             month: optionalNumber(value.end.month),
             today: value.end.today === '' ? null : value.end.today === 'true',
           },
-      point: field.point().hidden() ? null : {...value.point},
+      point: field.point().hidden() || value.point.lat === null ? null : {...value.point},
       items: value.items.filter((row) => row.selected).map((row) => row.id),
       pictures: value.pictures.filter((row) => row.selected).map((row) => row.id),
     });

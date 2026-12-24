@@ -197,6 +197,22 @@ export class ModerItemsItem {
   });
   protected readonly item = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : undefined));
 
+  protected readonly activeTab = computed(() => {
+    this.item();
+    const tabs: Record<string, Tab> = {
+      meta: this.metaTab,
+      name: this.nameTab,
+      logo: this.logoTab,
+      catalogue: this.catalogueTab,
+      vehicles: this.vehiclesTab,
+      tree: this.treeTab,
+      pictures: this.picturesTab,
+      links: this.linksTab,
+      gdpr: this.gdprTab,
+    };
+    return tabs[this.tab()]?.visible ? this.tab() : 'meta';
+  });
+
   protected readonly treeResource = rxResource({
     params: () => {
       const item = this.item();

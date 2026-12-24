@@ -4,7 +4,8 @@
       <ngb-progressbar type="success" class="mb-2" [striped]="true" [animated]="true" [value]="100" />
     }
     @if (canEditMeta()) {
-      @if (vehicleTypeIDsData(); as vehicleTypeIDs) {
+      <app-resource-status [resource]="vehicleTypeIDsResource" />
+      @if (vehicleTypeIDsResource.hasValue() ? vehicleTypeIDsResource.value() : undefined; as vehicleTypeIDs) {
         <app-item-meta-form
           [item]="item"
           [invalidParams]="invalidParams()"
@@ -44,7 +45,13 @@
           }
         </div>
         <div class="col-3 mb-4"><ng-container i18n>Concept (prototype)</ng-container>:</div>
-        <div class="col9 mb-4">{{ item.isConcept ? 'Yes' : 'No' }}</div>
+        <div class="col9 mb-4">
+          @if (item.isConcept) {
+            <ng-container i18n>yes</ng-container>
+          } @else {
+            <ng-container i18n>no</ng-container>
+          }
+        </div>
       </div>
     }
   </div>

@@ -218,6 +218,8 @@ service Items {
   rpc CreateItemVehicleType(ItemVehicleType) returns (google.protobuf.Empty) {}
   rpc DeleteItemVehicleType(ItemVehicleTypeRequest) returns (google.protobuf.Empty) {}
   rpc GetItemLanguages(GetItemLanguagesRequest) returns (ItemLanguages) {}
+  rpc SaveItemLanguages(SaveItemLanguagesRequest) returns (SaveItemLanguagesResponse) {}
+  rpc SaveItemLinks(SaveItemLinksRequest) returns (SaveItemLinksResponse) {}
   rpc UpdateItemLanguage(ItemLanguage) returns (google.protobuf.Empty) {}
   rpc GetItemParentLanguages(GetItemParentLanguagesRequest) returns (ItemParentLanguages) {}
   rpc SetItemParentLanguage(ItemParentLanguage) returns (google.protobuf.Empty) {}
@@ -1805,8 +1807,36 @@ message SuppressAuthorResponse {
   // the copyrights-text/comment candidates once that background pass has found them.
 }
 
+message SaveItemLanguagesResponse {
+  repeated ItemLanguage items = 1;
+}
+
+message SaveItemLanguagesRequest {
+  message Change {
+    ItemLanguage previous = 1;
+    ItemLanguage value = 2;
+  }
+  int64 item_id = 1;
+  repeated Change changes = 2;
+}
+
+message SaveItemLinksResponse {
+  repeated ItemLink items = 1;
+}
+
+message SaveItemLinksRequest {
+  message Change {
+    // Omit previous for insertion and value for deletion.
+    ItemLink previous = 1;
+    ItemLink value = 2;
+  }
+  int64 item_id = 1;
+  repeated Change changes = 2;
+}
+
 message UpdateItemRequest {
   Item item = 1;
+  repeated int64 previous_vehicle_type_ids = 3;
 
   google.protobuf.FieldMask update_mask = 2;
 }
@@ -2048,6 +2078,7 @@ message Item {
   bool subscription = 71;
   repeated SpecsContributor specs_contributors = 73;
   Image category_preview = 75;
+  repeated int64 vehicle_type_ids = 76;
 }
 
 message SpecsContributor {

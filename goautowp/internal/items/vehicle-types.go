@@ -248,3 +248,61 @@ func refreshItemVehicleTypes(ctx context.Context, tx *goqu.TxDatabase, itemID in
 
 	return true, nil
 }
+
+// ReplaceVehicleTypes runs under WithHierarchyEdit and propagates the final set once.
+func (s *Edit) ReplaceVehicleTypes(ctx context.Context, id int64, ids []int64) error {
+	err := mutateVehicleSubtree(ctx, s.tx, id, func(ctx context.Context, tx *goqu.TxDatabase) (bool, error) {
+		if len(ids) > 0 {
+			if err := assignVehicleTypes(ctx, tx, id, ids); err != nil {
+				return false, err
+			}
+		}
+
+		remove := tx.Delete(schema.ItemVehicleTypeTable).Where(
+			schema.ItemVehicleTypeTableItemIDCol.Eq(id),
+			schema.ItemVehicleTypeTableInheritedCol.IsFalse(),
+		)
+		if len(ids) > 0 {
+			remove = remove.Where(schema.ItemVehicleTypeTableVehicleTypeIDCol.NotIn(ids))
+		}
+
+		if _, err := remove.Executor().ExecContext(ctx); err != nil {
+			return false, fmt.Errorf("remove obsolete vehicle types: %w", err)
+		}
+
+		return true, nil
+	})
+
+	return errutil.Wrap(err, "replace vehicle types")
+}
+
+func assignVehicleTypes(ctx context.Context, tx *goqu.TxDatabase, itemID int64, ids []int64) error {
+	var locked []int64
+
+	err := tx.From(schema.VehicleTypeTable).Select(schema.VehicleTypeTableIDCol).
+		Where(schema.VehicleTypeTableIDCol.In(ids)).Order(schema.VehicleTypeTableIDCol.Asc()).
+		ForKeyShare(goqu.Wait).ScanValsContext(ctx, &locked)
+	if err != nil {
+		return fmt.Errorf("lock vehicle types: %w", err)
+	}
+
+	if len(locked) != len(ids) {
+		return ErrItemNotFound
+	}
+
+	rows := make([]goqu.Record, 0, len(ids))
+	for _, id := range ids {
+		rows = append(rows, goqu.Record{
+			schema.ItemVehicleTypeTableItemIDColName:        itemID,
+			schema.ItemVehicleTypeTableVehicleTypeIDColName: id,
+			schema.ItemVehicleTypeTableInheritedColName:     false,
+		})
+	}
+
+	_, err = tx.Insert(schema.ItemVehicleTypeTable).Rows(rows).OnConflict(goqu.DoUpdate(
+		schema.ItemVehicleTypeTableItemIDColName+","+schema.ItemVehicleTypeTableVehicleTypeIDColName,
+		goqu.Record{schema.ItemVehicleTypeTableInheritedColName: false},
+	).Where(schema.ItemVehicleTypeTableInheritedCol.IsTrue())).Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "assign vehicle types")
+}

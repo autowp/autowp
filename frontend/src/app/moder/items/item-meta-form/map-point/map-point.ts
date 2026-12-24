@@ -19,31 +19,25 @@ import {LeafletModule} from '@bluehalo/ngx-leaflet';
 import {icon, latLng, marker, tileLayer} from 'leaflet';
 
 export interface Point {
-  lat: number;
-  lng: number;
+  lat: null | number;
+  lng: null | number;
 }
 
 const DEFAULT_LAT = 54.526,
   DEFAULT_LNG = 15.2551;
 
-const normalizeValue = (value: null | number | string | undefined): null | number => {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  value = typeof value !== 'number' ? Number.parseFloat(value) : value;
-  return Number.isFinite(value) ? value : null;
-};
+function coordinate(input: string, limit: number): null | number {
+  const text = input.trim();
+  if (!text) return null;
+  const n = Number(text);
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(text) && Math.abs(n) <= limit ? n : Number.NaN;
+}
 
-const center = (lat: null | number | string, lng: null | number | string): LatLng => {
-  const normalizedLat = normalizeValue(lat);
-  const normalizedLng = normalizeValue(lng);
-
-  if (normalizedLat === null || normalizedLng === null) {
-    return latLng(DEFAULT_LAT, DEFAULT_LNG);
-  }
-
-  return latLng(normalizedLat, normalizedLng);
-};
+export function validPoint({lat, lng}: Point) {
+  return (
+    (lat === null && lng === null) || (lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)
+  );
+}
 
 @Component({
   selector: 'app-map-point',
@@ -56,7 +50,7 @@ export class MapPoint implements FormValueControl<Point> {
   readonly #cdr = inject(ChangeDetectorRef);
 
   protected markers: Layer[] = [];
-  readonly value = model<Point>({lat: 0, lng: 0});
+  readonly value = model<Point>({lat: null, lng: null});
   readonly disabled = input(false);
   readonly touch = output();
   private readonly latitude = viewChild.required<ElementRef<HTMLInputElement>>('latitude');
@@ -66,10 +60,10 @@ export class MapPoint implements FormValueControl<Point> {
     disabled(path, {when: () => this.disabled()});
   });
 
-  protected center = center(null, null);
+  protected center = latLng(DEFAULT_LAT, DEFAULT_LNG);
 
   protected readonly mapOptions: MapOptions = {
-    center: center(null, null),
+    center: latLng(DEFAULT_LAT, DEFAULT_LNG),
     dragging: true,
     layers: [
       tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -94,18 +88,15 @@ export class MapPoint implements FormValueControl<Point> {
   }
 
   private syncPoint(point: Point): void {
-    const lat = normalizeValue(point.lat);
-    const lng = normalizeValue(point.lng);
+    const {lat, lng} = point;
 
     this.#coordinates.set({lat: lat === null ? '' : String(lat), lng: lng === null ? '' : String(lng)});
 
-    let ll: LatLng | null = null;
-    if (lat !== null && lng !== null) {
-      ll = latLng(lat, lng);
+    const ll = lat !== null && lng !== null && validPoint(point) ? latLng(lat, lng) : null;
+    if (ll) {
       this.center = ll;
       this.mapOptions.center = ll;
     }
-
     this.setMarker(ll);
     this.#cdr.markForCheck();
   }
@@ -113,14 +104,15 @@ export class MapPoint implements FormValueControl<Point> {
   protected onMapReady(lmap: Map) {
     lmap.on('click', (event: LeafletMouseEvent) => {
       if (this.disabled()) return;
-      this.center = event.latlng;
-      this.mapOptions.center = event.latlng;
-      this.setMarker(event.latlng);
+      const point = event.latlng.wrap();
+      this.center = point;
+      this.mapOptions.center = point;
+      this.setMarker(point);
 
-      this.#coordinates.set({lat: String(event.latlng.lat), lng: String(event.latlng.lng)});
+      this.#coordinates.set({lat: String(point.lat), lng: String(point.lng)});
 
       this.markAsTouched();
-      this.emitPoint({lat: event.latlng.lat, lng: event.latlng.lng});
+      this.emitPoint({lat: point.lat, lng: point.lng});
 
       this.#cdr.markForCheck();
     });
@@ -128,22 +120,16 @@ export class MapPoint implements FormValueControl<Point> {
 
   protected coordsChanged() {
     if (this.disabled()) return;
-    const lat = normalizeValue(this.#coordinates().lat);
-    const lng = normalizeValue(this.#coordinates().lng);
-
-    let ll: LatLng | null = null;
-    if (lat !== null && lng !== null) {
-      ll = latLng(lat, lng);
+    const lat = coordinate(this.#coordinates().lat, 90);
+    const lng = coordinate(this.#coordinates().lng, 180);
+    const point = {lat, lng};
+    const ll = lat !== null && lng !== null && validPoint(point) ? latLng(lat, lng) : null;
+    if (ll) {
       this.center = ll;
       this.mapOptions.center = ll;
     }
-
     this.setMarker(ll);
-
-    if (lat !== null && lng !== null) {
-      this.emitPoint({lat, lng});
-    }
-
+    this.emitPoint(point);
     this.#cdr.markForCheck();
   }
 

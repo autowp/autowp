@@ -2,10 +2,10 @@ import type {Item} from '@grpc/spec.pb';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {Observable} from 'rxjs';
 
-import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
-import {rxResource, toObservable} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
+import {rxResource, toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
-import {RouterLink} from '@angular/router';
+import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   DeleteItemParentRequest,
   ItemFields,
@@ -22,21 +22,39 @@ import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {Paginator} from 'app/paginator/paginator/paginator';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {debounceTime, distinctUntilChanged, map, of, switchMap} from 'rxjs';
+import {catchError, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap} from 'rxjs';
 @Component({
   selector: 'app-moder-items-item-catalogue',
-  imports: [RouterLink, NgbTypeahead, NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, FormField],
+  imports: [
+    ResourceStatus,
+    Paginator,
+    RouterLink,
+    NgbTypeahead,
+    NgbDropdown,
+    NgbDropdownToggle,
+    NgbDropdownMenu,
+    FormField,
+  ],
   templateUrl: './moder-items-item-catalogue.html',
   styleUrl: './moder-items-item-catalogue.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemCatalogue {
+  readonly #query = toSignal(inject(ActivatedRoute).queryParamMap, {requireSync: true});
   readonly #auth = inject(AuthService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
 
+  readonly saved = output();
+  protected readonly busy = signal(false);
+  protected readonly parentsParam = 'parents_page';
+  protected readonly childrenParam = 'children_page';
+  readonly #parentsPage = computed(() => Number(this.#query().get(this.parentsParam)) || 1);
+  readonly #childrenPage = computed(() => Number(this.#query().get(this.childrenParam)) || 1);
   readonly item = input.required<Item>();
   protected readonly item$ = toObservable(this.item);
 
@@ -63,7 +81,7 @@ export class ModerItemsItemCatalogue {
     this.item$.pipe(
       switchMap((item) =>
         text$.pipe(
-          debounceTime(50),
+          debounceTime(300),
           map((text) => text.trim()),
           distinctUntilChanged(),
           switchMap((query) => {
@@ -77,6 +95,7 @@ export class ModerItemsItemCatalogue {
                   fields: new ItemFields({nameHtml: true, nameText: true}),
                   language: this.#languageService.language,
                   limit: 10,
+                  skipPaginator: true,
                   options: new ItemListOptions({
                     autocomplete: query,
                     excludeSelfAndChilds: item.id,
@@ -85,7 +104,13 @@ export class ModerItemsItemCatalogue {
                   }),
                 }),
               )
-              .pipe(map((response) => response.items ?? []));
+              .pipe(
+                map((response) => response.items ?? []),
+                catchError((error: unknown) => {
+                  this.#toastService.handleError(error);
+                  return of([]);
+                }),
+              );
           }),
         ),
       ),
@@ -94,53 +119,51 @@ export class ModerItemsItemCatalogue {
   protected readonly childsResource = rxResource({
     params: () => {
       if (this.canMove() === undefined) return undefined;
-      return this.canMove() ? this.item() : null;
+      return this.canMove() ? {id: this.item().id, page: this.#childrenPage()} : null;
     },
     stream: ({params: item}) =>
       item === null
         ? of(undefined)
-        : this.#itemsClient
-            .getItemParents(
-              new ItemParentsRequest({
-                language: this.#languageService.language,
-                fields: new ItemParentFields({
-                  duplicateChild: new ItemFields({nameHtml: true}),
-                  item: new ItemFields({nameHtml: true, publicRoutes: true}),
-                }),
-                limit: 10,
-                options: new ItemParentListOptions({
-                  parentId: item.id,
-                }),
-                order: ItemParentsRequest.Order.AUTO,
+        : this.#itemsClient.getItemParents(
+            new ItemParentsRequest({
+              language: this.#languageService.language,
+              fields: new ItemParentFields({
+                duplicateChild: new ItemFields({nameHtml: true}),
+                item: new ItemFields({nameHtml: true, publicRoutes: true}),
               }),
-            )
-            .pipe(map((response) => response.items ?? [])),
+              limit: 10,
+              page: item.page,
+              options: new ItemParentListOptions({
+                parentId: item.id,
+              }),
+              order: ItemParentsRequest.Order.AUTO,
+            }),
+          ),
   });
 
   protected readonly parentsResource = rxResource({
     params: () => {
       if (this.canMove() === undefined) return undefined;
-      return this.canMove() ? this.item() : null;
+      return this.canMove() ? {id: this.item().id, page: this.#parentsPage()} : null;
     },
     stream: ({params: item}) =>
       item === null
         ? of(undefined)
-        : this.#itemsClient
-            .getItemParents(
-              new ItemParentsRequest({
-                language: this.#languageService.language,
-                fields: new ItemParentFields({
-                  duplicateParent: new ItemFields({nameHtml: true}),
-                  parent: new ItemFields({nameHtml: true, publicRoutes: true}),
-                }),
-                limit: 10,
-                options: new ItemParentListOptions({
-                  itemId: item.id,
-                }),
-                order: ItemParentsRequest.Order.AUTO,
+        : this.#itemsClient.getItemParents(
+            new ItemParentsRequest({
+              language: this.#languageService.language,
+              fields: new ItemParentFields({
+                duplicateParent: new ItemFields({nameHtml: true}),
+                parent: new ItemFields({nameHtml: true, publicRoutes: true}),
               }),
-            )
-            .pipe(map((response) => response.items ?? [])),
+              limit: 10,
+              page: item.page,
+              options: new ItemParentListOptions({
+                itemId: item.id,
+              }),
+              order: ItemParentsRequest.Order.AUTO,
+            }),
+          ),
   });
 
   protected readonly suggestionsResource = rxResource({
@@ -157,6 +180,7 @@ export class ModerItemsItemCatalogue {
                 fields: new ItemFields({nameText: true}),
                 language: this.#languageService.language,
                 limit: 3,
+                skipPaginator: true,
                 options: new ItemListOptions({
                   suggestionsTo: item.id,
                 }),
@@ -182,51 +206,25 @@ export class ModerItemsItemCatalogue {
   }
 
   protected addParent(item: Item, parentId: string) {
-    this.#itemsClient
-      .createItemParent(
-        new ItemParent({
-          itemId: item.id,
-          parentId: parentId,
-        }),
-      )
-      .subscribe({
-        error: (error: unknown) => {
-          this.#toastService.handleError(error);
-        },
-        next: () => {
-          this.parentsResource.reload();
-          this.suggestionsResource.reload();
-        },
-      });
-
-    return false;
+    if (this.busy()) return;
+    void this.mutate(this.#itemsClient.createItemParent(new ItemParent({itemId: item.id, parentId})));
   }
 
-  private deleteItemParent(itemID: string, parentID: string) {
-    this.#itemsClient
-      .deleteItemParent(
-        new DeleteItemParentRequest({
-          itemId: itemID,
-          parentId: parentID,
-        }),
-      )
-      .subscribe({
-        error: (error: unknown) => {
-          this.#toastService.handleError(error);
-        },
-        next: () => {
-          this.childsResource.reload();
-          this.parentsResource.reload();
-          this.suggestionsResource.reload();
-        },
-      });
+  private async mutate(request: Observable<unknown>) {
+    const item = this.item();
+    this.busy.set(true);
+    try {
+      await firstValueFrom(request);
+      if (this.item() === item) this.saved.emit();
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
-  protected deleteChild(item: Item, itemId: string) {
-    this.deleteItemParent(itemId, item.id);
-  }
-
-  protected deleteParent(item: Item, parentId: string) {
-    this.deleteItemParent(item.id, parentId);
+  protected deleteRelation(itemId: string, parentId: string) {
+    if (this.busy()) return;
+    void this.mutate(this.#itemsClient.deleteItemParent(new DeleteItemParentRequest({itemId, parentId})));
   }
 }

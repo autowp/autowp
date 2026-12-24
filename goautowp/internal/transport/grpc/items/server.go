@@ -961,7 +961,16 @@ func (s *Server) GetItemLanguages(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	rows, err := s.repository.ItemLanguageList(ctx, in.GetItemId())
+	return itemLanguages(ctx, s.repository, s.textstorageRepository, in.GetItemId())
+}
+
+func itemLanguages(
+	ctx context.Context,
+	repo *items.Repository,
+	storage *textstorage.Repository,
+	id int64,
+) (*pb.ItemLanguages, error) {
+	rows, err := repo.ItemLanguageList(ctx, id)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -977,7 +986,7 @@ func (s *Server) GetItemLanguages(
 		}
 	}
 
-	texts, err := s.textstorageRepository.Texts(ctx, slices.Collect(maps.Keys(textIDs)))
+	texts, err := storage.Texts(ctx, slices.Collect(maps.Keys(textIDs)))
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -2363,12 +2372,27 @@ func (s *Server) UpdateItem(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetItem().GetId() == 0 {
-		return nil, status.Error(codes.InvalidArgument, "id is zero")
+	if in.GetItem().GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
 	}
 
-	err = s.writeItem(ctx, in.GetItem().GetId(), func(write *itemWrite) error {
-		return s.updateMetadata(ctx, write, in, userCtx.UserID, userCtx.Roles)
+	edit := s.repository.WithEdit
+
+	typesChanged := util.Contains(in.GetUpdateMask().GetPaths(), vehicleTypesField)
+	if typesChanged {
+		edit = s.repository.WithHierarchyEdit
+	}
+
+	err = s.applyItemEdit(ctx, in.GetItem().GetId(), edit, func(write *itemWrite) error {
+		if err := s.updateMetadata(ctx, write, in, userCtx.UserID, userCtx.Roles); err != nil {
+			return err
+		}
+
+		if typesChanged {
+			return saveVehicleTypes(ctx, write.edit, in)
+		}
+
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -3930,9 +3954,18 @@ type itemWrite struct {
 }
 
 func (s *Server) writeItem(ctx context.Context, id int64, apply func(*itemWrite) error) error {
+	return s.applyItemEdit(ctx, id, s.repository.WithEdit, apply)
+}
+
+func (s *Server) applyItemEdit(
+	ctx context.Context,
+	id int64,
+	editItem items.Editor,
+	apply func(*itemWrite) error,
+) error {
 	var write itemWrite
 
-	err := s.repository.WithEdit(ctx, id, s.attrsRepository.UpdateEngineValuesTx, func(edit *items.Edit) error {
+	err := editItem(ctx, id, s.attrsRepository.UpdateEngineValuesTx, func(edit *items.Edit) error {
 		write.edit = edit
 
 		return apply(&write)
@@ -3999,8 +4032,14 @@ func (s *Server) updateLanguage(ctx context.Context, write *itemWrite, in *pb.It
 			return status.Error(codes.Internal, err.Error())
 		}
 
+		previous := write.notify
 		write.notify = func(ctx context.Context) error {
-			return s.notifyLanguageChange(ctx, item, userID, in.GetLanguage(), changes)
+			var prior error
+			if previous != nil {
+				prior = previous(ctx)
+			}
+
+			return errors.Join(prior, s.notifyLanguageChange(ctx, item, userID, in.GetLanguage(), changes))
 		}
 
 		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)

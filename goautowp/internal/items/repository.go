@@ -1759,7 +1759,9 @@ func (s *Repository) Links(
 		return nil, err
 	}
 
-	err = sqSelect.Executor().ScanStructsContext(ctx, &rows)
+	err = sqSelect.Order(goqu.T(query.LinkAlias).Col(schema.ItemLinkTableIDColName).Asc()).
+		Executor().
+		ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("items.Links: scan rows: %w", err)
 	}

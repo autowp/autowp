@@ -3,6 +3,7 @@ package integration
 import (
 	"database/sql"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"testing"
@@ -4039,6 +4040,7 @@ func TestUpdateItemLocationAxisOrder(t *testing.T) {
 		latitude  float64
 		longitude float64
 	}{
+		{latitude: 0, longitude: 0},
 		{latitude: 10, longitude: 0},
 		{latitude: 0, longitude: 10},
 		{latitude: -10, longitude: 20},
@@ -4075,6 +4077,23 @@ func TestUpdateItemLocationAxisOrder(t *testing.T) {
 	item, err := client.Item(apiCtx, &pb.ItemRequest{Id: itemID, Fields: &pb.ItemFields{Location: true}})
 	require.NoError(t, err)
 	require.Nil(t, item.GetLocation())
+}
+
+func TestUpdateItemInvalidLocation(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+
+	id := createItem(t, &pb.Item{Name: "Museum location", ItemTypeId: pb.ItemType_ITEM_TYPE_MUSEUM})
+	for _, point := range []*latlng.LatLng{
+		{Latitude: 91}, {Longitude: -181}, {Latitude: math.NaN()}, {Longitude: math.Inf(1)},
+	} {
+		_, err := client.UpdateItem(ctx, &pb.UpdateItemRequest{
+			Item:       &pb.Item{Id: id, Location: point},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"location"}},
+		})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
 }
 
 func TestUpdateItemBody(t *testing.T) {
@@ -5684,4 +5703,103 @@ func requireBrandGroups(t *testing.T, sections *pb.BrandSections, name string, r
 			}
 		}
 	}
+}
+
+func TestSaveItemMetadata(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	id := hierarchyGroup(t, "Atomic metadata")
+	req := &pb.UpdateItemRequest{
+		Item:       &pb.Item{Id: id, Body: "new", VehicleTypeIds: []int64{19, 999999999}},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"body", "vehicle_type_ids"}},
+	}
+	_, err := client.UpdateItem(ctx, req)
+	require.Error(t, err)
+	result, err := client.Item(ctx, &pb.ItemRequest{Id: id, Fields: &pb.ItemFields{Meta: true}})
+	require.NoError(t, err)
+	require.Empty(t, result.GetBody())
+
+	req.Item.VehicleTypeIds = []int64{19}
+	_, err = client.UpdateItem(ctx, req)
+	require.NoError(t, err)
+
+	req.Item.Body = "stale"
+	_, err = client.UpdateItem(ctx, req)
+	require.Equal(t, codes.Aborted, status.Code(err))
+	result, err = client.Item(ctx, &pb.ItemRequest{Id: id, Fields: &pb.ItemFields{Meta: true}})
+	require.NoError(t, err)
+	require.Equal(t, "new", result.GetBody())
+
+	req.PreviousVehicleTypeIds = []int64{19}
+	req.Item.VehicleTypeIds = []int64{39, 19}
+	req.UpdateMask.Paths = []string{"vehicle_type_ids"}
+	_, err = client.UpdateItem(ctx, req)
+	require.NoError(t, err)
+
+	req.PreviousVehicleTypeIds = req.GetItem().GetVehicleTypeIds()
+	req.Item.VehicleTypeIds = nil
+	_, err = client.UpdateItem(ctx, req)
+	require.NoError(t, err)
+	types, err := client.GetItemVehicleTypes(ctx, &pb.GetItemVehicleTypesRequest{ItemId: id})
+	require.NoError(t, err)
+	require.Empty(t, types.GetItems())
+}
+
+func TestSaveItemLanguages(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	id := hierarchyGroup(t, "Atomic languages")
+	change := func(lang string) *pb.SaveItemLanguagesRequest_Change {
+		return &pb.SaveItemLanguagesRequest_Change{
+			Previous: &pb.ItemLanguage{ItemId: id, Language: lang},
+			Value:    &pb.ItemLanguage{ItemId: id, Language: lang, Text: "Example description"},
+		}
+	}
+	req := &pb.SaveItemLanguagesRequest{ItemId: id, Changes: []*pb.SaveItemLanguagesRequest_Change{change("fr")}}
+	saved, err := client.SaveItemLanguages(ctx, req)
+	require.NoError(t, err)
+	require.Len(t, saved.GetItems(), 1)
+	require.Positive(t, saved.GetItems()[0].GetTextId())
+
+	req.Changes = []*pb.SaveItemLanguagesRequest_Change{change("de"), change("fr")}
+	_, err = client.SaveItemLanguages(ctx, req)
+	require.Equal(t, codes.Aborted, status.Code(err))
+	current, err := client.GetItemLanguages(ctx, &pb.GetItemLanguagesRequest{ItemId: id})
+	require.NoError(t, err)
+	require.True(t, proto.Equal(&pb.ItemLanguages{Items: saved.GetItems()}, current))
+}
+
+func TestSaveItemLinks(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	id := hierarchyGroup(t, "Atomic links")
+	link := &pb.ItemLink{ItemId: id, Type: "default", Url: "https://example.org/"}
+	req := &pb.SaveItemLinksRequest{ItemId: id, Changes: []*pb.SaveItemLinksRequest_Change{{Value: link}}}
+	saved, err := client.SaveItemLinks(ctx, req)
+	require.NoError(t, err)
+	require.Len(t, saved.GetItems(), 1)
+	row := saved.GetItems()[0]
+	require.Positive(t, row.GetId())
+	req.Changes = []*pb.SaveItemLinksRequest_Change{{Previous: row}, {Value: &pb.ItemLink{ItemId: id, Url: "invalid"}}}
+	_, err = client.SaveItemLinks(ctx, req)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	changed := proto.CloneOf(row)
+	changed.Name = "updated"
+	req.Changes = []*pb.SaveItemLinksRequest_Change{{Previous: row, Value: changed}}
+	saved, err = client.SaveItemLinks(ctx, req)
+	require.NoError(t, err)
+	require.True(t, proto.Equal(changed, saved.GetItems()[0]))
+
+	req.Changes = []*pb.SaveItemLinksRequest_Change{{Previous: row}}
+	_, err = client.SaveItemLinks(ctx, req)
+	require.Equal(t, codes.Aborted, status.Code(err))
+
+	req.Changes[0].Previous = changed
+	saved, err = client.SaveItemLinks(ctx, req)
+	require.NoError(t, err)
+	require.Empty(t, saved.GetItems())
 }
