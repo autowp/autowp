@@ -74,6 +74,9 @@ const KeycloakExternalAccountID = "keycloak"
 // by the in-app gate. Keep in sync with the "Last updated" date in the frontend terms.component.
 const TermsVersion = 1
 
+// ConsentPolicyVersion matches ConsentService.VERSION in the frontend.
+const ConsentPolicyVersion = 1
+
 // CreateUserOptions CreateUserOptions.
 type CreateUserOptions struct {
 	UserName        string `json:"user_name"`
@@ -88,10 +91,10 @@ type CreateUserOptions struct {
 }
 
 type UserFields struct {
+	ProfileList   bool
 	Email         bool
 	Timezone      bool
 	Language      bool
-	ProfileList   bool
 	VotesPerDay   bool
 	VotesLeft     bool
 	RegDate       bool
@@ -218,15 +221,15 @@ func (s *Repository) Users(
 		aliasTable.Col(schema.UserTableContactsPublicColName),
 	}
 
-	if fields.VotesLeft {
-		valuePtrs = append(valuePtrs, &row.VotesLeft)
-		columns = append(columns, aliasTable.Col(schema.UserTableVotesLeftColName))
 	if !fields.ProfileList {
 		valuePtrs = append(valuePtrs, &row.PicturesTotal, &row.SpecsVolume, &row.UUID)
 		columns = append(columns, aliasTable.Col(schema.UserTablePicturesTotalColName),
 			aliasTable.Col(schema.UserTableSpecsVolumeColName), aliasTable.Col(schema.UserTableUUIDColName))
 	}
 
+	if fields.VotesLeft {
+		valuePtrs = append(valuePtrs, &row.VotesLeft)
+		columns = append(columns, aliasTable.Col(schema.UserTableVotesLeftColName))
 	}
 
 	if fields.VotesPerDay {
@@ -920,18 +923,27 @@ func (s *Repository) RecordConsent(ctx context.Context, userID int64, analytics 
 }
 
 // AcceptTerms records that the user has accepted the current TermsVersion of the Terms of Service.
-// Overwrites any earlier acceptance - only the latest version and time are kept (see the two
-// columns on the users table); there is no per-version history.
+// Retrying a successful acceptance must preserve its timestamp.
 func (s *Repository) AcceptTerms(ctx context.Context, userID int64) error {
+	active := goqu.And(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse())
+	version := schema.UserTableTermsVersionCol
+
 	affected, err := execRowsAffected(ctx, s.db.Update(schema.UserTable).Set(goqu.Record{
 		schema.UserTableTermsVersionColName:    TermsVersion,
 		schema.UserTableTermsAcceptedAtColName: schema.Now(),
-	}).Where(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse()))
-	if err != nil {
+	}).Where(active, goqu.Or(version.IsNull(), version.Lt(TermsVersion))))
+	if err != nil || affected > 0 {
 		return err
 	}
 
-	if affected == 0 {
+	var accepted bool
+
+	found, err := s.db.From(schema.UserTable).Where(active).Select(goqu.V(true)).ScanValContext(ctx, &accepted)
+	if err != nil {
+		return fmt.Errorf("check accepted terms: %w", err)
+	}
+
+	if !found {
 		return ErrUserNotFound
 	}
 

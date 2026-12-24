@@ -10,6 +10,7 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/image/storage"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/users"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -622,5 +623,37 @@ func TestAccountMutationTargets(t *testing.T) {
 	require.NoError(t, err)
 	adminCtx := metadata.AppendToOutgoingContext(t.Context(), authn.AuthorizationHeader, bearerPrefix+admin.AccessToken)
 	_, err = client.DeleteUser(adminCtx, &pb.DeleteUserRequest{UserId: id})
+	require.NoError(t, err)
+}
+
+func TestTermsAndConsentVersions(t *testing.T) {
+	t.Parallel()
+	token, id := registerRandomUser(t)
+	ctx := metadata.AppendToOutgoingContext(t.Context(), authn.AuthorizationHeader, bearerPrefix+token)
+
+	client := pb.NewUsersClient(conn)
+	for _, req := range []*pb.AcceptTermsRequest{
+		{UserId: id}, {UserId: id, Version: users.TermsVersion + 1}, {UserId: id + 1, Version: users.TermsVersion},
+	} {
+		_, err := client.AcceptTerms(ctx, req)
+		require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	}
+
+	me, err := client.Me(ctx, &pb.MeRequest{})
+	require.NoError(t, err)
+	require.True(t, me.GetTermsAcceptanceRequired())
+
+	_, err = client.AcceptTerms(ctx, &pb.AcceptTermsRequest{UserId: id, Version: users.TermsVersion})
+	require.NoError(t, err)
+	me, err = client.Me(ctx, &pb.MeRequest{})
+	require.NoError(t, err)
+	require.False(t, me.GetTermsAcceptanceRequired())
+
+	for _, version := range []int32{-1, 0, users.ConsentPolicyVersion + 1} {
+		_, err = client.RecordConsent(ctx, &pb.RecordConsentRequest{PolicyVersion: version})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	_, err = client.RecordConsent(ctx, &pb.RecordConsentRequest{PolicyVersion: users.ConsentPolicyVersion})
 	require.NoError(t, err)
 }

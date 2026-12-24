@@ -1377,9 +1377,11 @@ message RecordConsentRequest {
   int32 policy_version = 2;
 }
 
-// The server records its own current Terms version for the authenticated user, so the request
-// carries nothing - a client cannot accept a stale or future version.
-message AcceptTermsRequest {}
+// The authenticated account must match the one shown the bundled terms.
+message AcceptTermsRequest {
+  int32 version = 1;
+  int64 user_id = 2;
+}
 
 message UpdateUserRequest {
   User user = 1;

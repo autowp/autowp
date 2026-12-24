@@ -46,6 +46,15 @@ func TestUnusedUserRecheck(t *testing.T) {
 	require.False(t, removed)
 	require.NoError(t, repo.DeleteUnused(ctx))
 	require.NoError(t, repo.AcceptTerms(ctx, -102))
+	_, err = pool.ExecContext(ctx, "UPDATE users SET terms_accepted_at='2025-01-01' WHERE id=-102")
+	require.NoError(t, err)
+	require.NoError(t, repo.AcceptTerms(ctx, -102))
+
+	var unchanged bool
+
+	err = pool.QueryRowContext(ctx, "SELECT terms_accepted_at='2025-01-01' FROM users WHERE id=-102").Scan(&unchanged)
+	require.NoError(t, err)
+	require.True(t, unchanged)
 	require.ErrorIs(t, repo.AcceptTerms(ctx, -101), ErrUserNotFound)
 	require.NoError(t, repo.RegisterVisit(ctx, -101, ip))
 

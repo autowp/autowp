@@ -412,6 +412,10 @@ func (s *Server) RecordConsent(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
+	if in.GetPolicyVersion() != users.ConsentPolicyVersion {
+		return nil, status.Error(codes.InvalidArgument, "unknown cookie policy version")
+	}
+
 	err = s.userRepository.RecordConsent(ctx, userCtx.UserID, in.GetAnalytics(), in.GetPolicyVersion())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -422,7 +426,7 @@ func (s *Server) RecordConsent(
 
 func (s *Server) AcceptTerms(
 	ctx context.Context,
-	_ *pb.AcceptTermsRequest,
+	in *pb.AcceptTermsRequest,
 ) (*emptypb.Empty, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
@@ -431,6 +435,10 @@ func (s *Server) AcceptTerms(
 
 	if userCtx.UserID == 0 {
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
+	}
+
+	if in.GetVersion() != users.TermsVersion || in.GetUserId() != userCtx.UserID {
+		return nil, status.Error(codes.FailedPrecondition, "account or terms changed, refresh the page")
 	}
 
 	err = s.userRepository.AcceptTerms(ctx, userCtx.UserID)
