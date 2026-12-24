@@ -2,7 +2,6 @@ package items
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
 	"github.com/autowp/goautowp/internal/users"
-	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -68,14 +66,6 @@ func (s *Server) UpdateItemParent(
 }
 
 func parentEditError(err error) error {
-	if errors.Is(err, items.ErrParentCatnameTaken) {
-		return grpcerrors.FieldViolations(
-			[]*errdetails.BadRequest_FieldViolation{
-				{Field: parentCatnameField, Description: items.ErrParentCatnameTaken.Error()},
-			},
-		)
-	}
-
 	if st, ok := status.FromError(err); ok {
 		return st.Err()
 	}

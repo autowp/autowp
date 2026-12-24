@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	"github.com/autowp/goautowp/internal/audit"
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 )
 
@@ -138,11 +138,27 @@ func (s *Repository) applyParentChange(ctx context.Context, change ParentChange)
 	}
 }
 
+func (s *Repository) hasParent(ctx context.Context, itemID, parentID int64) (bool, error) {
+	var exists bool
+
+	_, err := s.db.Select(goqu.V(true)).From(schema.ItemParentTable).Where(
+		schema.ItemParentTableItemIDCol.Eq(itemID),
+		schema.ItemParentTableParentIDCol.Eq(parentID),
+	).ScanValContext(ctx, &exists)
+
+	return exists, errutil.Wrap(err, "check parent relation")
+}
+
 func (s *Repository) createItemParent(
 	ctx context.Context, itemID, parentID int64, typeID schema.ItemParentType, catname string,
 ) (bool, error) {
 	if itemID == parentID {
-		return false, errSelfParent
+		return false, ErrSelfParent
+	}
+
+	exists, err := s.hasParent(ctx, itemID, parentID)
+	if err != nil || exists {
+		return false, err
 	}
 
 	parentRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: parentID}, nil)
@@ -156,26 +172,26 @@ func (s *Repository) createItemParent(
 	}
 
 	if !parentRow.IsGroup {
-		return false, errGroupRequired
+		return false, ErrGroupRequired
 	}
 
 	if !s.isAllowedCombination(itemRow.ItemTypeID, parentRow.ItemTypeID) {
 		return false, fmt.Errorf(
 			"%w: %d/%d",
-			errInvalidItemParentCombination,
+			ErrInvalidItemParentCombination,
 			itemRow.ItemTypeID,
 			parentRow.ItemTypeID,
 		)
 	}
 
-	if len(catname) > 0 {
+	if catname != "" && catname != "_" {
 		allowed, err := s.isAllowedCatname(ctx, itemID, parentID, catname)
 		if err != nil {
 			return false, err
 		}
 
 		if !allowed {
-			catname = ""
+			return false, ErrParentCatnameTaken
 		}
 	}
 
@@ -192,27 +208,8 @@ func (s *Repository) createItemParent(
 		}
 	}
 
-	parentIDs, err := s.collectAncestorsIDs(ctx, parentID)
-	if err != nil {
+	if err := s.checkParentCycle(ctx, itemID, parentID); err != nil {
 		return false, err
-	}
-
-	if util.Contains(parentIDs, itemID) {
-		return false, errItemParentCycle
-	}
-
-	exists := false
-
-	success, err := s.db.Select(goqu.V(true)).From(schema.ItemParentTable).Where(
-		schema.ItemParentTableItemIDCol.Eq(itemID),
-		schema.ItemParentTableParentIDCol.Eq(parentID),
-	).ScanValContext(ctx, &exists)
-	if err != nil {
-		return false, fmt.Errorf("items.CreateItemParent: scan result: %w", err)
-	}
-
-	if success && exists {
-		return false, nil
 	}
 
 	_, err = s.db.Insert(schema.ItemParentTable).Rows(goqu.Record{
@@ -269,9 +266,26 @@ func (s *Repository) moveItemParent(
 	ctx context.Context,
 	itemID, parentID, newParentID int64,
 ) (bool, error) {
-	oldParentRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: parentID}, nil)
+	source, err := s.hasParent(ctx, itemID, parentID)
 	if err != nil {
 		return false, err
+	}
+
+	dest, err := s.hasParent(ctx, itemID, newParentID)
+	if err != nil {
+		return false, err
+	}
+
+	if !source && !dest {
+		return false, ErrParentMissing
+	}
+
+	if !source || parentID == newParentID {
+		return false, nil
+	}
+
+	if dest {
+		return false, ErrParentExists
 	}
 
 	itemRow, err := s.Item(ctx, &query.ItemListOptions{ItemID: itemID}, nil)
@@ -284,34 +298,21 @@ func (s *Repository) moveItemParent(
 		return false, err
 	}
 
-	if oldParentRow.ID == newParentRow.ID {
-		return false, nil
-	}
-
-	if !oldParentRow.IsGroup {
-		return false, errGroupRequired
-	}
-
 	if !newParentRow.IsGroup {
-		return false, errGroupRequired
+		return false, ErrGroupRequired
 	}
 
 	if !s.isAllowedCombination(itemRow.ItemTypeID, newParentRow.ItemTypeID) {
 		return false, fmt.Errorf(
 			"%w: %d/%d",
-			errInvalidItemParentCombination,
+			ErrInvalidItemParentCombination,
 			itemRow.ItemTypeID,
 			newParentRow.ItemTypeID,
 		)
 	}
 
-	parentIDs, err := s.collectAncestorsIDs(ctx, newParentRow.ID)
-	if err != nil {
+	if err := s.checkParentCycle(ctx, itemID, newParentID); err != nil {
 		return false, err
-	}
-
-	if util.Contains(parentIDs, itemID) {
-		return false, errItemParentCycle
 	}
 
 	return s.moveParentRows(ctx, itemID, parentID, newParentID)

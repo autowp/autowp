@@ -45,14 +45,16 @@ var (
 	errLangNotFound                    = errors.New("language not found")
 	errFieldsIsRequired                = errors.New("fields is required")
 	errFieldRequires                   = errors.New("fields requires")
-	errItemParentCycle                 = errors.New("cycle detected")
+	ErrItemParentCycle                 = errors.New("cycle detected")
 	errFailedToCreateItemParentCatname = errors.New("failed to create catname")
-	errInvalidItemParentCombination    = errors.New(
+	ErrInvalidItemParentCombination    = errors.New(
 		"that type of parent is not allowed for this type",
 	)
 	errNotAPerson     = errors.New("item is not a person")
-	errGroupRequired  = errors.New("only groups can have children")
-	errSelfParent     = errors.New("self parent forbidden")
+	ErrGroupRequired  = errors.New("only groups can have children")
+	ErrParentMissing  = errors.New("source relation not found")
+	ErrParentExists   = errors.New("destination relation already exists")
+	ErrSelfParent     = errors.New("self parent forbidden")
 	errNoRowsReturned = errors.New("no rows returned")
 
 	CyrillicRegexp = regexp.MustCompile(`^\p{Cyrillic}`)
@@ -976,6 +978,8 @@ func (s *Repository) ItemParentSelect(
 			nameExpr.Asc(),
 			itemOrderAliasTable.Col(schema.ItemTableBodyColName).Asc(),
 			itemOrderAliasTable.Col(schema.ItemTableSpecIDColName).Asc(),
+			aliasTable.Col(schema.ItemParentTableItemIDColName).Asc(),
+			aliasTable.Col(schema.ItemParentTableParentIDColName).Asc(),
 		)
 	case ItemParentOrderByStockFirst:
 		sqSelect = sqSelect.Order(
@@ -986,7 +990,9 @@ func (s *Repository) ItemParentSelect(
 		)
 	case ItemParentOrderByName:
 		fetchItemParentLangName = true
-		sqSelect = sqSelect.Order(goqu.C(itemNameAlias).Asc())
+		sqSelect = sqSelect.Order(goqu.C(itemNameAlias).Asc(),
+			aliasTable.Col(schema.ItemParentTableItemIDColName).Asc(),
+			aliasTable.Col(schema.ItemParentTableParentIDColName).Asc())
 	}
 
 	if fetchItemParentLangName {
@@ -2787,37 +2793,32 @@ func (s *Repository) isAllowedCatname(
 	return !success || !exists, nil
 }
 
-func (s *Repository) collectAncestorsIDs(ctx context.Context, id int64) ([]int64, error) {
-	var (
-		seen    = map[int64]bool{id: true}
-		toCheck = []int64{id}
-		ids     []int64
-	)
-
-	for len(toCheck) > 0 {
-		ids = append(ids, toCheck...)
-
-		var res []int64
-
-		err := s.db.Select(schema.ItemParentTableParentIDCol).
-			From(schema.ItemParentTable).
-			Where(schema.ItemParentTableItemIDCol.In(toCheck)).
-			ScanValsContext(ctx, &res)
-		if err != nil {
-			return nil, fmt.Errorf("items.collectAncestorsIDs: scan rows: %w", err)
-		}
-
-		toCheck = toCheck[:0]
-
-		for _, parent := range res {
-			if !seen[parent] {
-				seen[parent] = true
-				toCheck = append(toCheck, parent)
-			}
-		}
+func (s *Repository) checkParentCycle(ctx context.Context, itemID, parentID int64) error {
+	if itemID == parentID {
+		return ErrSelfParent
 	}
 
-	return ids, nil
+	const name = "ancestors"
+
+	ancestors := goqu.T(name)
+	id := ancestors.Col(schema.ItemParentTableParentIDColName)
+	parents := s.db.From(schema.ItemParentTable).Select(schema.ItemParentTableParentIDCol)
+	root := parents.Where(schema.ItemParentTableItemIDCol.Eq(parentID))
+	step := parents.Join(ancestors, goqu.On(schema.ItemParentTableItemIDCol.Eq(id)))
+
+	var found bool
+
+	_, err := s.db.From(ancestors).WithRecursive(name, root.Union(step)).Select(goqu.V(true)).
+		Where(id.Eq(itemID)).Limit(1).ScanValContext(ctx, &found)
+	if err != nil {
+		return fmt.Errorf("check ancestor: %w", err)
+	}
+
+	if found {
+		return ErrItemParentCycle
+	}
+
+	return nil
 }
 
 func (s *Repository) updateInheritance(

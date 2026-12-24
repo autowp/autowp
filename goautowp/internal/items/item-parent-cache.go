@@ -110,7 +110,7 @@ func (s *ItemParentCacheRepository) collectParentInfo(
 	id, diff int64, path map[int64]bool,
 ) (map[int64]parentInfo, error) {
 	if path[id] {
-		return nil, errItemParentCycle
+		return nil, ErrItemParentCycle
 	}
 
 	path[id] = true

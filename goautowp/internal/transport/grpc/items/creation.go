@@ -2,6 +2,7 @@ package items
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -170,8 +171,12 @@ func (s *Server) applyCreationParent(
 	}
 
 	changed, err := edit.ChangeParentTx(ctx, change, s.attrsRepository.UpdateActualValuesTx)
+	if errors.Is(err, items.ErrParentMissing) {
+		return status.Error(codes.FailedPrecondition, invalidHierarchyIDs)
+	}
+
 	if err != nil {
-		return fmt.Errorf("link created item: %w", err)
+		return hierarchyError(err)
 	}
 
 	if !changed {

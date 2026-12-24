@@ -3811,6 +3811,23 @@ func (s *Server) notifyLanguageChange(
 }
 
 func hierarchyError(err error) error {
+	switch {
+	case errors.Is(err, items.ErrParentMissing):
+		return status.Error(codes.NotFound, err.Error())
+	case errors.Is(err, items.ErrParentCatnameTaken):
+		return grpcerrors.FieldViolations(
+			[]*errdetails.BadRequest_FieldViolation{
+				{Field: parentCatnameField, Description: items.ErrParentCatnameTaken.Error()},
+			},
+		)
+	case errors.Is(err, items.ErrSelfParent), errors.Is(err, items.ErrInvalidItemParentCombination):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, items.ErrItemParentCycle),
+		errors.Is(err, items.ErrGroupRequired),
+		errors.Is(err, items.ErrParentExists):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	}
+
 	if errors.Is(err, items.ErrItemNotFound) {
 		return status.Error(codes.NotFound, err.Error())
 	}

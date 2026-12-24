@@ -777,3 +777,40 @@ func TestParentEditCancellation(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "original", row.Catname)
 }
+
+func TestHierarchyMoveState(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	child, source, dest := hierarchyGroup(
+		t,
+		"Moved child",
+	), hierarchyGroup(
+		t,
+		"First group",
+	), hierarchyGroup(
+		t,
+		"Second group",
+	)
+	move := &pb.MoveItemParentRequest{ItemId: child, ParentId: source, DestParentId: dest}
+	_, err := client.MoveItemParent(ctx, move)
+	require.Equal(t, codes.NotFound, status.Code(err))
+
+	for _, parent := range []int64{source, dest} {
+		_, err = client.CreateItemParent(ctx, &pb.ItemParent{ItemId: child, ParentId: parent, Catname: "taken"})
+		require.NoError(t, err)
+	}
+
+	_, err = client.MoveItemParent(ctx, move)
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	_, err = client.CreateItemParent(ctx, &pb.ItemParent{ItemId: source, ParentId: dest, Catname: "taken"})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = client.CreateItemParent(ctx, &pb.ItemParent{ItemId: source, ParentId: child})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	_, err = client.CreateItemParent(ctx, &pb.ItemParent{ItemId: child, ParentId: child})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = client.DeleteItemParent(ctx, &pb.DeleteItemParentRequest{ItemId: child, ParentId: source})
+	require.NoError(t, err)
+	_, err = client.MoveItemParent(ctx, move)
+	require.NoError(t, err)
+}

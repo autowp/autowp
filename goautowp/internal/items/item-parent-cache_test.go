@@ -50,7 +50,7 @@ INSERT INTO item_parent (item_id, parent_id, type) VALUES (4, 3, 1), (3, 2, 0), 
 	_, err = db.ExecContext(ctx, "INSERT INTO item_parent VALUES (1,4,0)")
 	require.NoError(t, err)
 	_, err = repository.collectParentInfo(ctx, 1, 1, make(map[int64]bool))
-	require.ErrorIs(t, err, errItemParentCycle)
+	require.ErrorIs(t, err, ErrItemParentCycle)
 }
 
 func TestParentNameLength(t *testing.T) {
