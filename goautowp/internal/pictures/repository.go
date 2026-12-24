@@ -1433,7 +1433,8 @@ func (s *Edit) SetPicturePoint(
 	res, err := util.ExecAndRetryOnDeadlock(ctx,
 		s.db.Update(schema.PictureTable).
 			Set(goqu.Record{schema.PictureTablePointColName: pointExpr}).
-			Where(schema.PictureTableIDCol.Eq(pictureID)).
+			Where(schema.PictureTableIDCol.Eq(pictureID),
+				goqu.L("? IS DISTINCT FROM ?", schema.PictureTablePointCol, pointExpr)).
 			Executor(),
 	)
 	if err != nil {

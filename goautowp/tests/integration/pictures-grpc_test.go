@@ -3,6 +3,7 @@ package integration
 import (
 	"database/sql"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"strconv"
@@ -1075,42 +1076,50 @@ func TestUpdatePicturePoint(t *testing.T) {
 
 	client := pb.NewPicturesClient(conn)
 
-	_, err = client.UpdatePicture(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.UpdatePictureRequest{
-			Picture: &pb.Picture{
-				Id: pictureID,
-				Point: &latlng.LatLng{
-					Latitude:  0,
-					Longitude: 0,
-				},
-			},
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	setPoint := func(point *latlng.LatLng, want codes.Code) {
+		t.Helper()
+
+		_, updateErr := client.UpdatePicture(authCtx, &pb.UpdatePictureRequest{
+			Picture:    &pb.Picture{Id: pictureID, Point: point},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"point"}},
-		},
-	)
+		})
+
+		require.Equal(t, want, status.Code(updateErr), "%v", updateErr)
+	}
+	db, err := cnt.GoquDB(ctx)
 	require.NoError(t, err)
+
+	eventCount := func() int64 {
+		t.Helper()
+
+		count, countErr := db.From(schema.LogEventPictureTable).
+			Where(schema.LogEventPictureTablePictureIDCol.Eq(pictureID)).CountContext(ctx)
+		require.NoError(t, countErr)
+
+		return count
+	}
+
+	before := eventCount()
+
+	setPoint(&latlng.LatLng{}, codes.OK)
+	setPoint(&latlng.LatLng{}, codes.OK)
+	require.Equal(t, before+1, eventCount())
+
+	for _, invalid := range []*latlng.LatLng{{Latitude: 91}, {Longitude: -181}, {Latitude: math.NaN()}} {
+		setPoint(invalid, codes.InvalidArgument)
+	}
 
 	pic, err := client.GetPicture(
 		ctx,
 		&pb.PicturesRequest{Options: &pb.PictureListOptions{Id: pictureID}},
 	)
 	require.NoError(t, err)
-	require.Nil(t, pic.GetPoint())
+	require.NotNil(t, pic.GetPoint())
+	require.Zero(t, pic.GetPoint().GetLatitude())
+	require.Zero(t, pic.GetPoint().GetLongitude())
 
-	_, err = client.UpdatePicture(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.UpdatePictureRequest{
-			Picture: &pb.Picture{
-				Id: pictureID,
-				Point: &latlng.LatLng{
-					Latitude:  10,
-					Longitude: 0,
-				},
-			},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"point"}},
-		},
-	)
-	require.NoError(t, err)
+	setPoint(&latlng.LatLng{Latitude: 10, Longitude: 0}, codes.OK)
 
 	pic, err = client.GetPicture(ctx, &pb.PicturesRequest{Options: &pb.PictureListOptions{Id: pictureID}})
 	require.NoError(t, err)
@@ -1118,20 +1127,7 @@ func TestUpdatePicturePoint(t *testing.T) {
 	require.InDelta(t, float64(10), pic.GetPoint().GetLatitude(), 0.001)
 	require.InDelta(t, float64(0), pic.GetPoint().GetLongitude(), 0.001)
 
-	_, err = client.UpdatePicture(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.UpdatePictureRequest{
-			Picture: &pb.Picture{
-				Id: pictureID,
-				Point: &latlng.LatLng{
-					Latitude:  0,
-					Longitude: 10,
-				},
-			},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"point"}},
-		},
-	)
-	require.NoError(t, err)
+	setPoint(&latlng.LatLng{Latitude: 0, Longitude: 10}, codes.OK)
 
 	pic, err = client.GetPicture(ctx, &pb.PicturesRequest{Options: &pb.PictureListOptions{Id: pictureID}})
 	require.NoError(t, err)
@@ -1139,20 +1135,7 @@ func TestUpdatePicturePoint(t *testing.T) {
 	require.InDelta(t, float64(0), pic.GetPoint().GetLatitude(), 0.001)
 	require.InDelta(t, float64(10), pic.GetPoint().GetLongitude(), 0.001)
 
-	_, err = client.UpdatePicture(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.UpdatePictureRequest{
-			Picture: &pb.Picture{
-				Id: pictureID,
-				Point: &latlng.LatLng{
-					Latitude:  -10,
-					Longitude: 10,
-				},
-			},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"point"}},
-		},
-	)
-	require.NoError(t, err)
+	setPoint(&latlng.LatLng{Latitude: -10, Longitude: 10}, codes.OK)
 
 	pic, err = client.GetPicture(ctx, &pb.PicturesRequest{Options: &pb.PictureListOptions{Id: pictureID}})
 	require.NoError(t, err)
@@ -1160,16 +1143,11 @@ func TestUpdatePicturePoint(t *testing.T) {
 	require.InDelta(t, float64(-10), pic.GetPoint().GetLatitude(), 0.001)
 	require.InDelta(t, float64(10), pic.GetPoint().GetLongitude(), 0.001)
 
-	_, err = client.UpdatePicture(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.UpdatePictureRequest{
-			Picture: &pb.Picture{
-				Id: pictureID,
-			},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"point"}},
-		},
-	)
-	require.NoError(t, err)
+	before = eventCount()
+
+	setPoint(nil, codes.OK)
+	setPoint(nil, codes.OK)
+	require.Equal(t, before+1, eventCount())
 
 	pic, err = client.GetPicture(ctx, &pb.PicturesRequest{Options: &pb.PictureListOptions{Id: pictureID}})
 	require.NoError(t, err)

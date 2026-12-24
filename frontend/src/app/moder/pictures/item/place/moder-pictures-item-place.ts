@@ -1,11 +1,9 @@
 import type {OnInit} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
-import type {LatLng, LeafletMouseEvent, Map, Marker, TileLayer} from 'leaflet';
-import type {Observable} from 'rxjs';
+import type {LatLng, LeafletMouseEvent, Map, Marker} from 'leaflet';
 
-import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
-import {toObservable} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, maxLength, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {LeafletModule} from '@bluehalo/ngx-leaflet';
@@ -16,16 +14,12 @@ import {FieldMask} from '@ngx-grpc/well-known-types';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {icon, latLng, marker, tileLayer} from 'leaflet';
-import {catchError, distinctUntilChanged, EMPTY, firstValueFrom, map, shareReplay, switchMap} from 'rxjs';
+import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../../../toasts/toasts.service';
-
-interface MapOptions {
-  center: LatLng;
-  leafletOptions: {center: LatLng; layers: TileLayer[]; zoom: number};
-  markers: Marker[];
-}
 
 interface PointForm {
   lat: string;
@@ -54,7 +48,7 @@ function normalizeLng(lng: number) {
 
 @Component({
   selector: 'app-moder-pictures-place',
-  imports: [RouterLink, FormField, LeafletModule, AsyncPipe],
+  imports: [RouterLink, FormField, LeafletModule, ResourceStatus],
   templateUrl: './moder-pictures-item-place.html',
   styleUrl: './moder-pictures-item-place.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,86 +61,72 @@ export class ModerPicturesItemPlace implements OnInit {
   readonly #picturesClient = inject(PicturesClient);
   readonly #toastService = inject(ToastsService);
 
-  readonly #pointModel = signal({lat: '', lng: ''});
-  readonly #form = form(this.#pointModel, (path) => {
+  readonly #destroy = inject(DestroyRef);
+  readonly #id = toSignal(this.#route.paramMap.pipe(map((params) => params.get('id') ?? '')), {requireSync: true});
+  protected readonly resource = rxResource({
+    params: this.#id,
+    stream: ({params: id}) =>
+      /^[1-9]\d*$/u.test(id)
+        ? this.#picturesClient.getPicture(new PicturesRequest({options: new PictureListOptions({id})}))
+        : notFoundError(),
+  });
+  protected readonly picture = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
+  readonly #pointModel = linkedSignal(() => {
+    const point = this.picture()?.point;
+    return {lat: point ? String(point.latitude) : '', lng: point ? String(point.longitude) : ''};
+  });
+  protected readonly form = form(this.#pointModel, (path) => {
     disabled(path, {when: ({state}) => state.submitting()});
-    for (const coordinate of [path.lat, path.lng]) {
+    for (const [coordinate, other, limit] of [
+      [path.lat, path.lng, 90],
+      [path.lng, path.lat, 180],
+    ] as const) {
       maxLength(coordinate, 20);
-      validate(coordinate, ({value}) =>
-        value().trim() !== '' && !Number.isFinite(Number(value())) ? {kind: 'coordinate'} : undefined,
-      );
+      validate(coordinate, ({value, valueOf}) => {
+        const input = value().trim();
+        if (!input) return valueOf(other).trim() ? {kind: 'required'} : undefined;
+        return Math.abs(Number(input)) <= limit ? undefined : {kind: 'coordinate'};
+      });
     }
   });
-  readonly #pointValues$ = toObservable(this.#pointModel);
 
-  protected readonly picture$: Observable<Picture> = this.#route.paramMap.pipe(
-    map((params) => params.get('id') ?? ''),
-    distinctUntilChanged(),
-    switchMap((id) =>
-      this.#picturesClient.getPicture(
-        new PicturesRequest({
-          options: new PictureListOptions({id}),
+  protected readonly mapOptions = computed(() => {
+    const formValues = this.#pointModel();
+    let center = latLng(55.7423627, 37.6786422);
+
+    const leafletOptions = {
+      center: center,
+      layers: [
+        tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 18,
         }),
-      ),
-    ),
-    catchError(() => {
-      this.#notFound.report();
-      return EMPTY;
-    }),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
+      ],
+      zoom: 8,
+    };
 
-  protected readonly form$ = this.picture$.pipe(
-    map((picture) => {
-      let lat = '',
-        lng = '';
-      if (picture.point) {
-        lat = picture.point.latitude + '';
-        lng = picture.point.longitude + '';
-      }
+    const lat = formValues.lat.trim() ? Number(formValues.lat) : Number.NaN;
+    const lng = formValues.lng.trim() ? Number(formValues.lng) : Number.NaN;
 
-      this.#pointModel.set({lat, lng});
+    const markers: Marker[] = [];
 
-      return this.#form;
-    }),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
+    let ll = null;
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      ll = latLng([lat, lng]);
+    }
+    if (ll) {
+      markers.push(createMarker(ll.lat, ll.lng));
+      center = ll;
+      leafletOptions.center = ll;
+    }
 
-  protected readonly map$ = this.form$.pipe(
-    switchMap(() => this.#pointValues$),
-    map((formValues) => {
-      let center = latLng(55.7423627, 37.6786422);
+    return {center, leafletOptions, markers};
+  });
 
-      const leafletOptions = {
-        center: center,
-        layers: [
-          tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 18,
-          }),
-        ],
-        zoom: 8,
-      };
-
-      let lat = formValues.lat.trim() ? Number(formValues.lat) : Number.NaN;
-      let lng = formValues.lng.trim() ? Number(formValues.lng) : Number.NaN;
-
-      const markers: Marker[] = [];
-
-      let ll = null;
-      if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        lat = normalizeLat(lat);
-        lng = normalizeLng(lng);
-        ll = latLng([lat, lng]);
-      }
-      if (ll) {
-        markers.push(createMarker(ll.lat, ll.lng));
-        center = ll;
-        leafletOptions.center = ll;
-      }
-
-      return {center, leafletOptions, markers};
-    }),
-  );
+  constructor() {
+    effect(() => {
+      if (isNotFoundError(this.resource.error())) this.#notFound.report();
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({
@@ -155,14 +135,13 @@ export class ModerPicturesItemPlace implements OnInit {
     });
   }
 
-  protected onMapReady(mapOptions: MapOptions, lmap: Map, form: FieldTree<PointForm>) {
+  protected onMapReady(lmap: Map) {
     lmap.on('click', (event: LeafletMouseEvent) => {
-      if (form().submitting()) return;
+      if (this.form().submitting()) return;
       const ll: LatLng = event.latlng;
       const lat = normalizeLat(ll.lat);
       const lng = normalizeLng(ll.lng);
-      mapOptions.markers = [createMarker(lat, lng)];
-      form().value.set({
+      this.#pointModel.set({
         lat: lat + '',
         lng: lng + '',
       });
@@ -170,6 +149,8 @@ export class ModerPicturesItemPlace implements OnInit {
   }
 
   protected doSubmit(field: FieldTree<PointForm>, picture: Picture): void {
+    if (picture.id !== this.#route.snapshot.paramMap.get('id') || this.#router.currentNavigation()) return;
+    const navigation = this.#router.lastSuccessfulNavigation();
     void submit(field, async () => {
       const value = field().value();
       try {
@@ -178,15 +159,23 @@ export class ModerPicturesItemPlace implements OnInit {
             new UpdatePictureRequest({
               picture: new Picture({
                 id: picture.id,
-                point: new grpcLatLng({
-                  latitude: normalizeLat(Number(value.lat)),
-                  longitude: normalizeLng(Number(value.lng)),
-                }),
+                point: value.lat.trim()
+                  ? new grpcLatLng({
+                      latitude: Number(value.lat),
+                      longitude: Number(value.lng),
+                    })
+                  : undefined,
               }),
               updateMask: new FieldMask({paths: ['point']}),
             }),
           ),
         );
+        if (
+          this.#destroy.destroyed ||
+          this.#router.currentNavigation() ||
+          this.#router.lastSuccessfulNavigation() !== navigation
+        )
+          return;
         void this.#router.navigate(['/moder/pictures', picture.id]);
       } catch (error: unknown) {
         this.#toastService.handleError(error);

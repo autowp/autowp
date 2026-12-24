@@ -1,4 +1,4 @@
-@let picture = picture$ | async;
+@let current = picture();
 
 <nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
@@ -11,67 +11,69 @@
     <li class="breadcrumb-item">
       <a routerLink="/moder/pictures" i18n>Pictures</a>
     </li>
-    @if (picture) {
+    @if (current) {
       <li class="breadcrumb-item">
-        <a i18n [routerLink]="['/moder/pictures', picture.id]">Picture №{{ picture.id }}</a>
+        <a i18n [routerLink]="['/moder/pictures', current.id]">Picture №{{ current.id }}</a>
       </li>
     }
   </ol>
 </nav>
 
-@if (picture) {
+<app-resource-status [resource]="resource" />
+@if (current) {
   <div class="page-header">
     <h1 i18n>Location</h1>
   </div>
 
-  @if (form$ | async; as form) {
-    <form method="post" class="form-horizontal" (submit)="doSubmit(form, picture); $event.preventDefault()">
-      <div class="mb-3 row">
-        <label class="col-md-2 col-form-label" for="lat" i18n>Point</label>
-        <div class="col-md-10 coords mb-3">
-          <input
-            type="text"
-            id="lat"
-            size="20"
-            placeholder="Latitude"
-            i18n-placeholder
-            class="form-control"
-            [formField]="form.lat"
-          />
-          <input
-            aria-label="Longitude"
-            i18n-aria-label
-            type="text"
-            size="20"
-            placeholder="Longitude"
-            i18n-placeholder
-            class="form-control"
-            [formField]="form.lng"
-          />
-        </div>
+  <form method="post" class="form-horizontal" (submit)="doSubmit(form, current); $event.preventDefault()">
+    <div class="mb-3 row">
+      <label class="col-md-2 col-form-label" for="lat" i18n>Point</label>
+      <div class="col-md-10 coords mb-3">
+        <input
+          type="text"
+          id="lat"
+          size="20"
+          placeholder="Latitude"
+          i18n-placeholder
+          class="form-control"
+          [class.is-invalid]="form.lat().invalid()"
+          [attr.aria-invalid]="form.lat().invalid()"
+          [formField]="form.lat"
+        />
+        <input
+          aria-label="Longitude"
+          i18n-aria-label
+          type="text"
+          size="20"
+          placeholder="Longitude"
+          i18n-placeholder
+          class="form-control"
+          [class.is-invalid]="form.lng().invalid()"
+          [attr.aria-invalid]="form.lng().invalid()"
+          [formField]="form.lng"
+        />
       </div>
-      @if (map$ | async; as map) {
-        <div
-          class="mb-4 w-100 picture-map"
-          leaflet
-          [leafletCenter]="map.center"
-          [leafletOptions]="map.leafletOptions"
-          [leafletLayers]="map.markers"
-          (leafletMapReady)="onMapReady(map, $event, form)"
-        ></div>
-      }
-      <div class="mb-3 row">
-        <div class="col-md-10 offset-md-2">
-          <button
-            type="submit"
-            name="submit"
-            class="btn btn-primary"
-            [disabled]="form().invalid() || form().submitting()"
-          >
-            <ng-container i18n>Submit</ng-container>
-          </button>
-        </div>
+    </div>
+    @let map = mapOptions();
+    <div
+      class="mb-4 w-100 picture-map"
+      leaflet
+      [leafletCenter]="map.center"
+      [leafletOptions]="map.leafletOptions"
+      [leafletLayers]="map.markers"
+      (leafletMapReady)="onMapReady($event)"
+    ></div>
+    <div class="mb-3 row">
+      <div class="col-md-10 offset-md-2">
+        <button
+          type="submit"
+          name="submit"
+          class="btn btn-primary"
+          [disabled]="form().invalid() || form().submitting()"
+        >
+          <ng-container i18n>Submit</ng-container>
+        </button>
       </div>
-    </form>
-  }
+    </div>
+  </form>
 }

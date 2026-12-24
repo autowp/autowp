@@ -1872,8 +1872,15 @@ func (s *pictureEdit) setPicturePoint(
 ) error {
 	var orbPoint *orb.Point
 
-	if point.GetLatitude() != 0 || point.GetLongitude() != 0 {
-		orbPoint = &orb.Point{point.GetLongitude(), point.GetLatitude()}
+	if point != nil {
+		const maxLatitude, maxLongitude = 90, 180
+
+		lat, lng := point.GetLatitude(), point.GetLongitude()
+		if !(lat >= -maxLatitude && lat <= maxLatitude && lng >= -maxLongitude && lng <= maxLongitude) {
+			return status.Error(codes.InvalidArgument, "invalid picture coordinates")
+		}
+
+		orbPoint = &orb.Point{lng, lat}
 	}
 
 	success, err := s.edit.SetPicturePoint(ctx, pictureID, orbPoint)
