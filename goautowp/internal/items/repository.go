@@ -810,28 +810,43 @@ func (s *Repository) ItemsWithPicturesCount(
 	return value, errutil.Wrap(err, "items.ItemsWithPicturesCount: Count32")
 }
 
-func (s *Repository) UpdateItemParent(
+var ErrParentCatnameTaken = errors.New("parent catname already in use")
+
+// WithParentEdit serializes translation changes with the single-language writer.
+// Metadata changes also require the hierarchy lock before taking the row lock.
+func (s *Repository) WithParentEdit(
 	ctx context.Context,
 	itemID, parentID int64,
-	typeID schema.ItemParentType,
-	catname string,
-	forceIsAuto bool,
-) (bool, error) {
-	var changed bool
-
+	metadata bool,
+	apply func(*Edit, *schema.ItemParentRow) error,
+) error {
 	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
-		if err := lockHierarchy(ctx, tx); err != nil {
-			return err
+		if metadata {
+			if err := lockHierarchy(ctx, tx); err != nil {
+				return err
+			}
 		}
 
-		var err error
+		var row schema.ItemParentRow
 
-		changed, err = s.edit(tx).UpdateItemParent(ctx, itemID, parentID, typeID, catname, forceIsAuto)
+		found, err := tx.From(schema.ItemParentTable).
+			Select(schema.ItemParentTableItemIDCol, schema.ItemParentTableParentIDCol,
+				schema.ItemParentTableTypeCol, schema.ItemParentTableManualCatnameCol, schema.ItemParentTableCatnameCol).
+			Where(schema.ItemParentTableItemIDCol.Eq(itemID), schema.ItemParentTableParentIDCol.Eq(parentID)).
+			ForUpdate(goqu.Wait).
+			ScanStructContext(ctx, &row)
+		if err != nil {
+			return fmt.Errorf("lock parent: %w", err)
+		}
 
-		return err
+		if !found {
+			return ErrItemNotFound
+		}
+
+		return apply(s.edit(tx), &row)
 	})
 
-	return changed && err == nil, errutil.Wrap(err, "update parent")
+	return errutil.Wrap(err, "update parent")
 }
 
 // RefreshInheritance repairs the full subtree, including branches with an unchanged root.

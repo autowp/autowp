@@ -1605,8 +1605,14 @@ func TestUpdateItemParent(t *testing.T) {
 	// update
 	_, err = client.UpdateItemParent(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.ItemParent{
-			ItemId: childID, ParentId: parentID, Type: pb.ItemParentType_ITEM_TYPE_DESIGN, Catname: "custom",
+		&pb.UpdateItemParentRequest{
+			ItemParent: &pb.ItemParent{
+				ItemId: childID, ParentId: parentID, Type: pb.ItemParentType_ITEM_TYPE_DESIGN, Catname: "custom",
+			},
+			Previous: &pb.ItemParent{
+				ItemId: childID, ParentId: parentID, Catname: "407", Type: pb.ItemParentType_ITEM_TYPE_DEFAULT,
+			},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"catname", "type"}},
 		},
 	)
 	require.NoError(t, err)
@@ -1639,8 +1645,14 @@ func TestUpdateItemParent(t *testing.T) {
 	// update
 	_, err = client.UpdateItemParent(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.ItemParent{
-			ItemId: childID, ParentId: parentID, Type: pb.ItemParentType_ITEM_TYPE_TUNING, Catname: "",
+		&pb.UpdateItemParentRequest{
+			ItemParent: &pb.ItemParent{
+				ItemId: childID, ParentId: parentID, Type: pb.ItemParentType_ITEM_TYPE_TUNING, Catname: "",
+			},
+			Previous: &pb.ItemParent{
+				ItemId: childID, ParentId: parentID, Catname: "custom", Type: pb.ItemParentType_ITEM_TYPE_DESIGN,
+			},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"catname", "type"}},
 		},
 	)
 	require.NoError(t, err)

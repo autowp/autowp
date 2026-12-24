@@ -1,0 +1,297 @@
+package items
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/items"
+	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
+	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
+	"github.com/autowp/goautowp/internal/users"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+type parentPatch struct {
+	value, previous *pb.ItemParent
+	catname, kind   bool
+	names           map[string]string
+	original        map[string]string
+}
+
+func (s *Server) UpdateItemParent(
+	ctx context.Context,
+	in *pb.UpdateItemParentRequest,
+) (*pb.UpdateItemParentResponse, error) {
+	user, err := s.auth.ValidateGRPC(ctx)
+	if err != nil {
+		return nil, grpcerrors.Authentication(err)
+	}
+
+	patch, err := s.parentPatch(in, user.Roles)
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		result  *pb.ItemParent
+		changed bool
+	)
+
+	err = s.repository.WithParentEdit(
+		ctx,
+		patch.value.GetItemId(),
+		patch.value.GetParentId(),
+		patch.kind || patch.catname,
+		func(edit *items.Edit, row *schema.ItemParentRow) error {
+			var saveErr error
+
+			result, changed, saveErr = patch.apply(ctx, edit, row)
+
+			return saveErr
+		},
+	)
+	if err != nil {
+		return nil, parentEditError(err)
+	}
+
+	if changed {
+		s.flushHierarchy(ctx, result.GetItemId())
+	}
+
+	return &pb.UpdateItemParentResponse{ItemParent: result}, nil
+}
+
+func parentEditError(err error) error {
+	if errors.Is(err, items.ErrParentCatnameTaken) {
+		return grpcerrors.FieldViolations(
+			[]*errdetails.BadRequest_FieldViolation{
+				{Field: parentCatnameField, Description: items.ErrParentCatnameTaken.Error()},
+			},
+		)
+	}
+
+	if st, ok := status.FromError(err); ok {
+		return st.Err()
+	}
+
+	return hierarchyError(err)
+}
+
+func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*parentPatch, error) {
+	value, previous := in.GetItemParent(), in.GetPrevious()
+	paths := in.GetUpdateMask().GetPaths()
+
+	invalid := status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	if len(paths) == 0 || value.GetItemId() <= 0 || value.GetParentId() <= 0 ||
+		previous.GetItemId() != value.GetItemId() || previous.GetParentId() != value.GetParentId() {
+		return nil, invalid
+	}
+
+	patch := &parentPatch{value: value, previous: previous}
+
+	for _, path := range paths {
+		switch path {
+		case typeField:
+			patch.kind = true
+		case parentCatnameField:
+			patch.catname = true
+		case "translations":
+		default:
+			return nil, invalid
+		}
+	}
+
+	if patch.kind || patch.catname {
+		if err := patch.validateMetadata(roles); err != nil {
+			return nil, err
+		}
+	}
+
+	if slices.Contains(paths, "translations") {
+		if !slices.Contains(roles, users.RoleModer) {
+			return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		}
+
+		if err := patch.validateNames(s.contentLanguages); err != nil {
+			return nil, err
+		}
+	}
+
+	return patch, nil
+}
+
+func (p *parentPatch) validateMetadata(roles []string) error {
+	if !slices.Contains(roles, users.RoleCarsModer) {
+		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	value := p.value
+	if !p.kind {
+		value.Type = pb.ItemParentType_ITEM_TYPE_DEFAULT
+	}
+
+	if !p.catname {
+		value.Catname = ""
+	}
+
+	problems, err := validateItemParent(value)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if len(problems) > 0 {
+		return grpcerrors.FieldViolations(problems)
+	}
+
+	return nil
+}
+
+func (p *parentPatch) validateNames(languages []string) error {
+	invalid := status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	p.names = make(map[string]string)
+
+	p.original = make(map[string]string)
+	for _, old := range p.previous.GetTranslations() {
+		if _, exists := p.original[old.GetLanguage()]; exists {
+			return invalid
+		}
+
+		p.original[old.GetLanguage()] = old.GetName()
+	}
+
+	if len(p.value.GetTranslations()) == 0 {
+		return invalid
+	}
+
+	for _, name := range p.value.GetTranslations() {
+		lang := name.GetLanguage()
+		if _, ok := p.original[lang]; !ok || !slices.Contains(languages, lang) {
+			return invalid
+		}
+
+		if _, exists := p.names[lang]; exists {
+			return invalid
+		}
+
+		problems, err := validateItemParentLanguage(name)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+
+		if len(problems) > 0 {
+			for _, problem := range problems {
+				problem.Field = "translations." + lang
+			}
+
+			return grpcerrors.FieldViolations(problems)
+		}
+
+		p.names[lang] = name.GetName()
+	}
+
+	return nil
+}
+
+func (p *parentPatch) apply(
+	ctx context.Context,
+	edit *items.Edit,
+	row *schema.ItemParentRow,
+) (*pb.ItemParent, bool, error) {
+	changed, err := p.updateRelation(ctx, edit, row)
+	if err != nil {
+		return nil, false, err
+	}
+
+	names, err := parentTranslations(ctx, edit.Repository, row.ItemID, row.ParentID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	updated, err := p.updateNames(ctx, edit, row, names)
+	if err != nil {
+		return nil, false, err
+	}
+
+	if updated {
+		names, err = parentTranslations(ctx, edit.Repository, row.ItemID, row.ParentID)
+		if err != nil {
+			return nil, false, err
+		}
+	}
+
+	result := &pb.ItemParent{
+		ItemId:       row.ItemID,
+		ParentId:     row.ParentID,
+		Catname:      row.Catname,
+		Type:         itemmapper.ParentTypeToProto(row.Type),
+		Translations: names,
+	}
+
+	return result, changed || updated, nil
+}
+
+func (p *parentPatch) updateRelation(ctx context.Context, edit *items.Edit, row *schema.ItemParentRow) (bool, error) {
+	kind, catname := row.Type, row.Catname
+	if p.kind {
+		kind = itemmapper.ParentTypeFromProto(p.value.GetType())
+		if kind != row.Type && p.previous.GetType() != itemmapper.ParentTypeToProto(row.Type) {
+			return false, editConflict()
+		}
+	}
+
+	if p.catname {
+		catname = p.value.GetCatname()
+		if catname != row.Catname && p.previous.GetCatname() != row.Catname {
+			return false, editConflict()
+		}
+	}
+
+	if kind == row.Type && catname == row.Catname {
+		return false, nil
+	}
+
+	changed, err := edit.UpdateItemParent(ctx, row, kind, catname)
+	if err != nil {
+		return false, fmt.Errorf("update parent relation: %w", err)
+	}
+
+	return changed, nil
+}
+
+func (p *parentPatch) updateNames(
+	ctx context.Context,
+	edit *items.Edit,
+	row *schema.ItemParentRow,
+	names []*pb.ItemParentLanguage,
+) (bool, error) {
+	current := make(map[string]string, len(names))
+	for _, name := range names {
+		current[name.GetLanguage()] = name.GetName()
+	}
+
+	changed := false
+
+	for lang, name := range p.names {
+		if current[lang] == name {
+			continue
+		}
+
+		if current[lang] != p.original[lang] {
+			return false, editConflict()
+		}
+
+		if err := edit.SetParentName(ctx, row, lang, name); err != nil {
+			return false, fmt.Errorf("update parent translation %s: %w", lang, err)
+		}
+
+		changed = true
+	}
+
+	return changed, nil
+}

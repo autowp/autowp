@@ -8,14 +8,16 @@
     }
   </p>
 }
-@for (chunk of picturesChunksResource.hasValue() ? picturesChunksResource.value() : undefined; track chunk) {
-  <div class="row">
-    @for (picture of chunk; track picture) {
-      <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-2">
-        <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" />
-      </div>
-    }
-  </div>
-} @empty {
-  <h3 i18n>No pictures</h3>
+@if (picturesChunksResource.hasValue()) {
+  @for (chunk of picturesChunksResource.value(); track chunk) {
+    <div class="row">
+      @for (picture of chunk; track picture) {
+        <div class="col-12 col-sm-6 col-md-4 col-lg-3 col-xl-2">
+          <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" />
+        </div>
+      }
+    </div>
+  } @empty {
+    <h3 i18n>No pictures</h3>
+  }
 }

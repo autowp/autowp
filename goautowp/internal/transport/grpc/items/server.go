@@ -85,7 +85,8 @@ const (
 	invalidHierarchyIDs         = "invalid hierarchy IDs"
 	isGroupField                = "is_group"
 	itemNameField               = "name"
-	itemParentNameField         = "name"
+	typeField                   = "type"
+	parentCatnameField          = "catname"
 	itemLinkNameField           = "name"
 	itemLanguageNameField       = "name"
 	itemLanguageLanguageField   = "language"
@@ -93,6 +94,10 @@ const (
 )
 
 func validateItemParent(parent *pb.ItemParent) ([]*errdetails.BadRequest_FieldViolation, error) {
+	if _, ok := pb.ItemParentType_name[int32(parent.GetType())]; !ok {
+		return []*errdetails.BadRequest_FieldViolation{{Field: typeField, Description: "invalid parent type"}}, nil
+	}
+
 	if parent.GetItemId() <= 0 {
 		return []*errdetails.BadRequest_FieldViolation{{Field: "item_id", Description: invalidItemID}}, nil
 	}
@@ -126,7 +131,7 @@ func validateItemParent(parent *pb.ItemParent) ([]*errdetails.BadRequest_FieldVi
 
 	for _, fv := range problems {
 		result = append(result, &errdetails.BadRequest_FieldViolation{
-			Field:       itemParentNameField,
+			Field:       parentCatnameField,
 			Description: fv,
 		})
 	}
@@ -863,7 +868,7 @@ func validateItemLink(link *pb.ItemLink) ([]*errdetails.BadRequest_FieldViolatio
 
 	for _, fv := range problems {
 		result = append(result, &errdetails.BadRequest_FieldViolation{
-			Field:       "type",
+			Field:       typeField,
 			Description: fv,
 		})
 	}
@@ -1065,7 +1070,24 @@ func (s *Server) GetItemParentLanguages(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	rows, err := s.repository.ParentLanguageList(ctx, in.GetItemId(), in.GetParentId())
+	if in.GetItemId() <= 0 || in.GetParentId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidHierarchyIDs)
+	}
+
+	result, err := parentTranslations(ctx, s.repository, in.GetItemId(), in.GetParentId())
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &pb.ItemParentLanguages{Items: result}, nil
+}
+
+func parentTranslations(
+	ctx context.Context,
+	repo *items.Repository,
+	itemID, parentID int64,
+) ([]*pb.ItemParentLanguage, error) {
+	rows, err := repo.ParentLanguageList(ctx, itemID, parentID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -1080,9 +1102,7 @@ func (s *Server) GetItemParentLanguages(
 		}
 	}
 
-	return &pb.ItemParentLanguages{
-		Items: result,
-	}, nil
+	return result, nil
 }
 
 func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsResponse, error) {
@@ -1573,47 +1593,6 @@ func (s *Server) CreateItemParent(
 	)
 }
 
-func (s *Server) UpdateItemParent(
-	ctx context.Context,
-	in *pb.ItemParent,
-) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
-	InvalidParams, err := validateItemParent(in)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if len(InvalidParams) > 0 {
-		return nil, grpcerrors.FieldViolations(InvalidParams)
-	}
-
-	changed, err := s.repository.UpdateItemParent(
-		ctx,
-		in.GetItemId(),
-		in.GetParentId(),
-		itemmapper.ParentTypeFromProto(in.GetType()),
-		in.GetCatname(),
-		false,
-	)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if changed {
-		s.flushHierarchy(ctx, in.GetItemId())
-	}
-
-	return &emptypb.Empty{}, nil
-}
-
 func (s *Server) DeleteItemParent(
 	ctx context.Context,
 	in *pb.DeleteItemParentRequest,
@@ -1696,14 +1675,19 @@ func (s *Server) SetUserItemSubscription(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetSubscribed() {
-		err = s.repository.UserItemSubscribe(ctx, in.GetItemId(), userCtx.UserID)
-	} else {
-		err = s.repository.UserItemUnsubscribe(ctx, in.GetItemId(), userCtx.UserID)
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidItemID)
 	}
 
+	err = s.repository.WithEdit(ctx, in.GetItemId(), nil, func(edit *items.Edit) error {
+		if in.GetSubscribed() {
+			return edit.UserItemSubscribe(ctx, in.GetItemId(), userCtx.UserID)
+		}
+
+		return edit.UserItemUnsubscribe(ctx, in.GetItemId(), userCtx.UserID)
+	})
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, hierarchyError(err)
 	}
 
 	return &emptypb.Empty{}, nil
@@ -1792,6 +1776,11 @@ func (s *Server) GetItemParent(
 		in.GetLanguage(),
 		userCtx,
 	)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	res.Translations, err = parentTranslations(ctx, s.repository, res.GetItemId(), res.GetParentId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -3473,7 +3462,7 @@ func (s *Server) carTreeWalk(
 		}
 
 		relations, _, err := s.repository.ItemParents(ctx, &query.ItemParentListOptions{
-			ParentIDs: slices.Collect(maps.Keys(parentIDs)),
+			ParentIDs: slices.Collect(maps.Keys(parentIDs)), Language: lang,
 		}, items.ItemParentFields{}, items.ItemParentOrderByAuto)
 		if err != nil {
 			return nil, fmt.Errorf("items.carTreeWalk: ItemParents: %w", err)
@@ -3492,7 +3481,7 @@ func (s *Server) carTreeWalk(
 		}
 
 		rows, _, err := s.repository.List(ctx, &query.ItemListOptions{
-			ItemIDs: slices.Collect(maps.Keys(childIDs)),
+			ItemIDs: slices.Collect(maps.Keys(childIDs)), Language: lang,
 		}, &items.ItemFields{NameHTML: true}, items.OrderByNone, false)
 		if err != nil {
 			return nil, fmt.Errorf("items.carTreeWalk: List: %w", err)

@@ -29,14 +29,18 @@ func legacyCarTree(t *testing.T, server *Server, car *items.Item, lang string,
 		Type:     itemmapper.ParentTypeToProto(parentType),
 		Childs:   []*pb.TreeItem{},
 	}
-	relations, _, err := server.repository.ItemParents(t.Context(), &query.ItemParentListOptions{ParentID: car.ID},
-		items.ItemParentFields{}, items.ItemParentOrderByAuto)
+	relations, _, err := server.repository.ItemParents(
+		t.Context(),
+		&query.ItemParentListOptions{ParentID: car.ID, Language: lang},
+		items.ItemParentFields{},
+		items.ItemParentOrderByAuto,
+	)
 	require.NoError(t, err)
 
 	for _, relation := range relations {
 		child, err := server.repository.Item(
 			t.Context(),
-			&query.ItemListOptions{ItemID: relation.ItemID},
+			&query.ItemListOptions{ItemID: relation.ItemID, Language: lang},
 			&items.ItemFields{NameHTML: true},
 		)
 		require.NoError(t, err)

@@ -17,7 +17,7 @@ import {
   SetUserItemSubscriptionRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
-import {AuthService} from '@services/auth-service';
+import {AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -26,7 +26,7 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getItemTypeTranslation} from '@utils/translations';
 import {isNotFoundError} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {catchError, defer, of, tap, throwError} from 'rxjs';
+import {catchError, defer, firstValueFrom, of, tap, throwError} from 'rxjs';
 
 import {ModerItemsItemCatalogue} from './catalogue/moder-items-item-catalogue';
 import {ModerItemsItemGdpr} from './gdpr/moder-items-item-gdpr';
@@ -70,6 +70,8 @@ export class ModerItemsItem {
   readonly #languageService = inject(LanguageService);
   readonly #cdr = inject(ChangeDetectorRef);
 
+  protected readonly canSubscribe = this.#auth.hasRole(Role.CARS_MODER);
+  protected readonly subscribing = signal(false);
   protected readonly specsAllowed = signal(false);
   protected readonly canEditSpecifications = this.#auth.authenticated;
 
@@ -267,24 +269,24 @@ export class ModerItemsItem {
     this.randomPictureResource.hasValue() ? this.randomPictureResource.value() : undefined,
   );
 
-  protected toggleSubscription(item: Item) {
-    const newValue = !item.subscription;
-    this.#itemsClient
-      .setUserItemSubscription(
-        new SetUserItemSubscriptionRequest({
-          itemId: item.id,
-          subscribed: newValue,
-        }),
-      )
-      .subscribe({
-        error: (error: unknown) => {
-          this.#toastService.handleError(error);
-        },
-        next: () => {
-          item.subscription = newValue;
-          this.#cdr.markForCheck();
-        },
-      });
+  protected async toggleSubscription(item: Item) {
+    if (!this.canSubscribe() || this.subscribing()) return;
+    this.subscribing.set(true);
+    const subscribed = !item.subscription;
+    try {
+      await firstValueFrom(
+        this.#itemsClient.setUserItemSubscription(new SetUserItemSubscriptionRequest({itemId: item.id, subscribed})),
+      );
+      const current = this.item();
+      if (current?.id === item.id) {
+        current.subscription = subscribed;
+        this.#cdr.markForCheck();
+      }
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.subscribing.set(false);
+    }
   }
 
   protected getItemTypeTranslation(id: number, type: string) {

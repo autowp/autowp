@@ -4,7 +4,11 @@ import (
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/users"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -52,4 +56,29 @@ func TestValidateItemModelYearRange(t *testing.T) {
 	require.Equal(t, endModelYearField, violations[1].GetField())
 	require.Equal(t, "½", item.GetBeginModelYearFraction())
 	require.Equal(t, " ¼ ", item.GetEndModelYearFraction())
+}
+
+func TestParentPatchPermissions(t *testing.T) {
+	t.Parallel()
+
+	server := &Server{contentLanguages: []string{"fr"}}
+	req := &pb.UpdateItemParentRequest{
+		ItemParent: &pb.ItemParent{
+			ItemId:       1,
+			ParentId:     2,
+			Translations: []*pb.ItemParentLanguage{{Language: "fr", Name: "Nom"}},
+		},
+		Previous:   &pb.ItemParent{ItemId: 1, ParentId: 2, Translations: []*pb.ItemParentLanguage{{Language: "fr"}}},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"translations"}},
+	}
+	_, err := server.parentPatch(req, []string{users.RoleModer})
+	require.NoError(t, err)
+	_, err = server.parentPatch(req, []string{users.RoleCarsModer})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+
+	req.UpdateMask.Paths = append(req.UpdateMask.Paths, "type")
+	_, err = server.parentPatch(req, []string{users.RoleModer})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	_, err = server.parentPatch(req, []string{users.RoleModer, users.RoleCarsModer})
+	require.NoError(t, err)
 }

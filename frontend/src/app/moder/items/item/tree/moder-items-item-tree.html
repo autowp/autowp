@@ -5,12 +5,15 @@
       @for (item of item.childs; track item.id) {
         <li
           [class.tuning]="item.type === ItemParentType.ITEM_TYPE_TUNING"
+          [class.design]="item.type === ItemParentType.ITEM_TYPE_DESIGN"
           [class.sport]="item.type === ItemParentType.ITEM_TYPE_SPORT"
         >
           @if (item.type === ItemParentType.ITEM_TYPE_TUNING) {
             <span i18n>Related</span>
           } @else if (item.type === ItemParentType.ITEM_TYPE_SPORT) {
             <span i18n>Sport</span>
+          } @else if (item.type === ItemParentType.ITEM_TYPE_DESIGN) {
+            <span i18n>Design</span>
           }
           <app-moder-items-item-tree [item]="item" />
         </li>

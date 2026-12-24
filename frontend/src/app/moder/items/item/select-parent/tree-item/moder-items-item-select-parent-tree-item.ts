@@ -68,11 +68,9 @@ export class ModerItemsItemSelectParentTreeItem {
 
   protected onSelect(itemID: string) {
     this.selected.emit(itemID);
-    return false;
   }
 
-  protected toggle(): boolean {
+  protected toggle(): void {
     this.open.set(!this.open());
-    return false;
   }
 }

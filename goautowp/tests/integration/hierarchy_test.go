@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 const featuredTestKey = "API_ITEM_OF_DAY_124_%d_en"
@@ -202,7 +203,17 @@ func TestParentCacheRollback(t *testing.T) {
 		require.NoError(t, createErr)
 
 		writer := items.NewRepository(dbtx.Database(tx), 0, nil, nil, nil)
-		_, updateErr := writer.UpdateItemParent(ctx, child, parent, schema.ItemParentTypeTuning, "changed", false)
+		updateErr := writer.WithParentEdit(
+			ctx,
+			child,
+			parent,
+			true,
+			func(edit *items.Edit, row *schema.ItemParentRow) error {
+				_, err := edit.UpdateItemParent(ctx, row, schema.ItemParentTypeTuning, "changed")
+
+				return errutil.Wrap(err, "change type")
+			},
+		)
 
 		return errutil.Wrap(updateErr, "update parent")
 	})
@@ -258,7 +269,14 @@ func TestHierarchyInvalidInput(t *testing.T) {
 			parent := &pb.ItemParent{ItemId: pair[0], ParentId: pair[1]}
 			_, err := client.CreateItemParent(ctx, parent)
 			require.Equal(t, codes.InvalidArgument, status.Code(err))
-			_, err = client.UpdateItemParent(ctx, parent)
+			_, err = client.UpdateItemParent(
+				ctx,
+				&pb.UpdateItemParentRequest{
+					ItemParent: parent,
+					Previous:   parent,
+					UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"type"}},
+				},
+			)
 			require.Equal(t, codes.InvalidArgument, status.Code(err))
 			_, err = client.DeleteItemParent(ctx, &pb.DeleteItemParentRequest{ItemId: pair[0], ParentId: pair[1]})
 			require.Equal(t, codes.InvalidArgument, status.Code(err))
@@ -333,7 +351,14 @@ func TestHierarchyMoveConflict(t *testing.T) {
 	require.True(t, row.ManualCatname)
 	prime()
 
-	_, err = client.UpdateItemParent(ctx, &pb.ItemParent{ItemId: child, ParentId: target, Catname: "renamed"})
+	_, err = client.UpdateItemParent(
+		ctx,
+		&pb.UpdateItemParentRequest{
+			ItemParent: &pb.ItemParent{ItemId: child, ParentId: target, Catname: "renamed"},
+			Previous:   &pb.ItemParent{ItemId: child, ParentId: target, Catname: "shared_1"},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"catname"}},
+		},
+	)
 	require.NoError(t, err)
 	check()
 	prime()
@@ -606,4 +631,149 @@ func TestHierarchyModerationFilters(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.GetItems(), 1)
 	require.Equal(t, parent, result.GetItems()[0].GetId())
+}
+
+func TestParentEditAtomic(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	child, parent := hierarchyGroup(t, "Custom child"), hierarchyGroup(t, "Atomic parent")
+	_, err = repo.CreateItemParent(ctx, child, parent, schema.ItemParentTypeDefault, "original")
+	require.NoError(t, err)
+
+	read := func() *pb.ItemParent {
+		t.Helper()
+
+		row, err := client.GetItemParent(ctx, &pb.ItemParentsRequest{
+			Options: &pb.ItemParentListOptions{ItemId: child, ParentId: parent},
+			Fields: &pb.ItemParentFields{
+				Item:   &pb.ItemFields{NameText: true},
+				Parent: &pb.ItemFields{NameHtml: true},
+			},
+			Language: "fr",
+		})
+		require.NoError(t, err)
+		require.Equal(t, child, row.GetItem().GetId())
+		require.Equal(t, parent, row.GetParent().GetId())
+
+		return row
+	}
+	initial := read()
+	fr := &pb.ItemParentLanguage{Language: "fr", Name: "La voiture"}
+	req := &pb.UpdateItemParentRequest{
+		Previous: initial,
+		ItemParent: &pb.ItemParent{
+			ItemId:       child,
+			ParentId:     parent,
+			Catname:      "custom",
+			Translations: []*pb.ItemParentLanguage{fr},
+		},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"catname", "translations"}},
+	}
+	result, err := client.UpdateItemParent(ctx, req)
+	require.NoError(t, err)
+	require.Equal(t, "custom", result.GetItemParent().GetCatname())
+	require.Equal(t, fr.GetName(), parentName(result.GetItemParent(), "fr"))
+
+	req.Previous = initial
+	req.UpdateMask.Paths = []string{"translations"}
+	req.ItemParent.Translations = []*pb.ItemParentLanguage{{Language: "de", Name: "Das Auto"}}
+	result, err = client.UpdateItemParent(ctx, req)
+	require.NoError(t, err)
+	require.Equal(t, "custom", result.GetItemParent().GetCatname())
+	require.Equal(t, fr.GetName(), parentName(result.GetItemParent(), "fr"))
+
+	req.ItemParent.Translations = []*pb.ItemParentLanguage{{Language: "fr", Name: "Stale"}}
+	req.ItemParent.Type = pb.ItemParentType_ITEM_TYPE_SPORT
+	req.UpdateMask.Paths = []string{"type", "translations"}
+	_, err = client.UpdateItemParent(ctx, req)
+	require.Equal(t, codes.Aborted, status.Code(err))
+
+	current := read()
+	require.Equal(t, pb.ItemParentType_ITEM_TYPE_DEFAULT, current.GetType())
+	require.Equal(t, fr.GetName(), parentName(current, "fr"))
+	require.Equal(t, "Das Auto", parentName(current, "de"))
+}
+
+func parentName(row *pb.ItemParent, language string) string {
+	for _, name := range row.GetTranslations() {
+		if name.GetLanguage() == language {
+			return name.GetName()
+		}
+	}
+
+	return ""
+}
+
+func TestParentEditValidation(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	parent, child, sibling := hierarchyGroup(t, "Group"), hierarchyGroup(t, "Child"), hierarchyGroup(t, "Sibling")
+	_, err = repo.CreateItemParent(ctx, sibling, parent, schema.ItemParentTypeDefault, "taken")
+	require.NoError(t, err)
+
+	req := &pb.UpdateItemParentRequest{
+		Previous:   &pb.ItemParent{ItemId: child, ParentId: parent, Catname: "child"},
+		ItemParent: &pb.ItemParent{ItemId: child, ParentId: parent, Catname: "taken"},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"catname"}},
+	}
+	_, err = client.UpdateItemParent(ctx, req)
+	require.Equal(t, codes.NotFound, status.Code(err))
+	_, err = repo.CreateItemParent(ctx, child, parent, schema.ItemParentTypeDefault, "child")
+	require.NoError(t, err)
+	_, err = client.UpdateItemParent(ctx, req)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	req.ItemParent.Type = pb.ItemParentType(99)
+	req.UpdateMask.Paths = []string{"type"}
+	_, err = client.UpdateItemParent(ctx, req)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = client.CreateItemParent(ctx, req.GetItemParent())
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	for _, id := range []int64{-1, 0, 999999999} {
+		_, err = client.SetUserItemSubscription(ctx, &pb.SetUserItemSubscriptionRequest{ItemId: id})
+		if id <= 0 {
+			require.Equal(t, codes.InvalidArgument, status.Code(err))
+		} else {
+			require.Equal(t, codes.NotFound, status.Code(err))
+		}
+	}
+}
+
+func TestParentEditCancellation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	child, parent := hierarchyGroup(t, "Cancel child"), hierarchyGroup(t, "Cancel parent")
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	_, err = repo.CreateItemParent(ctx, child, parent, schema.ItemParentTypeDefault, "original")
+	require.NoError(t, err)
+
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	err = repo.WithParentEdit(work, child, parent, true, func(edit *items.Edit, row *schema.ItemParentRow) error {
+		_, err := edit.UpdateItemParent(work, row, schema.ItemParentTypeDefault, "replaced")
+		if err != nil {
+			return errutil.Wrap(err, "rename relation")
+		}
+
+		cancel()
+
+		return errutil.Wrap(edit.SetParentName(work, row, "fr", "Annulé"), "translate relation")
+	})
+	require.Error(t, err)
+	row, err := repo.ItemParent(
+		ctx,
+		&query.ItemParentListOptions{ItemID: child, ParentID: parent},
+		items.ItemParentFields{},
+	)
+	require.NoError(t, err)
+	require.Equal(t, "original", row.Catname)
 }

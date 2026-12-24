@@ -368,40 +368,13 @@ func (s *Edit) UpdateItemLanguage(
 
 func (s *Edit) UpdateItemParent(
 	ctx context.Context,
-	itemID, parentID int64,
+	row *schema.ItemParentRow,
 	typeID schema.ItemParentType,
 	catname string,
-	forceIsAuto bool,
 ) (bool, error) {
-	var itemParentRow schema.ItemParentRow
+	itemID, parentID := row.ItemID, row.ParentID
 
-	success, err := s.db.Select(
-		schema.ItemParentTableCatnameCol,
-		schema.ItemParentTableManualCatnameCol,
-	).
-		From(schema.ItemParentTable).Where(
-		schema.ItemParentTableParentIDCol.Eq(parentID),
-		schema.ItemParentTableItemIDCol.Eq(itemID),
-	).ScanStructContext(ctx, &itemParentRow)
-	if err != nil {
-		return false, fmt.Errorf("items.UpdateItemParent: scan result: %w", err)
-	}
-
-	if !success {
-		return false, nil
-	}
-
-	var isAuto bool
-
-	if forceIsAuto {
-		isAuto = true
-	} else {
-		isAuto = !itemParentRow.ManualCatname
-		if itemParentRow.Catname != catname {
-			isAuto = false
-		}
-	}
-
+	isAuto := !row.ManualCatname && row.Catname == catname
 	if len(catname) == 0 || catname == "_" || util.Contains(catnameBlacklist, catname) {
 		parentRow, err := s.Item(
 			ctx,
@@ -427,6 +400,19 @@ func (s *Edit) UpdateItemParent(
 		}
 
 		isAuto = true
+	} else if row.Catname != catname {
+		allowed, err := s.isAllowedCatname(ctx, itemID, parentID, catname)
+		if err != nil {
+			return false, err
+		}
+
+		if !allowed {
+			return false, ErrParentCatnameTaken
+		}
+	}
+
+	if row.Type == typeID && row.Catname == catname && row.ManualCatname == !isAuto {
+		return false, nil
 	}
 
 	res, err := s.db.Update(schema.ItemParentTable).Set(goqu.Record{
@@ -446,13 +432,26 @@ func (s *Edit) UpdateItemParent(
 		return false, fmt.Errorf("items.UpdateItemParent: read affected row count: %w", err)
 	}
 
-	if affected > 0 {
-		_, err = s.itemParentCache.RebuildCache(ctx, itemID)
-
-		return true, err
+	if affected == 0 {
+		return false, ErrItemNotFound
 	}
 
-	return false, nil
+	typeChanged := row.Type != typeID
+	row.Type = typeID
+	row.Catname = catname
+	row.ManualCatname = !isAuto
+
+	if !typeChanged {
+		return true, nil
+	}
+
+	_, err = s.itemParentCache.RebuildCache(ctx, itemID)
+
+	return true, err
+}
+
+func (s *Edit) SetParentName(ctx context.Context, row *schema.ItemParentRow, lang, name string) error {
+	return s.itemParentLanguage.setItemParentLanguage(ctx, row.ParentID, row.ItemID, lang, name, false)
 }
 
 func (s *Repository) edit(tx *goqu.TxDatabase) *Edit {

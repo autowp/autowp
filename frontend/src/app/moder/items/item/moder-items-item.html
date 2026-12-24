@@ -46,30 +46,33 @@
         </p>
       </div>
     </div>
-    <div class="col-md-5">
-      <div class="card card-body mb-4">
-        <p i18n>Changes notifications subscription</p>
-        <p class="subscription">
-          <button
-            type="button"
-            class="btn"
-            [class.btn-success]="item.subscription"
-            [class.btn-secondary]="!item.subscription"
-            (click)="toggleSubscription(item)"
-          >
-            <span>
-              @if (item.subscription) {
-                <i class="bi bi-check me-1" aria-hidden="true"></i>
-                <ng-container i18n>Subscribed</ng-container>
-              } @else {
-                <i class="bi bi-x me-1" aria-hidden="true"></i>
-                <ng-container i18n>Not subscribed</ng-container>
-              }
-            </span>
-          </button>
-        </p>
+    @if (canSubscribe()) {
+      <div class="col-md-5">
+        <div class="card card-body mb-4">
+          <p i18n>Changes notifications subscription</p>
+          <p class="subscription">
+            <button
+              type="button"
+              class="btn"
+              [class.btn-success]="item.subscription"
+              [class.btn-secondary]="!item.subscription"
+              [disabled]="subscribing()"
+              (click)="toggleSubscription(item)"
+            >
+              <span>
+                @if (item.subscription) {
+                  <i class="bi bi-check me-1" aria-hidden="true"></i>
+                  <ng-container i18n>Subscribed</ng-container>
+                } @else {
+                  <i class="bi bi-x me-1" aria-hidden="true"></i>
+                  <ng-container i18n>Not subscribed</ng-container>
+                }
+              </span>
+            </button>
+          </p>
+        </div>
       </div>
-    </div>
+    }
   </div>
 
   @if (activeTab(); as activeTab) {

@@ -102,6 +102,7 @@ const pages: Page[] = [
               {
                 id: PageId.MODER_ITEM,
                 childs: [
+                  {id: PageId.MODER_ITEM_PARENT, childs: []},
                   {id: PageId.MODER_ITEM_SELECT_PARENT, childs: []},
                   {id: PageId.MODER_ITEM_CATALOGUE_ORGANIZE, childs: []},
                 ],

@@ -63,8 +63,11 @@ func (s *Extractor) ExtractRow(
 	userCtx authn.User,
 ) (*pb.ItemParent, error) {
 	res, err := s.ExtractRows(ctx, []*items.ItemParent{row}, fields, lang, userCtx)
+	if err != nil {
+		return nil, err
+	}
 
-	return res[0], err
+	return res[0], nil
 }
 
 func (s *Extractor) ExtractRows(

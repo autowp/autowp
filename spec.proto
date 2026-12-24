@@ -229,7 +229,7 @@ service Items {
   rpc GetItemParent(ItemParentsRequest) returns (ItemParent) {}
   rpc GetItemParents(ItemParentsRequest) returns (ItemParents) {}
   rpc CreateItemParent(ItemParent) returns (google.protobuf.Empty) {}
-  rpc UpdateItemParent(ItemParent) returns (google.protobuf.Empty) {}
+  rpc UpdateItemParent(UpdateItemParentRequest) returns (UpdateItemParentResponse) {}
   rpc DeleteItemParent(DeleteItemParentRequest) returns (google.protobuf.Empty) {}
   rpc MoveItemParent(MoveItemParentRequest) returns (google.protobuf.Empty) {}
   rpc RefreshInheritance(RefreshInheritanceRequest) returns (google.protobuf.Empty) {}
@@ -2956,6 +2956,19 @@ message ItemParent {
   Item duplicate_parent = 6;
   Item duplicate_child = 7;
   PicturesList child_descendant_pictures = 9;
+  // GetItemParent returns all names. Updates carry only edited languages.
+  repeated ItemParentLanguage translations = 10;
+}
+
+message UpdateItemParentRequest {
+  ItemParent item_parent = 1;
+  google.protobuf.FieldMask update_mask = 2;
+  // Compare only masked fields and languages under the relation lock.
+  ItemParent previous = 3;
+}
+
+message UpdateItemParentResponse {
+  ItemParent item_parent = 1;
 }
 
 message DeleteItemParentRequest {

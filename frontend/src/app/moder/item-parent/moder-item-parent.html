@@ -21,8 +21,6 @@
   <h1><ng-container i18n>Item parent</ng-container></h1>
 </div>
 
-<app-resource-status [resource]="itemResource" />
-<app-resource-status [resource]="parentResource" />
 <p>
   @if (parent(); as parent) {
     <a
@@ -44,7 +42,16 @@
     <div class="mb-3 row">
       <label class="col-md-2 col-form-label" for="catname"><ng-container i18n>Catname</ng-container></label>
       <div class="col-md-10">
-        <input type="text" id="catname" class="form-control" [formField]="editForm.catname" />
+        <input
+          type="text"
+          id="catname"
+          class="form-control"
+          [formField]="editForm.catname"
+          [class.is-invalid]="!!errors()['catname'] || editForm.catname().invalid()"
+        />
+        @for (message of errors() | invalidParams: 'catname'; track message) {
+          <p class="invalid-feedback">{{ message }}</p>
+        }
       </div>
     </div>
     <div class="mb-3 row">
@@ -58,7 +65,7 @@
       </div>
     </div>
     @for (language of editForm.languages; track language().value().language) {
-      @let errors = editor.errors()[language().value().language] ?? {};
+      @let key = `translations.${language().value().language}`;
       <div class="mb-3 row">
         <label class="col-md-2 col-form-label" [for]="`name${language().value().language}`"
           ><ng-container i18n>{{ language().value().language | uppercase }} Name</ng-container></label
@@ -67,11 +74,11 @@
           <input
             type="text"
             class="form-control"
-            [class.is-invalid]="(errors | invalidParams: 'name').length > 0"
+            [class.is-invalid]="(errors() | invalidParams: key).length > 0"
             [id]="`name${language().value().language}`"
             [formField]="language.name"
           />
-          @for (message of errors | invalidParams: 'name'; track message) {
+          @for (message of errors() | invalidParams: key; track message) {
             <p class="invalid-feedback">{{ message }}</p>
           }
         </div>
@@ -84,7 +91,7 @@
           class="btn btn-primary"
           value="Submit"
           i18n-value
-          [disabled]="editForm().submitting() || editForm().invalid()"
+          [disabled]="editForm().submitting() || editForm().invalid() || !editForm().dirty()"
         />
       </div>
     </div>
