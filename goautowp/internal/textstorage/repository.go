@@ -120,19 +120,6 @@ func (s *Repository) SetText(ctx context.Context, textID int32, text string, use
 	return errutil.Wrap(err, "save text and revision")
 }
 
-func (s *Repository) TextUserIDs(ctx context.Context, textID int32) ([]int64, error) {
-	userIDs := make([]int64, 0)
-
-	err := s.db.Select(schema.TextstorageRevisionTableUserIDCol).Distinct().
-		From(schema.TextstorageRevisionTable).
-		Where(
-			schema.TextstorageRevisionTableUserIDCol.IsNotNull(),
-			schema.TextstorageRevisionTableTextIDCol.Eq(textID),
-		).ScanValsContext(ctx, &userIDs)
-
-	return userIDs, errutil.Wrap(err, "textstorage.TextUserIDs: scan rows")
-}
-
 func (s *Repository) setText(ctx context.Context, textID int32, text string, userID int64) error {
 	res, err := s.db.Update(schema.TextstorageTextTable).
 		Set(goqu.Record{

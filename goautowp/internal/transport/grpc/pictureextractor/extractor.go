@@ -327,6 +327,32 @@ func (b *pictureBatch) preload(
 	return errutil.Wrap(preloadGroup.Wait(), "pictureextractor.preload")
 }
 
+func (b *pictureBatch) loadModerVotes(ctx context.Context, pictureIDs []int64) error {
+	if b.fields.GetModerVote() {
+		var preloadErr error
+
+		b.moderVotes, preloadErr = b.picturesRepository.ModerVoteSummaries(
+			ctx,
+			pictureIDs,
+			b.userCtx.UserID,
+		)
+
+		return errutil.Wrap(preloadErr, "pictureextractor.loadModerVotes: ModerVoteSummaries")
+	}
+
+	votedIDs, preloadErr := b.picturesRepository.ModerVotedPictureIDs(ctx, pictureIDs, b.userCtx.UserID)
+	if preloadErr != nil {
+		return fmt.Errorf("pictureextractor.loadModerVotes: ModerVotedPictureIDs: %w", preloadErr)
+	}
+
+	b.moderVotes = make(map[int64]pictures.ModerVoteSummary, len(votedIDs))
+	for _, id := range votedIDs {
+		b.moderVotes[id] = pictures.ModerVoteSummary{Voted: true}
+	}
+
+	return nil
+}
+
 func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *errgroup.Group, pictureIDs []int64) {
 	if request := b.fields.GetDfDistance(); request != nil {
 		preloadGroup.Go(func() error {
@@ -354,29 +380,7 @@ func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *
 
 	if b.fields.GetModerVote() || (b.fields.GetModerVoted() && b.userCtx.UserID != 0) {
 		preloadGroup.Go(func() error {
-			if b.fields.GetModerVote() {
-				var preloadErr error
-
-				b.moderVotes, preloadErr = b.picturesRepository.ModerVoteSummaries(
-					preloadCtx,
-					pictureIDs,
-					b.userCtx.UserID,
-				)
-
-				return errutil.Wrap(preloadErr, "pictureextractor.queueRelations: ModerVoteSummaries")
-			}
-
-			votedIDs, preloadErr := b.picturesRepository.ModerVotedPictureIDs(preloadCtx, pictureIDs, b.userCtx.UserID)
-			if preloadErr != nil {
-				return fmt.Errorf("pictureextractor.queueRelations: ModerVotedPictureIDs: %w", preloadErr)
-			}
-
-			b.moderVotes = make(map[int64]pictures.ModerVoteSummary, len(votedIDs))
-			for _, id := range votedIDs {
-				b.moderVotes[id] = pictures.ModerVoteSummary{Voted: true}
-			}
-
-			return nil
+			return b.loadModerVotes(preloadCtx, pictureIDs)
 		})
 	}
 

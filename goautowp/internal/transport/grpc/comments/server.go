@@ -549,35 +549,31 @@ func (s *Server) GetMessages(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetLimit() <= 0 {
-		in.Limit = 50000
-	}
-
 	options.PerPage = in.GetLimit()
+	if options.PerPage == 0 {
+		options.PerPage = 50000
+	}
 
 	rows, pages, err := s.repository.Messages(ctx, options)
 	if err != nil {
 		return nil, fmt.Errorf("comments.GetMessages: Messages: %w", err)
 	}
 
-	msgs := make([]*pb.CommentMessage, 0)
-	if in.GetLimit() > 0 {
-		msgs, err = s.messageExtractor.ExtractRows(ctx, rows, userCtx.UserID, userCtx.Roles, canViewIP, fields)
-		if err != nil {
-			return nil, fmt.Errorf("comments.GetMessages: ExtractRows: %w", err)
-		}
+	msgs, err := s.messageExtractor.ExtractRows(ctx, rows, userCtx.UserID, userCtx.Roles, canViewIP, fields)
+	if err != nil {
+		return nil, fmt.Errorf("comments.GetMessages: ExtractRows: %w", err)
+	}
 
-		if userCtx.UserID > 0 && in.GetItemId() > 0 && in.GetTypeId() > 0 {
-			err = s.repository.SetSubscriptionSent(
-				ctx,
-				typeID,
-				in.GetItemId(),
-				userCtx.UserID,
-				false,
-			)
-			if err != nil {
-				return nil, fmt.Errorf("comments.GetMessages: SetSubscriptionSent: %w", err)
-			}
+	if userCtx.UserID > 0 && in.GetItemId() > 0 && in.GetTypeId() > 0 {
+		err = s.repository.SetSubscriptionSent(
+			ctx,
+			typeID,
+			in.GetItemId(),
+			userCtx.UserID,
+			false,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("comments.GetMessages: SetSubscriptionSent: %w", err)
 		}
 	}
 

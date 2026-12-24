@@ -228,20 +228,14 @@ func (state *commentMessageState) message(
 		return nil, fmt.Errorf("commentextractor.message: TypeToProto: %w", err)
 	}
 
-	parentID := row.ParentID.Int64
-	if !row.ParentID.Valid {
-		parentID = 0
-	}
+	parentID := util.NullInt64ToScalar(row.ParentID)
 
 	ma, err := commentmapper.ModeratorAttentionToProto(row.ModeratorAttention)
 	if err != nil {
 		return nil, fmt.Errorf("commentextractor.message: ModeratorAttentionToProto: %w", err)
 	}
 
-	authorID := row.AuthorID.Int64
-	if !row.AuthorID.Valid {
-		authorID = 0
-	}
+	authorID := util.NullInt64ToScalar(row.AuthorID)
 
 	content := &pb.CommentMessage{}
 

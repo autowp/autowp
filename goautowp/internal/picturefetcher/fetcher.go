@@ -127,12 +127,7 @@ type previewItem struct {
 	result *Result
 }
 
-func (s *Fetcher) fillPage(
-	ctx context.Context,
-	selection pictures.PreviewSelection,
-	batch []previewItem,
-	groups []int32,
-) error {
+func previewIDs(batch []previewItem) []int64 {
 	var ids []int64
 
 	for _, entry := range batch {
@@ -141,7 +136,16 @@ func (s *Fetcher) fillPage(
 		}
 	}
 
-	candidates, err := s.picturesRepository.PreviewCandidates(ctx, selection, ids, groups, len(groups))
+	return ids
+}
+
+func (s *Fetcher) fillPage(
+	ctx context.Context,
+	selection pictures.PreviewSelection,
+	batch []previewItem,
+	groups []int32,
+) error {
+	candidates, err := s.picturesRepository.PreviewCandidates(ctx, selection, previewIDs(batch), groups, len(groups))
 	if err != nil {
 		return fmt.Errorf("load ranked perspectives: %w", err)
 	}
