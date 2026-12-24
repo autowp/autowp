@@ -29,21 +29,17 @@
             />
           </div>
           @if (progress && !progress.success) {
-            <ngb-progressbar
-              class="d-block mb-2"
-              [type]="progress.success ? 'success' : progress.failed ? 'danger' : 'info'"
-              [value]="progress.percentage"
-            >
-              <div>
-                <span class="d-inline file-name">{{ progress.filename }}: </span>
-                @if (progress.percentage < 100) {
-                  <span class="d-inline percentage">{{ progress.percentage }}% </span>
-                }
-                @for (message of progress.invalidParams | invalidParams: 'file'; track message) {
-                  <span class="d-inline">{{ message }} </span>
-                }
-              </div>
-            </ngb-progressbar>
+            <div class="mb-2">
+              @if (uploading) {
+                <output class="spinner-border spinner-border-sm"
+                  ><span class="visually-hidden" i18n>Loading…</span></output
+                >
+              }
+              <span class="d-inline file-name">{{ progress.filename }}</span>
+              @for (message of progress.invalidParams | invalidParams: 'file'; track message) {
+                <span class="d-inline">{{ message }} </span>
+              }
+            </div>
           }
         </div>
       }

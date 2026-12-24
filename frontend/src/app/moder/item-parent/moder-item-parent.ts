@@ -28,6 +28,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {validID} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
 import {combineLatest, firstValueFrom, map, tap} from 'rxjs';
 
@@ -46,10 +47,6 @@ interface ParentEditor {
   item: Item;
   original: ParentFormValue;
   parent: Item;
-}
-
-function validID(id: string) {
-  return /^[1-9]\d{0,18}$/u.test(id) && BigInt(id) <= 9223372036854775807n;
 }
 
 function formValue(row: ItemParent, languages: string[]): ParentFormValue {

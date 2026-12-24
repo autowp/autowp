@@ -73,8 +73,13 @@ export class ModerItemsItemCatalogue {
     [ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(this.item().itemTypeId),
   );
 
-  protected readonly canHaveParents = computed(
-    () => ![ItemType.ITEM_TYPE_FACTORY, ItemType.ITEM_TYPE_TWINS].includes(this.item().itemTypeId),
+  protected readonly canHaveParents = computed(() =>
+    [
+      ItemType.ITEM_TYPE_BRAND,
+      ItemType.ITEM_TYPE_CATEGORY,
+      ItemType.ITEM_TYPE_ENGINE,
+      ItemType.ITEM_TYPE_VEHICLE,
+    ].includes(this.item().itemTypeId),
   );
 
   protected readonly itemsDataSource: (text$: Observable<string>) => Observable<Item[]> = (text$: Observable<string>) =>

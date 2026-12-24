@@ -1,16 +1,15 @@
 import type {Item} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {HttpClient, HttpErrorResponse, HttpEventType} from '@angular/common/http';
+import {HttpClient, HttpErrorResponse} from '@angular/common/http';
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, input, output} from '@angular/core';
-import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {RemarkModule} from 'ngx-remark';
 @Component({
   selector: 'app-moder-items-item-logo',
-  imports: [NgbProgressbar, InvalidParamsPipe, RemarkModule],
+  imports: [InvalidParamsPipe, RemarkModule],
   templateUrl: './moder-items-item-logo.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -29,7 +28,7 @@ export class ModerItemsItemLogo {
     failed: boolean;
     filename: string;
     invalidParams: InvalidParams;
-    percentage: number;
+
     success: boolean;
   } = null;
 
@@ -48,7 +47,7 @@ export class ModerItemsItemLogo {
       failed: false,
       filename: file.name,
       invalidParams: {},
-      percentage: 0,
+
       success: false,
     };
 
@@ -61,29 +60,22 @@ export class ModerItemsItemLogo {
     this.#http
       .request('POST', '/api/item/' + this.item().id + '/logo', {
         body: formData,
-        observe: 'events',
-        reportDownloadProgress: true,
+        observe: 'response',
       })
       .subscribe({
         error: (error: unknown) => {
           progress.failed = true;
-          progress.percentage = 100;
+
           const body =
             error instanceof HttpErrorResponse ? (error.error as null | {invalid_params?: InvalidParams}) : null;
           progress.invalidParams = body?.invalid_params ?? {};
           if (!body?.invalid_params?.['file']) this.#toastService.handleError(error);
           this.#cdr.markForCheck();
         },
-        next: (event) => {
-          if (event.type === HttpEventType.DownloadProgress && event.total) {
-            progress.percentage = Math.round(50 + 25 * (event.loaded / event.total));
-            this.#cdr.markForCheck();
-          } else if (event.type === HttpEventType.Response) {
-            progress.percentage = 100;
-            progress.success = true;
-            this.#cdr.markForCheck();
-            this.itemUpdated.emit();
-          }
+        next: () => {
+          progress.success = true;
+          this.#cdr.markForCheck();
+          this.itemUpdated.emit();
         },
       });
   }

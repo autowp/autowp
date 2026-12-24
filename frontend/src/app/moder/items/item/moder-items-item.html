@@ -46,7 +46,7 @@
         </p>
       </div>
     </div>
-    @if (canSubscribe()) {
+    @if (canManageCatalogue()) {
       <div class="col-md-5">
         <div class="card card-body mb-4">
           <p i18n>Changes notifications subscription</p>
@@ -100,7 +100,7 @@
           }
         </a>
       }
-      @if (catalogueTab.visible) {
+      @if (showCatalogue()) {
         <a
           class="nav-link"
           routerLink="."
@@ -180,7 +180,7 @@
     @if (logoTab.visible && activeTab === 'logo') {
       <app-moder-items-item-logo [item]="item" (itemUpdated)="itemResource.reload()" />
     }
-    @if (catalogueTab.visible && activeTab === 'catalogue') {
+    @if (showCatalogue() && activeTab === 'catalogue') {
       <app-moder-items-item-catalogue [item]="item" (saved)="itemResource.reload()" />
     }
     @if (vehiclesTab.visible && activeTab === 'vehicles') {

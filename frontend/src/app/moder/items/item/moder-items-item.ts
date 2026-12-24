@@ -23,8 +23,9 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {validID} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
-import {isNotFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {catchError, defer, firstValueFrom, of, tap, throwError} from 'rxjs';
 
@@ -70,7 +71,7 @@ export class ModerItemsItem {
   readonly #languageService = inject(LanguageService);
   readonly #cdr = inject(ChangeDetectorRef);
 
-  protected readonly canSubscribe = this.#auth.hasRole(Role.CARS_MODER);
+  protected readonly canManageCatalogue = this.#auth.hasRole(Role.CARS_MODER);
   protected readonly subscribing = signal(false);
   protected readonly specsAllowed = signal(false);
   protected readonly canEditSpecifications = this.#auth.authenticated;
@@ -125,33 +126,35 @@ export class ModerItemsItem {
     params: () => this.id(),
     stream: ({params: id}) =>
       defer(() =>
-        this.#itemsClient.item(
-          new ItemRequest({
-            fields: new ItemFields({
-              childsCount: true,
-              engineVehiclesCount: true,
-              exactPicturesCount: true,
-              fullName: true,
-              itemLanguageCount: true,
-              linksCount: true,
-              location: true,
-              logo: true,
-              meta: true,
-              nameDefault: true,
-              nameHtml: true,
-              nameText: true,
-              parentsCount: true,
-              specificationsCount: true,
-              subscription: true,
-            }),
-            id,
-            language: this.#languageService.language,
-          }),
-        ),
+        !validID(id)
+          ? notFoundError()
+          : this.#itemsClient.item(
+              new ItemRequest({
+                fields: new ItemFields({
+                  childsCount: true,
+                  engineVehiclesCount: true,
+                  exactPicturesCount: true,
+                  fullName: true,
+                  itemLanguageCount: true,
+                  linksCount: true,
+                  location: true,
+                  logo: true,
+                  meta: true,
+                  nameDefault: true,
+                  nameHtml: true,
+                  nameText: true,
+                  parentsCount: true,
+                  specificationsCount: true,
+                  subscription: true,
+                }),
+                id,
+                language: this.#languageService.language,
+              }),
+            ),
       ).pipe(
         catchError((err: unknown) => {
-          this.#toastService.handleError(err);
           if (isNotFoundError(err)) this.#notFound.report();
+          else this.#toastService.handleError(err);
           return throwError(() => err);
         }),
         tap((item) => {
@@ -199,13 +202,16 @@ export class ModerItemsItem {
   });
   protected readonly item = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : undefined));
 
+  protected readonly showCatalogue = computed(
+    () => !!this.item() && this.canManageCatalogue() && this.catalogueTab.visible,
+  );
   protected readonly activeTab = computed(() => {
     this.item();
     const tabs: Record<string, Tab> = {
       meta: this.metaTab,
       name: this.nameTab,
       logo: this.logoTab,
-      catalogue: this.catalogueTab,
+      catalogue: {...this.catalogueTab, visible: !!this.showCatalogue()},
       vehicles: this.vehiclesTab,
       tree: this.treeTab,
       pictures: this.picturesTab,
@@ -255,7 +261,7 @@ export class ModerItemsItem {
   );
 
   protected async toggleSubscription(item: Item) {
-    if (!this.canSubscribe() || this.subscribing()) return;
+    if (!this.canManageCatalogue() || this.subscribing()) return;
     this.subscribing.set(true);
     const subscribed = !item.subscription;
     try {
