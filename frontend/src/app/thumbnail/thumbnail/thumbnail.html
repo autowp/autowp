@@ -101,6 +101,10 @@
         <button
           class="btn btn-sm float-start me-1 mb-2"
           type="button"
+          aria-label="Select"
+          i18n-aria-label
+          [attr.aria-pressed]="!!picture.selected"
+          [disabled]="selectionDisabled()"
           [class.btn-primary]="picture.selected"
           [class.btn-secondary]="!picture.selected"
           (click)="onPictureSelect(picture)"

@@ -37,11 +37,12 @@ import {FieldMask} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {isPictureDate} from '@services/picture-date.guard';
 import {PictureModerVoteService} from '@services/picture-moder-vote';
+import {UserService} from '@services/user';
 import {parseStringToGrpcDate} from '@services/utils';
 import {VehicleTypeService} from '@services/vehicle-type';
 import {getModalComponentRef} from '@utils/modal-component-ref';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getPerspectiveTranslation, getVehicleTypeTranslation} from '@utils/translations';
 import {createUserTypeahead} from 'app/users/user-typeahead';
@@ -49,6 +50,7 @@ import {
   catchError,
   debounceTime,
   defer,
+  distinctUntilChanged,
   EMPTY,
   finalize,
   from,
@@ -151,12 +153,13 @@ export class ModerPictures implements OnInit {
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
+  readonly #userService = inject(UserService);
   readonly #picturesClient = inject(PicturesClient);
   readonly #modalService = inject(NgbModal);
 
   protected readonly hasSelectedItem = signal(false);
   protected readonly bulkUpdating = signal(false);
-  readonly #selected = new Set<string>();
+  #selected = new Set<string>();
 
   protected readonly status = signal<null | string>(null);
   protected readonly statusOptions = [
@@ -389,21 +392,20 @@ export class ModerPictures implements OnInit {
         });
         const options = new ItemListOptions();
         if (trimmed.startsWith('#')) {
-          const id = Number.parseInt(trimmed.substring(1), 10);
-          if (id) {
-            options.id = '' + id;
-          }
+          const id = trimmed.slice(1);
+          if (!/^[1-9]\d{0,18}$/u.test(id) || BigInt(id) > 9223372036854775807n) return of([]);
+          options.id = id;
         } else {
           options.name = '%' + trimmed + '%';
         }
         params.options = options;
 
         return this.#itemsClient.list(params).pipe(
+          map((response) => response.items ?? []),
           catchError((err: unknown) => {
             this.#toastService.handleError(err);
-            return EMPTY;
+            return of([]);
           }),
-          map((response) => response.items ?? []),
         );
       }),
     );
@@ -418,8 +420,19 @@ export class ModerPictures implements OnInit {
   protected readonly excludeItemID = signal('');
   protected readonly excludeItemQuery = form(signal(''));
 
+  protected readonly invalidDate = computed(() => {
+    const value = this.addedFrom().value();
+    return !!value && !isPictureDate(value);
+  });
+
   readonly #request = toSignal(
     this.#route.queryParamMap.pipe(
+      distinctUntilChanged((a, b) => {
+        if (!a.get('similar') || !b.get('similar')) return false;
+        const keys = new Set([...a.keys, ...b.keys]);
+        keys.delete('order');
+        return [...keys].every((key) => a.get(key) === b.get(key));
+      }),
       // eslint-disable-next-line sonarjs/cognitive-complexity -- Apply query parameters to the filter form and its request together.
       map((params) => {
         this.addedFrom().value.set(params.get('added_from') ?? '');
@@ -428,28 +441,32 @@ export class ModerPictures implements OnInit {
         this.vehicleTypeID.set(params.get('vehicle_type_id') ? (params.get('vehicle_type_id') ?? '') : null);
         const perspectiveID = params.get('perspective_id');
         this.perspectiveID.set(perspectiveID === 'null' ? 'null' : Number.parseInt(perspectiveID ?? '', 10) || null);
-        this.itemID.set(params.get('item_id') ? (params.get('item_id') ?? '') : '');
-        if (this.itemID() && !this.itemQuery().value()) {
-          this.itemQuery().value.set('#' + this.itemID());
+        const itemID = params.get('item_id') ?? '';
+        if (this.itemID() !== itemID) {
+          this.itemID.set(itemID);
+          this.itemQuery().value.set(itemID ? '#' + itemID : '');
         }
-        this.excludeItemID.set(params.get('exclude_item_id') ? (params.get('exclude_item_id') ?? '') : '');
-        if (this.excludeItemID() && !this.excludeItemQuery().value()) {
-          this.excludeItemQuery().value.set('#' + this.excludeItemID());
+        const excludeItemID = params.get('exclude_item_id') ?? '';
+        if (this.excludeItemID() !== excludeItemID) {
+          this.excludeItemID.set(excludeItemID);
+          this.excludeItemQuery().value.set(excludeItemID ? '#' + excludeItemID : '');
         }
         switch (params.get('comments')) {
-          case 'false':
-            this.comments.set(false);
-            break;
+          case '1':
           case 'true':
             this.comments.set(true);
+            break;
+          case 'false':
+            this.comments.set(false);
             break;
           default:
             this.comments.set(null);
             break;
         }
-        this.ownerID.set(params.get('owner_id') ?? '');
-        if (this.ownerID() && !this.ownerQuery().value()) {
-          this.ownerQuery().value.set('#' + this.ownerID());
+        const ownerID = params.get('owner_id') ?? '';
+        if (this.ownerID() !== ownerID) {
+          this.ownerID.set(ownerID);
+          this.ownerQuery().value.set(ownerID ? '#' + ownerID : '');
         }
         switch (params.get('replace')) {
           case 'false':
@@ -492,17 +509,16 @@ export class ModerPictures implements OnInit {
         this.lost.set(!!params.get('lost'));
         this.gps.set(params.get('gps') ? true : null);
         this.similar.set(!!params.get('similar'));
+        const order = this.orderOptions.find((option) => String(option.value) === params.get('order'));
         this.order.set(
-          numericEnumValue(
-            PicturesRequest.Order,
-            Number.parseInt(params.get('order') ?? '', 10),
-            PicturesRequest.Order.ORDER_CREATED_AT_DESC,
-          ),
+          this.similar()
+            ? PicturesRequest.Order.ORDER_DF_DISTANCE_SIMILARITY
+            : (order?.value ?? PicturesRequest.Order.ORDER_CREATED_AT_DESC),
         );
-        this.addedFrom().value.set(params.get('added_from') ?? '');
 
-        this.#selected.clear();
+        this.#selected = new Set<string>();
         this.hasSelectedItem.set(false);
+        if (this.invalidDate()) return undefined;
 
         const statuses = this.convertStatuses(this.status());
         const vehicleTypeID = this.vehicleTypeID();
@@ -568,10 +584,7 @@ export class ModerPictures implements OnInit {
                   })
                 : undefined,
             pictureModerVote:
-              this.requests() === 1 ||
-              this.requests() === 2 ||
-              this.requests() === 3 ||
-              this.order() === PicturesRequest.Order.ORDER_MODER_VOTES
+              this.requests() === 1 || this.requests() === 2 || this.requests() === 3
                 ? new PictureModerVoteListOptions({
                     voteGtZero: this.requests() === 1,
                     voteLteZero: this.requests() === 2,
@@ -580,7 +593,7 @@ export class ModerPictures implements OnInit {
             replacePicture: this.replace() === true ? new PictureListOptions({}) : undefined,
             statuses: statuses,
           }),
-          order: this.similar() ? PicturesRequest.Order.ORDER_DF_DISTANCE_SIMILARITY : this.order(),
+          order: this.order(),
           page: Number.parseInt(params.get('page') ?? '', 10),
           paginator: true,
         });
@@ -600,9 +613,13 @@ export class ModerPictures implements OnInit {
           },
         }),
         map((response) => {
-          const pictures = (response.items ?? []).map((picture) =>
-            Object.assign(picture, {selected: this.#selected.has(picture.id)}),
-          );
+          const items = response.items ?? [];
+          const visible = new Set(items.map((picture) => picture.id));
+          for (const id of this.#selected) {
+            if (!visible.has(id)) this.#selected.delete(id);
+          }
+          this.hasSelectedItem.set(this.#selected.size > 0);
+          const pictures = items.map((picture) => Object.assign(picture, {selected: this.#selected.has(picture.id)}));
           return {
             chunks: chunkBy<Picture>(pictures, 3),
             paginator: response.paginator,
@@ -612,6 +629,17 @@ export class ModerPictures implements OnInit {
       ),
   });
   protected readonly data = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
+
+  readonly #owners = rxResource({
+    id: 'moder-pictures-owners',
+    params: () =>
+      this.data()
+        ?.pictures.map((picture) => picture.ownerId)
+        .filter((id) => id && id !== '0'),
+    stream: ({params}) => this.#userService.getUserMap$(params).pipe(map((owners) => Object.fromEntries(owners))),
+  });
+  protected readonly owners = computed(() => (this.#owners.hasValue() ? this.#owners.value() : undefined));
+  protected readonly busy = computed(() => this.invalidDate() || this.bulkUpdating() || this.dataResource.isLoading());
 
   protected readonly moderVoteTemplatesResource = this.#moderVoteTemplateService.getTemplatesResource();
   protected readonly moderVoteTemplateOptions = computed(() =>
@@ -629,7 +657,11 @@ export class ModerPictures implements OnInit {
 
   protected onAddedFromChanged(): void {
     const value = this.addedFrom().value();
-    void this.#router.navigate([], {queryParams: {added_from: value || null}, queryParamsHandling: 'merge'});
+    if (this.invalidDate()) return;
+    void this.#router.navigate([], {
+      queryParams: {added_from: value || null, page: null},
+      queryParamsHandling: 'merge',
+    });
   }
 
   private convertStatuses(status: null | string): PictureStatus[] | undefined {
@@ -671,9 +703,11 @@ export class ModerPictures implements OnInit {
     // is the only source feeding this typeahead, and it resolves Item[].
     const selected = e.item as Item;
     e.preventDefault();
+    this.itemID.set(selected.id);
     this.itemQuery().value.set(selected.nameText);
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         item_id: selected.id,
       },
       queryParamsHandling: 'merge',
@@ -683,9 +717,11 @@ export class ModerPictures implements OnInit {
   protected excludeItemOnSelect(e: NgbTypeaheadSelectItemEvent): void {
     const selected = e.item as Item;
     e.preventDefault();
+    this.excludeItemID.set(selected.id);
     this.excludeItemQuery().value.set(selected.nameText);
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         exclude_item_id: selected.id,
       },
       queryParamsHandling: 'merge',
@@ -696,6 +732,7 @@ export class ModerPictures implements OnInit {
     this.itemQuery().value.set('');
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         item_id: null,
       },
       queryParamsHandling: 'merge',
@@ -706,6 +743,7 @@ export class ModerPictures implements OnInit {
     this.excludeItemQuery().value.set('');
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         exclude_item_id: null,
       },
       queryParamsHandling: 'merge',
@@ -717,9 +755,11 @@ export class ModerPictures implements OnInit {
     // this typeahead, and it resolves User[].
     const selected = e.item as User;
     e.preventDefault();
+    this.ownerID.set(selected.id);
     this.ownerQuery().value.set(selected.name);
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         owner_id: selected.id,
       },
       queryParamsHandling: 'merge',
@@ -730,6 +770,7 @@ export class ModerPictures implements OnInit {
     this.ownerQuery().value.set('');
     void this.#router.navigate([], {
       queryParams: {
+        page: null,
         owner_id: null,
       },
       queryParamsHandling: 'merge',
@@ -752,10 +793,11 @@ export class ModerPictures implements OnInit {
   }
 
   private moderatePictures(pictures: Picture[], update: (picture: Picture) => Observable<unknown>): void {
-    if (this.bulkUpdating()) {
+    if (this.busy()) {
       return;
     }
 
+    const selection = this.#selected;
     const selected = pictures.filter((picture) => this.#selected.has(picture.id));
     if (selected.length === 0) {
       return;
@@ -783,6 +825,7 @@ export class ModerPictures implements OnInit {
         }),
       )
       .subscribe((completedIds) => {
+        if (selection !== this.#selected) return;
         for (const id of completedIds) this.#selected.delete(id);
         this.hasSelectedItem.set(this.#selected.size > 0);
         this.dataResource.reload();
@@ -790,11 +833,15 @@ export class ModerPictures implements OnInit {
   }
 
   protected openBulkEditModal(): void {
-    if (this.bulkUpdating()) {
+    if (this.busy()) {
       return;
     }
 
-    if (!this.#selected.size) return;
+    const selection = this.#selected;
+    const ids = this.data()
+      ?.pictures.filter((picture) => selection.has(picture.id))
+      .map((picture) => picture.id);
+    if (!ids?.length) return;
     let canDismiss = () => true;
     const modalRef = this.#modalService.open(ModerPicturesBulkEditModal, {
       centered: true,
@@ -803,9 +850,10 @@ export class ModerPictures implements OnInit {
     });
     const componentRef = getModalComponentRef<ModerPicturesBulkEditModal>(modalRef);
     canDismiss = () => !componentRef.instance.saving();
-    componentRef.setInput('pictureIds', [...this.#selected]);
+    componentRef.setInput('pictureIds', ids);
 
     componentRef.instance.applied.subscribe((completed) => {
+      if (selection !== this.#selected) return;
       for (const id of completed) this.#selected.delete(id);
       this.hasSelectedItem.set(this.#selected.size > 0);
       this.dataResource.reload();

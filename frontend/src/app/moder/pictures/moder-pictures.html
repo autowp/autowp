@@ -54,7 +54,7 @@
     class="nav-link me-1"
     routerLink="/moder/pictures"
     i18n
-    [queryParams]="{order: PicturesRequest.Order.ORDER_COMMENTS, comments: 1}"
+    [queryParams]="{order: PicturesRequest.Order.ORDER_COMMENTS, comments: true}"
     >Comments</a
   >
   <a
@@ -98,7 +98,7 @@
               routerLink="."
               queryParamsHandling="merge"
               [class.active]="option.value === status()"
-              [queryParams]="{status: option.value}"
+              [queryParams]="{page: null, status: option.value}"
               >{{ option.name }}</a
             >
           }
@@ -126,7 +126,7 @@
               routerLink="."
               queryParamsHandling="merge"
               [class.active]="option.value === vehicleTypeID()"
-              [queryParams]="{vehicle_type_id: option.value}"
+              [queryParams]="{page: null, vehicle_type_id: option.value}"
               >{{ '...'.repeat(option.deep) }}{{ option.name }}</a
             >
           }
@@ -154,7 +154,7 @@
               routerLink="."
               queryParamsHandling="merge"
               [class.active]="option.value === perspectiveID()"
-              [queryParams]="{perspective_id: option.value}"
+              [queryParams]="{page: null, perspective_id: option.value}"
               >{{ option.name }}</a
             >
           }
@@ -179,6 +179,7 @@
           (selectItem)="itemOnSelect($event)"
         />
         <button class="btn btn-outline-secondary" type="button" [disabled]="!itemID()" (click)="clearItem()">
+          <span class="visually-hidden" i18n>Remove</span>&ngsp;<span class="visually-hidden" i18n>Item</span>
           <span class="bi bi-x" aria-hidden="true"></span>
         </button>
       </div>
@@ -203,6 +204,7 @@
           [disabled]="!excludeItemID()"
           (click)="clearExcludeItem()"
         >
+          <span class="visually-hidden" i18n>Remove</span>&ngsp;<span class="visually-hidden" i18n>Exclude item</span>
           <span class="bi bi-x" aria-hidden="true"></span>
         </button>
       </div>
@@ -229,7 +231,7 @@
               routerLink="."
               queryParamsHandling="merge"
               [class.active]="option.value === comments()"
-              [queryParams]="{comments: option.value}"
+              [queryParams]="{page: null, comments: option.value}"
               >{{ option.name }}</a
             >
           }
@@ -253,7 +255,14 @@
           [class.border-primary]="ownerID()"
           (selectItem)="ownerOnSelect($event)"
         />
-        <button class="btn btn-outline-secondary" type="button" [disabled]="!ownerID()" (click)="clearOwner()">
+        <button
+          class="btn btn-outline-secondary"
+          type="button"
+          aria-label="Clear user filter"
+          i18n-aria-label="@@attrs-change-log.clear-user"
+          [disabled]="!ownerID()"
+          (click)="clearOwner()"
+        >
           <span class="bi bi-x" aria-hidden="true"></span>
         </button>
       </div>
@@ -273,14 +282,14 @@
             }
           }
         </button>
-        <div ngbDropdownMenu aria-labelledby="dropdownMenuButton">
+        <div ngbDropdownMenu>
           @for (option of replaceOptions; track option) {
             <a
               class="dropdown-item"
               routerLink="."
               queryParamsHandling="merge"
               [class.active]="option.value === replace()"
-              [queryParams]="{replace: option.value}"
+              [queryParams]="{page: null, replace: option.value}"
               >{{ option.name }}</a
             >
           }
@@ -301,14 +310,14 @@
             }
           }
         </button>
-        <div ngbDropdownMenu aria-labelledby="dropdownMenuButton">
+        <div ngbDropdownMenu>
           @for (option of copyrightsOptions; track option) {
             <a
               class="dropdown-item"
               routerLink="."
               queryParamsHandling="merge"
               [class.active]="option.value === copyrights()"
-              [queryParams]="{copyrights: option.value}"
+              [queryParams]="{page: null, copyrights: option.value}"
               >{{ option.name }}</a
             >
           }
@@ -329,14 +338,14 @@
             }
           }
         </button>
-        <div ngbDropdownMenu aria-labelledby="dropdownMenuButton">
+        <div ngbDropdownMenu>
           @for (option of licenseFilterOptions; track option) {
             <a
               class="dropdown-item"
               routerLink="."
               queryParamsHandling="merge"
               [class.active]="option.value === licenseFilter()"
-              [queryParams]="{license: option.value}"
+              [queryParams]="{page: null, license: option.value}"
               >{{ option.name }}</a
             >
           }
@@ -357,7 +366,7 @@
             }
           }
         </button>
-        <ul ngbDropdownMenu aria-labelledby="dropdownMenuButton">
+        <ul ngbDropdownMenu>
           @for (option of requestsOptions; track option) {
             <li>
               <a
@@ -365,7 +374,7 @@
                 routerLink="."
                 queryParamsHandling="merge"
                 [class.active]="option.value === requests()"
-                [queryParams]="{requests: option.value}"
+                [queryParams]="{page: null, requests: option.value}"
                 >{{ option.name }}</a
               >
             </li>
@@ -376,13 +385,17 @@
       <div class="mb-3">
         <label i18n for="added_from">Added from (date)</label>
         <input
+          #dateInput
           type="text"
           id="added_from"
           class="form-control"
           placeholder="2010-01-28"
+          aria-describedby="date-format"
           [formField]="addedFrom"
+          [class.is-invalid]="invalidDate()"
+          [attr.aria-invalid]="invalidDate()"
           (change)="onAddedFromChanged()"
-        />
+        /><span id="date-format" class="invalid-feedback">{{ dateInput.placeholder }}</span>
       </div>
 
       <a
@@ -391,7 +404,7 @@
         queryParamsHandling="merge"
         [class.btn-primary]="specialName()"
         [class.btn-outline-secondary]="!specialName()"
-        [queryParams]="{special_name: specialName() ? null : 'true'}"
+        [queryParams]="{page: null, special_name: specialName() ? null : 'true'}"
       >
         <ng-container i18n>Special name only</ng-container>
       </a>
@@ -402,7 +415,7 @@
         queryParamsHandling="merge"
         [class.btn-primary]="lost()"
         [class.btn-outline-secondary]="!lost()"
-        [queryParams]="{lost: lost() ? null : 'true'}"
+        [queryParams]="{page: null, lost: lost() ? null : 'true'}"
       >
         <ng-container i18n>Not linked</ng-container>
       </a>
@@ -413,7 +426,7 @@
         queryParamsHandling="merge"
         [class.btn-primary]="gps()"
         [class.btn-outline-secondary]="!gps()"
-        [queryParams]="{gps: gps() ? null : 'true'}"
+        [queryParams]="{page: null, gps: gps() ? null : 'true'}"
       >
         <ng-container i18n>With coordinates</ng-container>
       </a>
@@ -424,33 +437,35 @@
         queryParamsHandling="merge"
         [class.btn-primary]="similar()"
         [class.btn-outline-secondary]="!similar()"
-        [queryParams]="{similar: similar() ? null : 'true'}"
+        [queryParams]="{page: null, similar: similar() ? null : 'true'}"
       >
         <ng-container i18n>Similar</ng-container>
       </a>
 
-      <div class="btn-group mb-3" ngbDropdown>
-        <button class="btn btn-outline-secondary btn-block" ngbDropdownToggle type="button" id="dropdownMenuButton">
-          <ng-container i18n>Order by</ng-container>:
-          @for (option of orderOptions; track option) {
-            @if (option.value === order()) {
-              {{ option.name }}
+      @if (!similar()) {
+        <div class="btn-group mb-3" ngbDropdown>
+          <button class="btn btn-outline-secondary btn-block" ngbDropdownToggle type="button">
+            <ng-container i18n>Order by</ng-container>:
+            @for (option of orderOptions; track option) {
+              @if (option.value === order()) {
+                {{ option.name }}
+              }
             }
-          }
-        </button>
-        <div ngbDropdownMenu aria-labelledby="dropdownMenuButton">
-          @for (option of orderOptions; track option) {
-            <a
-              class="dropdown-item"
-              routerLink="."
-              queryParamsHandling="merge"
-              [class.active]="option.value === order()"
-              [queryParams]="{order: option.value}"
-              >{{ option.name }}</a
-            >
-          }
+          </button>
+          <div ngbDropdownMenu>
+            @for (option of orderOptions; track option) {
+              <a
+                class="dropdown-item"
+                routerLink="."
+                queryParamsHandling="merge"
+                [class.active]="option.value === order()"
+                [queryParams]="{page: null, order: option.value}"
+                >{{ option.name }}</a
+              >
+            }
+          </div>
         </div>
-      </div>
+      }
     </div>
   </div>
   <div class="col-lg-8 col-md-8">
@@ -476,19 +491,14 @@
             type="button"
             class="btn btn-success"
             i18n
-            [disabled]="!hasSelectedItem() || bulkUpdating()"
+            [disabled]="!hasSelectedItem() || busy()"
             (click)="acceptPictures(data.pictures)"
           >
             Accept
           </button>
         }
         <div class="btn-group" ngbDropdown>
-          <button
-            class="btn btn-success"
-            ngbDropdownToggle
-            type="button"
-            [disabled]="!hasSelectedItem() || bulkUpdating()"
-          >
+          <button class="btn btn-success" ngbDropdownToggle type="button" [disabled]="!hasSelectedItem() || busy()">
             <ng-container i18n>Want accept</ng-container>
             <span class="caret" aria-hidden="true"></span>
           </button>
@@ -499,7 +509,7 @@
                   <button
                     type="button"
                     class="dropdown-item"
-                    [disabled]="bulkUpdating()"
+                    [disabled]="busy()"
                     (click)="votePictures(data.pictures, template.vote, template.message)"
                   >
                     {{ template.message }}
@@ -510,12 +520,7 @@
           }
         </div>
         <div class="btn-group" ngbDropdown>
-          <button
-            class="btn btn-danger"
-            ngbDropdownToggle
-            type="button"
-            [disabled]="!hasSelectedItem() || bulkUpdating()"
-          >
+          <button class="btn btn-danger" ngbDropdownToggle type="button" [disabled]="!hasSelectedItem() || busy()">
             <ng-container i18n>Want delete</ng-container>
             <span class="caret" aria-hidden="true"></span>
           </button>
@@ -526,7 +531,7 @@
                   <button
                     type="button"
                     class="dropdown-item"
-                    [disabled]="bulkUpdating()"
+                    [disabled]="busy()"
                     (click)="votePictures(data.pictures, template.vote, template.message)"
                   >
                     {{ template.message }}
@@ -540,7 +545,7 @@
           type="button"
           class="btn btn-secondary"
           i18n
-          [disabled]="!hasSelectedItem() || bulkUpdating()"
+          [disabled]="!hasSelectedItem() || busy()"
           (click)="openBulkEditModal()"
         >
           Set licence, source, author…
@@ -560,6 +565,8 @@
                 [picture]="picture"
                 [route]="['/picture', picture.identity]"
                 [selectable]="true"
+                [selectionDisabled]="busy()"
+                [owner]="owners()?.[picture.ownerId] ?? null"
                 (selected)="onPictureSelect($event, picture)"
               />
             </div>

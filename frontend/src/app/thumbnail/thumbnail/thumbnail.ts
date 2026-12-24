@@ -47,6 +47,8 @@ export class Thumbnail implements OnInit {
 
   readonly route = input.required<string[]>();
 
+  readonly owner = input<null | User>();
+  readonly selectionDisabled = input(false);
   readonly selectable = input(false);
   readonly selected = output<boolean>();
 
@@ -76,19 +78,21 @@ export class Thumbnail implements OnInit {
   // Built in ngOnInit() (with an explicit injector) rather than as a field initializer, like
   // Comments's: its TransferState `id` has to be derived from `picture`, a *required*
   // input, which Angular's compiler forbids reading at field-initializer time.
-  protected ownerResource!: ResourceRef<null | undefined | User>;
+  protected ownerResource?: ResourceRef<null | undefined | User>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so a transient error here (this card has no inline slot for an error
   // message, and this component renders once per picture on list pages) just leaves the owner
   // line off the card instead of taking the whole list down.
-  protected readonly ownerData = computed(() =>
-    this.ownerResource.hasValue() ? this.ownerResource.value() : undefined,
-  );
+  protected readonly ownerData = computed(() => {
+    if (this.owner() !== undefined) return this.owner();
+    return this.ownerResource?.hasValue() ? this.ownerResource.value() : undefined;
+  });
 
   protected readonly PictureStatus = PictureStatus;
 
   ngOnInit(): void {
+    if (this.owner() !== undefined) return;
     // `id` (keyed by the owner) makes this resource seed itself from TransferState on hydration.
     // Without it the owner line in the template - rendered inside an `@if (ownerData(); as owner)`
     // and present in the SSR output, since the server waits for this resource - would be missing
