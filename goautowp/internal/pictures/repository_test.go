@@ -121,8 +121,7 @@ func repository(t *testing.T) (*goqu.Database, *Repository) {
 func createTestPicture(t *testing.T, db *goqu.Database, ownerID sql.NullInt64) int64 {
 	t.Helper()
 
-	random := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // Fixture data only.
-	identity := "t" + strconv.Itoa(int(random.Uint32()%100000))
+	repo := new(Repository)
 
 	var pgIP schema.NullInet
 
@@ -135,16 +134,24 @@ func createTestPicture(t *testing.T, db *goqu.Database, ownerID sql.NullInt64) i
 	// any particular starting status, and Inbox would race against TestInbox's
 	// unscoped inbox-count assertion elsewhere in the suite (both hit the same shared
 	// Postgres test DB, and `go test ./...` runs packages concurrently).
-	success, err := db.Insert(schema.PictureTable).Rows(schema.PictureRow{
-		Identity:  identity,
-		Status:    schema.PictureStatusRemoved,
-		IP:        pgIP,
-		CreatedAt: time.Now(),
-		OwnerID:   ownerID,
-		Point:     schema.NullPoint{Valid: false},
-	}).Returning(schema.PictureTableIDCol).Executor().ScanValContext(t.Context(), &id)
-	require.NoError(t, err)
-	require.True(t, success)
+	const maxAttempts = 5
+	for range maxAttempts {
+		success, insertErr := db.Insert(schema.PictureTable).Rows(schema.PictureRow{
+			Identity:  repo.randomIdentity(),
+			Status:    schema.PictureStatusRemoved,
+			IP:        pgIP,
+			CreatedAt: time.Now(),
+			OwnerID:   ownerID,
+			Point:     schema.NullPoint{Valid: false},
+		}).OnConflict(goqu.DoNothing()).Returning(schema.PictureTableIDCol).Executor().ScanValContext(t.Context(), &id)
+		require.NoError(t, insertErr)
+
+		if success {
+			return id
+		}
+	}
+
+	t.Fatal("could not allocate a unique test picture identity")
 
 	return id
 }
