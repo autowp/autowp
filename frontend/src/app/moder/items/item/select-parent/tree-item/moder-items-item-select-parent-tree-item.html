@@ -1,6 +1,6 @@
 <app-resource-status [resource]="childsResource" />
 @if (item(); as item) {
-  @if (item.childsCount > 0) {
+  @if (item.childsCount > 0 && !isDisabled()) {
     <div>
       @if (open()) {
         <i class="bi bi-folder2-open" aria-hidden="true"></i>
@@ -25,12 +25,15 @@
           @if (childsResource.hasValue() ? childsResource.value() : undefined; as childs) {
             @for (child of childs; track child) {
               <li class="car-node">
-                <app-moder-items-item-select-parent-tree
-                  [itemParent]="child"
-                  [disableItemID]="disableItemID()"
-                  [order]="ItemParentsRequest.Order.AUTO"
-                  (selected)="onSelect($event)"
-                />
+                @if (child.item; as node) {
+                  <app-moder-items-item-select-parent-tree-item
+                    [item]="node"
+                    [typeID]="child.type"
+                    [disableItemID]="disableItemID()"
+                    [order]="ItemParentsRequest.Order.AUTO"
+                    (selected)="onSelect($event)"
+                  />
+                }
               </li>
             }
           }

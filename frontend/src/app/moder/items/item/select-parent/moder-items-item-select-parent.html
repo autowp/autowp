@@ -9,7 +9,7 @@
     <li class="breadcrumb-item">
       <a routerLink="/moder/items" i18n>Items</a>
     </li>
-    @if (item$ | async; as item) {
+    @if (item(); as item) {
       <li class="breadcrumb-item">
         <a [routerLink]="['/moder/items/item', item.id]" [innerHTML]="item.nameHtml"></a>
       </li>
@@ -21,11 +21,13 @@
   <h1 i18n>Parent selection</h1>
 </div>
 
-@if (itemID$ | async; as itemID) {
-  @if (tab$ | async; as tab) {
-    <!-- prettier-ignore -->
-    <div class="nav nav-pills section-spacing">
-      @if (showCatalogueTab$ | async) {
+<app-resource-status [resource]="resource" />
+@if (item()?.id; as itemID) {
+  <div [inert]="busy()" [attr.aria-busy]="busy()">
+    @if (tab(); as tab) {
+      <!-- prettier-ignore -->
+      <div class="nav nav-pills section-spacing">
+      @if (tabs().catalogue) {
         <a
           class="nav-link"
           [class.active]="tab === 'catalogue'"
@@ -35,7 +37,7 @@
           <i class="bi bi-list" aria-hidden="true"></i>
           &ngsp;<ng-container i18n>Catalogue</ng-container>
         </a>
-      }@if (showBrandsTab$ | async) {
+      }@if (tabs().brands) {
         <a
           class="nav-link"
           [class.active]="tab === 'brands'"
@@ -54,7 +56,7 @@
         <i class="bi bi-tag-fill" aria-hidden="true"></i>
         &ngsp;<ng-container i18n>Categories</ng-container>
       </a
-      >@if (showTwinsTab$ | async) {
+      >@if (tabs().twins) {
         <a
           class="nav-link"
           [class.active]="tab === 'twins'"
@@ -64,7 +66,7 @@
           <i class="bi bi-circle-half" aria-hidden="true"></i>
           &ngsp;<ng-container i18n>Twins</ng-container>
         </a>
-      }@if (showFactoriesTab$ | async) {
+      }@if (tabs().factories) {
         <a
           class="nav-link"
           [class.active]="tab === 'factories'"
@@ -76,22 +78,23 @@
         >
       }
     </div>
-    @if (tab === 'catalogue') {
-      @if (item$ | async; as item) {
-        <app-moder-items-item-select-parent-catalogue
-          [itemID]="itemID"
-          [itemTypeID]="item.itemTypeId"
-          (selected)="select(itemID, $event)"
-        />
+      @if (tab === 'catalogue') {
+        @if (item(); as item) {
+          <app-moder-items-item-select-parent-catalogue
+            [itemID]="itemID"
+            [itemTypeID]="item.itemTypeId"
+            (selected)="select(itemID, $event)"
+          />
+        }
+      } @else if (tab === 'brands') {
+        <app-moder-items-item-select-parent-brands (selected)="select(itemID, $event)" />
+      } @else if (tab === 'categories') {
+        <app-moder-items-item-select-parent-categories [itemID]="itemID" (selected)="select(itemID, $event)" />
+      } @else if (tab === 'twins') {
+        <app-moder-items-item-select-parent-twins [itemID]="itemID" (selected)="select(itemID, $event)" />
+      } @else if (tab === 'factories') {
+        <app-moder-items-item-select-parent-factories [itemID]="itemID" (selected)="select(itemID, $event)" />
       }
-    } @else if (tab === 'brands') {
-      <app-moder-items-item-select-parent-brands (selected)="select(itemID, $event)" />
-    } @else if (tab === 'categories') {
-      <app-moder-items-item-select-parent-categories [itemID]="itemID" (selected)="select(itemID, $event)" />
-    } @else if (tab === 'twins') {
-      <app-moder-items-item-select-parent-twins [itemID]="itemID" (selected)="select(itemID, $event)" />
-    } @else if (tab === 'factories') {
-      <app-moder-items-item-select-parent-factories [itemID]="itemID" (selected)="select(itemID, $event)" />
     }
-  }
+  </div>
 }

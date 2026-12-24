@@ -2,7 +2,7 @@ import type {Item} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject, output} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {ActivatedRoute, Router} from '@angular/router';
+import {ActivatedRoute} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
@@ -11,6 +11,7 @@ import {map} from 'rxjs';
 
 import {chunk} from '../../../../../chunk';
 import {Paginator} from '../../../../../paginator/paginator/paginator';
+import {parentSearch} from '../parent-search';
 
 @Component({
   selector: 'app-moder-items-item-select-parent-brands',
@@ -20,9 +21,9 @@ import {Paginator} from '../../../../../paginator/paginator/paginator';
 })
 export class ModerItemsItemSelectParentBrands {
   readonly #route = inject(ActivatedRoute);
-  readonly #router = inject(Router);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
+  protected readonly doSearch = parentSearch();
 
   readonly selected = output<string>();
 
@@ -31,7 +32,7 @@ export class ModerItemsItemSelectParentBrands {
     {requireSync: true},
   );
 
-  readonly #search = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('search'))), {
+  protected readonly search = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('search'))), {
     requireSync: true,
   });
 
@@ -39,7 +40,7 @@ export class ModerItemsItemSelectParentBrands {
     // Only one select-parent tab is rendered at a time; seeds status as resolved from
     // TransferState on hydration, avoiding a loading-state blink.
     id: 'moder-select-parent-brands',
-    params: () => ({page: this.#page(), search: this.#search()}),
+    params: () => ({page: this.#page(), search: this.search()}),
     stream: ({params: {page, search}}) => {
       const trimmed = search?.trim() ?? '';
 
@@ -66,13 +67,6 @@ export class ModerItemsItemSelectParentBrands {
   });
 
   protected readonly errorMessage = errorMessage;
-
-  protected doSearch(search: string) {
-    void this.#router.navigate([], {
-      queryParams: {search},
-      queryParamsHandling: 'merge',
-    });
-  }
 
   protected onSelect(itemID: string) {
     this.selected.emit(itemID);

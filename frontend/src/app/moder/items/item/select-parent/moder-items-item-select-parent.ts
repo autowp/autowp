@@ -1,10 +1,7 @@
 import type {OnInit} from '@angular/core';
-import type {Item} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe} from '@angular/common';
-import {HttpErrorResponse} from '@angular/common/http';
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {ItemFields, ItemParent, ItemRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
@@ -12,7 +9,9 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {catchError, distinctUntilChanged, EMPTY, map, shareReplay, switchMap} from 'rxjs';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError} from 'app/grpc';
+import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../../../toasts/toasts.service';
 import {ModerItemsItemSelectParentBrands} from './brands/moder-items-item-select-parent-brands';
@@ -30,7 +29,7 @@ import {ModerItemsItemSelectParentTwins} from './twins/moder-items-item-select-p
     ModerItemsItemSelectParentCategories,
     ModerItemsItemSelectParentTwins,
     ModerItemsItemSelectParentFactories,
-    AsyncPipe,
+    ResourceStatus,
   ],
   templateUrl: './moder-items-item-select-parent.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,57 +43,47 @@ export class ModerItemsItemSelectParent implements OnInit {
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  protected readonly tab$ = this.#route.queryParamMap.pipe(
-    map((params) => params.get('tab') ?? 'catalogue'),
-    distinctUntilChanged(),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
-
-  protected readonly itemID$: Observable<string> = this.#route.paramMap.pipe(
-    map((params) => params.get('id')),
-    map((itemID) => itemID ?? ''),
-    distinctUntilChanged(),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
-
-  protected readonly item$: Observable<Item> = this.itemID$.pipe(
-    switchMap((itemID) =>
+  readonly #destroy = inject(DestroyRef);
+  protected readonly busy = signal(false);
+  readonly #id = toSignal(this.#route.paramMap.pipe(map((params) => params.get('id') ?? '')), {requireSync: true});
+  readonly #tab = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('tab'))), {requireSync: true});
+  protected readonly resource = rxResource({
+    params: () => this.#id(),
+    stream: ({params: id}) =>
       this.#itemsClient.item(
         new ItemRequest({
-          fields: new ItemFields({
-            nameHtml: true,
-            nameText: true,
-          }),
-          id: itemID,
+          id,
           language: this.#languageService.language,
+          fields: new ItemFields({nameHtml: true, nameText: true}),
         }),
       ),
-    ),
-    catchError((error: unknown) => {
-      if (error instanceof HttpErrorResponse && error.status === 404) {
-        this.#notFound.report();
-        return EMPTY;
-      }
-      this.#toastService.handleError(error);
-      return EMPTY;
-    }),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
+  });
+  protected readonly item = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
+  protected readonly tabs = computed(() => {
+    const type = this.item()?.itemTypeId ?? ItemType.ITEM_TYPE_UNKNOWN;
+    const factory = [ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(type);
+    const catalogue = factory || type === ItemType.ITEM_TYPE_BRAND;
+    return {
+      catalogue,
+      brands: catalogue,
+      categories: true,
+      twins: type === ItemType.ITEM_TYPE_VEHICLE,
+      factories: factory,
+    };
+  });
+  protected readonly tab = computed(() => {
+    const tabs = this.tabs();
+    return (
+      Object.entries(tabs).find(([key, visible]) => visible && key === this.#tab())?.[0] ??
+      (tabs.catalogue ? 'catalogue' : 'categories')
+    );
+  });
 
-  protected readonly showCatalogueTab$ = this.item$.pipe(
-    map((item) =>
-      [ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(item.itemTypeId),
-    ),
-  );
-  protected readonly showBrandsTab$ = this.item$.pipe(
-    map((item) =>
-      [ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(item.itemTypeId),
-    ),
-  );
-  protected readonly showTwinsTab$ = this.item$.pipe(map((item) => item.itemTypeId === ItemType.ITEM_TYPE_VEHICLE));
-  protected readonly showFactoriesTab$ = this.item$.pipe(
-    map((item) => [ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(item.itemTypeId)),
-  );
+  constructor() {
+    effect(() => {
+      if (isNotFoundError(this.resource.error())) this.#notFound.report();
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({
@@ -103,27 +92,19 @@ export class ModerItemsItemSelectParent implements OnInit {
     });
   }
 
-  protected select(itemID: string, parentID: string) {
-    this.#itemsClient
-      .createItemParent(
-        new ItemParent({
-          itemId: itemID,
-          parentId: parentID,
-        }),
-      )
-      .subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          void this.#router.navigate(['/moder/items/item', itemID], {
-            queryParams: {
-              tab: 'catalogue',
-            },
-          });
-        },
-      });
-
-    return false;
+  protected async select(itemID: string, parentId: string) {
+    if (this.busy() || this.#id() !== itemID || itemID === parentId) return;
+    this.busy.set(true);
+    const url = this.#router.url;
+    try {
+      await firstValueFrom(this.#itemsClient.createItemParent(new ItemParent({itemId: itemID, parentId})));
+      if (!this.#destroy.destroyed && this.#router.url === url && this.#id() === itemID) {
+        void this.#router.navigate(['/moder/items/item', itemID], {queryParams: {tab: 'catalogue'}});
+      }
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.busy.set(false);
+    }
   }
 }

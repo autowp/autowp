@@ -2,11 +2,12 @@ import type {Item} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {ActivatedRoute, Router, RouterLink} from '@angular/router';
+import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
   ItemListOptions,
   ItemParentCacheListOptions,
+  ItemParentFields,
   ItemParentListOptions,
   ItemParentsRequest,
   ItemsRequest,
@@ -20,35 +21,36 @@ import {map, of, tap} from 'rxjs';
 import {chunk} from '../../../../../chunk';
 import {Paginator} from '../../../../../paginator/paginator/paginator';
 import {ToastsService} from '../../../../../toasts/toasts.service';
-import {ModerItemsItemSelectParentTree} from '../tree/moder-items-item-select-parent-tree';
+import {parentSearch} from '../parent-search';
+import {ModerItemsItemSelectParentTreeItem} from '../tree-item/moder-items-item-select-parent-tree-item';
 
 @Component({
   selector: 'app-moder-items-item-select-parent-catalogue',
-  imports: [ResourceStatus, RouterLink, Paginator, ModerItemsItemSelectParentTree],
+  imports: [ResourceStatus, RouterLink, Paginator, ModerItemsItemSelectParentTreeItem],
   templateUrl: './moder-items-item-select-parent-catalogue.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemSelectParentCatalogue {
   readonly #route = inject(ActivatedRoute);
   readonly #toastService = inject(ToastsService);
-  readonly #router = inject(Router);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
+  protected readonly doSearch = parentSearch();
 
   readonly selected = output<string>();
 
   readonly itemID = input.required<string>();
 
   readonly itemTypeID = input.required<ItemType>();
-  readonly #query = toSignal(this.#route.queryParamMap, {requireSync: true});
+  protected readonly query = toSignal(this.#route.queryParamMap, {requireSync: true});
   protected readonly catalogueBrandsResource = rxResource({
     params: () =>
-      this.#query().get('brand_id')
+      this.query().get('brand_id')
         ? null
         : {
             itemTypeID: this.itemTypeID(),
-            search: this.#query().get('search')?.trim() ?? '',
-            page: Number.parseInt(this.#query().get('page') ?? '', 10) || 0,
+            search: this.query().get('search')?.trim() ?? '',
+            page: Number.parseInt(this.query().get('page') ?? '', 10) || 0,
           },
     stream: ({params}) =>
       params === null
@@ -84,9 +86,9 @@ export class ModerItemsItemSelectParentCatalogue {
 
   protected readonly catalogueItemsResource = rxResource({
     params: () => {
-      const brandID = this.#query().get('brand_id');
+      const brandID = this.query().get('brand_id');
       return brandID
-        ? {brandID, itemTypeID: this.itemTypeID(), page: Number.parseInt(this.#query().get('page') ?? '', 10) || 0}
+        ? {brandID, itemTypeID: this.itemTypeID(), page: Number.parseInt(this.query().get('page') ?? '', 10) || 0}
         : null;
     },
     stream: ({params}) =>
@@ -94,6 +96,7 @@ export class ModerItemsItemSelectParentCatalogue {
         ? of(undefined)
         : this.#itemsClient.getItemParents(
             new ItemParentsRequest({
+              fields: new ItemParentFields({item: new ItemFields({childsCount: true, nameHtml: true})}),
               language: this.#languageService.language,
               limit: 100,
               options: new ItemParentListOptions({
@@ -107,13 +110,6 @@ export class ModerItemsItemSelectParentCatalogue {
   });
 
   protected readonly ItemParentsRequest = ItemParentsRequest;
-
-  protected doSearch(search: string) {
-    void this.#router.navigate([], {
-      queryParams: {search},
-      queryParamsHandling: 'merge',
-    });
-  }
 
   protected onSelect(itemID: string) {
     this.selected.emit(itemID);

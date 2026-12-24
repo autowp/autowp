@@ -9,6 +9,7 @@
     class="form-control mb-4"
     placeholder="Type to search …"
     i18n-placeholder
+    [value]="query().get('search') ?? ''"
     (input)="doSearch(catalogueSearch.value)"
   />
   @if (catalogueBrandsResource.hasValue() ? catalogueBrandsResource.value() : undefined; as response) {
@@ -19,7 +20,7 @@
             <a
               routerLink="."
               queryParamsHandling="merge"
-              [queryParams]="{brand_id: item.id}"
+              [queryParams]="{brand_id: item.id, page: null}"
               [innerHTML]="item.nameHtml"
             ></a>
             <br />
@@ -35,12 +36,15 @@
     <ul>
       @for (item of response.items; track item) {
         <li class="car-node">
-          <app-moder-items-item-select-parent-tree
-            [itemParent]="item"
-            [order]="ItemParentsRequest.Order.AUTO"
-            [disableItemID]="itemID() || ''"
-            (selected)="onSelect($event)"
-          />
+          @if (item.item; as node) {
+            <app-moder-items-item-select-parent-tree-item
+              [item]="node"
+              [typeID]="item.type"
+              [order]="ItemParentsRequest.Order.AUTO"
+              [disableItemID]="itemID() || ''"
+              (selected)="onSelect($event)"
+            />
+          }
         </li>
       }
     </ul>
