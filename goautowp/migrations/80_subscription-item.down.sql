@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY user_item_subscribe_item;

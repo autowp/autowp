@@ -266,16 +266,24 @@ func (s *Repository) moveItemParent(
 	ctx context.Context,
 	itemID, parentID, newParentID int64,
 ) (bool, error) {
-	source, err := s.hasParent(ctx, itemID, parentID)
+	var links []schema.ItemParentRow
+
+	err := s.db.From(schema.ItemParentTable).
+		Select(schema.ItemParentTableParentIDCol, schema.ItemParentTableCatnameCol).
+		Where(schema.ItemParentTableItemIDCol.Eq(itemID), schema.ItemParentTableParentIDCol.In(parentID, newParentID)).
+		ScanStructsContext(ctx, &links)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("read parent paths: %w", err)
 	}
 
-	dest, err := s.hasParent(ctx, itemID, newParentID)
-	if err != nil {
-		return false, err
+	paths := make(map[int64]string, len(links))
+	for _, link := range links {
+		paths[link.ParentID] = link.Catname
 	}
 
+	oldCatname, source := paths[parentID]
+
+	_, dest := paths[newParentID]
 	if !source && !dest {
 		return false, ErrParentMissing
 	}
@@ -315,23 +323,14 @@ func (s *Repository) moveItemParent(
 		return false, err
 	}
 
-	return s.moveParentRows(ctx, itemID, parentID, newParentID)
+	return s.moveParentRows(ctx, itemID, parentID, newParentID, oldCatname)
 }
 
-func (s *Repository) moveParentRows(ctx context.Context, itemID, parentID, newParentID int64) (bool, error) {
-	var oldCatname string
-
-	found, err := s.db.From(schema.ItemParentTable).Select(schema.ItemParentTableCatnameCol).
-		Where(schema.ItemParentTableItemIDCol.Eq(itemID), schema.ItemParentTableParentIDCol.Eq(parentID)).
-		ScanValContext(ctx, &oldCatname)
-	if err != nil {
-		return false, fmt.Errorf("read old parent path: %w", err)
-	}
-
-	if !found {
-		return false, nil
-	}
-
+func (s *Repository) moveParentRows(
+	ctx context.Context,
+	itemID, parentID, newParentID int64,
+	oldCatname string,
+) (bool, error) {
 	catname, err := s.availableCatname(ctx, itemID, newParentID, oldCatname)
 	if err != nil {
 		return false, err
