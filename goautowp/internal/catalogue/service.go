@@ -11,10 +11,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
-	"golang.org/x/sync/errgroup"
 )
-
-const catalogueLookupParallelism = 4
 
 var errDatabaseConnectionIsNil = errors.New("database connection is nil")
 
@@ -123,131 +120,82 @@ func (s *Service) Specs(ctx context.Context, parentID int32) ([]*pb.Spec, error)
 	return specs, nil
 }
 
-func (s *Service) PerspectiveGroups(
-	ctx context.Context,
-	pageID int32,
-) ([]*pb.PerspectiveGroup, error) {
-	sqSelect := s.pgDB.Select(schema.PerspectiveGroupTableIDCol, schema.PerspectiveGroupTableNameCol).
-		From(schema.PerspectiveGroupTable).
-		Where(schema.PerspectiveGroupTablePageIDCol.Eq(pageID)).
-		Order(schema.PerspectiveGroupTablePositionCol.Asc())
-
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
-	if err != nil {
-		return nil, fmt.Errorf("catalogue.PerspectiveGroups: query rows: %w", err)
-	}
-	defer util.Close(rows)
-
-	perspectiveGroups := make([]*pb.PerspectiveGroup, 0)
-
-	for rows.Next() {
-		var group pb.PerspectiveGroup
-
-		err = rows.Scan(&group.Id, &group.Name)
-		if err != nil {
-			return nil, fmt.Errorf("catalogue.PerspectiveGroups: scan row: %w", err)
-		}
-
-		perspectiveGroups = append(perspectiveGroups, &group)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("catalogue.PerspectiveGroups: iterate rows: %w", err)
-	}
-
-	group, lookupCtx := errgroup.WithContext(ctx)
-	group.SetLimit(catalogueLookupParallelism)
-
-	for _, item := range perspectiveGroups {
-		group.Go(func() error {
-			values, err := s.Perspectives(lookupCtx, &item.Id)
-			if err != nil {
-				return err
-			}
-
-			item.Perspectives = values
-
-			return nil
-		})
-	}
-
-	if err := group.Wait(); err != nil {
-		return nil, fmt.Errorf("catalogue.PerspectiveGroups: %w", err)
-	}
-
-	return perspectiveGroups, nil
-}
-
 func (s *Service) PerspectivePages(ctx context.Context) ([]*pb.PerspectivePage, error) {
-	sqSelect := s.pgDB.Select(schema.PerspectivePageTableIDCol, schema.PerspectivePageTableNameCol).
+	rows, err := s.pgDB.Select(schema.PerspectivePageTableIDCol, schema.PerspectivePageTableNameCol,
+		schema.PerspectiveGroupTableIDCol, schema.PerspectiveGroupTableNameCol,
+		schema.PerspectiveTableIDCol, schema.PerspectiveTableNameCol).
 		From(schema.PerspectivePageTable).
-		Order(schema.PerspectivePageTableIDCol.Asc())
-
-	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
+		LeftJoin(schema.PerspectiveGroupTable, goqu.On(
+			schema.PerspectivePageTableIDCol.Eq(schema.PerspectiveGroupTablePageIDCol),
+		)).
+		LeftJoin(schema.PerspectiveGroupPerspectiveTable, goqu.On(
+			schema.PerspectiveGroupTableIDCol.Eq(schema.PerspectiveGroupPerspectiveTableGroupIDCol),
+		)).
+		LeftJoin(schema.PerspectiveTable, goqu.On(
+			schema.PerspectiveTableIDCol.Eq(schema.PerspectiveGroupPerspectiveTablePerspectiveIDCol),
+		)).
+		Order(schema.PerspectivePageTableIDCol.Asc(), schema.PerspectiveGroupTablePositionCol.Asc(),
+			schema.PerspectiveGroupTableIDCol.Asc(), schema.PerspectiveGroupPerspectiveTablePositionCol.Asc(),
+			schema.PerspectiveTableIDCol.Asc(),
+		).
+		Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
-		return nil, fmt.Errorf("catalogue.PerspectivePages: query rows: %w", err)
+		return nil, fmt.Errorf("query perspective pages: %w", err)
 	}
 	defer util.Close(rows)
 
-	perspectivePages := make([]*pb.PerspectivePage, 0)
+	pages := make([]*pb.PerspectivePage, 0)
+
+	var (
+		page  *pb.PerspectivePage
+		group *pb.PerspectiveGroup
+	)
 
 	for rows.Next() {
-		var page pb.PerspectivePage
-
-		err = rows.Scan(&page.Id, &page.Name)
-		if err != nil {
-			return nil, fmt.Errorf("catalogue.PerspectivePages: scan row: %w", err)
+		var (
+			pageID                     int32
+			pageName                   string
+			groupID, perspectiveID     sql.NullInt32
+			groupName, perspectiveName sql.NullString
+		)
+		if err := rows.Scan(&pageID, &pageName, &groupID, &groupName, &perspectiveID, &perspectiveName); err != nil {
+			return nil, fmt.Errorf("scan perspective page: %w", err)
 		}
 
-		perspectivePages = append(perspectivePages, &page)
+		if page == nil || page.GetId() != pageID {
+			page = &pb.PerspectivePage{Id: pageID, Name: pageName}
+			pages = append(pages, page)
+			group = nil
+		}
+
+		if !groupID.Valid {
+			continue
+		}
+
+		if group == nil || group.GetId() != groupID.Int32 {
+			group = &pb.PerspectiveGroup{Id: groupID.Int32, Name: groupName.String}
+			page.Groups = append(page.Groups, group)
+		}
+
+		if perspectiveID.Valid {
+			group.Perspectives = append(
+				group.Perspectives,
+				&pb.Perspective{Id: perspectiveID.Int32, Name: perspectiveName.String},
+			)
+		}
 	}
 
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("catalogue.PerspectivePages: iterate rows: %w", err)
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate perspective pages: %w", err)
 	}
 
-	group, lookupCtx := errgroup.WithContext(ctx)
-	group.SetLimit(catalogueLookupParallelism)
-
-	for _, item := range perspectivePages {
-		group.Go(func() error {
-			values, err := s.PerspectiveGroups(lookupCtx, item.GetId())
-			if err != nil {
-				return err
-			}
-
-			item.Groups = values
-
-			return nil
-		})
-	}
-
-	if err := group.Wait(); err != nil {
-		return nil, fmt.Errorf("catalogue.PerspectivePages: %w", err)
-	}
-
-	return perspectivePages, nil
+	return pages, nil
 }
 
-func (s *Service) Perspectives(ctx context.Context, groupID *int32) ([]*pb.Perspective, error) {
+func (s *Service) Perspectives(ctx context.Context) ([]*pb.Perspective, error) {
 	sqSelect := s.pgDB.Select(schema.PerspectiveTableIDCol, schema.PerspectiveTableNameCol).
-		From(schema.PerspectiveTable)
-
-	if groupID != nil {
-		sqSelect = sqSelect.
-			Join(
-				schema.PerspectiveGroupPerspectiveTable,
-				goqu.On(
-					schema.PerspectiveTableIDCol.Eq(
-						schema.PerspectiveGroupPerspectiveTablePerspectiveIDCol,
-					),
-				),
-			).
-			Where(schema.PerspectiveGroupPerspectiveTableGroupIDCol.Eq(*groupID)).
-			Order(schema.PerspectiveGroupPerspectiveTablePositionCol.Asc())
-	} else {
-		sqSelect = sqSelect.Order(schema.PerspectiveTablePositionCol.Asc())
-	}
+		From(schema.PerspectiveTable).
+		Order(schema.PerspectiveTablePositionCol.Asc(), schema.PerspectiveTableIDCol.Asc())
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {

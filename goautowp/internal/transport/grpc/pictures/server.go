@@ -1706,7 +1706,7 @@ func (s *Server) GetPerspectives(
 	ctx context.Context,
 	_ *emptypb.Empty,
 ) (*pb.PerspectivesItems, error) {
-	res, err := s.catalogue.Perspectives(ctx, nil)
+	res, err := s.catalogue.Perspectives(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("pictures.GetPerspectives: Perspectives: %w", err)
 	}
