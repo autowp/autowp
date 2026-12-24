@@ -12,6 +12,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/autowp/goautowp/internal/textstorage"
@@ -1408,6 +1409,9 @@ func TestUpdatePictureCopyrights(t *testing.T) {
 	text, err := textStorageRepository.Text(ctx, pic.GetCopyrightsTextId())
 	require.NoError(t, err)
 	require.Equal(t, "First", text)
+	_, recipient := registerRandomUser(t)
+	require.NoError(t, textStorageRepository.SetText(ctx, pic.GetCopyrightsTextId(), "previous", recipient))
+	require.NoError(t, textStorageRepository.SetText(ctx, pic.GetCopyrightsTextId(), "another edit", recipient))
 
 	_, err = client.UpdatePicture(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
@@ -1436,6 +1440,7 @@ func TestUpdatePictureCopyrights(t *testing.T) {
 	text, err = textStorageRepository.Text(ctx, pic.GetCopyrightsTextId())
 	require.NoError(t, err)
 	require.Equal(t, "Second", text)
+	checkCopyrightDelivery(t, pictureID, recipient)
 
 	pic2, err := client.GetPicture(
 		ctx,
@@ -1449,6 +1454,33 @@ func TestUpdatePictureCopyrights(t *testing.T) {
 	text, err = textStorageRepository.Text(ctx, pic2.GetCopyrightsTextId())
 	require.NoError(t, err)
 	require.Equal(t, "Third", text)
+}
+
+func checkCopyrightDelivery(t *testing.T, pictureID, recipient int64) {
+	t.Helper()
+	ctx := t.Context()
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+	repo, err := cnt.PicturesRepository(ctx)
+	require.NoError(t, err)
+	messages, err := cnt.MessagingRepository(ctx)
+	require.NoError(t, err)
+
+	var ids []int64
+	require.NoError(t, db.From(schema.CopyrightNotification).Select(schema.CopyrightNotificationID).
+		Where(schema.CopyrightPicture.Eq(pictureID)).ScanValsContext(ctx, &ids))
+	require.Len(t, ids, 1)
+
+	inbox := db.From(schema.PersonalMessageTable).Where(schema.PersonalMessageTableToUserIDCol.Eq(recipient))
+	before, err := inbox.CountContext(ctx)
+	require.NoError(t, err)
+
+	delivery := pictures.CopyrightDelivery{Pictures: repo, Hosts: cnt.HostsManager(), Messages: messages}
+	require.NoError(t, delivery.Deliver(ctx, ids[0]))
+	require.NoError(t, delivery.Deliver(ctx, ids[0]))
+	after, err := inbox.CountContext(ctx)
+	require.NoError(t, err)
+	require.Equal(t, before+1, after)
 }
 
 func TestUpdatePictureCopyrightsRecordsGdprObjectionHit(t *testing.T) {

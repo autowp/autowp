@@ -29,7 +29,6 @@ import (
 	"github.com/autowp/goautowp/internal/pictures"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
-	"github.com/autowp/goautowp/internal/textstorage"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemextractor"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
@@ -71,62 +70,59 @@ const (
 type Server struct {
 	pb.UnimplementedPicturesServer
 
-	repository            *pictures.Repository
-	auth                  *authn.Service
-	events                *audit.Recorder
-	hostManager           *hosts.Manager
-	messagingRepository   *messaging.Repository
-	userRepository        *users.Repository
-	duplicateFinder       *duplicatefinder.Finder
-	textStorageRepository *textstorage.Repository
-	itemRepository        *items.Repository
-	locations             map[string]*time.Location
-	locationsMutex        sync.Mutex
-	pictureExtractor      *pictureextractor.Extractor
-	pictureItemExtractor  *pictureitemextractor.Extractor
-	itemExtractor         *itemextractor.Extractor
-	catalogue             *catalogue.Service
-	itemOfDayCached       *itemofdaycache.Cache
-	inboxBrandsCached     *inboxbrands.Cache
+	repository           *pictures.Repository
+	auth                 *authn.Service
+	events               *audit.Recorder
+	hostManager          *hosts.Manager
+	messagingRepository  *messaging.Repository
+	userRepository       *users.Repository
+	duplicateFinder      *duplicatefinder.Finder
+	itemRepository       *items.Repository
+	locations            map[string]*time.Location
+	locationsMutex       sync.Mutex
+	pictureExtractor     *pictureextractor.Extractor
+	pictureItemExtractor *pictureitemextractor.Extractor
+	itemExtractor        *itemextractor.Extractor
+	catalogue            *catalogue.Service
+	itemOfDayCached      *itemofdaycache.Cache
+	inboxBrandsCached    *inboxbrands.Cache
 }
 
 type ServerDependencies struct {
-	Repository            *pictures.Repository
-	Auth                  *authn.Service
-	Events                *audit.Recorder
-	HostManager           *hosts.Manager
-	MessagingRepository   *messaging.Repository
-	UserRepository        *users.Repository
-	DuplicateFinder       *duplicatefinder.Finder
-	TextStorageRepository *textstorage.Repository
-	ItemRepository        *items.Repository
-	PictureExtractor      *pictureextractor.Extractor
-	PictureItemExtractor  *pictureitemextractor.Extractor
-	ItemExtractor         *itemextractor.Extractor
-	Catalogue             *catalogue.Service
-	ItemOfDayCached       *itemofdaycache.Cache
-	InboxBrandsCached     *inboxbrands.Cache
+	Repository           *pictures.Repository
+	Auth                 *authn.Service
+	Events               *audit.Recorder
+	HostManager          *hosts.Manager
+	MessagingRepository  *messaging.Repository
+	UserRepository       *users.Repository
+	DuplicateFinder      *duplicatefinder.Finder
+	ItemRepository       *items.Repository
+	PictureExtractor     *pictureextractor.Extractor
+	PictureItemExtractor *pictureitemextractor.Extractor
+	ItemExtractor        *itemextractor.Extractor
+	Catalogue            *catalogue.Service
+	ItemOfDayCached      *itemofdaycache.Cache
+	InboxBrandsCached    *inboxbrands.Cache
 }
 
 func NewServer(deps ServerDependencies) *Server {
 	return &Server{
-		repository:            deps.Repository,
-		auth:                  deps.Auth,
-		events:                deps.Events,
-		hostManager:           deps.HostManager,
-		messagingRepository:   deps.MessagingRepository,
-		userRepository:        deps.UserRepository,
-		duplicateFinder:       deps.DuplicateFinder,
-		textStorageRepository: deps.TextStorageRepository,
-		itemRepository:        deps.ItemRepository,
-		locations:             make(map[string]*time.Location),
-		locationsMutex:        sync.Mutex{},
-		pictureExtractor:      deps.PictureExtractor,
-		pictureItemExtractor:  deps.PictureItemExtractor,
-		itemExtractor:         deps.ItemExtractor,
-		catalogue:             deps.Catalogue,
-		itemOfDayCached:       deps.ItemOfDayCached,
-		inboxBrandsCached:     deps.InboxBrandsCached,
+		repository:           deps.Repository,
+		auth:                 deps.Auth,
+		events:               deps.Events,
+		hostManager:          deps.HostManager,
+		messagingRepository:  deps.MessagingRepository,
+		userRepository:       deps.UserRepository,
+		duplicateFinder:      deps.DuplicateFinder,
+		itemRepository:       deps.ItemRepository,
+		locations:            make(map[string]*time.Location),
+		locationsMutex:       sync.Mutex{},
+		pictureExtractor:     deps.PictureExtractor,
+		pictureItemExtractor: deps.PictureItemExtractor,
+		itemExtractor:        deps.ItemExtractor,
+		catalogue:            deps.Catalogue,
+		itemOfDayCached:      deps.ItemOfDayCached,
+		inboxBrandsCached:    deps.InboxBrandsCached,
 	}
 }
 
@@ -1853,11 +1849,9 @@ func (s *pictureEdit) setPictureCopyrights(
 			return status.Error(codes.Internal, err.Error())
 		}
 
-		s.edit.AfterCommit(func(ctx context.Context) {
-			if err := s.server.notifyCopyrightsEdited(ctx, pictureID, textID, userCtx.UserID); err != nil {
-				logging.Errorf("notify copyrights for picture %d: %s", pictureID, err)
-			}
-		})
+		if err := s.edit.QueueCopyrights(ctx, pictureID, textID, userCtx.UserID); err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
 
 		if _, err = s.edit.Compliance().RecordTextMatches(ctx, copyrights, pictureID); err != nil {
 			return status.Error(codes.Internal, err.Error())
@@ -2225,71 +2219,6 @@ func (s *Server) enforcePictureImageOperation(
 	}
 
 	return userCtx.UserID, nil
-}
-
-func (s *Server) notifyCopyrightsEdited(
-	ctx context.Context, pictureID int64, textID int32, userID int64,
-) error {
-	revUserIDs, err := s.textStorageRepository.TextUserIDs(ctx, textID)
-	if err != nil {
-		return fmt.Errorf("pictures.notifyCopyrightsEdited: TextUserIDs: %w", err)
-	}
-
-	revUserIDs = util.RemoveValueFromArray(revUserIDs, userID)
-	if len(revUserIDs) == 0 {
-		return nil
-	}
-
-	userRows, _, err := s.userRepository.Users(
-		ctx, &query.UserListOptions{IDs: revUserIDs}, users.UserFields{}, users.OrderByNone,
-	)
-	if err != nil {
-		return fmt.Errorf("pictures.notifyCopyrightsEdited: Users: %w", err)
-	}
-
-	if pictureID == 0 {
-		return nil
-	}
-
-	picture, err := s.repository.Picture(
-		ctx, &query.PictureListOptions{ID: pictureID}, nil, pictures.OrderByNone,
-	)
-	if err != nil {
-		return fmt.Errorf("pictures.notifyCopyrightsEdited: Picture: %w", err)
-	}
-
-	editorRow, err := s.userRepository.User(
-		ctx, &query.UserListOptions{ID: userID}, users.UserFields{}, users.OrderByNone,
-	)
-	if err != nil {
-		return fmt.Errorf("pictures.notifyCopyrightsEdited: User: %w", err)
-	}
-
-	for _, userRow := range userRows {
-		pictureURL, err := s.pictureURL(picture.Identity, userRow.Language)
-		if err != nil {
-			return err
-		}
-
-		editorURL, err := s.userURL(editorRow.ID, editorRow.Identity, userRow.Language)
-		if err != nil {
-			return err
-		}
-
-		err = s.messagingRepository.CreateMessageFromTemplate(
-			ctx, 0, userRow.ID, "pm/user-%s-edited-picture-copyrights-%s-%s",
-			map[string]any{
-				"User":            editorURL,
-				messagePictureURL: pictureURL,
-			},
-			userRow.Language,
-		)
-		if err != nil {
-			return fmt.Errorf("pictures.notifyCopyrightsEdited: CreateMessageFromTemplate: %w", err)
-		}
-	}
-
-	return nil
 }
 
 func (s *Server) userURL(userID int64, identity *string, lang string) (string, error) {

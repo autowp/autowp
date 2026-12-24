@@ -2350,11 +2350,6 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 			return nil, err
 		}
 
-		textStorageRepository, err := s.textStorageRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		itemRepository, err := s.itemsRepositoryLocked(ctx)
 		if err != nil {
 			return nil, err
@@ -2376,21 +2371,20 @@ func (s *Container) picturesGRPCServerLocked(ctx context.Context) (*picturesgrpc
 		}
 
 		s.picturesGrpcServer = picturesgrpc.NewServer(picturesgrpc.ServerDependencies{
-			Repository:            repository,
-			Auth:                  auth,
-			Events:                events,
-			HostManager:           s.hostsManagerLocked(),
-			MessagingRepository:   messagingRepository,
-			UserRepository:        userRepository,
-			DuplicateFinder:       duplicateFinder,
-			TextStorageRepository: textStorageRepository,
-			ItemRepository:        itemRepository,
-			PictureExtractor:      s.PictureExtractor(),
-			PictureItemExtractor:  s.PictureItemExtractor(),
-			ItemExtractor:         s.ItemExtractor(),
-			Catalogue:             catalogue,
-			ItemOfDayCached:       itemOfDayCached,
-			InboxBrandsCached:     inboxBrandsCached,
+			Repository:           repository,
+			Auth:                 auth,
+			Events:               events,
+			HostManager:          s.hostsManagerLocked(),
+			MessagingRepository:  messagingRepository,
+			UserRepository:       userRepository,
+			DuplicateFinder:      duplicateFinder,
+			ItemRepository:       itemRepository,
+			PictureExtractor:     s.PictureExtractor(),
+			PictureItemExtractor: s.PictureItemExtractor(),
+			ItemExtractor:        s.ItemExtractor(),
+			Catalogue:            catalogue,
+			ItemOfDayCached:      itemOfDayCached,
+			InboxBrandsCached:    inboxBrandsCached,
 		})
 	}
 
