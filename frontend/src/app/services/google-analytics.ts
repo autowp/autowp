@@ -1,41 +1,66 @@
-interface GtagWindow {
+type AnalyticsWindow = Window & {
+  [key: `ga-disable-${string}`]: boolean;
   dataLayer?: unknown[];
   gtag?: (...args: unknown[]) => void;
-}
+};
 
-/**
- * Injects Google's `gtag.js` and bootstraps a GA4 tag, matching the
- * `Angulartics2GoogleGlobalSiteTag` integration this app uses.
- *
- * Call only in the browser, and only once the visitor has consented to analytics cookies: this is
- * what sets the `_ga`/`_ga_*` cookies and contacts googletagmanager.com / google-analytics.com.
- * Idempotent - a second call is a no-op. `win`/`doc` are passed in rather than read as globals so it
- * stays testable and SSR-safe.
- *
- * `send_page_view: false`: Angulartics2 owns page-view tracking (it replays the buffered initial
- * navigation to `startTracking()` and every route change after), so letting `config` fire its own
- * initial page_view would double-count the landing page.
- */
-export function loadGoogleAnalytics(measurementId: string, win: Window, doc: Document): void {
-  const w = win as GtagWindow & Window;
+// Only the latest allowed route is retained while the script loads.
+export function createPageTracker(measurementId: string, windowRef: Window, doc: Document) {
+  const win = windowRef as AnalyticsWindow;
+  const disabled = `ga-disable-${measurementId}` as const;
+  let loading = false;
+  let initialized = false;
+  let current = '';
+  let previous = '';
 
-  if (w.gtag) {
-    return;
+  function send() {
+    if (win[disabled] || !current || current === previous || !win.gtag) return;
+    if (!initialized) {
+      win.gtag('js', new Date());
+      initialized = true;
+    }
+    const page = {page_location: current, page_referrer: previous};
+    win.gtag('config', measurementId, {
+      ...page,
+      send_page_view: false,
+      anonymize_ip: true,
+      allow_google_signals: false,
+    });
+    win.gtag('event', 'page_view', {...page, send_to: measurementId});
+    previous = current;
   }
 
-  const dataLayer: unknown[] = w.dataLayer ?? [];
-  w.dataLayer = dataLayer;
+  return (path: null | string) => {
+    win[disabled] = path === null;
+    if (path === null) {
+      current = '';
+      previous = '';
+      return;
+    }
+    current = win.location.origin + (path.split(/[?#]/u, 1)[0] ?? '/');
+    if (win.gtag) {
+      send();
+      return;
+    }
+    if (loading) return;
+    loading = true;
+    const dataLayer = (win.dataLayer ??= []);
+    const script = doc.createElement('script');
+    script.async = true;
+    script.referrerPolicy = 'no-referrer';
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(measurementId);
+    script.addEventListener('load', () => {
+      win.gtag = function () {
+        // eslint-disable-next-line prefer-rest-params -- gtag.js distinguishes Arguments commands from dataLayer arrays.
+        dataLayer.push(arguments);
+      };
 
-  const gtag = (...args: unknown[]): void => {
-    dataLayer.push(args);
+      send();
+    });
+    script.addEventListener('error', () => {
+      loading = false;
+      script.remove();
+    });
+    doc.head.append(script);
   };
-  w.gtag = gtag;
-
-  const script = doc.createElement('script');
-  script.async = true;
-  script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(measurementId);
-  doc.head.appendChild(script);
-
-  gtag('js', new Date());
-  gtag('config', measurementId, {anonymize_ip: true, send_page_view: false});
 }

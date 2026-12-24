@@ -1,7 +1,7 @@
-import {isPlatformBrowser} from '@angular/common';
-import {computed, inject, PLATFORM_ID, Service, signal} from '@angular/core';
+import {computed, DestroyRef, inject, Service, signal} from '@angular/core';
 import {RecordConsentRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
+import {browserWindow} from '@utils/browser-window';
 import Keycloak from 'keycloak-js';
 
 /**
@@ -33,16 +33,28 @@ export class ConsentService {
   static readonly VERSION = 1;
   static readonly STORAGE_KEY = 'cookie-consent';
 
-  readonly #isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   readonly #keycloak = inject(Keycloak);
   readonly #usersClient = inject(UsersClient);
 
+  readonly #window = browserWindow();
   readonly #decision = signal<ConsentDecision | null>(this.#read());
   readonly decision = this.#decision.asReadonly();
 
   /** true once the visitor has answered the banner for the current VERSION. */
   readonly resolved = computed(() => this.#decision() !== null);
   readonly analyticsAllowed = computed(() => this.#decision()?.analytics === true);
+
+  constructor() {
+    const win = this.#window;
+    if (!win) return;
+    const sync = (event: StorageEvent) => {
+      if (event.key === ConsentService.STORAGE_KEY || event.key === null) this.#decision.set(this.#read());
+    };
+    win.addEventListener('storage', sync);
+    inject(DestroyRef).onDestroy(() => {
+      win.removeEventListener('storage', sync);
+    });
+  }
 
   acceptAll(): void {
     this.#write(true);
@@ -60,7 +72,7 @@ export class ConsentService {
   reopen(): void {
     this.#decision.set(null);
 
-    if (this.#isBrowser) {
+    if (this.#window) {
       try {
         localStorage.removeItem(ConsentService.STORAGE_KEY);
       } catch {
@@ -70,7 +82,7 @@ export class ConsentService {
   }
 
   #read(): ConsentDecision | null {
-    if (!this.#isBrowser) {
+    if (!this.#window) {
       return null;
     }
 
@@ -82,7 +94,7 @@ export class ConsentService {
 
       const parsed = JSON.parse(raw) as ConsentDecision;
 
-      return parsed.version === ConsentService.VERSION ? parsed : null;
+      return parsed.version === ConsentService.VERSION && typeof parsed.analytics === 'boolean' ? parsed : null;
     } catch {
       return null;
     }
@@ -92,7 +104,7 @@ export class ConsentService {
     const decision: ConsentDecision = {analytics, at: new Date().toISOString(), version: ConsentService.VERSION};
     this.#decision.set(decision);
 
-    if (!this.#isBrowser) {
+    if (!this.#window) {
       return;
     }
 

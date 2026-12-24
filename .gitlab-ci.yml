@@ -124,6 +124,7 @@ test-frontend:
     - ./protoc.sh
     - cd frontend/ || exit 1
     - node --test scripts/grpc-optional-fields.test.mjs
+    - node --test scripts/google-analytics.test.mjs
     - npm run lint:rules
     - npm run lint:root
     - npm run knip

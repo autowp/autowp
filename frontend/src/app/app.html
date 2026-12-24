@@ -7,9 +7,10 @@
       <button
         class="navbar-toggler navbar-toggler-right"
         type="button"
-        aria-expanded="false"
         aria-label="Toggle navigation"
         i18n-aria-label
+        [attr.aria-controls]="'main-nav'"
+        [attr.aria-expanded]="!isNavbarCollapsed()"
         (click)="isNavbarCollapsed.set(!isNavbarCollapsed())"
       >
         <span class="navbar-toggler-icon"></span>
@@ -22,7 +23,7 @@
         </svg>
       </a>
 
-      <div class="collapse navbar-collapse" [ngbCollapse]="isNavbarCollapsed()">
+      <div id="main-nav" class="collapse navbar-collapse" [ngbCollapse]="isNavbarCollapsed()">
         <ul class="navbar-nav me-auto mt-2 mt-lg-0">
           <li class="nav-item d-md-none d-lg-block">
             <a class="nav-link" routerLink="/twins" routerLinkActive="active" i18n>Twins</a>
@@ -54,6 +55,8 @@
                     {{ category.nameText }}&#xa0;<span class="count">({{ category.descendantsCount }})</span>
                   </a>
                 }
+              } @else if (categoriesResource.error()) {
+                <app-resource-status [resource]="categoriesResource" />
               } @else if (categoriesResource.isLoading()) {
                 <div class="placeholder-glow">
                   @for (item of categoriesPlaceholders; track item) {
@@ -93,6 +96,7 @@
             <li class="nav-item">
               <a class="nav-link" routerLink="/account/messages" routerLinkActive="active">
                 <i class="bi bi-chat-fill me-1" aria-hidden="true"></i>
+                <span class="visually-hidden" i18n>Personal messages</span>
                 @if (newPersonalMessages(); as newPersonalMessages) {
                   @if (newPersonalMessages > 0) {
                     <span class="badge rounded-pill text-bg-secondary">{{ newPersonalMessages }}</span>
@@ -134,10 +138,10 @@
                 <i class="bi bi-chat-fill me-1" aria-hidden="true"></i>
                 <ng-container i18n>Feedback</ng-container>
               </a>
-              <a href="#" class="dropdown-item" (click)="showOnlineUsers()">
+              <button type="button" class="dropdown-item" (click)="showOnlineUsers()">
                 <i class="bi bi-people-fill me-1" aria-hidden="true"></i>
                 <ng-container i18n>Who is online?</ng-container>
-              </a>
+              </button>
               @if (authenticated()) {
                 <a routerLink="/account/contacts" class="dropdown-item" routerLinkActive="active">
                   <i class="bi bi-people-fill me-1" aria-hidden="true"></i>
@@ -153,15 +157,15 @@
                 <ng-container i18n>About us</ng-container>
               </a>
               @if (authenticated()) {
-                <a href="#" class="dropdown-item" (click)="signOut()">
+                <button type="button" class="dropdown-item" (click)="signOut()">
                   <i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i>
                   <ng-container i18n>Sign out</ng-container>
-                </a>
+                </button>
               }
             </div>
           </li>
           <li class="nav-item" ngbDropdown placement="bottom-right">
-            <button type="button" class="nav-link" ngbDropdownToggle>
+            <button type="button" class="nav-link" aria-label="Language" i18n-aria-label ngbDropdownToggle>
               @for (lang of languages; track lang.code) {
                 @if (lang.code === language) {
                   <i aria-hidden="true" [class]="lang.flag"></i>
@@ -169,13 +173,9 @@
               }
             </button>
             <div ngbDropdownMenu>
-              @if (urlPath$ | async; as urlPath) {
-                @for (lang of languages; track lang.code) {
-                  <a
-                    class="dropdown-item"
-                    [href]="`//${lang.hostname}${urlPath}`"
-                    [class.active]="lang.code === language"
-                  >
+              @if (languageLinks(); as links) {
+                @for (lang of links; track lang.code) {
+                  <a class="dropdown-item" [href]="lang.href" [class.active]="lang.code === language">
                     <i aria-hidden="true" [class]="lang.flag"></i>
                     {{ lang.name }}
                   </a>
@@ -280,10 +280,10 @@ All images are posted for educational purposes."
         </div>
       </div>
       <p class="language-picker">
-        @if (urlPath$ | async; as urlPath) {
-          @for (lang of languages; track lang.code) {
+        @if (languageLinks(); as links) {
+          @for (lang of links; track lang.code) {
             @if (lang.code !== language) {
-              <a placement="top" [href]="`//${lang.hostname}${urlPath}`" [ngbTooltip]="lang.name">
+              <a placement="top" [href]="lang.href" [ngbTooltip]="lang.name">
                 <i aria-hidden="true" [class]="`${lang.flag} me-1`"></i>
                 <span class="text-uppercase">{{ lang.code }}</span>
               </a>
@@ -297,7 +297,9 @@ All images are posted for educational purposes."
         <a routerLink="/copyright" i18n>Copyright</a>
         <a routerLink="/licenses" i18n>Licenses</a>
         <a routerLink="/legal-notice" i18n>Legal Notice</a>
-        <a href="#" i18n (click)="openCookieSettings()">Cookie settings</a>
+        <button type="button" class="btn btn-link p-0 align-baseline" (click)="openCookieSettings()">
+          <ng-container i18n>Cookie settings</ng-container>
+        </button>
       </p>
     </footer>
   }
@@ -309,5 +311,5 @@ All images are posted for educational purposes."
   <app-cookie-consent />
 }
 @if (termsGateMode(); as termsGateMode) {
-  <app-terms-gate [compact]="termsGateMode === 'banner'" (accepted)="onTermsAccepted()" />
+  <app-terms-gate [compact]="termsGateMode === 'banner'" />
 }

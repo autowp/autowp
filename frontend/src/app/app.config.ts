@@ -45,7 +45,6 @@ import {SpecService} from '@services/spec';
 import {TimezoneService} from '@services/timezone';
 import {UserService} from '@services/user';
 import {VehicleTypeService} from '@services/vehicle-type';
-import {Angulartics2Module} from 'angulartics2';
 import {
   CONTENT_TYPE_HEADER,
   GRPC_MESSAGE_HEADER,
@@ -132,12 +131,6 @@ export const appConfig: ApplicationConfig = {
       NgbCollapseModule,
       NgbDropdownModule,
       GrpcCoreModule.forRoot(),
-      Angulartics2Module.forRoot({
-        gst: {
-          anonymizeIp: true,
-          trackingIds: environment.gaTrackingId ? [environment.gaTrackingId] : [],
-        },
-      }),
       NgbModule,
     ),
     provideGrpcWebClient({

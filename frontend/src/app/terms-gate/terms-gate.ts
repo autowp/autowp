@@ -1,46 +1,67 @@
-import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
+import type {ElementRef} from '@angular/core';
+
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {AcceptTermsRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
+import {AuthService} from '@services/auth-service';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {errorMessage} from 'app/grpc';
 
-import {ToastsService} from '../toasts/toasts.service';
+// This is the revision bundled in tos/terms.ts, checked against users.TermsVersion.
+const TERMS_VERSION = 1;
 
-// Shown by App when Me() reports `termsAcceptanceRequired` - a blocking overlay that a
-// signed-in user clears once by accepting the current Terms version. The backend records its own
-// current version (AcceptTerms takes no arguments), so there is nothing to pass.
 @Component({
   selector: 'app-terms-gate',
-  imports: [RouterLink],
+  imports: [RouterLink, ResourceStatus],
   templateUrl: './terms-gate.html',
   styleUrl: './terms-gate.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TermsGate {
   readonly #usersClient = inject(UsersClient);
-  readonly #toasts = inject(ToastsService);
-
-  // True on a page the gate itself links to (ToS/Policy/Rules): drops the full-screen backdrop
-  // and shrinks to a corner card so the linked page underneath can actually be read.
-  public readonly compact = input(false);
-
+  readonly #destroy = inject(DestroyRef);
+  protected readonly auth = inject(AuthService);
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  readonly compact = input(false);
   protected readonly submitting = signal(false);
-
-  public readonly accepted = output();
-
-  protected accept(): void {
-    if (this.submitting()) {
-      return;
-    }
-
-    this.submitting.set(true);
-    this.#usersClient.acceptTerms(new AcceptTermsRequest()).subscribe({
-      error: (err: unknown) => {
-        this.submitting.set(false);
-        this.#toasts.handleError(err);
-      },
-      next: () => {
-        this.accepted.emit();
-      },
+  protected readonly failure = signal('');
+  constructor() {
+    afterRenderEffect((onCleanup) => {
+      const dialog = this.dialog().nativeElement;
+      if (this.compact()) dialog.show();
+      else dialog.showModal();
+      onCleanup(() => {
+        dialog.close();
+      });
     });
+  }
+  protected accept(userId: string) {
+    if (this.submitting() || this.auth.user()?.id !== userId) return;
+    this.submitting.set(true);
+    this.failure.set('');
+    this.#usersClient
+      .acceptTerms(new AcceptTermsRequest({userId, version: TERMS_VERSION}))
+      .pipe(takeUntilDestroyed(this.#destroy))
+      .subscribe({
+        error: (err: unknown) => {
+          this.submitting.set(false);
+          if (this.auth.user()?.id === userId) this.failure.set(errorMessage(err));
+        },
+        next: () => {
+          this.submitting.set(false);
+          this.auth.markTermsAccepted(userId);
+        },
+      });
   }
 }

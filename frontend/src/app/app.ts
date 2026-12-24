@@ -1,6 +1,6 @@
 import type {Language} from '@services/language';
 
-import {AsyncPipe, DOCUMENT, isPlatformBrowser} from '@angular/common';
+import {DOCUMENT, isPlatformBrowser} from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,7 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
+import {NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {environment} from '@environment/environment';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
@@ -27,17 +27,17 @@ import {
 import {skipAuthMetadata} from '@services/api.service';
 import {AuthService} from '@services/auth-service';
 import {ConsentService} from '@services/consent';
-import {loadGoogleAnalytics} from '@services/google-analytics';
+import {createPageTracker} from '@services/google-analytics';
 import {LanguageService} from '@services/language';
 import {MessageService} from '@services/message';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {browserWindow} from '@utils/browser-window';
 import {isPrerendering} from '@utils/is-prerendering';
-import {Angulartics2GoogleGlobalSiteTag} from 'angulartics2';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import Keycloak from 'keycloak-js';
 import {RemarkComponent} from 'ngx-remark';
-import {filter, map, of, shareReplay} from 'rxjs';
+import {filter, map, of} from 'rxjs';
 
 import {CookieConsent} from './cookie-consent/cookie-consent';
 import {ModerMenu} from './moder/menu/menu/moder-menu';
@@ -59,7 +59,7 @@ import {UsersOnline} from './users/online/users-online';
     RouterOutlet,
     NgbTooltip,
     ToastContainer,
-    AsyncPipe,
+    ResourceStatus,
     RemarkComponent,
     PageNotFound,
     CookieConsent,
@@ -123,6 +123,7 @@ export class App {
           }),
           language: this.#languageService.language,
           limit: 20,
+          skipPaginator: true,
           options: new ItemListOptions({
             noParent: true,
             typeId: ItemType.ITEM_TYPE_CATEGORY,
@@ -136,46 +137,36 @@ export class App {
     },
   });
 
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that, so a transient error here (this dropdown has no inline slot for an error
-  // message, unlike a page body) just leaves the categories dropdown empty instead of taking down
-  // the whole app shell.
   protected readonly categoriesData = computed(() =>
     this.categoriesResource.hasValue() ? this.categoriesResource.value() : undefined,
   );
 
   protected readonly language: string = this.#languageService.language;
-  protected readonly urlPath$ = this.router.events.pipe(
-    map((val) => (val instanceof NavigationStart ? val.url : '/')),
-    shareReplay({bufferSize: 1, refCount: false}),
+  protected readonly urlPath = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    {initialValue: this.router.navigated ? this.router.url : ''},
   );
+  protected readonly languageLinks = computed(() => {
+    const path = this.urlPath();
+    return path ? this.languages.map((lang) => ({...lang, href: `//${lang.hostname}${path}`})) : null;
+  });
   protected readonly isNavbarCollapsed = signal(true);
 
   // Rendered only in the browser: SSR has no localStorage, so the choice can't be known there and
   // showing the banner server-side would flash it for visitors who have already answered.
   protected readonly showConsentBanner = computed(() => this.#isBrowser && !this.consent.resolved());
 
-  // Blocking Terms-of-Service gate for signed-in users whose accepted version is behind the
-  // current one (Me() sets `termsAcceptanceRequired`). #termsAccepted suppresses it for the rest
-  // of the session once the user accepts, without waiting for a fresh Me().
-  readonly #currentUser = this.#auth.user;
-  readonly #termsAccepted = signal(false);
-  // The gate itself links to these pages so a user can read them before accepting - without this
-  // exemption the gate re-covers the very page it sent the user to.
-  readonly #currentPath = toSignal(
-    this.router.events.pipe(
-      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects.split(/[?#]/)[0] ?? ''),
-    ),
-    {initialValue: this.router.url.split(/[?#]/)[0] ?? ''},
-  );
+  readonly #currentPath = computed(() => this.urlPath().split(/[?#]/u)[0] ?? '');
   readonly #termsGateExemptPaths = ['/tos', '/policy', '/rules'];
   // 'modal' blocks the page like before; on a page the gate itself links to, 'banner' drops the
   // backdrop so the linked page can actually be read, while still offering the same Accept
   // action - otherwise a same-tab navigation to one of those links would strand the user with no
   // way back to accepting.
   protected readonly termsGateMode = computed<'banner' | 'modal' | null>(() => {
-    if (!this.#isBrowser || this.#termsAccepted() || !this.#currentUser()?.termsAcceptanceRequired) {
+    if (!this.#isBrowser || !this.authenticated() || this.#auth.user()?.termsAcceptanceRequired === false) {
       return null;
     }
 
@@ -183,24 +174,11 @@ export class App {
   });
 
   constructor() {
-    const angulartics = inject(Angulartics2GoogleGlobalSiteTag);
-
-    // Google Analytics (GA4) loads lazily and only after the visitor accepts analytics cookies
-    // (never during SSR, never in dev). Loading it - and starting Angulartics' pageview tracking -
-    // is what sets the _ga/_ga_* cookies and contacts google-analytics.com, so it stays behind
-    // consent.
     const win = this.#window;
     if (win && environment.production && environment.gaTrackingId) {
-      let started = false;
-
+      const track = createPageTracker(environment.gaTrackingId, win, this.#document);
       effect(() => {
-        if (started || !this.consent.analyticsAllowed()) {
-          return;
-        }
-
-        started = true;
-        loadGoogleAnalytics(environment.gaTrackingId, win, this.#document);
-        angulartics.startTracking();
+        track(this.consent.analyticsAllowed() ? this.urlPath() || null : null);
       });
     }
 
@@ -238,8 +216,6 @@ export class App {
         this.#toastService.handleError(error);
       },
     });
-
-    return false;
   }
 
   protected showOnlineUsers() {
@@ -247,23 +223,16 @@ export class App {
       centered: true,
       size: 'lg',
     });
-
-    return false;
   }
 
   protected onCategoriesDropdownOpenChange(open: boolean): void {
     if (open) {
-      this.categoriesRequested.set(true);
+      if (this.categoriesResource.error()) this.categoriesResource.reload();
+      else this.categoriesRequested.set(true);
     }
   }
 
-  protected openCookieSettings(): boolean {
+  protected openCookieSettings(): void {
     this.consent.reopen();
-
-    return false;
-  }
-
-  protected onTermsAccepted(): void {
-    this.#termsAccepted.set(true);
   }
 }
