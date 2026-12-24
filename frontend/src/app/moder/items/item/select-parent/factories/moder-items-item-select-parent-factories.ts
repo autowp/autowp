@@ -23,6 +23,7 @@ export class ModerItemsItemSelectParentFactories {
 
   readonly selected = output<string>();
 
+  readonly itemTypeID = input.required<ItemType>();
   readonly itemID = input.required<string>();
 
   readonly #page = toSignal(
@@ -34,16 +35,14 @@ export class ModerItemsItemSelectParentFactories {
     // Only one select-parent tab is rendered at a time; seeds status as resolved from
     // TransferState on hydration, avoiding a loading-state blink.
     id: 'moder-select-parent-factories',
-    params: () => this.#page(),
-    stream: ({params: page}) =>
+    params: () => ({page: this.#page(), type: this.itemTypeID(), id: this.itemID()}),
+    stream: ({params: {page, type, id}}) =>
       this.#itemsClient.list(
         new ItemsRequest({
-          fields: new ItemFields({nameHtml: true}),
+          fields: new ItemFields({childGroupsFor: type, childGroupsExclude: id, childsCount: true, nameHtml: true}),
           language: this.#languageService.language,
           limit: 100,
-          options: new ItemListOptions({
-            typeId: ItemType.ITEM_TYPE_FACTORY,
-          }),
+          options: new ItemListOptions({isGroup: true, excludeSelfAndChilds: id, typeId: ItemType.ITEM_TYPE_FACTORY}),
           page,
         }),
       ),

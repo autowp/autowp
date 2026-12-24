@@ -158,12 +158,22 @@ func (s DescendantPicturesCountColumn) GroupByExpr() any {
 }
 
 type ChildsCountColumn struct {
-	db *goqu.Database
+	groupsFor schema.ItemTableItemTypeID
+	exclude   int64
+	db        *goqu.Database
 }
 
 func (s ChildsCountColumn) SelectExpr(alias, _ string) (AliaseableExpression, error) {
 	options := query.ItemParentListOptions{
 		ParentIDExpr: goqu.T(alias).Col(schema.ItemTableIDColName),
+	}
+
+	if s.groupsFor != 0 {
+		options.ChildItems = &query.ItemListOptions{
+			IsGroup:              true,
+			ParentTypesOf:        s.groupsFor,
+			ExcludeSelfAndChilds: s.exclude,
+		}
 	}
 
 	sqSelect, err := options.CountSelect(s.db, query.ItemParentAlias)

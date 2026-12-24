@@ -34,6 +34,7 @@ export class ModerItemsItemSelectParentTwins {
 
   readonly selected = output<string>();
 
+  readonly itemTypeID = input.required<ItemType>();
   readonly itemID = input.required<string>();
 
   protected readonly brandID = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('brand_id'))), {
@@ -92,17 +93,19 @@ export class ModerItemsItemSelectParentTwins {
     // TransferState on hydration, avoiding a loading-state blink. Suffixed with brandID/page read
     // once at construction time - see the identical note on twinsBrandsResource above.
     id: `moder-select-parent-twins-${this.brandID() ?? ''}-${this.page()}`,
-    params: () => ({brandID: this.brandID(), page: this.page()}),
-    stream: ({params: {brandID, page}}) => {
+    params: () => ({id: this.itemID(), type: this.itemTypeID(), brandID: this.brandID(), page: this.page()}),
+    stream: ({params: {id, type, brandID, page}}) => {
       if (!brandID) {
         return of(null);
       }
       return this.#itemsClient.list(
         new ItemsRequest({
-          fields: new ItemFields({nameHtml: true}),
+          fields: new ItemFields({nameHtml: true, childsCount: true, childGroupsFor: type, childGroupsExclude: id}),
           language: this.#languageService.language,
           limit: 100,
           options: new ItemListOptions({
+            isGroup: true,
+            excludeSelfAndChilds: id,
             descendant: new ItemParentCacheListOptions({
               itemParentByItemId: new ItemParentListOptions({
                 parentId: brandID,

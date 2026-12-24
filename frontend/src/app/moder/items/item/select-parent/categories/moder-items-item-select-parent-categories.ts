@@ -23,6 +23,7 @@ export class ModerItemsItemSelectParentCategories {
 
   readonly selected = output<string>();
 
+  readonly itemTypeID = input.required<ItemType>();
   readonly itemID = input.required<string>();
 
   readonly #page = toSignal(
@@ -34,14 +35,16 @@ export class ModerItemsItemSelectParentCategories {
     // Only one select-parent tab is rendered at a time; seeds status as resolved from
     // TransferState on hydration, avoiding a loading-state blink.
     id: 'moder-select-parent-categories',
-    params: () => this.#page(),
-    stream: ({params: page}) =>
+    params: () => ({page: this.#page(), type: this.itemTypeID(), id: this.itemID()}),
+    stream: ({params: {page, type, id}}) =>
       this.#itemsClient.list(
         new ItemsRequest({
-          fields: new ItemFields({childsCount: true, nameHtml: true}),
+          fields: new ItemFields({childGroupsFor: type, childGroupsExclude: id, childsCount: true, nameHtml: true}),
           language: this.#languageService.language,
           limit: 100,
           options: new ItemListOptions({
+            isGroup: true,
+            excludeSelfAndChilds: id,
             noParent: true,
             typeId: ItemType.ITEM_TYPE_CATEGORY,
           }),

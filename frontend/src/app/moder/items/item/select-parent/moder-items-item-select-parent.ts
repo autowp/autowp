@@ -10,7 +10,8 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {isNotFoundError} from 'app/grpc';
+import {validID} from '@utils/route-param';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../../../toasts/toasts.service';
@@ -46,17 +47,22 @@ export class ModerItemsItemSelectParent implements OnInit {
   readonly #destroy = inject(DestroyRef);
   protected readonly busy = signal(false);
   readonly #id = toSignal(this.#route.paramMap.pipe(map((params) => params.get('id') ?? '')), {requireSync: true});
+  readonly #brand = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('brand_id'))), {
+    requireSync: true,
+  });
   readonly #tab = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('tab'))), {requireSync: true});
   protected readonly resource = rxResource({
     params: () => this.#id(),
     stream: ({params: id}) =>
-      this.#itemsClient.item(
-        new ItemRequest({
-          id,
-          language: this.#languageService.language,
-          fields: new ItemFields({nameHtml: true, nameText: true}),
-        }),
-      ),
+      !validID(id)
+        ? notFoundError()
+        : this.#itemsClient.item(
+            new ItemRequest({
+              id,
+              language: this.#languageService.language,
+              fields: new ItemFields({nameHtml: true, nameText: true}),
+            }),
+          ),
   });
   protected readonly item = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
   protected readonly tabs = computed(() => {
@@ -66,22 +72,25 @@ export class ModerItemsItemSelectParent implements OnInit {
     return {
       catalogue,
       brands: catalogue,
-      categories: true,
+      categories: [ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_CATEGORY, ItemType.ITEM_TYPE_VEHICLE].includes(type),
       twins: type === ItemType.ITEM_TYPE_VEHICLE,
       factories: factory,
     };
   });
   protected readonly tab = computed(() => {
     const tabs = this.tabs();
+    const brand = this.#brand();
+    if ((this.#tab() === 'twins' || this.#tab() === 'catalogue') && brand !== null && !validID(brand)) return null;
     return (
       Object.entries(tabs).find(([key, visible]) => visible && key === this.#tab())?.[0] ??
-      (tabs.catalogue ? 'catalogue' : 'categories')
+      Object.entries(tabs).find(([, visible]) => visible)?.[0] ??
+      null
     );
   });
 
   constructor() {
     effect(() => {
-      if (isNotFoundError(this.resource.error())) this.#notFound.report();
+      if (isNotFoundError(this.resource.error()) || (this.item() && !this.tab())) this.#notFound.report();
     });
   }
 

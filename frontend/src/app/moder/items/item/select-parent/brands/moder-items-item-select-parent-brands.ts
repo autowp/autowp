@@ -1,6 +1,6 @@
 import type {Item} from '@grpc/spec.pb';
 
-import {ChangeDetectionStrategy, Component, inject, output} from '@angular/core';
+import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
@@ -25,6 +25,7 @@ export class ModerItemsItemSelectParentBrands {
   readonly #languageService = inject(LanguageService);
   protected readonly doSearch = parentSearch();
 
+  readonly itemID = input.required<string>();
   readonly selected = output<string>();
 
   readonly #page = toSignal(
@@ -40,8 +41,8 @@ export class ModerItemsItemSelectParentBrands {
     // Only one select-parent tab is rendered at a time; seeds status as resolved from
     // TransferState on hydration, avoiding a loading-state blink.
     id: 'moder-select-parent-brands',
-    params: () => ({page: this.#page(), search: this.search()}),
-    stream: ({params: {page, search}}) => {
+    params: () => ({itemID: this.itemID(), page: this.#page(), search: this.search()}),
+    stream: ({params: {itemID, page, search}}) => {
       const trimmed = search?.trim() ?? '';
 
       return this.#itemsClient
@@ -51,6 +52,8 @@ export class ModerItemsItemSelectParentBrands {
             language: this.#languageService.language,
             limit: 500,
             options: new ItemListOptions({
+              isGroup: true,
+              excludeSelfAndChilds: itemID,
               name: trimmed ? '%' + trimmed + '%' : undefined,
               typeId: ItemType.ITEM_TYPE_BRAND,
             }),
@@ -67,9 +70,4 @@ export class ModerItemsItemSelectParentBrands {
   });
 
   protected readonly errorMessage = errorMessage;
-
-  protected onSelect(itemID: string) {
-    this.selected.emit(itemID);
-    return false;
-  }
 }

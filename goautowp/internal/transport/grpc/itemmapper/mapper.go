@@ -113,6 +113,8 @@ func FieldsFromProto(fields *pb.ItemFields) *items.ItemFields {
 		DescendantsCount:            fields.GetDescendantsCount(),
 		DescendantPicturesCount:     fields.GetDescendantPicturesCount(),
 		ChildsCount:                 fields.GetChildsCount(),
+		ChildGroupsFor:              TypeFromProto(fields.GetChildGroupsFor()),
+		ChildGroupsExclude:          fields.GetChildGroupsExclude(),
 		ParentsCount:                fields.GetParentsCount(),
 		DescendantTwinsGroupsCount:  fields.GetDescendantTwinsGroupsCount(),
 		InboxPicturesCount:          fields.GetInboxPicturesCount(),

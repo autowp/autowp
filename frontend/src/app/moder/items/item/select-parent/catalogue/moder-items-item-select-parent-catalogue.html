@@ -41,6 +41,7 @@
               [item]="node"
               [typeID]="item.type"
               [order]="ItemParentsRequest.Order.AUTO"
+              [itemTypeID]="itemTypeID()"
               [disableItemID]="itemID() || ''"
               (selected)="onSelect($event)"
             />

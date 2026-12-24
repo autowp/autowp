@@ -1,4 +1,3 @@
-<app-resource-status [resource]="childsResource" />
 @if (item(); as item) {
   @if (item.childsCount > 0 && !isDisabled()) {
     <div>
@@ -17,27 +16,44 @@
       <button type="button" class="btn btn-link p-0 toggle" [attr.aria-expanded]="open()" (click)="toggle()">
         <span [innerHTML]="item.nameHtml"></span>
       </button>
-      @if (open()) {
-        <ul>
-          <li>
-            <button type="button" class="btn btn-link p-0" i18n (click)="onSelect(item.id)">here</button>
-          </li>
-          @if (childsResource.hasValue() ? childsResource.value() : undefined; as childs) {
-            @for (child of childs; track child) {
-              <li class="car-node">
-                @if (child.item; as node) {
-                  <app-moder-items-item-select-parent-tree-item
-                    [item]="node"
-                    [typeID]="child.type"
-                    [disableItemID]="disableItemID()"
-                    [order]="ItemParentsRequest.Order.AUTO"
-                    (selected)="onSelect($event)"
-                  />
+      @if (page()) {
+        <div [hidden]="!open()">
+          <app-resource-status [resource]="childsResource" />
+          <ul>
+            <li>
+              <button type="button" class="btn btn-link p-0" i18n (click)="onSelect(item.id)">here</button>
+            </li>
+            @if (childsResource.hasValue() ? childsResource.value() : undefined; as childs) {
+              @for (child of childs.items; track child.itemId) {
+                <li class="car-node">
+                  @if (child.item; as node) {
+                    <app-moder-items-item-select-parent-tree-item
+                      [item]="node"
+                      [itemTypeID]="itemTypeID()"
+                      [typeID]="child.type"
+                      [disableItemID]="disableItemID()"
+                      [order]="ItemParentsRequest.Order.AUTO"
+                      (selected)="onSelect($event)"
+                    />
+                  }
+                </li>
+              }
+              @if (childs.paginator; as pages) {
+                @if (pages.pageCount > 1) {
+                  <li>
+                    <ngb-pagination
+                      [collectionSize]="pages.totalItemCount"
+                      [pageSize]="pageSize"
+                      [maxSize]="5"
+                      [page]="pages.current"
+                      (pageChange)="page.set($event)"
+                    />
+                  </li>
                 }
-              </li>
+              }
             }
-          }
-        </ul>
+          </ul>
+        </div>
       }
     </div>
   }

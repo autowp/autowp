@@ -444,6 +444,8 @@ type ItemFields struct {
 	NameText                    bool
 	DescendantPicturesCount     bool
 	ChildsCount                 bool
+	ChildGroupsFor              schema.ItemTableItemTypeID
+	ChildGroupsExclude          int64
 	ParentsCount                bool
 	DescendantTwinsGroupsCount  bool
 	InboxPicturesCount          bool
@@ -3264,7 +3266,11 @@ func (s *Repository) addHierarchyColumns(fields *ItemFields, columns map[string]
 	}
 
 	if fields.ChildsCount {
-		columns[colChildsCount] = s.childsCountColumn
+		columns[colChildsCount] = ChildsCountColumn{
+			db:        s.db,
+			groupsFor: fields.ChildGroupsFor,
+			exclude:   fields.ChildGroupsExclude,
+		}
 	}
 
 	if fields.ParentsCount {

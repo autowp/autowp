@@ -1779,6 +1779,10 @@ message ItemFields {
   bool category_preview = 55;
   // Restrict accepted_pictures_count to photos depicting the item or its descendants.
   bool accepted_pictures_content_only = 56;
+  // Restrict childs_count to groups that can parent the selected item type.
+  ItemType child_groups_for = 57;
+  // Exclude the item and its descendants from child group counts.
+  int64 child_groups_exclude = 58;
 }
 
 message AltName {

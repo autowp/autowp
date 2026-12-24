@@ -19,7 +19,12 @@
       @for (chunk of response.items; track chunk) {
         <div class="col-2">
           @for (item of chunk; track item.id) {
-            <a href="" [innerHTML]="item.nameHtml" (click)="onSelect(item.id)"></a>
+            <button
+              type="button"
+              class="btn btn-link p-0"
+              [innerHTML]="item.nameHtml"
+              (click)="selected.emit(item.id)"
+            ></button>
             <br />
           }
         </div>

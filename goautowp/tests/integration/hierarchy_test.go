@@ -886,3 +886,35 @@ func TestHierarchyNotifications(t *testing.T) {
 	require.Equal(t, beforeFirst+1, count(first))
 	require.Equal(t, beforeSecond+1, count(second))
 }
+
+func TestHierarchyGroupCount(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	parent, group := hierarchyGroup(t, "Count groups"), hierarchyGroup(t, "Selectable")
+
+	leaf := createItem(t, &pb.Item{Name: "Leaf", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+	for _, child := range []int64{group, leaf} {
+		_, err = repo.CreateItemParent(ctx, child, parent, schema.ItemParentTypeDefault, "")
+		require.NoError(t, err)
+	}
+
+	client := pb.NewItemsClient(conn)
+	fields := &pb.ItemFields{ChildsCount: true, ChildGroupsFor: pb.ItemType_ITEM_TYPE_VEHICLE, ChildGroupsExclude: leaf}
+	req := &pb.ItemRequest{Id: parent, Fields: fields}
+	row, err := client.Item(ctx, req)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, row.GetChildsCount())
+
+	fields.ChildGroupsExclude = group
+	row, err = client.Item(ctx, req)
+	require.NoError(t, err)
+	require.Zero(t, row.GetChildsCount())
+
+	fields.ChildGroupsFor = pb.ItemType_ITEM_TYPE_ENGINE
+	fields.ChildGroupsExclude = 0
+	row, err = client.Item(ctx, req)
+	require.NoError(t, err)
+	require.Zero(t, row.GetChildsCount())
+}

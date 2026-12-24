@@ -88,7 +88,12 @@ export class ModerItemsItemSelectParentCatalogue {
     params: () => {
       const brandID = this.query().get('brand_id');
       return brandID
-        ? {brandID, itemTypeID: this.itemTypeID(), page: Number.parseInt(this.query().get('page') ?? '', 10) || 0}
+        ? {
+            brandID,
+            id: this.itemID(),
+            itemTypeID: this.itemTypeID(),
+            page: Number.parseInt(this.query().get('page') ?? '', 10) || 0,
+          }
         : null;
     },
     stream: ({params}) =>
@@ -96,11 +101,22 @@ export class ModerItemsItemSelectParentCatalogue {
         ? of(undefined)
         : this.#itemsClient.getItemParents(
             new ItemParentsRequest({
-              fields: new ItemParentFields({item: new ItemFields({childsCount: true, nameHtml: true})}),
+              fields: new ItemParentFields({
+                item: new ItemFields({
+                  childsCount: true,
+                  childGroupsFor: params.itemTypeID,
+                  childGroupsExclude: params.id,
+                  nameHtml: true,
+                }),
+              }),
               language: this.#languageService.language,
               limit: 100,
               options: new ItemParentListOptions({
-                item: new ItemListOptions({isGroup: true, typeId: params.itemTypeID || undefined}),
+                item: new ItemListOptions({
+                  isGroup: true,
+                  excludeSelfAndChilds: params.id,
+                  typeId: params.itemTypeID || undefined,
+                }),
                 parentId: params.brandID,
               }),
               order: ItemParentsRequest.Order.AUTO,

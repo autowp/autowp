@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item, ItemType} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -11,22 +11,21 @@ import {
   ItemParentType,
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {NgbPagination} from '@ng-bootstrap/ng-bootstrap';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {map, of, tap} from 'rxjs';
 
-import {ToastsService} from '../../../../../toasts/toasts.service';
 @Component({
   selector: 'app-moder-items-item-select-parent-tree-item',
-  imports: [ResourceStatus],
+  imports: [ResourceStatus, NgbPagination],
   templateUrl: './moder-items-item-select-parent-tree-item.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemSelectParentTreeItem {
-  readonly #toastService = inject(ToastsService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
+  readonly itemTypeID = input.required<ItemType>();
   readonly item = input.required<Item>();
 
   readonly order = input.required<ItemParentsRequest.Order>();
@@ -37,28 +36,44 @@ export class ModerItemsItemSelectParentTreeItem {
 
   protected readonly open = signal(false);
 
+  protected readonly page = signal(0);
+  protected readonly pageSize = 50;
   protected readonly childsResource = rxResource({
-    params: () => (this.open() ? {id: this.item().id, order: this.order()} : null),
+    params: () =>
+      this.page() === 0
+        ? undefined
+        : {
+            page: this.page(),
+            id: this.item().id,
+            type: this.itemTypeID(),
+            exclude: this.disableItemID(),
+            order: this.order(),
+          },
     stream: ({params}) =>
-      params === null
-        ? of(undefined)
-        : this.#itemsClient
-            .getItemParents(
-              new ItemParentsRequest({
-                fields: new ItemParentFields({item: new ItemFields({childsCount: true, nameHtml: true})}),
-                language: this.#languageService.language,
-                options: new ItemParentListOptions({item: new ItemListOptions({isGroup: true}), parentId: params.id}),
-                order: params.order,
-              }),
-            )
-            .pipe(
-              tap({
-                error: (error: unknown) => {
-                  this.#toastService.handleError(error);
-                },
-              }),
-              map((response) => response.items ?? []),
-            ),
+      this.#itemsClient.getItemParents(
+        new ItemParentsRequest({
+          fields: new ItemParentFields({
+            item: new ItemFields({
+              childsCount: true,
+              nameHtml: true,
+              childGroupsFor: params.type,
+              childGroupsExclude: params.exclude,
+            }),
+          }),
+          language: this.#languageService.language,
+          options: new ItemParentListOptions({
+            item: new ItemListOptions({
+              isGroup: true,
+              parentTypesOf: params.type,
+              excludeSelfAndChilds: params.exclude,
+            }),
+            parentId: params.id,
+          }),
+          limit: this.pageSize,
+          page: params.page,
+          order: params.order,
+        }),
+      ),
   });
 
   protected readonly isDisabled = computed(() => this.item().id === this.disableItemID());
@@ -71,6 +86,7 @@ export class ModerItemsItemSelectParentTreeItem {
   }
 
   protected toggle(): void {
+    if (this.page() === 0) this.page.set(1);
     this.open.set(!this.open());
   }
 }

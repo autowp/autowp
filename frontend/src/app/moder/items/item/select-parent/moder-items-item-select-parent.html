@@ -22,78 +22,93 @@
 </div>
 
 <app-resource-status [resource]="resource" />
-@if (item()?.id; as itemID) {
+@if (item(); as subject) {
+  @let itemID = subject.id;
   <div [inert]="busy()" [attr.aria-busy]="busy()">
     @if (tab(); as tab) {
-      <!-- prettier-ignore -->
       <div class="nav nav-pills section-spacing">
-      @if (tabs().catalogue) {
-        <a
-          class="nav-link"
-          [class.active]="tab === 'catalogue'"
-          [routerLink]="['/moder/items/item', itemID, 'select-parent']"
-          [queryParams]="{tab: 'catalogue'}"
-        >
-          <i class="bi bi-list" aria-hidden="true"></i>
-          &ngsp;<ng-container i18n>Catalogue</ng-container>
-        </a>
-      }@if (tabs().brands) {
-        <a
-          class="nav-link"
-          [class.active]="tab === 'brands'"
-          [routerLink]="['/moder/items/item', itemID, 'select-parent']"
-          [queryParams]="{tab: 'brands'}"
-        >
-          <i class="bi bi-list" aria-hidden="true"></i>
-          &ngsp;<ng-container i18n>Brands</ng-container>
-        </a>
-      }<a
-        class="nav-link"
-        [class.active]="tab === 'categories'"
-        [routerLink]="['/moder/items/item', itemID, 'select-parent']"
-        [queryParams]="{tab: 'categories'}"
-      >
-        <i class="bi bi-tag-fill" aria-hidden="true"></i>
-        &ngsp;<ng-container i18n>Categories</ng-container>
-      </a
-      >@if (tabs().twins) {
-        <a
-          class="nav-link"
-          [class.active]="tab === 'twins'"
-          [routerLink]="['/moder/items/item', itemID, 'select-parent']"
-          [queryParams]="{tab: 'twins'}"
-        >
-          <i class="bi bi-circle-half" aria-hidden="true"></i>
-          &ngsp;<ng-container i18n>Twins</ng-container>
-        </a>
-      }@if (tabs().factories) {
-        <a
-          class="nav-link"
-          [class.active]="tab === 'factories'"
-          [routerLink]="['/moder/items/item', itemID, 'select-parent']"
-          [queryParams]="{tab: 'factories'}"
-        >
-          <i class="bi bi-gear-wide-connected" aria-hidden="true"></i>
-          &ngsp;<ng-container i18n>Factories</ng-container></a
-        >
-      }
-    </div>
-      @if (tab === 'catalogue') {
-        @if (item(); as item) {
-          <app-moder-items-item-select-parent-catalogue
-            [itemID]="itemID"
-            [itemTypeID]="item.itemTypeId"
-            (selected)="select(itemID, $event)"
-          />
+        @if (tabs().catalogue) {
+          <a
+            class="nav-link"
+            [class.active]="tab === 'catalogue'"
+            [routerLink]="['/moder/items/item', itemID, 'select-parent']"
+            [queryParams]="{tab: 'catalogue'}"
+          >
+            <i class="bi bi-list" aria-hidden="true"></i>
+            &ngsp;<ng-container i18n>Catalogue</ng-container>
+          </a>
         }
+        @if (tabs().brands) {
+          <a
+            class="nav-link"
+            [class.active]="tab === 'brands'"
+            [routerLink]="['/moder/items/item', itemID, 'select-parent']"
+            [queryParams]="{tab: 'brands'}"
+          >
+            <i class="bi bi-list" aria-hidden="true"></i>
+            &ngsp;<ng-container i18n>Brands</ng-container>
+          </a>
+        }
+        @if (tabs().categories) {
+          <a
+            class="nav-link"
+            [class.active]="tab === 'categories'"
+            [routerLink]="['/moder/items/item', itemID, 'select-parent']"
+            [queryParams]="{tab: 'categories'}"
+          >
+            <i class="bi bi-tag-fill" aria-hidden="true"></i>
+            &ngsp;<ng-container i18n>Categories</ng-container>
+          </a>
+        }
+        @if (tabs().twins) {
+          <a
+            class="nav-link"
+            [class.active]="tab === 'twins'"
+            [routerLink]="['/moder/items/item', itemID, 'select-parent']"
+            [queryParams]="{tab: 'twins'}"
+          >
+            <i class="bi bi-circle-half" aria-hidden="true"></i>
+            &ngsp;<ng-container i18n>Twins</ng-container>
+          </a>
+        }
+        @if (tabs().factories) {
+          <a
+            class="nav-link"
+            [class.active]="tab === 'factories'"
+            [routerLink]="['/moder/items/item', itemID, 'select-parent']"
+            [queryParams]="{tab: 'factories'}"
+          >
+            <i class="bi bi-gear-wide-connected" aria-hidden="true"></i>
+            &ngsp;<ng-container i18n>Factories</ng-container></a
+          >
+        }
+      </div>
+      @if (tab === 'catalogue') {
+        <app-moder-items-item-select-parent-catalogue
+          [itemID]="itemID"
+          [itemTypeID]="subject.itemTypeId"
+          (selected)="select(itemID, $event)"
+        />
       } @else if (tab === 'brands') {
-        <app-moder-items-item-select-parent-brands (selected)="select(itemID, $event)" />
+        <app-moder-items-item-select-parent-brands [itemID]="itemID" (selected)="select(itemID, $event)" />
       } @else if (tab === 'categories') {
-        <app-moder-items-item-select-parent-categories [itemID]="itemID" (selected)="select(itemID, $event)" />
+        <app-moder-items-item-select-parent-categories
+          [itemTypeID]="subject.itemTypeId"
+          [itemID]="itemID"
+          (selected)="select(itemID, $event)"
+        />
       } @else if (tab === 'twins') {
-        <app-moder-items-item-select-parent-twins [itemID]="itemID" (selected)="select(itemID, $event)" />
+        <app-moder-items-item-select-parent-twins
+          [itemTypeID]="subject.itemTypeId"
+          [itemID]="itemID"
+          (selected)="select(itemID, $event)"
+        />
       } @else if (tab === 'factories') {
-        <app-moder-items-item-select-parent-factories [itemID]="itemID" (selected)="select(itemID, $event)" />
+        <app-moder-items-item-select-parent-factories
+          [itemTypeID]="subject.itemTypeId"
+          [itemID]="itemID"
+          (selected)="select(itemID, $event)"
+        />
       }
     }
   </div>
