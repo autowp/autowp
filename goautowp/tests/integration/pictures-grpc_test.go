@@ -3230,3 +3230,132 @@ func TestConcurrentPictureLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestGetPicturesModerationFilters(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	moder := metadata.AppendToOutgoingContext(
+		ctx,
+		authn.AuthorizationHeader,
+		bearerPrefix+token.AccessToken,
+	)
+	client := pb.NewPicturesClient(conn)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	vehicle := func() int64 {
+		return createItem(
+			t,
+			&pb.Item{
+				Name:       fmt.Sprintf("filter-%d", newFixtureRand().Int()),
+				ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
+			},
+		)
+	}
+	item, other := vehicle(), vehicle()
+	picture := func() int64 {
+		return createPicture(
+			t,
+			"../testdata/images/test.jpg",
+			pictureshttp.PicturePostForm{ItemID: item},
+			token.AccessToken,
+		)
+	}
+	linked, loose, hidden := picture(), picture(), picture()
+	_, err = db.Insert(schema.PictureItemTable).Rows(goqu.Record{
+		schema.PictureItemTableItemIDColName:    other,
+		schema.PictureItemTablePictureIDColName: linked,
+		schema.PictureItemTableTypeColName:      schema.PictureItemTypeContent,
+	}).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+	_, err = db.Delete(schema.PictureItemTable).
+		Where(schema.PictureItemTablePictureIDCol.Eq(loose)).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+	_, err = db.Update(schema.PictureTable).
+		Set(goqu.Record{schema.PictureTableStatusColName: schema.PictureStatusRemoving}).
+		Where(schema.PictureTableIDCol.Eq(hidden)).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+	_, err = db.Insert(schema.CommentTopicTable).
+		Cols(
+			schema.CommentTopicTableTypeIDColName, schema.CommentTopicTableItemIDColName,
+			schema.CommentTopicTableMessagesColName, schema.CommentTopicTableLastUpdateColName,
+		).
+		Vals(
+			goqu.Vals{schema.CommentMessageTypeIDPictures, linked, 1, time.Now()},
+			goqu.Vals{schema.CommentMessageTypeIDItems, loose, 2, time.Now()},
+			goqu.Vals{schema.CommentMessageTypeIDPictures, loose, 0, time.Now()},
+		).
+		OnConflict(goqu.DoNothing()).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+
+	check := func(options *pb.PictureListOptions, order pb.PicturesRequest_Order, want ...int64) {
+		t.Helper()
+
+		options.Ids = []int64{linked, loose}
+		res, err := client.GetPictures(
+			moder,
+			&pb.PicturesRequest{Options: options, Order: order, Limit: 10, Paginator: true},
+		)
+		require.NoError(t, err)
+		require.EqualValues(t, len(want), res.GetPaginator().GetTotalItemCount())
+		require.Len(t, res.GetItems(), len(want))
+
+		for i, id := range want {
+			require.Equal(t, id, res.GetItems()[i].GetId())
+		}
+	}
+	_, err = db.Insert(schema.PictureViewTable).
+		Cols(schema.PictureViewTablePictureIDColName, schema.PictureViewTableViewsColName).
+		Vals(goqu.Vals{linked, 1}, goqu.Vals{hidden, 2}).
+		Executor().ExecContext(ctx)
+	require.NoError(t, err)
+	check(&pb.PictureListOptions{}, pb.PicturesRequest_ORDER_VIEWS, linked, loose)
+	check(&pb.PictureListOptions{HasNoPictureItem: true}, pb.PicturesRequest_ORDER_VIEWS, loose)
+	check(
+		&pb.PictureListOptions{
+			PictureItem: &pb.PictureItemListOptions{ExcludeAncestorOrSelfId: other},
+		},
+		pb.PicturesRequest_ORDER_NONE,
+		loose,
+	)
+	check(
+		&pb.PictureListOptions{CommentTopic: &pb.CommentTopicListOptions{MessagesGtZero: true}},
+		pb.PicturesRequest_ORDER_COMMENTS,
+		linked,
+	)
+	check(&pb.PictureListOptions{HasNoComments: true}, pb.PicturesRequest_ORDER_COMMENTS, loose)
+	check(&pb.PictureListOptions{}, pb.PicturesRequest_ORDER_COMMENTS, linked, loose)
+	check(&pb.PictureListOptions{}, pb.PicturesRequest_ORDER_MODER_VOTES, loose, linked)
+	check(
+		&pb.PictureListOptions{HasNoPictureModerVote: true},
+		pb.PicturesRequest_ORDER_MODER_VOTES,
+		loose,
+		linked,
+	)
+
+	request := &pb.PicturesRequest{
+		Options:   &pb.PictureListOptions{PictureItem: &pb.PictureItemListOptions{ItemId: item}},
+		Order:     pb.PicturesRequest_ORDER_VIEWS,
+		Limit:     1,
+		Paginator: true,
+	}
+	res, err := client.GetPictures(ctx, request)
+	require.NoError(t, err)
+	require.Len(t, res.GetItems(), 1)
+	require.Equal(t, linked, res.GetItems()[0].GetId())
+	require.EqualValues(t, 1, res.GetPaginator().GetTotalItemCount())
+
+	pages, err := client.GetPicturesPaginator(ctx, request)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, pages.GetTotalItemCount())
+}

@@ -51,11 +51,11 @@ func (s *CommentTopicListOptions) apply(
 	sqSelect *goqu.SelectDataset,
 ) *goqu.SelectDataset {
 	if s.TypeID != 0 {
-		goqu.T(alias).Col(schema.CommentTopicTableItemIDColName).Eq(s.TypeID)
+		sqSelect = sqSelect.Where(goqu.T(alias).Col(schema.CommentTopicTableTypeIDColName).Eq(s.TypeID))
 	}
 
 	if s.MessagesGtZero {
-		goqu.T(alias).Col(schema.CommentTopicTableMessagesColName).Gt(0)
+		sqSelect = sqSelect.Where(goqu.T(alias).Col(schema.CommentTopicTableMessagesColName).Gt(0))
 	}
 
 	return sqSelect

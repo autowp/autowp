@@ -23,6 +23,8 @@ func AppendPictureAlias(alias string) string {
 }
 
 type PictureListOptions struct {
+	VisibleOnly           bool
+	ViewerID              int64
 	Status                schema.PictureStatus
 	Statuses              []schema.PictureStatus
 	OwnerID               int64
@@ -142,17 +144,24 @@ func (s *PictureListOptions) PictureItemAlias(alias string, idx int) string {
 	return AppendPictureItemAlias(alias, strconv.Itoa(idx))
 }
 
-func (s *PictureListOptions) apply(
-	alias string,
-	sqSelect *goqu.SelectDataset,
-) (*goqu.SelectDataset, error) {
-	var (
-		err        error
-		aliasTable = goqu.T(alias)
-		idCol      = aliasTable.Col(schema.PictureTableIDColName)
-	)
+func (s *PictureListOptions) visibility(table exp.IdentifierExpression) exp.Expression {
+	public := table.Col(schema.PictureTableStatusColName).In(schema.PictureStatusInbox, schema.PictureStatusAccepted)
+	if s.ViewerID == 0 {
+		return public
+	}
+
+	return goqu.Or(public, table.Col(schema.PictureTableOwnerIDColName).Eq(s.ViewerID))
+}
+
+func (s *PictureListOptions) applyPictureFilters(
+	sqSelect *goqu.SelectDataset, aliasTable exp.IdentifierExpression,
+) *goqu.SelectDataset {
+	idCol := aliasTable.Col(schema.PictureTableIDColName)
 
 	sqSelect = s.applyIDFilters(sqSelect, idCol)
+	if s.VisibleOnly {
+		sqSelect = sqSelect.Where(s.visibility(aliasTable))
+	}
 
 	if s.Identity != "" {
 		sqSelect = sqSelect.Where(aliasTable.Col(schema.PictureTableIdentityColName).Eq(s.Identity))
@@ -173,6 +182,21 @@ func (s *PictureListOptions) apply(
 	if s.OwnerID != 0 {
 		sqSelect = sqSelect.Where(aliasTable.Col(schema.PictureTableOwnerIDColName).Eq(s.OwnerID))
 	}
+
+	return sqSelect
+}
+
+func (s *PictureListOptions) apply(
+	alias string,
+	sqSelect *goqu.SelectDataset,
+) (*goqu.SelectDataset, error) {
+	var (
+		err        error
+		aliasTable = goqu.T(alias)
+		idCol      = aliasTable.Col(schema.PictureTableIDColName)
+	)
+
+	sqSelect = s.applyPictureFilters(sqSelect, aliasTable)
 
 	if s.PictureItem != nil {
 		sqSelect, err = s.PictureItem.JoinToPictureIDAndApply(
@@ -198,9 +222,10 @@ func (s *PictureListOptions) apply(
 	}
 
 	if s.CommentTopic != nil {
-		s.CommentTopic.TypeID = schema.CommentMessageTypeIDPictures
+		topic := *s.CommentTopic
+		topic.TypeID = schema.CommentMessageTypeIDPictures
 
-		sqSelect = s.CommentTopic.JoinToItemIDAndApply(
+		sqSelect = topic.JoinToItemIDAndApply(
 			idCol,
 			AppendCommentTopicAlias(alias),
 			sqSelect,
@@ -384,8 +409,8 @@ func (s *PictureListOptions) applyHasNoPictureItem(
 
 	return sqSelect.LeftJoin(
 		schema.PictureItemTable.As(piAlias),
-		goqu.On(idCol.Eq(piAliasTable.Col(schema.PictureItemTableItemIDColName))),
-	).Where(piAliasTable.Col(schema.PictureItemTableItemIDColName).IsNull())
+		goqu.On(idCol.Eq(piAliasTable.Col(schema.PictureItemTablePictureIDColName))),
+	).Where(piAliasTable.Col(schema.PictureItemTablePictureIDColName).IsNull())
 }
 
 func (s *PictureListOptions) applyHasNoComments(
@@ -397,8 +422,12 @@ func (s *PictureListOptions) applyHasNoComments(
 	}
 
 	idCol := goqu.T(alias).Col(schema.PictureTableIDColName)
-	ctAlias := alias + "no_cm"
+	ctAlias := AppendCommentTopicAlias(alias)
+
 	ctAliasTable := goqu.T(ctAlias)
+	if s.CommentTopic != nil {
+		return sqSelect.Where(ctAliasTable.Col(schema.CommentTopicTableMessagesColName).Eq(0))
+	}
 
 	return sqSelect.LeftJoin(
 		schema.CommentTopicTable.As(ctAlias),

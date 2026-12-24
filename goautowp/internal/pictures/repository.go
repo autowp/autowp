@@ -60,9 +60,6 @@ var (
 	errJoinNeededToSortByDfDistanceSimilarity = errors.New(
 		"can't sort by df-distance-similarity: need a join with df_distance",
 	)
-	errJoinNeededToSortByPictureModerVote = errors.New(
-		"can't sort by df-distance-similarity: need a join with picture_moder_vote",
-	)
 	errCombinationNotAllowed = errors.New("combination not allowed")
 	errImageIDIsNil          = errors.New("image_id is null")
 	ErrInvalidImage          = errors.New("invalid image")
@@ -2484,6 +2481,46 @@ func orderByPictureLikes(sqSelect *goqu.SelectDataset, alias string, grouped boo
 	)
 }
 
+func orderByComments(sqSelect *goqu.SelectDataset, options *query.PictureListOptions) *goqu.SelectDataset {
+	alias := query.PictureAlias
+	aliasTable := goqu.T(alias)
+
+	topic := goqu.T(query.AppendCommentTopicAlias(alias))
+	if options.CommentTopic == nil && !options.HasNoComments {
+		sqSelect = sqSelect.LeftJoin(schema.CommentTopicTable.As(topic), goqu.On(
+			aliasTable.Col(schema.PictureTableIDColName).Eq(topic.Col(schema.CommentTopicTableItemIDColName)),
+			topic.Col(schema.CommentTopicTableTypeIDColName).Eq(schema.CommentMessageTypeIDPictures),
+		))
+	}
+
+	col := topic.Col(schema.CommentTopicTableMessagesColName)
+
+	return sqSelect.GroupBy(col).Order(
+		col.Desc().NullsLast(), aliasTable.Col(schema.PictureTableIDColName).Desc(),
+	)
+}
+
+func orderByModerVotes(sqSelect *goqu.SelectDataset, options *query.PictureListOptions) *goqu.SelectDataset {
+	alias := query.PictureAlias
+	aliasTable := goqu.T(alias)
+
+	id := aliasTable.Col(schema.PictureTableIDColName)
+	if options.HasNoPictureModerVote {
+		return sqSelect.Order(id.Desc())
+	}
+
+	vote := goqu.T(query.AppendPictureModerVoteAlias(alias))
+	if options.PictureModerVote == nil {
+		sqSelect = sqSelect.LeftJoin(schema.PictureModerVoteTable.As(vote), goqu.On(
+			id.Eq(vote.Col(schema.PictureModerVoteTablePictureIDColName)),
+		))
+	}
+
+	return sqSelect.Order(
+		goqu.MAX(vote.Col(schema.PictureModerVoteTableDayDateColName)).Asc().NullsLast(), id.Desc(),
+	)
+}
+
 func (s *Repository) orderBy(
 	sqSelect *goqu.SelectDataset, options *query.PictureListOptions, order OrderBy, groupBy bool,
 ) (*goqu.SelectDataset, bool, error) {
@@ -2494,20 +2531,7 @@ func (s *Repository) orderBy(
 
 	switch order {
 	case OrderByComments:
-		ctoAlias := alias + "cto"
-		col := goqu.T(ctoAlias).Col(schema.CommentTopicTableMessagesColName)
-		sqSelect = sqSelect.
-			LeftJoin(schema.CommentTopicTable.As(ctoAlias), goqu.On(
-				aliasTable.Col(schema.PictureTableIDColName).Eq(
-					goqu.T(ctoAlias).Col(schema.CommentTopicTableItemIDColName),
-				),
-				goqu.T(ctoAlias).
-					Col(schema.CommentTopicTableTypeIDColName).
-					Eq(schema.CommentMessageTypeIDPictures),
-			)).
-			GroupBy(col).
-			Order(col.Desc())
-		groupBy = true
+		return orderByComments(sqSelect, options), true, nil
 	case OrderByViews:
 		pvoAlias := alias + "pvo"
 		col := goqu.T(pvoAlias).Col(schema.PictureViewTableViewsColName)
@@ -2518,18 +2542,10 @@ func (s *Repository) orderBy(
 				),
 			)).
 			GroupBy(col).
-			Order(col.Desc())
+			Order(col.Desc().NullsLast(), aliasTable.Col(schema.PictureTableIDColName).Desc())
 		groupBy = true
 	case OrderByModerVotes:
-		if options.PictureModerVote == nil {
-			return nil, false, errJoinNeededToSortByPictureModerVote
-		}
-
-		pmvAlias := query.AppendPictureModerVoteAlias(alias)
-		sqSelect = sqSelect.Order(
-			goqu.MAX(goqu.T(pmvAlias).Col(schema.PictureModerVoteTableDayDateColName)).Asc(),
-		)
-
+		return orderByModerVotes(sqSelect, options), true, nil
 	case OrderByLikes:
 		sqSelect = orderByPictureLikes(sqSelect, alias, true)
 		groupBy = true

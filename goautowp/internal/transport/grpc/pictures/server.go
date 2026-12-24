@@ -1172,7 +1172,6 @@ func (s *Server) GetPictures(
 		return nil, err
 	}
 
-	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 	order := picturemapper.OrderFromProto(in.GetOrder())
 	fields := picturemapper.FieldsFromProto(in.GetFields())
 
@@ -1180,16 +1179,6 @@ func (s *Server) GetPictures(
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-
-	visibleRows := rows[:0]
-
-	for _, row := range rows {
-		if canViewPictureStatus(row, isModer, userCtx.UserID) {
-			visibleRows = append(visibleRows, row)
-		}
-	}
-
-	rows = visibleRows
 
 	res, err := s.pictureExtractor.ExtractRows(ctx, rows, in.GetFields(), in.GetLanguage(), userCtx)
 	if err != nil {
@@ -2605,6 +2594,8 @@ func (s *Server) pictureOptions(
 	}
 
 	restrictPictureListOptionsToModer(options, isModer)
+	options.VisibleOnly = !isModer
+	options.ViewerID = userCtx.UserID
 	options.Limit = in.GetLimit()
 	options.Page = in.GetPage()
 

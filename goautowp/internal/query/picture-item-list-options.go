@@ -95,13 +95,14 @@ func (s *PictureItemListOptions) JoinToPictureIDAndApply(
 		return sqSelect, nil
 	}
 
-	return s.apply(
-		alias,
-		sqSelect.Join(
-			schema.PictureItemTable.As(alias),
-			goqu.On(srcCol.Eq(goqu.T(alias).Col(schema.PictureItemTablePictureIDColName))),
-		),
-	)
+	join := sqSelect.Join
+	if s.ExcludeAncestorOrSelfID > 0 {
+		// A negative filter alone must also retain pictures without any links.
+		join = sqSelect.LeftJoin
+	}
+
+	return s.apply(alias, join(schema.PictureItemTable.As(alias),
+		goqu.On(srcCol.Eq(goqu.T(alias).Col(schema.PictureItemTablePictureIDColName)))))
 }
 
 func (s *PictureItemListOptions) ItemParentCacheAncestorAlias(alias string) string {
@@ -166,15 +167,19 @@ func (s *PictureItemListOptions) apply(
 	}
 
 	if s.ExcludeAncestorOrSelfID > 0 {
-		eaosAlias := alias + "_eaos"
-		eaosAliasTable := goqu.T(eaosAlias)
-		sqSelect = sqSelect.
-			LeftJoin(goqu.T(schema.ItemParentCacheTableName).As(eaosAlias), goqu.On(
-				itemIDCol.Eq(eaosAliasTable.Col(schema.ItemParentCacheTableItemIDColName)),
-				eaosAliasTable.Col(schema.ItemParentCacheTableParentIDColName).
-					Eq(s.ExcludeAncestorOrSelfID),
-			)).
-			Where(eaosAliasTable.Col(schema.ItemParentCacheTableItemIDColName).IsNull())
+		link := goqu.T(alias + "_excluded")
+		ancestor := goqu.T(alias + "_ancestor")
+		excluded := goqu.From(schema.PictureItemTable.As(link)).Select(goqu.V(1)).
+			Join(schema.ItemParentCacheTable.As(ancestor), goqu.On(
+				link.Col(schema.PictureItemTableItemIDColName).
+					Eq(ancestor.Col(schema.ItemParentCacheTableItemIDColName)),
+			),
+			).Where(
+			link.Col(schema.PictureItemTablePictureIDColName).
+				Eq(aliasTable.Col(schema.PictureItemTablePictureIDColName)),
+			ancestor.Col(schema.ItemParentCacheTableParentIDColName).Eq(s.ExcludeAncestorOrSelfID),
+		)
+		sqSelect = sqSelect.Where(goqu.L("NOT EXISTS ?", excluded))
 	}
 
 	if s.HasArea {
