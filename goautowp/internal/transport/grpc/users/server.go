@@ -266,7 +266,10 @@ func (s *Server) GetUsers(
 		options.Limit = 0
 	}
 
-	rows, pages, err := s.userRepository.Users(ctx, options, convertUserFields(in.GetFields(), userCtx.Roles), order)
+	fields := convertUserFields(in.GetFields(), userCtx.Roles)
+	fields.ProfileList = true
+
+	rows, pages, err := s.userRepository.Users(ctx, options, fields, order)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

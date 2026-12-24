@@ -91,6 +91,7 @@ type UserFields struct {
 	Email         bool
 	Timezone      bool
 	Language      bool
+	ProfileList   bool
 	VotesPerDay   bool
 	VotesLeft     bool
 	RegDate       bool
@@ -193,7 +194,7 @@ func (s *Repository) Users(
 
 	valuePtrs := []any{
 		&row.ID, &row.Name, &row.Deleted, &row.Identity, &row.LastOnline, &row.Green, &row.SpecsWeight, &row.Img,
-		&row.EMail, &row.PicturesTotal, &row.SpecsVolume, &row.Language, &row.UUID, &row.TermsVersion,
+		&row.EMail, &row.TermsVersion,
 		&row.ContactsPublic,
 	}
 
@@ -213,18 +214,19 @@ func (s *Repository) Users(
 		), aliasTable.Col(schema.UserTableImgColName),
 		aliasTable.Col(
 			schema.UserTableEmailColName,
-		), aliasTable.Col(schema.UserTablePicturesTotalColName),
-		aliasTable.Col(
-			schema.UserTableSpecsVolumeColName,
-		), aliasTable.Col(schema.UserTableLanguageColName),
-		aliasTable.Col(schema.UserTableUUIDColName),
-		aliasTable.Col(schema.UserTableTermsVersionColName),
+		), aliasTable.Col(schema.UserTableTermsVersionColName),
 		aliasTable.Col(schema.UserTableContactsPublicColName),
 	}
 
 	if fields.VotesLeft {
 		valuePtrs = append(valuePtrs, &row.VotesLeft)
 		columns = append(columns, aliasTable.Col(schema.UserTableVotesLeftColName))
+	if !fields.ProfileList {
+		valuePtrs = append(valuePtrs, &row.PicturesTotal, &row.SpecsVolume, &row.UUID)
+		columns = append(columns, aliasTable.Col(schema.UserTablePicturesTotalColName),
+			aliasTable.Col(schema.UserTableSpecsVolumeColName), aliasTable.Col(schema.UserTableUUIDColName))
+	}
+
 	}
 
 	if fields.VotesPerDay {
@@ -232,7 +234,7 @@ func (s *Repository) Users(
 		columns = append(columns, aliasTable.Col(schema.UserTableVotesPerDayColName))
 	}
 
-	if fields.Language {
+	if fields.Language || !fields.ProfileList {
 		valuePtrs = append(valuePtrs, &row.Language)
 		columns = append(columns, aliasTable.Col(schema.UserTableLanguageColName))
 	}
