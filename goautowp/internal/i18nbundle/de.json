@@ -39,6 +39,7 @@
   "pm/your-picture-%s-enqueued-to-remove-%s": "Dein Bild {{.PictureURL}} wurde zur Löschung vorgemerkt\n{{.Reasons}}\n{{.Appeal}}",
   "pm/user-%s-accept-replace-%s-%s": "{{.ModeratorURL}} hat den Austausch von {{.PictureURL}} durch {{.ReplacementPictureURL}} genehmigt",
   "pm/user-%s-removed-item-%s-%s-from-item-%s-%s": "{{ .UserURL }} hat {{ .ItemName }} ( {{ .ItemModerURL }} ) aus {{ .ParentItemName }} ( {{ .ParentItemModerURL }} ) entfernt",
+  "pm/item-moved": "Benutzer {{ .UserURL }} hat {{ .ItemName }} ( {{ .ItemModerURL }} ) von {{ .FromName }} ( {{ .FromURL }} ) nach {{ .ToName }} ( {{ .ToURL }} ) verschoben",
   "pm/user-%s-adds-item-%s-%s-to-item-%s-%s": "{{ .UserURL }} hat {{ .ItemName }} ( {{ .ItemModerURL }} ) zu {{ .ParentItemName }} ( {{ .ParentItemModerURL }} ) hinzugefügt",
   "pm/user-%s-set-inherited-vehicle-engine-%s-%s": "{{ .UserURL }} hat für das Fahrzeug {{ .ItemName }} ( {{ .ItemModerURL }} ) den geerbten Motor festgelegt",
   "pm/user-%s-set-vehicle-engine-%s-%s-%s": "{{ .UserURL }} hat dem Fahrzeug {{ .ItemName }} ( {{ .ItemModerURL }} ) den Motor {{ .EngineName }} zugewiesen",

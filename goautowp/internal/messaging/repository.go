@@ -327,6 +327,15 @@ func (s *Repository) StoreTemplateTx(
 		return nil, fmt.Errorf("localize notification: %w", err)
 	}
 
+	return s.StoreNotificationTx(ctx, tx, userID, text)
+}
+
+func (s *Repository) StoreNotificationTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	userID int64,
+	text string,
+) (func(), error) {
 	if err := lockParticipants(ctx, tx, 0, userID); err != nil {
 		return nil, err
 	}

@@ -39,6 +39,7 @@
   "pm/your-picture-%s-enqueued-to-remove-%s": "Sua imagem {{.PictureURL}} foi colocada na fila de remoção\n{{.Reasons}}\n{{.Appeal}}",
   "pm/user-%s-accept-replace-%s-%s": "{{.ModeratorURL}} aceitou substituição da imagem {{.PictureURL}} por {{.ReplacementPictureURL}}",
   "pm/user-%s-removed-item-%s-%s-from-item-%s-%s": "Usuário {{ .UserURL }} removeu {{ .ItemName }} ( {{ .ItemModerURL }} ) de {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
+  "pm/item-moved": "O usuário {{ .UserURL }} moveu {{ .ItemName }} ( {{ .ItemModerURL }} ) de {{ .FromName }} ( {{ .FromURL }} ) para {{ .ToName }} ( {{ .ToURL }} )",
   "pm/user-%s-adds-item-%s-%s-to-item-%s-%s": "Usuário {{ .UserURL }} adicionou {{ .ItemName }} ( {{ .ItemModerURL }} ) a {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
   "pm/user-%s-set-inherited-vehicle-engine-%s-%s": "{{ .UserURL }} adicionou motor herdado ao veículo {{ .ItemName }} ( {{ .ItemModerURL }} )",
   "pm/user-%s-set-vehicle-engine-%s-%s-%s": "{{ .UserURL }} adicionou motor {{ .EngineName }} ao veículo {{ .ItemName }} ( {{ .ItemModerURL }} )",

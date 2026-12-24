@@ -39,6 +39,7 @@
   "pm/your-picture-%s-enqueued-to-remove-%s": "あなたの画像 {{.PictureURL}} が削除待ちになりました\n{{.Reasons}}\n{{.Appeal}}",
   "pm/user-%s-accept-replace-%s-%s": "{{.ModeratorURL}}さんが {{.PictureURL}} から {{.ReplacementPictureURL}} への差し替えを承認しました",
   "pm/user-%s-removed-item-%s-%s-from-item-%s-%s": "{{ .UserURL }}さんが {{ .ParentItemName }} ( {{ .ParentItemModerURL }} ) から {{ .ItemName }} ( {{ .ItemModerURL }} ) を削除しました",
+  "pm/item-moved": "ユーザー {{ .UserURL }} が {{ .ItemName }} ( {{ .ItemModerURL }} ) を {{ .FromName }} ( {{ .FromURL }} ) から {{ .ToName }} ( {{ .ToURL }} ) に移動しました",
   "pm/user-%s-adds-item-%s-%s-to-item-%s-%s": "{{ .UserURL }}さんが {{ .ParentItemName }} ( {{ .ParentItemModerURL }} ) に {{ .ItemName }} ( {{ .ItemModerURL }} ) を追加しました",
   "pm/user-%s-set-inherited-vehicle-engine-%s-%s": "{{ .UserURL }}さんが車両 {{ .ItemName }} ( {{ .ItemModerURL }} ) のエンジンを継承するよう設定しました",
   "pm/user-%s-set-vehicle-engine-%s-%s-%s": "{{ .UserURL }}さんが車両 {{ .ItemName }} ( {{ .ItemModerURL }} ) のエンジンを {{ .EngineName }} に設定しました",

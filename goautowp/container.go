@@ -2102,11 +2102,6 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		return nil, err
 	}
 
-	usersRepository, err := s.usersRepositoryLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	messagingRepository, err := s.messagingRepositoryLocked(ctx)
 	if err != nil {
 		return nil, err
@@ -2149,7 +2144,6 @@ func (s *Container) itemsGRPCServerLocked(ctx context.Context) (*itemsgrpc.Serve
 		AttrsRepository:       attrsRepository,
 		PicturesRepository:    picturesRepository,
 		Index:                 idx,
-		UsersRepository:       usersRepository,
 		MessagingRepository:   messagingRepository,
 		HostManager:           s.hostsManagerLocked(),
 		ItemParentExtractor:   s.ItemParentExtractor(),

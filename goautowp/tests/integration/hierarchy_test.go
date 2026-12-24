@@ -814,3 +814,75 @@ func TestHierarchyMoveState(t *testing.T) {
 	_, err = client.MoveItemParent(ctx, move)
 	require.NoError(t, err)
 }
+
+func TestHierarchyNotifications(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	client := pb.NewItemsClient(conn)
+	repo, err := cnt.ItemsRepository(ctx)
+	require.NoError(t, err)
+	srv, err := cnt.ItemsGRPCServer(ctx)
+	require.NoError(t, err)
+	child, source, dest := hierarchyGroup(
+		t,
+		"Notification child",
+	), hierarchyGroup(
+		t,
+		"Old group",
+	), hierarchyGroup(
+		t,
+		"New group",
+	)
+	_, err = repo.CreateItemParent(ctx, child, source, schema.ItemParentTypeDefault, "moved")
+	require.NoError(t, err)
+	_, first := registerRandomUser(t)
+
+	_, second := registerRandomUser(t)
+	for _, id := range []int64{source, dest, child} {
+		require.NoError(t, repo.UserItemSubscribe(ctx, id, first))
+	}
+
+	require.NoError(t, repo.UserItemSubscribe(ctx, dest, second))
+
+	language := func(lang string) {
+		t.Helper()
+
+		_, updateErr := db.Update(schema.UserTable).Set(goqu.Record{schema.UserTableLanguageColName: lang}).
+			Where(schema.UserTableIDCol.Eq(first)).Executor().ExecContext(ctx)
+		require.NoError(t, updateErr)
+	}
+	language("xx")
+
+	_, err = client.MoveItemParent(ctx, &pb.MoveItemParentRequest{ItemId: child, ParentId: source, DestParentId: dest})
+	require.NoError(t, err)
+
+	var ids []int64
+	require.NoError(t, db.From(schema.ItemRecipient).Select(schema.ItemRecipientEventCol).
+		Where(schema.ItemRecipientUserCol.In(first, second)).ScanValsContext(ctx, &ids))
+	require.Len(t, ids, 2)
+	require.Equal(t, ids[0], ids[1])
+
+	count := func(user int64) int64 {
+		t.Helper()
+
+		n, countErr := db.From(schema.PersonalMessageTable).
+			Where(schema.PersonalMessageTableToUserIDCol.Eq(user)).
+			CountContext(ctx)
+		require.NoError(t, countErr)
+
+		return n
+	}
+	beforeFirst, beforeSecond := count(first), count(second)
+
+	require.NoError(t, srv.NotificationDelivery().DeliverNotifications(ctx, ids[0]))
+	require.Equal(t, beforeFirst, count(first))
+	require.Equal(t, beforeSecond+1, count(second))
+	language(schema.EnglishLanguageCode)
+	require.NoError(t, srv.NotificationDelivery().DeliverNotifications(ctx, ids[0]))
+	require.NoError(t, srv.NotificationDelivery().DeliverNotifications(ctx, ids[0]))
+	require.Equal(t, beforeFirst+1, count(first))
+	require.Equal(t, beforeSecond+1, count(second))
+}

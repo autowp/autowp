@@ -836,6 +836,19 @@ func (s *Application) startNotificationWorkers(
 		return err
 	}
 
+	catalogue, err := s.container.ItemsGRPCServer(ctx)
+	if err != nil {
+		return err
+	}
+
+	for name, publish := range map[string]bool{"item-notification-publisher": true, "item-notification-consumer": false} {
+		workers.run(&workers.background, name, func() error {
+			catalogue.NotificationDelivery().RunNotifications(workerCtx, s.container.Config().RabbitMQ, publish)
+
+			return nil
+		})
+	}
+
 	copyrights := pictures.CopyrightDelivery{
 		Pictures: repository,
 		Hosts:    s.container.HostsManager(),

@@ -23,7 +23,6 @@ type UserListOptions struct {
 	Limit         uint32
 	Page          uint32
 	Search        string
-	ItemSubscribe *UserItemSubscribeListOptions
 }
 
 func (s *UserListOptions) Select(db *goqu.Database, alias string) *goqu.SelectDataset {
@@ -89,7 +88,7 @@ func (s *UserListOptions) apply(alias string, sqSelect *goqu.SelectDataset) *goq
 		))
 	}
 
-	return s.ItemSubscribe.JoinToItemIDAndApply(idCol, alias+"_"+userItemSubscribeAlias, sqSelect)
+	return sqSelect
 }
 
 func (s *UserListOptions) applyContentFilters(

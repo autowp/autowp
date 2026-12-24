@@ -152,7 +152,6 @@ type Server struct {
 	attrsRepository       *attrs.Repository
 	picturesRepository    *pictures.Repository
 	index                 *index.Cache
-	usersRepository       *users.Repository
 	messagingRepository   *messaging.Repository
 	hostManager           *hosts.Manager
 	itemParentExtractor   *itemparentextractor.Extractor
@@ -174,7 +173,6 @@ type ServerDependencies struct {
 	AttrsRepository       *attrs.Repository
 	PicturesRepository    *pictures.Repository
 	Index                 *index.Cache
-	UsersRepository       *users.Repository
 	MessagingRepository   *messaging.Repository
 	HostManager           *hosts.Manager
 	ItemParentExtractor   *itemparentextractor.Extractor
@@ -197,7 +195,6 @@ func NewServer(deps ServerDependencies) *Server {
 		attrsRepository:       deps.AttrsRepository,
 		picturesRepository:    deps.PicturesRepository,
 		index:                 deps.Index,
-		usersRepository:       deps.UsersRepository,
 		messagingRepository:   deps.MessagingRepository,
 		hostManager:           deps.HostManager,
 		itemParentExtractor:   deps.ItemParentExtractor,
@@ -2687,114 +2684,6 @@ func (s *Server) formatItemNameHTML(row *items.Item, lang string) (string, error
 	return result, errutil.Wrap(err, "items.formatItemNameHTML: FormatHTML")
 }
 
-func (s *Server) notifyItemParentSubscribers(
-	ctx context.Context, item, parent *items.Item, userID int64, messageID string,
-) error {
-	falseRef := false
-
-	subscribers, _, err := s.usersRepository.Users(ctx, &query.UserListOptions{
-		Deleted: &falseRef,
-		ItemSubscribe: &query.UserItemSubscribeListOptions{
-			ItemIDs: []int64{item.ID, parent.ID},
-		},
-		ExcludeIDs: []int64{userID},
-	}, users.UserFields{}, users.OrderByNone)
-	if err != nil {
-		return fmt.Errorf("items.notifyItemParentSubscribers: Users: %w", err)
-	}
-
-	author, err := s.usersRepository.User(
-		ctx,
-		&query.UserListOptions{ID: userID},
-		users.UserFields{},
-		users.OrderByNone,
-	)
-	if err != nil {
-		return fmt.Errorf("items.notifyItemParentSubscribers: User: %w", err)
-	}
-
-	for _, subscriber := range subscribers {
-		uri, err := s.hostManager.URIByLanguage(subscriber.Language)
-		if err != nil {
-			return fmt.Errorf("items.notifyItemParentSubscribers: URIByLanguage: %w", err)
-		}
-
-		itemNameText, err := s.formatItemNameText(item, subscriber.Language)
-		if err != nil {
-			return err
-		}
-
-		parentNameText, err := s.formatItemNameText(parent, subscriber.Language)
-		if err != nil {
-			return err
-		}
-
-		err = s.messagingRepository.CreateMessageFromTemplate(
-			ctx,
-			0,
-			subscriber.ID,
-			messageID,
-			map[string]any{
-				messageUserURL:       frontend.UserURL(uri, author.ID, author.Identity),
-				messageItemName:      itemNameText,
-				messageItemModerURL:  frontend.ItemModerURL(uri, item.ID),
-				"ParentItemName":     parentNameText,
-				"ParentItemModerURL": frontend.ItemModerURL(uri, parent.ID),
-			},
-			subscriber.Language,
-		)
-		if err != nil {
-			return fmt.Errorf("items.notifyItemParentSubscribers: CreateMessageFromTemplate: %w", err)
-		}
-	}
-
-	return nil
-}
-
-func (s *Server) notifyItemSubscribers(
-	ctx context.Context, itemIDs []int64, excludeUserID int64, messageID string,
-	templateData func(*url.URL, string) (map[string]any, error),
-) error {
-	falseRef := false
-
-	subscribers, _, err := s.usersRepository.Users(ctx, &query.UserListOptions{
-		Deleted: &falseRef,
-		ItemSubscribe: &query.UserItemSubscribeListOptions{
-			ItemIDs: itemIDs,
-		},
-		ExcludeIDs: []int64{excludeUserID},
-	}, users.UserFields{}, users.OrderByNone)
-	if err != nil {
-		return fmt.Errorf("items.notifyItemSubscribers: Users: %w", err)
-	}
-
-	for _, subscriber := range subscribers {
-		uri, err := s.hostManager.URIByLanguage(subscriber.Language)
-		if err != nil {
-			return fmt.Errorf("items.notifyItemSubscribers: URIByLanguage: %w", err)
-		}
-
-		data, err := templateData(uri, subscriber.Language)
-		if err != nil {
-			return err
-		}
-
-		err = s.messagingRepository.CreateMessageFromTemplate(
-			ctx,
-			0,
-			subscriber.ID,
-			messageID,
-			data,
-			subscriber.Language,
-		)
-		if err != nil {
-			return fmt.Errorf("items.notifyItemSubscribers: CreateMessageFromTemplate: %w", err)
-		}
-	}
-
-	return nil
-}
-
 func (s *Server) brandSections(
 	ctx context.Context, lang string, brandID int64, brandCatname string,
 ) ([]*pb.BrandSection, error) {
@@ -3707,107 +3596,9 @@ func (s *Server) recordMetadataChange(
 		return status.Errorf(codes.Internal, "%v", err)
 	}
 
-	write.notify = func(ctx context.Context) error {
-		return s.notifyItemMetadataChange(ctx, oldData, item, oldName, newName, userID)
-	}
-
-	return nil
-}
-
-func (s *Server) notifyItemMetadataChange(
-	ctx context.Context,
-	oldData, item *items.Item,
-	oldName, newName string,
-	userID int64,
-) error {
-	user, err := s.usersRepository.User(
-		ctx,
-		&query.UserListOptions{ID: userID},
-		users.UserFields{},
-		users.OrderByNone,
-	)
-	if err != nil {
-		return status.Errorf(codes.Internal, "%v", err)
-	}
-
-	err = s.notifyItemSubscribers(
-		ctx, []int64{item.ID}, user.ID, "pm/user-%s-edited-vehicle-meta-data-%s-%s-%s",
-		func(uri *url.URL, lang string) (map[string]any, error) {
-			changes, err := s.buildChangesMessage(ctx, oldData.ItemRow, item.ItemRow, oldName, newName, lang)
-			if err != nil {
-				return nil, err
-			}
-
-			changesStr := strings.Join(changes, "\n")
-
-			itemNameText, err := s.formatItemNameText(item, lang)
-			if err != nil {
-				return nil, err
-			}
-
-			return map[string]any{
-				messageUserURL:      frontend.UserURL(uri, user.ID, user.Identity),
-				messageItemName:     itemNameText,
-				messageItemModerURL: frontend.ItemModerURL(uri, item.ID),
-				"Changes":           changesStr,
-			}, nil
-		},
-	)
-	if err != nil {
-		return status.Errorf(codes.Internal, "%v", err)
-	}
-
-	return nil
-}
-
-func (s *Server) notifyLanguageChange(
-	ctx context.Context, item *items.Item, userID int64, language string, changes []string,
-) error {
-	author, err := s.usersRepository.User(
-		ctx,
-		&query.UserListOptions{ID: userID},
-		users.UserFields{},
-		users.OrderByNone,
-	)
-	if err != nil {
-		return fmt.Errorf("load author: %w", err)
-	}
-
-	itemID := item.ID
-
-	return s.notifyItemSubscribers(
-		ctx, []int64{itemID}, userID, "pm/user-%s-edited-item-language-%s-%s",
-		func(uri *url.URL, lang string) (map[string]any, error) {
-			itemNameText, err := s.formatItemNameText(item, lang)
-			if err != nil {
-				return nil, err
-			}
-
-			localizer := s.i18n.Localizer(lang)
-
-			changesStrs := make([]string, 0, len(changes))
-
-			for _, field := range changes {
-				changesStr, err := localizer.Localize(&i18n.LocalizeConfig{
-					DefaultMessage: &i18n.Message{
-						ID: field,
-					},
-				})
-				if err != nil {
-					return nil, fmt.Errorf("localize changed field %q: %w", field, err)
-				}
-
-				changesStrs = append(changesStrs, changesStr+" ("+language+")")
-			}
-
-			return map[string]any{
-				messageUserURL:      frontend.UserURL(uri, author.ID, author.Identity),
-				messageItemName:     itemNameText,
-				messageItemModerURL: frontend.ItemModerURL(uri, itemID),
-				"Changes":           strings.Join(changesStrs, "\n"),
-			}, nil
-		},
-	)
+	return errutil.Wrap(write.edit.QueueNotification(ctx, userID, items.Notification{
+		Item: item, Previous: oldData, OldName: oldName, NewName: newName,
+	}), "queue metadata change")
 }
 
 func hierarchyError(err error) error {
@@ -3851,9 +3642,8 @@ func (s *Server) flushHierarchy(ctx context.Context, id int64) {
 }
 
 func (s *Server) changeParent(ctx context.Context, change items.ParentChange, userID int64) (*emptypb.Empty, error) {
-	rows := make(map[int64]*items.Item)
 	change.BuildEvent = func(repo *items.Repository) (audit.Event, error) {
-		return s.hierarchyEvent(ctx, repo, change, userID, rows)
+		return s.hierarchyEvent(ctx, repo, change, userID)
 	}
 
 	changed, err := s.repository.ChangeParent(ctx, change, s.attrsRepository.UpdateActualValuesTx)
@@ -3863,38 +3653,42 @@ func (s *Server) changeParent(ctx context.Context, change items.ParentChange, us
 
 	if changed {
 		s.flushHierarchy(ctx, change.ItemID)
-		s.notifyHierarchy(ctx, change, userID, rows)
 	}
 
 	return &emptypb.Empty{}, nil
 }
 
 func (s *Server) hierarchyEvent(
-	ctx context.Context, repo *items.Repository, change items.ParentChange, userID int64, rows map[int64]*items.Item,
+	ctx context.Context, repo *items.Repository, change items.ParentChange, userID int64,
 ) (audit.Event, error) {
 	event := audit.Event{UserID: userID}
 	names := make(map[int64]string)
+	rows := make(map[int64]*items.Item)
 
 	for _, id := range []int64{change.ItemID, change.From, change.To} {
-		if id == 0 {
-			continue
+		if id > 0 {
+			event.Items = append(event.Items, id)
 		}
+	}
 
-		row, err := repo.Item(
-			ctx,
-			&query.ItemListOptions{ItemID: id, Language: audit.DefaultLanguage},
-			&items.ItemFields{NameText: true},
-		)
-		if err != nil {
-			return audit.Event{}, fmt.Errorf("read hierarchy item: %w", err)
-		}
+	list, _, err := repo.List(ctx, &query.ItemListOptions{ItemIDs: event.Items, Language: audit.DefaultLanguage},
+		&items.ItemFields{NameText: true}, items.OrderByNone, false)
+	if err != nil {
+		return audit.Event{}, fmt.Errorf("read hierarchy items: %w", err)
+	}
+
+	if len(list) != len(event.Items) {
+		return audit.Event{}, items.ErrItemNotFound
+	}
+
+	for _, row := range list {
+		id := row.ID
 
 		name, err := s.formatItemNameText(row, audit.DefaultLanguage)
 		if err != nil {
 			return audit.Event{}, err
 		}
 
-		event.Items = append(event.Items, id)
 		names[id] = name
 		rows[id] = row
 	}
@@ -3917,46 +3711,17 @@ func (s *Server) hierarchyEvent(
 		)
 	}
 
-	return event, nil
-}
-
-func (s *Server) notifyHierarchy(
-	ctx context.Context,
-	change items.ParentChange,
-	userID int64,
-	rows map[int64]*items.Item,
-) {
-	var (
-		parentID int64
-		message  string
+	err = repo.QueueNotification(
+		ctx,
+		userID,
+		items.Notification{Item: rows[change.ItemID], From: rows[change.From], To: rows[change.To]},
 	)
 
-	switch {
-	case change.From == 0:
-		parentID, message = change.To, "pm/user-%s-adds-item-%s-%s-to-item-%s-%s"
-	case change.To == 0:
-		parentID, message = change.From, "pm/user-%s-removed-item-%s-%s-from-item-%s-%s"
-	default:
-		return
-	}
-
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
-	defer cancel()
-
-	if err := s.notifyItemParentSubscribers(
-		followup,
-		rows[change.ItemID],
-		rows[parentID],
-		userID,
-		message,
-	); err != nil {
-		logging.Warnf("notify hierarchy change for item %d: %s", change.ItemID, err)
-	}
+	return event, errutil.Wrap(err, "queue hierarchy change")
 }
 
 type itemWrite struct {
-	edit   *items.Edit
-	notify func(context.Context) error
+	edit *items.Edit
 }
 
 func (s *Server) writeItem(ctx context.Context, id int64, apply func(*itemWrite) error) error {
@@ -4001,12 +3766,6 @@ func (s *Server) applyItemEdit(
 		logging.Warnf("flush updated item %d: %s", id, err)
 	}
 
-	if write.notify != nil {
-		if err := write.notify(followup); err != nil {
-			logging.Warnf("notify item change %d: %s", id, err)
-		}
-	}
-
 	return nil
 }
 
@@ -4038,14 +3797,12 @@ func (s *Server) updateLanguage(ctx context.Context, write *itemWrite, in *pb.It
 			return status.Error(codes.Internal, err.Error())
 		}
 
-		previous := write.notify
-		write.notify = func(ctx context.Context) error {
-			var prior error
-			if previous != nil {
-				prior = previous(ctx)
-			}
-
-			return errors.Join(prior, s.notifyLanguageChange(ctx, item, userID, in.GetLanguage(), changes))
+		if err := write.edit.QueueNotification(
+			ctx,
+			userID,
+			items.Notification{Item: item, Language: in.GetLanguage(), Changes: changes},
+		); err != nil {
+			return status.Error(codes.Internal, err.Error())
 		}
 
 		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)

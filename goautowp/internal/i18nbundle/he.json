@@ -40,6 +40,7 @@
   "pm/your-picture-accepted-%s": "Your picture was accepted\n{{.PictureURL}}",
   "pm/your-picture-%s-enqueued-to-remove-%s": "Your picture {{.PictureURL}} enqueued to remove\n{{.Reasons}}\n{{.Appeal}}",
   "pm/user-%s-accept-replace-%s-%s": "{{.ModeratorURL}} accept replacement {{.PictureURL}} to {{.ReplacementPictureURL}}",
+  "pm/item-moved": "המשתמש {{ .UserURL }} העביר את {{ .ItemName }} ( {{ .ItemModerURL }} ) מ־{{ .FromName }} ( {{ .FromURL }} ) אל {{ .ToName }} ( {{ .ToURL }} )",
   "pm/user-%s-adds-item-%s-%s-to-item-%s-%s": "User {{ .UserURL }} added {{ .ItemName }} ( {{ .ItemModerURL }} ) to {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
   "pm/user-%s-set-inherited-vehicle-engine-%s-%s": "{{ .UserURL }} set inherited engine to vehicle {{ .ItemName }} ( {{ .ItemModerURL }} )",
   "pm/user-%s-set-vehicle-engine-%s-%s-%s": "{{ .UserURL }} set engine {{ .EngineName }} to vehicle {{ .ItemName }} ( {{ .ItemModerURL }} )",

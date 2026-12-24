@@ -39,6 +39,7 @@
   "pm/your-picture-%s-enqueued-to-remove-%s": "Додане вами зображення {{.PictureURL}} поставлене в чергу на видалення\n{{.Reasons}}\n{{.Appeal}}",
   "pm/user-%s-accept-replace-%s-%s": "{{.ModeratorURL}} прийняв заміну {{.PictureURL}} на {{.ReplacementPictureURL}}",
   "pm/user-%s-removed-item-%s-%s-from-item-%s-%s": "Користувач {{ .UserURL }} видалив {{ .ItemName }} ( {{ .ItemModerURL }} ) з {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
+  "pm/item-moved": "Користувач {{ .UserURL }} перемістив {{ .ItemName }} ( {{ .ItemModerURL }} ) з {{ .FromName }} ( {{ .FromURL }} ) до {{ .ToName }} ( {{ .ToURL }} )",
   "pm/user-%s-adds-item-%s-%s-to-item-%s-%s": "Користувач {{ .UserURL }} додав {{ .ItemName }} ( {{ .ItemModerURL }} ) в {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
   "pm/user-%s-set-inherited-vehicle-engine-%s-%s": "{{ .UserURL }} встановив успадкування двигуна автомобілю {{ .ItemName }} ( {{ .ItemModerURL }} )",
   "pm/user-%s-set-vehicle-engine-%s-%s-%s": "{{ .UserURL }} назначив двигун {{ .EngineName }} автомобілю {{ .ItemName }} ( {{ .ItemModerURL }} )",

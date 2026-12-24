@@ -10,7 +10,6 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/items"
-	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
@@ -27,7 +26,6 @@ type itemCreation struct {
 	user        authn.User
 	id          int64
 	parentWrite itemWrite
-	rows        map[int64]*items.Item
 }
 
 func validCreationIDs(ids []int64) bool {
@@ -130,7 +128,6 @@ func (s *Server) linkCreatedItem(ctx context.Context, edit *items.Edit, creation
 		return nil
 	}
 
-	creation.rows = make(map[int64]*items.Item)
 	if err := s.applyCreationParent(
 		ctx,
 		edit,
@@ -167,7 +164,7 @@ func (s *Server) applyCreationParent(
 	change items.ParentChange,
 ) error {
 	change.BuildEvent = func(repo *items.Repository) (audit.Event, error) {
-		return s.hierarchyEvent(ctx, repo, change, creation.user.UserID, creation.rows)
+		return s.hierarchyEvent(ctx, repo, change, creation.user.UserID)
 	}
 
 	changed, err := edit.ChangeParentTx(ctx, change, s.attrsRepository.UpdateActualValuesTx)
@@ -193,14 +190,4 @@ func (s *Server) finishCreation(ctx context.Context, creation *itemCreation) {
 	}
 
 	s.flushHierarchy(ctx, parent)
-	s.notifyHierarchy(ctx, items.ParentChange{ItemID: creation.id, To: parent}, creation.user.UserID, creation.rows)
-
-	if creation.parentWrite.notify != nil {
-		followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), itemFollowupTimeout)
-		defer cancel()
-
-		if err := creation.parentWrite.notify(followup); err != nil {
-			logging.Warnf("notify group change %d: %s", parent, err)
-		}
-	}
 }

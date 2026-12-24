@@ -39,6 +39,7 @@
   "pm/your-picture-%s-enqueued-to-remove-%s": "Your picture {{.PictureURL}} enqueued to remove\n{{.Reasons}}\n{{.Appeal}}",
   "pm/user-%s-accept-replace-%s-%s": "{{.ModeratorURL}} accept replacement {{.PictureURL}} to {{.ReplacementPictureURL}}",
   "pm/user-%s-removed-item-%s-%s-from-item-%s-%s": "User {{ .UserURL }} removed {{ .ItemName }} ( {{ .ItemModerURL }} ) from {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
+  "pm/item-moved": "User {{ .UserURL }} moved {{ .ItemName }} ( {{ .ItemModerURL }} ) from {{ .FromName }} ( {{ .FromURL }} ) to {{ .ToName }} ( {{ .ToURL }} )",
   "pm/user-%s-adds-item-%s-%s-to-item-%s-%s": "User {{ .UserURL }} added {{ .ItemName }} ( {{ .ItemModerURL }} ) to {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
   "pm/user-%s-set-inherited-vehicle-engine-%s-%s": "{{ .UserURL }} set inherited engine to vehicle {{ .ItemName }} ( {{ .ItemModerURL }} )",
   "pm/user-%s-set-vehicle-engine-%s-%s-%s": "{{ .UserURL }} set engine {{ .EngineName }} to vehicle {{ .ItemName }} ( {{ .ItemModerURL }} )",

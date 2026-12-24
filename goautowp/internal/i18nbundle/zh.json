@@ -39,6 +39,7 @@
   "pm/your-picture-%s-enqueued-to-remove-%s": "您的图片{{.PictureURL}}已被删除\n{{.Reasons}}\n{{.Appeal}}",
   "pm/user-%s-accept-replace-%s-%s": "{{.ModeratorURL}}接受了替换申请{{.PictureURL}} to {{.ReplacementPictureURL}}",
   "pm/user-%s-removed-item-%s-%s-from-item-%s-%s": "User {{ .UserURL }} removed {{ .ItemName }} ( {{ .ItemModerURL }} ) from {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
+  "pm/item-moved": "用户 {{ .UserURL }} 将 {{ .ItemName }} ( {{ .ItemModerURL }} ) 从 {{ .FromName }} ( {{ .FromURL }} ) 移至 {{ .ToName }} ( {{ .ToURL }} )",
   "pm/user-%s-adds-item-%s-%s-to-item-%s-%s": "User {{ .UserURL }} added {{ .ItemName }} ( {{ .ItemModerURL }} ) to {{ .ParentItemName }} ( {{ .ParentItemModerURL }} )",
   "pm/user-%s-set-inherited-vehicle-engine-%s-%s": "{{ .UserURL }}为车型设定了继承发动机{{ .ItemName }} ( {{ .ItemModerURL }} )",
   "pm/user-%s-set-vehicle-engine-%s-%s-%s": "{{ .UserURL }}为车型 {{ .ItemName }} ( {{ .ItemModerURL }} )设定了发动机{{ .EngineName }}",
