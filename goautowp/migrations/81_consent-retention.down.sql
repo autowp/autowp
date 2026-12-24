@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY user_consent_log_created_at;
