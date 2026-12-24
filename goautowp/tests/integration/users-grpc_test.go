@@ -475,6 +475,25 @@ func TestGetUsersPagination(t *testing.T) {
 	res, err := client.GetUsers(ctx, &pb.UsersRequest{Page: 1, Limit: 10})
 	require.NoError(t, err)
 	require.NotNil(t, res.GetPaginator())
+	require.GreaterOrEqual(t, len(res.GetItems()), 2)
+
+	for i := 1; i < len(res.GetItems()); i++ {
+		require.Less(t, res.GetItems()[i-1].GetId(), res.GetItems()[i].GetId())
+	}
+
+	page, err := client.GetUsers(ctx, &pb.UsersRequest{Limit: 1, Page: 2})
+	require.NoError(t, err)
+	require.Len(t, page.GetItems(), 1)
+	require.Equal(t, res.GetItems()[1].GetId(), page.GetItems()[0].GetId())
+
+	defaults, err := client.GetUsers(ctx, &pb.UsersRequest{})
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(defaults.GetItems()), 10)
+
+	for _, request := range []*pb.UsersRequest{{Limit: 501}, {Id: make([]int64, 501)}, {Page: 2, SkipPaginator: true}} {
+		_, err = client.GetUsers(ctx, request)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
 }
 
 func TestGetUsersSearch(t *testing.T) {
@@ -509,6 +528,16 @@ func TestGetUsersSearch(t *testing.T) {
 		&pb.MeRequest{},
 	)
 	require.NoError(t, err)
+
+	for _, literal := range []string{"%", "_", "!"} {
+		matches, lookupErr := client.GetUsers(
+			ctx,
+			&pb.UsersRequest{Search: literal, Id: []int64{me.GetId()}, Limit: 10, SkipPaginator: true},
+		)
+		require.NoError(t, lookupErr)
+		require.Nil(t, matches.GetPaginator())
+		require.Empty(t, matches.GetItems())
+	}
 
 	res, err := client.GetUsers(ctx, &pb.UsersRequest{Search: strings.ToLower(me.GetName())})
 	require.NoError(t, err)

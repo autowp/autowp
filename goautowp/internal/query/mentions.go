@@ -7,7 +7,7 @@ import (
 	"github.com/doug-martin/goqu/v9/exp"
 )
 
-var escapeMention = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+var escapeLike = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 
 // MentionConditions matches literal names, including punctuation in aliases.
 func MentionConditions(column exp.IdentifierExpression, names []string) []goqu.Expression {
@@ -15,7 +15,7 @@ func MentionConditions(column exp.IdentifierExpression, names []string) []goqu.E
 	for _, name := range names {
 		name = strings.TrimSpace(name)
 		if name != "" {
-			conditions = append(conditions, goqu.L("? ILIKE ? ESCAPE '!'", column, "%"+escapeMention.Replace(name)+"%"))
+			conditions = append(conditions, goqu.L("? ILIKE ? ESCAPE '!'", column, "%"+escapeLike.Replace(name)+"%"))
 		}
 	}
 

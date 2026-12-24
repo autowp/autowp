@@ -110,6 +110,7 @@ const (
 	OrderBySpecsVolumeDesc
 	OrderByDeletedName
 	OrderByName
+	OrderByID
 )
 
 // Repository Main Object.
@@ -268,6 +269,8 @@ func (s *Repository) Users(
 
 	switch orderBy {
 	case OrderByNone:
+	case OrderByID:
+		sqSelect = sqSelect.Order(aliasTable.Col(schema.UserTableIDColName).Asc())
 	case OrderByPicturesTotalDesc:
 		sqSelect = sqSelect.Order(
 			aliasTable.Col(schema.UserTablePicturesTotalColName).Desc(),

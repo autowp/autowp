@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -242,18 +243,30 @@ func (s *Server) GetUsers(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	order := users.OrderByNone
+	const maxUsers = 500
+	if in.GetLimit() > maxUsers || len(in.GetId()) > maxUsers || in.GetPage() > math.MaxInt32 ||
+		(in.GetSkipPaginator() && in.GetPage() > 1) {
+		return nil, status.Error(codes.InvalidArgument, "invalid user pagination")
+	}
+
+	order := users.OrderByID
 	if in.GetSearch() != "" {
 		order = users.OrderByName
 	}
 
-	rows, pages, err := s.userRepository.Users(ctx, &query.UserListOptions{
-		IsOnline: in.GetIsOnline(),
-		Limit:    in.GetLimit(),
-		Page:     in.GetPage(),
-		Search:   in.GetSearch(),
-		IDs:      in.GetId(),
-	}, convertUserFields(in.GetFields(), userCtx.Roles), order)
+	options := &query.UserListOptions{
+		IsOnline: in.GetIsOnline(), Limit: in.GetLimit(), Page: in.GetPage(), Search: in.GetSearch(), IDs: in.GetId(),
+	}
+	if options.Limit == 0 && len(options.IDs) == 0 {
+		options.Limit = util.DefaultItemCountPerPage
+	}
+
+	if in.GetSkipPaginator() {
+		options.MaxRows = options.Limit
+		options.Limit = 0
+	}
+
+	rows, pages, err := s.userRepository.Users(ctx, options, convertUserFields(in.GetFields(), userCtx.Roles), order)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

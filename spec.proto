@@ -2727,6 +2727,7 @@ message UsersRequest {
   UserFields fields = 5;
   string search = 6;
   repeated int64 id = 7;
+  bool skip_paginator = 8;
 }
 
 message UsersResponse {

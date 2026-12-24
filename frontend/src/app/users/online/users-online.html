@@ -3,12 +3,23 @@
   <button type="button" class="btn-close" aria-label="Close" i18n-aria-label (click)="activeModal.dismiss()"></button>
 </div>
 <div class="modal-body d-flex flex-wrap gap-2">
-  <app-resource-status [resource]="usersResource" [empty]="users()?.length === 0" />
+  <app-resource-status [resource]="usersResource" [empty]="result()?.items?.length === 0" />
 
-  @for (user of users(); track user.id) {
+  @for (user of result()?.items; track user.id) {
     <app-user [user]="user" />
   }
 </div>
+@if (result()?.paginator; as pages) {
+  @if (pages.pageCount > 1) {
+    <ngb-pagination
+      [collectionSize]="pages.totalItemCount"
+      [pageSize]="pageSize"
+      [page]="pages.current"
+      [maxSize]="5"
+      (pageChange)="page.set($event)"
+    />
+  }
+}
 <div class="modal-footer">
   <button type="button" class="btn btn-secondary" i18n (click)="load()">Refresh</button>
   <button type="button" class="btn btn-secondary" i18n (click)="activeModal.dismiss()">Close</button>

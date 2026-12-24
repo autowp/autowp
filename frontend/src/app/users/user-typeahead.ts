@@ -4,7 +4,8 @@ import type {Observable} from 'rxjs';
 import {inject} from '@angular/core';
 import {GetUserRequest, UsersRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
-import {catchError, debounceTime, EMPTY, map, of, switchMap} from 'rxjs';
+import {validID} from '@utils/route-param';
+import {catchError, debounceTime, map, of, switchMap} from 'rxjs';
 
 import {ToastsService} from '../toasts/toasts.service';
 
@@ -16,14 +17,16 @@ export function createUserTypeahead(byId?: (id: string) => Observable<null | Use
     text$.pipe(
       debounceTime(200),
       switchMap((query) => {
-        if (!query || query === '#') return of([]);
+        if (!query || (query.startsWith('#') && !validID(query.slice(1)))) return of([]);
         const search = query.startsWith('#')
           ? lookup(query.slice(1)).pipe(map((user) => (user ? [user] : [])))
-          : client.getUsers(new UsersRequest({limit: 10, search: query})).pipe(map((response) => response.items ?? []));
+          : client
+              .getUsers(new UsersRequest({limit: 10, search: query, skipPaginator: true}))
+              .pipe(map((response) => response.items ?? []));
         return search.pipe(
           catchError((err: unknown) => {
             toast.handleError(err);
-            return EMPTY;
+            return of([]);
           }),
         );
       }),

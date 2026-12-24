@@ -4,7 +4,7 @@ import type {Observable} from 'rxjs';
 import {inject, Service} from '@angular/core';
 import {GetUserRequest, UsersRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
-import {defer, forkJoin, from, map, of, shareReplay, switchMap} from 'rxjs';
+import {defer, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, toArray} from 'rxjs';
 
 import {skipAuthMetadata} from './api.service';
 
@@ -166,15 +166,17 @@ export class UserService {
       return of(new Map<string, User>());
     }
 
-    return forkJoin(
-      chunks.map((chunk) =>
-        this.#usersClient.getUsers(
-          // IDs already bound the result. A limit would request a paginator and a COUNT.
-          new UsersRequest({id: chunk}),
-          authenticated ? undefined : skipAuthMetadata(),
-        ),
+    return from(chunks).pipe(
+      mergeMap(
+        (chunk) =>
+          this.#usersClient.getUsers(
+            // IDs already bound the result. A limit would request a paginator and a COUNT.
+            new UsersRequest({id: chunk}),
+            authenticated ? undefined : skipAuthMetadata(),
+          ),
+        4,
       ),
-    ).pipe(
+      toArray(),
       map((responses) => {
         const result = new Map<string, User>();
 

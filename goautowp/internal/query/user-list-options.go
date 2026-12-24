@@ -52,7 +52,13 @@ func (s *UserListOptions) apply(alias string, sqSelect *goqu.SelectDataset) *goq
 	}
 
 	if len(s.Search) > 0 {
-		sqSelect = sqSelect.Where(aliasTable.Col(schema.UserTableNameColName).ILike(s.Search + "%"))
+		sqSelect = sqSelect.Where(
+			goqu.L(
+				"? ILIKE ? ESCAPE '!'",
+				aliasTable.Col(schema.UserTableNameColName),
+				escapeLike.Replace(s.Search)+"%",
+			),
+		)
 	}
 
 	if s.InContacts != 0 {
