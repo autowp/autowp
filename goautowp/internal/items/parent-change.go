@@ -64,6 +64,32 @@ func (s *Repository) ChangeParent(
 		return false, err
 	}
 
+	changed, err := s.edit(tx).ChangeParentTx(ctx, change, refresh)
+	if err != nil || !changed {
+		return false, err
+	}
+
+	if err := ctx.Err(); err != nil {
+		return false, fmt.Errorf("before hierarchy commit: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit hierarchy change: %w", err)
+	}
+
+	return true, nil
+}
+
+// LockHierarchy serializes a compound creation before any item rows are locked.
+func (s *Edit) LockHierarchy(ctx context.Context) error {
+	return lockHierarchy(ctx, s.tx)
+}
+
+// ChangeParentTx applies a hierarchy change under the caller's hierarchy lock.
+func (s *Edit) ChangeParentTx(ctx context.Context, change ParentChange,
+	refresh func(context.Context, *goqu.TxDatabase, int64) error,
+) (bool, error) {
+	tx := s.tx
 	writer := s.edit(tx).Repository
 
 	changed, err := writer.applyParentChange(ctx, change)
@@ -96,14 +122,6 @@ func (s *Repository) ChangeParent(
 		if err := audit.AddTx(ctx, tx, event); err != nil {
 			return false, fmt.Errorf("record hierarchy change: %w", err)
 		}
-	}
-
-	if err := ctx.Err(); err != nil {
-		return false, fmt.Errorf("before hierarchy commit: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit hierarchy change: %w", err)
 	}
 
 	return true, nil

@@ -201,7 +201,7 @@ service Items {
   rpc GetTwinsBrandsList(GetTwinsBrandsListRequest) returns (TwinsBrandsList) {}
   rpc GetTopTwinsBrandsList(GetTopTwinsBrandsListRequest) returns (TopTwinsBrandsList) {}
   rpc GetTopSpecsContributions(TopSpecsContributionsRequest) returns (TopSpecsContributions) {}
-  rpc CreateItem(.goautowp.Item) returns (ItemID) {}
+  rpc CreateItem(CreateItemRequest) returns (ItemID) {}
   rpc UpdateItem(UpdateItemRequest) returns (google.protobuf.Empty) {}
   rpc Item(ItemRequest) returns (.goautowp.Item) {}
   rpc List(ItemsRequest) returns (ItemList) {}
@@ -1878,6 +1878,7 @@ message ItemParentCacheListOptions {
   ItemParentListOptions item_parent_by_item_id = 5;
   ItemParentCacheListOptions item_parent_cache_ancestor_by_item_id = 7;
   ItemVehicleTypeListOptions item_vehicle_type_by_item_id = 9;
+  bool exclude_self = 10;
 }
 
 message ItemParentCacheRequest {
@@ -1955,6 +1956,21 @@ message TreeItem {
   string name_html = 2;
   repeated TreeItem childs = 3;
   ItemParentType type = 4;
+}
+
+message CreateItemRequest {
+  enum Mode {
+    MODE_UNSPECIFIED = 0;
+    MODE_GROUP_CHILDREN = 1;
+    MODE_GROUP_PICTURES = 2;
+  }
+
+  Item item = 1;
+  int64 parent_id = 2;
+  repeated int64 vehicle_type_ids = 3;
+  Mode mode = 4;
+  repeated int64 child_ids = 5;
+  repeated int64 picture_ids = 6;
 }
 
 message Item {

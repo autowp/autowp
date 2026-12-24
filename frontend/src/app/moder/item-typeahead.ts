@@ -5,7 +5,7 @@ import {inject} from '@angular/core';
 import {ItemFields, ItemListOptions, ItemsRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
-import {catchError, debounceTime, EMPTY, map, of, switchMap} from 'rxjs';
+import {catchError, debounceTime, map, of, switchMap} from 'rxjs';
 
 import {ToastsService} from '../toasts/toasts.service';
 
@@ -26,21 +26,24 @@ export function createItemTypeahead() {
           fields: new ItemFields({nameHtml: true, nameText: true}),
           language: languageService.language,
           limit: 10,
+          skipPaginator: true,
         });
         const options = new ItemListOptions();
         if (trimmed.startsWith('#')) {
-          options.id = trimmed.substring(1);
+          const id = trimmed.slice(1);
+          if (!/^[1-9]\d{0,18}$/u.test(id) || BigInt(id) > 9223372036854775807n) return of([]);
+          options.id = id;
         } else {
           options.name = '%' + trimmed + '%';
         }
         params.options = options;
 
         return itemsClient.list(params).pipe(
+          map((response) => response.items ?? []),
           catchError((err: unknown) => {
             toastService.handleError(err);
-            return EMPTY;
+            return of([]);
           }),
-          map((response) => response.items ?? []),
         );
       }),
     );

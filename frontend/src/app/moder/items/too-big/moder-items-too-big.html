@@ -16,7 +16,8 @@
   <h1 id="header" i18n>Too big</h1>
 </div>
 
-@if (items$ | async; as items) {
+<app-resource-status [resource]="items" [empty]="items.hasValue() && !items.value().length" />
+@if (items.hasValue() && items.value().length) {
   <table class="table" aria-describedby="header">
     <thead>
       <tr>
@@ -26,7 +27,7 @@
       </tr>
     </thead>
     <tbody>
-      @for (item of items; track item.id) {
+      @for (item of items.value(); track item.id) {
         <tr>
           <td>{{ item.id }}</td>
           <td>
@@ -37,6 +38,4 @@
       }
     </tbody>
   </table>
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

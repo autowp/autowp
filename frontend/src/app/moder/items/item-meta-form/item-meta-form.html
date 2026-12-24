@@ -502,22 +502,29 @@
   @if (!form.pictures().hidden()) {
     <div class="mb-3 row">
       <div class="col-md-2 col-form-label text-end" i18n>Pictures</div>
-      @if (picturesData(); as data) {
+      @if (pictures(); as data) {
         <div class="col-md-10 multicheckbox-pictures row">
-          @for (picture of data; track picture) {
+          @for (picture of data; track picture.pictureId) {
             @if (form.pictures[$index]; as row) {
               <div class="col-md-3 mb-4">
-                <button
-                  type="button"
-                  class="btn btn-secondary"
-                  [class.btn-success]="row.selected().value()"
-                  [disabled]="sending()"
-                  (click)="onPictureClick(row.selected)"
-                >
-                  @if (picture.picture$ | async; as pic) {
-                    <img alt="" class="rounded w-100" [src]="pic.thumbMedium?.src" [title]="pic.nameText" />
-                  }
-                </button>
+                @if (picture.picture?.thumbMedium?.src; as src) {
+                  <button
+                    type="button"
+                    class="btn btn-secondary"
+                    [class.btn-success]="row.selected().value()"
+                    [disabled]="sending()"
+                    [attr.aria-pressed]="row.selected().value()"
+                    (click)="onPictureClick(row.selected)"
+                  >
+                    <span class="visually-hidden"
+                      ><ng-container i18n>Select</ng-container> #{{ picture.pictureId }}
+                      {{ picture.picture?.nameText }}</span
+                    >
+                    <img alt="" class="rounded w-100" [src]="src" [title]="picture.picture?.nameText" />
+                  </button>
+                } @else {
+                  <span class="text-muted">#{{ picture.pictureId }}</span>
+                }
               </div>
             }
           }

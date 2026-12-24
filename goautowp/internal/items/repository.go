@@ -2010,20 +2010,21 @@ func orderBeginDate(row schema.ItemRow) civil.Date {
 	return begin
 }
 
-func (s *Repository) FirstCharacters(ctx context.Context) ([]string, error) {
+func (s *Repository) VehicleFirstCharacters(ctx context.Context) ([]string, error) {
 	var res []string
 
-	err := s.db.Select(goqu.Func("UPPER", goqu.Func("LEFT", schema.ItemLanguageTableNameCol, 1)).As("char")).
+	err := s.db.Select(query.NameInitial(schema.ItemLanguageTableNameCol).As("char")).
 		Distinct().
 		From(schema.ItemLanguageTable).
-		Where(
+		Join(schema.ItemTable, goqu.On(schema.ItemTableIDCol.Eq(schema.ItemLanguageTableItemIDCol))).
+		Where(schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDVehicle),
 			schema.ItemLanguageTableNameCol.IsNotNull(),
 			schema.ItemLanguageTableNameCol.Neq(""),
 		).
 		Order(goqu.C("char").Asc()).
 		ScanValsContext(ctx, &res)
 
-	return res, errutil.Wrap(err, "items.FirstCharacters: scan rows")
+	return res, errutil.Wrap(err, "items.VehicleFirstCharacters: scan rows")
 }
 
 func (s *Repository) CreateItem(

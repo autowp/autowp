@@ -16,8 +16,7 @@ import {
 } from '@angular/core';
 import {disabled, form, FormField, hidden, maxLength, required, validate} from '@angular/forms/signals';
 import {LatLng} from '@grpc/google/type/latlng.pb';
-import {Item, ItemType, PictureFields, PictureListOptions, PicturesRequest, VehicleType} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
+import {Item, ItemType, VehicleType} from '@grpc/spec.pb';
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
 import {BoolValue, Int32Value} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
@@ -167,7 +166,6 @@ function specsToPlain(options: Spec[], deep: number): ItemMetaFormAPISpec[] {
 export class ItemMetaForm {
   readonly #specService = inject(SpecService);
   readonly #vehicleTypeService = inject(VehicleTypeService);
-  readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
   readonly #modalService = inject(NgbModal);
   readonly #cdr = inject(ChangeDetectorRef);
@@ -195,23 +193,6 @@ export class ItemMetaForm {
   protected readonly itemsData = computed(() => (this.items().length ? this.items() : null));
 
   readonly pictures = input<PictureItem[]>([]);
-  // pictures has a default value ([]), so the input itself is never nullish.
-  protected readonly picturesData = computed(() => {
-    const pictures = this.pictures();
-    return pictures.length > 0
-      ? pictures.map((p) => ({
-          picture$: this.#picturesClient.getPicture(
-            new PicturesRequest({
-              fields: new PictureFields({nameText: true, thumbMedium: true}),
-              language: this.#languageService.language,
-              options: new PictureListOptions({id: p.pictureId}),
-            }),
-          ),
-          pictureItem: p,
-        }))
-      : null;
-  });
-
   readonly #vehicleTypes$: Observable<VehicleType[]> = this.#vehicleTypeService.getTypesPlain$().pipe(
     map((types) =>
       types.map((type) => new VehicleType({...type.toObject(), name: getVehicleTypeTranslation(type.name)})),

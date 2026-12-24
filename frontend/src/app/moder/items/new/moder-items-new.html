@@ -9,30 +9,52 @@
     <li class="breadcrumb-item">
       <a routerLink="/moder/items" i18n>Items</a>
     </li>
+    @if (mode !== Mode.MODE_UNSPECIFIED) {
+      @if (data()?.parent; as parent) {
+        <li class="breadcrumb-item">
+          <a [routerLink]="['/moder/items/item', parent.id]" [innerHTML]="parent.nameHtml"></a>
+        </li>
+      }
+    }
   </ol>
 </nav>
-
-@if (itemType$ | async; as itemTypeName) {
-  <div class="page-header">
-    <h1>{{ itemTypeName }}</h1>
-  </div>
+<div class="page-header">
+  @switch (mode) {
+    @case (Mode.MODE_UNSPECIFIED) {
+      <h1>{{ title() }}</h1>
+    }
+    @case (Mode.MODE_GROUP_CHILDREN) {
+      <h1><ng-container i18n>Organize</ng-container></h1>
+    }
+    @case (Mode.MODE_GROUP_PICTURES) {
+      <h1><ng-container i18n>Organize pictures</ng-container></h1>
+    }
+    @default never;
+  }
+</div>
+@if (mode === Mode.MODE_GROUP_CHILDREN) {
+  <remark i18n-markdown markdown="Tool for join few vehicles into sub-model" />
 }
-
-@if (parent$ | async; as parent) {
-  <p>
-    <ng-container i18n>As submodel</ng-container>&ngsp;
-    <span [innerHTML]="parent.nameHtml"></span>
-  </p>
+@if (mode === Mode.MODE_GROUP_PICTURES) {
+  <remark i18n-markdown markdown="Turbo group creator from pictures" />
 }
-
-@if (formParams$ | async; as formParams) {
-  <app-item-meta-form
-    class="d-block mb-4"
-    [item]="formParams.item"
-    [parentIsConcept]="formParams.parentIsConcept"
-    [vehicleTypeIDs]="formParams.vehicleTypeIDs"
-    [invalidParams]="invalidParams()"
-    [sending]="sending()"
-    (submitted)="submit(formParams.item.itemTypeId, $event)"
-  />
+<app-resource-status [resource]="resource" [empty]="empty()" />
+@if (data(); as formParams) {
+  @if (mode === Mode.MODE_UNSPECIFIED && formParams.parent) {
+    <p><ng-container i18n>As submodel</ng-container>&ngsp;<span [innerHTML]="formParams.parent.nameHtml"></span></p>
+  }
+  @if (!empty()) {
+    <app-item-meta-form
+      class="d-block mb-4"
+      [item]="formParams.item"
+      [parentIsConcept]="{isConcept: formParams.parent?.isConcept ?? false}"
+      [vehicleTypeIDs]="formParams.vehicleTypeIDs"
+      [disableIsGroup]="mode === Mode.MODE_GROUP_CHILDREN"
+      [items]="formParams.children"
+      [pictures]="formParams.pictures"
+      [invalidParams]="invalidParams()"
+      [sending]="sending()"
+      (submitted)="submit(formParams, $event)"
+    />
+  }
 }

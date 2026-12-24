@@ -289,6 +289,7 @@ func ItemParentCacheListOptionsFromProto(
 	var err error
 
 	result := query.ItemParentCacheListOptions{
+		ExcludeSelf:             in.GetExcludeSelf(),
 		ItemID:                  in.GetItemId(),
 		ParentID:                in.GetParentId(),
 		ItemVehicleTypeByItemID: ItemVehicleTypeListOptionsFromProto(in.GetItemVehicleTypeByItemId()),

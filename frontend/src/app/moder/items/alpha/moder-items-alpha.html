@@ -17,9 +17,11 @@
 </div>
 
 <div class="card card-body">
-  @if (groups$ | async; as groups) {
-    @let char = char$ | async;
-    @for (group of [groups.latin, groups.cyrillic, groups.han, groups.numbers, groups.other]; track group) {
+  <app-resource-status [resource]="groups" />
+  @if (groups.hasValue()) {
+    @let alphabet = groups.value();
+    @let char = query().char;
+    @for (group of [alphabet.latin, alphabet.cyrillic, alphabet.han, alphabet.numbers, alphabet.other]; track group) {
       <div class="btn-group">
         @for (c of group; track c) {
           <a
@@ -32,26 +34,20 @@
         }
       </div>
     }
-  } @else {
-    <span>
-      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-    </span>
   }
 </div>
 
-@if (items$ | async; as items) {
+<app-resource-status [resource]="items" [empty]="items.hasValue() && !items.value().items?.length" />
+@if (items.hasValue()) {
+  @let result = items.value();
   <div class="card card-body">
-    @for (item of items.items; track item) {
+    @for (item of result.items; track item.id) {
       <div>
         <a [routerLink]="['/moder/items/item', item.id]" [innerHTML]="item.nameHtml"></a>
       </div>
     }
-    @if (items.paginator) {
-      <app-paginator [data]="items.paginator" />
+    @if (result.paginator) {
+      <app-paginator [data]="result.paginator" />
     }
   </div>
-} @else {
-  <span>
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-  </span>
 }

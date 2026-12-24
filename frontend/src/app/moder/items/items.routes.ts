@@ -1,5 +1,7 @@
 import type {Routes} from '@angular/router';
 
+import {CreateItemRequest} from '@grpc/spec.pb';
+
 import {moderGuard} from '../../moder.guard';
 
 export const routes: Routes = [
@@ -17,6 +19,7 @@ export const routes: Routes = [
   },
   {
     canActivate: [moderGuard],
+    data: {creationMode: CreateItemRequest.Mode.MODE_UNSPECIFIED},
     loadComponent: () => import('./new/moder-items-new').then((m) => m.ModerItemsNew),
     path: 'new',
   },
@@ -24,17 +27,15 @@ export const routes: Routes = [
     children: [
       {
         canActivate: [moderGuard],
-        loadComponent: () =>
-          import('./item/catalogue/organize/moder-items-item-organize').then((m) => m.ModerItemsItemOrganize),
+        data: {creationMode: CreateItemRequest.Mode.MODE_GROUP_CHILDREN},
+        loadComponent: () => import('./new/moder-items-new').then((m) => m.ModerItemsNew),
         path: 'organize',
         title: $localize`Organize`,
       },
       {
         canActivate: [moderGuard],
-        loadComponent: () =>
-          import('./item/pictures/organize/moder-items-item-pictures-organize').then(
-            (m) => m.ModerItemsItemPicturesOrganize,
-          ),
+        data: {creationMode: CreateItemRequest.Mode.MODE_GROUP_PICTURES},
+        loadComponent: () => import('./new/moder-items-new').then((m) => m.ModerItemsNew),
         path: 'organize-pictures',
         title: $localize`Organize pictures`,
       },

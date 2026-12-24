@@ -14,6 +14,7 @@ import (
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
+	pictureshttp "github.com/autowp/goautowp/internal/transport/http/pictures"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -472,4 +473,137 @@ func TestPictureItemInvalidInput(t *testing.T) {
 		PictureId: 999999, ItemId: 999999, TypeId: content,
 	}})
 	require.Equal(t, codes.NotFound, status.Code(err))
+}
+
+func TestCreateItemAtomic(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	parent := hierarchyGroup(t, "Atomic parent")
+	vehicle := func(name string) *pb.Item { return &pb.Item{Name: name, ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE} }
+	name := fmt.Sprintf("Atomic child %d", parent)
+	req := &pb.CreateItemRequest{
+		Item:           vehicle(name),
+		ParentId:       parent,
+		VehicleTypeIds: []int64{19, 999999999},
+	}
+	_, err := client.CreateItem(ctx, req)
+	require.Equal(t, codes.NotFound, status.Code(err))
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+	exists, err := db.From(schema.ItemLanguageTable).Where(schema.ItemLanguageTableNameCol.Eq(name)).CountContext(ctx)
+	require.NoError(t, err)
+	require.Zero(t, exists)
+
+	req.VehicleTypeIds = []int64{19}
+	child, err := client.CreateItem(ctx, req)
+	require.NoError(t, err)
+	_, err = client.GetItemVehicleType(ctx, &pb.ItemVehicleTypeRequest{ItemId: child.GetId(), VehicleTypeId: 19})
+	require.NoError(t, err)
+
+	group := &pb.CreateItemRequest{
+		Mode:     pb.CreateItemRequest_MODE_GROUP_CHILDREN,
+		Item:     vehicle("New group"),
+		ParentId: parent,
+	}
+	_, err = client.CreateItem(ctx, group)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	group.ChildIds = []int64{child.GetId(), hierarchyGroup(t, "Unrelated")}
+	_, err = client.CreateItem(ctx, group)
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+
+	link := &pb.ItemParentsRequest{Options: &pb.ItemParentListOptions{ParentId: parent, ItemId: child.GetId()}}
+	_, err = client.GetItemParent(ctx, link)
+	require.NoError(t, err)
+
+	group.ChildIds = group.GetChildIds()[:1]
+	created, err := client.CreateItem(ctx, group)
+	require.NoError(t, err)
+
+	link.Options.ParentId = created.GetId()
+	_, err = client.GetItemParent(ctx, link)
+	require.NoError(t, err)
+}
+
+func TestCreateItemAtomicPictures(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	parent := createItem(t, &pb.Item{Name: "Photo parent", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	picture := func(id int64) int64 {
+		return createPicture(
+			t,
+			"../testdata/images/test.jpg",
+			pictureshttp.PicturePostForm{ItemID: id},
+			token.AccessToken,
+		)
+	}
+	first, other := picture(parent), picture(hierarchyGroup(t, "Unrelated photos"))
+	req := &pb.CreateItemRequest{
+		Mode: pb.CreateItemRequest_MODE_GROUP_PICTURES,
+		Item: &pb.Item{
+			Name:       "Picture child",
+			ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE,
+		},
+		ParentId:   parent,
+		PictureIds: []int64{first, other},
+	}
+	_, err = client.CreateItem(ctx, req)
+	require.Equal(t, codes.NotFound, status.Code(err))
+	row, err := client.Item(ctx, &pb.ItemRequest{Id: parent})
+	require.NoError(t, err)
+	require.False(t, row.GetIsGroup())
+
+	req.PictureIds = req.GetPictureIds()[:1]
+	child, err := client.CreateItem(ctx, req)
+	require.NoError(t, err)
+	row, err = client.Item(ctx, &pb.ItemRequest{Id: parent})
+	require.NoError(t, err)
+	require.True(t, row.GetIsGroup())
+
+	links, err := pb.NewPicturesClient(conn).
+		GetPictureItems(ctx, &pb.PictureItemsRequest{
+			Options: &pb.PictureItemListOptions{ItemId: child.GetId(), TypeId: pb.PictureItemType_PICTURE_ITEM_CONTENT},
+			Fields:  &pb.PictureItemFields{Picture: &pb.PicturesRequest{Fields: &pb.PictureFields{ThumbMedium: true}}},
+		})
+	require.NoError(t, err)
+	require.Len(t, links.GetItems(), 1)
+	require.NotEmpty(t, links.GetItems()[0].GetPicture().GetThumbMedium().GetSrc())
+	require.Equal(t, first, links.GetItems()[0].GetPictureId())
+}
+
+func TestHierarchyModerationFilters(t *testing.T) {
+	t.Parallel()
+	ctx := hierarchyAdmin(t)
+	client := pb.NewItemsClient(conn)
+	parent := hierarchyGroup(t, "Filter parent")
+	child, err := client.CreateItem(ctx, &pb.CreateItemRequest{
+		Item:     &pb.Item{Name: "Bus", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE},
+		ParentId: parent, VehicleTypeIds: []int64{19},
+	})
+	require.NoError(t, err)
+	result, err := client.List(ctx, &pb.ItemsRequest{
+		Limit: 10, Options: &pb.ItemListOptions{Ancestor: &pb.ItemParentCacheListOptions{
+			ParentId: parent, ExcludeSelf: true,
+		}},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.GetItems(), 1)
+	require.Equal(t, child.GetId(), result.GetItems()[0].GetId())
+	result, err = client.List(ctx, &pb.ItemsRequest{
+		Limit: 10, Options: &pb.ItemListOptions{
+			Ids: []int64{parent, child.GetId()}, NoVehicleType: true,
+			Descendant: &pb.ItemParentCacheListOptions{
+				ExcludeSelf:             true,
+				ItemVehicleTypeByItemId: &pb.ItemVehicleTypeListOptions{VehicleTypeId: 19},
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.GetItems(), 1)
+	require.Equal(t, parent, result.GetItems()[0].GetId())
 }

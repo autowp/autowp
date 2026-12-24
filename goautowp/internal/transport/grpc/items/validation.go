@@ -526,7 +526,7 @@ func (v *itemValidation) validateEngineInheritance(canEditEngine bool) {
 
 func (v *itemValidation) validateGroup(ctx context.Context) error {
 	item := v.item
-	if v.includes("is_group") {
+	if v.includes(isGroupField) {
 		switch item.GetItemTypeId() {
 		case pb.ItemType_ITEM_TYPE_VEHICLE, pb.ItemType_ITEM_TYPE_ENGINE, pb.ItemType_ITEM_TYPE_UNKNOWN:
 			if item.GetId() > 0 {

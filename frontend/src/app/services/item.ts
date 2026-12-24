@@ -1,9 +1,9 @@
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
-import {GetItemVehicleTypesRequest, ItemType, ItemVehicleType, ItemVehicleTypeRequest} from '@grpc/spec.pb';
+import {ItemType, ItemVehicleType, ItemVehicleTypeRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
-import {concatMap, from, last, map, scan, startWith, switchMap} from 'rxjs';
+import {concatMap, from, map, scan, startWith} from 'rxjs';
 
 export interface APIItemChildsCounts {
   sport: number;
@@ -27,21 +27,6 @@ export const allowedItemTypeCombinations: Record<ItemType, ItemType[]> = {
 @Service()
 export class ItemService {
   readonly #itemsClient = inject(ItemsClient);
-
-  public setItemVehicleTypes$(itemId: string, ids: string[]): Observable<void> {
-    const selectedIds = [...ids];
-    return this.#itemsClient.getItemVehicleTypes(new GetItemVehicleTypesRequest({itemId})).pipe(
-      switchMap((response) =>
-        this.updateItemVehicleTypes$(
-          itemId,
-          selectedIds,
-          (response.items ?? []).map((row) => row.vehicleTypeId),
-        ),
-      ),
-      last(),
-      map(() => void 0),
-    );
-  }
 
   // Emit the acknowledged snapshot after each edit, so a later failure does not lose
   // the baseline for a retry. Concurrent changes absent from the original snapshot are preserved.

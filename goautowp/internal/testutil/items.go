@@ -12,7 +12,7 @@ import (
 func CreateItem(ctx context.Context, t *testing.T, client pb.ItemsClient, item *pb.Item) int64 {
 	t.Helper()
 
-	response, err := client.CreateItem(ctx, item)
+	response, err := client.CreateItem(ctx, &pb.CreateItemRequest{Item: item})
 	require.NoError(t, err)
 	require.NotZero(t, response.GetId())
 

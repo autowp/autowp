@@ -1,11 +1,20 @@
 import type {OnInit} from '@angular/core';
-import type {Item, Pages, Spec, VehicleType} from '@grpc/spec.pb';
+import type {Item, Spec, VehicleType} from '@grpc/spec.pb';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, signal} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
+import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField, maxLength} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
@@ -30,8 +39,9 @@ import {SpecService} from '@services/spec';
 import {VehicleTypeService} from '@services/vehicle-type';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {numericEnumValue} from '@utils/numeric-enum-value';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getVehicleTypeTranslation} from '@utils/translations';
-import {distinctUntilChanged, map, shareReplay, startWith, switchMap, tap} from 'rxjs';
+import {debounceTime, distinctUntilChanged, map, shareReplay, Subject, tap} from 'rxjs';
 
 import {convertChildsCounts} from '../../catalogue/catalogue-service';
 import {Paginator} from '../../paginator/paginator/paginator';
@@ -78,7 +88,7 @@ const defaultOrder = ItemsRequest.Order.ID_DESC;
 
 @Component({
   selector: 'app-items',
-  imports: [RouterLink, FormField, NgbTypeahead, Paginator, AsyncPipe, CatalogueItemCard],
+  imports: [ResourceStatus, RouterLink, FormField, NgbTypeahead, Paginator, AsyncPipe, CatalogueItemCard],
   templateUrl: './moder-items.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -90,6 +100,7 @@ export class ModerItems implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
+  readonly #destroyRef = inject(DestroyRef);
   readonly #cdr = inject(ChangeDetectorRef);
 
   readonly #filterModel = signal({
@@ -110,7 +121,9 @@ export class ModerItems implements OnInit {
     maxLength(path.fromYear, 4);
     maxLength(path.toYear, 4);
   });
-  protected ancestorID: null | number = null;
+  protected ancestorID = '';
+  readonly #textInput = new Subject<boolean>();
+
   protected readonly ancestorsDataSource = createItemTypeahead();
 
   protected readonly vehicleTypeOptions$: Observable<APIVehicleTypeInItems[]> = this.#vehicleTypeService
@@ -122,55 +135,59 @@ export class ModerItems implements OnInit {
 
   protected readonly specOptions$ = this.#specService.specs$.pipe(map((types) => toPlainSpec(types, 0)));
 
-  protected readonly data$: Observable<{
-    items: CatalogueListItem[];
-    listMode: boolean;
-    loading: boolean;
-    paginator: Pages | undefined;
-  }> = this.#route.queryParamMap.pipe(
-    map((params) => ({
-      ancestorID: Number.parseInt(params.get('ancestor_id') ?? '', 10) || null,
-      fromYear: Number.parseInt(params.get('from_year') ?? '', 10) || null,
-      itemTypeID: numericEnumValue(
-        ItemType,
-        Number.parseInt(params.get('item_type_id') ?? '', 10),
-        ItemType.ITEM_TYPE_UNKNOWN,
-      ),
-      listMode: !!params.get('list'),
-      name: (params.get('name') ?? '').trim(),
-      nameExclude: (params.get('name_exclude') ?? '').trim(),
-      noParent: !!params.get('no_parent'),
-      order: (params.get('order') ?? defaultOrder) as ItemsRequest.Order,
-      page: Number.parseInt(params.get('page') ?? '', 10) || 1,
-      specID: Number.parseInt(params.get('spec_id') ?? '', 10) || null,
-      text: params.get('text') ?? '',
-      toYear: Number.parseInt(params.get('to_year') ?? '', 10) || null,
-      vehicleChildsTypeID: Number.parseInt(params.get('vehicle_childs_type_id') ?? '', 10) || null,
-      vehicleTypeID:
-        params.get('vehicle_type_id') === 'empty'
-          ? 'empty'
-          : Number.parseInt(params.get('vehicle_type_id') ?? '', 10) || null,
-    })),
-    distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-    tap((params) => {
-      this.#filterModel.update((current) => ({
-        ...current,
-        name: params.name,
-        nameExclude: params.nameExclude,
-        itemTypeID: String(params.itemTypeID),
-        vehicleTypeID: String(params.vehicleTypeID ?? ''),
-        vehicleChildsTypeID: String(params.vehicleChildsTypeID ?? ''),
-        specID: String(params.specID ?? ''),
-        noParent: params.noParent,
-        text: params.text,
-        fromYear: String(params.fromYear ?? ''),
-        toYear: String(params.toYear ?? ''),
-        order: String(params.order),
-      }));
-      this.ancestorID = params.ancestorID;
-      this.#cdr.markForCheck();
-    }),
-    switchMap((params) => {
+  readonly #params = toSignal(
+    this.#route.queryParamMap.pipe(
+      map((params) => ({
+        ancestorID: params.get('ancestor_id') ?? '',
+        fromYear: Number.parseInt(params.get('from_year') ?? '', 10) || null,
+        itemTypeID: numericEnumValue(
+          ItemType,
+          Number.parseInt(params.get('item_type_id') ?? '', 10),
+          ItemType.ITEM_TYPE_UNKNOWN,
+        ),
+        listMode: !!params.get('list'),
+        name: (params.get('name') ?? '').trim(),
+        nameExclude: (params.get('name_exclude') ?? '').trim(),
+        noParent: !!params.get('no_parent'),
+        order: numericEnumValue(ItemsRequest.Order, Number(params.get('order') ?? defaultOrder), defaultOrder),
+        page: Number.parseInt(params.get('page') ?? '', 10) || 1,
+        specID: Number.parseInt(params.get('spec_id') ?? '', 10) || null,
+        text: params.get('text') ?? '',
+        toYear: Number.parseInt(params.get('to_year') ?? '', 10) || null,
+        vehicleChildsTypeID: Number.parseInt(params.get('vehicle_childs_type_id') ?? '', 10) || null,
+        vehicleTypeID:
+          params.get('vehicle_type_id') === 'empty'
+            ? 'empty'
+            : Number.parseInt(params.get('vehicle_type_id') ?? '', 10) || null,
+      })),
+      distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+      tap((params) => {
+        this.#textInput.next(false);
+        const ancestorLabel = params.ancestorID ? '#' + params.ancestorID : '';
+        this.#filterModel.update((current) => ({
+          ...current,
+          ancestorQuery: params.ancestorID === this.ancestorID ? current.ancestorQuery : ancestorLabel,
+          name: params.name,
+          nameExclude: params.nameExclude,
+          itemTypeID: String(params.itemTypeID),
+          vehicleTypeID: String(params.vehicleTypeID ?? ''),
+          vehicleChildsTypeID: String(params.vehicleChildsTypeID ?? ''),
+          specID: String(params.specID ?? ''),
+          noParent: params.noParent,
+          text: params.text,
+          fromYear: String(params.fromYear ?? ''),
+          toYear: String(params.toYear ?? ''),
+          order: String(params.order),
+        }));
+        this.ancestorID = params.ancestorID;
+        this.#cdr.markForCheck();
+      }),
+    ),
+    {requireSync: true},
+  );
+  protected readonly resource = rxResource({
+    params: () => this.#params(),
+    stream: ({params}) => {
       let fields = new ItemFields({
         nameHtml: true,
       });
@@ -213,20 +230,23 @@ export class ModerItems implements OnInit {
             language: this.#languageService.language,
             limit,
             options: new ItemListOptions({
-              beginYear: params.fromYear ?? undefined,
-              descendant:
-                params.ancestorID || params.vehicleChildsTypeID
-                  ? new ItemParentCacheListOptions({
-                      itemVehicleTypeByItemId: params.vehicleChildsTypeID
-                        ? new ItemVehicleTypeListOptions({vehicleTypeId: '' + params.vehicleChildsTypeID})
-                        : undefined,
-                      parentId: params.ancestorID ? '' + params.ancestorID : undefined,
-                    })
-                  : undefined,
-              endYear: params.toYear ?? undefined,
-              itemVehicleType: params.vehicleTypeID
-                ? new ItemVehicleTypeListOptions({vehicleTypeId: '' + params.vehicleTypeID})
+              ancestor: params.ancestorID
+                ? new ItemParentCacheListOptions({parentId: params.ancestorID, excludeSelf: true})
                 : undefined,
+              beginYear: params.fromYear ?? undefined,
+              descendant: params.vehicleChildsTypeID
+                ? new ItemParentCacheListOptions({
+                    excludeSelf: true,
+                    itemVehicleTypeByItemId: new ItemVehicleTypeListOptions({
+                      vehicleTypeId: String(params.vehicleChildsTypeID),
+                    }),
+                  })
+                : undefined,
+              endYear: params.toYear ?? undefined,
+              itemVehicleType:
+                params.vehicleTypeID && params.vehicleTypeID !== 'empty'
+                  ? new ItemVehicleTypeListOptions({vehicleTypeId: '' + params.vehicleTypeID})
+                  : undefined,
               name: params.name ? params.name + '%' : undefined,
               nameExclude: params.nameExclude ? params.nameExclude + '%' : undefined,
               noParent: params.noParent,
@@ -263,7 +283,7 @@ export class ModerItems implements OnInit {
                 previewPictures: cataloguePreviews(item.previewPictures),
                 produced: item.produced?.value,
                 producedExactly: item.producedExactly,
-                specsRouterLink: item.hasSpecs || item.hasChildSpecs ? item.specsRoute : null,
+                specsRouterLink: item.specsRoute.length ? item.specsRoute : null,
                 twinsGroups: item.twins,
               };
             });
@@ -271,19 +291,22 @@ export class ModerItems implements OnInit {
             return {
               items,
               listMode: params.listMode,
-              loading: false,
+
               paginator: response.paginator,
             };
           }),
-          startWith({items: [], listMode: params.listMode, loading: true, paginator: undefined}),
         );
-    }),
-  );
+    },
+  });
+  protected readonly data = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
 
   protected readonly ItemType = ItemType;
   protected readonly ItemsRequest = ItemsRequest;
 
   ngOnInit(): void {
+    this.#textInput.pipe(debounceTime(300), takeUntilDestroyed(this.#destroyRef)).subscribe((pending) => {
+      if (pending) this.applyFilters({});
+    });
     this.#pageEnv.set({
       layout: {isAdminPage: true},
       pageId: PageId.MODER_ITEMS,
@@ -299,132 +322,58 @@ export class ModerItems implements OnInit {
     // feeding this typeahead, and it resolves Item[].
     const selected = e.item as Item;
     e.preventDefault();
+    this.ancestorID = selected.id;
     this.filterForm.ancestorQuery().value.set(selected.nameText);
-    void this.#router.navigate([], {
-      queryParams: {
-        ancestor_id: selected.id,
-      },
-      queryParamsHandling: 'merge',
-    });
+    this.applyFilters({ancestor_id: selected.id});
   }
 
   protected clearAncestor(): void {
     this.filterForm.ancestorQuery().value.set('');
-    void this.#router.navigate([], {
-      queryParams: {
-        ancestor_id: null,
-      },
-      queryParamsHandling: 'merge',
-    });
+    this.applyFilters({ancestor_id: null});
   }
 
-  protected onNameChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        name: this.#filterModel().name.length ? this.#filterModel().name : null,
-        page: null,
-      },
-      queryParamsHandling: 'merge',
-    });
+  protected onTextInput() {
+    this.#textInput.next(true);
   }
 
-  protected onNameExcludeChanged() {
+  private applyFilters(changes: Record<string, null | string>) {
+    this.#textInput.next(false);
+    const values = this.#filterModel();
     void this.#router.navigate([], {
       queryParams: {
-        name_exclude: this.#filterModel().nameExclude.length ? this.#filterModel().nameExclude : null,
         page: null,
+        name: values.name || null,
+        name_exclude: values.nameExclude || null,
+        from_year: values.fromYear || null,
+        to_year: values.toYear || null,
+        text: values.text || null,
+        ...changes,
       },
       queryParamsHandling: 'merge',
     });
   }
 
   protected onItemTypeChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        item_type_id: Number(this.#filterModel().itemTypeID) ? this.#filterModel().itemTypeID : null,
-        page: null,
-      },
-      queryParamsHandling: 'merge',
-    });
+    this.applyFilters({item_type_id: Number(this.#filterModel().itemTypeID) ? this.#filterModel().itemTypeID : null});
   }
 
   protected onVehicleTypeChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        page: null,
-        vehicle_type_id: this.#filterModel().vehicleTypeID || null,
-      },
-      queryParamsHandling: 'merge',
-    });
+    this.applyFilters({vehicle_type_id: this.#filterModel().vehicleTypeID || null});
   }
 
   protected onVehicleChildsTypeChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        page: null,
-        vehicle_childs_type_id: this.#filterModel().vehicleChildsTypeID || null,
-      },
-      queryParamsHandling: 'merge',
-    });
+    this.applyFilters({vehicle_childs_type_id: this.#filterModel().vehicleChildsTypeID || null});
   }
 
   protected onSpecChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        page: null,
-        spec_id: this.#filterModel().specID || null,
-      },
-      queryParamsHandling: 'merge',
-    });
+    this.applyFilters({spec_id: this.#filterModel().specID || null});
   }
 
   protected onNoParentChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        no_parent: this.#filterModel().noParent ? '1' : null,
-        page: null,
-      },
-      queryParamsHandling: 'merge',
-    });
-  }
-
-  protected onTextChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        page: null,
-        text: this.#filterModel().text || null,
-      },
-      queryParamsHandling: 'merge',
-    });
-  }
-
-  protected onFromYearChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        from_year: this.#filterModel().fromYear || null,
-        page: null,
-      },
-      queryParamsHandling: 'merge',
-    });
-  }
-
-  protected onToYearChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        page: null,
-        to_year: this.#filterModel().toYear || null,
-      },
-      queryParamsHandling: 'merge',
-    });
+    this.applyFilters({no_parent: this.#filterModel().noParent ? '1' : null});
   }
 
   protected onOrderChanged() {
-    void this.#router.navigate([], {
-      queryParams: {
-        order: this.#filterModel().order || null,
-        page: null,
-      },
-      queryParamsHandling: 'merge',
-    });
+    this.applyFilters({order: this.#filterModel().order || null});
   }
 }

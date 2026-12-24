@@ -83,6 +83,7 @@ const (
 	invalidLinkID               = "invalid link ID"
 	invalidItemID               = "invalid item ID"
 	invalidHierarchyIDs         = "invalid hierarchy IDs"
+	isGroupField                = "is_group"
 	itemNameField               = "name"
 	itemParentNameField         = "name"
 	itemLinkNameField           = "name"
@@ -2078,7 +2079,7 @@ func (s *Server) GetAlpha(ctx context.Context, _ *emptypb.Empty) (*pb.AlphaRespo
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	chars, err := s.repository.FirstCharacters(ctx)
+	chars, err := s.repository.VehicleFirstCharacters(ctx)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -2122,7 +2123,12 @@ func categorizeFirstChars(chars []string) *pb.AlphaResponse {
 	return &res
 }
 
-func (s *Server) CreateItem(ctx context.Context, in *pb.Item) (*pb.ItemID, error) {
+func (s *Server) CreateItem(
+	ctx context.Context,
+	request *pb.CreateItemRequest,
+) (*pb.ItemID, error) {
+	in := request.GetItem()
+
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
@@ -2130,6 +2136,10 @@ func (s *Server) CreateItem(ctx context.Context, in *pb.Item) (*pb.ItemID, error
 
 	if !util.Contains(userCtx.Roles, users.RoleCarsModer) {
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	if err := validateCreation(request, userCtx); err != nil {
+		return nil, err
 	}
 
 	in.Id = 0
@@ -2215,68 +2225,22 @@ func (s *Server) CreateItem(ctx context.Context, in *pb.Item) (*pb.ItemID, error
 		},
 	}
 
-	var created int64
+	creation := itemCreation{request: request, user: userCtx}
 
 	err = s.writeItem(ctx, 0, func(write *itemWrite) error {
-		userID := userCtx.UserID
-
-		itemID, err := write.edit.CreateItem(ctx, set, in.GetName(), userID)
-		if err != nil {
-			return status.Error(codes.Internal, err.Error())
+		if err := s.prepareCreation(ctx, write.edit, &creation); err != nil {
+			return err
 		}
 
-		if location := in.GetLocation(); location != nil {
-			point, err := geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})
-			if err != nil {
-				return status.Error(codes.InvalidArgument, err.Error())
-			}
-
-			point.SetSRID(schema.SRID)
-
-			err = write.edit.SetItemLocation(ctx, itemID, point)
-			if err != nil {
-				return status.Error(codes.Internal, err.Error())
-			}
-		}
-
-		item, err := write.edit.Item(
-			ctx,
-			&query.ItemListOptions{ItemID: itemID},
-			&items.ItemFields{NameText: true},
-		)
-		if err != nil {
-			return status.Error(codes.Internal, err.Error())
-		}
-
-		itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
-		if err != nil {
-			return status.Error(codes.Internal, err.Error())
-		}
-
-		err = write.edit.Record(ctx, audit.Event{
-			UserID:  userID,
-			Message: "Создан новый автомобиль " + html.EscapeString(itemNameText),
-			Items:   []int64{itemID},
-		})
-		if err != nil {
-			return status.Error(codes.Internal, err.Error())
-		}
-
-		if set.ItemTypeID == schema.ItemTableItemTypeIDPerson {
-			if err = write.edit.Compliance.RecordNameHitIfMatched(ctx, in.GetName()); err != nil {
-				return status.Error(codes.Internal, err.Error())
-			}
-		}
-
-		created = itemID
-
-		return nil
+		return s.insertItem(ctx, write.edit, &creation, set)
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return &pb.ItemID{Id: created}, nil
+	s.finishCreation(ctx, &creation)
+
+	return &pb.ItemID{Id: creation.id}, nil
 }
 
 const (
@@ -2446,7 +2410,7 @@ func setItemAttributes(values *pb.Item, mask *fieldmaskpb.FieldMask, set *schema
 		set.ProducedExactly = values.GetProducedExactly()
 	}
 
-	if util.Contains(mask.GetPaths(), "is_group") {
+	if util.Contains(mask.GetPaths(), isGroupField) {
 		notifyMeta = true
 		set.IsGroup = values.GetIsGroup()
 	}
@@ -4212,4 +4176,62 @@ func (s *Server) newItemsResponse(
 		Brand: parent,
 		Items: extractedItems,
 	}, nil
+}
+
+func (s *Server) insertItem(ctx context.Context, edit *items.Edit, creation *itemCreation, set schema.ItemRow) error {
+	in := creation.request.GetItem()
+	userCtx := creation.user
+	userID := userCtx.UserID
+
+	itemID, err := edit.CreateItem(ctx, set, in.GetName(), userID)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if location := in.GetLocation(); location != nil {
+		point, err := geom.NewPoint(geom.XY).SetCoords(geom.Coord{location.GetLongitude(), location.GetLatitude()})
+		if err != nil {
+			return status.Error(codes.InvalidArgument, err.Error())
+		}
+
+		point.SetSRID(schema.SRID)
+
+		err = edit.SetItemLocation(ctx, itemID, point)
+		if err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	item, err := edit.Item(
+		ctx,
+		&query.ItemListOptions{ItemID: itemID},
+		&items.ItemFields{NameText: true},
+	)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	itemNameText, err := s.formatItemNameText(item, audit.DefaultLanguage)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	err = edit.Record(ctx, audit.Event{
+		UserID:  userID,
+		Message: "Создан новый автомобиль " + html.EscapeString(itemNameText),
+		Items:   []int64{itemID},
+	})
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if set.ItemTypeID == schema.ItemTableItemTypeIDPerson {
+		if err = edit.Compliance.RecordNameHitIfMatched(ctx, in.GetName()); err != nil {
+			return status.Error(codes.Internal, err.Error())
+		}
+	}
+
+	creation.id = itemID
+
+	return s.linkCreatedItem(ctx, edit, creation)
 }

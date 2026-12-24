@@ -36,7 +36,7 @@
           id="name"
           class="form-control"
           [formField]="filterForm.name"
-          (input)="onNameChanged()"
+          (input)="onTextInput()"
         />
       </div>
       <div class="mb-3">
@@ -48,7 +48,7 @@
           id="name_exclude"
           class="form-control"
           [formField]="filterForm.nameExclude"
-          (input)="onNameExcludeChanged()"
+          (input)="onTextInput()"
         />
       </div>
       <div class="mb-3">
@@ -116,18 +116,12 @@
           id="from_year"
           class="form-control"
           [formField]="filterForm.fromYear"
-          (input)="onFromYearChanged()"
+          (input)="onTextInput()"
         />
       </div>
       <div class="mb-3">
         <label i18n for="to_year">Year to</label>
-        <input
-          type="text"
-          id="to_year"
-          class="form-control"
-          [formField]="filterForm.toYear"
-          (input)="onToYearChanged()"
-        />
+        <input type="text" id="to_year" class="form-control" [formField]="filterForm.toYear" (input)="onTextInput()" />
       </div>
       <div class="mb-3">
         <label i18n for="ancestor">Parent</label>
@@ -146,13 +140,14 @@
             (selectItem)="ancestorOnSelect($event)"
           />
           <button class="btn btn-outline-secondary" type="button" [disabled]="!ancestorID" (click)="clearAncestor()">
+            <span class="visually-hidden" i18n>Remove</span>&ngsp;<span class="visually-hidden" i18n>Parent</span>
             <span class="bi bi-x me-1" aria-hidden="true"></span>
           </button>
         </div>
       </div>
       <div class="mb-3">
         <label i18n for="text">Text</label>
-        <input type="text" id="text" class="form-control" [formField]="filterForm.text" (input)="onTextChanged()" />
+        <input type="text" id="text" class="form-control" [formField]="filterForm.text" (input)="onTextInput()" />
       </div>
       <div class="checkbox">
         <label>
@@ -172,7 +167,8 @@
     </form>
   </div>
   <div class="col-lg-8 col-md-8">
-    @if (data$ | async; as data) {
+    <app-resource-status [resource]="resource" />
+    @if (data(); as data) {
       <div class="btn-group float-end">
         <a
           routerLink="."
@@ -197,9 +193,6 @@
 
       <h2>
         <ng-container i18n>Items</ng-container>&ngsp;
-        @if (data.loading) {
-          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-        }
         @if (data.paginator; as paginator) {
           <small i18n="@@n-items">{paginator.totalItemCount, plural,
             one {{{paginator.totalItemCount}} item}
