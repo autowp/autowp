@@ -367,15 +367,7 @@ func (s *PictureListOptions) applyHasNoReplacePicture(
 		return sqSelect
 	}
 
-	pAlias := alias + "no_p"
-	pAliasTable := goqu.T(pAlias)
-
-	return sqSelect.LeftJoin(
-		schema.PictureTable.As(pAlias),
-		goqu.On(goqu.T(alias).Col(schema.PictureTableReplacePictureIDColName).Eq(
-			pAliasTable.Col(schema.PictureTableIDColName),
-		)),
-	).Where(pAliasTable.Col(schema.PictureTableIDColName).IsNull())
+	return sqSelect.Where(goqu.T(alias).Col(schema.PictureTableReplacePictureIDColName).IsNull())
 }
 
 func (s *PictureListOptions) applyHasNoPictureItem(
