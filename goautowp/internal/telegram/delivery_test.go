@@ -534,8 +534,8 @@ func TestMessageDeliveryRetry(t *testing.T) {
 	require.NoError(t, repo.Send(ctx, 8, 7, "hello", messaging.SendOptions{Admin: true}))
 
 	var ids []int64
-	require.NoError(t, svc.db.From(schema.TelegramMessageDelivery).Select(schema.TelegramMessageDeliveryID).
-		Order(schema.TelegramMessageDeliveryChat.Asc()).ScanValsContext(ctx, &ids))
+	require.NoError(t, svc.db.From(schema.TelegramMessageDelivery).Select(schema.TelegramMessageDeliveryIDCol).
+		Order(schema.TelegramMessageDeliveryChatCol.Asc()).ScanValsContext(ctx, &ids))
 	require.Len(t, ids, 2)
 
 	attempts := map[string]int{}

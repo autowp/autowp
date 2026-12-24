@@ -85,10 +85,10 @@ func TestNotificationDelivery(t *testing.T) {
 
 	table := schema.CommentNotification
 	retry, err := db.From(table).Where(
-		schema.CommentNotificationID.Eq(100),
-		table.Col(schema.CommentNotificationPublishedName).IsFalse(),
-		table.Col(schema.CommentNotificationAttemptsName).Eq(0),
-		table.Col(schema.CommentNotificationLeaseName).Gt(schema.Now()),
+		schema.CommentNotificationIDCol.Eq(100),
+		table.Col(schema.CommentNotificationPublishedColName).IsFalse(),
+		table.Col(schema.CommentNotificationAttemptsColName).Eq(0),
+		table.Col(schema.CommentNotificationLeaseColName).Gt(schema.Now()),
 	).CountContext(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, retry)
@@ -105,8 +105,8 @@ func TestNotificationDelivery(t *testing.T) {
 	require.Equal(t, []int64{2, 6}, read())
 
 	var failed []int64
-	require.NoError(t, db.From(schema.CommentNotificationRecipient).Select(schema.CommentRecipientUser).
-		Where(schema.CommentRecipientAttempts.Eq(1)).ScanValsContext(ctx, &failed))
+	require.NoError(t, db.From(schema.CommentNotificationRecipient).Select(schema.CommentRecipientUserCol).
+		Where(schema.CommentRecipientAttemptsCol.Eq(1)).ScanValsContext(ctx, &failed))
 	require.Equal(t, []int64{5}, failed)
 
 	var text string

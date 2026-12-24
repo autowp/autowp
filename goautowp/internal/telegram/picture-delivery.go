@@ -17,10 +17,10 @@ func (s *Service) pictureOutbox() jobqueue.Outbox {
 	return jobqueue.Outbox{
 		DB:            s.db,
 		Table:         schema.TelegramPictureDelivery,
-		Key:           schema.TelegramPictureDeliveryID,
+		Key:           schema.TelegramPictureDeliveryIDCol,
 		Queue:         "telegram-picture-notifications",
-		PublishedName: schema.TelegramPictureDeliveryPublishedName,
-		LeaseName:     schema.TelegramPictureDeliveryLeaseName,
+		PublishedName: schema.TelegramPictureDeliveryPublishedColName,
+		LeaseName:     schema.TelegramPictureDeliveryLeaseColName,
 	}
 }
 
@@ -30,8 +30,11 @@ func (s *Service) RunPictureDelivery(ctx context.Context, broker string, publish
 
 func (s *Service) deliverPicture(ctx context.Context, msg amqp.Delivery) error {
 	return s.deliverChat(ctx, msg, s.pictureOutbox(), []any{
-		schema.TelegramPictureDeliveryChat, schema.TelegramPictureDeliveryPicture,
-		schema.TelegramPictureDeliveryStatus, schema.TelegramPictureDeliveryUser, schema.TelegramPictureDeliveryLease,
+		schema.TelegramPictureDeliveryChatCol,
+		schema.TelegramPictureDeliveryPictureCol,
+		schema.TelegramPictureDeliveryStatusCol,
+		schema.TelegramPictureDeliveryUserCol,
+		schema.TelegramPictureDeliveryLeaseCol,
 	}, s.sendPictureJob)
 }
 

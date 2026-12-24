@@ -162,7 +162,7 @@ func removeUserLinks(ctx context.Context, tx *goqu.TxDatabase, userID int64) err
 
 	deletes := []*goqu.DeleteDataset{
 		tx.Delete(schema.MessageSubmissionTable).
-			Where(goqu.Or(schema.MessageSubmissionSender.Eq(userID), schema.MessageSubmissionRecipient.Eq(userID))),
+			Where(goqu.Or(schema.MessageSubmissionSenderCol.Eq(userID), schema.MessageSubmissionRecipientCol.Eq(userID))),
 		tx.Delete(schema.UserAchievementTable).Where(schema.UserAchievementTableUserIDCol.Eq(userID)),
 		tx.Delete(schema.UserAchievementProgressTable).Where(schema.UserAchievementProgressTableUserIDCol.Eq(userID)),
 		tx.Delete(schema.UserContactTable).Where(schema.UserContactTableUserIDCol.Eq(userID)),

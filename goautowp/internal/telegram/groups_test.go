@@ -294,9 +294,9 @@ func TestMigratedPictureEvents(t *testing.T) {
 		amqp.Delivery{Body: []byte("4")},
 		svc.pictureOutbox(),
 		[]any{
-			schema.TelegramPictureDeliveryChat,
-			schema.TelegramPictureDeliveryLease,
-			schema.TelegramPictureDeliveryPicture,
+			schema.TelegramPictureDeliveryChatCol,
+			schema.TelegramPictureDeliveryLeaseCol,
+			schema.TelegramPictureDeliveryPictureCol,
 		},
 		func(ctx context.Context, _ deliveryJob) error {
 			require.NoError(t, svc.migrateGroup(ctx, -1, -2))
@@ -306,8 +306,8 @@ func TestMigratedPictureEvents(t *testing.T) {
 	))
 
 	var ids []int64
-	require.NoError(t, svc.db.From(schema.TelegramPictureDelivery).Select(schema.TelegramPictureDeliveryID).
-		Where(schema.TelegramPictureDeliveryChat.Eq(-2)).
-		Order(schema.TelegramPictureDeliveryID.Asc()).ScanValsContext(ctx, &ids))
+	require.NoError(t, svc.db.From(schema.TelegramPictureDelivery).Select(schema.TelegramPictureDeliveryIDCol).
+		Where(schema.TelegramPictureDeliveryChatCol.Eq(-2)).
+		Order(schema.TelegramPictureDeliveryIDCol.Asc()).ScanValsContext(ctx, &ids))
 	require.Equal(t, []int64{2, 4}, ids)
 }

@@ -37,7 +37,7 @@ var (
 // precedence over the subscription, even if an earlier alert was sent.
 func queueNotifications(ctx context.Context, tx *goqu.TxDatabase, id int64, opts AddOptions) error {
 	_, err := tx.Insert(schema.CommentNotification).
-		Cols(schema.CommentNotificationID.GetCol()).
+		Cols(schema.CommentNotificationIDCol.GetCol()).
 		Vals(goqu.Vals{id}).
 		Executor().
 		ExecContext(ctx)
@@ -57,8 +57,8 @@ func queueNotifications(ctx context.Context, tx *goqu.TxDatabase, id int64, opts
 		Where(user.In(subs.Union(parent)), user.Neq(opts.UserID), schema.UserTableDeletedCol.IsFalse())
 
 	res, err := tx.Insert(schema.CommentNotificationRecipient).
-		Cols(schema.CommentRecipientComment.GetCol(), schema.CommentRecipientUser.GetCol(),
-			schema.CommentRecipientReply.GetCol()).
+		Cols(schema.CommentRecipientCommentCol.GetCol(), schema.CommentRecipientUserCol.GetCol(),
+			schema.CommentRecipientReplyCol.GetCol()).
 		FromQuery(targets).
 		Executor().
 		ExecContext(ctx)
@@ -73,7 +73,7 @@ func queueNotifications(ctx context.Context, tx *goqu.TxDatabase, id int64, opts
 
 	if count == 0 {
 		_, err = tx.Delete(schema.CommentNotification).
-			Where(schema.CommentNotificationID.Eq(id)).
+			Where(schema.CommentNotificationIDCol.Eq(id)).
 			Executor().
 			ExecContext(ctx)
 	}
@@ -89,10 +89,10 @@ func (s *Repository) notificationOutbox() jobqueue.Outbox {
 	return jobqueue.Outbox{
 		DB:            s.db,
 		Table:         schema.CommentNotification,
-		Key:           schema.CommentNotificationID,
+		Key:           schema.CommentNotificationIDCol,
 		Queue:         "comment-notifications",
-		PublishedName: schema.CommentNotificationPublishedName,
-		LeaseName:     schema.CommentNotificationLeaseName,
+		PublishedName: schema.CommentNotificationPublishedColName,
+		LeaseName:     schema.CommentNotificationLeaseColName,
 	}
 }
 
@@ -115,20 +115,20 @@ func (s *Repository) handleNotification(ctx context.Context, msg amqp.Delivery) 
 	}
 
 	table := schema.CommentNotification
-	attempts := table.Col(schema.CommentNotificationAttemptsName)
+	attempts := table.Col(schema.CommentNotificationAttemptsColName)
 
 	var next int
 
 	// Only failures before recipient processing use the job retry budget.
 	updates := goqu.Record{
-		schema.CommentNotificationAttemptsName:  0,
-		schema.CommentNotificationPublishedName: false,
-		schema.CommentNotificationLeaseName:     time.Now().Add(time.Minute),
+		schema.CommentNotificationAttemptsColName:  0,
+		schema.CommentNotificationPublishedColName: false,
+		schema.CommentNotificationLeaseColName:     time.Now().Add(time.Minute),
 	}
-	retry := s.db.Update(table).Where(schema.CommentNotificationID.Eq(id))
+	retry := s.db.Update(table).Where(schema.CommentNotificationIDCol.Eq(id))
 
 	if !errors.Is(err, errRecipientsPending) {
-		updates[schema.CommentNotificationAttemptsName] = goqu.L(incrementSQL, attempts)
+		updates[schema.CommentNotificationAttemptsColName] = goqu.L(incrementSQL, attempts)
 		retry = retry.Where(attempts.Lt(maxNotificationRetries))
 	}
 
@@ -166,11 +166,11 @@ func (s *Repository) DeliverNotifications(ctx context.Context, id int64) error {
 	var post notification
 
 	found, err := s.db.From(schema.CommentNotification).
-		Join(schema.CommentMessageTable, goqu.On(schema.CommentMessageTableIDCol.Eq(schema.CommentNotificationID))).
+		Join(schema.CommentMessageTable, goqu.On(schema.CommentMessageTableIDCol.Eq(schema.CommentNotificationIDCol))).
 		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.CommentMessageTableAuthorIDCol))).
 		Select(schema.CommentMessageTableIDCol, schema.CommentMessageTableDatetimeCol, schema.CommentMessageTableTypeIDCol,
 			schema.CommentMessageTableItemIDCol, schema.CommentMessageTableAuthorIDCol, schema.UserTableIdentityCol).
-		Where(schema.CommentNotificationID.Eq(id), schema.CommentMessageTableDeletedCol.IsFalse(),
+		Where(schema.CommentNotificationIDCol.Eq(id), schema.CommentMessageTableDeletedCol.IsFalse(),
 			schema.UserTableDeletedCol.IsFalse()).
 		ScanStructContext(ctx, &post)
 	if err != nil {
@@ -184,7 +184,7 @@ func (s *Repository) DeliverNotifications(ctx context.Context, id int64) error {
 	}
 
 	_, err = s.db.Delete(schema.CommentNotification).
-		Where(schema.CommentNotificationID.Eq(id)).
+		Where(schema.CommentNotificationIDCol.Eq(id)).
 		Executor().
 		ExecContext(ctx)
 
@@ -245,12 +245,12 @@ func (s *Repository) recipientBatch(ctx context.Context, id, after int64) ([]rec
 	var recipients []recipient
 
 	err := s.db.From(schema.CommentNotificationRecipient).
-		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.CommentRecipientUser))).
-		Select(schema.CommentRecipientUser, schema.CommentRecipientAttempts,
-			schema.CommentRecipientReply, schema.UserTableLanguageCol).
-		Where(schema.CommentRecipientComment.Eq(id), schema.CommentRecipientUser.Gt(after),
+		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.CommentRecipientUserCol))).
+		Select(schema.CommentRecipientUserCol, schema.CommentRecipientAttemptsCol,
+			schema.CommentRecipientReplyCol, schema.UserTableLanguageCol).
+		Where(schema.CommentRecipientCommentCol.Eq(id), schema.CommentRecipientUserCol.Gt(after),
 			schema.UserTableDeletedCol.IsFalse()).
-		Order(schema.CommentRecipientUser.Asc()).Limit(recipientBatchSize).
+		Order(schema.CommentRecipientUserCol.Asc()).Limit(recipientBatchSize).
 		ScanStructsContext(ctx, &recipients)
 	if err != nil {
 		return nil, fmt.Errorf("load recipients: %w", err)
@@ -317,10 +317,10 @@ func (s *Repository) recordFailure(ctx context.Context, id int64, target recipie
 	var attempt int
 
 	_, err := s.db.Update(schema.CommentNotificationRecipient).Set(goqu.Record{
-		schema.CommentRecipientAttemptsName: target.Attempts + 1,
-	}).Where(schema.CommentRecipientComment.Eq(id), schema.CommentRecipientUser.Eq(target.ID),
-		schema.CommentRecipientAttempts.Eq(target.Attempts)).
-		Returning(schema.CommentRecipientAttempts).Executor().ScanValContext(ctx, &attempt)
+		schema.CommentRecipientAttemptsColName: target.Attempts + 1,
+	}).Where(schema.CommentRecipientCommentCol.Eq(id), schema.CommentRecipientUserCol.Eq(target.ID),
+		schema.CommentRecipientAttemptsCol.Eq(target.Attempts)).
+		Returning(schema.CommentRecipientAttemptsCol).Executor().ScanValContext(ctx, &attempt)
 
 	return attempt, errutil.Wrap(err, "record notification failure")
 }
@@ -368,7 +368,7 @@ func (s *Repository) sendNotification(ctx context.Context, post *notification, t
 		var eligible bool
 
 		found, err := tx.Delete(schema.CommentNotificationRecipient).
-			Where(schema.CommentRecipientComment.Eq(post.ID), schema.CommentRecipientUser.Eq(target.ID)).
+			Where(schema.CommentRecipientCommentCol.Eq(post.ID), schema.CommentRecipientUserCol.Eq(target.ID)).
 			Returning(shouldNotify(tx, post, target.ID)).
 			Executor().
 			ScanValContext(ctx, &eligible)
@@ -386,7 +386,7 @@ func (s *Repository) sendNotification(ctx context.Context, post *notification, t
 			Set(goqu.Record{schema.CommentTopicSubscribeTableSentColName: true}).
 			Where(
 				schema.CommentTopicSubscribeTableTypeIDCol.Eq(post.TypeID),
-				schema.CommentTopicSubscribeSince.Lte(post.CreatedAt),
+				schema.CommentTopicSubscribeSinceCol.Lte(post.CreatedAt),
 				schema.CommentTopicSubscribeTableItemIDCol.Eq(post.ItemID),
 				schema.CommentTopicSubscribeTableUserIDCol.Eq(target.ID),
 				schema.CommentTopicSubscribeTableSentCol.IsFalse()).

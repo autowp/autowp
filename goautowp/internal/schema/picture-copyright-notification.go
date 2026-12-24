@@ -3,16 +3,16 @@ package schema
 import "github.com/doug-martin/goqu/v9"
 
 const (
-	CopyrightPublishedName = "published"
-	CopyrightLeaseName     = "lease_until"
-	CopyrightAttemptsName  = "attempts"
+	CopyrightPublishedColName = "published"
+	CopyrightLeaseColName     = "lease_until"
+	CopyrightAttemptsColName  = "attempts"
 )
 
 var (
-	CopyrightNotification   = goqu.T("picture_copyright_notification")
-	CopyrightNotificationID = CopyrightNotification.Col("id")
-	CopyrightPicture        = CopyrightNotification.Col("picture_id")
-	CopyrightEditor         = CopyrightNotification.Col("editor_id")
-	CopyrightRecipient      = CopyrightNotification.Col("recipient_id")
-	CopyrightAttempts       = CopyrightNotification.Col(CopyrightAttemptsName)
+	CopyrightNotification      = goqu.T("picture_copyright_notification")
+	CopyrightNotificationIDCol = CopyrightNotification.Col("id")
+	CopyrightPictureCol        = CopyrightNotification.Col("picture_id")
+	CopyrightEditorCol         = CopyrightNotification.Col("editor_id")
+	CopyrightRecipientCol      = CopyrightNotification.Col("recipient_id")
+	CopyrightAttemptsCol       = CopyrightNotification.Col(CopyrightAttemptsColName)
 )

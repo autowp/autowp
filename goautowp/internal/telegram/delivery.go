@@ -145,7 +145,7 @@ func (s *Service) finishDelivery(
 
 	// A webhook or another worker may have moved this picture to a new chat.
 	if outbox.Table.GetTable() == schema.TelegramPictureDeliveryTableName {
-		owned = goqu.And(owned, schema.TelegramPictureDeliveryChat.Eq(job.Chat))
+		owned = goqu.And(owned, schema.TelegramPictureDeliveryChatCol.Eq(job.Chat))
 	}
 
 	if sendErr != nil && !errors.Is(sendErr, errBlockedChat) {

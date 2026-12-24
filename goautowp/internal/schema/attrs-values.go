@@ -19,7 +19,7 @@ var (
 	AttrsValuesTableAttributeIDCol = AttrsValuesTable.Col(AttrsValuesTableAttributeIDColName)
 	AttrsValuesTableItemIDCol      = AttrsValuesTable.Col(AttrsValuesTableItemIDColName)
 	AttrsValuesTableConflictCol    = AttrsValuesTable.Col(AttrsValuesTableConflictColName)
-	AttrsValuesTableUpdateDateCole = AttrsValuesTable.Col(AttrsValuesTableUpdateDateColName)
+	AttrsValuesTableUpdateDateCol  = AttrsValuesTable.Col(AttrsValuesTableUpdateDateColName)
 )
 
 type AttrsValueRow struct {

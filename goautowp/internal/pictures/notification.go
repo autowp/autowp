@@ -43,21 +43,21 @@ func queuePictureRecipients(ctx context.Context, tx *goqu.TxDatabase, id int64, 
 	).Select(schema.TelegramBrandTableChatIDCol,
 		goqu.COALESCE(schema.UserTableLanguageCol, ""), schema.PictureTableIdentityCol, schema.PictureTableIDCol,
 		goqu.V(string(status)), schema.TelegramChatTableUserIDCol, goqu.Cast(goqu.V(uuid.NewString()), "uuid"))
-	deliveries := tx.Insert(schema.TelegramPictureDelivery).Cols(schema.TelegramPictureDeliveryChat.GetCol(),
-		schema.TelegramPictureDeliveryLanguage.GetCol(), schema.TelegramPictureDeliveryIdentity.GetCol(),
-		schema.TelegramPictureDeliveryPicture.GetCol(), schema.TelegramPictureDeliveryStatus.GetCol(),
-		schema.TelegramPictureDeliveryUser.GetCol(),
-		schema.TelegramPictureDeliveryEvent.GetCol()).
+	deliveries := tx.Insert(schema.TelegramPictureDelivery).Cols(schema.TelegramPictureDeliveryChatCol.GetCol(),
+		schema.TelegramPictureDeliveryLanguageCol.GetCol(), schema.TelegramPictureDeliveryIdentityCol.GetCol(),
+		schema.TelegramPictureDeliveryPictureCol.GetCol(), schema.TelegramPictureDeliveryStatusCol.GetCol(),
+		schema.TelegramPictureDeliveryUserCol.GetCol(),
+		schema.TelegramPictureDeliveryEventCol.GetCol()).
 		FromQuery(recipients).
-		Returning(schema.TelegramPictureDeliveryEvent, schema.TelegramPictureDeliveryChat)
+		Returning(schema.TelegramPictureDeliveryEventCol, schema.TelegramPictureDeliveryChatCol)
 	// Keep the original group audience while any delivery of the event is pending,
 	// even if the supergroup has already received its copy when migration arrives.
 	queued := goqu.T("queued")
 	groups := tx.From(queued).
-		Select(queued.Col(schema.TelegramPictureDeliveryEventName), queued.Col(schema.TelegramPictureDeliveryChatName)).
-		Where(queued.Col(schema.TelegramPictureDeliveryChatName).Lt(0))
+		Select(queued.Col(schema.TelegramPictureDeliveryEventColName), queued.Col(schema.TelegramPictureDeliveryChatColName)).
+		Where(queued.Col(schema.TelegramPictureDeliveryChatColName).Lt(0))
 	_, err := tx.Insert(schema.TelegramGroupRecipient).With("queued", deliveries).
-		Cols(schema.TelegramGroupRecipientEvent.GetCol(), schema.TelegramGroupRecipientChat.GetCol()).
+		Cols(schema.TelegramGroupRecipientEventCol.GetCol(), schema.TelegramGroupRecipientChatCol.GetCol()).
 		FromQuery(groups).Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "queue picture notification recipients")

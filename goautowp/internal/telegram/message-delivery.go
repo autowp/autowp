@@ -24,10 +24,10 @@ func (s *Service) messageOutbox() jobqueue.Outbox {
 	return jobqueue.Outbox{
 		DB:            s.db,
 		Table:         schema.TelegramMessageDelivery,
-		Key:           schema.TelegramMessageDeliveryID,
+		Key:           schema.TelegramMessageDeliveryIDCol,
 		Queue:         "telegram-message-notifications",
-		PublishedName: schema.TelegramMessageDeliveryPublishedName,
-		LeaseName:     schema.TelegramMessageDeliveryLeaseName,
+		PublishedName: schema.TelegramMessageDeliveryPublishedColName,
+		LeaseName:     schema.TelegramMessageDeliveryLeaseColName,
 	}
 }
 
@@ -41,9 +41,9 @@ func (s *Service) deliverMessage(ctx context.Context, msg amqp.Delivery) error {
 		msg,
 		s.messageOutbox(),
 		[]any{
-			schema.TelegramMessageDeliveryMessage,
-			schema.TelegramMessageDeliveryChat,
-			schema.TelegramMessageDeliveryLease,
+			schema.TelegramMessageDeliveryMessageCol,
+			schema.TelegramMessageDeliveryChatCol,
+			schema.TelegramMessageDeliveryLeaseCol,
 		},
 		s.sendMessageJob,
 	)

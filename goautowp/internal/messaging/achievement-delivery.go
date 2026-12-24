@@ -40,7 +40,7 @@ func (s *Repository) achievementOutbox() jobqueue.Outbox {
 	return jobqueue.Outbox{
 		DB:            s.db,
 		Table:         schema.AchievementNotificationTable,
-		Key:           schema.AchievementNotificationMessage,
+		Key:           schema.AchievementNotificationMessageCol,
 		Queue:         achievementQueue,
 		PublishedName: schema.AchievementNotificationPublishedColName,
 		LeaseName:     schema.AchievementNotificationLeaseColName,
@@ -85,7 +85,10 @@ func (s *Repository) deliverAchievement(ctx context.Context, msg amqp.Delivery, 
 		return err
 	}
 
-	owned := goqu.And(schema.AchievementNotificationMessage.Eq(id), schema.AchievementNotificationLease.Eq(expires))
+	owned := goqu.And(
+		schema.AchievementNotificationMessageCol.Eq(id),
+		schema.AchievementNotificationLeaseCol.Eq(expires),
+	)
 
 	sendCtx, cancel := context.WithTimeout(ctx, deliveryTimeout)
 	defer cancel()
@@ -130,8 +133,8 @@ func (s *Repository) deliverAchievement(ctx context.Context, msg amqp.Delivery, 
 
 func (s *Repository) claimDelivery(ctx context.Context, id int64) (time.Time, error) {
 	table := schema.AchievementNotificationTable
-	key := schema.AchievementNotificationMessage
-	lease := schema.AchievementNotificationLease
+	key := schema.AchievementNotificationMessageCol
+	lease := schema.AchievementNotificationLeaseCol
 
 	for {
 		var expires time.Time
@@ -151,7 +154,7 @@ func (s *Repository) claimDelivery(ctx context.Context, id int64) (time.Time, er
 		}
 
 		exists, err := s.db.From(table).
-			Where(key.Eq(id), schema.AchievementNotificationPublished.IsTrue()).
+			Where(key.Eq(id), schema.AchievementNotificationPublishedCol.IsTrue()).
 			CountContext(ctx)
 		if err != nil {
 			return time.Time{}, fmt.Errorf("check pending delivery: %w", err)

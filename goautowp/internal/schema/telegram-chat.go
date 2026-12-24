@@ -9,36 +9,36 @@ import (
 const (
 	TelegramChatTableName = "telegram_chat"
 
-	TelegramChatTableChatIDColName    = "chat_id"
-	TelegramChatTableUserIDColName    = "user_id"
-	TelegramChatPendingUserColName    = "pending_user_id"
-	TelegramChatExpiresColName        = "token_expires_at"
-	TelegramChatTableTokenColName     = "token"
-	TelegramChatMessagesCommandIDName = "messages_command_id"
-	TelegramChatTableMessagesColName  = "messages"
+	TelegramChatTableChatIDColName       = "chat_id"
+	TelegramChatTableUserIDColName       = "user_id"
+	TelegramChatPendingUserColName       = "pending_user_id"
+	TelegramChatExpiresColName           = "token_expires_at"
+	TelegramChatTableTokenColName        = "token"
+	TelegramChatMessagesCommandIDColName = "messages_command_id"
+	TelegramChatTableMessagesColName     = "messages"
 )
 
 var (
-	TelegramChatTable             = goqu.T(TelegramChatTableName)
-	TelegramChatTableChatIDCol    = TelegramChatTable.Col(TelegramChatTableChatIDColName)
-	TelegramChatTableUserIDCol    = TelegramChatTable.Col(TelegramChatTableUserIDColName)
-	TelegramChatPendingUserCol    = TelegramChatTable.Col(TelegramChatPendingUserColName)
-	TelegramChatExpiresCol        = TelegramChatTable.Col(TelegramChatExpiresColName)
-	TelegramChatTableTokenCol     = TelegramChatTable.Col(TelegramChatTableTokenColName)
-	TelegramChatMessagesCommandID = TelegramChatTable.Col(TelegramChatMessagesCommandIDName)
-	TelegramChatTableMessagesCol  = TelegramChatTable.Col(TelegramChatTableMessagesColName)
+	TelegramChatTable                = goqu.T(TelegramChatTableName)
+	TelegramChatTableChatIDCol       = TelegramChatTable.Col(TelegramChatTableChatIDColName)
+	TelegramChatTableUserIDCol       = TelegramChatTable.Col(TelegramChatTableUserIDColName)
+	TelegramChatPendingUserCol       = TelegramChatTable.Col(TelegramChatPendingUserColName)
+	TelegramChatExpiresCol           = TelegramChatTable.Col(TelegramChatExpiresColName)
+	TelegramChatTableTokenCol        = TelegramChatTable.Col(TelegramChatTableTokenColName)
+	TelegramChatMessagesCommandIDCol = TelegramChatTable.Col(TelegramChatMessagesCommandIDColName)
+	TelegramChatTableMessagesCol     = TelegramChatTable.Col(TelegramChatTableMessagesColName)
 )
 
-const telegramIdentityCreatedName = "created_at"
+const TelegramIdentityUpdateCreatedColName = "created_at"
 
-const TelegramIdentityUpdateReplyName = "reply"
+const TelegramIdentityUpdateReplyColName = "reply"
 
 var (
-	TelegramIdentityUpdateTable   = goqu.T("telegram_identity_update")
-	TelegramIdentityUpdateID      = TelegramIdentityUpdateTable.Col("update_id")
-	TelegramIdentityUpdateChat    = TelegramIdentityUpdateTable.Col("chat_id")
-	TelegramIdentityUpdateReply   = TelegramIdentityUpdateTable.Col(TelegramIdentityUpdateReplyName)
-	TelegramIdentityUpdateCreated = TelegramIdentityUpdateTable.Col(telegramIdentityCreatedName)
+	TelegramIdentityUpdateTable      = goqu.T("telegram_identity_update")
+	TelegramIdentityUpdateIDCol      = TelegramIdentityUpdateTable.Col("update_id")
+	TelegramIdentityUpdateChatCol    = TelegramIdentityUpdateTable.Col("chat_id")
+	TelegramIdentityUpdateReplyCol   = TelegramIdentityUpdateTable.Col(TelegramIdentityUpdateReplyColName)
+	TelegramIdentityUpdateCreatedCol = TelegramIdentityUpdateTable.Col(TelegramIdentityUpdateCreatedColName)
 )
 
 type TelegramChatRow struct {

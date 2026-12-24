@@ -198,8 +198,8 @@ func (s *Service) NotifyAchievement(ctx context.Context, messageID, userID int64
 			schema.TelegramChatTableChatIDCol.Gt(0), schema.TelegramChatTableUserIDCol.Eq(userID),
 			schema.TelegramChatTableMessagesCol.IsTrue(),
 		)
-	delivered := s.db.From(schema.AchievementChatDeliveryTable).Select(schema.AchievementChatDeliveryChat).
-		Where(schema.AchievementChatDeliveryMessage.Eq(messageID))
+	delivered := s.db.From(schema.AchievementChatDeliveryTable).Select(schema.AchievementChatDeliveryChatCol).
+		Where(schema.AchievementChatDeliveryMessageCol.Eq(messageID))
 	chats = chats.Where(schema.TelegramChatTableChatIDCol.NotIn(delivered))
 
 	err := chats.ScanStructsContext(ctx, &chatsWithLanguage)
@@ -243,7 +243,7 @@ func (s *Service) NotifyAchievement(ctx context.Context, messageID, userID int64
 			defer cancel()
 
 			_, err := s.db.Insert(schema.AchievementChatDeliveryTable).
-				Cols(schema.AchievementChatDeliveryMessage.GetCol(), schema.AchievementChatDeliveryChat.GetCol()).
+				Cols(schema.AchievementChatDeliveryMessageCol.GetCol(), schema.AchievementChatDeliveryChatCol.GetCol()).
 				Vals(goqu.Vals{messageID, chatID}).OnConflict(goqu.DoNothing()).Executor().ExecContext(checkpoint)
 
 			return errutil.Wrap(err, "record achievement chat delivery")
@@ -588,12 +588,12 @@ func (s *Service) handleMessagesCommand(ctx context.Context, update *tgbotapi.Up
 	case "on", "off":
 		found, err = s.db.Update(schema.TelegramChatTable).
 			Set(goqu.Record{
-				schema.TelegramChatTableMessagesColName:  arg == "on",
-				schema.TelegramChatMessagesCommandIDName: update.Message.MessageID,
+				schema.TelegramChatTableMessagesColName:     arg == "on",
+				schema.TelegramChatMessagesCommandIDColName: update.Message.MessageID,
 			}).
 			Where(goqu.Or(
-				schema.TelegramChatMessagesCommandID.IsNull(),
-				schema.TelegramChatMessagesCommandID.Lt(update.Message.MessageID),
+				schema.TelegramChatMessagesCommandIDCol.IsNull(),
+				schema.TelegramChatMessagesCommandIDCol.Lt(update.Message.MessageID),
 			)).
 			Where(chat).
 			Returning(schema.TelegramChatTableMessagesCol).
@@ -721,20 +721,23 @@ func (s *Service) identityUpdate(
 	var reply string
 
 	fresh, err := tx.Insert(table).
-		Cols(schema.TelegramIdentityUpdateID.GetCol(), schema.TelegramIdentityUpdateChat.GetCol()).
+		Cols(schema.TelegramIdentityUpdateIDCol.GetCol(), schema.TelegramIdentityUpdateChatCol.GetCol()).
 		Vals(goqu.Vals{updateID, chatID}).
 		OnConflict(goqu.DoNothing()).
-		Returning(schema.TelegramIdentityUpdateReply).
+		Returning(schema.TelegramIdentityUpdateReplyCol).
 		Executor().
 		ScanValContext(ctx, &reply)
 	if err != nil {
 		return "", fmt.Errorf("claim identity update: %w", err)
 	}
 
-	receipt := goqu.And(schema.TelegramIdentityUpdateID.Eq(updateID), schema.TelegramIdentityUpdateChat.Eq(chatID))
+	receipt := goqu.And(
+		schema.TelegramIdentityUpdateIDCol.Eq(updateID),
+		schema.TelegramIdentityUpdateChatCol.Eq(chatID),
+	)
 	if !fresh {
 		found, err := tx.From(table).
-			Select(schema.TelegramIdentityUpdateReply).
+			Select(schema.TelegramIdentityUpdateReplyCol).
 			Where(receipt).
 			ScanValContext(ctx, &reply)
 		if err != nil {
@@ -753,7 +756,7 @@ func (s *Service) identityUpdate(
 		return "", err
 	}
 
-	_, err = tx.Update(table).Set(goqu.Record{schema.TelegramIdentityUpdateReplyName: reply}).Where(receipt).
+	_, err = tx.Update(table).Set(goqu.Record{schema.TelegramIdentityUpdateReplyColName: reply}).Where(receipt).
 		Executor().ExecContext(ctx)
 	if err != nil {
 		return "", fmt.Errorf("record identity reply: %w", err)

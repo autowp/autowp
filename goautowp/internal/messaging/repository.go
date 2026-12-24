@@ -256,7 +256,7 @@ func (s *Repository) SystemMessagesTx(
 		jobs = append(jobs, goqu.Vals{id})
 	}
 
-	if _, err := tx.Insert(schema.AchievementNotificationTable).Cols(schema.AchievementNotificationMessage.GetCol()).
+	if _, err := tx.Insert(schema.AchievementNotificationTable).Cols(schema.AchievementNotificationMessageCol.GetCol()).
 		Vals(jobs...).Executor().ExecContext(ctx); err != nil {
 		return nil, fmt.Errorf("schedule achievement notifications: %w", err)
 	}
@@ -492,7 +492,7 @@ func (s *Repository) PurgeSubmissions(ctx context.Context) error {
 	const retention = 7 * 24 * time.Hour
 
 	_, err := s.db.Delete(schema.MessageSubmissionTable).
-		Where(schema.MessageSubmissionCreated.Lt(time.Now().Add(-retention))).
+		Where(schema.MessageSubmissionCreatedCol.Lt(time.Now().Add(-retention))).
 		Executor().
 		ExecContext(ctx)
 
@@ -879,7 +879,7 @@ func storeMessageTx(ctx context.Context, tx *goqu.TxDatabase, fromID, toID int64
 			schema.TelegramChatTableChatIDCol.Gt(0),
 		)
 	_, err = tx.Insert(schema.TelegramMessageDelivery).
-		Cols(schema.TelegramMessageDeliveryMessage.GetCol(), schema.TelegramMessageDeliveryChat.GetCol()).
+		Cols(schema.TelegramMessageDeliveryMessageCol.GetCol(), schema.TelegramMessageDeliveryChatCol.GetCol()).
 		FromQuery(chats).
 		Executor().
 		ExecContext(ctx)
@@ -898,8 +898,8 @@ func reserveSubmission(
 
 	res, err := tx.Insert(table).
 		Prepared(true).
-		Cols(schema.MessageSubmissionSender.GetCol(), schema.MessageSubmissionRequest.GetCol(),
-			schema.MessageSubmissionRecipient.GetCol(), schema.MessageSubmissionHash.GetCol()).
+		Cols(schema.MessageSubmissionSenderCol.GetCol(), schema.MessageSubmissionRequestCol.GetCol(),
+			schema.MessageSubmissionRecipientCol.GetCol(), schema.MessageSubmissionHashCol.GetCol()).
 		Vals(goqu.Vals{sender, requestID, recipient, digest[:]}).
 		OnConflict(goqu.DoNothing()).
 		Executor().
@@ -919,9 +919,9 @@ func reserveSubmission(
 
 	var id int64
 
-	found, err := tx.From(table).Prepared(true).Select(schema.MessageSubmissionSender).Where(
-		schema.MessageSubmissionSender.Eq(sender), schema.MessageSubmissionRequest.Eq(requestID),
-		schema.MessageSubmissionRecipient.Eq(recipient), schema.MessageSubmissionHash.Eq(digest[:]),
+	found, err := tx.From(table).Prepared(true).Select(schema.MessageSubmissionSenderCol).Where(
+		schema.MessageSubmissionSenderCol.Eq(sender), schema.MessageSubmissionRequestCol.Eq(requestID),
+		schema.MessageSubmissionRecipientCol.Eq(recipient), schema.MessageSubmissionHashCol.Eq(digest[:]),
 	).ScanValContext(ctx, &id)
 	if err != nil {
 		return false, fmt.Errorf("read previous submission: %w", err)

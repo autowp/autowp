@@ -199,7 +199,7 @@ func PurgeSubscriptionUpdates(ctx context.Context, db *goqu.Database) error {
 	}
 
 	_, err = db.Delete(schema.TelegramIdentityUpdateTable).
-		Where(schema.TelegramIdentityUpdateCreated.Lt(time.Now().Add(-retention))).
+		Where(schema.TelegramIdentityUpdateCreatedCol.Lt(time.Now().Add(-retention))).
 		Executor().
 		ExecContext(ctx)
 	if err != nil {
@@ -207,10 +207,10 @@ func PurgeSubscriptionUpdates(ctx context.Context, db *goqu.Database) error {
 	}
 
 	pending := db.From(schema.TelegramPictureDelivery).
-		Select(schema.TelegramPictureDeliveryEvent).
-		Where(schema.TelegramPictureDeliveryEvent.IsNotNull())
+		Select(schema.TelegramPictureDeliveryEventCol).
+		Where(schema.TelegramPictureDeliveryEventCol.IsNotNull())
 	_, err = db.Delete(schema.TelegramGroupRecipient).
-		Where(schema.TelegramGroupRecipientEvent.NotIn(pending)).
+		Where(schema.TelegramGroupRecipientEventCol.NotIn(pending)).
 		Executor().
 		ExecContext(ctx)
 

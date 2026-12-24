@@ -11,7 +11,7 @@ const (
 )
 
 var (
-	CommentTopicSubscribeSince          = CommentTopicSubscribeTable.Col("subscribed_at")
+	CommentTopicSubscribeSinceCol       = CommentTopicSubscribeTable.Col("subscribed_at")
 	CommentTopicSubscribeTable          = goqu.T(CommentTopicSubscribeTableName)
 	CommentTopicSubscribeTableSentCol   = CommentTopicSubscribeTable.Col(CommentTopicSubscribeTableSentColName)
 	CommentTopicSubscribeTableItemIDCol = CommentTopicSubscribeTable.Col(

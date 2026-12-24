@@ -27,7 +27,7 @@ func (e *Edit) QueueCopyrights(ctx context.Context, pictureID int64, textID int3
 		Where(schema.TextstorageRevisionTableTextIDCol.Eq(textID),
 			schema.TextstorageRevisionTableUserIDCol.Neq(editorID), schema.TextstorageRevisionTableUserIDCol.Gt(0))
 	_, err := e.tx.Insert(schema.CopyrightNotification).
-		Cols(schema.CopyrightPicture.GetCol(), schema.CopyrightEditor.GetCol(), schema.CopyrightRecipient.GetCol()).
+		Cols(schema.CopyrightPictureCol.GetCol(), schema.CopyrightEditorCol.GetCol(), schema.CopyrightRecipientCol.GetCol()).
 		FromQuery(recipients).Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "queue copyright notifications")
@@ -43,10 +43,10 @@ func (d CopyrightDelivery) Run(ctx context.Context, broker string, publish bool)
 	outbox := jobqueue.Outbox{
 		DB:            d.Pictures.db,
 		Table:         schema.CopyrightNotification,
-		Key:           schema.CopyrightNotificationID,
+		Key:           schema.CopyrightNotificationIDCol,
 		Queue:         "picture-copyright-notifications",
-		PublishedName: schema.CopyrightPublishedName,
-		LeaseName:     schema.CopyrightLeaseName,
+		PublishedName: schema.CopyrightPublishedColName,
+		LeaseName:     schema.CopyrightLeaseColName,
 	}
 	outbox.Run(ctx, broker, publish, d.handle)
 }
@@ -72,13 +72,13 @@ func (d CopyrightDelivery) Deliver(ctx context.Context, id int64) error {
 	var target copyrightTarget
 
 	found, err := tx.From(schema.CopyrightNotification).
-		Join(schema.PictureTable, goqu.On(schema.PictureTableIDCol.Eq(schema.CopyrightPicture))).
-		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.CopyrightRecipient))).
-		Join(editor, goqu.On(editor.Col(schema.UserTableIDColName).Eq(schema.CopyrightEditor))).
-		Select(schema.CopyrightRecipient, schema.CopyrightEditor, schema.UserTableLanguageCol,
+		Join(schema.PictureTable, goqu.On(schema.PictureTableIDCol.Eq(schema.CopyrightPictureCol))).
+		Join(schema.UserTable, goqu.On(schema.UserTableIDCol.Eq(schema.CopyrightRecipientCol))).
+		Join(editor, goqu.On(editor.Col(schema.UserTableIDColName).Eq(schema.CopyrightEditorCol))).
+		Select(schema.CopyrightRecipientCol, schema.CopyrightEditorCol, schema.UserTableLanguageCol,
 			schema.PictureTableIdentityCol.As("picture_identity"),
 			editor.Col(schema.UserTableIdentityColName).As("editor_identity")).
-		Where(schema.CopyrightNotificationID.Eq(id), schema.UserTableDeletedCol.IsFalse()).
+		Where(schema.CopyrightNotificationIDCol.Eq(id), schema.UserTableDeletedCol.IsFalse()).
 		ForUpdate(goqu.Wait, schema.CopyrightNotification).ScanStructContext(ctx, &target)
 	if err != nil {
 		return fmt.Errorf("read copyright notification: %w", err)
@@ -93,7 +93,7 @@ func (d CopyrightDelivery) Deliver(ctx context.Context, id int64) error {
 	}
 
 	_, err = tx.Delete(schema.CopyrightNotification).
-		Where(schema.CopyrightNotificationID.Eq(id)).
+		Where(schema.CopyrightNotificationIDCol.Eq(id)).
 		Executor().
 		ExecContext(ctx)
 	if err != nil {
@@ -131,11 +131,11 @@ func (d CopyrightDelivery) handle(ctx context.Context, msg amqp.Delivery) error 
 
 	found, retryErr := d.Pictures.db.Update(schema.CopyrightNotification).
 		Set(goqu.Record{
-			schema.CopyrightPublishedName: false, schema.CopyrightLeaseName: time.Now().Add(time.Minute),
-			schema.CopyrightAttemptsName: goqu.L("? + 1", schema.CopyrightAttempts),
+			schema.CopyrightPublishedColName: false, schema.CopyrightLeaseColName: time.Now().Add(time.Minute),
+			schema.CopyrightAttemptsColName: goqu.L("? + 1", schema.CopyrightAttemptsCol),
 		}).
-		Where(schema.CopyrightNotificationID.Eq(id), schema.CopyrightAttempts.Lt(maxRetries)).
-		Returning(schema.CopyrightAttempts).Executor().ScanValContext(ctx, &attempt)
+		Where(schema.CopyrightNotificationIDCol.Eq(id), schema.CopyrightAttemptsCol.Lt(maxRetries)).
+		Returning(schema.CopyrightAttemptsCol).Executor().ScanValContext(ctx, &attempt)
 	if retryErr != nil {
 		return fmt.Errorf("%w: %w", jobqueue.ErrRetryDelivery, retryErr)
 	}

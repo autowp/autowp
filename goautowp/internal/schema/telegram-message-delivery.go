@@ -3,16 +3,16 @@ package schema
 import "github.com/doug-martin/goqu/v9"
 
 const (
-	TelegramMessageDeliveryMessageName   = "message_id"
-	TelegramMessageDeliveryChatName      = "chat_id"
-	TelegramMessageDeliveryPublishedName = "published"
-	TelegramMessageDeliveryLeaseName     = "lease_until"
+	TelegramMessageDeliveryMessageColName   = "message_id"
+	TelegramMessageDeliveryChatColName      = "chat_id"
+	TelegramMessageDeliveryPublishedColName = "published"
+	TelegramMessageDeliveryLeaseColName     = "lease_until"
 )
 
 var (
-	TelegramMessageDelivery        = goqu.T("telegram_message_delivery")
-	TelegramMessageDeliveryID      = TelegramMessageDelivery.Col("id")
-	TelegramMessageDeliveryMessage = TelegramMessageDelivery.Col(TelegramMessageDeliveryMessageName)
-	TelegramMessageDeliveryChat    = TelegramMessageDelivery.Col(TelegramMessageDeliveryChatName)
-	TelegramMessageDeliveryLease   = TelegramMessageDelivery.Col(TelegramMessageDeliveryLeaseName)
+	TelegramMessageDelivery           = goqu.T("telegram_message_delivery")
+	TelegramMessageDeliveryIDCol      = TelegramMessageDelivery.Col("id")
+	TelegramMessageDeliveryMessageCol = TelegramMessageDelivery.Col(TelegramMessageDeliveryMessageColName)
+	TelegramMessageDeliveryChatCol    = TelegramMessageDelivery.Col(TelegramMessageDeliveryChatColName)
+	TelegramMessageDeliveryLeaseCol   = TelegramMessageDelivery.Col(TelegramMessageDeliveryLeaseColName)
 )

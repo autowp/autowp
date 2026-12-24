@@ -1467,8 +1467,8 @@ func checkCopyrightDelivery(t *testing.T, pictureID, recipient int64) {
 	require.NoError(t, err)
 
 	var ids []int64
-	require.NoError(t, db.From(schema.CopyrightNotification).Select(schema.CopyrightNotificationID).
-		Where(schema.CopyrightPicture.Eq(pictureID)).ScanValsContext(ctx, &ids))
+	require.NoError(t, db.From(schema.CopyrightNotification).Select(schema.CopyrightNotificationIDCol).
+		Where(schema.CopyrightPictureCol.Eq(pictureID)).ScanValsContext(ctx, &ids))
 	require.Len(t, ids, 1)
 
 	inbox := db.From(schema.PersonalMessageTable).Where(schema.PersonalMessageTableToUserIDCol.Eq(recipient))
