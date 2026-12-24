@@ -10,7 +10,7 @@
       <a routerLink="/moder/pictures" i18n>Pictures</a>
     </li>
     <li class="breadcrumb-item">
-      <a routerLink=".." i18n>Picture №{{ id$ | async }}</a>
+      <a routerLink=".." i18n>Picture №{{ id() }}</a>
     </li>
   </ol>
 </nav>
@@ -19,128 +19,132 @@
   <h1 i18n>Move picture</h1>
 </div>
 
-@if (showTabBar$ | async) {
+@if (!src()?.srcItemID) {
   <div class="nav nav-pills mb-3">
-    @if (showBrands$ | async) {
-      <a
-        class="nav-link"
-        routerLink="."
-        queryParamsHandling="merge"
-        i18n
-        [class.active]="brandsActive$ | async"
-        [queryParams]="{
-          show_factories: null,
-          show_museums: null,
-          show_persons: null,
-          show_authors: null,
-          show_copyrights: null,
-          brand_id: null,
-        }"
-        >Brands</a
-      >
-    }
-    @if (showFactories$ | async) {
-      <a
-        class="nav-link"
-        routerLink="."
-        queryParamsHandling="merge"
-        i18n
-        [class.active]="factoriesActive$ | async"
-        [queryParams]="{
-          show_factories: 1,
-          show_museums: null,
-          show_persons: null,
-          show_authors: null,
-          show_copyrights: null,
-          brand_id: null,
-        }"
-        >Factories</a
-      >
-    }
-    @if (showMuseums$ | async) {
-      <a
-        class="nav-link"
-        routerLink="."
-        queryParamsHandling="merge"
-        i18n
-        [class.active]="museumsActive$ | async"
-        [queryParams]="{
-          show_factories: null,
-          show_museums: 1,
-          show_persons: null,
-          show_authors: null,
-          show_copyrights: null,
-          brand_id: null,
-        }"
-        >Museums</a
-      >
-    }
-    @if (showPersons$ | async) {
-      <a
-        class="nav-link"
-        routerLink="."
-        queryParamsHandling="merge"
-        [class.active]="personsActive$ | async"
-        [queryParams]="{
-          show_factories: null,
-          show_museums: null,
-          show_persons: 1,
-          show_authors: null,
-          show_copyrights: null,
-          brand_id: null,
-        }"
-        ><ng-container i18n>Persons (content)</ng-container></a
-      >
-    }
-    @if (showAuthors$ | async) {
-      <a
-        class="nav-link"
-        routerLink="."
-        queryParamsHandling="merge"
-        [class.active]="authorsActive$ | async"
-        [queryParams]="{
-          show_factories: null,
-          show_museums: null,
-          show_persons: null,
-          show_authors: 1,
-          show_copyrights: null,
-          brand_id: null,
-        }"
-        ><ng-container i18n>Persons (author)</ng-container></a
-      >
-    }
-    @if (showCopyrights$ | async) {
-      <a
-        class="nav-link"
-        routerLink="."
-        queryParamsHandling="merge"
-        i18n
-        [class.active]="copyrightsActive$ | async"
-        [queryParams]="{
-          show_factories: null,
-          show_museums: null,
-          show_persons: null,
-          show_authors: null,
-          show_copyrights: 1,
-          brand_id: null,
-        }"
-        >Copyright holders</a
-      >
-    }
+    <a
+      class="nav-link"
+      routerLink="."
+      queryParamsHandling="merge"
+      i18n
+      [class.active]="active() === 'brands'"
+      [queryParams]="{
+        show_factories: null,
+        show_museums: null,
+        show_persons: null,
+        show_authors: null,
+        show_copyrights: null,
+        brand_id: null,
+        page: null,
+      }"
+      >Brands</a
+    >
+
+    <a
+      class="nav-link"
+      routerLink="."
+      queryParamsHandling="merge"
+      i18n
+      [class.active]="active() === 'factories'"
+      [queryParams]="{
+        show_factories: 1,
+        show_museums: null,
+        show_persons: null,
+        show_authors: null,
+        show_copyrights: null,
+        brand_id: null,
+        page: null,
+      }"
+      >Factories</a
+    >
+
+    <a
+      class="nav-link"
+      routerLink="."
+      queryParamsHandling="merge"
+      i18n
+      [class.active]="active() === 'museums'"
+      [queryParams]="{
+        show_factories: null,
+        show_museums: 1,
+        show_persons: null,
+        show_authors: null,
+        show_copyrights: null,
+        brand_id: null,
+        page: null,
+      }"
+      >Museums</a
+    >
+
+    <a
+      class="nav-link"
+      routerLink="."
+      queryParamsHandling="merge"
+      [class.active]="active() === 'persons'"
+      [queryParams]="{
+        show_factories: null,
+        show_museums: null,
+        show_persons: 1,
+        show_authors: null,
+        show_copyrights: null,
+        brand_id: null,
+        page: null,
+      }"
+      ><ng-container i18n>Persons (content)</ng-container></a
+    >
+
+    <a
+      class="nav-link"
+      routerLink="."
+      queryParamsHandling="merge"
+      [class.active]="active() === 'authors'"
+      [queryParams]="{
+        show_factories: null,
+        show_museums: null,
+        show_persons: null,
+        show_authors: 1,
+        show_copyrights: null,
+        brand_id: null,
+        page: null,
+      }"
+      ><ng-container i18n>Persons (author)</ng-container></a
+    >
+
+    <a
+      class="nav-link"
+      routerLink="."
+      queryParamsHandling="merge"
+      i18n
+      [class.active]="active() === 'copyrights'"
+      [queryParams]="{
+        show_factories: null,
+        show_museums: null,
+        show_persons: null,
+        show_authors: null,
+        show_copyrights: 1,
+        brand_id: null,
+        page: null,
+      }"
+      >Copyright holders</a
+    >
   </div>
 }
 @if (saving()) {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (src$ | async; as src) {
-  @if (museumsActive$ | async) {
-    @if (museums$ | async; as museums) {
+} @else if (src(); as src) {
+  @if (active() === 'museums') {
+    @if (museumsResource.hasValue() ? museumsResource.value() : undefined; as museums) {
       <div class="card card-body">
         @for (item of museums.items; track item) {
           <button
             type="button"
             class="btn btn-link d-block text-start"
-            [innerHTML]="item.html"
-            (click)="selectItem(item.selection)"
+            [innerHTML]="item.nameHtml"
+            (click)="
+              selectItem({
+                src,
+                selection: {itemId: item.id, perspectiveId: 0, type: PictureItemType.PICTURE_ITEM_CONTENT},
+              })
+            "
           ></button>
         }
       </div>
@@ -148,18 +152,23 @@
         <app-paginator [data]="museums.paginator" />
       }
     } @else {
-      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+      <app-resource-status [resource]="museumsResource" />
     }
   }
-  @if (factoriesActive$ | async) {
-    @if (factories$ | async; as factories) {
+  @if (active() === 'factories') {
+    @if (factoriesResource.hasValue() ? factoriesResource.value() : undefined; as factories) {
       <div class="card card-body">
         @for (item of factories.items; track item) {
           <button
             type="button"
             class="btn btn-link d-block text-start"
-            [innerHTML]="item.html"
-            (click)="selectItem(item.selection)"
+            [innerHTML]="item.nameHtml"
+            (click)="
+              selectItem({
+                src,
+                selection: {itemId: item.id, perspectiveId: 0, type: PictureItemType.PICTURE_ITEM_CONTENT},
+              })
+            "
           ></button>
         }
       </div>
@@ -167,10 +176,10 @@
         <app-paginator [data]="factories.paginator" />
       }
     } @else {
-      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+      <app-resource-status [resource]="factoriesResource" />
     }
   }
-  @if (personsActive$ | async) {
+  @if (active() === 'persons') {
     <div class="card card-body">
       <div class="mb-3">
         <input
@@ -185,24 +194,29 @@
           (input)="search('person_search', searchPerson.value)"
         />
       </div>
-      @if (persons$ | async; as persons) {
+      @if (personsResource.hasValue() ? personsResource.value() : undefined; as persons) {
         @for (item of persons.items; track item) {
           <button
             type="button"
             class="btn btn-link d-block text-start"
-            [innerHTML]="item.html"
-            (click)="selectItem(item.selection)"
+            [innerHTML]="item.nameHtml"
+            (click)="
+              selectItem({
+                src,
+                selection: {itemId: item.id, perspectiveId: 0, type: PictureItemType.PICTURE_ITEM_CONTENT},
+              })
+            "
           ></button>
         }
         @if (persons.paginator) {
           <app-paginator [data]="persons.paginator" />
         }
       } @else {
-        <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+        <app-resource-status [resource]="personsResource" />
       }
     </div>
   }
-  @if (authorsActive$ | async) {
+  @if (active() === 'authors') {
     <div class="card card-body">
       <div class="mb-3">
         <input
@@ -217,32 +231,42 @@
           (input)="search('author_search', searchAuthor.value)"
         />
       </div>
-      @if (authors$ | async; as authors) {
+      @if (authorsResource.hasValue() ? authorsResource.value() : undefined; as authors) {
         @for (item of authors.items; track item) {
           <button
             type="button"
             class="btn btn-link d-block text-start"
-            [innerHTML]="item.html"
-            (click)="selectItem(item.selection)"
+            [innerHTML]="item.nameHtml"
+            (click)="
+              selectItem({
+                src,
+                selection: {itemId: item.id, perspectiveId: 0, type: PictureItemType.PICTURE_ITEM_AUTHOR},
+              })
+            "
           ></button>
         }
         @if (authors.paginator) {
           <app-paginator [data]="authors.paginator" />
         }
       } @else {
-        <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+        <app-resource-status [resource]="authorsResource" />
       }
     </div>
   }
-  @if (copyrightsActive$ | async) {
-    @if (copyrights$ | async; as copyrights) {
+  @if (active() === 'copyrights') {
+    @if (copyrightsResource.hasValue() ? copyrightsResource.value() : undefined; as copyrights) {
       <div class="card card-body">
         @for (item of copyrights.items; track item) {
           <button
             type="button"
             class="btn btn-link d-block text-start"
-            [innerHTML]="item.html"
-            (click)="selectItem(item.selection)"
+            [innerHTML]="item.nameHtml"
+            (click)="
+              selectItem({
+                src,
+                selection: {itemId: item.id, perspectiveId: 0, type: PictureItemType.PICTURE_ITEM_COPYRIGHTS},
+              })
+            "
           ></button>
         }
       </div>
@@ -250,22 +274,22 @@
         <app-paginator [data]="copyrights.paginator" />
       }
     } @else {
-      <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+      <app-resource-status [resource]="copyrightsResource" />
     }
   }
-  @if (brandsActive$ | async) {
-    @if (brandId$ | async; as brandId) {
+  @if (active() === 'brands') {
+    @if (brandId(); as brandId) {
       <div class="select-in-brand">
-        @if (vehicles$ | async; as vehicles) {
+        @if (vehiclesResource.hasValue() ? vehiclesResource.value() : undefined; as vehicles) {
           <div class="my-1">
             @for (item of vehicles; track item) {
               <app-moder-picture-move-item [item]="item" (selected)="selectItem({src, selection: $event})" />
             }
           </div>
         } @else {
-          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+          <app-resource-status [resource]="vehiclesResource" />
         }
-        @if (engines$ | async; as engines) {
+        @if (enginesResource.hasValue() ? enginesResource.value() : undefined; as engines) {
           @if (engines.length > 0) {
             <h5 i18n>Engines</h5>
           }
@@ -275,10 +299,10 @@
             }
           </div>
         } @else {
-          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+          <app-resource-status [resource]="enginesResource" />
         }
-        @if (concepts$ | async; as concepts) {
-          @if (concepts.items.length > 0) {
+        @if (conceptsResource.hasValue() ? conceptsResource.value() : undefined; as concepts) {
+          @if (concepts.items?.length) {
             <div class="my-1">
               <button class="btn btn-link d-block text-start" type="button" (click)="toggleConcepts()">
                 <i
@@ -294,8 +318,13 @@
                     <button
                       type="button"
                       class="btn btn-link d-block text-start"
-                      [innerHTML]="item.html"
-                      (click)="selectItem(item.selection)"
+                      [innerHTML]="item.nameHtml"
+                      (click)="
+                        selectItem({
+                          src,
+                          selection: {itemId: item.id, perspectiveId: 0, type: PictureItemType.PICTURE_ITEM_CONTENT},
+                        })
+                      "
                     ></button>
                   }
                 </div>
@@ -303,7 +332,7 @@
             </div>
           }
         } @else {
-          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+          <app-resource-status [resource]="conceptsResource" />
         }
         <div class="my-1">
           <button
@@ -362,7 +391,7 @@
             (input)="search('brand_search', searchBrand.value)"
           />
         </div>
-        @if (brands$ | async; as brands) {
+        @if (brands(); as brands) {
           <div class="row">
             @for (chunk of brands.items; track chunk) {
               <div class="col-2">
@@ -382,7 +411,7 @@
             <app-paginator [data]="brands.paginator" />
           }
         } @else {
-          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
+          <app-resource-status [resource]="brandsResource" />
         }
       </div>
     }
