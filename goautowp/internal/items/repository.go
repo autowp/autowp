@@ -787,18 +787,49 @@ func (s *Repository) ParentLanguageList(
 	return result, nil
 }
 
+type CatalogueStats struct {
+	Brands int32 `db:"brands"`
+	Cars   int32 `db:"cars"`
+	Logos  int32 `db:"logos"`
+	Begin  int32 `db:"begin_years"`
+	Years  int32 `db:"years"`
+	Months int32 `db:"months"`
+}
+
+func (s *Repository) CatalogueStats(ctx context.Context) (CatalogueStats, error) {
+	const countIf = "COUNT(*) FILTER (WHERE ?)"
+
+	brand := schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDBrand)
+	car := schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDVehicle)
+	begin := goqu.And(car, schema.ItemTableBeginYearCol.Gt(0))
+	years := goqu.And(begin, schema.ItemTableEndYearCol.Gt(0))
+	months := goqu.And(years, schema.ItemTableBeginMonthCol.Gt(0), schema.ItemTableEndMonthCol.Gt(0))
+
+	var stats CatalogueStats
+
+	_, err := s.db.From(schema.ItemTable).Select(
+		goqu.L(countIf, brand).As("brands"),
+		goqu.L(countIf, car).As("cars"),
+		goqu.L(countIf, goqu.And(brand, schema.ItemTableLogoIDCol.IsNotNull())).As("logos"),
+		goqu.L(countIf, begin).As("begin_years"),
+		goqu.L(countIf, years).As("years"),
+		goqu.L(countIf, months).As("months"),
+	).ScanStructContext(ctx, &stats)
+
+	return stats, errutil.Wrap(err, "read catalogue statistics")
+}
+
 func (s *Repository) ItemsWithPicturesCount(
 	ctx context.Context, nPictures int,
 ) (int32, error) {
-	const countAlias = "c"
-
-	col := goqu.COUNT(schema.PictureTableIDCol)
-
+	col := goqu.COUNT(goqu.DISTINCT(schema.PictureTableIDCol))
 	sqSelect := s.db.From(
-		s.db.Select(schema.ItemTableIDCol, col.As(countAlias)).
-			From(schema.ItemTable).
-			Join(schema.PictureItemTable, goqu.On(schema.ItemTableIDCol.Eq(schema.PictureItemTable.Col("item_id")))).
-			Join(schema.PictureTable, goqu.On(schema.PictureItemTable.Col("picture_id").Eq(schema.PictureTableIDCol))).
+		s.db.From(schema.ItemTable).Select(schema.ItemTableIDCol).
+			Join(schema.PictureItemTable, goqu.On(schema.ItemTableIDCol.Eq(schema.PictureItemTableItemIDCol))).
+			Join(schema.PictureTable, goqu.On(schema.PictureItemTablePictureIDCol.Eq(schema.PictureTableIDCol))).
+			Where(schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDVehicle),
+				schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeContent),
+				schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted)).
 			GroupBy(schema.ItemTableIDCol).
 			Having(col.Gte(nPictures)).
 			As("T1"),

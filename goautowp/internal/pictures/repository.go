@@ -496,6 +496,25 @@ func (s *Repository) GetModerVoteTemplates(
 	return rows, errutil.Wrap(err, "pictures.GetModerVoteTemplates: scan rows")
 }
 
+type CopyrightStats struct {
+	Total          int32 `db:"total"`
+	WithCopyrights int32 `db:"with_copyrights"`
+}
+
+func (s *Repository) CopyrightStats(ctx context.Context) (CopyrightStats, error) {
+	var stats CopyrightStats
+
+	_, err := s.db.From(schema.PictureTable).
+		LeftJoin(schema.TextstorageTextTable,
+			goqu.On(schema.TextstorageTextTableIDCol.Eq(schema.PictureTableCopyrightsTextIDCol))).
+		Select(goqu.COUNT("*").As("total"),
+			goqu.L("COUNT(*) FILTER (WHERE ?)",
+				schema.TextstorageTextTableTextCol.Neq("")).As("with_copyrights")).
+		ScanStructContext(ctx, &stats)
+
+	return stats, errutil.Wrap(err, "read copyright statistics")
+}
+
 func (s *Repository) Count(ctx context.Context, options *query.PictureListOptions) (int, error) {
 	var count int
 

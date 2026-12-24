@@ -1113,49 +1113,41 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 	}
 
 	var (
-		totalBrands                        int32
-		totalCars                          int32
-		totalCarAttrs                      int32
-		carAttrsValues                     int32
-		carsWith4OrMorePictures            int32
-		itemsWithBeginYear                 int32
-		itemsWithBeginAndEndYears          int32
-		itemsWithBeginAndEndYearsAndMonths int32
-		brandsWithLogo                     int32
-		totalPictures                      int32
-		picturesWithCopyrights             int32
+		catalogue               items.CatalogueStats
+		photos                  pictures.CopyrightStats
+		totalCarAttrs           int32
+		carAttrsValues          int32
+		carsWith4OrMorePictures int32
 	)
+
+	const vehicleZone = 1
 
 	lookups := []func(context.Context) error{
 		func(ctx context.Context) error {
 			var err error
 
-			totalBrands, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
-				TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-			}))
+			catalogue, err = s.repository.CatalogueStats(ctx)
 
-			return errutil.Wrap(err, "items.GetStats: count brands")
+			return errutil.Wrap(err, "items.GetStats: catalogue")
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			totalCars, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
-				TypeID: []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDVehicle},
-			}))
+			photos, err = s.picturesRepository.CopyrightStats(ctx)
 
-			return errutil.Wrap(err, "items.GetStats: count cars")
+			return errutil.Wrap(err, "items.GetStats: pictures")
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			totalCarAttrs, err = s.attrsRepository.TotalZoneAttrs(ctx, 1)
+			totalCarAttrs, err = s.attrsRepository.TotalZoneAttrs(ctx, vehicleZone)
 
 			return errutil.Wrap(err, "items.GetStats: TotalZoneAttrs")
 		},
 		func(ctx context.Context) error {
 			var err error
 
-			carAttrsValues, err = s.attrsRepository.TotalValues(ctx)
+			carAttrsValues, err = s.attrsRepository.TotalValues(ctx, vehicleZone)
 
 			return errutil.Wrap(err, "items.GetStats: TotalValues")
 		},
@@ -1166,70 +1158,13 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 
 			return errutil.Wrap(err, "items.GetStats: ItemsWithPicturesCount")
 		},
-		func(ctx context.Context) error {
-			var err error
-
-			itemsWithBeginYear, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
-				HasBeginYear: true,
-			}))
-
-			return errutil.Wrap(err, "items.GetStats: count dated items")
-		},
-		func(ctx context.Context) error {
-			var err error
-
-			itemsWithBeginAndEndYears, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
-				HasBeginYear: true,
-				HasEndYear:   true,
-			}))
-
-			return errutil.Wrap(err, "items.GetStats: count year ranges")
-		},
-		func(ctx context.Context) error {
-			var err error
-
-			itemsWithBeginAndEndYearsAndMonths, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
-				HasBeginYear:  true,
-				HasEndYear:    true,
-				HasBeginMonth: true,
-				HasEndMonth:   true,
-			}))
-
-			return errutil.Wrap(err, "items.GetStats: count month ranges")
-		},
-		func(ctx context.Context) error {
-			var err error
-
-			brandsWithLogo, err = util.CountResult32(s.repository.Count(ctx, query.ItemListOptions{
-				HasLogo: true,
-				TypeID:  []schema.ItemTableItemTypeID{schema.ItemTableItemTypeIDBrand},
-			}))
-
-			return errutil.Wrap(err, "items.GetStats: count brands with logo")
-		},
-		func(ctx context.Context) error {
-			var err error
-
-			totalPictures, err = util.CountResult32(s.picturesRepository.Count(ctx, &query.PictureListOptions{}))
-
-			return errutil.Wrap(err, "items.GetStats: count pictures")
-		},
-		func(ctx context.Context) error {
-			var err error
-
-			picturesWithCopyrights, err = util.CountResult32(s.picturesRepository.Count(ctx, &query.PictureListOptions{
-				HasCopyrights: true,
-			}))
-
-			return errutil.Wrap(err, "items.GetStats: count pictures with copyrights")
-		},
 	}
 
 	if err := extraction.Run(ctx, lookups); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	totalValues, err := util.Count32(int64(totalCars) * int64(totalCarAttrs))
+	totalValues, err := util.Count32(int64(catalogue.Cars) * int64(totalCarAttrs))
 	if err != nil {
 		return nil, status.Error(codes.OutOfRange, err.Error())
 	}
@@ -1238,12 +1173,12 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 		Values: []*pb.StatsValue{
 			{
 				Name:  "moder/statistics/photos-with-copyrights",
-				Total: totalPictures,
-				Value: picturesWithCopyrights,
+				Total: photos.Total,
+				Value: photos.WithCopyrights,
 			},
 			{
 				Name:  "moder/statistics/vehicles-with-4-or-more-photos",
-				Total: totalCars,
+				Total: catalogue.Cars,
 				Value: carsWith4OrMorePictures,
 			},
 			{
@@ -1253,23 +1188,23 @@ func (s *Server) GetStats(ctx context.Context, _ *emptypb.Empty) (*pb.StatsRespo
 			},
 			{
 				Name:  "moder/statistics/brand-logos",
-				Total: totalBrands,
-				Value: brandsWithLogo,
+				Total: catalogue.Brands,
+				Value: catalogue.Logos,
 			},
 			{
 				Name:  "moder/statistics/from-years",
-				Total: totalCars,
-				Value: itemsWithBeginYear,
+				Total: catalogue.Cars,
+				Value: catalogue.Begin,
 			},
 			{
 				Name:  "moder/statistics/from-and-to-years",
-				Total: totalCars,
-				Value: itemsWithBeginAndEndYears,
+				Total: catalogue.Cars,
+				Value: catalogue.Years,
 			},
 			{
 				Name:  "moder/statistics/from-and-to-years-and-months",
-				Total: totalCars,
-				Value: itemsWithBeginAndEndYearsAndMonths,
+				Total: catalogue.Cars,
+				Value: catalogue.Months,
 			},
 		},
 	}, nil

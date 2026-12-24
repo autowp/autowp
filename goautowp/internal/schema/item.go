@@ -63,6 +63,7 @@ const (
 
 var (
 	ItemTable                          = goqu.T(ItemTableName)
+	ItemTableLogoIDCol                 = ItemTable.Col(ItemTableLogoIDColName)
 	ItemTableIDCol                     = ItemTable.Col(ItemTableIDColName)
 	ItemTableBodyCol                   = ItemTable.Col(ItemTableBodyColName)
 	ItemTableSpecIDCol                 = ItemTable.Col(ItemTableSpecIDColName)

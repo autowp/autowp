@@ -283,8 +283,13 @@ func (s *Repository) Zones(ctx context.Context) ([]schema.AttrsZoneRow, error) {
 	return r, errutil.Wrap(err, "attrs.Zones: scan rows")
 }
 
-func (s *Repository) TotalValues(ctx context.Context) (int32, error) {
-	sqSelect := s.db.From(schema.AttrsValuesTable)
+func (s *Repository) TotalValues(ctx context.Context, zoneID int64) (int32, error) {
+	sqSelect := s.db.From(schema.AttrsValuesTable).
+		Join(schema.ItemTable, goqu.On(schema.ItemTableIDCol.Eq(schema.AttrsValuesTableItemIDCol))).
+		Join(schema.AttrsZoneAttributesTable,
+			goqu.On(schema.AttrsZoneAttributesTableAttributeIDCol.Eq(schema.AttrsValuesTableAttributeIDCol))).
+		Where(schema.ItemTableItemTypeIDCol.Eq(schema.ItemTableItemTypeIDVehicle),
+			schema.AttrsZoneAttributesTableZoneIDCol.Eq(zoneID))
 
 	result, err := sqSelect.CountContext(ctx)
 	if err != nil {
