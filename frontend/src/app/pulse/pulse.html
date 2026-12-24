@@ -29,17 +29,18 @@
   @if (series().length) {
     <figure>
       <figcaption class="visually-hidden" i18n>Pulse</figcaption>
-      <canvas
-        baseChart
-        width="400"
-        height="150"
-        type="bar"
-        aria-hidden="true"
-        [datasets]="datasets()"
-        [labels]="pulse.labels"
-        [options]="chartOptions"
-        [legend]="false"
-      ></canvas>
+      <div aria-hidden="true">
+        <canvas
+          baseChart
+          width="400"
+          height="150"
+          type="bar"
+          [datasets]="datasets()"
+          [labels]="pulse.labels"
+          [options]="chartOptions"
+          [legend]="false"
+        ></canvas>
+      </div>
       <table class="visually-hidden">
         <thead>
           <tr>
