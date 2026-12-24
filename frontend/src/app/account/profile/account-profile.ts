@@ -15,6 +15,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {TimezoneService} from '@services/timezone';
+import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -36,6 +37,7 @@ export class AccountProfile implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #keycloak = inject(Keycloak);
   readonly #auth = inject(AuthService);
+  readonly #profiles = inject(UserService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #timezone = inject(TimezoneService);
   readonly #toastService = inject(ToastsService);
@@ -146,6 +148,7 @@ export class AccountProfile implements OnInit {
             }),
           ),
         );
+        this.#profiles.invalidate(id);
         this.showSavedMessage();
       } catch (error: unknown) {
         if (error instanceof GrpcStatusEvent) {
@@ -174,6 +177,7 @@ export class AccountProfile implements OnInit {
       } else {
         await firstValueFrom(this.#usersClient.deleteUserPhoto(new DeleteUserPhotoRequest({id})));
       }
+      this.#profiles.invalidate(id);
       this.#changedPhoto.set({id, removed: !file});
       this.showSavedMessage();
     } catch (error: unknown) {

@@ -8,6 +8,7 @@ import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
 import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
@@ -23,6 +24,7 @@ import {ToastsService} from '../../toasts/toasts.service';
 })
 export class AccountDelete implements OnInit {
   readonly #auth = inject(AuthService);
+  readonly #profiles = inject(UserService);
   readonly #keycloak = inject(Keycloak);
   readonly #language = inject(LanguageService);
   readonly #pageEnv = inject(PageEnvService);
@@ -73,6 +75,7 @@ export class AccountDelete implements OnInit {
       return;
     }
 
+    this.#profiles.invalidate(user.id);
     const redirectUri = new URL('account/delete/deleted', this.#window.document.baseURI).href;
     try {
       await this.#keycloak.logout({redirectUri});

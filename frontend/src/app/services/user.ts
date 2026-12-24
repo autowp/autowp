@@ -1,16 +1,23 @@
 import type {User, UserFields} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
-import {inject, Service} from '@angular/core';
+import {inject, linkedSignal, Service, untracked} from '@angular/core';
 import {GetUserRequest, UsersRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
-import {defer, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, toArray} from 'rxjs';
+import {AuthService} from '@services/auth-service';
+import {defer, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray} from 'rxjs';
 
 import {skipAuthMetadata} from './api.service';
 
 // Ids per GetUsers call. Batches larger than this are split, so one page full of comments can't
 // turn into a single request with an unbounded id list behind it.
 const MAX_IDS_PER_REQUEST = 100;
+const CACHE_LIMIT = 500;
+const CACHE_TTL = 60_000;
+interface CacheEntry {
+  readonly expires: number;
+  readonly result: Observable<null | User>;
+}
 
 export interface UserLookupOptions {
   /**
@@ -35,22 +42,28 @@ interface UserLookupLane {
   batch$: null | Observable<Map<string, User>>;
   batchIds: string[];
   batchIdSet: Set<string>;
-  cache: Map<string, Observable<null | User>>;
+  cache: Map<string, CacheEntry>;
 }
 
 function createLane(): UserLookupLane {
-  return {batch$: null, batchIds: [], batchIdSet: new Set<string>(), cache: new Map<string, Observable<null | User>>()};
+  return {batch$: null, batchIds: [], batchIdSet: new Set<string>(), cache: new Map<string, CacheEntry>()};
 }
 
 @Service()
 export class UserService {
   readonly #usersClient = inject(UsersClient);
 
-  // One entry per id ever asked for, holding the shared (shareReplay'd) result. On the server these
-  // live for exactly one render - Angular builds a fresh injector per SSR request - so nothing
-  // leaks between visitors.
+  readonly #auth = inject(AuthService);
   readonly #anonymous = createLane();
-  readonly #authenticated = createLane();
+  readonly #authenticated = linkedSignal({
+    source: () => [this.#auth.subject(), this.#auth.roles()],
+    computation: () => createLane(),
+  });
+
+  invalidate(id: string): void {
+    this.#anonymous.cache.delete(id);
+    this.#authenticated().cache.delete(id);
+  }
 
   /**
    * Resolves one user, coalescing every id requested in the same microtask into one GetUsers call.
@@ -67,23 +80,43 @@ export class UserService {
     }
 
     const authenticated = options?.authenticated ?? false;
-    const lane = authenticated ? this.#authenticated : this.#anonymous;
+    return defer(() => {
+      const lane = authenticated ? untracked(this.#authenticated) : this.#anonymous;
+      const result = this.#lookup(lane, id, authenticated);
+      return authenticated
+        ? result.pipe(map((user) => (lane === untracked(this.#authenticated) ? user : null)))
+        : result;
+    });
+  }
 
-    const cached$ = lane.cache.get(id);
-    if (cached$) {
-      return cached$;
+  #lookup(lane: UserLookupLane, id: string, authenticated: boolean): Observable<null | User> {
+    const cache = lane.cache;
+    const cached = cache.get(id);
+    cache.delete(id);
+    const now = Date.now();
+    if (cached && cached.expires > now) {
+      cache.set(id, cached);
+      return cached.result;
     }
-
-    // defer, so the id joins a batch when someone actually subscribes - an unsubscribed
-    // getUser$ would otherwise hold an id in a batch that never flushes.
-    const user$ = defer(() => this.#enqueue(lane, id, authenticated)).pipe(
+    const forget = () => {
+      if (cache.get(id)?.result === result) cache.delete(id);
+    };
+    const result = defer(() => this.#enqueue(lane, id, authenticated)).pipe(
       map((users) => users.get(id) ?? null),
+      tap({
+        next: (user) => {
+          if (!user) forget();
+        },
+        error: forget,
+      }),
       shareReplay({bufferSize: 1, refCount: false}),
     );
-
-    lane.cache.set(id, user$);
-
-    return user$;
+    if (cache.size >= CACHE_LIMIT) {
+      const oldest = cache.keys().next();
+      if (!oldest.done) cache.delete(oldest.value);
+    }
+    cache.set(id, {result, expires: now + CACHE_TTL});
+    return result;
   }
 
   /**

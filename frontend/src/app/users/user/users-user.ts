@@ -365,6 +365,7 @@ export class UsersUser {
         ? this.#usersGrpc.deleteUserPhoto(new DeleteUserPhotoRequest({id: user.id}))
         : this.#usersGrpc.deleteUser(new DeleteUserRequest({userId: user.id}));
       await firstValueFrom(request);
+      this.#userService.invalidate(user.id);
       if (this.userData() === user) this.userResource.reload();
     } catch (error: unknown) {
       this.#toastService.handleError(error);
