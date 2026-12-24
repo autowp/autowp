@@ -13,11 +13,8 @@
   <h1 i18n id="header">Users</h1>
 </div>
 
-@if (usersResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (usersResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (usersResource.value(); as users) {
+<app-resource-status [resource]="usersResource" />
+@if (usersResource.hasValue() ? usersResource.value() : undefined; as users) {
   <table class="table table-bordered table-striped" aria-describedby="header">
     <thead>
       <tr>

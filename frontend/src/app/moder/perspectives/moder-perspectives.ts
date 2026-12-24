@@ -7,12 +7,12 @@ import {PicturesClient} from '@grpc/spec.pbsc';
 import {Empty} from '@ngx-grpc/well-known-types';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getPerspectiveTranslation} from '@utils/translations';
-import {errorMessage} from 'app/grpc';
 
 @Component({
   selector: 'app-moder-perspectives',
-  imports: [RouterLink],
+  imports: [ResourceStatus, RouterLink],
   templateUrl: './moder-perspectives.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -25,8 +25,6 @@ export class ModerPerspectives implements OnInit {
     id: 'moder-perspectives',
     stream: () => this.#picturesClient.getPerspectivePages(new Empty()),
   });
-
-  protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
     this.#pageEnv.set({

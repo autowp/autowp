@@ -14,6 +14,7 @@ import {
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {pageNumber} from '@utils/route-param';
 import {errorMessage} from 'app/grpc';
 import {map, of} from 'rxjs';
 
@@ -42,7 +43,7 @@ export class ModerItemsItemSelectParentTwins {
   });
 
   protected readonly page = toSignal(
-    this.#route.queryParamMap.pipe(map((params) => Number.parseInt(params.get('page') ?? '', 10) || 0)),
+    this.#route.queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))),
     {requireSync: true},
   );
 

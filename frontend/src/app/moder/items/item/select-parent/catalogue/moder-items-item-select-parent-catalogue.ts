@@ -6,7 +6,6 @@ import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
   ItemListOptions,
-  ItemParentCacheListOptions,
   ItemParentFields,
   ItemParentListOptions,
   ItemParentsRequest,
@@ -16,6 +15,7 @@ import {
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {map, of, tap} from 'rxjs';
 
 import {chunk} from '../../../../../chunk';
@@ -48,9 +48,10 @@ export class ModerItemsItemSelectParentCatalogue {
       this.query().get('brand_id')
         ? null
         : {
+            id: this.itemID(),
             itemTypeID: this.itemTypeID(),
             search: this.query().get('search')?.trim() ?? '',
-            page: Number.parseInt(this.query().get('page') ?? '', 10) || 0,
+            page: pageNumber(this.query().getAll('page')),
           },
     stream: ({params}) =>
       params === null
@@ -62,9 +63,11 @@ export class ModerItemsItemSelectParentCatalogue {
                 language: this.#languageService.language,
                 limit: 500,
                 options: new ItemListOptions({
-                  descendant: new ItemParentCacheListOptions({
-                    itemParentByItemId: new ItemParentListOptions({
-                      parent: new ItemListOptions({typeId: params.itemTypeID || undefined}),
+                  child: new ItemParentListOptions({
+                    item: new ItemListOptions({
+                      isGroup: true,
+                      excludeSelfAndChilds: params.id,
+                      typeId: params.itemTypeID || undefined,
                     }),
                   }),
                   name: params.search ? '%' + params.search + '%' : undefined,
@@ -92,7 +95,7 @@ export class ModerItemsItemSelectParentCatalogue {
             brandID,
             id: this.itemID(),
             itemTypeID: this.itemTypeID(),
-            page: Number.parseInt(this.query().get('page') ?? '', 10) || 0,
+            page: pageNumber(this.query().getAll('page')),
           }
         : null;
     },

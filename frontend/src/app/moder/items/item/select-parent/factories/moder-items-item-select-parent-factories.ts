@@ -4,6 +4,7 @@ import {ActivatedRoute} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemParentsRequest, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {pageNumber} from '@utils/route-param';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
 
@@ -26,10 +27,9 @@ export class ModerItemsItemSelectParentFactories {
   readonly itemTypeID = input.required<ItemType>();
   readonly itemID = input.required<string>();
 
-  readonly #page = toSignal(
-    this.#route.queryParamMap.pipe(map((params) => Number.parseInt(params.get('page') ?? '', 10) || 0)),
-    {requireSync: true},
-  );
+  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))), {
+    requireSync: true,
+  });
 
   protected readonly factoriesResource = rxResource({
     // Only one select-parent tab is rendered at a time; seeds status as resolved from

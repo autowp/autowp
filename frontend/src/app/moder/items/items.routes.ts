@@ -2,7 +2,7 @@ import type {Routes} from '@angular/router';
 
 import {CreateItemRequest} from '@grpc/spec.pb';
 
-import {moderGuard} from '../../moder.guard';
+import {carsModerGuard, moderGuard} from '../../moder.guard';
 
 export const routes: Routes = [
   {
@@ -40,7 +40,7 @@ export const routes: Routes = [
         title: $localize`Organize pictures`,
       },
       {
-        canActivate: [moderGuard],
+        canActivate: [moderGuard, carsModerGuard],
         loadComponent: () =>
           import('./item/select-parent/moder-items-item-select-parent').then((m) => m.ModerItemsItemSelectParent),
         path: 'select-parent',

@@ -6,6 +6,7 @@ import {ActivatedRoute} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {pageNumber} from '@utils/route-param';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
 
@@ -28,10 +29,9 @@ export class ModerItemsItemSelectParentBrands {
   readonly itemID = input.required<string>();
   readonly selected = output<string>();
 
-  readonly #page = toSignal(
-    this.#route.queryParamMap.pipe(map((params) => Number.parseInt(params.get('page') ?? '', 10) || 0)),
-    {requireSync: true},
-  );
+  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))), {
+    requireSync: true,
+  });
 
   protected readonly search = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('search'))), {
     requireSync: true,

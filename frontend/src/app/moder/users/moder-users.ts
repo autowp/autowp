@@ -10,15 +10,16 @@ import {UsersClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
-import {errorMessage} from 'app/grpc';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {UserLink} from '../../user/user/user-link';
 
 @Component({
   selector: 'app-moder-users',
-  imports: [RouterLink, UserLink, NgbTooltip, Paginator, DatePipe, TimeAgoPipe],
+  imports: [ResourceStatus, RouterLink, UserLink, NgbTooltip, Paginator, DatePipe, TimeAgoPipe],
   templateUrl: './moder-users.html',
   styleUrl: './moder-users.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,15 +28,12 @@ export class ModerUsers implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #usersClient = inject(UsersClient);
 
-  readonly page = input<null | string, RouteParam>(null, {
-    transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? null,
-  });
-
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
   protected readonly usersResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
     id: 'moder-users-page',
     params: () => this.page(),
-    stream: ({params: pageStr}) =>
+    stream: ({params: page}) =>
       this.#usersClient.getUsers(
         new UsersRequest({
           fields: new UserFields({
@@ -46,12 +44,10 @@ export class ModerUsers implements OnInit {
             regDate: true,
           }),
           limit: 30,
-          page: pageStr ? Number.parseInt(pageStr) : undefined,
+          page,
         }),
       ),
   });
-
-  protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
     this.#pageEnv.set({

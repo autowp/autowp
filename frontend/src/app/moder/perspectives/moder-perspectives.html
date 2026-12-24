@@ -13,13 +13,10 @@
   <h1 i18n>Perspectives</h1>
 </div>
 
-@if (pagesResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (pagesResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else {
+<app-resource-status [resource]="pagesResource" />
+@if (pagesResource.hasValue() ? pagesResource.value() : undefined; as perspectives) {
   <ul>
-    @for (page of pagesResource.value()?.items ?? []; track page.id) {
+    @for (page of perspectives.items ?? []; track page.id) {
       <li>
         [{{ page.id }}] {{ page.name }}
         <div class="mb-4 row">

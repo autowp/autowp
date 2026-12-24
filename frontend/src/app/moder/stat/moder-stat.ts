@@ -8,11 +8,11 @@ import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {Empty} from '@ngx-grpc/well-known-types';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 
 @Component({
   selector: 'app-moder-stat',
-  imports: [RouterLink, NgbProgressbar],
+  imports: [ResourceStatus, RouterLink, NgbProgressbar],
   templateUrl: './moder-stat.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -25,8 +25,6 @@ export class ModerStat implements OnInit {
     id: 'moder-stat-page',
     stream: () => this.#itemsClient.getStats(new Empty()),
   });
-
-  protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
     this.#pageEnv.set({

@@ -42,3 +42,10 @@ export const moderGuard: CanActivateFn = (_route, state) => {
     }),
   );
 };
+
+export const carsModerGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(AuthService)
+    .hasRole$(Role.CARS_MODER)
+    .pipe(map((allowed) => allowed || router.createUrlTree(['/error-403'])));
+};
