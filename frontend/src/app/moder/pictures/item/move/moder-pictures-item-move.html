@@ -129,7 +129,6 @@
     }
   </div>
 }
-
 @if (saving()) {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 } @else if (src$ | async; as src) {
@@ -175,13 +174,15 @@
     <div class="card card-body">
       <div class="mb-3">
         <input
+          #searchPerson
           aria-label="Person"
           i18n-aria-label
           type="text"
           class="form-control"
           i18n-placeholder
           placeholder="Type to search …"
-          [formField]="searchPersonControl"
+          [value]="query().get('person_search') ?? ''"
+          (input)="search('person_search', searchPerson.value)"
         />
       </div>
       @if (persons$ | async; as persons) {
@@ -205,13 +206,15 @@
     <div class="card card-body">
       <div class="mb-3">
         <input
+          #searchAuthor
           aria-label="Author"
           i18n-aria-label
           type="text"
           class="form-control"
           i18n-placeholder
           placeholder="Type to search …"
-          [formField]="searchAuthorControl"
+          [value]="query().get('author_search') ?? ''"
+          (input)="search('author_search', searchAuthor.value)"
         />
       </div>
       @if (authors$ | async; as authors) {
@@ -348,13 +351,15 @@
       <div class="card card-body">
         <div class="mb-3">
           <input
+            #searchBrand
             aria-label="Brand"
             i18n-aria-label
             type="text"
             class="form-control"
             i18n-placeholder
             placeholder="Type to search …"
-            [formField]="searchBrandControl"
+            [value]="query().get('brand_search') ?? ''"
+            (input)="search('brand_search', searchBrand.value)"
           />
         </div>
         @if (brands$ | async; as brands) {

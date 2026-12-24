@@ -1,12 +1,11 @@
 import type {OnInit} from '@angular/core';
-import type {FieldTree} from '@angular/forms/signals';
+import type {ParamMap} from '@angular/router';
 import type {Item, ItemParent, Pages} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
-import {toObservable} from '@angular/core/rxjs-interop';
-import {form, FormField} from '@angular/forms/signals';
+import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
   CreatePictureItemRequest,
@@ -23,6 +22,7 @@ import {
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
@@ -50,14 +50,30 @@ interface SelectItemParams {
 }
 
 interface SrcSelection {
-  id: number;
-  srcItemID: number;
+  id: string;
+  srcItemID: null | string;
   srcType: PictureItemType;
+}
+
+function moveSource(id: string, params: ParamMap): null | SrcSelection {
+  const srcItemID = params.get('src_item_id');
+  const rawType = params.get('src_type');
+  if (!/^[1-9]\d*$/u.test(id)) return null;
+  if (srcItemID === null && rawType === null) return {id, srcItemID, srcType: PictureItemType.PICTURE_ITEM_UNKNOWN};
+  if (!srcItemID || !/^[1-9]\d*$/u.test(srcItemID)) return null;
+  for (const srcType of [
+    PictureItemType.PICTURE_ITEM_CONTENT,
+    PictureItemType.PICTURE_ITEM_AUTHOR,
+    PictureItemType.PICTURE_ITEM_COPYRIGHTS,
+  ]) {
+    if (rawType === String(srcType)) return {id, srcItemID, srcType};
+  }
+  return null;
 }
 
 @Component({
   selector: 'app-moder-pictures-item-move',
-  imports: [RouterLink, Paginator, FormField, ModerPictureMoveItem, AsyncPipe],
+  imports: [RouterLink, Paginator, ModerPictureMoveItem, AsyncPipe],
   templateUrl: './moder-pictures-item-move.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -70,32 +86,26 @@ export class ModerPicturesItemMove implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #picturesClient = inject(PicturesClient);
   readonly #toastService = inject(ToastsService);
+  readonly #notFound = inject(NotFoundService);
   readonly #window = browserWindow();
 
   protected readonly saving = signal(false);
   protected readonly conceptsExpanded = signal(false);
 
-  readonly #srcItemID$ = this.#route.queryParamMap.pipe(
-    map((params) => Number.parseInt(params.get('src_item_id') ?? '', 10)),
-    distinctUntilChanged(),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
-
-  readonly #srcType$: Observable<PictureItemType> = this.#route.queryParamMap.pipe(
-    map((params) => Number.parseInt(params.get('src_type') ?? '', 10)),
-    distinctUntilChanged(),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
-
   protected readonly id$ = this.#route.paramMap.pipe(
-    map((params) => Number.parseInt(params.get('id') ?? '', 10)),
+    map((params) => params.get('id') ?? ''),
     distinctUntilChanged(),
-    shareReplay({bufferSize: 1, refCount: false}),
   );
-
-  protected readonly src$ = combineLatest([this.id$, this.#srcItemID$, this.#srcType$]).pipe(
-    map(([id, srcItemID, srcType]) => ({id, srcItemID, srcType})),
+  protected readonly src$ = combineLatest([this.id$, this.#route.queryParamMap]).pipe(
+    map(([id, params]) => {
+      const src = moveSource(id, params);
+      if (!src) this.#notFound.report();
+      return src;
+    }),
+    shareReplay({bufferSize: 1, refCount: true}),
   );
+  readonly #srcItemID$ = this.src$.pipe(map((src) => src?.srcItemID));
+  readonly #srcType$ = this.src$.pipe(map((src) => src?.srcType));
 
   readonly #isContentTypeOrEmpty$ = this.isSrcTypeOrEmpty$(PictureItemType.PICTURE_ITEM_CONTENT);
   protected readonly showBrands$ = this.#isContentTypeOrEmpty$;
@@ -132,8 +142,8 @@ export class ModerPicturesItemMove implements OnInit {
     ),
   ]).pipe(
     map(
-      ([showAuthors, {srcItemID, srcType}, active]) =>
-        showAuthors && !srcItemID && (active || srcType === PictureItemType.PICTURE_ITEM_AUTHOR),
+      ([showAuthors, src, active]) =>
+        showAuthors && !!src && !src.srcItemID && (active || src.srcType === PictureItemType.PICTURE_ITEM_AUTHOR),
     ),
     shareReplay({bufferSize: 1, refCount: false}),
   );
@@ -155,9 +165,7 @@ export class ModerPicturesItemMove implements OnInit {
     shareReplay({bufferSize: 1, refCount: false}),
   );
 
-  protected readonly searchBrandControl = form(signal(''));
-  protected readonly searchPersonControl = form(signal(''));
-  protected readonly searchAuthorControl = form(signal(''));
+  protected readonly query = toSignal(this.#route.queryParamMap, {requireSync: true});
 
   readonly #page$ = this.#route.queryParamMap.pipe(
     map((params) => Number.parseInt(params.get('page') ?? '', 10)),
@@ -206,10 +214,10 @@ export class ModerPicturesItemMove implements OnInit {
   );
 
   protected readonly persons$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> =
-    this.authorsAndPersons$(this.searchPersonControl, PictureItemType.PICTURE_ITEM_CONTENT);
+    this.authorsAndPersons$('person_search', PictureItemType.PICTURE_ITEM_CONTENT);
 
   protected readonly authors$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> =
-    this.authorsAndPersons$(this.searchAuthorControl, PictureItemType.PICTURE_ITEM_AUTHOR);
+    this.authorsAndPersons$('author_search', PictureItemType.PICTURE_ITEM_AUTHOR);
 
   protected readonly copyrights$: Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> =
     this.#page$.pipe(
@@ -301,16 +309,15 @@ export class ModerPicturesItemMove implements OnInit {
             }),
             page: 1,
           }),
-          PictureItemType.PICTURE_ITEM_COPYRIGHTS,
+          PictureItemType.PICTURE_ITEM_CONTENT,
         ),
       ),
     );
 
-  protected readonly brands$: Observable<{items: Item[][]; paginator?: Pages | undefined}> = combineLatest([
-    this.#page$,
-    toObservable(this.searchBrandControl().value).pipe(distinctUntilChanged(), debounceTime(30)),
-  ]).pipe(
-    switchMap(([page, search]) => {
+  protected readonly brands$: Observable<{items: Item[][]; paginator?: Pages | undefined}> = this.searchPage$(
+    'brand_search',
+  ).pipe(
+    switchMap(({page, search}) => {
       const trimmed = search.trim();
 
       return this.#itemsClient.list(
@@ -361,31 +368,47 @@ export class ModerPicturesItemMove implements OnInit {
   ): Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> {
     return combineLatest([this.src$, this.#itemsClient.list(new ItemsRequest(request))]).pipe(
       map(([src, {items, paginator}]) => ({
-        items: (items ?? []).map((item) => ({
-          html: item.nameHtml,
-          selection: {
-            selection: {
-              itemId: item.id,
-              perspectiveId: 0,
-              type: selectionType,
-            },
-            src,
-          },
-        })),
+        items: src
+          ? (items ?? []).map((item) => ({
+              html: item.nameHtml,
+              selection: {
+                selection: {
+                  itemId: item.id,
+                  perspectiveId: 0,
+                  type: selectionType,
+                },
+                src,
+              },
+            }))
+          : [],
         paginator,
       })),
     );
   }
 
+  protected search(param: string, value: string): void {
+    void this.#router.navigate([], {
+      relativeTo: this.#route,
+      queryParams: {[param]: value || null, page: null},
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  private searchPage$(param: string) {
+    return this.#route.queryParamMap.pipe(
+      map((query) => ({page: Number(query.get('page')) || 1, search: query.get(param) ?? ''})),
+      distinctUntilChanged((a, b) => a.page === b.page && a.search === b.search),
+      debounceTime(30),
+    );
+  }
+
   private authorsAndPersons$(
-    searchControl: FieldTree<string>,
+    searchParam: string,
     selectionType: PictureItemType,
   ): Observable<{items: HtmlAndSelectItemParams[]; paginator?: Pages | undefined}> {
-    return combineLatest([
-      this.#page$,
-      toObservable(searchControl().value).pipe(distinctUntilChanged(), debounceTime(30)),
-    ]).pipe(
-      switchMap(([page, search]) => {
+    return this.searchPage$(searchParam).pipe(
+      switchMap(({page, search}) => {
         const trimmed = search.trim();
 
         return this.getItems$(
@@ -413,9 +436,10 @@ export class ModerPicturesItemMove implements OnInit {
   }
 
   protected async selectItem({selection, src: {id, srcItemID, srcType}}: SelectItemParams): Promise<void> {
-    if (this.saving()) return;
+    const route = this.#route.snapshot;
+    const current = moveSource(route.paramMap.get('id') ?? '', route.queryParamMap);
+    if (this.saving() || current?.id !== id || current.srcItemID !== srcItemID || current.srcType !== srcType) return;
     const navigation = this.#router.lastSuccessfulNavigation();
-    const pictureId = String(id);
     const perspectiveId = selection.perspectiveId;
     this.saving.set(true);
     try {
@@ -423,8 +447,8 @@ export class ModerPicturesItemMove implements OnInit {
         srcItemID && srcType
           ? this.#picturesClient.setPictureItemItemID(
               new SetPictureItemItemIDRequest({
-                pictureId,
-                itemId: String(srcItemID),
+                pictureId: id,
+                itemId: srcItemID,
                 newItemId: selection.itemId,
                 type: srcType,
                 perspectiveId,
@@ -432,7 +456,7 @@ export class ModerPicturesItemMove implements OnInit {
             )
           : this.#picturesClient.createPictureItem(
               new CreatePictureItemRequest({
-                pictureId,
+                pictureId: id,
                 itemId: selection.itemId,
                 type: selection.type,
                 perspectiveId,
