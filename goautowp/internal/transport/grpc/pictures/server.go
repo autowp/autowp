@@ -47,6 +47,7 @@ import (
 	"google.golang.org/genproto/googleapis/type/latlng"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -439,7 +440,7 @@ func (s *pictureEdit) updateModerVote(
 		msgTemplate = "Подана заявка на принятие картинки %d"
 	}
 
-	if err := s.edit.Record(ctx, audit.Event{
+	if err := s.record(ctx, audit.Event{
 		UserID: moderator, Message: fmt.Sprintf(msgTemplate, pictureID), Pictures: []int64{pictureID},
 	}); err != nil {
 		return moderationError(err)
@@ -1091,6 +1092,10 @@ func (s *Server) GetPicture(
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
+	}
+
+	if in.GetOptions().GetId() < 0 || proto.Size(in.GetOptions()) == 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	options, err := s.pictureOptions(ctx, in, userCtx, "")
@@ -1770,6 +1775,10 @@ func (s *pictureEdit) setPictureStatus(
 		return status.Error(codes.Internal, err.Error())
 	}
 
+	if picturemapper.StatusToProto(pic.Status) != targetStatus {
+		s.skipFlush = false
+	}
+
 	switch targetStatus {
 	case pb.PictureStatus_PICTURE_STATUS_ACCEPTED:
 		return s.acceptPicture(ctx, pic, userCtx)
@@ -1840,7 +1849,7 @@ func (s *pictureEdit) setPictureCopyrights(
 	}
 
 	if success {
-		err = s.edit.Record(ctx, audit.Event{
+		err = s.record(ctx, audit.Event{
 			UserID:   userCtx.UserID,
 			Message:  "Редактирование текста копирайтов изображения",
 			Pictures: []int64{pictureID},
@@ -1883,7 +1892,7 @@ func (s *pictureEdit) setPicturePoint(
 	}
 
 	if success {
-		err = s.edit.Record(ctx, audit.Event{
+		err = s.record(ctx, audit.Event{
 			UserID:   userCtx.UserID,
 			Message:  "Изменена точка для изображения",
 			Pictures: []int64{pictureID},
@@ -1935,13 +1944,13 @@ func (s *pictureEdit) requirePictureOwnerOrModer(
 func (s *pictureEdit) setPictureCrop(
 	ctx context.Context, pictureID int64, crop *pb.PictureCrop, userCtx authn.User,
 ) error {
-	_, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, false)
+	pic, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, false)
 	if err != nil {
 		return err
 	}
 
-	err = s.edit.SetPictureCrop(
-		ctx, pictureID, sampler.Crop{
+	changed, err := s.edit.SetPictureCrop(
+		ctx, pic, sampler.Crop{
 			Left:   int(crop.GetLeft()),
 			Top:    int(crop.GetTop()),
 			Width:  int(crop.GetWidth()),
@@ -1952,7 +1961,11 @@ func (s *pictureEdit) setPictureCrop(
 		return status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.edit.Record(ctx, audit.Event{
+	if !changed {
+		return nil
+	}
+
+	err = s.record(ctx, audit.Event{
 		UserID:   userCtx.UserID,
 		Message:  "Выделение области на картинке",
 		Pictures: []int64{pictureID},
@@ -1965,13 +1978,8 @@ func (s *pictureEdit) setPictureCrop(
 }
 
 func (s *pictureEdit) setPictureLicense(
-	ctx context.Context, pictureID int64, license pb.PictureLicense, userCtx authn.User,
+	ctx context.Context, pic *schema.PictureRow, license pb.PictureLicense, userCtx authn.User,
 ) error {
-	pic, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, true)
-	if err != nil {
-		return err
-	}
-
 	isModer := util.Contains(userCtx.Roles, users.RolePicturesModer)
 
 	if !isModer && pic.Status == schema.PictureStatusAccepted && pic.LicenseID != schema.PictureLicenseUnknown {
@@ -1987,18 +1995,22 @@ func (s *pictureEdit) setPictureLicense(
 
 	newLicense := picturemapper.LicenseFromProto(license)
 
-	err = s.edit.SetPictureLicense(ctx, pictureID, newLicense)
+	if pic.LicenseID == newLicense {
+		return nil
+	}
+
+	err := s.edit.SetPictureLicense(ctx, pic.ID, newLicense)
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.edit.Record(ctx, audit.Event{
+	err = s.record(ctx, audit.Event{
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
 			"Изменение лицензии изображения: %s → %s",
 			picturemapper.LicenseToProto(pic.LicenseID).String(), license.String(),
 		),
-		Pictures: []int64{pictureID},
+		Pictures: []int64{pic.ID},
 	})
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
@@ -2008,13 +2020,8 @@ func (s *pictureEdit) setPictureLicense(
 }
 
 func (s *pictureEdit) setPictureSourceURL(
-	ctx context.Context, pictureID int64, sourceURL string, changingLicense bool, userCtx authn.User,
+	ctx context.Context, pic *schema.PictureRow, sourceURL string, changingLicense bool, userCtx authn.User,
 ) error {
-	pic, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, true)
-	if err != nil {
-		return err
-	}
-
 	if !util.Contains(userCtx.Roles, users.RolePicturesModer) &&
 		pic.Status == schema.PictureStatusAccepted && pic.SourceURL.String != "" {
 		return status.Errorf(codes.PermissionDenied, "source_url is already set")
@@ -2034,22 +2041,28 @@ func (s *pictureEdit) setPictureSourceURL(
 		return status.Error(codes.InvalidArgument, "source_url is required for the current licence")
 	}
 
-	err = s.edit.SetPictureSourceURL(ctx, pictureID, sourceURL, userCtx.UserID)
+	if sourceURL == pic.SourceURL.String {
+		return nil
+	}
+
+	err = s.edit.SetPictureSourceURL(ctx, pic.ID, sourceURL, userCtx.UserID)
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
 	}
 
-	err = s.edit.Record(ctx, audit.Event{
+	err = s.record(ctx, audit.Event{
 		UserID: userCtx.UserID,
 		Message: fmt.Sprintf(
 			"Изменение источника изображения: %q → %q",
 			pic.SourceURL.String, sourceURL,
 		),
-		Pictures: []int64{pictureID},
+		Pictures: []int64{pic.ID},
 	})
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
 	}
+
+	pic.SourceURL = sql.NullString{String: sourceURL, Valid: sourceURL != ""}
 
 	return nil
 }
@@ -2064,7 +2077,7 @@ func (s *pictureEdit) setPictureItemArea(
 		return moderationError(err)
 	}
 
-	err = s.edit.Record(ctx, audit.Event{
+	err = s.record(ctx, audit.Event{
 		UserID:   userCtx.UserID,
 		Message:  "Выделение области на картинке",
 		Pictures: []int64{values.GetPictureId()},
@@ -2108,7 +2121,7 @@ func (s *pictureEdit) setPictureItemPerspective(
 		return moderationError(err)
 	}
 
-	err = s.edit.Record(ctx, audit.Event{
+	err = s.record(ctx, audit.Event{
 		UserID:   userCtx.UserID,
 		Message:  "Установка ракурса картинки",
 		Pictures: []int64{values.GetPictureId()},
@@ -2966,13 +2979,24 @@ func (s *pictureEdit) updatePictureLicense(
 	ctx context.Context, pictureID int64, values *pb.Picture, maskPaths []string, userCtx authn.User,
 ) error {
 	changingLicense := util.Contains(maskPaths, "license")
+
+	changingSource := util.Contains(maskPaths, "source_url")
+	if !changingLicense && !changingSource {
+		return nil
+	}
+
+	pic, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, true)
+	if err != nil {
+		return err
+	}
+
 	// source_url before license: a claimed CC/PD license requires a source URL (see
 	// picturevalidation.LicenseRequiresSourceURL), and setPictureLicense checks the picture's current
 	// (post-update) source URL - so a source_url set in the same request must land first.
-	if util.Contains(maskPaths, "source_url") {
+	if changingSource {
 		err := s.setPictureSourceURL(
 			ctx,
-			pictureID,
+			pic,
 			values.GetSourceUrl(),
 			changingLicense,
 			userCtx,
@@ -2983,7 +3007,7 @@ func (s *pictureEdit) updatePictureLicense(
 	}
 
 	if changingLicense {
-		err := s.setPictureLicense(ctx, pictureID, values.GetLicense(), userCtx)
+		err := s.setPictureLicense(ctx, pic, values.GetLicense(), userCtx)
 		if err != nil {
 			return err
 		}
@@ -2993,8 +3017,15 @@ func (s *pictureEdit) updatePictureLicense(
 }
 
 type pictureEdit struct {
-	server *Server
-	edit   *pictures.Edit
+	skipFlush bool
+	server    *Server
+	edit      *pictures.Edit
+}
+
+func (s *pictureEdit) record(ctx context.Context, event audit.Event) error {
+	s.skipFlush = false
+
+	return errutil.Wrap(s.edit.Record(ctx, event), "record picture change")
 }
 
 func (s *Server) editPicture(ctx context.Context, id int64, apply func(*pictureEdit) error) (*emptypb.Empty, error) {
@@ -3006,8 +3037,12 @@ func (s *Server) editItem(
 	id int64, itemIDs []int64,
 	apply func(*pictureEdit) error,
 ) (*emptypb.Empty, error) {
+	change := &pictureEdit{server: s}
+
 	err := s.repository.WithItemEdit(ctx, id, itemIDs, func(edit *pictures.Edit) error {
-		return apply(&pictureEdit{server: s, edit: edit})
+		change.edit = edit
+
+		return apply(change)
 	})
 	if err != nil {
 		if st, ok := status.FromError(err); ok {
@@ -3019,6 +3054,10 @@ func (s *Server) editItem(
 		}
 
 		return nil, moderationError(err)
+	}
+
+	if change.skipFlush {
+		return &emptypb.Empty{}, nil
 	}
 
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), moderationTimeout)
@@ -3044,6 +3083,7 @@ func (s *pictureEdit) update(
 	inDate takenDate,
 	userCtx authn.User,
 ) error {
+	s.skipFlush = true
 	pictureID := values.GetId()
 
 	success, err := s.edit.UpdatePicture(
@@ -3056,7 +3096,7 @@ func (s *pictureEdit) update(
 	}
 
 	if success {
-		err = s.edit.Record(ctx, audit.Event{
+		err = s.record(ctx, audit.Event{
 			UserID:   userCtx.UserID,
 			Message:  "Редактирование изображения (дата, особое название)",
 			Pictures: []int64{pictureID},

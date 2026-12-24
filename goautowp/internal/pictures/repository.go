@@ -1395,28 +1395,23 @@ func (s *Repository) CreatePictureItem(
 	return affected > 0, nil
 }
 
-func (s *Edit) SetPictureCrop(ctx context.Context, pictureID int64, area sampler.Crop) error {
-	if pictureID == 0 {
-		return sql.ErrNoRows
-	}
-
-	pic, err := s.Picture(ctx, &query.PictureListOptions{ID: pictureID}, nil, OrderByNone)
-	if err != nil {
-		return err
-	}
-
+func (s *Edit) SetPictureCrop(ctx context.Context, pic *schema.PictureRow, area sampler.Crop) (bool, error) {
 	if !pic.ImageID.Valid {
-		return errImageIDIsNil
+		return false, errImageIDIsNil
 	}
 
-	cleanup, err := s.original.imageStorage.SetImageCropTx(ctx, s.tx, int(pic.ImageID.Int64), area)
+	cleanup, changed, err := s.original.imageStorage.SetImageCropTx(ctx, s.tx, int(pic.ImageID.Int64), area)
 	if err != nil {
-		return fmt.Errorf("crop picture: %w", err)
+		return false, fmt.Errorf("crop picture: %w", err)
+	}
+
+	if !changed {
+		return false, nil
 	}
 
 	s.AfterCommit(cleanup)
 
-	return nil
+	return true, nil
 }
 
 func (s *Edit) SetPicturePoint(
@@ -1512,9 +1507,14 @@ func (s *Edit) UpdatePicture(
 		return false, nil
 	}
 
+	differences := make([]goqu.Expression, 0, len(set))
+	for column, value := range set {
+		differences = append(differences, goqu.L("? IS DISTINCT FROM ?", schema.PictureTable.Col(column), value))
+	}
+
 	res, err := s.db.Update(schema.PictureTable).
 		Set(set).
-		Where(schema.PictureTableIDCol.Eq(pictureID)).
+		Where(schema.PictureTableIDCol.Eq(pictureID), goqu.Or(differences...)).
 		Executor().ExecContext(ctx)
 	if err != nil {
 		return false, fmt.Errorf("pictures.UpdatePicture: execute statement: %w", err)

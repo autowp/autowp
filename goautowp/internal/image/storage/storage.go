@@ -552,7 +552,7 @@ func (s *Storage) SetImageCrop(ctx context.Context, imageID int, crop sampler.Cr
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	cleanup, err := s.SetImageCropTx(ctx, tx, imageID, crop)
+	cleanup, changed, err := s.SetImageCropTx(ctx, tx, imageID, crop)
 	if err != nil {
 		return err
 	}
@@ -564,35 +564,54 @@ func (s *Storage) SetImageCrop(ctx context.Context, imageID int, crop sampler.Cr
 	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageWriteTimeout)
 	defer cancel()
 
-	cleanup(followup)
+	if changed {
+		cleanup(followup)
+	}
 
 	return nil
 }
 
-// SetImageCropTx invalidates derived images atomically. Run the returned cleanup only after commit.
+// SetImageCropTx invalidates derived images atomically. Unchanged crops return no cleanup.
 func (s *Storage) SetImageCropTx(
 	ctx context.Context,
 	tx *goqu.TxDatabase,
 	imageID int,
 	crop sampler.Crop,
-) (func(context.Context), error) {
+) (func(context.Context), bool, error) {
 	if imageID <= 0 {
-		return nil, fmt.Errorf("%w: `%v`", errInvalidImageID, imageID)
+		return nil, false, fmt.Errorf("%w: `%v`", errInvalidImageID, imageID)
 	}
 
 	var img schema.ImageRow
 
-	found, err := tx.Select(schema.ImageTableWidthCol, schema.ImageTableHeightCol).From(schema.ImageTable).
+	found, err := tx.Select(
+		schema.ImageTableWidthCol,
+		schema.ImageTableHeightCol,
+		schema.ImageTableCropLeftCol,
+		schema.ImageTableCropTopCol,
+		schema.ImageTableCropWidthCol,
+		schema.ImageTableCropHeightCol,
+	).From(schema.ImageTable).
 		Where(schema.ImageTableIDCol.Eq(imageID)).ForUpdate(goqu.Wait).ScanStructContext(ctx, &img)
 	if err != nil {
-		return nil, fmt.Errorf("lock image for crop: %w", err)
+		return nil, false, fmt.Errorf("lock image for crop: %w", err)
 	}
 
 	if !found {
-		return nil, ErrImageNotFound
+		return nil, false, ErrImageNotFound
 	}
 
 	crop = normalizeCrop(crop, int(img.Width), int(img.Height))
+
+	current := sampler.Crop{
+		Left:   int(img.CropLeft),
+		Top:    int(img.CropTop),
+		Width:  int(img.CropWidth),
+		Height: int(img.CropHeight),
+	}
+	if current == crop {
+		return nil, false, nil
+	}
 
 	_, err = tx.Update(schema.ImageTable).
 		Set(goqu.Record{
@@ -604,7 +623,7 @@ func (s *Storage) SetImageCropTx(
 		Where(schema.ImageTableIDCol.Eq(imageID)).
 		Executor().ExecContext(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("update crop: %w", err)
+		return nil, false, fmt.Errorf("update crop: %w", err)
 	}
 
 	var formats []string
@@ -620,13 +639,13 @@ func (s *Storage) SetImageCropTx(
 			schema.ImageFormattedTableFormatCol.In(formats)).Returning(schema.ImageFormattedTableImageFormattedIDCol).
 			Executor().ScanStructsContext(ctx, &obsolete)
 		if err != nil {
-			return nil, fmt.Errorf("invalidate cropped images: %w", err)
+			return nil, false, fmt.Errorf("invalidate cropped images: %w", err)
 		}
 	}
 
 	return func(ctx context.Context) {
 		s.removeObsoleteCrops(ctx, obsolete)
-	}, nil
+	}, true, nil
 }
 
 func normalizeCrop(crop sampler.Crop, width, height int) sampler.Crop {

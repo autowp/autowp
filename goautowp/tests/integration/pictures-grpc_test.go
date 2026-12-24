@@ -1722,18 +1722,30 @@ func TestGetPicturesLicensesFilter(t *testing.T) {
 
 	moderCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
 
-	_, err = client.UpdatePicture(
-		moderCtx,
-		&pb.UpdatePictureRequest{
-			Picture: &pb.Picture{
-				Id:        pdID,
-				SourceUrl: "https://example.com/source",
-				License:   pb.PictureLicense_PICTURE_LICENSE_PUBLIC_DOMAIN,
-			},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"source_url", "license"}},
+	_, err = client.GetPicture(moderCtx, &pb.PicturesRequest{Options: &pb.PictureListOptions{}})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	request := &pb.UpdatePictureRequest{
+		Picture: &pb.Picture{
+			Id:        pdID,
+			SourceUrl: "https://example.com/source",
+			License:   pb.PictureLicense_PICTURE_LICENSE_PUBLIC_DOMAIN,
 		},
-	)
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"source_url", "license"}},
+	}
+	_, err = client.UpdatePicture(moderCtx, request)
 	require.NoError(t, err)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	log := db.From(schema.LogEventPictureTable).Where(schema.LogEventPictureTablePictureIDCol.Eq(pdID))
+	before, err := log.CountContext(ctx)
+	require.NoError(t, err)
+	_, err = client.UpdatePicture(moderCtx, request)
+	require.NoError(t, err)
+	after, err := log.CountContext(ctx)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
 
 	_, err = client.UpdatePicture(moderCtx, &pb.UpdatePictureRequest{
 		Picture: &pb.Picture{
