@@ -167,7 +167,9 @@ func (s *Repository) rankedPreviews(
 		Position int64 `db:"batch_position"`
 	}
 
-	err = s.db.From(ranked.As("ranked")).Select(goqu.Star()).
+	const rankedAlias = "ranked"
+
+	err = s.db.From(ranked.As(rankedAlias)).Select(goqu.T(rankedAlias).All()).
 		Where(goqu.C(batchPositionColumn).Lte(limit)).
 		Order(goqu.C(batchPositionColumn).Asc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
