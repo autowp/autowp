@@ -142,7 +142,7 @@ func (s *Server) GetContacts(
 
 	userRows, _, err := s.userRepository.Users(ctx, &query.UserListOptions{
 		InContacts: userCtx.UserID,
-	}, users.UserFields{}, users.OrderByDeletedName)
+	}, users.UserFields{ProfileList: true}, users.OrderByDeletedName)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

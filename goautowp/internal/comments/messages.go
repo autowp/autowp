@@ -22,6 +22,17 @@ const (
 func (s *Repository) Messages(ctx context.Context, request Request) ([]*schema.CommentMessageRow, *util.Pages, error) {
 	paginator := s.Paginator(request)
 
+	if request.SkipPaginator && request.PerPage > 0 && request.Page <= 1 {
+		var rows []*schema.CommentMessageRow
+
+		err := paginator.SQLSelect.Limit(uint(request.PerPage)).ScanStructsContext(ctx, &rows)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read recent comments: %w", err)
+		}
+
+		return rows, &util.Pages{}, nil
+	}
+
 	// The ID filter bounds the complete result, including when some IDs no longer exist.
 	if len(request.IDs) > 0 && request.PerPage > 0 && int(request.PerPage) >= len(request.IDs) && request.Page <= 1 {
 		rows := make([]*schema.CommentMessageRow, 0, len(request.IDs))

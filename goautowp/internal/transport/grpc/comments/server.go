@@ -494,8 +494,7 @@ func (s *Server) GetMessages(
 		return nil, grpcerrors.Authentication(err)
 	}
 
-	if !validMessageIDs(in.GetIds()) ||
-		in.GetItemId() < 0 || in.GetUserId() < 0 || in.GetParentId() < 0 || in.GetPicturesOfItemId() < 0 {
+	if invalidMessageQuery(in) {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -513,17 +512,18 @@ func (s *Server) GetMessages(
 	}
 
 	options := comments.Request{
-		IDs:          in.GetIds(),
-		ItemID:       in.GetItemId(),
-		TypeID:       typeID,
-		ParentID:     in.GetParentId(),
-		NoParents:    in.GetNoParents(),
-		UserID:       in.GetUserId(),
-		OrderBy:      comments.OrderByDateAsc,
-		FetchMessage: fields.GetPreview() || fields.GetText(),
-		FetchVote:    fields.GetVote(),
-		FetchIP:      canViewIP,
-		Page:         in.GetPage(),
+		IDs:           in.GetIds(),
+		SkipPaginator: in.GetSkipPaginator(),
+		ItemID:        in.GetItemId(),
+		TypeID:        typeID,
+		ParentID:      in.GetParentId(),
+		NoParents:     in.GetNoParents(),
+		UserID:        in.GetUserId(),
+		OrderBy:       comments.OrderByDateAsc,
+		FetchMessage:  fields.GetPreview() || fields.GetText(),
+		FetchVote:     fields.GetVote(),
+		FetchIP:       canViewIP,
+		Page:          in.GetPage(),
 	}
 
 	switch in.GetOrder() {
@@ -659,6 +659,15 @@ func (s *Server) applyModeratorFilters(
 	}
 
 	return nil
+}
+
+func invalidMessageQuery(in *pb.GetMessagesRequest) bool {
+	return in.GetLimit() < 0 || in.GetPage() < 0 ||
+		(in.GetSkipPaginator() && (in.GetPage() > 1 || in.GetLimit() == 0)) ||
+		!validMessageIDs(in.GetIds()) ||
+		in.GetItemId() < 0 || in.GetUserId() < 0 ||
+		in.GetParentId() < 0 ||
+		in.GetPicturesOfItemId() < 0
 }
 
 func validMessageIDs(ids []int64) bool {

@@ -113,6 +113,10 @@ export class AccountProfile implements OnInit {
     language: this.user()?.language ?? '',
     timezone: this.user()?.timezone ?? '',
   }));
+  readonly #savedSettings = linkedSignal(() => ({
+    language: this.user()?.language ?? '',
+    timezone: this.user()?.timezone ?? '',
+  }));
   protected readonly form = form(this.#model);
 
   constructor() {
@@ -134,12 +138,16 @@ export class AccountProfile implements OnInit {
   protected sendSettings(id: string) {
     void submit(this.form, async () => {
       this.settingsInvalidParams.set({});
+      const settings = this.#model();
+      const saved = this.#savedSettings();
+      const paths = (['language', 'timezone'] as const).filter((key) => settings[key] !== saved[key]);
+      if (!paths.length) return;
 
       try {
         await firstValueFrom(
           this.#usersClient.updateUser(
             new UpdateUserRequest({
-              updateMask: new FieldMask({paths: ['language', 'timezone']}),
+              updateMask: new FieldMask({paths}),
               user: new User({
                 id,
                 language: this.#model().language || undefined,
@@ -148,6 +156,7 @@ export class AccountProfile implements OnInit {
             }),
           ),
         );
+        if (this.user()?.id === id) this.#savedSettings.set(settings);
         this.#profiles.invalidate(id);
         this.showSavedMessage();
       } catch (error: unknown) {

@@ -65,6 +65,7 @@ type GetVotesResult struct {
 }
 
 type Request struct {
+	SkipPaginator      bool
 	IDs                []int64
 	ItemID             int64
 	TypeID             schema.CommentMessageType

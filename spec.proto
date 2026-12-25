@@ -3136,6 +3136,7 @@ message GetMessagesRequest {
   int32 limit = 11;
   int32 page = 12;
   repeated int64 ids = 13;
+  bool skip_paginator = 14;
 }
 
 message CommentMessagePage {

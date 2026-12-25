@@ -294,3 +294,17 @@ func TestGetMessagesByIDsSkipsCount(t *testing.T) {
 	require.EqualValues(t, 1, result.GetPaginator().GetPageCount())
 	require.EqualValues(t, 1, logger.queries.Load())
 }
+
+func TestRecentCommentsSkipCount(t *testing.T) {
+	t.Parallel()
+	server, db, _ := newTestServer(t)
+	server.auth = &authn.Service{}
+	ctx := authn.WithUser(t.Context(), authn.User{UserID: 7, Roles: []string{users.RoleModer}})
+	logger := &queryLogger{}
+	db.Logger(logger)
+
+	result, err := server.GetMessages(ctx, &pb.GetMessagesRequest{Limit: 1, SkipPaginator: true})
+	require.NoError(t, err)
+	require.Len(t, result.GetItems(), 1)
+	require.EqualValues(t, 1, logger.queries.Load())
+}
