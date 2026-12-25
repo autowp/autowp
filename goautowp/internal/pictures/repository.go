@@ -15,6 +15,7 @@ import (
 	"maps"
 	"math"
 	"math/rand/v2"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -2292,25 +2293,26 @@ type UploadOptions struct {
 	SourceURL        string
 }
 
+// AddPictureFromReader returns the picture ID and whether this call created it.
 func (s *Repository) AddPictureFromReader(
 	ctx context.Context,
 	handle io.ReadSeeker,
 	opts UploadOptions,
-) (int64, error) {
+) (int64, bool, error) {
 	if opts.RequestID != "" {
 		existing, err := s.submittedPicture(ctx, opts)
 		if existing > 0 || err != nil {
-			return existing, err
+			return existing, false, err
 		}
 	}
 
 	imageConfig, imageType, fileSize, err := readPictureInfo(handle)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 
 	if err := ctx.Err(); err != nil {
-		return 0, fmt.Errorf("before picture upload: %w", err)
+		return 0, false, fmt.Errorf("before picture upload: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureWriteTimeout)
@@ -2334,15 +2336,15 @@ func (s *Repository) AddPictureFromReader(
 		if opts.RequestID != "" {
 			existing, lookupErr := s.submittedPicture(ctx, opts)
 			if lookupErr != nil {
-				return 0, errors.Join(err, lookupErr)
+				return 0, false, errors.Join(err, lookupErr)
 			}
 
 			if existing > 0 {
-				return existing, nil
+				return existing, false, nil
 			}
 		}
 
-		return 0, fmt.Errorf("save picture: %w", err)
+		return 0, false, fmt.Errorf("save picture: %w", err)
 	}
 
 	// The picture is committed. A failed enqueue is recoverable via df-index,
@@ -2361,7 +2363,7 @@ func (s *Repository) AddPictureFromReader(
 		logging.Warnf("generate thumbnail for picture %d: %s", upload.id, err)
 	}
 
-	return upload.id, nil
+	return upload.id, true, nil
 }
 
 // Try a uniform ID first. A gap or a non-approved picture falls back to a
@@ -2407,11 +2409,11 @@ func (s *Repository) submittedPicture(ctx context.Context, opts UploadOptions) (
 func readPictureInfo(handle io.ReadSeeker) (image.Config, string, int64, error) {
 	imageConfig, imageType, err := image.DecodeConfig(handle)
 	if err != nil {
-		if errors.Is(err, image.ErrFormat) {
-			return image.Config{}, "", 0, fmt.Errorf("%w: %w", ErrInvalidImage, err)
+		if _, ok := errors.AsType[*os.PathError](err); ok {
+			return image.Config{}, "", 0, fmt.Errorf("read picture header: %w", err)
 		}
 
-		return image.Config{}, "", 0, fmt.Errorf("decode picture configuration: %w", err)
+		return image.Config{}, "", 0, fmt.Errorf("%w: decode picture header: %w", ErrInvalidImage, err)
 	}
 
 	if imageConfig.Width < ImageMinWidth || imageConfig.Height < ImageMinHeight {

@@ -1,6 +1,7 @@
 package pictures
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"io"
@@ -308,7 +309,7 @@ func TestImageExif(t *testing.T) {
 
 	defer util.Close(handle)
 
-	pictureID, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
+	pictureID, _, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
 		UserID:     userID,
 		RemoteAddr: "127.0.0.1",
 	})
@@ -347,7 +348,7 @@ func TestImageExifGPS(t *testing.T) {
 
 	defer util.Close(handle)
 
-	pictureID, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
+	pictureID, _, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
 		UserID:     userID,
 		RemoteAddr: "127.0.0.1",
 	})
@@ -382,7 +383,7 @@ func TestImageBlackEdgeCrop(t *testing.T) {
 
 	defer util.Close(handle)
 
-	pictureID, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
+	pictureID, _, err := repo.AddPictureFromReader(ctx, handle, UploadOptions{
 		UserID:     userID,
 		RemoteAddr: "127.0.0.1",
 	})
@@ -473,7 +474,7 @@ func TestFailedPictureInsertRemovesUpload(t *testing.T) {
 
 	defer util.Close(file)
 
-	_, err = repo.AddPictureFromReader(ctx, file, UploadOptions{RemoteAddr: "127.0.0.1"})
+	_, _, err = repo.AddPictureFromReader(ctx, file, UploadOptions{RemoteAddr: "127.0.0.1"})
 	require.ErrorContains(t, err, "check constraint")
 	n, err := db.From(schema.ImageTable).CountContext(ctx)
 	require.NoError(t, err)
@@ -500,13 +501,13 @@ func TestUploadRollsBackLinksAndEXIF(t *testing.T) {
 	defer util.Close(file)
 
 	opts := UploadOptions{RemoteAddr: "127.0.0.1", AuthorID: 2147483647}
-	_, err = repo.AddPictureFromReader(ctx, file, opts)
+	_, _, err = repo.AddPictureFromReader(ctx, file, opts)
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	_, err = file.Seek(0, io.SeekStart)
 	require.NoError(t, err)
 
 	opts.AuthorID = 0
-	_, err = repo.AddPictureFromReader(ctx, file, opts)
+	_, _, err = repo.AddPictureFromReader(ctx, file, opts)
 	require.ErrorContains(t, err, "check constraint")
 	n, err := db.From(schema.PictureTable).CountContext(ctx)
 	require.NoError(t, err)
@@ -534,9 +535,16 @@ func TestCommittedUploadSurvivesUnavailableDerivatives(t *testing.T) {
 	defer util.Close(file)
 
 	userID := createRandomUser(t, db)
-	id, err := repo.AddPictureFromReader(ctx, file, UploadOptions{UserID: userID, RemoteAddr: "127.0.0.1"})
+	opts := UploadOptions{UserID: userID, RemoteAddr: "127.0.0.1", RequestID: uuid.NewString()}
+	id, created, err := repo.AddPictureFromReader(ctx, file, opts)
 	require.NoError(t, err)
+	require.True(t, created)
 	require.Positive(t, id)
+
+	repeatedID, created, err := repo.AddPictureFromReader(ctx, file, opts)
+	require.NoError(t, err)
+	require.False(t, created)
+	require.Equal(t, id, repeatedID)
 
 	var imageID int
 
@@ -582,7 +590,7 @@ func TestUploadRollsBackOnSubscriptionFailure(t *testing.T) {
 
 	defer util.Close(file)
 
-	id, err := repo.AddPictureFromReader(
+	id, _, err := repo.AddPictureFromReader(
 		ctx,
 		file,
 		UploadOptions{UserID: userID, RemoteAddr: "127.0.0.1", Submission: &UserSubmission{Comment: "Rollback"}},
@@ -756,7 +764,7 @@ func TestUploadRollsBackOnPictureQueueFailure(t *testing.T) {
 
 	defer util.Close(file)
 
-	id, err := repo.AddPictureFromReader(
+	id, _, err := repo.AddPictureFromReader(
 		ctx,
 		file,
 		UploadOptions{UserID: owner, RemoteAddr: "127.0.0.1", Submission: &UserSubmission{}},
@@ -767,4 +775,13 @@ func TestUploadRollsBackOnPictureQueueFailure(t *testing.T) {
 	count, err := db.From(schema.PictureTable).Where(schema.PictureTableOwnerIDCol.Eq(owner)).CountContext(ctx)
 	require.NoError(t, err)
 	require.Zero(t, count)
+}
+
+func TestTruncatedImageHeader(t *testing.T) {
+	t.Parallel()
+
+	for _, file := range [][]byte{{0xff, 0xd8, 0xff, 0xe0, 0x0, 0x10}, []byte("\x89PNG\r\n\x1a\n")} {
+		_, _, _, err := readPictureInfo(bytes.NewReader(file))
+		require.ErrorIs(t, err, ErrInvalidImage)
+	}
 }

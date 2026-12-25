@@ -1,9 +1,11 @@
 package integration
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -68,6 +70,25 @@ func TestUploadPictureTooSmall(t *testing.T) {
 
 	require.Contains(t, string(body), "640x360")
 	require.Equal(t, http.StatusBadRequest, resRecorder.Code)
+	t.Run("truncated PNG", func(t *testing.T) {
+		var payload bytes.Buffer
+
+		writer := multipart.NewWriter(&payload)
+		part, err := writer.CreateFormFile("file", "broken.png")
+		require.NoError(t, err)
+		_, err = io.WriteString(part, "\x89PNG\r\n\x1a\n")
+		require.NoError(t, err)
+		require.NoError(t, writer.WriteField("item_id", strconv.FormatInt(brandID, 10)))
+		require.NoError(t, writer.Close())
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/picture", &payload)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		request.Header.Set("Authorization", req.Header.Get("Authorization"))
+
+		result := httptest.NewRecorder()
+		router.ServeHTTP(result, request)
+		require.Equal(t, http.StatusBadRequest, result.Code, result.Body.String())
+		require.Contains(t, result.Body.String(), "invalidImage")
+	})
 }
 
 func TestUploadPicture(t *testing.T) {

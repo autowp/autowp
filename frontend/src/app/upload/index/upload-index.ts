@@ -308,6 +308,12 @@ export class UploadIndex implements OnInit {
         catchError((error: unknown) => {
           progress.percentage = 100;
           progress.failed = true;
+          if (
+            error instanceof HttpErrorResponse &&
+            error.status >= 300 &&
+            ![408, 425, 429, 500, 502, 503, 504].includes(error.status)
+          )
+            delete progress.retry;
           const body =
             error instanceof HttpErrorResponse ? (error.error as null | {invalid_params?: InvalidParams}) : null;
           progress.invalidParams = body?.invalid_params ?? {};

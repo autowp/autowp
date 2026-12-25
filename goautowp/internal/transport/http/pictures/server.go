@@ -295,7 +295,7 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 
 	license := picturemapper.LicenseFromProto(pb.PictureLicense(values.LicenseID))
 
-	pictureID, err := s.picturesRepository.AddPictureFromReader(requestCtx, handle, pictures.UploadOptions{
+	pictureID, created, err := s.picturesRepository.AddPictureFromReader(requestCtx, handle, pictures.UploadOptions{
 		RequestID:        values.RequestID,
 		Submission:       &pictures.UserSubmission{Comment: values.Comment},
 		UserID:           userCtx.UserID,
@@ -336,7 +336,9 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 		return
 	}
 
-	s.afterUpload(requestCtx, pictureID)
+	if created {
+		s.afterUpload(requestCtx, pictureID)
+	}
 
 	ctx.JSON(http.StatusCreated, gin.H{
 		"id": strconv.FormatInt(pictureID, 10),
