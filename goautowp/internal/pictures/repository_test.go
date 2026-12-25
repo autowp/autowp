@@ -502,7 +502,7 @@ func TestUploadRollsBackLinksAndEXIF(t *testing.T) {
 
 	opts := UploadOptions{RemoteAddr: "127.0.0.1", AuthorID: 2147483647}
 	_, _, err = repo.AddPictureFromReader(ctx, file, opts)
-	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.ErrorIs(t, err, ErrInvalidUploadAuthor)
 	_, err = file.Seek(0, io.SeekStart)
 	require.NoError(t, err)
 
