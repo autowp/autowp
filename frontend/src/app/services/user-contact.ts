@@ -31,7 +31,7 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'drive2',
     urlTemplate: 'https://www.drive2.ru/users/%s/',
     hosts: ['drive2.ru'],
-    bareRe: /^[A-Z0-9](?:[\w-]{0,28}[A-Z0-9])?$/i,
+    bareRe: /^[A-Z0-9][\w-]{0,29}$/i,
     pathRes: [/^\/users\/([A-Za-z0-9][\w-]{0,29})\/?$/],
   },
   {
@@ -40,7 +40,7 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     svg: 'dzen',
     urlTemplate: 'https://dzen.ru/%s',
     hosts: ['dzen.ru', 'zen.yandex.ru'],
-    bareRe: /^[\w.-]{2,50}$/,
+    bareRe: /^(?:id\/[0-9a-f]{20,40}|[\w.-]{2,50})$/,
     pathRes: [/^\/(id\/[0-9a-f]{20,40})\/?$/, /^\/([\w.-]{2,50})\/?$/],
   },
   {
@@ -49,7 +49,7 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-youtube',
     urlTemplate: 'https://www.youtube.com/%s',
     hosts: ['youtube.com'],
-    bareRe: /^(@[\w.-]{3,30}|channel\/UC[\w-]{22})$/,
+    bareRe: /^(@[\w.-]{3,30}|channel\/UC[\w-]{22}|(?:c|user)\/[\w.-]{1,60})$/,
     pathRes: [
       /^\/(@[\w.-]{3,30})\/?$/,
       /^\/(channel\/UC[\w-]{22})\/?$/,
@@ -185,7 +185,7 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
     bi: 'bi-github',
     urlTemplate: 'https://github.com/%s',
     hosts: ['github.com'],
-    bareRe: /^[A-Z0-9](?:[A-Z0-9-]{0,37}[A-Z0-9])?$/i,
+    bareRe: /^[A-Z0-9][A-Z0-9-]{0,38}$/i,
     pathRes: [/^\/([A-Z0-9][A-Z0-9-]{0,38})\/?$/i],
     reserved: new Set([
       'about',
@@ -303,12 +303,16 @@ export function parseContact(id: UserContactPlatform, raw: string): ParseContact
   // hostname to asUrl and get rejected as a foreign host.
   const url = trimmed.includes('/') ? asUrl(trimmed) : null;
   const extracted = url ? extractFromUrl(platform, url) : extractFromHandle(platform, trimmed);
+  return normalize(platform, extracted);
+}
+
+function normalize(platform: SocialPlatform, extracted: ParseContactResult): ParseContactResult {
   if ('error' in extracted) {
     return extracted;
   }
 
   let {username} = extracted;
-  if (platform.reserved?.has(username.toLowerCase())) {
+  if (username === '.' || username === '..' || platform.reserved?.has(username.toLowerCase())) {
     return {error: 'not-a-profile'};
   }
   if (!platform.keepCase) {
@@ -320,14 +324,11 @@ export function parseContact(id: UserContactPlatform, raw: string): ParseContact
 
 /** URL-only platform detection for the "just paste a link" flow. */
 export function detectContact(raw: string): null | {platform: UserContactPlatform; username: string} {
-  if (!asUrl(raw.trim())) {
-    return null;
-  }
-  for (const platform of SOCIAL_PLATFORMS) {
-    const result = parseContact(platform.id, raw);
-    if ('username' in result && result.username) {
-      return {platform: platform.id, username: result.username};
-    }
-  }
-  return null;
+  const url = asUrl(raw.trim());
+  if (!url || url.pathname === '/') return null;
+  const host = stripHostPrefix(url.hostname);
+  const platform = SOCIAL_PLATFORMS.find((entry) => entry.hosts.includes(host));
+  if (!platform) return null;
+  const result = normalize(platform, extractFromUrl(platform, url));
+  return 'username' in result ? {platform: platform.id, username: result.username} : null;
 }

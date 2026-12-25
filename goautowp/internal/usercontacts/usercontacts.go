@@ -32,8 +32,6 @@ type Platform struct {
 
 	// hosts accepted in a URL, after a leading www./m./mobile./old./np. is stripped.
 	hosts []string
-	// bareRe is what a bare handle must match, after a leading '@' is stripped when stripAt.
-	bareRe *regexp.Regexp
 	// pathRes are tried in order against the URL path; submatch 1 is the raw handle/segment.
 	pathRes []*regexp.Regexp
 	// storedRe is what the final stored value must match, whichever way it was obtained.
@@ -83,7 +81,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformDrive2: {
 		ID: schema.UserContactPlatformDrive2, Name: "drive2.ru",
 		hosts:       []string{"drive2.ru"},
-		bareRe:      re(`^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,28}[A-Za-z0-9])?$`),
 		pathRes:     []*regexp.Regexp{re(`^/users/([A-Za-z0-9][A-Za-z0-9_-]{0,29})/?$`)},
 		storedRe:    re(`^[A-Za-z0-9][A-Za-z0-9_-]{0,29}$`),
 		urlTemplate: "https://www.drive2.ru/users/%s/",
@@ -91,15 +88,13 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformDzen: {
 		ID: schema.UserContactPlatformDzen, Name: "Дзен",
 		hosts:       []string{"dzen.ru", "zen.yandex.ru"},
-		bareRe:      re(`^[A-Za-z0-9._-]{2,50}$`),
 		pathRes:     []*regexp.Regexp{re(`^/(id/[0-9a-f]{20,40})/?$`), re(`^/([A-Za-z0-9._-]{2,50})/?$`)},
 		storedRe:    re(`^(id/[0-9a-f]{20,40}|[A-Za-z0-9._-]{2,50})$`),
 		urlTemplate: "https://dzen.ru/%s",
 	},
 	schema.UserContactPlatformYouTube: {
 		ID: schema.UserContactPlatformYouTube, Name: "YouTube",
-		hosts:  []string{"youtube.com"},
-		bareRe: re(`^(@[A-Za-z0-9._-]{3,30}|channel/UC[A-Za-z0-9_-]{22})$`),
+		hosts: []string{"youtube.com"},
 		pathRes: []*regexp.Regexp{
 			re(`^/(@[A-Za-z0-9._-]{3,30})/?$`),
 			re(`^/(channel/UC[A-Za-z0-9_-]{22})/?$`),
@@ -119,7 +114,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformTelegram: {
 		ID: schema.UserContactPlatformTelegram, Name: "Telegram",
 		hosts:       []string{"t.me", "telegram.me", "telegram.dog"},
-		bareRe:      re(`^[A-Za-z][A-Za-z0-9_]{3,31}$`),
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z][A-Za-z0-9_]{3,31})/?$`)},
 		storedRe:    re(`^[A-Za-z][A-Za-z0-9_]{3,31}$`),
 		urlTemplate: "https://t.me/%s",
@@ -128,7 +122,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformX: {
 		ID: schema.UserContactPlatformX, Name: "X",
 		hosts:       []string{"x.com", "twitter.com"},
-		bareRe:      re(`^[A-Za-z0-9_]{1,15}$`),
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9_]{1,15})(?:/.*)?$`)},
 		storedRe:    re(`^[A-Za-z0-9_]{1,15}$`),
 		urlTemplate: "https://x.com/%s",
@@ -141,7 +134,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformTikTok: {
 		ID: schema.UserContactPlatformTikTok, Name: "TikTok",
 		hosts:       []string{"tiktok.com"},
-		bareRe:      re(`^[A-Za-z0-9._]{2,24}$`),
 		pathRes:     []*regexp.Regexp{re(`^/@([A-Za-z0-9._]{2,24})/?$`)},
 		storedRe:    re(`^[A-Za-z0-9._]{2,24}$`),
 		urlTemplate: "https://www.tiktok.com/@%s",
@@ -150,7 +142,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformReddit: {
 		ID: schema.UserContactPlatformReddit, Name: "Reddit",
 		hosts:       []string{"reddit.com"},
-		bareRe:      re(`^[A-Za-z0-9_-]{3,20}$`),
 		pathRes:     []*regexp.Regexp{re(`^/(?:user|u)/([A-Za-z0-9_-]{3,20})/?$`)},
 		storedRe:    re(`^[A-Za-z0-9_-]{3,20}$`),
 		urlTemplate: "https://www.reddit.com/user/%s/",
@@ -159,7 +150,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformFlickr: {
 		ID: schema.UserContactPlatformFlickr, Name: "Flickr",
 		hosts:       []string{"flickr.com"},
-		bareRe:      re(`^[A-Za-z0-9_@-]{2,50}$`),
 		pathRes:     []*regexp.Regexp{re(`^/(?:photos|people)/([A-Za-z0-9_@-]{2,50})/?$`)},
 		storedRe:    re(`^[A-Za-z0-9_@-]{2,50}$`),
 		urlTemplate: "https://www.flickr.com/photos/%s/",
@@ -168,7 +158,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatform500px: {
 		ID: schema.UserContactPlatform500px, Name: "500px",
 		hosts:       []string{"500px.com"},
-		bareRe:      profileHandleRE,
 		pathRes:     []*regexp.Regexp{re(`^/(?:p/)?([A-Za-z0-9_-]{1,40})/?$`)},
 		storedRe:    profileHandleRE,
 		urlTemplate: "https://500px.com/p/%s",
@@ -176,7 +165,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformBehance: {
 		ID: schema.UserContactPlatformBehance, Name: "Behance",
 		hosts:       []string{"behance.net"},
-		bareRe:      profileHandleRE,
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9_-]{1,40})/?$`)},
 		storedRe:    profileHandleRE,
 		urlTemplate: "https://www.behance.net/%s",
@@ -184,7 +172,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformVSCO: {
 		ID: schema.UserContactPlatformVSCO, Name: "VSCO",
 		hosts:       []string{"vsco.co"},
-		bareRe:      profileHandleRE,
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9_-]{1,40})(?:/.*)?$`)},
 		storedRe:    profileHandleRE,
 		urlTemplate: "https://vsco.co/%s",
@@ -192,7 +179,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformArtStation: {
 		ID: schema.UserContactPlatformArtStation, Name: "ArtStation",
 		hosts:       []string{"artstation.com"},
-		bareRe:      profileHandleRE,
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9_-]{1,40})/?$`)},
 		storedRe:    profileHandleRE,
 		urlTemplate: "https://www.artstation.com/%s",
@@ -200,7 +186,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformDeviantArt: {
 		ID: schema.UserContactPlatformDeviantArt, Name: "DeviantArt",
 		hosts:       []string{"deviantart.com"},
-		bareRe:      re(`^[A-Za-z0-9_-]{2,40}$`),
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9_-]{2,40})(?:/.*)?$`)},
 		storedRe:    re(`^[A-Za-z0-9_-]{2,40}$`),
 		urlTemplate: "https://www.deviantart.com/%s",
@@ -208,7 +193,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformLinkedIn: {
 		ID: schema.UserContactPlatformLinkedIn, Name: "LinkedIn",
 		hosts:       []string{"linkedin.com"},
-		bareRe:      re(`^[A-Za-z0-9-]{3,100}$`),
 		pathRes:     []*regexp.Regexp{re(`^/in/([A-Za-z0-9-]{3,100})/?$`)},
 		storedRe:    re(`^[A-Za-z0-9-]{3,100}$`),
 		urlTemplate: "https://www.linkedin.com/in/%s/",
@@ -216,7 +200,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformGitHub: {
 		ID: schema.UserContactPlatformGitHub, Name: "GitHub",
 		hosts:       []string{"github.com"},
-		bareRe:      re(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$`),
 		pathRes:     []*regexp.Regexp{re(`^/([A-Za-z0-9][A-Za-z0-9-]{0,38})/?$`)},
 		storedRe:    re(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`),
 		urlTemplate: "https://github.com/%s",
@@ -229,7 +212,6 @@ var Platforms = map[schema.UserContactPlatform]Platform{
 	schema.UserContactPlatformVK: {
 		ID: schema.UserContactPlatformVK, Name: "VK",
 		hosts:       []string{"vk.com", "vk.ru"},
-		bareRe:      re(`^(id[0-9]+|[A-Za-z0-9_.]{2,32})$`),
 		pathRes:     []*regexp.Regexp{re(`^/(id[0-9]+|[A-Za-z0-9_.]{2,32})/?$`)},
 		storedRe:    re(`^(id[0-9]+|[A-Za-z0-9_.]{2,32})$`),
 		urlTemplate: "https://vk.com/%s",
@@ -242,13 +224,20 @@ var hostPrefixes = []string{"www.", "m.", "mobile.", "old.", "np.", "de.", "uk."
 // inherently ambiguous across platforms — and returns ok=false when raw is not a recognised
 // profile URL. Used by the one-off backfill from the legacy users.url field.
 func Detect(raw string) (schema.UserContactPlatform, string, bool) {
-	if parseAsURL(strings.TrimSpace(raw)) == nil {
+	parsed := parseAsURL(strings.TrimSpace(raw))
+	if parsed == nil || parsed.Path == "" {
 		return 0, "", false
 	}
 
-	for id := schema.UserContactPlatform(1); id <= schema.UserContactPlatformVK; id++ {
-		if username, err := Parse(id, raw); err == nil && username != "" {
-			return id, username, true
+	host := contactHost(parsed)
+	for id, p := range Platforms {
+		if slices.Contains(p.hosts, host) {
+			username, err := p.parse("", parsed)
+			if err == nil {
+				return id, username, true
+			}
+
+			break
 		}
 	}
 
@@ -268,16 +257,25 @@ func Parse(platformID schema.UserContactPlatform, raw string) (string, error) {
 		return "", nil
 	}
 
-	username, err := platform.extract(raw)
+	var parsed *url.URL
+	if strings.Contains(raw, "/") {
+		parsed = parseAsURL(raw)
+	}
+
+	return platform.parse(raw, parsed)
+}
+
+func (p Platform) parse(raw string, parsed *url.URL) (string, error) {
+	username, err := p.extract(raw, parsed)
 	if err != nil {
 		return "", err
 	}
 
-	if platform.reserved[strings.ToLower(username)] {
+	if username == "." || username == ".." || p.reserved[strings.ToLower(username)] {
 		return "", ErrNotAProfile
 	}
 
-	if !platform.keepCase {
+	if !p.keepCase {
 		username = strings.ToLower(username)
 	}
 
@@ -285,7 +283,7 @@ func Parse(platformID schema.UserContactPlatform, raw string) (string, error) {
 		return "", ErrTooLong
 	}
 
-	if !platform.storedRe.MatchString(username) {
+	if !p.storedRe.MatchString(username) {
 		return "", ErrBadFormat
 	}
 
@@ -293,15 +291,7 @@ func Parse(platformID schema.UserContactPlatform, raw string) (string, error) {
 }
 
 // extract pulls the handle from a URL, or validates a bare handle, without normalising case.
-func (p Platform) extract(raw string) (string, error) {
-	// Only treat the input as a URL when it actually carries a path (or scheme) — a "/".
-	// A bare handle never does, and some handles (VK/TikTok/Dzen "first.last") otherwise
-	// look like a bare hostname to parseAsURL and get rejected as a foreign host.
-	var parsed *url.URL
-	if strings.Contains(raw, "/") {
-		parsed = parseAsURL(raw)
-	}
-
+func (p Platform) extract(raw string, parsed *url.URL) (string, error) {
 	if parsed == nil {
 		handle := raw
 		if p.stripAt {
@@ -312,18 +302,14 @@ func (p Platform) extract(raw string) (string, error) {
 			handle = p.bareTransform(handle)
 		}
 
-		if !p.bareRe.MatchString(handle) {
+		if !p.storedRe.MatchString(handle) {
 			return "", ErrBadFormat
 		}
 
 		return handle, nil
 	}
 
-	host := parsed.Hostname()
-	for _, pfx := range hostPrefixes {
-		host = strings.TrimPrefix(host, pfx)
-	}
-
+	host := contactHost(parsed)
 	if !slices.Contains(p.hosts, host) {
 		return "", ErrWrongPlatform
 	}
@@ -335,6 +321,17 @@ func (p Platform) extract(raw string) (string, error) {
 	}
 
 	return "", ErrNotAProfile
+}
+
+func contactHost(parsed *url.URL) string {
+	host := strings.ToLower(parsed.Hostname())
+	for _, prefix := range hostPrefixes {
+		if h, ok := strings.CutPrefix(host, prefix); ok {
+			return h
+		}
+	}
+
+	return host
 }
 
 // parseAsURL returns a parsed URL when raw looks like one (has a scheme, or a bare host), else

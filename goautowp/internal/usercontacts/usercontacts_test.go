@@ -32,6 +32,15 @@ func TestParseAcceptsBareHandleAndURL(t *testing.T) {
 			"http://twitter.com/microbber",
 			"microbber",
 		},
+		{"youtube custom", schema.UserContactPlatformYouTube, "https://youtube.com/c/abc", "c/abc"},
+		{"youtube legacy", schema.UserContactPlatformYouTube, "https://youtube.com/user/ABC", "user/ABC"},
+		{
+			"dzen id",
+			schema.UserContactPlatformDzen,
+			"https://dzen.ru/id/0123456789abcdef01234567",
+			"id/0123456789abcdef01234567",
+		},
+		{"drive2 dash", schema.UserContactPlatformDrive2, "https://drive2.ru/users/abc-/", "abc-"},
 		{"youtube handle bare", schema.UserContactPlatformYouTube, "@MrBeast", "@MrBeast"},
 		{"youtube handle url", schema.UserContactPlatformYouTube, "https://www.youtube.com/@MrBeast", "@MrBeast"},
 		{
@@ -79,6 +88,15 @@ func TestParseAcceptsBareHandleAndURL(t *testing.T) {
 			got, err := Parse(tc.platform, tc.input)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
+			again, err := Parse(tc.platform, got)
+			require.NoError(t, err)
+			require.Equal(t, got, again)
+			id, name, ok := Detect(Platforms[tc.platform].CanonicalURL(got))
+			require.True(t, ok)
+			require.Equal(t, tc.platform, id)
+			require.Equal(t, got, name)
+			_, _, detected := Detect(got)
+			require.False(t, detected)
 		})
 	}
 }
