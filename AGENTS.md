@@ -74,6 +74,9 @@ before building either side, so a proto change without regenerating output will 
 - CI (`.gitlab-ci.yml`) is the authoritative source for exact lint/build/test invocations if this
   file and reality diverge — check it first when in doubt.
 
+Prefer deriving workflow state from existing domain records. Before storing an intermediate
+state in the database, identify which correctness guarantee requires persisting it.
+
 ## Background jobs
 
 Use RabbitMQ directly for new queues. Assume broker availability and publish persistent jobs

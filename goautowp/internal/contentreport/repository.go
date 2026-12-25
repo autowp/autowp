@@ -15,6 +15,8 @@ import (
 
 var ErrRequestConflict = errors.New("request ID already used for a different report")
 
+var ErrReportAlreadyOpen = errors.New("an identical report is already open")
+
 const reportsPerPage = 30
 
 // Repository stores and resolves user reports about pictures and comments (DSA Art. 16).
@@ -62,6 +64,13 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 			return sql.ErrNoRows
 		}
 
+		if opts.RequestID != "" {
+			id, err = previousReport(ctx, dbtx.Database(tx), opts)
+			if err != nil || id != 0 {
+				return err
+			}
+		}
+
 		found, err = tx.From(schema.ContentReportTable).Select(schema.ContentReportTableIDCol).
 			Where(schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
 				schema.ContentReportTableEntityIDCol.Eq(opts.EntityID),
@@ -75,6 +84,10 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 		}
 
 		if found {
+			if opts.RequestID != "" {
+				return ErrReportAlreadyOpen
+			}
+
 			return nil
 		}
 
@@ -123,24 +136,37 @@ func insertReport(ctx context.Context, db *goqu.Database, opts CreateOptions) (i
 		return id, errutil.Wrap(err, "insert content report")
 	}
 
+	id, err = previousReport(ctx, db, opts)
+	if err == nil && id == 0 {
+		return 0, ErrRequestConflict
+	}
+
+	return id, err
+}
+
+func (s *Repository) Accepted(ctx context.Context, opts CreateOptions) (bool, error) {
+	id, err := previousReport(ctx, s.db, opts)
+
+	return id != 0, errutil.Wrap(err, "check report receipt")
+}
+
+func previousReport(ctx context.Context, db *goqu.Database, opts CreateOptions) (int64, error) {
+	var id int64
 	reporter := schema.ContentReportTableReporterIDCol.IsNull()
 	if opts.ReporterID.Valid {
 		reporter = schema.ContentReportTableReporterIDCol.Eq(opts.ReporterID.Int64)
 	}
 
-	found, err = db.From(schema.ContentReportTable).Select(schema.ContentReportTableIDCol).
+	_, err := db.From(schema.ContentReportTable).Select(schema.ContentReportTableIDCol).
 		Where(schema.ContentReportTableRequestIDCol.Eq(opts.RequestID),
 			reporter,
 			schema.ContentReportTableMessageCol.Eq(opts.Message),
 			schema.ContentReportTableReasonCol.Eq(opts.Reason),
 			schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
-			schema.ContentReportTableEntityIDCol.Eq(opts.EntityID)).ScanValContext(ctx, &id)
+			schema.ContentReportTableEntityIDCol.Eq(opts.EntityID)).
+		ScanValContext(ctx, &id)
 	if err != nil {
 		return 0, fmt.Errorf("read previous report: %w", err)
-	}
-
-	if !found {
-		return 0, ErrRequestConflict
 	}
 
 	return id, nil

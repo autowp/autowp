@@ -7,6 +7,7 @@ import {disabled, email, form, FormField, required, submit, validate} from '@ang
 import {RouterLink} from '@angular/router';
 import {ContentReportEntityType, ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
+import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ReCaptchaService} from '@services/recaptcha';
@@ -77,6 +78,7 @@ type Mode = 'appeal' | 'report';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Copyright implements OnInit {
+  readonly #auth = inject(AuthService);
   readonly #autowpClient = inject(AutowpClient);
   readonly #reCaptchaService = inject(ReCaptchaService);
   readonly #pageEnv = inject(PageEnvService);
@@ -91,6 +93,7 @@ export class Copyright implements OnInit {
   protected readonly sent = signal(false);
   protected readonly invalidParams = signal<InvalidParams>({});
 
+  readonly #retry = signal('');
   protected readonly captchaRequired = signal(false);
   protected readonly recaptchaKeyResource = rxResource({
     id: 'copyright-recaptcha-key',
@@ -124,7 +127,7 @@ export class Copyright implements OnInit {
   protected readonly reportForm = form(this.#reportFormModel, (path) => {
     disabled(path, {when: ({state}) => state.submitting()});
     required(path.accurate);
-    required(path.captcha, {when: () => this.captchaRequired()});
+    required(path.captcha, {when: () => this.captchaRequired() && this.#retry() !== this.payload()});
     required(path.email);
     email(path.email);
     required(path.goodFaith);
@@ -142,7 +145,7 @@ export class Copyright implements OnInit {
 
   readonly #appealFormModel = signal({captcha: '', email: '', name: '', reason: '', statementAccurate: false, url: ''});
   protected readonly appealForm = form(this.#appealFormModel, (path) => {
-    required(path.captcha, {when: () => this.captchaRequired()});
+    required(path.captcha, {when: () => this.captchaRequired() && this.#retry() !== this.payload()});
     required(path.email);
     email(path.email);
     requiredText(path.name);
@@ -209,6 +212,10 @@ export class Copyright implements OnInit {
     };
   }
 
+  private payload() {
+    return JSON.stringify([this.#auth.account(), this.notice()]);
+  }
+
   private buildMessage(): string {
     const value = this.notice();
     if (!value.appeal) {
@@ -256,6 +263,7 @@ export class Copyright implements OnInit {
       this.invalidParams.set({});
       const activeForm = this.currentForm();
       const notice = this.notice();
+      const payload = this.payload();
       try {
         await firstValueFrom(
           this.#autowpClient.createContentReport(
@@ -264,7 +272,7 @@ export class Copyright implements OnInit {
               entityId: '0',
               entityType: ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER,
               notice,
-              requestId: this.#keys[this.mode()](notice),
+              requestId: this.#keys[this.mode()]({payload}),
               reason: this.reasonToProto(),
             }),
           ),
@@ -286,14 +294,16 @@ export class Copyright implements OnInit {
         } else {
           this.appealForm().reset({captcha: '', email: '', name: '', reason: '', statementAccurate: false, url: ''});
         }
+        this.#retry.set('');
         this.captchaRequired.set(false);
       } catch (error: unknown) {
         const fields = reportFieldErrors(error);
+        this.#retry.set(fields ? '' : payload);
+        this.captcha()?.reset();
+        activeForm.captcha().value.set('');
         if (fields) {
           this.invalidParams.set(fields);
           if (Object.hasOwn(this.invalidParams(), 'captcha')) {
-            this.captcha()?.reset();
-            activeForm.captcha().value.set('');
             this.captchaRequired.set(true);
           }
         } else {

@@ -15,7 +15,7 @@ import {
   untracked,
 } from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {form, FormField, submit, validate} from '@angular/forms/signals';
+import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {CreateTopicRequest, GetThemeRequest, Topic} from '@grpc/spec.pb';
 import {ForumsClient} from '@grpc/spec.pbsc';
@@ -65,6 +65,7 @@ export class ForumsNewTopic implements OnInit {
   protected readonly nameLength = computed(() => Array.from(this.#model().name.trim()).length);
   protected readonly messageLength = computed(() => Array.from(this.#model().message.trim()).length);
   protected readonly form = form(this.#model, (path) => {
+    disabled(path, {when: ({state}) => state.submitting()});
     validate(path.name, () => validateText(this.nameLength(), 100));
     validate(path.message, () => validateText(this.messageLength(), 16384));
   });

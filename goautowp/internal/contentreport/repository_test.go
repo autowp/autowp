@@ -183,3 +183,29 @@ func TestConcurrentGuestNotices(t *testing.T) {
 	require.Positive(t, ids[0])
 	require.Equal(t, ids[0], ids[1])
 }
+
+func TestClosedReportRetry(t *testing.T) {
+	t.Parallel()
+	repo, opts := newReports(t)
+	ctx := t.Context()
+	opts.RequestID = uuid.NewString()
+	first, err := repo.Create(ctx, opts)
+	require.NoError(t, err)
+
+	other := opts
+	other.RequestID = uuid.NewString()
+	_, err = repo.Create(ctx, other)
+	require.ErrorIs(t, err, ErrReportAlreadyOpen)
+	_, won, err := repo.Resolve(ctx, first, opts.ReporterID.Int64, true, "")
+	require.NoError(t, err)
+	require.True(t, won)
+
+	id, err := repo.Create(ctx, opts)
+	require.NoError(t, err)
+	require.Equal(t, first, id)
+
+	opts.RequestID = uuid.NewString()
+	next, err := repo.Create(ctx, opts)
+	require.NoError(t, err)
+	require.NotEqual(t, first, next)
+}

@@ -41,7 +41,11 @@
     <div class="col-md-6">
       <div class="m-4 transparent">
         <p>
-          <i class="bi bi-chat-fill" aria-hidden="true"></i>&ngsp;<a i18n [routerLink]="['/forums/topic', lastTopic.id]"
+          <i class="bi bi-chat-fill" aria-hidden="true"></i>&ngsp;<a
+            i18n
+            [routerLink]="
+              lastTopic.lastMessage ? ['/forums/message', lastTopic.lastMessage.id] : ['/forums/topic', lastTopic.id]
+            "
             >Last message in topic «{{ lastTopic.name }}»</a
           >
         </p>

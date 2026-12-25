@@ -17,15 +17,23 @@ import (
 )
 
 // A receipt contains only a payload digest. Its expiration bounds storage and the retry window.
-const receiptTTL = 24 * time.Hour
+const (
+	receiptTTL           = 24 * time.Hour
+	pendingTTL           = time.Minute
+	leaseRenewalInterval = 20 * time.Second
+	redisTimeout         = 5 * time.Second
+)
 
 var (
-	ErrPending     = errors.New("feedback delivery in progress")
-	ErrConflict    = errors.New("request ID already used for different feedback")
+	ErrPending    = errors.New("feedback delivery in progress")
+	ErrConflict   = errors.New("request ID already used for different feedback")
+	renewDelivery = redis.NewScript(`
+ if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+ return redis.call('PEXPIRE', KEYS[1], ARGV[2])`)
 	finishDelivery = redis.NewScript(`
  if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
  if ARGV[2] == '' then return redis.call('DEL', KEYS[1]) end
- redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+ redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
  return 1`)
 )
 
@@ -63,16 +71,11 @@ func (s *Repository) Create(ctx context.Context, request CreateFeedbackRequest) 
 		return s.send(request)
 	}
 
-	digest := fmt.Sprintf(
-		"%x",
-		sha256.Sum256(
-			fmt.Appendf(nil, "%d %q %q %q", request.ReporterID, request.Name, request.Email, request.Message),
-		),
-	)
-	key := "feedback:submission:" + request.RequestID
+	digest := request.digest()
+	key := request.key()
 	pending := digest + ":" + uuid.NewString()
 
-	previous, err := s.redis.SetArgs(ctx, key, pending, redis.SetArgs{Mode: "NX", Get: true, TTL: receiptTTL}).Result()
+	previous, err := s.redis.SetArgs(ctx, key, pending, redis.SetArgs{Mode: "NX", Get: true, TTL: pendingTTL}).Result()
 	switch {
 	case errors.Is(err, redis.Nil):
 	// This caller reserved the submission.
@@ -86,6 +89,10 @@ func (s *Repository) Create(ctx context.Context, request CreateFeedbackRequest) 
 		return ErrConflict
 	}
 
+	leaseCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	defer stop()
+
+	go s.renewLease(leaseCtx, key, pending)
 	sendErr := s.send(request)
 
 	result := digest
@@ -94,12 +101,12 @@ func (s *Repository) Create(ctx context.Context, request CreateFeedbackRequest) 
 	}
 
 	// Finish the reservation even when the browser disconnected during SMTP delivery.
-	const receiptTimeout = 5 * time.Second
 
-	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), receiptTimeout)
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), redisTimeout)
 	defer cancel()
 
-	if err := finishDelivery.Run(finishCtx, s.redis, []string{key}, pending, result).Err(); err != nil {
+	if err := finishDelivery.Run(finishCtx, s.redis, []string{key}, pending, result, receiptTTL.Milliseconds()).
+		Err(); err != nil {
 		logging.Errorf("finish feedback delivery receipt: %s", err)
 	}
 
@@ -120,4 +127,49 @@ func (s *Repository) send(
 		s.emailSender.Send(s.config.From, s.config.To, s.config.Subject, message, request.Email),
 		"feedback.Create: Send",
 	)
+}
+
+func (request CreateFeedbackRequest) key() string { return "feedback:submission:" + request.RequestID }
+
+func (request CreateFeedbackRequest) digest() string {
+	return fmt.Sprintf(
+		"%x",
+		sha256.Sum256(
+			fmt.Appendf(nil, "%d %q %q %q", request.ReporterID, request.Name, request.Email, request.Message),
+		),
+	)
+}
+
+// Accepted checks a completed delivery without reserving the key or sending mail.
+func (s *Repository) Accepted(ctx context.Context, request CreateFeedbackRequest) (bool, error) {
+	value, err := s.redis.Get(ctx, request.key()).Result()
+	if errors.Is(err, redis.Nil) {
+		return false, nil
+	}
+
+	return value == request.digest(), errutil.Wrap(err, "look up delivered feedback")
+}
+
+func (s *Repository) renewLease(ctx context.Context, key, pending string) {
+	ticker := time.NewTicker(leaseRenewalInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			commandCtx, cancel := context.WithTimeout(ctx, redisTimeout)
+			renewed, err := renewDelivery.Run(commandCtx, s.redis, []string{key}, pending, pendingTTL.Milliseconds()).
+				Int64()
+
+			cancel()
+
+			if err != nil && ctx.Err() == nil {
+				logging.Errorf("renew feedback delivery lease: %s", err)
+			} else if renewed == 0 {
+				return
+			}
+		}
+	}
 }

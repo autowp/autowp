@@ -8,6 +8,7 @@ import {Router, RouterLink} from '@angular/router';
 import {CreateFeedbackRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
 import {GrpcStatusEvent} from '@ngx-grpc/common';
+import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ReCaptchaService} from '@services/recaptcha';
@@ -30,6 +31,7 @@ import {ToastsService} from '../toasts/toasts.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Feedback implements OnInit {
+  readonly #auth = inject(AuthService);
   readonly #destroyRef = inject(DestroyRef);
   readonly #autowpClient = inject(AutowpClient);
   readonly #router = inject(Router);
@@ -52,11 +54,12 @@ export class Feedback implements OnInit {
   private readonly captcha = viewChild(RecaptchaComponent);
   readonly #key = submissionKey();
 
+  readonly #retry = signal('');
   readonly #model = signal({captcha: '', email: '', message: '', name: ''});
 
   protected readonly form = form(this.#model, (path) => {
     disabled(path, {when: ({state}) => state.submitting()});
-    required(path.captcha, {when: () => this.captchaRequired()});
+    required(path.captcha, {when: () => this.captchaRequired() && this.#retry() !== this.payload()});
     required(path.email);
     email(path.email);
     maxCodePoints(path.email, 255);
@@ -70,16 +73,22 @@ export class Feedback implements OnInit {
     this.#pageEnv.set({pageId: PageId.FEEDBACK});
   }
 
+  private payload() {
+    const {email, name, message} = this.#model();
+    return JSON.stringify([this.#auth.account(), email.trim(), name.trim(), message.trim()]);
+  }
+
   protected submit(): void {
     void submit(this.form, async () => {
       this.invalidParams.set({});
       const value = this.#model();
+      const payload = this.payload();
 
       try {
         await firstValueFrom(
           this.#autowpClient.createFeedback(
             new CreateFeedbackRequest({
-              requestId: this.#key({email: value.email.trim(), name: value.name.trim(), message: value.message.trim()}),
+              requestId: this.#key({payload}),
               feedback: {
                 captcha: this.captchaRequired() ? value.captcha : '',
                 email: value.email,
@@ -93,18 +102,23 @@ export class Feedback implements OnInit {
           void this.#router.navigate(['/feedback/sent']);
         }
       } catch (error: unknown) {
-        if (this.#destroyRef.destroyed) return;
-        this.captcha()?.reset();
-        this.form.captcha().value.set('');
-        const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
-        if (violations.length > 0) {
-          this.invalidParams.set(fieldViolations2InvalidParams(violations));
-          if (Object.hasOwn(this.invalidParams(), 'captcha')) this.captchaRequired.set(true);
-        } else {
-          this.#toastService.handleError(error);
-        }
+        this.handleSubmissionError(error, payload);
       }
     });
+  }
+
+  private handleSubmissionError(error: unknown, payload: string): void {
+    if (this.#destroyRef.destroyed) return;
+    this.captcha()?.reset();
+    this.form.captcha().value.set('');
+    const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
+    this.#retry.set(violations.length ? '' : payload);
+    if (violations.length > 0) {
+      this.invalidParams.set(fieldViolations2InvalidParams(violations));
+      if (Object.hasOwn(this.invalidParams(), 'captcha')) this.captchaRequired.set(true);
+    } else {
+      this.#toastService.handleError(error);
+    }
   }
 
   protected resolved(captchaResponse: null | string): void {

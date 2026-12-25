@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/google/uuid"
@@ -66,10 +67,24 @@ func TestFeedbackRetry(t *testing.T) {
 	release := sync.OnceFunc(func() { close(sender.release) })
 	defer release()
 
+	key := request.key()
+	ttl, err := client.PTTL(t.Context(), key).Result()
+	require.NoError(t, err)
+	require.Positive(t, ttl)
+	require.LessOrEqual(t, ttl, pendingTTL)
+	accepted, err := repo.Accepted(t.Context(), request)
+	require.NoError(t, err)
+	require.False(t, accepted)
 	require.ErrorIs(t, repo.Create(t.Context(), request), ErrPending)
 	cancel()
 	release()
 	require.NoError(t, <-first)
+	accepted, err = repo.Accepted(t.Context(), request)
+	require.NoError(t, err)
+	require.True(t, accepted)
+	ttl, err = client.PTTL(t.Context(), key).Result()
+	require.NoError(t, err)
+	require.Greater(t, ttl, receiptTTL-time.Minute)
 	require.NoError(t, repo.Create(t.Context(), request))
 	request.Message = "changed"
 	require.ErrorIs(t, repo.Create(t.Context(), request), ErrConflict)

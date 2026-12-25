@@ -1,8 +1,17 @@
-import type {OnChanges, SimpleChanges} from '@angular/core';
 import type {ContentReportEntityType} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {ChangeDetectionStrategy, Component, inject, Injector, input, signal, viewChild} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  Injector,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
 import {ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
@@ -30,7 +39,7 @@ import {reportFieldErrors, reportMessageLimit} from './report-validation';
   styleUrl: './report-button.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ReportButton implements OnChanges {
+export class ReportButton {
   readonly #autowp = inject(AutowpClient);
   readonly #injector = inject(Injector);
   readonly #auth = inject(AuthService);
@@ -58,6 +67,7 @@ export class ReportButton implements OnChanges {
 
   private readonly captcha = viewChild(RecaptchaComponent);
   #key = submissionKey();
+  readonly #retry = signal('');
 
   // Only fetched once the form is open for an anonymous visitor - authenticated reports need no
   // captcha, and this keeps the site key off every picture/comment view.
@@ -73,26 +83,36 @@ export class ReportButton implements OnChanges {
 
   protected form = this.createForm();
 
-  ngOnChanges(changes: SimpleChanges<ReportButton>): void {
-    const {entityId, entityType} = changes;
-    if ((entityId && !entityId.firstChange) || (entityType && !entityType.firstChange)) {
-      this.open.set(false);
-      this.done.set(false);
-      this.invalidParams.set({});
-      // A pending submission still owns the previous form's submitting state.
-      this.#key = submissionKey();
-      this.form = this.createForm();
-    }
+  constructor() {
+    effect(() => {
+      this.#auth.account();
+      this.entityId();
+      this.entityType();
+      untracked(() => {
+        this.open.set(false);
+        this.done.set(false);
+        this.invalidParams.set({});
+        this.#retry.set('');
+        this.#key = submissionKey();
+        this.form = this.createForm();
+      });
+    });
   }
 
   private createForm() {
+    const model = signal({
+      captcha: '',
+      message: '',
+      reason: String(ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT),
+    });
     return form(
-      signal({captcha: '', message: '', reason: String(ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT)}),
+      model,
       (path) => {
         disabled(path, {when: ({state}) => state.submitting()});
         required(path.captcha, {
           when: () =>
             !this.authenticated() &&
+            this.#retry() !== JSON.stringify([model().reason, model().message.trim()]) &&
             (!this.recaptchaKeyResource.hasValue() || this.recaptchaKeyResource.value().enabled),
         });
         requiredText(path.message);
@@ -117,19 +137,13 @@ export class ReportButton implements OnChanges {
     void submit(current, async () => {
       this.invalidParams.set({});
       const value = current().value();
+      const payload = JSON.stringify([value.reason, value.message.trim()]);
 
       try {
         await firstValueFrom(
           this.#autowp.createContentReport(
             new CreateContentReportRequest({
-              requestId: this.authenticated()
-                ? ''
-                : this.#key({
-                    entityId: this.entityId(),
-                    entityType: this.entityType(),
-                    reason: value.reason,
-                    message: value.message.trim(),
-                  }),
+              requestId: this.#key({payload}),
               captcha: value.captcha,
               entityId: `${this.entityId()}`,
               entityType: this.entityType(),
@@ -151,6 +165,7 @@ export class ReportButton implements OnChanges {
         this.captcha()?.reset();
         current.captcha().value.set('');
         const fields = reportFieldErrors(error);
+        this.#retry.set(fields ? '' : payload);
         if (fields) {
           this.invalidParams.set(fields);
         } else {

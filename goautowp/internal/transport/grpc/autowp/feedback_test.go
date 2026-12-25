@@ -16,14 +16,14 @@ func TestFeedbackLimits(t *testing.T) {
 		Email:   strings.Repeat("a", 64) + "@" + strings.Repeat("b.", 93) + "org",
 		Message: strings.Repeat("汽", 65536),
 	}
-	violations, err := validateFeedback(feedback, false, "")
+	violations, err := validateFeedback(feedback)
 	require.NoError(t, err)
 	require.Empty(t, violations)
 
 	feedback.Name += "!"
 	feedback.Email = "b" + feedback.GetEmail()
 	feedback.Message += "!"
-	violations, err = validateFeedback(feedback, false, "")
+	violations, err = validateFeedback(feedback)
 	require.NoError(t, err)
 	require.Len(t, violations, 3)
 	require.Equal(t, "name", violations[0].GetField())

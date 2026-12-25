@@ -122,25 +122,6 @@ func (s *Server) CreateContentReport(
 		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "message", Description: p})
 	}
 
-	if userCtx.UserID == 0 && s.captchaEnabled {
-		captchaFilter := validation.InputFilter{
-			Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-			Validators: []validation.ValidatorInterface{
-				&validation.NotEmpty{},
-				&validation.Recaptcha{ClientIP: userCtx.IP.String()},
-			},
-		}
-
-		_, captchaProblems, captchaErr := captchaFilter.IsValidString(in.GetCaptcha())
-		if captchaErr != nil {
-			return nil, status.Error(codes.Internal, captchaErr.Error())
-		}
-
-		for _, p := range captchaProblems {
-			fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "captcha", Description: p})
-		}
-	}
-
 	if len(fv) > 0 {
 		return nil, grpcerrors.FieldViolations(fv)
 	}
@@ -155,7 +136,7 @@ func (s *Server) CreateContentReport(
 		reporterIP = userCtx.IP.String()
 	}
 
-	_, err = s.contentReports.Create(ctx, contentreport.CreateOptions{
+	opts := contentreport.CreateOptions{
 		RequestID:  requestID,
 		EntityType: entityType,
 		EntityID:   in.GetEntityId(),
@@ -163,8 +144,26 @@ func (s *Server) CreateContentReport(
 		Message:    message,
 		ReporterID: reporterID,
 		ReporterIP: reporterIP,
-	})
-	if errors.Is(err, contentreport.ErrRequestConflict) {
+	}
+	if !reporterID.Valid && s.captchaEnabled {
+		if requestID != "" {
+			accepted, lookupErr := s.contentReports.Accepted(ctx, opts)
+			if lookupErr != nil {
+				return nil, status.Error(codes.Internal, lookupErr.Error())
+			}
+
+			if accepted {
+				return &emptypb.Empty{}, nil
+			}
+		}
+
+		if err := validateSubmissionCaptcha(in.GetCaptcha(), reporterIP); err != nil {
+			return nil, err
+		}
+	}
+
+	_, err = s.contentReports.Create(ctx, opts)
+	if errors.Is(err, contentreport.ErrRequestConflict) || errors.Is(err, contentreport.ErrReportAlreadyOpen) {
 		return nil, status.Error(codes.AlreadyExists, err.Error())
 	}
 

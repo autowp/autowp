@@ -158,7 +158,7 @@ func (s *Server) CreateFeedback(
 		})
 	}
 
-	fv, err := validateFeedback(fb, s.captchaEnabled, userCtx.IP.String())
+	fv, err := validateFeedback(fb)
 	if err != nil {
 		return nil, err
 	}
@@ -177,13 +177,31 @@ func (s *Server) CreateFeedback(
 		requestID = id.String()
 	}
 
-	err = s.feedback.Create(ctx, feedback.CreateFeedbackRequest{
+	opts := feedback.CreateFeedbackRequest{
 		Name:       fb.GetName(),
 		Email:      fb.GetEmail(),
 		Message:    fb.GetMessage(),
 		RequestID:  requestID,
 		ReporterID: userCtx.UserID,
-	})
+	}
+	if s.captchaEnabled {
+		if requestID != "" {
+			accepted, lookupErr := s.feedback.Accepted(ctx, opts)
+			if lookupErr != nil {
+				return nil, status.Error(codes.Internal, lookupErr.Error())
+			}
+
+			if accepted {
+				return &emptypb.Empty{}, nil
+			}
+		}
+
+		if err := validateSubmissionCaptcha(fb.GetCaptcha(), userCtx.IP.String()); err != nil {
+			return nil, err
+		}
+	}
+
+	err = s.feedback.Create(ctx, opts)
 	switch {
 	case errors.Is(err, feedback.ErrPending):
 		return nil, status.Error(codes.Aborted, err.Error())
@@ -202,8 +220,6 @@ func (s *Server) GetTimezones(context.Context, *emptypb.Empty) (*pb.Timezones, e
 
 func validateFeedback(
 	feedback *pb.Feedback,
-	captchaEnabled bool,
-	ip string,
 ) ([]*errdetails.BadRequest_FieldViolation, error) {
 	var (
 		result   = make([]*errdetails.BadRequest_FieldViolation, 0)
@@ -270,29 +286,28 @@ func validateFeedback(
 		})
 	}
 
-	if captchaEnabled {
-		captchaInputFilter := validation.InputFilter{
-			Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-			Validators: []validation.ValidatorInterface{
-				&validation.NotEmpty{},
-				&validation.Recaptcha{
-					ClientIP: ip,
-				},
-			},
-		}
+	return result, nil
+}
 
-		feedback.Captcha, problems, err = captchaInputFilter.IsValidString(feedback.GetCaptcha())
-		if err != nil {
-			return nil, fmt.Errorf("autowp.validateFeedback: captcha: %w", err)
-		}
-
-		for _, fv := range problems {
-			result = append(result, &errdetails.BadRequest_FieldViolation{
-				Field:       "captcha",
-				Description: fv,
-			})
-		}
+func validateSubmissionCaptcha(token, ip string) error {
+	filter := validation.InputFilter{
+		Filters:    []validation.FilterInterface{&validation.StringTrimFilter{}},
+		Validators: []validation.ValidatorInterface{&validation.NotEmpty{}, &validation.Recaptcha{ClientIP: ip}},
 	}
 
-	return result, nil
+	_, problems, err := filter.IsValidString(token)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if len(problems) == 0 {
+		return nil
+	}
+
+	fields := make([]*errdetails.BadRequest_FieldViolation, 0, len(problems))
+	for _, problem := range problems {
+		fields = append(fields, &errdetails.BadRequest_FieldViolation{Field: "captcha", Description: problem})
+	}
+
+	return grpcerrors.FieldViolations(fields)
 }
