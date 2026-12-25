@@ -1078,9 +1078,37 @@ func (s *Repository) SetPictureItemPerspective(
 	pictureItemType schema.PictureItemType,
 	perspective int32,
 	userID int64,
-) error {
+	expected int32,
+) (bool, error) {
 	if pictureItemType != schema.PictureItemTypeContent {
-		return errIsAllowedForPictureItemContentOnly
+		return false, errIsAllowedForPictureItemContentOnly
+	}
+
+	link := goqu.And(
+		schema.PictureItemTablePictureIDCol.Eq(pictureID),
+		schema.PictureItemTableItemIDCol.Eq(itemID),
+		schema.PictureItemTableTypeCol.Eq(pictureItemType),
+	)
+
+	var current int32
+
+	found, err := s.db.From(schema.PictureItemTable).
+		Select(goqu.COALESCE(schema.PictureItemTablePerspectiveIDCol, 0)).
+		Where(link).ForUpdate(goqu.Wait).ScanValContext(ctx, &current)
+	if err != nil {
+		return false, fmt.Errorf("read perspective: %w", err)
+	}
+
+	if !found {
+		return false, sql.ErrNoRows
+	}
+
+	if current == perspective {
+		return false, nil
+	}
+
+	if expected != current {
+		return false, ErrPerspectiveChanged
 	}
 
 	result, err := s.db.Update(schema.PictureItemTable).
@@ -1094,14 +1122,14 @@ func (s *Repository) SetPictureItemPerspective(
 				Int64: userID,
 			},
 		}).
-		Where(
-			schema.PictureItemTablePictureIDCol.Eq(pictureID),
-			schema.PictureItemTableItemIDCol.Eq(itemID),
-			schema.PictureItemTableTypeCol.Eq(pictureItemType),
-		).
+		Where(link).
 		Executor().ExecContext(ctx)
 
-	return checkLinkUpdate(result, err)
+	if err := checkLinkUpdate(result, err); err != nil {
+		return false, err
+	}
+
+	return true, nil
 }
 
 func checkLinkUpdate(result sql.Result, err error) error {
@@ -1125,7 +1153,8 @@ var (
 	ErrSuppressedCredit = errors.New(
 		"author info for this picture was withheld under a GDPR request and cannot be re-added",
 	)
-	ErrLinkExists = errors.New("destination link already exists")
+	ErrPerspectiveChanged = errors.New("picture item perspective changed")
+	ErrLinkExists         = errors.New("destination link already exists")
 )
 
 func (s *Edit) SetPictureItemItemID(
@@ -3351,6 +3380,7 @@ func (s *Repository) attachPictureItems(ctx context.Context, pictureID int64, op
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errCombinationNotAllowed) {
 			return ErrInvalidUploadItem
 		}
+
 		if err != nil {
 			return err
 		}
@@ -3365,6 +3395,7 @@ func (s *Repository) attachPictureItems(ctx context.Context, pictureID int64, op
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errCombinationNotAllowed) {
 			return ErrInvalidUploadAuthor
 		}
+
 		if err != nil {
 			return err
 		}

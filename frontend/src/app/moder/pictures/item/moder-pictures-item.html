@@ -186,7 +186,11 @@
                     <a
                       class="btn btn-secondary"
                       [routerLink]="['/moder/pictures', picture.id, 'move']"
-                      [queryParams]="{src_item_id: item.itemId, src_type: item.type}"
+                      [queryParams]="{
+                        src_item_id: item.itemId,
+                        src_type: item.type,
+                        src_perspective: item.perspectiveId || null,
+                      }"
                     >
                       <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>
                       <ng-container i18n>move to</ng-container> …
@@ -224,6 +228,7 @@
                               [queryParams]="{
                                 src_item_id: item.itemId,
                                 src_type: item.type,
+                                src_perspective: item.perspectiveId || null,
                                 brand_id: itemParentCache.parentId,
                               }"
                             >

@@ -129,21 +129,7 @@
             @if ($count > 1) {
               <div [innerHTML]="pictureItem.item?.nameHtml"></div>
             }
-            @if (perspectiveForm[$index]; as row) {
-              <label class="d-block">
-                <span class="visually-hidden" i18n>Perspective</span>
-                <select
-                  class="form-select form-select-sm me-1 mb-2"
-                  [formField]="row.perspective"
-                  (change)="savePerspective(pictureItem, $index)"
-                >
-                  <option [value]="0">--</option>
-                  @for (item of perspectiveOptions$ | async; track item.id) {
-                    <option [value]="item.id">{{ item.name }}</option>
-                  }
-                </select>
-              </label>
-            }
+            <app-moder-pictures-perspective-picker [item]="pictureItem" />
           }
         </div>
       }

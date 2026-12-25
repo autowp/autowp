@@ -52,6 +52,11 @@ import (
 )
 
 const (
+	pictureTakenDateField   = "taken_date"
+	picturePointField       = "point"
+	pictureStatusField      = "status"
+	pictureCropField        = "crop"
+	pictureCopyrightsField  = "copyrights"
 	pictureLicenseField     = "license"
 	moderationTimeout       = 30 * time.Second
 	newboxPicturesPerPage   = 60
@@ -636,9 +641,30 @@ func (s *Server) UpdatePictureItem(
 	values := in.GetPictureItem()
 	maskPaths := in.GetUpdateMask().GetPaths()
 
+	if len(maskPaths) == 0 || values.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	var updateCrop, updatePerspective bool
+
+	for _, path := range maskPaths {
+		switch path {
+		case pictureCropField:
+			updateCrop = true
+		case "perspective_id":
+			updatePerspective = true
+
+			if values.GetPerspectiveId() < 0 || in.GetExpectedPerspectiveId() < 0 ||
+				values.GetType() != pb.PictureItemType_PICTURE_ITEM_CONTENT {
+				return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+			}
+		default:
+			return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+		}
+	}
+
 	var area pictures.PictureItemArea
 
-	updateCrop := util.Contains(maskPaths, "crop")
 	if updateCrop {
 		if !util.Contains(userCtx.Roles, users.RoleModer) {
 			return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
@@ -651,14 +677,16 @@ func (s *Server) UpdatePictureItem(
 	}
 
 	return s.editItem(ctx, values.GetPictureId(), []int64{values.GetItemId()}, func(change *pictureEdit) error {
+		change.skipFlush = true
+
 		if updateCrop {
 			if err := change.setPictureItemArea(ctx, in, userCtx, area); err != nil {
 				return err
 			}
 		}
 
-		if util.Contains(maskPaths, "perspective_id") {
-			return change.setPictureItemPerspective(ctx, values, userCtx)
+		if updatePerspective {
+			return change.setPictureItemPerspective(ctx, values, userCtx, in.GetExpectedPerspectiveId())
 		}
 
 		return nil
@@ -677,7 +705,7 @@ func (s *Server) SetPictureItemItemID(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if in.GetPerspectiveId() < 0 ||
+	if in.GetPerspectiveId() < 0 || in.GetExpectedPerspectiveId() < 0 ||
 		(in.GetPerspectiveId() != 0 && in.GetType() != pb.PictureItemType_PICTURE_ITEM_CONTENT) {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
@@ -714,7 +742,7 @@ func (s *Server) SetPictureItemItemID(
 				return change.setPictureItemPerspective(ctx, &pb.PictureItem{
 					PictureId: in.GetPictureId(), ItemId: in.GetNewItemId(),
 					Type: in.GetType(), PerspectiveId: in.GetPerspectiveId(),
-				}, userCtx)
+				}, userCtx, in.GetExpectedPerspectiveId())
 			default:
 				return nil
 			}
@@ -781,6 +809,10 @@ func (s *Server) CreatePictureItem(
 
 	if userCtx.UserID == 0 {
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
+	}
+
+	if in.GetPerspectiveId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	return s.editItem(ctx, in.GetPictureId(), []int64{in.GetItemId()}, func(change *pictureEdit) error {
@@ -902,7 +934,13 @@ func (s *Server) AcceptReplacePicture(
 }
 
 // moderOnlyUpdatePictureFields are UpdatePictureRequest mask paths that require RoleModer regardless of ownership.
-var moderOnlyUpdatePictureFields = []string{"special_name", "taken_date", "status", "copyrights", "point"}
+var moderOnlyUpdatePictureFields = []string{
+	"special_name",
+	pictureTakenDateField,
+	pictureStatusField,
+	pictureCopyrightsField,
+	picturePointField,
+}
 
 func (s *Server) UpdatePicture(
 	ctx context.Context,
@@ -928,7 +966,14 @@ func (s *Server) UpdatePicture(
 
 	for _, path := range maskPaths {
 		switch path {
-		case "special_name", "taken_date", "status", "copyrights", "point", "crop", pictureLicenseField, "source_url":
+		case "special_name",
+			pictureTakenDateField,
+			pictureStatusField,
+			pictureCopyrightsField,
+			picturePointField,
+			pictureCropField,
+			pictureLicenseField,
+			"source_url":
 		default:
 			return nil, status.Errorf(codes.InvalidArgument, "unknown picture update path: %s", path)
 		}
@@ -940,7 +985,7 @@ func (s *Server) UpdatePicture(
 	}
 
 	var inDate takenDate
-	if util.Contains(maskPaths, "taken_date") {
+	if util.Contains(maskPaths, pictureTakenDateField) {
 		inDate, err = parseTakenDate(values.GetTakenDate())
 		if err != nil {
 			return nil, err
@@ -2103,7 +2148,7 @@ func (s *pictureEdit) setPictureItemArea(
 }
 
 func (s *pictureEdit) setPictureItemPerspective(
-	ctx context.Context, values *pb.PictureItem, userCtx authn.User,
+	ctx context.Context, values *pb.PictureItem, userCtx authn.User, expected int32,
 ) error {
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
 		pictureID := values.GetPictureId()
@@ -2126,11 +2171,21 @@ func (s *pictureEdit) setPictureItemPerspective(
 
 	pictureItemType := picturemapper.ItemTypeFromProto(values.GetType())
 
-	err := s.edit.SetPictureItemPerspective(
-		ctx, values.GetPictureId(), values.GetItemId(), pictureItemType, values.GetPerspectiveId(), userCtx.UserID,
+	changed, err := s.edit.SetPictureItemPerspective(
+		ctx,
+		values.GetPictureId(),
+		values.GetItemId(),
+		pictureItemType,
+		values.GetPerspectiveId(),
+		userCtx.UserID,
+		expected,
 	)
 	if err != nil {
 		return moderationError(err)
+	}
+
+	if !changed {
+		return nil
 	}
 
 	err = s.record(ctx, audit.Event{
@@ -2996,7 +3051,8 @@ func moderationError(err error) error {
 		return status.Error(codes.FailedPrecondition, err.Error())
 	}
 
-	if errors.Is(err, pictures.ErrStatusChanged) || errors.Is(err, sampler.ErrCropChanged) {
+	if errors.Is(err, pictures.ErrPerspectiveChanged) || errors.Is(err, pictures.ErrStatusChanged) ||
+		errors.Is(err, sampler.ErrCropChanged) {
 		return status.Error(codes.Aborted, err.Error())
 	}
 
@@ -3149,28 +3205,28 @@ func (s *pictureEdit) update(
 		}
 	}
 
-	if util.Contains(maskPaths, "status") {
+	if util.Contains(maskPaths, pictureStatusField) {
 		err = s.setPictureStatus(ctx, pictureID, values.GetStatus(), userCtx)
 		if err != nil {
 			return err
 		}
 	}
 
-	if util.Contains(maskPaths, "copyrights") {
+	if util.Contains(maskPaths, pictureCopyrightsField) {
 		err = s.setPictureCopyrights(ctx, pictureID, values.GetCopyrights(), userCtx)
 		if err != nil {
 			return err
 		}
 	}
 
-	if util.Contains(maskPaths, "point") {
+	if util.Contains(maskPaths, picturePointField) {
 		err = s.setPicturePoint(ctx, pictureID, values.GetPoint(), userCtx)
 		if err != nil {
 			return err
 		}
 	}
 
-	if util.Contains(maskPaths, "crop") {
+	if util.Contains(maskPaths, pictureCropField) {
 		err = s.setPictureCrop(ctx, pictureID, values.GetCrop(), request.GetExpectedCrop(), userCtx)
 		if err != nil {
 			return err

@@ -481,19 +481,35 @@ func TestPictureItemAreaAndPerspective(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	_, err = client.UpdatePictureItem(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
-		&pb.UpdatePictureItemRequest{
-			PictureItem: &pb.PictureItem{
-				PictureId:     pictureID,
-				ItemId:        itemID,
-				Type:          pb.PictureItemType_PICTURE_ITEM_CONTENT,
-				PerspectiveId: 0,
-			},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"perspective_id"}},
-		},
-	)
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	db, err := cnt.GoquDB(ctx)
 	require.NoError(t, err)
+
+	events := db.From(schema.LogEventPictureTable).Where(schema.LogEventPictureTablePictureIDCol.Eq(pictureID))
+	before, err := events.CountContext(ctx)
+	require.NoError(t, err)
+
+	update := func(expected, desired int32, paths ...string) codes.Code {
+		_, err := client.UpdatePictureItem(authCtx, &pb.UpdatePictureItemRequest{
+			PictureItem: &pb.PictureItem{
+				PictureId: pictureID, ItemId: itemID, Type: pb.PictureItemType_PICTURE_ITEM_CONTENT,
+				PerspectiveId: desired,
+			},
+			ExpectedPerspectiveId: expected,
+			UpdateMask:            &fieldmaskpb.FieldMask{Paths: paths},
+		})
+
+		return status.Code(err)
+	}
+	require.Equal(t, codes.OK, update(0, 1, "perspective_id"))
+	require.Equal(t, codes.Aborted, update(0, 0, "perspective_id"))
+	require.Equal(t, codes.InvalidArgument, update(1, -1, "perspective_id"))
+	require.Equal(t, codes.InvalidArgument, update(1, 0, "perspective_id", "perspectiv_id"))
+
+	after, err := events.CountContext(ctx)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	require.Equal(t, codes.OK, update(1, 0, "perspective_id"))
 }
 
 func TestPictureItemSetPictureItemItemID(t *testing.T) {

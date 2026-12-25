@@ -2547,6 +2547,7 @@ message UpdatePictureItemRequest {
   PictureItem picture_item = 1;
   google.protobuf.FieldMask update_mask = 2;
   PictureCrop expected_crop = 3;
+  int32 expected_perspective_id = 4;
 }
 
 message SetPictureItemItemIDRequest {
@@ -2556,6 +2557,7 @@ message SetPictureItemItemIDRequest {
   int64 new_item_id = 4;
   // Zero preserves the existing perspective.
   int32 perspective_id = 5;
+  int32 expected_perspective_id = 6;
 }
 
 message DeletePictureItemRequest {

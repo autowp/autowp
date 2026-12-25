@@ -46,6 +46,7 @@ interface SelectItemParams {
 
 interface SrcSelection {
   id: string;
+  perspectiveId: number;
   srcItemID: null | string;
   srcType: PictureItemType;
 }
@@ -53,15 +54,19 @@ interface SrcSelection {
 function moveSource(id: string, params: ParamMap): null | SrcSelection {
   const srcItemID = params.get('src_item_id');
   const rawType = params.get('src_type');
+  const rawPerspective = params.get('src_perspective') ?? '0';
+  if (!/^\d+$/u.test(rawPerspective) || Number(rawPerspective) > 2_147_483_647) return null;
+  const perspectiveId = Number(rawPerspective);
   if (!/^[1-9]\d*$/u.test(id)) return null;
-  if (srcItemID === null && rawType === null) return {id, srcItemID, srcType: PictureItemType.PICTURE_ITEM_UNKNOWN};
+  if (srcItemID === null && rawType === null)
+    return {id, srcItemID, perspectiveId, srcType: PictureItemType.PICTURE_ITEM_UNKNOWN};
   if (!srcItemID || !/^[1-9]\d*$/u.test(srcItemID)) return null;
   for (const srcType of [
     PictureItemType.PICTURE_ITEM_CONTENT,
     PictureItemType.PICTURE_ITEM_AUTHOR,
     PictureItemType.PICTURE_ITEM_COPYRIGHTS,
   ]) {
-    if (rawType === String(srcType)) return {id, srcItemID, srcType};
+    if (rawType === String(srcType)) return {id, srcItemID, perspectiveId, srcType};
   }
   return null;
 }
@@ -205,10 +210,20 @@ export class ModerPicturesItemMove implements OnInit {
     });
   }
 
-  protected async selectItem({selection, src: {id, srcItemID, srcType}}: SelectItemParams): Promise<void> {
+  protected async selectItem({
+    selection,
+    src: {id, srcItemID, srcType, perspectiveId: expectedPerspectiveId},
+  }: SelectItemParams): Promise<void> {
     const route = this.#route.snapshot;
     const current = moveSource(route.paramMap.get('id') ?? '', route.queryParamMap);
-    if (this.saving() || current?.id !== id || current.srcItemID !== srcItemID || current.srcType !== srcType) return;
+    if (
+      this.saving() ||
+      current?.id !== id ||
+      current.srcItemID !== srcItemID ||
+      current.srcType !== srcType ||
+      current.perspectiveId !== expectedPerspectiveId
+    )
+      return;
     const navigation = this.#router.lastSuccessfulNavigation();
     const perspectiveId = selection.perspectiveId;
     this.saving.set(true);
@@ -221,6 +236,7 @@ export class ModerPicturesItemMove implements OnInit {
                 itemId: srcItemID,
                 newItemId: selection.itemId,
                 type: srcType,
+                expectedPerspectiveId,
                 perspectiveId,
               }),
             )
