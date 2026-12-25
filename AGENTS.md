@@ -53,6 +53,10 @@ before building either side, so a proto change without regenerating output will 
   the handler applies only the fields listed in `update_mask.GetPaths()`. Do not add per-field
   scalar `UpdateXxxRequest` messages.
 
+- For a list scoped to a required parent ID, return `InvalidArgument` for an invalid ID,
+  `NotFound` for a missing parent, and a successful empty list for an existing parent with no
+  entries. Apply the same ID validation to adjacent read and write RPCs for that resource.
+
 ## Cross-cutting notes
 
 - **Cancellation during mutations** — an HTTP/gRPC client can disconnect or cancel its request at
