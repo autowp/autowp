@@ -17128,6 +17128,10 @@ Cancella utente
         </context-group>
         <target state="translated">Il tuo voto è stato registrato. Questi risultati sono precedenti al tuo voto.</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">La tua segnalazione è già in esame.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

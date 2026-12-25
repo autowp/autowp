@@ -17126,6 +17126,10 @@ Supprimer l'utilisateur
         </context-group>
         <target state="translated">Votre vote a été enregistré. Les résultats affichés sont ceux qui précèdent votre vote.</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">Votre signalement est déjà en cours de traitement.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

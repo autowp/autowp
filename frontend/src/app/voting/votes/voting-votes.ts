@@ -5,7 +5,6 @@ import {VotingsClient} from '@grpc/spec.pbsc';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {map, switchMap} from 'rxjs';
 
 import {UserLink} from '../../user/user/user-link';
 
@@ -26,17 +25,14 @@ export class VotingVotes {
 
   protected readonly votesResource = rxResource({
     params: () => ({id: this.variantID(), afterUserId: this.cursors().at(-1) ?? '0'}),
-    stream: ({params}) =>
-      this.#votingClient.getVotingVariantVotes(new VotingRequest(params)).pipe(
-        switchMap((response) =>
-          this.#userService.getUserMap$(response.userIds).pipe(
-            map((users) => ({
-              rows: response.userIds.map((id) => ({id, user: users.get(id)})),
-              next: response.nextAfterUserId,
-            })),
-          ),
-        ),
-      ),
+    stream: ({params}) => this.#votingClient.getVotingVariantVotes(new VotingRequest(params)),
+  });
+  protected readonly profilesResource = rxResource({
+    params: () => {
+      const ids = this.votesResource.hasValue() ? this.votesResource.value().userIds : undefined;
+      return ids?.length ? ids : undefined;
+    },
+    stream: ({params}) => this.#userService.getUserMap$(params),
   });
   protected next(cursor: string) {
     this.cursors.update((history) => [...history, cursor]);

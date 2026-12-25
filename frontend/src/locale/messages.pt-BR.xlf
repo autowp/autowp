@@ -17104,6 +17104,10 @@ Use o mesmo botão, formulário ou o mesmo endereço para denunciar material que
         </context-group>
         <target state="translated">Seu voto foi registrado. Estes resultados são anteriores ao seu voto.</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">Sua denúncia já está em análise.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

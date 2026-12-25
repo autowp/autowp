@@ -17097,6 +17097,10 @@ Use the same button, form, or email address to report material that infringes a 
         </context-group>
         <target state="translated">Ваш голас залічаны. Паказаны вынікі да вашага галасавання.</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">Ваша скарга ўжо разглядаецца.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

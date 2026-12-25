@@ -17692,6 +17692,10 @@ Transmission is not considered</source>
         </context-group>
         <target state="translated">投票を受け付けました。表示されているのは投票前の結果です。</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">この通報はすでに受け付けています。</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

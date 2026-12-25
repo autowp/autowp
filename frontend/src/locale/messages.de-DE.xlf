@@ -17692,6 +17692,10 @@ Getriebe wird nicht berücksichtigt</target>
         </context-group>
         <target state="translated">Ihre Stimme wurde gezählt. Angezeigt wird der Stand vor Ihrer Stimmabgabe.</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">Ihre Meldung liegt bereits zur Prüfung vor.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -146,30 +146,36 @@ func insertReport(ctx context.Context, db *goqu.Database, opts CreateOptions) (i
 
 func (s *Repository) Accepted(ctx context.Context, opts CreateOptions) (bool, error) {
 	id, err := previousReport(ctx, s.db, opts)
+	if errors.Is(err, ErrRequestConflict) {
+		return false, nil
+	}
 
 	return id != 0, errutil.Wrap(err, "check report receipt")
 }
 
 func previousReport(ctx context.Context, db *goqu.Database, opts CreateOptions) (int64, error) {
-	var id int64
-	reporter := schema.ContentReportTableReporterIDCol.IsNull()
-	if opts.ReporterID.Valid {
-		reporter = schema.ContentReportTableReporterIDCol.Eq(opts.ReporterID.Int64)
-	}
+	var row schema.ContentReportRow
 
-	_, err := db.From(schema.ContentReportTable).Select(schema.ContentReportTableIDCol).
-		Where(schema.ContentReportTableRequestIDCol.Eq(opts.RequestID),
-			reporter,
-			schema.ContentReportTableMessageCol.Eq(opts.Message),
-			schema.ContentReportTableReasonCol.Eq(opts.Reason),
-			schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
-			schema.ContentReportTableEntityIDCol.Eq(opts.EntityID)).
-		ScanValContext(ctx, &id)
+	found, err := db.From(schema.ContentReportTable).
+		Select(schema.ContentReportTableIDCol, schema.ContentReportTableReporterIDCol,
+			schema.ContentReportTableMessageCol, schema.ContentReportTableReasonCol,
+			schema.ContentReportTableEntityTypeCol, schema.ContentReportTableEntityIDCol).
+		Where(schema.ContentReportTableRequestIDCol.Eq(opts.RequestID)).
+		ScanStructContext(ctx, &row)
 	if err != nil {
 		return 0, fmt.Errorf("read previous report: %w", err)
 	}
 
-	return id, nil
+	if !found {
+		return 0, nil
+	}
+
+	if row.ReporterID != opts.ReporterID || row.Message != opts.Message || row.Reason != opts.Reason ||
+		row.EntityType != opts.EntityType || row.EntityID != opts.EntityID {
+		return 0, ErrRequestConflict
+	}
+
+	return row.ID, nil
 }
 
 // ListOptions filters the moderation queue.

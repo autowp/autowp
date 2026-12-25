@@ -17103,6 +17103,10 @@ Use the same button, form, or email address to report material that infringes a 
         </context-group>
         <target state="translated">Ваш голос учтён. Показаны результаты до вашего голосования.</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">Ваша жалоба уже находится на рассмотрении.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

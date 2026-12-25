@@ -17110,6 +17110,10 @@ Use the same button, form, or email address to report material that infringes a 
         </context-group>
         <target state="translated">ההצבעה שלך נרשמה. אלו התוצאות שלפני ההצבעה שלך.</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">הדיווח שלך כבר בטיפול.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

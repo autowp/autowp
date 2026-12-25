@@ -13,6 +13,8 @@ import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {hasGrpcStatus} from 'app/grpc';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {RecaptchaComponent, RecaptchaModule} from 'ng-recaptcha-2';
 import {firstValueFrom} from 'rxjs';
 
@@ -40,7 +42,7 @@ export class ReportButton {
   public readonly large = input(false);
 
   protected readonly open = signal(false);
-  protected readonly done = signal(false);
+  protected readonly done = signal<'alreadyOpen' | 'sent' | undefined>(undefined);
   protected readonly invalidParams = signal<InvalidParams>({});
 
   protected readonly authenticated = this.#auth.authenticated;
@@ -95,7 +97,7 @@ export class ReportButton {
       this.entityType();
       untracked(() => {
         this.open.set(false);
-        this.done.set(false);
+        this.done.set(undefined);
         this.invalidParams.set({});
         this.#retry.set('');
         this.#key = submissionKey();
@@ -138,11 +140,16 @@ export class ReportButton {
           ),
         );
         if (key === this.#key) {
-          this.done.set(true);
+          this.done.set('sent');
           this.open.set(false);
         }
       } catch (error: unknown) {
         if (key !== this.#key) {
+          return;
+        }
+        if (hasGrpcStatus(error, StatusCode.FAILED_PRECONDITION)) {
+          this.done.set('alreadyOpen');
+          this.open.set(false);
           return;
         }
         this.captcha()?.reset();

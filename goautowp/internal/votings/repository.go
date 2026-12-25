@@ -79,7 +79,7 @@ func (s *Repository) Voting(
 	}
 
 	st := Voting{VotingRow: rows[0].VotingRow}
-	st.CanVote = eligible(&st.VotingRow, userID)
+	st.CanVote = rows[0].VariantID.Valid && eligible(&st.VotingRow, userID)
 
 	vvRows := make([]*VotingVariant, 0, len(rows))
 	for _, row := range rows {
@@ -174,6 +174,10 @@ func (s *Repository) Vote(
 	variantIDs []int32,
 	userID int64,
 ) (bool, error) {
+	if userID <= 0 {
+		return false, nil
+	}
+
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return false, fmt.Errorf("begin poll vote: %w", err)
@@ -192,10 +196,6 @@ func (s *Repository) Vote(
 
 	if !found {
 		return false, sql.ErrNoRows
-	}
-
-	if userID <= 0 {
-		return false, nil
 	}
 
 	previous, err := ballot(ctx, tx, &voting, userID)

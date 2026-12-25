@@ -196,6 +196,15 @@ func TestClosedReportRetry(t *testing.T) {
 	other.RequestID = uuid.NewString()
 	_, err = repo.Create(ctx, other)
 	require.ErrorIs(t, err, ErrReportAlreadyOpen)
+
+	other.Message = "A different report"
+	_, err = repo.Create(ctx, other)
+	require.NoError(t, err)
+
+	other.RequestID = opts.RequestID
+	_, err = repo.Create(ctx, other)
+	require.ErrorIs(t, err, ErrRequestConflict)
+
 	_, won, err := repo.Resolve(ctx, first, opts.ReporterID.Int64, true, "")
 	require.NoError(t, err)
 	require.True(t, won)

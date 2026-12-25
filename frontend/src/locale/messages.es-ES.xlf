@@ -17106,6 +17106,10 @@ Utilice el mismo botón, formulario o la misma dirección para denunciar materia
         </context-group>
         <target state="translated">Tu voto se ha registrado. Se muestran los resultados anteriores a tu voto.</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">Tu denuncia ya está en trámite.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -16811,6 +16811,9 @@ Transmission is not considered</source>
           <context context-type="linenumber">22</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+      </trans-unit>
     </body>
   </file>
 </xliff>

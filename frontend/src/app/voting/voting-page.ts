@@ -1,7 +1,7 @@
 import type {Voting, VotingVariant} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, NgZone} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
@@ -12,6 +12,7 @@ import {authenticatedParams, AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {browserWindow} from '@utils/browser-window';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {timestampToDate} from '@utils/timestamp';
@@ -31,6 +32,7 @@ import {VotingVotes} from './votes/voting-votes';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VotingPage {
+  readonly #zone = inject(NgZone);
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
   readonly #auth = inject(AuthService);
@@ -38,6 +40,7 @@ export class VotingPage {
   readonly #modalService = inject(NgbModal);
   readonly #toastService = inject(ToastsService);
   readonly #votingClient = inject(VotingsClient);
+  readonly #window = browserWindow();
 
   readonly #votingID = toSignal(
     this.#route.paramMap.pipe(
@@ -84,6 +87,31 @@ export class VotingPage {
   protected readonly CommentsType = CommentsType;
 
   constructor() {
+    effect((onCleanup) => {
+      const win = this.#window;
+      if (!win || !this.votingResource.hasValue()) return;
+      const voting = this.votingResource.value();
+      const now = Date.now();
+      const begin = this.beginDate(voting)?.getTime();
+      const end = this.endDate(voting);
+      const boundary = [begin, end && end.getTime() + 1].find((time) => time !== undefined && time > now);
+      if (boundary === undefined) return;
+
+      let timeout: number;
+      const schedule = () => {
+        const remaining = boundary - Date.now();
+        if (remaining <= 0) {
+          this.#zone.run(() => this.votingResource.reload());
+        } else {
+          timeout = win.setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+        }
+      };
+      this.#zone.runOutsideAngular(schedule);
+      onCleanup(() => {
+        win.clearTimeout(timeout);
+      });
+    });
+
     effect(() => {
       if (isNotFoundError(this.votingResource.error())) {
         this.#notFound.report();

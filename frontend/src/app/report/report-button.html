@@ -1,4 +1,6 @@
-@if (done()) {
+@if (done() === 'alreadyOpen') {
+  <span class="text-muted small" i18n="@@report-already-open">Your report is already open.</span>
+} @else if (done() === 'sent') {
   <span class="text-muted small"><ng-container i18n>Thank you — your report has been sent.</ng-container></span>
 } @else {
   <button

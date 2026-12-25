@@ -17101,6 +17101,10 @@ Use the same button, form, or email address to report material that infringes a 
         </context-group>
         <target state="translated">您的投票已记录。这里显示的是您投票前的结果。</target>
       </trans-unit>
+      <trans-unit id="report-already-open" datatype="html">
+        <source>Your report is already open.</source>
+        <target state="translated">你的举报已在处理中。</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

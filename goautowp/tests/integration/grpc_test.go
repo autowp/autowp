@@ -4,11 +4,13 @@ import (
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
+	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
@@ -87,4 +89,44 @@ func TestGuestReportRetries(t *testing.T) {
 		require.NoError(t, err)
 		require.EqualValues(t, 1, count)
 	}
+}
+
+func TestOpenReportFromAnotherTab(t *testing.T) {
+	t.Parallel()
+	token, err := cnt.Keycloak().
+		Login(t.Context(), keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+	ctx := metadata.AppendToOutgoingContext(t.Context(), authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+
+	client := pb.NewAutowpClient(conn)
+	key := uuid.NewString()
+	request := &pb.CreateContentReportRequest{
+		RequestId:  key,
+		EntityType: pb.ContentReportEntityType_CONTENT_REPORT_ENTITY_TYPE_PICTURE,
+		EntityId:   1,
+		Message:    "Report from another tab " + key,
+		Reason:     pb.ContentReportReason_CONTENT_REPORT_REASON_SPAM,
+	}
+
+	t.Cleanup(func() {
+		_, err := db.Delete(schema.ContentReportTable).
+			Where(schema.ContentReportTableRequestIDCol.Eq(key)).
+			Executor().
+			Exec()
+		require.NoError(t, err)
+	})
+
+	_, err = client.CreateContentReport(ctx, request)
+	require.NoError(t, err)
+
+	request.RequestId = uuid.NewString()
+	_, err = client.CreateContentReport(ctx, request)
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+
+	request.RequestId = key
+	request.Message += " changed"
+	_, err = client.CreateContentReport(ctx, request)
+	require.Equal(t, codes.AlreadyExists, status.Code(err))
 }

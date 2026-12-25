@@ -2,6 +2,7 @@ package integration
 
 import (
 	"database/sql"
+	"math"
 	"testing"
 	"time"
 
@@ -26,6 +27,9 @@ func TestVotingsServiceRegistration(t *testing.T) {
 		Vote: &pb.Vote{Id: -1, VotingVariantVoteIds: []int32{-1}},
 	})
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = client.Vote(t.Context(), &pb.CreateVoteRequest{Vote: &pb.Vote{Id: math.MaxInt32}})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
 
 	_, err = client.GetVotingVariantVotes(t.Context(), &pb.VotingRequest{Id: -1})
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
@@ -55,6 +59,12 @@ func TestConcurrentPollBallots(t *testing.T) {
 		ScanValContext(ctx, &id)
 	require.NoError(t, err)
 	require.True(t, found)
+
+	client := pb.NewVotingsClient(conn)
+	emptyPoll, err := client.GetVoting(ctx, &pb.VotingRequest{Id: id})
+	require.NoError(t, err)
+	require.Empty(t, emptyPoll.GetVariants())
+	require.False(t, emptyPoll.GetCanVote())
 
 	var ids []int32
 
@@ -86,7 +96,6 @@ func TestConcurrentPollBallots(t *testing.T) {
 		require.NoError(t, err)
 	}()
 
-	client := pb.NewVotingsClient(conn)
 	variant := &pb.VotingRequest{Id: ids[0]}
 	empty, err := client.GetVotingVariantVotes(ctx, variant)
 	require.NoError(t, err)

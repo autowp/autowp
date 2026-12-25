@@ -11,8 +11,10 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
+import {tap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
+import {syncPage} from '../../paginator/sync-page';
 import {applyTopicChange, type TopicChange} from '../topic-change';
 import {ForumsTopicList} from '../topic-list/forums-topic-list';
 @Component({
@@ -28,13 +30,18 @@ export class ForumsSubscriptions implements OnInit {
   readonly #auth = inject(AuthService);
   readonly #grpc = inject(ForumsClient);
 
+  readonly #syncPage = syncPage();
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly dataResource = rxResource({
     params: () =>
       this.#auth.account() ? {page: this.page(), account: this.#auth.account(), roles: this.#auth.roles()} : undefined,
     stream: ({params: {page}}) =>
-      this.#grpc.listTopics(new ListTopicsRequest({page, subscription: true, includeLastMessage: true})),
+      this.#grpc.listTopics(new ListTopicsRequest({page, subscription: true, includeLastMessage: true})).pipe(
+        tap((response) => {
+          this.#syncPage(page, response.paginator?.current);
+        }),
+      ),
   });
   protected readonly data = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
 

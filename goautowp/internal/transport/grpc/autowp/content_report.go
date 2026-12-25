@@ -176,7 +176,11 @@ func (s *Server) CreateContentReport(
 	}
 
 	_, err = s.contentReports.Create(ctx, opts)
-	if errors.Is(err, contentreport.ErrRequestConflict) || errors.Is(err, contentreport.ErrReportAlreadyOpen) {
+	if errors.Is(err, contentreport.ErrReportAlreadyOpen) {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+
+	if errors.Is(err, contentreport.ErrRequestConflict) {
 		return nil, status.Error(codes.AlreadyExists, err.Error())
 	}
 
