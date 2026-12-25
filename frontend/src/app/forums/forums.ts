@@ -14,9 +14,10 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
 import {isNotFoundError, notFoundError} from 'app/grpc';
-import {map, of} from 'rxjs';
+import {map, of, tap} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
+import {syncPage} from '../paginator/sync-page';
 import {forumUsers} from './forum-users';
 import {forumId} from './move-themes';
 import {ForumsThemeSummary} from './theme-summary/forums-theme-summary';
@@ -36,6 +37,7 @@ export class Forums {
   readonly #pageEnv = inject(PageEnvService);
   readonly #auth = inject(AuthService);
   readonly #grpc = inject(ForumsClient);
+  readonly #syncPage = syncPage();
 
   readonly #session = computed(() => {
     const account = this.#auth.account();
@@ -84,7 +86,11 @@ export class Forums {
         : undefined;
     },
     stream: ({params: {page, themeID}}) =>
-      this.#grpc.listTopics(new ListTopicsRequest({page, themeId: themeID, includeLastMessage: true})),
+      this.#grpc.listTopics(new ListTopicsRequest({page, themeId: themeID, includeLastMessage: true})).pipe(
+        tap((response) => {
+          this.#syncPage(page, response.paginator?.current);
+        }),
+      ),
   });
 
   protected readonly authors = forumUsers(() =>

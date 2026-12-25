@@ -18,7 +18,6 @@ import {
   ResolveContentReportRequest,
 } from '@grpc/spec.pb';
 import {AutowpClient, CommentsClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
@@ -26,10 +25,12 @@ import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {timestampToDate} from '@utils/timestamp';
+import {hasGrpcStatus} from 'app/grpc';
 import {StatusCode} from 'grpc-web-client/statuscode';
 import {catchError, defer, firstValueFrom, map, throwError} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
+import {syncPage} from '../../paginator/sync-page';
 import {reportMessageLimit} from '../../report/report-validation';
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
@@ -52,6 +53,7 @@ export class ModerContentReports implements OnInit {
   readonly #commentsClient = inject(CommentsClient);
   readonly #userService = inject(UserService);
   readonly #toasts = inject(ToastsService);
+  readonly #syncPage = syncPage();
 
   protected readonly resolved = signal(new Set<string>());
 
@@ -91,6 +93,7 @@ export class ModerContentReports implements OnInit {
           return throwError(() => error);
         }),
         map((response) => {
+          this.#syncPage(page, response.paginator?.current);
           const currentIds = new Set(response.items?.map((item) => item.id));
           this.resolved.update((ids) => new Set([...ids].filter((id) => currentIds.has(id))));
           const previousForms = new Map(this.#rowForms);
@@ -207,7 +210,7 @@ export class ModerContentReports implements OnInit {
         );
       } catch (error: unknown) {
         this.#toasts.handleError(error);
-        if (!(error instanceof GrpcStatusEvent && Object.is(error.statusCode, StatusCode.FAILED_PRECONDITION))) return;
+        if (!hasGrpcStatus(error, StatusCode.FAILED_PRECONDITION)) return;
       }
       this.resolved.update((ids) => new Set(ids).add(row.report.id));
       this.dataResource.reload();

@@ -10,6 +10,8 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
+import {hasGrpcStatus} from 'app/grpc';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
@@ -87,8 +89,10 @@ export class ForumsMoveMessage implements OnInit {
       );
     } catch (error) {
       this.#toastService.handleError(error);
-      this.pending.set(false);
-      return;
+      if (!hasGrpcStatus(error, StatusCode.ABORTED)) {
+        this.pending.set(false);
+        return;
+      }
     }
 
     if (account === this.session() && !this.#destroyRef.destroyed && this.selection() === selection) {

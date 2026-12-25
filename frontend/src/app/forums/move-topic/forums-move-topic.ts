@@ -10,7 +10,8 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {hasGrpcStatus, isNotFoundError, notFoundError} from 'app/grpc';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
@@ -62,7 +63,7 @@ export class ForumsMoveTopic implements OnInit {
 
   protected async selectTheme(topic: Topic, themeId: string) {
     const account = this.session();
-    if (!account || this.pending() || topic.themeId === themeId) return;
+    if (!account || this.pending() || this.topicResource.isLoading() || topic.themeId === themeId) return;
     this.pending.set(true);
     try {
       await firstValueFrom(
@@ -77,6 +78,14 @@ export class ForumsMoveTopic implements OnInit {
       );
     } catch (error) {
       this.#toastService.handleError(error);
+      if (
+        hasGrpcStatus(error, StatusCode.ABORTED) &&
+        account === this.session() &&
+        !this.#destroyRef.destroyed &&
+        this.#topicID() === topic.id
+      ) {
+        this.topicResource.reload();
+      }
       this.pending.set(false);
       return;
     }

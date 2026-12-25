@@ -36,7 +36,7 @@
             <button
               class="btn btn-secondary"
               type="button"
-              [disabled]="pending() || topic.themeId === entry.theme.id"
+              [disabled]="pending() || topicResource.isLoading() || topic.themeId === entry.theme.id"
               (click)="selectTheme(topic, entry.theme.id)"
             >
               {{ entry.label }}
