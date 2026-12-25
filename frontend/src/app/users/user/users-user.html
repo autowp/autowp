@@ -6,9 +6,8 @@
   </ol>
 </nav>
 
-@if (userResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (userResource.value(); as user) {
+<app-resource-status [resource]="userResource" />
+@if (userResource.hasValue() && userResource.value(); as user) {
   @if (user) {
     <div class="page-header">
       <h1>{{ user.name }}</h1>
@@ -53,7 +52,9 @@
           @if (authenticated() === false || blockedByTargetData() === false || isAdmin()) {
             <p>
               <i class="bi bi-reply me-1" aria-hidden="true"></i>
-              <a href="#" i18n (click)="openMessageForm(user)">Send personal message</a>
+              <button type="button" class="btn btn-link p-0" (click)="openMessageForm(user)">
+                <ng-container i18n>Send personal message</ng-container>
+              </button>
             </p>
           }
         }
@@ -139,9 +140,8 @@
             </div>
           }
         }
-        @if (picturesResource.error(); as error) {
-          <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-        } @else if (picturesResource.value(); as pictures) {
+        <app-resource-status [resource]="picturesResource" />
+        @if (picturesResource.hasValue() && picturesResource.value(); as pictures) {
           @if (pictures && pictures.length) {
             <div>
               <h2 i18n>Recent uploads</h2>
@@ -160,12 +160,9 @@
               </div>
             </div>
           }
-        } @else {
-          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
         }
-        @if (commentsResource.error(); as error) {
-          <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-        } @else if (commentsResource.value(); as comments) {
+        <app-resource-status [resource]="commentsResource" />
+        @if (commentsResource.hasValue() && commentsResource.value(); as comments) {
           @if (comments && comments.length > 0) {
             <div>
               <h2>
@@ -188,8 +185,6 @@
               </div>
             </div>
           }
-        } @else {
-          <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
         }
       </div>
       <div class="col-md-6">
@@ -199,13 +194,23 @@
               <div class="col-6">
                 <app-resource-status [resource]="inContactsResource" />
                 @if (inContactsData() === false) {
-                  <button type="submit" class="btn btn-lg btn-contact btn-primary" (click)="setInContacts(user, true)">
+                  <button
+                    type="button"
+                    class="btn btn-lg btn-contact btn-primary"
+                    [disabled]="changingPreference()"
+                    (click)="setInContacts(user, true)"
+                  >
                     <span class="bi bi-plus-circle me-1" aria-hidden="true"></span>
                     <ng-container i18n>Add to contacts</ng-container>
                   </button>
                 }
                 @if (inContactsData()) {
-                  <button type="submit" class="btn btn-lg btn-contact btn-danger" (click)="setInContacts(user, false)">
+                  <button
+                    type="button"
+                    class="btn btn-lg btn-contact btn-danger"
+                    [disabled]="changingPreference()"
+                    (click)="setInContacts(user, false)"
+                  >
                     <span class="bi bi-dash-circle me-1" aria-hidden="true"></span>
                     <ng-container i18n>Remove from contacts</ng-container>
                   </button>
@@ -215,8 +220,9 @@
               @if (disableCommentsNotifications !== undefined) {
                 <div class="col-6">
                   <button
-                    type="submit"
+                    type="button"
                     class="btn btn-lg btn-contact"
+                    [disabled]="changingPreference()"
                     [class.btn-primary]="disableCommentsNotifications"
                     [class.btn-danger]="!disableCommentsNotifications"
                     (click)="setCommentNotificationsDisabled(user, !disableCommentsNotifications)"
@@ -233,8 +239,9 @@
               @if (blacklistData() !== undefined) {
                 <div class="col-6">
                   <button
-                    type="submit"
+                    type="button"
                     class="btn btn-lg btn-contact"
+                    [disabled]="changingPreference()"
                     [class.btn-primary]="blacklistData()"
                     [class.btn-danger]="!blacklistData()"
                     (click)="setBlacklisted(user, !blacklistData())"
@@ -284,9 +291,8 @@
               @if (user.lastIp) {
                 <p><ng-container i18n>Last visit from IP-address:</ng-container> {{ user.lastIp }}</p>
               }
-              @if (ipResource.isLoading()) {
-                <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-              } @else if (ipResource.value(); as ip) {
+              <app-resource-status [resource]="ipResource" />
+              @if (ipResource.hasValue() && ipResource.value(); as ip) {
                 @if (ip && ip.blacklist) {
                   <div>
                     <p>
@@ -343,6 +349,4 @@
       </div>
     </div>
   }
-} @else {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
 }

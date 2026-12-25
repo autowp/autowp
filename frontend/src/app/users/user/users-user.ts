@@ -44,10 +44,10 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {getAchievementDescriptionTranslation, getAchievementTranslation} from '@utils/translations';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {banPeriods, createBanForm} from 'app/users/ban-form';
 import Keycloak from 'keycloak-js';
-import {catchError, firstValueFrom, map, of, switchMap} from 'rxjs';
+import {firstValueFrom, map, of, switchMap} from 'rxjs';
 
 import {MessageDialogService} from '../../message-dialog/message-dialog.service';
 import {SocialContactList} from '../../social-contacts/social-contact-list';
@@ -105,7 +105,7 @@ export class UsersUser {
     params: () =>
       this.#authenticated() === undefined
         ? undefined
-        : {identity: this.#identity(), authenticated: this.#authenticated()},
+        : {identity: this.#identity(), account: this.#auth.account(), roles: this.#auth.roles()},
     stream: ({params: {identity}}) =>
       this.#userService
         .getByIdentity$(
@@ -167,6 +167,7 @@ export class UsersUser {
               route: true,
             }),
             limit: 15,
+            skipPaginator: true,
             order: GetMessagesRequest.Order.DATE_DESC,
             userId,
           }),
@@ -203,7 +204,7 @@ export class UsersUser {
         return of(null);
       }
 
-      return this.#ipService.getIp$(lastIp, ['blacklist', 'rights']).pipe(catchError(() => of(null)));
+      return this.#ipService.getIp$(lastIp, ['blacklist', 'rights']);
     },
   });
 
@@ -220,7 +221,14 @@ export class UsersUser {
         return undefined;
       const user = this.userData();
 
-      return user ? {authenticated: this.#authenticated(), isNotMe: this.isNotMe(), userId: user.id} : undefined;
+      return user && !user.deleted
+        ? {
+            account: this.#auth.account(),
+            authenticated: this.#authenticated(),
+            isNotMe: this.isNotMe(),
+            userId: user.id,
+          }
+        : undefined;
     },
     stream: ({params: {authenticated, isNotMe, userId}}) => {
       if (!authenticated || !isNotMe) {
@@ -239,7 +247,14 @@ export class UsersUser {
         return undefined;
       const user = this.userData();
 
-      return user ? {authenticated: this.#authenticated(), isNotMe: this.isNotMe(), userId: user.id} : undefined;
+      return user && !user.deleted
+        ? {
+            account: this.#auth.account(),
+            authenticated: this.#authenticated(),
+            isNotMe: this.isNotMe(),
+            userId: user.id,
+          }
+        : undefined;
     },
     stream: ({params: {authenticated, isNotMe, userId}}) => {
       if (!authenticated || !isNotMe) {
@@ -266,8 +281,7 @@ export class UsersUser {
     this.userPreferencesResource.hasValue() ? this.userPreferencesResource.value().blockedByTarget : undefined,
   );
 
-  protected readonly errorMessage = errorMessage;
-
+  protected readonly changingPreference = signal(false);
   protected readonly deleting = signal(false);
 
   constructor() {
@@ -293,62 +307,70 @@ export class UsersUser {
     } else if (this.#window) {
       void this.#keycloak.login({locale: this.#languageService.language, redirectUri: this.#window.location.href});
     }
-    return false;
   }
 
   protected setInContacts(user: User, value: boolean) {
-    if (value) {
-      this.#contactsClient.createContact(new CreateContactRequest({contact: {contactUserId: user.id}})).subscribe({
-        error: (response: unknown) => {
-          this.#toastService.handleError(response);
-        },
-        next: () => {
-          this.inContactsResource.reload();
-        },
-      });
-      return;
-    }
-
-    this.#contactsClient.deleteContact(new DeleteContactRequest({userId: user.id})).subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
+    const call = value
+      ? this.#contactsClient.createContact(new CreateContactRequest({contact: {contactUserId: user.id}}))
+      : this.#contactsClient.deleteContact(new DeleteContactRequest({userId: user.id}));
+    void this.changePreference(
+      user,
+      () => firstValueFrom(call),
+      () => {
+        this.inContactsResource.set(value);
       },
-      next: () => {
-        this.inContactsResource.reload();
-      },
-    });
+    );
   }
 
   protected setCommentNotificationsDisabled(user: User, value: boolean) {
-    const request = new UserPreferencesRequest({userId: user.id});
-    const call$ = value
-      ? this.#usersGrpc.disableUserCommentsNotifications(request)
-      : this.#usersGrpc.enableUserCommentsNotifications(request);
-
-    call$.subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
+    const req = new UserPreferencesRequest({userId: user.id});
+    void this.changePreference(
+      user,
+      () =>
+        firstValueFrom(
+          value
+            ? this.#usersGrpc.disableUserCommentsNotifications(req)
+            : this.#usersGrpc.enableUserCommentsNotifications(req),
+        ),
+      () => {
+        this.updatePreferences({disableCommentsNotifications: value});
       },
-      next: () => {
-        this.userPreferencesResource.reload();
-      },
-    });
+    );
   }
 
   protected setBlacklisted(user: User, value: boolean) {
-    const request = new UserPreferencesRequest({userId: user.id});
-    const call$ = value
-      ? this.#usersGrpc.addUserToBlacklist(request)
-      : this.#usersGrpc.removeUserFromBlacklist(request);
+    const req = new UserPreferencesRequest({userId: user.id});
+    void this.changePreference(
+      user,
+      () =>
+        firstValueFrom(value ? this.#usersGrpc.addUserToBlacklist(req) : this.#usersGrpc.removeUserFromBlacklist(req)),
+      () => {
+        this.updatePreferences({blacklist: value});
+      },
+    );
+  }
 
-    call$.subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
-      },
-      next: () => {
-        this.userPreferencesResource.reload();
-      },
-    });
+  private updatePreferences(
+    patch: Partial<Pick<UserPreferencesResponse, 'blacklist' | 'disableCommentsNotifications'>>,
+  ) {
+    if (this.userPreferencesResource.hasValue())
+      this.userPreferencesResource.set(
+        new UserPreferencesResponse({...this.userPreferencesResource.value().toObject(), ...patch}),
+      );
+  }
+
+  private async changePreference(user: User, send: () => Promise<unknown>, apply: () => void) {
+    if (this.changingPreference() || user !== this.userData()) return;
+    const account = this.#auth.account();
+    this.changingPreference.set(true);
+    try {
+      await send();
+      if (account === this.#auth.account() && this.userData() === user) apply();
+    } catch (error: unknown) {
+      this.#toastService.handleError(error);
+    } finally {
+      this.changingPreference.set(false);
+    }
   }
 
   protected async deletePhoto(user: User) {
