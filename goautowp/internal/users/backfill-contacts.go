@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/usercontacts"
@@ -29,67 +28,143 @@ type backfillCandidate struct {
 	Link   string `db:"link"`
 }
 
-// BackfillUserContacts scans two legacy sources of external-profile URLs — the free-text
-// users.url field and user_account.link (OAuth-linked accounts, e.g. VK) — and adds a
-// user_contact row for every value that parses as a known platform profile link.
-//
-// The source rows are left untouched, and contacts_public is left at its default, so nothing
-// that was public becomes public without the owner's action. Idempotent (ON CONFLICT DO
-// NOTHING); run once by an operator after reviewing a --dry-run, not part of migrate-postgres.
+// BackfillUserContacts imports legacy links only for untouched profiles. A manual
+// edit (including clearing the last contact) and an import both advance the revision.
 func (s *Repository) BackfillUserContacts(ctx context.Context, dryRun bool) (BackfillContactsResult, error) {
-	var res BackfillContactsResult
+	var (
+		result BackfillContactsResult
+		cursor int64
+	)
+	for {
+		next, err := s.backfillPage(ctx, cursor, dryRun, &result)
+		if err != nil || next == cursor {
+			return result, err
+		}
 
-	fromURL, err := s.backfillCandidatesFromURL(ctx)
+		cursor = next
+	}
+}
+
+func legacyLinks(tx *goqu.TxDatabase) *goqu.SelectDataset {
+	return tx.From(schema.UserAccountTable).
+		Where(schema.UserAccountTableLinkCol.Neq(""), schema.UserAccountTableServiceIDCol.In(linkedAccountServices))
+}
+
+func (s *Repository) backfillPage(
+	ctx context.Context,
+	cursor int64,
+	dryRun bool,
+	res *BackfillContactsResult,
+) (int64, error) {
+	const pageSize = 200
+
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return res, err
+		return cursor, fmt.Errorf("begin contacts import: %w", err)
 	}
 
-	if err = s.backfillContacts(ctx, dryRun, "users.url", fromURL, &res); err != nil {
-		return res, err
+	defer func() { _ = tx.Rollback() }()
+
+	var batch []backfillCandidate
+
+	id := schema.UserTableIDCol
+
+	query := tx.From(schema.UserTable).Select(id.As("user_id"), goqu.COALESCE(schema.UserTableURLCol, "").As("link")).
+		Where(id.Gt(cursor), schema.UserTableDeletedCol.IsFalse(), schema.UserTableContactsRevisionCol.Eq(0),
+			// Profiles with existing links or public visibility may predate revision tracking.
+			schema.UserTable.Col(schema.UserTableContactsPublicColName).IsFalse(),
+			id.NotIn(tx.From(schema.UserContactTable).Select(schema.UserContactTableUserIDCol)),
+			goqu.Or(schema.UserTableURLCol.Neq(""), id.In(legacyLinks(tx).Select(schema.UserAccountTableUserIDCol)))).
+		Order(id.Asc()).Limit(pageSize)
+	if !dryRun {
+		query = query.ForUpdate(goqu.Wait)
 	}
 
-	fromAccounts, err := s.backfillCandidatesFromAccounts(ctx)
-	if err != nil {
-		return res, err
+	if err = query.ScanStructsContext(ctx, &batch); err != nil {
+		return cursor, fmt.Errorf("read profiles for contact import: %w", err)
 	}
 
-	if err = s.backfillContacts(ctx, dryRun, "user_account.link", fromAccounts, &res); err != nil {
-		return res, err
+	if len(batch) == 0 {
+		return cursor, nil
 	}
 
-	return res, nil
+	next := batch[len(batch)-1].UserID
+	if err = importContactBatch(ctx, tx, batch, dryRun, res); err != nil {
+		return cursor, err
+	}
+
+	if err = tx.Commit(); err != nil {
+		return cursor, fmt.Errorf("commit contact import: %w", err)
+	}
+
+	return next, nil
 }
 
-func (s *Repository) backfillCandidatesFromURL(ctx context.Context) ([]backfillCandidate, error) {
-	var rows []backfillCandidate
-
-	err := s.db.Select(schema.UserTableIDCol.As("user_id"), schema.UserTableURLCol.As("link")).
-		From(schema.UserTable).
-		Where(schema.UserTableURLCol.Neq(""), schema.UserTableDeletedCol.IsFalse()).
-		ScanStructsContext(ctx, &rows)
-
-	return rows, errutil.Wrap(err, "users.backfillCandidatesFromURL: scan rows")
-}
-
-func (s *Repository) backfillCandidatesFromAccounts(ctx context.Context) ([]backfillCandidate, error) {
-	var rows []backfillCandidate
-
-	err := s.db.Select(schema.UserAccountTableUserIDCol, schema.UserAccountTableLinkCol).
-		From(schema.UserAccountTable).
-		Where(
-			schema.UserAccountTableLinkCol.Neq(""),
-			schema.UserAccountTableServiceIDCol.In(linkedAccountServices),
-		).
-		ScanStructsContext(ctx, &rows)
-
-	return rows, errutil.Wrap(err, "users.backfillCandidatesFromAccounts: scan rows")
-}
-
-func (s *Repository) backfillContacts(
-	ctx context.Context, dryRun bool, source string, candidates []backfillCandidate,
+func importContactBatch(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	batch []backfillCandidate,
+	dryRun bool,
 	res *BackfillContactsResult,
 ) error {
+	ids := make([]int64, 0, len(batch))
+	for _, c := range batch {
+		ids = append(ids, c.UserID)
+	}
+
+	var accounts []backfillCandidate
+
+	err := legacyLinks(tx).Select(schema.UserAccountTableUserIDCol, schema.UserAccountTableLinkCol).
+		Where(schema.UserAccountTableUserIDCol.In(ids)).
+		Order(schema.UserAccountTableIDCol.Asc()).ScanStructsContext(ctx, &accounts)
+	if err != nil {
+		return fmt.Errorf("read linked accounts: %w", err)
+	}
+
+	records := contactRecords(batch, "users.url", dryRun, res)
+
+	records = append(records, contactRecords(accounts, "user_account.link", dryRun, res)...)
+	if dryRun || len(records) == 0 {
+		return nil
+	}
+
+	var imported []int64
+
+	err = tx.Insert(schema.UserContactTable).
+		Rows(records...).
+		OnConflict(goqu.DoNothing()).
+		Returning(schema.UserContactTableUserIDCol).
+		Executor().
+		ScanValsContext(ctx, &imported)
+	if err != nil {
+		return fmt.Errorf("insert imported contacts: %w", err)
+	}
+
+	if len(imported) == 0 {
+		return nil
+	}
+
+	_, err = tx.Update(schema.UserTable).
+		Set(goqu.Record{schema.UserTableContactsRevisionColName: 1}).
+		Where(schema.UserTableIDCol.In(imported)).
+		Executor().
+		ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("mark imported profiles: %w", err)
+	}
+
+	res.Inserted += len(imported)
+
+	return nil
+}
+
+func contactRecords(candidates []backfillCandidate, source string, dryRun bool, res *BackfillContactsResult) []any {
+	records := make([]any, 0, len(candidates))
 	for _, candidate := range candidates {
+		if candidate.Link == "" {
+			continue
+		}
+
 		res.Scanned++
 
 		platform, username, ok := usercontacts.Detect(candidate.Link)
@@ -101,33 +176,18 @@ func (s *Repository) backfillContacts(
 
 		res.Matched++
 
-		logging.Infof(
-			"user %d: %s %q -> platform %d, username %q%s",
-			candidate.UserID, source, candidate.Link, platform, username, dryRunSuffix(dryRun),
-		)
-
-		if dryRun {
-			continue
-		}
-
-		result, err := s.db.Insert(schema.UserContactTable).
-			Rows(goqu.Record{
+		logging.Infof("user %d: %s -> platform %d%s", candidate.UserID, source, platform, dryRunSuffix(dryRun))
+		records = append(
+			records,
+			goqu.Record{
 				schema.UserContactTableUserIDColName:   candidate.UserID,
 				schema.UserContactTablePlatformColName: platform,
 				schema.UserContactTableUsernameColName: username,
-			}).
-			OnConflict(goqu.DoNothing()).
-			Executor().ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("users.backfillContacts: execute statement: %w", err)
-		}
-
-		if affected, _ := result.RowsAffected(); affected > 0 {
-			res.Inserted++
-		}
+			},
+		)
 	}
 
-	return nil
+	return records
 }
 
 func dryRunSuffix(dryRun bool) string {
