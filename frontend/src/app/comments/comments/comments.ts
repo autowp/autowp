@@ -40,6 +40,7 @@ interface Discussion {
   anchorError?: string;
   authors: string;
   focused: boolean;
+  latestTime: CommentMessage['createTime'];
   messages: CommentMessage[];
   paginator?: Pages | undefined;
   throughMessageId: string | undefined;
@@ -222,7 +223,17 @@ export class Comments implements OnInit {
         }
         if (reply.parentId !== parentId || reply.itemId !== this.itemID() || reply.typeId !== this.typeID()) return;
         const messages = insertReply(data.messages, reply);
-        if (messages !== data.messages) this.dataResource.set({...data, ...threadSummary(messages), messages});
+        if (messages === data.messages) return;
+        const authors = new Set(data.authors.split(',').filter(Boolean));
+        if (reply.authorId && reply.authorId !== '0') authors.add(reply.authorId);
+        const newest = isLater(reply.createTime, data.latestTime);
+        this.dataResource.set({
+          ...data,
+          messages,
+          authors: [...authors].join(','),
+          latestTime: newest ? reply.createTime : data.latestTime,
+          throughMessageId: newest ? reply.id : data.throughMessageId,
+        });
       });
   }
 
@@ -309,18 +320,23 @@ function threadSummary(messages: CommentMessage[], anchor?: string) {
     if (message.id === anchor) containsAnchor = true;
     if (message.authorId && message.authorId !== '0') authors.add(message.authorId);
     for (const reply of message.replies ?? []) pending.push(reply);
-    const time = message.createTime;
-    const previous = newest?.createTime;
-    if (
-      time &&
-      (!previous ||
-        Number(time.seconds) > Number(previous.seconds) ||
-        (time.seconds === previous.seconds && time.nanos > previous.nanos))
-    ) {
-      newest = message;
-    }
+    if (isLater(message.createTime, newest?.createTime)) newest = message;
   }
-  return {containsAnchor, authors: [...authors].join(','), throughMessageId: newest?.id};
+  return {
+    containsAnchor,
+    authors: [...authors].join(','),
+    latestTime: newest?.createTime,
+    throughMessageId: newest?.id,
+  };
+}
+
+function isLater(time: CommentMessage['createTime'], previous: CommentMessage['createTime']) {
+  return (
+    time &&
+    (!previous ||
+      Number(time.seconds) > Number(previous.seconds) ||
+      (time.seconds === previous.seconds && time.nanos > previous.nanos))
+  );
 }
 
 function insertReply(messages: CommentMessage[], reply: CommentMessage): CommentMessage[] {
