@@ -1,17 +1,7 @@
 import type {ContentReportEntityType} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  effect,
-  inject,
-  Injector,
-  input,
-  signal,
-  untracked,
-  viewChild,
-} from '@angular/core';
+import {ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked, viewChild} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
 import {ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
@@ -41,7 +31,6 @@ import {reportFieldErrors, reportMessageLimit} from './report-validation';
 })
 export class ReportButton {
   readonly #autowp = inject(AutowpClient);
-  readonly #injector = inject(Injector);
   readonly #auth = inject(AuthService);
   readonly #reCaptcha = inject(ReCaptchaService);
   readonly #toasts = inject(ToastsService);
@@ -81,7 +70,23 @@ export class ReportButton {
     stream: () => this.#reCaptcha.get$(),
   });
 
-  protected form = this.createForm();
+  readonly #empty = {
+    captcha: '',
+    message: '',
+    reason: String(ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT),
+  };
+  readonly #model = signal(this.#empty);
+  protected readonly form = form(this.#model, (path) => {
+    disabled(path, {when: ({state}) => state.submitting()});
+    required(path.captcha, {
+      when: () =>
+        !this.authenticated() &&
+        this.#retry() !== JSON.stringify([this.#model().reason, this.#model().message.trim()]) &&
+        (!this.recaptchaKeyResource.hasValue() || this.recaptchaKeyResource.value().enabled),
+    });
+    requiredText(path.message);
+    maxCodePoints(path.message, reportMessageLimit);
+  });
 
   constructor() {
     effect(() => {
@@ -94,32 +99,9 @@ export class ReportButton {
         this.invalidParams.set({});
         this.#retry.set('');
         this.#key = submissionKey();
-        this.form = this.createForm();
+        this.form().reset(this.#empty);
       });
     });
-  }
-
-  private createForm() {
-    const model = signal({
-      captcha: '',
-      message: '',
-      reason: String(ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT),
-    });
-    return form(
-      model,
-      (path) => {
-        disabled(path, {when: ({state}) => state.submitting()});
-        required(path.captcha, {
-          when: () =>
-            !this.authenticated() &&
-            this.#retry() !== JSON.stringify([model().reason, model().message.trim()]) &&
-            (!this.recaptchaKeyResource.hasValue() || this.recaptchaKeyResource.value().enabled),
-        });
-        requiredText(path.message);
-        maxCodePoints(path.message, reportMessageLimit);
-      },
-      {injector: this.#injector},
-    );
   }
 
   protected toggle(): void {
@@ -134,6 +116,7 @@ export class ReportButton {
 
   protected submit(): void {
     const current = this.form;
+    const key = this.#key;
     void submit(current, async () => {
       this.invalidParams.set({});
       const value = current().value();
@@ -154,12 +137,12 @@ export class ReportButton {
             }),
           ),
         );
-        if (current === this.form) {
+        if (key === this.#key) {
           this.done.set(true);
           this.open.set(false);
         }
       } catch (error: unknown) {
-        if (current !== this.form) {
+        if (key !== this.#key) {
           return;
         }
         this.captcha()?.reset();

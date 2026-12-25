@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/schema"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,4 +36,27 @@ func TestCopyrightNoticeFields(t *testing.T) {
 	notice.Material = "https://example.org/picture/123"
 	_, fields = copyrightMessage(notice)
 	require.Empty(t, fields)
+}
+
+func TestNoticeDeterminesReportReason(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		kind   string
+		appeal bool
+		want   schema.ContentReportReason
+	}{
+		{"copyright", false, schema.ContentReportReasonCopyright},
+		{"privacy", false, schema.ContentReportReasonPrivacy},
+		{"trademark", false, schema.ContentReportReasonOther},
+		{"other", false, schema.ContentReportReasonOther},
+		{"copyright", true, schema.ContentReportReasonOther},
+	} {
+		reason, ok := reportReasonFromGRPC(&pb.CreateContentReportRequest{
+			Reason: pb.ContentReportReason_CONTENT_REPORT_REASON_SPAM,
+			Notice: &pb.CopyrightNotice{Kind: tc.kind, Appeal: tc.appeal},
+		})
+		require.True(t, ok)
+		require.Equal(t, tc.want, reason)
+	}
 }

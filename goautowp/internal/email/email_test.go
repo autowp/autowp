@@ -57,12 +57,13 @@ func TestSMTPSenderDelivery(t *testing.T) {
 				replyTo = "Автор <author@example.com>"
 			}
 
-			err := sender.Send(
+			err := sender.Send(t.Context(),
 				"Робот <robot@example.com>",
 				[]string{"First <first@example.com>", "second@example.com"},
 				subject,
 				body,
 				replyTo,
+				nil,
 			)
 			require.NoError(t, err)
 
@@ -134,7 +135,7 @@ func TestSMTPSenderRejectsInvalidAddresses(t *testing.T) {
 			}
 
 			sender := email.SMTPSender{}
-			err := sender.Send(from, []string{to}, "Subject", "Body", replyTo)
+			err := sender.Send(t.Context(), from, []string{to}, "Subject", "Body", replyTo, nil)
 			require.ErrorContains(t, err, "set email "+field)
 		})
 	}
@@ -144,7 +145,7 @@ func TestSMTPSenderRejectsInvalidAddresses(t *testing.T) {
 func TestSMTPSenderReportsRejectedRecipient(t *testing.T) {
 	cfg, received := startSMTPServer(t, smtpServerOptions{tlsConfig: smtpTLSConfig(t), rejectRecipient: true})
 	sender := email.SMTPSender{Config: cfg}
-	err := sender.Send("robot@example.com", []string{"recipient@example.com"}, "Subject", "Body", "")
+	err := sender.Send(t.Context(), "robot@example.com", []string{"recipient@example.com"}, "Subject", "Body", "", nil)
 	require.ErrorContains(t, err, "recipient rejected")
 
 	result := <-received
@@ -157,7 +158,7 @@ func TestSMTPSenderRequiresTLS(t *testing.T) {
 
 	cfg, received := startSMTPServer(t, smtpServerOptions{})
 	sender := email.SMTPSender{Config: cfg}
-	err := sender.Send("robot@example.com", []string{"recipient@example.com"}, "Subject", "Body", "")
+	err := sender.Send(t.Context(), "robot@example.com", []string{"recipient@example.com"}, "Subject", "Body", "", nil)
 	require.ErrorContains(t, err, "does not support STARTTLS")
 
 	result := <-received

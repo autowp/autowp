@@ -18,16 +18,16 @@ import (
 
 // A receipt contains only a payload digest. Its expiration bounds storage and the retry window.
 const (
-	receiptTTL           = 24 * time.Hour
-	pendingTTL           = time.Minute
-	leaseRenewalInterval = 20 * time.Second
-	redisTimeout         = 5 * time.Second
+	receiptTTL = 24 * time.Hour
+	pendingTTL = time.Minute
+
+	redisTimeout = 5 * time.Second
 )
 
 var (
-	ErrPending    = errors.New("feedback delivery in progress")
-	ErrConflict   = errors.New("request ID already used for different feedback")
-	renewDelivery = redis.NewScript(`
+	ErrPending     = errors.New("feedback delivery in progress")
+	ErrConflict    = errors.New("request ID already used for different feedback")
+	extendDelivery = redis.NewScript(`
  if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
  return redis.call('PEXPIRE', KEYS[1], ARGV[2])`)
 	finishDelivery = redis.NewScript(`
@@ -68,7 +68,7 @@ func NewRepository(
 
 func (s *Repository) Create(ctx context.Context, request CreateFeedbackRequest) error {
 	if request.RequestID == "" {
-		return s.send(request)
+		return s.send(ctx, request, nil)
 	}
 
 	digest := request.digest()
@@ -89,11 +89,20 @@ func (s *Repository) Create(ctx context.Context, request CreateFeedbackRequest) 
 		return ErrConflict
 	}
 
-	leaseCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
-	defer stop()
+	// Only extend the reservation once SMTP is connected and ready to transmit.
+	// Redis can then be unavailable after acceptance without releasing the key early.
+	sendErr := s.send(ctx, request, func() error {
+		extended, err := extendDelivery.Run(ctx, s.redis, []string{key}, pending, receiptTTL.Milliseconds()).Int64()
+		if err != nil {
+			return fmt.Errorf("protect feedback delivery: %w", err)
+		}
 
-	go s.renewLease(leaseCtx, key, pending)
-	sendErr := s.send(request)
+		if extended == 0 {
+			return ErrPending
+		}
+
+		return nil
+	})
 
 	result := digest
 	if sendErr != nil {
@@ -105,16 +114,18 @@ func (s *Repository) Create(ctx context.Context, request CreateFeedbackRequest) 
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), redisTimeout)
 	defer cancel()
 
-	if err := finishDelivery.Run(finishCtx, s.redis, []string{key}, pending, result, receiptTTL.Milliseconds()).
-		Err(); err != nil {
+	if saved, err := finishDelivery.Run(finishCtx, s.redis, []string{key}, pending, result, receiptTTL.Milliseconds()).
+		Int64(); err != nil {
 		logging.Errorf("finish feedback delivery receipt: %s", err)
+	} else if saved == 0 {
+		logging.Warn("feedback delivery reservation lost before completion")
 	}
 
 	return sendErr
 }
 
 func (s *Repository) send(
-	request CreateFeedbackRequest,
+	ctx context.Context, request CreateFeedbackRequest, beforeSend func() error,
 ) error {
 	message := fmt.Sprintf(
 		"Имя: %s\nE-mail: %s\nСообщение:\n%s",
@@ -124,7 +135,7 @@ func (s *Repository) send(
 	)
 
 	return errutil.Wrap(
-		s.emailSender.Send(s.config.From, s.config.To, s.config.Subject, message, request.Email),
+		s.emailSender.Send(ctx, s.config.From, s.config.To, s.config.Subject, message, request.Email, beforeSend),
 		"feedback.Create: Send",
 	)
 }
@@ -148,28 +159,4 @@ func (s *Repository) Accepted(ctx context.Context, request CreateFeedbackRequest
 	}
 
 	return value == request.digest(), errutil.Wrap(err, "look up delivered feedback")
-}
-
-func (s *Repository) renewLease(ctx context.Context, key, pending string) {
-	ticker := time.NewTicker(leaseRenewalInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			commandCtx, cancel := context.WithTimeout(ctx, redisTimeout)
-			renewed, err := renewDelivery.Run(commandCtx, s.redis, []string{key}, pending, pendingTTL.Milliseconds()).
-				Int64()
-
-			cancel()
-
-			if err != nil && ctx.Err() == nil {
-				logging.Errorf("renew feedback delivery lease: %s", err)
-			} else if renewed == 0 {
-				return
-			}
-		}
-	}
 }

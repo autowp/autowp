@@ -1,6 +1,7 @@
 package email
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -9,9 +10,10 @@ import (
 	"github.com/wneessen/go-mail"
 )
 
-// Sender Sender.
+// Sender calls beforeSend, when provided, after connecting and before transmitting
+// the message. An error from beforeSend cancels transmission.
 type Sender interface {
-	Send(from string, to []string, subject, body, replyTo string) error
+	Send(ctx context.Context, from string, to []string, subject, body, replyTo string, beforeSend func() error) error
 }
 
 type SMTPSender struct {
@@ -22,7 +24,13 @@ type MockSender struct {
 	Body string
 }
 
-func (s *SMTPSender) Send(from string, to []string, subject, body, replyTo string) error {
+func (s *SMTPSender) Send(
+	ctx context.Context,
+	from string,
+	to []string,
+	subject, body, replyTo string,
+	beforeSend func() error,
+) error {
 	msg := mail.NewMsg()
 	if err := msg.From(from); err != nil {
 		return fmt.Errorf("set email sender: %w", err)
@@ -59,14 +67,43 @@ func (s *SMTPSender) Send(from string, to []string, subject, body, replyTo strin
 		return fmt.Errorf("create SMTP client: %w", err)
 	}
 
-	if err = client.DialAndSend(msg); err != nil {
+	connection, err := client.DialToSMTPClientWithContext(ctx)
+	if err != nil {
+		return fmt.Errorf("connect to SMTP: %w", err)
+	}
+
+	defer func() {
+		if closeErr := client.CloseWithSMTPClient(connection); closeErr != nil {
+			logging.Warnf("close SMTP connection: %s", closeErr)
+		}
+	}()
+
+	if beforeSend != nil {
+		if err := beforeSend(); err != nil {
+			return err
+		}
+	}
+
+	if err = client.SendWithSMTPClient(connection, msg); err != nil {
 		return fmt.Errorf("send email: %w", err)
 	}
 
 	return nil
 }
 
-func (s *MockSender) Send(from string, to []string, subject, body, _ string) error {
+func (s *MockSender) Send(
+	_ context.Context,
+	from string,
+	to []string,
+	subject, body, _ string,
+	beforeSend func() error,
+) error {
+	if beforeSend != nil {
+		if err := beforeSend(); err != nil {
+			return err
+		}
+	}
+
 	logging.Debugf("Subject: %s\nFrom: %s\nTo: %s\n%s", subject, from, strings.Join(to, ", "), body)
 	s.Body = body
 

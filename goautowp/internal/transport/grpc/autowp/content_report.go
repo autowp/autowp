@@ -38,8 +38,21 @@ func reportEntityTypeFromGRPC(t pb.ContentReportEntityType) (schema.ContentRepor
 	}
 }
 
-func reportReasonFromGRPC(r pb.ContentReportReason) (schema.ContentReportReason, bool) {
-	switch r {
+func reportReasonFromGRPC(in *pb.CreateContentReportRequest) (schema.ContentReportReason, bool) {
+	if notice := in.GetNotice(); notice != nil {
+		if !notice.GetAppeal() {
+			switch notice.GetKind() {
+			case "copyright":
+				return schema.ContentReportReasonCopyright, true
+			case "privacy":
+				return schema.ContentReportReasonPrivacy, true
+			}
+		}
+
+		return schema.ContentReportReasonOther, true
+	}
+
+	switch in.GetReason() {
 	case pb.ContentReportReason_CONTENT_REPORT_REASON_COPYRIGHT:
 		return schema.ContentReportReasonCopyright, true
 	case pb.ContentReportReason_CONTENT_REPORT_REASON_ILLEGAL:
@@ -74,7 +87,7 @@ func (s *Server) CreateContentReport(
 		return nil, status.Error(codes.InvalidArgument, "invalid entity")
 	}
 
-	reason, ok := reportReasonFromGRPC(in.GetReason())
+	reason, ok := reportReasonFromGRPC(in)
 	if !ok {
 		return nil, status.Error(codes.InvalidArgument, "invalid reason")
 	}

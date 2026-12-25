@@ -1,7 +1,16 @@
 import type {OnInit} from '@angular/core';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal, viewChild} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, email, form, FormField, required, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
@@ -52,10 +61,11 @@ export class Feedback implements OnInit {
   protected readonly invalidParams = signal<InvalidParams>({});
 
   private readonly captcha = viewChild(RecaptchaComponent);
-  readonly #key = submissionKey();
+  #key = submissionKey();
 
   readonly #retry = signal('');
-  readonly #model = signal({captcha: '', email: '', message: '', name: ''});
+  readonly #empty = {captcha: '', email: '', message: '', name: ''};
+  readonly #model = signal(this.#empty);
 
   protected readonly form = form(this.#model, (path) => {
     disabled(path, {when: ({state}) => state.submitting()});
@@ -68,6 +78,19 @@ export class Feedback implements OnInit {
     requiredText(path.name);
     maxCodePoints(path.name, 255);
   });
+
+  constructor() {
+    effect(() => {
+      this.#auth.account();
+      untracked(() => {
+        this.#key = submissionKey();
+        this.form().reset(this.#empty);
+        this.invalidParams.set({});
+        this.captchaRequired.set(false);
+        this.#retry.set('');
+      });
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.FEEDBACK});
@@ -83,6 +106,9 @@ export class Feedback implements OnInit {
       this.invalidParams.set({});
       const value = this.#model();
       const payload = this.payload();
+      const key = this.#key;
+      const account = this.#auth.account();
+      const active = () => !this.#destroyRef.destroyed && key === this.#key && account === this.#auth.account();
 
       try {
         await firstValueFrom(
@@ -98,17 +124,16 @@ export class Feedback implements OnInit {
             }),
           ),
         );
-        if (!this.#destroyRef.destroyed && !this.#router.currentNavigation()) {
+        if (active() && !this.#router.currentNavigation()) {
           void this.#router.navigate(['/feedback/sent']);
         }
       } catch (error: unknown) {
-        this.handleSubmissionError(error, payload);
+        if (active()) this.handleSubmissionError(error, payload);
       }
     });
   }
 
   private handleSubmissionError(error: unknown, payload: string): void {
-    if (this.#destroyRef.destroyed) return;
     this.captcha()?.reset();
     this.form.captcha().value.set('');
     const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
