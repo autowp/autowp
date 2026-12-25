@@ -12,20 +12,23 @@ import {
   Topic,
 } from '@grpc/spec.pb';
 import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
-import {authenticatedParams, AuthService} from '@services/auth-service';
+import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
-import {errorMessage, isNotFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Comments} from '../../comments/comments/comments';
 import {ToastsService} from '../../toasts/toasts.service';
 import {MESSAGES_PER_PAGE} from '../forums.module';
+import {forumId} from '../move-themes';
 @Component({
   selector: 'app-forums-topic',
-  imports: [RouterLink, Comments],
+  imports: [ResourceStatus, RouterLink, Comments],
   templateUrl: './forums-topic.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -41,9 +44,11 @@ export class ForumsTopic {
   protected readonly pending = signal(false);
   protected readonly limit = MESSAGES_PER_PAGE;
   protected readonly authenticated = this.auth.authenticated;
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly #session = computed(() => {
+    const account = this.auth.account();
+    return account === undefined ? undefined : {account, roles: this.auth.roles()};
   });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly CommentsType = CommentsType;
 
@@ -55,9 +60,10 @@ export class ForumsTopic {
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
     // Suffixed with the topic id read once at construction time - see the identical note on
     // PersonsPerson.itemResource in app/persons/person/persons-person.ts.
-    id: `forums-topic-${this.#topicID()}${this.authenticated() ? '-auth' : ''}`,
-    params: () => authenticatedParams(this.authenticated(), {topicID: this.#topicID()}),
-    stream: ({params: {topicID}}) => this.#grpc.getTopic(new GetTopicRequest({id: topicID})),
+    id: `forums-topic-${this.#topicID()}${this.auth.account() ?? ''}-${this.auth.roles()?.join('-') ?? ''}`,
+    params: () => this.#session() && {session: this.#session(), topicID: this.#topicID()},
+    stream: ({params: {topicID}}) =>
+      forumId(topicID) ? this.#grpc.getTopic(new GetTopicRequest({id: topicID})) : notFoundError(),
   });
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
@@ -68,9 +74,9 @@ export class ForumsTopic {
   );
 
   protected readonly themeResource = rxResource({
-    id: `forums-topic-theme-${this.#topicID()}${this.authenticated() ? '-auth' : ''}`,
-    params: () => this.topicData()?.themeId,
-    stream: ({params: themeId}) => this.#grpc.getTheme(new GetThemeRequest({id: themeId})),
+    id: `forums-topic-theme-${this.#topicID()}${this.auth.account() ?? ''}-${this.auth.roles()?.join('-') ?? ''}`,
+    params: () => (this.topicData() ? {themeId: this.topicData()?.themeId, session: this.#session()} : undefined),
+    stream: ({params: {themeId}}) => this.#grpc.getTheme(new GetThemeRequest({id: themeId})),
   });
 
   // Same reasoning as topicData above - this is used unguarded in the breadcrumb, which has no
@@ -78,8 +84,6 @@ export class ForumsTopic {
   protected readonly themeData = computed(() =>
     this.themeResource.hasValue() ? this.themeResource.value() : undefined,
   );
-
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     effect(() => {

@@ -20,7 +20,8 @@
         [refreshing]="refreshing()"
         [showSubscribe]="showSubscribe()"
         [forumAdmin]="forumAdmin() === true"
-        (reload)="reload.emit()"
+        [authors]="authors()"
+        (changed)="changed.emit($event)"
       ></tr>
     }
   </tbody>

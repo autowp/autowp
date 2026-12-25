@@ -1,3 +1,4 @@
+<app-resource-status [resource]="themeResource" />
 <nav aria-label="breadcrumb" i18n-aria-label>
   <ol class="breadcrumb">
     <li class="breadcrumb-item">
@@ -14,9 +15,8 @@
   </ol>
 </nav>
 
-@if (topicResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (topicResource.value(); as topic) {
+<app-resource-status [resource]="topicResource" />
+@if (topicData(); as topic) {
   <div class="page-header">
     <h1>{{ topic.name }}</h1>
   </div>

@@ -13,9 +13,8 @@
   </ol>
 </nav>
 
-@if (dataResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (dataResource.value(); as data) {
+<app-resource-status [resource]="dataResource" />
+@if (dataData(); as data) {
   <div class="page-header">
     @if (data.theme) {
       <h1>{{ getForumsThemeTranslation(data.theme.name) }}</h1>
@@ -24,7 +23,7 @@
     }
   </div>
   @for (theme of data.themes; track theme.id) {
-    <app-forums-theme-summary [theme]="theme" />
+    <app-forums-theme-summary [theme]="theme" [author]="authors()?.get(theme.lastTopic?.lastMessage?.authorId ?? '')" />
   }
   @if (data.theme && !data.theme.disableTopics) {
     <div>
@@ -32,13 +31,15 @@
         <i class="bi bi-chat-fill" aria-hidden="true"></i>
         &ngsp;<ng-container i18n>Create new topic</ng-container>
       </a>
-      @if (topicsResource.error(); as error) {
-        <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-      } @else if (topicsResource.value(); as topics) {
+      <app-resource-status
+        [resource]="topicsResource"
+        [empty]="topicsResource.hasValue() && !topicsResource.value().items?.length"
+      />
+      @if (topicsResource.hasValue() && topicsResource.value(); as topics) {
         <app-forums-topic-list
           [refreshing]="dataResource.isLoading() || topicsResource.isLoading()"
           [topics]="topics.items || []"
-          (reload)="reload()"
+          (changed)="change($event)"
         />
         @if (topics.paginator) {
           <app-paginator [data]="topics.paginator" />

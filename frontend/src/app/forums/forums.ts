@@ -6,22 +6,26 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {GetThemeRequest, ListThemesRequest, ListTopicsRequest} from '@grpc/spec.pb';
 import {ForumsClient} from '@grpc/spec.pbsc';
-import {authenticatedParams, AuthService} from '@services/auth-service';
+import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {combineLatest, map} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
+import {forumUsers} from './forum-users';
 import {forumId} from './move-themes';
 import {ForumsThemeSummary} from './theme-summary/forums-theme-summary';
+import {applyTopicChange, type TopicChange} from './topic-change';
 import {ForumsTopicList} from './topic-list/forums-topic-list';
 
 @Component({
   selector: 'app-forums',
-  imports: [RouterLink, ForumsThemeSummary, ForumsTopicList, Paginator],
+  imports: [ResourceStatus, RouterLink, ForumsThemeSummary, ForumsTopicList, Paginator],
   templateUrl: './forums.html',
   styles: 'app-forums {display:block}',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,9 +37,11 @@ export class Forums {
   readonly #auth = inject(AuthService);
   readonly #grpc = inject(ForumsClient);
 
-  readonly page = input(1, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
+  readonly #session = computed(() => {
+    const account = this.#auth.account();
+    return account === undefined ? undefined : {account, roles: this.#auth.roles()};
   });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   readonly #themeID = toSignal(this.#route.paramMap.pipe(map((params) => params.get('theme_id'))), {
     requireSync: true,
@@ -43,8 +49,8 @@ export class Forums {
 
   protected readonly dataResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: `forums-data-${this.#themeID() ?? ''}${this.#auth.authenticated() ? '-auth' : ''}`,
-    params: () => authenticatedParams(this.#auth.authenticated(), {themeID: this.#themeID()}),
+    id: `forums-data-${this.#themeID() ?? ''}${this.#auth.account() ?? ''}-${this.#auth.roles()?.join('-') ?? ''}`,
+    params: () => this.#session() && {session: this.#session(), themeID: this.#themeID()},
     stream: ({params: {themeID}}) => {
       if (themeID === null) {
         return this.#grpc
@@ -66,19 +72,19 @@ export class Forums {
   protected readonly dataData = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
 
   protected readonly topicsResource = rxResource({
-    id: `forums-topics-${this.#route.snapshot.queryParamMap.get('page') ?? '1'}-${this.#themeID() ?? ''}${this.#auth.authenticated() ? '-auth' : ''}`,
+    id: `forums-topics-${this.#route.snapshot.queryParamMap.get('page') ?? '1'}-${this.#themeID() ?? ''}${this.#auth.account() ?? ''}-${this.#auth.roles()?.join('-') ?? ''}`,
     params: () => {
       const theme = this.dataData()?.theme;
       if (!theme || theme.disableTopics) return undefined;
       return theme.id === this.#themeID()
-        ? authenticatedParams(this.#auth.authenticated(), {page: this.page(), themeID: theme.id})
+        ? this.#session() && {session: this.#session(), page: this.page(), themeID: theme.id}
         : undefined;
     },
     stream: ({params: {page, themeID}}) =>
       this.#grpc.listTopics(new ListTopicsRequest({page, themeId: themeID, includeLastMessage: true})),
   });
 
-  protected readonly errorMessage = errorMessage;
+  protected readonly authors = forumUsers(() => this.dataData()?.themes.map((theme) => theme.lastTopic) ?? []);
 
   constructor() {
     effect(() => {
@@ -106,7 +112,17 @@ export class Forums {
     return getForumsThemeTranslation(id);
   }
 
-  protected reload() {
-    this.dataResource.reload();
+  protected change(change: TopicChange) {
+    const resource = this.topicsResource;
+    if (!resource.hasValue()) return;
+    const data = resource.value();
+    const updated = applyTopicChange(data, change);
+    if (updated === data) return;
+    if (change.action === 'deleted') {
+      this.dataResource.reload();
+      return;
+    }
+    if (updated) resource.set(updated);
+    else resource.reload();
   }
 }

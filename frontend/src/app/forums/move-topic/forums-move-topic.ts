@@ -14,7 +14,7 @@ import {isNotFoundError, notFoundError} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
-import {forumId, moveThemes} from '../move-themes';
+import {forumId, moveSession, moveThemes} from '../move-themes';
 
 @Component({
   selector: 'app-forums-move-topic',
@@ -34,15 +34,16 @@ export class ForumsMoveTopic implements OnInit {
   readonly #topicID = toSignal(this.#route.queryParamMap.pipe(map((params) => forumId(params.get('topic_id')))), {
     requireSync: true,
   });
+  protected readonly session = moveSession();
   protected readonly pending = signal(false);
   protected readonly topicResource = rxResource({
-    params: () => ({id: this.#topicID()}),
+    params: () => (this.session() ? {id: this.#topicID(), account: this.session()} : undefined),
     stream: ({params: {id}}) => (id ? this.#grpc.getTopic(new GetTopicRequest({id})) : notFoundError()),
   });
   protected readonly topicData = computed(() =>
     this.topicResource.hasValue() ? this.topicResource.value() : undefined,
   );
-  protected readonly themes = moveThemes(() => true);
+  protected readonly themes = moveThemes(() => !!this.session());
   protected readonly source = computed(() =>
     this.themes.hasValue()
       ? this.themes.value().find((entry) => entry.theme.id === this.topicData()?.themeId)
@@ -60,12 +61,15 @@ export class ForumsMoveTopic implements OnInit {
   }
 
   protected async selectTheme(topic: Topic, themeId: string) {
-    if (this.pending() || topic.themeId === themeId) return;
+    const account = this.session();
+    if (!account || this.pending() || topic.themeId === themeId) return;
     this.pending.set(true);
     try {
       await firstValueFrom(
         this.#grpc.updateTopic(
           new UpdateTopicRequest({
+            expectedThemeId: topic.themeId,
+            expectedStatus: topic.status,
             updateMask: new FieldMask({paths: ['theme_id']}),
             topic: new Topic({id: topic.id, themeId}),
           }),
@@ -76,7 +80,7 @@ export class ForumsMoveTopic implements OnInit {
       this.pending.set(false);
       return;
     }
-    if (!this.#destroyRef.destroyed && this.#topicID() === topic.id) {
+    if (account === this.session() && !this.#destroyRef.destroyed && this.#topicID() === topic.id) {
       await this.#router.navigate(['/forums/topic', topic.id]);
     }
     this.pending.set(false);

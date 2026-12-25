@@ -346,6 +346,8 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 	_, err := pool.ExecContext(ctx, `
  CREATE TEMP TABLE forums_themes (id integer primary key,disable_topics boolean,topics integer,messages integer);
  CREATE TEMP TABLE forums_theme_parent (forum_theme_id integer,parent_id integer);
+ CREATE TEMP TABLE comment_submission(user_id bigint,request_id uuid,payload_hash bytea,
+ result_id bigint DEFAULT 0,PRIMARY KEY(user_id,request_id));
  CREATE TEMP TABLE forums_topics (LIKE public.forums_topics INCLUDING ALL);
  CREATE TEMP TABLE comment_message (LIKE public.comment_message INCLUDING ALL);
  CREATE TEMP TABLE comment_topic (LIKE public.comment_topic INCLUDING ALL);
@@ -369,7 +371,12 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 		ThemeID:   1,
 		Name:      "Topic",
 		Subscribe: true,
-		Post:      comments.AddOptions{UserID: 7, Message: "First", RemoteAddr: "127.0.0.1"},
+		Post: comments.AddOptions{
+			RequestID:  "1371b108-0427-4257-b164-8a871ba785df",
+			UserID:     7,
+			Message:    "First",
+			RemoteAddr: "127.0.0.1",
+		},
 	}
 	id, err := repo.AddTopic(ctx, opts)
 	require.ErrorContains(t, err, "force_failure")
@@ -381,6 +388,10 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 	id, err = repo.AddTopic(ctx, opts)
 	require.NoError(t, err)
 	require.Positive(t, id)
+
+	replay, err := repo.AddTopic(ctx, opts)
+	require.NoError(t, err)
+	require.Equal(t, id, replay)
 	require.Equal(t, 1, callbacks)
 
 	for _, table := range []string{
@@ -399,11 +410,20 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 	require.EqualValues(t, 1, count)
 
 	reply := opts.Post
+	reply.RequestID = "b19aa06d-6d96-4155-9242-be520294ab0f"
 	reply.TypeID = schema.CommentMessageTypeIDForums
 	reply.ItemID = id
 	reply.Message = "Reply"
 	replyID, err := repo.commentsRepository.Add(ctx, reply)
 	require.NoError(t, err)
+
+	replay, err = repo.commentsRepository.Add(ctx, reply)
+	require.NoError(t, err)
+	require.Equal(t, replyID, replay)
+
+	reply.Message = "Another"
+	_, err = repo.commentsRepository.Add(ctx, reply)
+	require.ErrorIs(t, err, comments.ErrSubmissionConflict)
 
 	check := func(expected int) {
 		t.Helper()
@@ -450,7 +470,9 @@ func TestForumSummaryOrder(t *testing.T) {
 	_, err := pool.ExecContext(ctx, `
  CREATE TEMP TABLE forums_theme_parent(forum_theme_id bigint,parent_id bigint);
  INSERT INTO forums_theme_parent VALUES(1,1),(2,1);
- ALTER TABLE comment_message ADD COLUMN id bigint DEFAULT 1, ADD COLUMN author_id bigint;
+ ALTER TABLE comment_message ADD COLUMN id bigint DEFAULT 1, ADD COLUMN author_id bigint,
+ ADD COLUMN deleted boolean DEFAULT false;
+ INSERT INTO comment_message(type_id,item_id,datetime,id,deleted) VALUES(5,12,'2020-01-05',3,true);
  INSERT INTO comment_message(type_id,item_id,datetime,id) VALUES(5,12,'2020-01-04',2);
  UPDATE comment_topic SET last_update='2020-01-01';`)
 	require.NoError(t, err)
@@ -463,11 +485,12 @@ func TestForumSummaryOrder(t *testing.T) {
 	require.Len(t, topics, 1)
 	require.EqualValues(t, 12, topics[0].ID)
 
-	messages, err := repo.LastMessages(ctx, []int64{12, 13, 14}, false)
+	require.EqualValues(t, 2, topics[0].LastID.Int64)
+	require.EqualValues(t, 1, logger.queries.Load())
+
+	page, _, err := repo.Topics(ctx, TopicOptions{ThemeID: 1, Page: 1, IncludeLastMessage: true})
 	require.NoError(t, err)
-	require.Len(t, messages, 1)
-	require.EqualValues(t, 2, messages[0].ID)
-	require.EqualValues(t, 2, logger.queries.Load())
+	require.EqualValues(t, 2, page[0].LastID.Int64)
 	logger.queries.Store(0)
 
 	rows, pages, err := repo.Topics(ctx, TopicOptions{ThemeID: 1, UserID: 7, Page: 2, Brief: true, OpenOnly: true})

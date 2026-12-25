@@ -9,6 +9,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	"github.com/doug-martin/goqu/v9"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -70,18 +71,18 @@ func TestAddComment(t *testing.T) {
 		testPassword,
 	)
 
-	commentItem, err := client.Add(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token),
-		&pb.AddCommentRequest{
-			ItemId:             1,
-			TypeId:             pb.CommentsType_ARTICLES_TYPE_ID,
-			Message:            "Test",
-			ModeratorAttention: false,
-			ParentId:           0,
-			Resolve:            false,
-		},
-	)
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token)
+	request := &pb.AddCommentRequest{
+		RequestId: uuid.NewString(),
+		ItemId:    1,
+		TypeId:    pb.CommentsType_ARTICLES_TYPE_ID,
+		Message:   "Test",
+	}
+	commentItem, err := client.Add(authCtx, request)
 	require.NoError(t, err)
+	replay, err := client.Add(authCtx, request)
+	require.NoError(t, err)
+	require.Equal(t, commentItem.GetId(), replay.GetId())
 
 	r2, err := client.GetMessage(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token),

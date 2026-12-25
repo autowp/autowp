@@ -19,11 +19,8 @@
 </div>
 
 @if (authenticated()) {
-  @if (themeResource.error(); as error) {
-    <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-  } @else if (themeResource.isLoading()) {
-    <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-  } @else if (themeData(); as theme) {
+  <app-resource-status [resource]="themeResource" />
+  @if (themeData(); as theme) {
     <form method="post" class="form-horizontal" novalidate (submit)="$event.preventDefault(); submit(theme)">
       <div class="mb-3 row">
         <label class="col-md-2 col-form-label" for="name" i18n>Subject</label>

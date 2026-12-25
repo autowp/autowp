@@ -1,6 +1,7 @@
 <td>
   @if (topic().status === 'closed') {
-    <span class="bi bi-lock" aria-hidden="true"></span>
+    <span class="bi bi-lock" aria-hidden="true"></span
+    ><span class="visually-hidden" i18n>Topic is closed by site administration</span>
   }
   @if (topic().status !== 'deleted') {
     <a [routerLink]="['/forums/topic', topic().id]">{{ topic().name }}</a>
@@ -8,7 +9,10 @@
     <span>{{ topic().name }}</span>
   }
   <span class="badge rounded-pill text-bg-secondary ms-1">
-    {{ topic().oldMessages + (topic().newMessages > 0 ? `+${topic().newMessages}` : '') }}
+    <span class="visually-hidden" i18n>Old</span>{{ topic().oldMessages }}
+    @if (topic().newMessages > 0) {
+      <span class="visually-hidden" i18n>New</span>+{{ topic().newMessages }}
+    }
   </span>
 </td>
 <td>
@@ -16,7 +20,7 @@
     <app-past-time-indicator [date]="createdAt" />
   }
   <br />
-  @if (authorData(); as author) {
+  @if (authors()?.get(topic().userId); as author) {
     <app-user [user]="author" />
   }
 </td>
@@ -29,10 +33,16 @@
         </small>
         <br />
       }
-      @if (lastMessageAuthorData(); as lastMessageAuthor) {
+      @if (authors()?.get(lastMessage.authorId); as lastMessageAuthor) {
         <app-user [user]="lastMessageAuthor" />
       }
-      <a i18n-title title="Go to last message" [routerLink]="['/forums/message', lastMessage.id]">
+      <a
+        i18n-title
+        title="Go to last message"
+        i18n-aria-label
+        aria-label="Go to last message"
+        [routerLink]="['/forums/message', lastMessage.id]"
+      >
         <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
       </a>
     </div>
@@ -60,6 +70,8 @@
           type="button"
           i18n-title
           title="open"
+          i18n-aria-label
+          aria-label="open"
           class="btn btn-sm btn-warning open"
           [disabled]="pending() || refreshing()"
           (click)="change('normal')"
@@ -71,6 +83,8 @@
           type="button"
           i18n-title
           title="close"
+          i18n-aria-label
+          aria-label="close"
           class="btn btn-sm btn-warning close-topic"
           [disabled]="pending() || refreshing()"
           (click)="change('closed')"
@@ -82,6 +96,8 @@
         routerLink="/forums/move-topic"
         class="btn btn-secondary btn-sm"
         title="move"
+        i18n-aria-label
+        aria-label="move"
         i18n-title
         [queryParams]="{topic_id: topic().id}"
       >
@@ -91,6 +107,8 @@
         type="button"
         i18n-title
         title="delete"
+        i18n-aria-label
+        aria-label="delete"
         class="btn btn-sm btn-danger delete ms-1"
         [disabled]="pending() || refreshing()"
         (click)="change('deleted')"

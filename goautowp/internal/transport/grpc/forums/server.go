@@ -34,23 +34,20 @@ const (
 type Server struct {
 	pb.UnimplementedForumsServer
 
-	auth               *authn.Service
-	forums             *forums.Repository
-	commentsRepository *comments.Repository
-	messageExtractor   *commentextractor.Extractor
+	auth             *authn.Service
+	forums           *forums.Repository
+	messageExtractor *commentextractor.Extractor
 }
 
 func NewServer(
 	auth *authn.Service,
 	forums *forums.Repository,
-	commentsRepository *comments.Repository,
 	messageExtractor *commentextractor.Extractor,
 ) *Server {
 	return &Server{
-		auth:               auth,
-		forums:             forums,
-		commentsRepository: commentsRepository,
-		messageExtractor:   messageExtractor,
+		auth:             auth,
+		forums:           forums,
+		messageExtractor: messageExtractor,
 	}
 }
 
@@ -96,7 +93,7 @@ func (s *Server) CreateTopic(
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	InvalidParams, err := validateCreateTopicRequest(ctx, in, s.commentsRepository, userCtx.UserID)
+	InvalidParams, err := validateCreateTopicRequest(in)
 	if err != nil {
 		return nil, err
 	}
@@ -110,12 +107,28 @@ func (s *Server) CreateTopic(
 		Name:      in.GetTopic().GetName(),
 		Subscribe: in.GetTopic().GetSubscription(),
 		Post: comments.AddOptions{
+			CheckInterval:      true,
+			RequestID:          in.GetRequestId(),
 			UserID:             userCtx.UserID,
 			Message:            in.GetMessage(),
 			RemoteAddr:         userCtx.IP.String(),
 			ModeratorAttention: in.GetModeratorAttention(),
 		},
 	})
+	if errors.Is(err, comments.ErrTooOften) {
+		return nil, grpcerrors.FieldViolations(
+			[]*errdetails.BadRequest_FieldViolation{{Field: topicMessageField, Description: "Too often"}},
+		)
+	}
+
+	if errors.Is(err, comments.ErrRequestID) {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	if errors.Is(err, comments.ErrSubmissionConflict) {
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	}
+
 	if errors.Is(err, forums.ErrTopicsInThemeDisabled) {
 		return nil, status.Error(codes.FailedPrecondition, err.Error())
 	}
@@ -133,12 +146,7 @@ func (s *Server) CreateTopic(
 	}, nil
 }
 
-func validateCreateTopicRequest(
-	ctx context.Context,
-	request *pb.CreateTopicRequest,
-	commentsRepository *comments.Repository,
-	userID int64,
-) ([]*errdetails.BadRequest_FieldViolation, error) {
+func validateCreateTopicRequest(request *pb.CreateTopicRequest) ([]*errdetails.BadRequest_FieldViolation, error) {
 	var (
 		result   = make([]*errdetails.BadRequest_FieldViolation, 0)
 		problems []string
@@ -189,18 +197,6 @@ func validateCreateTopicRequest(
 		})
 	}
 
-	needWait, err := commentsRepository.NeedWait(ctx, userID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if needWait {
-		result = append(result, &errdetails.BadRequest_FieldViolation{
-			Field:       topicMessageField,
-			Description: "Too often",
-		})
-	}
-
 	return result, nil
 }
 
@@ -227,32 +223,16 @@ func (s *Server) UpdateTopic(
 		return nil, status.Error(codes.InvalidArgument, "invalid topic id")
 	}
 
-	maskPaths := in.GetUpdateMask().GetPaths()
-
-	var change forums.TopicUpdate
-
-	if util.Contains(maskPaths, "theme_id") {
-		theme := values.GetThemeId()
-		if theme <= 0 {
-			return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
-		}
-
-		change.ThemeID = &theme
-	}
-
-	if util.Contains(maskPaths, "status") {
-		state := values.GetStatus()
-		switch state {
-		case string(schema.ForumsTopicStatusClosed),
-			string(schema.ForumsTopicStatusNormal),
-			string(schema.ForumsTopicStatusDeleted):
-			change.Status = &state
-		default:
-			return nil, status.Error(codes.InvalidArgument, "invalid status")
-		}
+	change, err := topicChange(in)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := s.forums.UpdateTopic(ctx, values.GetId(), change); err != nil {
+		if errors.Is(err, forums.ErrTopicChanged) {
+			return nil, status.Error(codes.Aborted, err.Error())
+		}
+
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 		}
@@ -289,7 +269,7 @@ func convertTopic(topic *schema.ForumsTopicRow) *pb.Topic {
 		CreateTime:   timestamppb.New(topic.CreatedAt),
 		UserId:       topic.UserID,
 		ThemeId:      topic.ThemeID,
-		Subscription: topic.Subscription,
+		Subscription: topic.Subscription, LastMessage: lastMessage(topic.ID, topic.ForumLastMessage),
 	}
 }
 
@@ -426,8 +406,14 @@ func (s *Server) ListTopics(
 	}
 
 	topics, pages, err := s.forums.Topics(ctx, forums.TopicOptions{
-		ThemeID: in.GetThemeId(), UserID: userCtx.UserID, Moderator: isModerator,
-		Subscription: in.GetSubscription(), Page: in.GetPage(), Brief: in.GetBrief(), OpenOnly: in.GetOpenOnly(),
+		ThemeID:            in.GetThemeId(),
+		UserID:             userCtx.UserID,
+		Moderator:          isModerator,
+		IncludeLastMessage: in.GetIncludeLastMessage(),
+		Subscription:       in.GetSubscription(),
+		Page:               in.GetPage(),
+		Brief:              in.GetBrief(),
+		OpenOnly:           in.GetOpenOnly(),
 	})
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -439,12 +425,6 @@ func (s *Server) ListTopics(
 			result[idx] = &pb.Topic{Id: topic.ID, Name: topic.Name}
 		} else {
 			result[idx] = convertTopic(topic)
-		}
-	}
-
-	if in.GetIncludeLastMessage() {
-		if err := s.attachLastMessages(ctx, result, isModerator); err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
 		}
 	}
 
@@ -495,43 +475,29 @@ func (s *Server) summarize(ctx context.Context, themes []*pb.Theme, moder bool) 
 		return fmt.Errorf("last topics: %w", err)
 	}
 
-	topics := make([]*pb.Topic, 0, len(rows))
 	for _, row := range rows {
-		topic := &pb.Topic{Id: row.ID, Name: row.Name}
-		byID[row.ParentID].LastTopic = topic
-		topics = append(topics, topic)
-	}
-
-	return s.attachLastMessages(ctx, topics, moder)
-}
-
-func (s *Server) attachLastMessages(ctx context.Context, topics []*pb.Topic, moder bool) error {
-	ids := make([]int64, 0, len(topics))
-	for _, topic := range topics {
-		ids = append(ids, topic.GetId())
-	}
-
-	rows, err := s.forums.LastMessages(ctx, ids, moder)
-	if err != nil {
-		return fmt.Errorf("last messages: %w", err)
-	}
-
-	byID := make(map[int64]*pb.CommentMessage, len(rows))
-	for _, row := range rows {
-		byID[row.ItemID] = &pb.CommentMessage{
-			Id:         row.ID,
-			ItemId:     row.ItemID,
-			TypeId:     pb.CommentsType_FORUMS_TYPE_ID,
-			AuthorId:   row.AuthorID.Int64,
-			CreateTime: timestamppb.New(row.CreatedAt),
+		byID[row.ParentID].LastTopic = &pb.Topic{
+			Id:          row.ID,
+			Name:        row.Name,
+			LastMessage: lastMessage(row.ID, row.ForumLastMessage),
 		}
 	}
 
-	for _, topic := range topics {
-		topic.LastMessage = byID[topic.GetId()]
+	return nil
+}
+
+func lastMessage(id int64, row schema.ForumLastMessage) *pb.CommentMessage {
+	if !row.LastID.Valid {
+		return nil
 	}
 
-	return nil
+	return &pb.CommentMessage{
+		Id:         row.LastID.Int64,
+		ItemId:     id,
+		TypeId:     pb.CommentsType_FORUMS_TYPE_ID,
+		AuthorId:   row.LastAuthor.Int64,
+		CreateTime: timestamppb.New(row.LastTime.Time),
+	}
 }
 
 // Build the visible hierarchy without walking it once per parent.
@@ -560,4 +526,40 @@ func themeTree(rows []*schema.ForumsThemeRow, in *pb.ListThemesRequest) []*pb.Th
 	}
 
 	return result
+}
+
+func topicChange(in *pb.UpdateTopicRequest) (forums.TopicUpdate, error) {
+	change := forums.TopicUpdate{ExpectedThemeID: in.GetExpectedThemeId(), ExpectedStatus: in.GetExpectedStatus()}
+
+	paths := in.GetUpdateMask().GetPaths()
+	if len(paths) == 0 || change.ExpectedThemeID <= 0 ||
+		(change.ExpectedStatus != "normal" && change.ExpectedStatus != "closed") {
+		return change, status.Error(codes.InvalidArgument, "missing mask or original topic state")
+	}
+
+	for _, path := range paths {
+		switch path {
+		case "theme_id":
+			theme := in.GetTopic().GetThemeId()
+			if theme <= 0 {
+				return change, status.Error(codes.InvalidArgument, "invalid theme")
+			}
+
+			change.ThemeID = &theme
+		case "status":
+			state := in.GetTopic().GetStatus()
+			switch state {
+			case string(schema.ForumsTopicStatusClosed),
+				string(schema.ForumsTopicStatusNormal),
+				string(schema.ForumsTopicStatusDeleted):
+				change.Status = &state
+			default:
+				return change, status.Error(codes.InvalidArgument, "invalid topic status")
+			}
+		default:
+			return change, status.Error(codes.InvalidArgument, "unsupported topic field")
+		}
+	}
+
+	return change, nil
 }

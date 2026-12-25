@@ -7,6 +7,7 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -92,20 +93,17 @@ func TestGetLastTopicAndLastMessage(t *testing.T) {
 		testPassword,
 	)
 
-	topicID, err := client.CreateTopic(
-		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token),
-		&pb.CreateTopicRequest{
-			Message:            "Test message",
-			ModeratorAttention: false,
-			Topic: &pb.Topic{
-				ThemeId:      2,
-				Name:         "Topic name",
-				Subscription: true,
-			},
-		},
-	)
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token)
+	request := &pb.CreateTopicRequest{
+		RequestId: uuid.NewString(),
+		Message:   "Test message",
+		Topic:     &pb.Topic{ThemeId: 2, Name: "Topic name", Subscription: true},
+	}
+	topicID, err := client.CreateTopic(authCtx, request)
 	require.NoError(t, err)
-	require.NotEmpty(t, topicID)
+	replay, err := client.CreateTopic(authCtx, request)
+	require.NoError(t, err)
+	require.Equal(t, topicID.GetId(), replay.GetId())
 
 	topic, err := client.GetLastTopic(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token),
@@ -219,6 +217,7 @@ func TestUpdateTopicStatus(t *testing.T) {
 	_, err = client.UpdateTopic(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
 		&pb.UpdateTopicRequest{
+			ExpectedThemeId: 2, ExpectedStatus: "normal",
 			Topic:      &pb.Topic{Id: topic.GetId(), ThemeId: 1, Status: "invalid"},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"theme_id", "status"}},
 		},
@@ -228,6 +227,7 @@ func TestUpdateTopicStatus(t *testing.T) {
 	_, err = client.UpdateTopic(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken),
 		&pb.UpdateTopicRequest{
+			ExpectedThemeId: 2, ExpectedStatus: "normal",
 			Topic:      &pb.Topic{Id: 999999999, ThemeId: 2},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"theme_id"}},
 		},
@@ -249,6 +249,7 @@ func TestUpdateTopicStatus(t *testing.T) {
 			bearerPrefix+adminToken.AccessToken,
 		),
 		&pb.UpdateTopicRequest{
+			ExpectedThemeId: 2, ExpectedStatus: "normal",
 			Topic:      &pb.Topic{Id: topic.GetId(), Status: "closed"},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"status"}},
 		},
@@ -262,6 +263,7 @@ func TestUpdateTopicStatus(t *testing.T) {
 			bearerPrefix+adminToken.AccessToken,
 		),
 		&pb.UpdateTopicRequest{
+			ExpectedThemeId: 2, ExpectedStatus: "closed",
 			Topic:      &pb.Topic{Id: topic.GetId(), Status: "normal"},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"status"}},
 		},
@@ -275,6 +277,7 @@ func TestUpdateTopicStatus(t *testing.T) {
 			bearerPrefix+adminToken.AccessToken,
 		),
 		&pb.UpdateTopicRequest{
+			ExpectedThemeId: 2, ExpectedStatus: "normal",
 			Topic:      &pb.Topic{Id: topic.GetId(), Status: "deleted"},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"status"}},
 		},

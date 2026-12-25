@@ -1,18 +1,17 @@
-import type {OnInit, ResourceRef} from '@angular/core';
 import type {User} from '@grpc/spec.pb';
 
-import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output, signal} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {CommentsType, CommentsUnSubscribeRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
 import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
 import {FieldMask} from '@ngx-grpc/well-known-types';
-import {UserService} from '@services/user';
 import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator';
 import {timestampToDate} from '@utils/timestamp';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
 import {firstValueFrom} from 'rxjs';
+
+import type {TopicChange} from '../../topic-change';
 
 @Component({
   // Attribute selector on tr, not an element selector - see the identical note on
@@ -23,62 +22,27 @@ import {firstValueFrom} from 'rxjs';
   templateUrl: './forums-topic-list-item.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ForumsTopicListItem implements OnInit {
+export class ForumsTopicListItem {
   readonly #comments = inject(CommentsClient);
   readonly #toastService = inject(ToastsService);
-  readonly #userService = inject(UserService);
   readonly #grpc = inject(ForumsClient);
-  readonly #injector = inject(Injector);
-
-  // A required input isn't readable at construction time, so (like Comments) these
-  // resources are built in ngOnInit() with an explicit injector rather than as field initializers.
+  readonly authors = input<Map<string, User>>();
   readonly topic = input.required<Topic>();
   readonly refreshing = input(false);
   readonly showSubscribe = input(false);
   readonly forumAdmin = input(false);
 
   protected readonly pending = signal(false);
-  readonly reload = output();
-
-  protected authorResource!: ResourceRef<null | undefined | User>;
-  protected lastMessageAuthorResource!: ResourceRef<null | undefined | User>;
-
+  readonly changed = output<TopicChange>();
   protected readonly createdAt = computed(() => timestampToDate(this.topic().createTime));
 
-  // A row nested inside a table with no natural slot for an inline error message - resource.value()
-  // throws while its resource is in an error state, so each is read through a hasValue()-guarded
-  // accessor below and just renders nothing on a transient error rather than taking the whole
-  // topic list down with it.
-  protected readonly authorData = computed(() =>
-    this.authorResource.hasValue() ? this.authorResource.value() : undefined,
-  );
   protected readonly lastMessageData = computed(() => this.topic().lastMessage);
-  protected readonly lastMessageAuthorData = computed(() =>
-    this.lastMessageAuthorResource.hasValue() ? this.lastMessageAuthorResource.value() : undefined,
-  );
-
   protected readonly lastMessageDate = computed(() => timestampToDate(this.lastMessageData()?.createTime));
-
-  ngOnInit(): void {
-    this.authorResource = rxResource({
-      id: `forums-topic-list-item-author-${this.topic().id}`,
-      injector: this.#injector,
-      params: () => this.topic().userId,
-      stream: ({params: userId}) => this.#userService.getUser$(userId),
-    });
-
-    this.lastMessageAuthorResource = rxResource({
-      id: `forums-topic-list-item-last-message-author-${this.topic().id}-${this.lastMessageData()?.authorId ?? ''}`,
-      injector: this.#injector,
-      params: () => this.lastMessageData()?.authorId,
-      stream: ({params: authorId}) => this.#userService.getUser$(authorId),
-    });
-  }
-
   protected async change(action: 'closed' | 'deleted' | 'normal' | 'unsubscribe') {
     if (this.pending() || this.refreshing()) return;
     this.pending.set(true);
-    const id = this.topic().id;
+    const topic = this.topic();
+    const id = topic.id;
     try {
       const request =
         action === 'unsubscribe'
@@ -87,12 +51,14 @@ export class ForumsTopicListItem implements OnInit {
             )
           : this.#grpc.updateTopic(
               new UpdateTopicRequest({
+                expectedThemeId: topic.themeId,
+                expectedStatus: topic.status,
                 topic: new Topic({id, status: action}),
                 updateMask: new FieldMask({paths: ['status']}),
               }),
             );
       await firstValueFrom(request);
-      this.reload.emit();
+      if (this.topic() === topic) this.changed.emit({topic, action});
     } catch (error) {
       this.#toastService.handleError(error);
     } finally {

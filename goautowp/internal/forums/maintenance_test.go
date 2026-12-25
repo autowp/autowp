@@ -191,3 +191,19 @@ func TestRepeatedDeletionKeepsPurgeDate(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, removed)
 }
+
+func TestStaleModeration(t *testing.T) {
+	t.Parallel()
+	repo, _ := maintenanceForum(t)
+	ctx := t.Context()
+	closed := "closed"
+	change := TopicUpdate{ExpectedThemeID: 1, ExpectedStatus: "normal", Status: &closed}
+	require.ErrorIs(t, repo.UpdateTopic(ctx, 14, change), ErrTopicChanged)
+
+	destination := int64(2)
+	require.NoError(
+		t,
+		repo.UpdateTopic(ctx, 1, TopicUpdate{ThemeID: &destination, ExpectedThemeID: 1, ExpectedStatus: "normal"}),
+	)
+	require.ErrorIs(t, repo.UpdateTopic(ctx, 1, change), ErrTopicChanged)
+}

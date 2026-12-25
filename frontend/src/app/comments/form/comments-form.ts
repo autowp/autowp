@@ -4,6 +4,7 @@ import type {InvalidParams} from '@utils/invalid-params.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
@@ -16,11 +17,13 @@ import {form, FormField, submit, validate} from '@angular/forms/signals';
 import {AddCommentRequest} from '@grpc/spec.pb';
 import {CommentsClient} from '@grpc/spec.pbsc';
 import {GrpcStatusEvent} from '@ngx-grpc/common';
+import {AuthService} from '@services/auth-service';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
-import {defer, firstValueFrom} from 'rxjs';
+import {firstValueFrom} from 'rxjs';
 
 import {extractFieldViolations, fieldViolations2InvalidParams} from '../../grpc';
 import {ToastsService} from '../../toasts/toasts.service';
+import {submissionKey} from '../submission';
 import {validateComment} from '../validate-comment';
 
 @Component({
@@ -31,9 +34,18 @@ import {validateComment} from '../validate-comment';
 })
 export class CommentsForm {
   readonly #destroyRef = inject(DestroyRef);
+  readonly #auth = inject(AuthService);
   readonly #comments = inject(CommentsClient);
   readonly #toastService = inject(ToastsService);
 
+  readonly #owner = computed(() => ({
+    account: this.#auth.account(),
+    itemId: this.itemID(),
+    typeId: this.typeID(),
+    parentId: this.parentID(),
+    resolve: this.resolve(),
+  }));
+  #key = submissionKey();
   readonly parentID = input<string>();
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
@@ -54,35 +66,40 @@ export class CommentsForm {
 
   constructor() {
     effect(() => {
-      if (this.resolve() && untracked(() => this.#model().message.length <= 0)) {
-        this.form.message().value.set($localize`Fixed`);
-      }
+      const owner = this.#owner();
+      untracked(() => {
+        this.#key = submissionKey();
+        this.form().reset({message: owner.resolve ? $localize`Fixed` : '', moderator_attention: false});
+        this.invalidParams.set({});
+      });
     });
   }
 
   protected sendMessage() {
+    const owner = this.#owner();
+    if (!owner.account) return;
     void submit(this.form, async () => {
       this.invalidParams.set({});
 
       try {
+        const payload = {
+          itemId: owner.itemId,
+          typeId: owner.typeId,
+          parentId: owner.parentId,
+          resolve: owner.resolve,
+          message: this.#model().message.trim(),
+          moderatorAttention: this.#model().moderator_attention,
+        };
         const response = await firstValueFrom(
-          defer(() =>
-            this.#comments.add(
-              new AddCommentRequest({
-                itemId: this.itemID(),
-                message: this.#model().message.trim(),
-                moderatorAttention: this.#model().moderator_attention,
-                parentId: this.parentID(),
-                resolve: this.resolve(),
-                typeId: this.typeID(),
-              }),
-            ),
-          ),
+          this.#comments.add(new AddCommentRequest({...payload, requestId: this.#key(payload)})),
         );
+        if (this.#destroyRef.destroyed || owner !== this.#owner()) return;
+        this.#key = submissionKey();
         this.form().reset({message: '', moderator_attention: false});
 
-        if (!this.#destroyRef.destroyed) this.sent.emit(response.id);
+        this.sent.emit(response.id);
       } catch (error: unknown) {
+        if (this.#destroyRef.destroyed || owner !== this.#owner()) return;
         if (error instanceof GrpcStatusEvent) {
           const fieldViolations = extractFieldViolations(error);
           this.invalidParams.set(fieldViolations2InvalidParams(fieldViolations));

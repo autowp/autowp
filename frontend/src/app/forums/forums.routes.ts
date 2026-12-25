@@ -1,13 +1,28 @@
 import type {Routes} from '@angular/router';
 
+import {inject} from '@angular/core';
+import {Router} from '@angular/router';
+import {AuthService, Role} from '@services/auth-service';
+import {authGuard} from 'app/auth.guard';
+import {map} from 'rxjs';
+
+function forumModerator() {
+  const router = inject(Router);
+  return inject(AuthService)
+    .hasRole$(Role.FORUMS_MODER)
+    .pipe(map((allowed) => allowed || router.createUrlTree(['/error-403'])));
+}
+
 export const routes: Routes = [
   {
     loadComponent: () => import('./move-message/forums-move-message').then((m) => m.ForumsMoveMessage),
+    canActivate: [forumModerator],
     path: 'move-message',
     title: $localize`Move`,
   },
   {
     loadComponent: () => import('./move-topic/forums-move-topic').then((m) => m.ForumsMoveTopic),
+    canActivate: [forumModerator],
     path: 'move-topic',
     title: $localize`Move`,
   },
@@ -18,6 +33,7 @@ export const routes: Routes = [
   },
   {
     loadComponent: () => import('./subscriptions/forums-subscriptions').then((m) => m.ForumsSubscriptions),
+    canActivate: [authGuard],
     path: 'subscriptions',
     title: $localize`Forums`,
   },

@@ -1,46 +1,48 @@
-@let topic = topicData();
+@if (session()) {
+  @let topic = topicData();
 
-<nav aria-label="breadcrumb" i18n-aria-label>
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item">
-      <a routerLink="/" i18n>Index page</a>
-    </li>
-    <li class="breadcrumb-item">
-      <a routerLink="/forums" i18n>Forums</a>
-    </li>
-    @if (topic) {
+  <nav aria-label="breadcrumb" i18n-aria-label>
+    <ol class="breadcrumb">
       <li class="breadcrumb-item">
-        @if (source(); as origin) {
-          <a [routerLink]="['/forums', origin.theme.id]">{{ origin.label }}</a>
+        <a routerLink="/" i18n>Index page</a>
+      </li>
+      <li class="breadcrumb-item">
+        <a routerLink="/forums" i18n>Forums</a>
+      </li>
+      @if (topic) {
+        <li class="breadcrumb-item">
+          @if (source(); as origin) {
+            <a [routerLink]="['/forums', origin.theme.id]">{{ origin.label }}</a>
+          }
+        </li>
+        <li class="breadcrumb-item">
+          <a [routerLink]="['/forums/topic', topic.id]">{{ topic.name }}</a>
+        </li>
+      }
+    </ol>
+  </nav>
+
+  <div class="page-header">
+    <h1 i18n>Move</h1>
+  </div>
+
+  <app-resource-status [resource]="topicResource" />
+  @if (topic) {
+    <app-resource-status [resource]="themes" />
+    @if (themes.hasValue()) {
+      @for (entry of themes.value(); track entry.theme.id) {
+        @if (!entry.theme.disableTopics) {
+          <div>
+            <button
+              class="btn btn-secondary"
+              type="button"
+              [disabled]="pending() || topic.themeId === entry.theme.id"
+              (click)="selectTheme(topic, entry.theme.id)"
+            >
+              {{ entry.label }}
+            </button>
+          </div>
         }
-      </li>
-      <li class="breadcrumb-item">
-        <a [routerLink]="['/forums/topic', topic.id]">{{ topic.name }}</a>
-      </li>
-    }
-  </ol>
-</nav>
-
-<div class="page-header">
-  <h1 i18n>Move</h1>
-</div>
-
-<app-resource-status [resource]="topicResource" />
-@if (topic) {
-  <app-resource-status [resource]="themes" />
-  @if (themes.hasValue()) {
-    @for (entry of themes.value(); track entry.theme.id) {
-      @if (!entry.theme.disableTopics) {
-        <div>
-          <button
-            class="btn btn-secondary"
-            type="button"
-            [disabled]="pending() || topic.themeId === entry.theme.id"
-            (click)="selectTheme(topic, entry.theme.id)"
-          >
-            {{ entry.label }}
-          </button>
-        </div>
       }
     }
   }

@@ -582,6 +582,8 @@ func completeMessage(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
 }
 
 type AddOptions struct {
+	CheckInterval      bool
+	RequestID          string
 	TypeID             schema.CommentMessageType
 	ItemID             int64
 	ParentID           int64
@@ -602,6 +604,11 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 
 	err := s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
 		var err error
+
+		messageID, err = s.Reserve(ctx, tx, opts, "", false)
+		if err != nil || messageID != 0 {
+			return err
+		}
 
 		messageID, err = insertComment(ctx, tx, opts)
 		if err != nil {
@@ -633,6 +640,10 @@ func (s *Repository) Add(ctx context.Context, opts AddOptions) (int64, error) {
 			if err := queueNotifications(ctx, tx, messageID, opts); err != nil {
 				return err
 			}
+		}
+
+		if err := opts.SaveResult(ctx, tx, messageID); err != nil {
+			return err
 		}
 
 		notify, err = s.AwardCommentTx(ctx, tx, opts.UserID)
@@ -928,19 +939,6 @@ func (s *Repository) SetSubscriptionSent(
 		Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "comments.SetSubscriptionSent: execute statement")
-}
-
-func (s *Repository) NeedWait(ctx context.Context, userID int64) (bool, error) {
-	nextMessageTime, err := s.userRepository.NextMessageTime(ctx, userID)
-	if err != nil {
-		return false, fmt.Errorf("comments.NeedWait: NextMessageTime: %w", err)
-	}
-
-	if nextMessageTime.IsZero() {
-		return false, nil
-	}
-
-	return time.Now().Before(nextMessageTime), nil
 }
 
 func (s *Repository) CleanBrokenMessages(ctx context.Context) (int64, error) {

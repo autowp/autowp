@@ -529,7 +529,7 @@ func RecordMessageTx(ctx context.Context, tx *goqu.TxDatabase, userID int64, for
 	return errutil.Wrap(err, "record user message")
 }
 
-func (s *Repository) NextMessageTime(ctx context.Context, userID int64) (time.Time, error) {
+func (s *Repository) NextMessageTime(ctx context.Context, tx *goqu.TxDatabase, userID int64) (time.Time, error) {
 	if s.messageInterval <= 0 {
 		return time.Time{}, nil
 	}
@@ -540,7 +540,7 @@ func (s *Repository) NextMessageTime(ctx context.Context, userID int64) (time.Ti
 		MessagingInterval int64        `db:"messaging_interval"`
 	}{}
 
-	success, err := s.db.Select(
+	success, err := tx.Select(
 		schema.UserTableLastMessageTimeCol,
 		schema.UserTableRegDateCol,
 		schema.UserTableMessagingIntervalCol,

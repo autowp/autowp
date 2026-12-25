@@ -2482,17 +2482,12 @@ func (s *Container) forumsGRPCServerLocked(ctx context.Context) (*forumsgrpc.Ser
 			return nil, err
 		}
 
-		commentsRepo, err := s.commentsRepositoryLocked(ctx)
-		if err != nil {
-			return nil, err
-		}
-
 		messageExtractor, err := s.commentExtractorLocked(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		s.forumsGrpcServer = forumsgrpc.NewServer(auth, forums, commentsRepo, messageExtractor)
+		s.forumsGrpcServer = forumsgrpc.NewServer(auth, forums, messageExtractor)
 	}
 
 	return s.forumsGrpcServer, nil

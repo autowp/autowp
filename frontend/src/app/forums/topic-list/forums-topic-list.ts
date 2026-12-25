@@ -3,6 +3,9 @@ import type {Topic} from '@grpc/spec.pb';
 import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
 import {AuthService, Role} from '@services/auth-service';
 
+import type {TopicChange} from '../topic-change';
+
+import {forumUsers} from '../forum-users';
 import {ForumsTopicListItem} from './topic-list-item/forums-topic-list-item';
 @Component({
   selector: 'app-forums-topic-list',
@@ -18,7 +21,8 @@ export class ForumsTopicList {
   readonly refreshing = input(false);
   readonly showSubscribe = input(false);
 
-  readonly reload = output();
+  protected readonly authors = forumUsers(this.topics);
+  readonly changed = output<TopicChange>();
 
   protected readonly forumAdmin = this.#auth.hasRole(Role.FORUMS_MODER);
 }

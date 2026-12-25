@@ -7,6 +7,9 @@ import (
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 func TestThemeTree(t *testing.T) {
@@ -29,4 +32,15 @@ func TestThemeTree(t *testing.T) {
 	nested := tree[0].GetSubthemes()[0].GetSubthemes()
 	require.Len(t, nested, 1)
 	require.EqualValues(t, 3, nested[0].GetId())
+}
+
+func TestTopicChangeMask(t *testing.T) {
+	t.Parallel()
+
+	request := &pb.UpdateTopicRequest{ExpectedThemeId: 1, ExpectedStatus: "normal", Topic: &pb.Topic{Status: "closed"}}
+	for _, paths := range [][]string{nil, {"name"}, {"status", "invalid"}} {
+		request.UpdateMask = &fieldmaskpb.FieldMask{Paths: paths}
+		_, err := topicChange(request)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
 }

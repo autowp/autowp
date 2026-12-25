@@ -1357,6 +1357,7 @@ message ListTopicsResponse {
 }
 
 message CreateTopicRequest {
+  string request_id = 4;
   Topic topic = 1;
   string message = 2;
   bool moderator_attention = 3;
@@ -1367,6 +1368,8 @@ message CreateTopicResponse {
 }
 
 message UpdateTopicRequest {
+  int64 expected_theme_id = 3;
+  string expected_status = 4;
   Topic topic = 1 [(google.api.field_behavior) = REQUIRED];
   google.protobuf.FieldMask update_mask = 2;
 }
@@ -3109,6 +3112,7 @@ message MostsItems {
 }
 
 message AddCommentRequest {
+  string request_id = 7;
   int64 item_id = 1;
   CommentsType type_id = 2;
   string message = 3;

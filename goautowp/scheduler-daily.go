@@ -25,6 +25,7 @@ func (s *Application) SchedulerDaily(ctx context.Context) error {
 	return runDailyTasks(
 		ctx,
 		dailyAction("UpdateSpecsVolumes", container.UsersRepository, (*users.Repository).UpdateSpecsVolumes),
+		dailyAction("PurgeCommentSubmissions", container.CommentsRepository, (*comments.Repository).PurgeSubmissions),
 		dailyCount("CleanupDeleted", container.CommentsRepository, (*comments.Repository).CleanupDeleted),
 		dailyCount("PurgeDeletedTopics", container.Forums, (*forums.Repository).PurgeDeletedTopics),
 		dailyAction("DeleteUnused", container.UsersRepository, (*users.Repository).DeleteUnused),

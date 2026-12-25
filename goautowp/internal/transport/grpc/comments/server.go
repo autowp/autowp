@@ -307,12 +307,7 @@ var commentMessageInputFilter = validation.InputFilter{
 	},
 }
 
-func validateAddCommentRequest(
-	ctx context.Context,
-	request *pb.AddCommentRequest,
-	repository *comments.Repository,
-	userID int64,
-) ([]*errdetails.BadRequest_FieldViolation, error) {
+func validateAddCommentRequest(request *pb.AddCommentRequest) ([]*errdetails.BadRequest_FieldViolation, error) {
 	var (
 		result   = make([]*errdetails.BadRequest_FieldViolation, 0)
 		problems []string
@@ -328,18 +323,6 @@ func validateAddCommentRequest(
 		result = append(result, &errdetails.BadRequest_FieldViolation{
 			Field:       commentMessageField,
 			Description: fv,
-		})
-	}
-
-	needWait, err := repository.NeedWait(ctx, userID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	if needWait {
-		result = append(result, &errdetails.BadRequest_FieldViolation{
-			Field:       commentMessageField,
-			Description: "Too often",
 		})
 	}
 
@@ -359,7 +342,7 @@ func (s *Server) Add(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	InvalidParams, err := validateAddCommentRequest(ctx, in, s.repository, userCtx.UserID)
+	InvalidParams, err := validateAddCommentRequest(in)
 	if err != nil {
 		return nil, err
 	}
@@ -381,6 +364,8 @@ func (s *Server) Add(
 	}
 
 	messageID, err := s.repository.Add(ctx, comments.AddOptions{
+		CheckInterval:      true,
+		RequestID:          in.GetRequestId(),
 		TypeID:             commentsType,
 		ItemID:             in.GetItemId(),
 		ParentID:           in.GetParentId(),
@@ -392,6 +377,20 @@ func (s *Server) Add(
 		RecordActivity:     true,
 		Notify:             true,
 	})
+	if errors.Is(err, comments.ErrTooOften) {
+		return nil, grpcerrors.FieldViolations(
+			[]*errdetails.BadRequest_FieldViolation{{Field: commentMessageField, Description: "Too often"}},
+		)
+	}
+
+	if errors.Is(err, comments.ErrRequestID) {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	if errors.Is(err, comments.ErrSubmissionConflict) {
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	}
+
 	if errors.Is(err, comments.ErrForumsTopicClosed) {
 		return nil, status.Error(codes.FailedPrecondition, err.Error())
 	}

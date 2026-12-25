@@ -87,12 +87,14 @@ export class Comments implements OnInit {
       // the new instance match a still-present TransferState entry from the previous item (while
       // Angular's whenStable() hasn't resolved yet) and seed itself with the wrong item's
       // comments. Separate signed-in hydration so view tracking and per-user fields are loaded.
-      id: `comments-${this.typeID()}-${this.itemID()}${this.authenticated() ? '-auth' : ''}`,
+      id: `comments-${this.typeID()}-${this.itemID()}-${this.authenticated() ? 'auth' : 'guest'}-${this.auth.account() ?? ''}-${this.auth.roles()?.join('-') ?? ''}`,
       injector: this.#injector,
       params: () => {
         if (this.authenticated() === undefined) return undefined;
         return {
           authenticated: this.authenticated(),
+          account: this.auth.account(),
+          roles: this.auth.roles(),
           itemID: this.itemID(),
           limit: this.limit(),
           page: this.page(),
@@ -127,7 +129,6 @@ export class Comments implements OnInit {
       },
     });
     this.usersResource = rxResource({
-      id: `comments-list-users-${this.typeID()}-${this.itemID()}`,
       injector: this.#injector,
       params: () => (this.dataResource.hasValue() ? this.dataResource.value().authors || undefined : undefined),
       stream: ({params}) =>

@@ -18,6 +18,7 @@ import (
 )
 
 var (
+	ErrTopicChanged                          = errors.New("forum topic changed")
 	errNoRowsReturned                        = errors.New("no rows returned")
 	ErrTopicsInThemeDisabled                 = errors.New("topics in this theme is disabled")
 	ErrCantDeleteTopicWithModeratorAttention = errors.New(
@@ -72,6 +73,15 @@ func (s *Repository) AddTopic(ctx context.Context, opts NewTopic) (int64, error)
 	)
 
 	err := s.withTopicTx(ctx, func(tx *goqu.TxDatabase) error {
+		opts.Post.ItemID = opts.ThemeID
+
+		var err error
+
+		topicID, err = s.commentsRepository.Reserve(ctx, tx, opts.Post, opts.Name, opts.Subscribe)
+		if err != nil || topicID != 0 {
+			return errutil.Wrap(err, "reserve forum topic")
+		}
+
 		themes, err := forumstats.LockThemes(ctx, tx, opts.ThemeID)
 		if err != nil {
 			return fmt.Errorf("prepare new forum topic: %w", err)
@@ -80,6 +90,10 @@ func (s *Repository) AddTopic(ctx context.Context, opts NewTopic) (int64, error)
 		topicID, err = insertTopic(ctx, tx, opts)
 		if err != nil {
 			return err
+		}
+
+		if err := opts.Post.SaveResult(ctx, tx, topicID); err != nil {
+			return fmt.Errorf("save forum topic submission: %w", err)
 		}
 
 		opts.Post.TypeID = schema.CommentMessageTypeIDForums
@@ -181,19 +195,21 @@ func (s *Repository) Delete(ctx context.Context, id int64) error {
 }
 
 type TopicUpdate struct {
-	ThemeID *int64
-	Status  *string
+	ExpectedThemeID int64
+	ExpectedStatus  string
+	ThemeID         *int64
+	Status          *string
 }
 
 func (s *Repository) UpdateTopic(ctx context.Context, id int64, change TopicUpdate) error {
-	rec, deleting := change.record()
-	if len(rec) == 0 {
-		return nil
-	}
-
 	return s.withTopicTx(ctx, func(tx *goqu.TxDatabase) error {
-		return updateTopicTx(ctx, tx, id, rec, deleting)
+		return change.apply(ctx, tx, id)
 	})
+}
+
+func (change TopicUpdate) unchanged(row schema.ForumsTopicRow) bool {
+	return (change.ThemeID == nil || *change.ThemeID == row.ThemeID) &&
+		(change.Status == nil || *change.Status == row.Status)
 }
 
 func (change TopicUpdate) record() (goqu.Record, bool) {
@@ -218,11 +234,14 @@ func (change TopicUpdate) record() (goqu.Record, bool) {
 	return rec, deleting
 }
 
-func updateTopicTx(ctx context.Context, tx *goqu.TxDatabase, id int64, rec goqu.Record, deleting bool) error {
-	var oldTheme sql.NullInt64
+func (change TopicUpdate) apply(ctx context.Context, tx *goqu.TxDatabase, id int64) error {
+	var row schema.ForumsTopicRow
 
-	found, err := tx.Select(schema.ForumsTopicsTableThemeIDCol).From(schema.ForumsTopicsTable).
-		Where(schema.ForumsTopicsTableIDCol.Eq(id)).ForUpdate(goqu.Wait).ScanValContext(ctx, &oldTheme)
+	found, err := tx.Select(schema.ForumsTopicsTableThemeIDCol, schema.ForumsTopicsTableStatusCol).
+		From(schema.ForumsTopicsTable).
+		Where(schema.ForumsTopicsTableIDCol.Eq(id)).
+		ForUpdate(goqu.Wait).
+		ScanStructContext(ctx, &row)
 	if err != nil {
 		return fmt.Errorf("lock forum topic: %w", err)
 	}
@@ -230,6 +249,18 @@ func updateTopicTx(ctx context.Context, tx *goqu.TxDatabase, id int64, rec goqu.
 	if !found {
 		return sql.ErrNoRows
 	}
+
+	if change.unchanged(row) {
+		return nil
+	}
+
+	if (change.ExpectedThemeID != 0 && row.ThemeID != change.ExpectedThemeID) ||
+		(change.ExpectedStatus != "" && row.Status != change.ExpectedStatus) {
+		return ErrTopicChanged
+	}
+
+	rec, deleting := change.record()
+	oldTheme := sql.NullInt64{Int64: row.ThemeID, Valid: row.ThemeID != 0}
 
 	locked, err := lockTopicThemes(ctx, tx, oldTheme, rec)
 	if err != nil {
@@ -431,13 +462,13 @@ func (s *Repository) LastTopic(
 	themeID, userID int64,
 	isModerator bool,
 ) (*schema.ForumsTopicRow, error) {
-	sqSelect := s.topicsSelect(isModerator).
+	sqSelect := s.withLastMessage(s.topicsSelect(isModerator), schema.ForumsTopicsTableIDCol).
 		Join(
 			schema.ForumsThemeParentTable,
 			goqu.On(schema.ForumsTopicsTableThemeIDCol.Eq(schema.ForumsThemeParentTableForumThemeIDCol)),
 		).
-		Where(schema.ForumsThemeParentTableParentIDCol.Eq(themeID)).
-		Order(schema.CommentTopicTableLastUpdateCol.Desc(), schema.ForumsTopicsTableIDCol.Desc()).
+		Where(schema.ForumsThemeParentTableParentIDCol.Eq(themeID), goqu.C(lastIDColName).IsNotNull()).
+		Order(goqu.C(lastTimeColName).Desc(), goqu.C(lastIDColName).Desc()).
 		Limit(1)
 
 	topic := schema.ForumsTopicRow{}
@@ -475,32 +506,16 @@ func (s *Repository) LastMessage(
 		columns = append(columns, schema.CommentMessageTableIPCol)
 	}
 
-	sqSelect := s.db.Select(columns...).
-		From(schema.CommentMessageTable).
-		Join(
-			schema.ForumsTopicsTable,
-			goqu.On(schema.CommentMessageTableItemIDCol.Eq(schema.ForumsTopicsTableIDCol)),
-		).
-		Join(
-			schema.ForumsThemeParentTable,
-			goqu.On(schema.ForumsTopicsTableThemeIDCol.Eq(schema.ForumsThemeParentTableForumThemeIDCol)),
-		).
+	topics := s.topicsSelect(isModerator).
+		Select(schema.ForumsTopicsTableIDCol).
+		Where(schema.ForumsTopicsTableIDCol.Eq(topicID))
+	sqSelect := s.db.Select(columns...).From(schema.CommentMessageTable).
 		Where(
-			schema.ForumsTopicsTableStatusCol.In(visibleTopicStatuses),
-			schema.ForumsTopicsTableIDCol.Eq(topicID),
+			schema.CommentMessageTableItemIDCol.In(topics),
 			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
+			schema.CommentMessageTableDeletedCol.IsFalse(),
 		).
-		Order(schema.CommentMessageTableDatetimeCol.Desc(), schema.CommentMessageTableIDCol.Desc()).
-		Limit(1)
-
-	if !isModerator {
-		sqSelect = sqSelect.
-			Join(
-				schema.ForumsThemesTable,
-				goqu.On(schema.ForumsThemeParentTableParentIDCol.Eq(schema.ForumsThemesTableIDCol)),
-			).
-			Where(schema.ForumsThemesTableIsModeratorCol.IsFalse())
-	}
+		Order(schema.CommentMessageTableDatetimeCol.Desc(), schema.CommentMessageTableIDCol.Desc()).Limit(1)
 
 	row := schema.CommentMessageRow{}
 
@@ -517,13 +532,14 @@ func (s *Repository) LastMessage(
 }
 
 type TopicOptions struct {
-	ThemeID      int64
-	UserID       int64
-	Moderator    bool
-	Subscription bool
-	Page         int32
-	Brief        bool
-	OpenOnly     bool
+	IncludeLastMessage bool
+	ThemeID            int64
+	UserID             int64
+	Moderator          bool
+	Subscription       bool
+	Page               int32
+	Brief              bool
+	OpenOnly           bool
 }
 
 func (s *Repository) Topics(ctx context.Context, opts TopicOptions) ([]*schema.ForumsTopicRow, *util.Pages, error) {
@@ -557,6 +573,14 @@ func (s *Repository) Topics(ctx context.Context, opts TopicOptions) ([]*schema.F
 	sqSelect, err := paginator.GetCurrentItems(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("forums.Topics: GetCurrentItems: %w", err)
+	}
+
+	if opts.IncludeLastMessage && !opts.Brief {
+		page := goqu.T("page")
+		sqSelect = s.db.From(sqSelect.SelectAppend(schema.CommentTopicTableLastUpdateCol).As("page")).
+			Select(page.All()).
+			Order(page.Col(schema.CommentTopicTableLastUpdateColName).Desc(), page.Col(schema.ForumsTopicsTableIDColName).Desc())
+		sqSelect = s.withLastMessage(sqSelect, page.Col(schema.ForumsTopicsTableIDColName))
 	}
 
 	err = sqSelect.ScanStructsContext(ctx, &rows)
@@ -620,7 +644,14 @@ func expiredTopic() exp.Expression {
 	)
 }
 
+const (
+	lastIDColName   = "last_id"
+	lastTimeColName = "last_time"
+)
+
 type ThemeTopic struct {
+	schema.ForumLastMessage
+
 	ParentID int64  `db:"parent_id"`
 	ID       int64  `db:"id"`
 	Name     string `db:"name"`
@@ -635,37 +666,33 @@ func (s *Repository) LastTopics(ctx context.Context, ids []int64, moder bool) ([
 
 	var rows []ThemeTopic
 
-	err := s.topicsSelect(moder).
+	topics := s.topicsSelect(moder).
 		Join(schema.ForumsThemeParentTable,
 			goqu.On(schema.ForumsTopicsTableThemeIDCol.Eq(schema.ForumsThemeParentTableForumThemeIDCol))).
 		Select(parent, schema.ForumsTopicsTableIDCol, schema.ForumsTopicsTableNameCol).
 		Distinct(parent).
 		Where(parent.In(ids)).
-		Order(parent.Asc(), schema.CommentTopicTableLastUpdateCol.Desc(), schema.ForumsTopicsTableIDCol.Desc()).
+		Where(goqu.C(lastIDColName).IsNotNull())
+	err := s.withLastMessage(topics, schema.ForumsTopicsTableIDCol).
+		Order(parent.Asc(), goqu.C(lastTimeColName).Desc(), goqu.C(lastIDColName).Desc()).
 		ScanStructsContext(ctx, &rows)
 
 	return rows, errutil.Wrap(err, "forums.LastTopics")
 }
 
-func (s *Repository) LastMessages(ctx context.Context, ids []int64, moder bool) ([]schema.CommentMessageRow, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
+func (s *Repository) withLastMessage(ds *goqu.SelectDataset, id exp.IdentifierExpression) *goqu.SelectDataset {
+	last := s.db.From(schema.CommentMessageTable).Select(schema.CommentMessageTableIDCol.As(lastIDColName),
+		schema.CommentMessageTableAuthorIDCol.As("last_author"),
+		schema.CommentMessageTableDatetimeCol.As(lastTimeColName)).
+		Where(
+			schema.CommentMessageTableItemIDCol.Eq(id),
+			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums),
+			schema.CommentMessageTableDeletedCol.IsFalse(),
+		).
+		Order(schema.CommentMessageTableDatetimeCol.Desc(), schema.CommentMessageTableIDCol.Desc()).
+		Limit(1).As("latest")
 
-	item := schema.CommentMessageTableItemIDCol
-	topics := s.topicsSelect(moder).Select(schema.ForumsTopicsTableIDCol).Where(schema.ForumsTopicsTableIDCol.In(ids))
-
-	var rows []schema.CommentMessageRow
-
-	err := s.db.From(schema.CommentMessageTable).
-		Select(item, schema.CommentMessageTableIDCol,
-			schema.CommentMessageTableDatetimeCol, schema.CommentMessageTableAuthorIDCol).
-		Distinct(item).
-		Where(item.In(topics), schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDForums)).
-		Order(item.Asc(), schema.CommentMessageTableDatetimeCol.Desc(), schema.CommentMessageTableIDCol.Desc()).
-		ScanStructsContext(ctx, &rows)
-
-	return rows, errutil.Wrap(err, "forums.LastMessages")
+	return ds.LeftJoin(goqu.Lateral(last), goqu.On(goqu.V(true))).SelectAppend(goqu.T("latest").All())
 }
 
 func (s *Repository) purgeTopic(ctx context.Context, id int64) (bool, error) {

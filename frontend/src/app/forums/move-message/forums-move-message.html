@@ -1,45 +1,54 @@
-<nav aria-label="breadcrumb" i18n-aria-label>
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item">
-      <a routerLink="/" i18n>Index page</a>
-    </li>
-    <li class="breadcrumb-item">
-      <a routerLink="/forums" i18n>Forums</a>
-    </li>
-  </ol>
-</nav>
+@if (session()) {
+  <nav aria-label="breadcrumb" i18n-aria-label>
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item">
+        <a routerLink="/" i18n>Index page</a>
+      </li>
+      <li class="breadcrumb-item">
+        <a routerLink="/forums" i18n>Forums</a>
+      </li>
+    </ol>
+  </nav>
 
-<div class="page-header">
-  <h1 i18n>Move</h1>
-</div>
+  <div class="page-header">
+    <h1 i18n>Move</h1>
+  </div>
 
-@if (selection().messageId; as messageID) {
-  @if (selection().themeId) {
-    <app-resource-status [resource]="topics" [empty]="topics.hasValue() && !topics.value().items?.length" />
-    @if (topics.hasValue()) {
-      @for (topic of topics.value().items; track topic.id) {
-        <p>
-          <button type="button" class="btn btn-link" [disabled]="pending()" (click)="selectTopic(messageID, topic.id)">
-            {{ topic.name }}
-          </button>
-        </p>
-      }
-      @if (topics.value().paginator; as pages) {
-        <app-paginator [data]="pages" />
-      }
-    }
-  } @else {
-    <app-resource-status [resource]="themes" />
-    @if (themes.hasValue()) {
-      <ul>
-        @for (entry of themes.value(); track entry.theme.id) {
-          @if (!entry.theme.disableTopics) {
-            <li>
-              <a routerLink="." [queryParams]="{message_id: messageID, theme_id: entry.theme.id}">{{ entry.label }}</a>
-            </li>
-          }
+  @if (selection().messageId; as messageID) {
+    @if (selection().themeId) {
+      <app-resource-status [resource]="topics" [empty]="topics.hasValue() && !topics.value().items?.length" />
+      @if (topics.hasValue()) {
+        @for (topic of topics.value().items; track topic.id) {
+          <p>
+            <button
+              type="button"
+              class="btn btn-link"
+              [disabled]="pending()"
+              (click)="selectTopic(messageID, topic.id)"
+            >
+              {{ topic.name }}
+            </button>
+          </p>
         }
-      </ul>
+        @if (topics.value().paginator; as pages) {
+          <app-paginator [data]="pages" />
+        }
+      }
+    } @else {
+      <app-resource-status [resource]="themes" />
+      @if (themes.hasValue()) {
+        <ul>
+          @for (entry of themes.value(); track entry.theme.id) {
+            @if (!entry.theme.disableTopics) {
+              <li>
+                <a routerLink="." [queryParams]="{message_id: messageID, theme_id: entry.theme.id}">{{
+                  entry.label
+                }}</a>
+              </li>
+            }
+          }
+        </ul>
+      }
     }
   }
 }

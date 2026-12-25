@@ -50,7 +50,7 @@
             @if (lastMessageDate(); as date) {
               <app-past-time-indicator [date]="date" />&ngsp;
             }
-            @if (lastMessageAuthorData(); as lastMessageAuthor) {
+            @if (author(); as lastMessageAuthor) {
               <app-user [user]="lastMessageAuthor" />&ngsp;
             }
             <a i18n-title title="Go to last message" [routerLink]="['/forums/message', lastMessage.id]">
