@@ -4,6 +4,7 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {pageNumber} from '@utils/route-param';
 
 import {cutawayItems, CutawayList} from '../cutaway-list';
 
@@ -15,9 +16,7 @@ import {cutawayItems, CutawayList} from '../cutaway-list';
 })
 export class CutawayAuthors implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly list = cutawayItems('authors', this.page);
 

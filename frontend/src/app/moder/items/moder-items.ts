@@ -40,6 +40,7 @@ import {VehicleTypeService} from '@services/vehicle-type';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {getVehicleTypeTranslation} from '@utils/translations';
 import {debounceTime, distinctUntilChanged, map, shareReplay, Subject, tap} from 'rxjs';
 
@@ -150,7 +151,7 @@ export class ModerItems implements OnInit {
         nameExclude: (params.get('name_exclude') ?? '').trim(),
         noParent: !!params.get('no_parent'),
         order: numericEnumValue(ItemsRequest.Order, Number(params.get('order') ?? defaultOrder), defaultOrder),
-        page: Number.parseInt(params.get('page') ?? '', 10) || 1,
+        page: pageNumber(params.getAll('page')),
         specID: Number.parseInt(params.get('spec_id') ?? '', 10) || null,
         text: params.get('text') ?? '',
         toYear: Number.parseInt(params.get('to_year') ?? '', 10) || null,

@@ -9,6 +9,7 @@ import {TrafficClient} from '@grpc/spec.pbsc';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {pageNumber} from '@utils/route-param';
 import {errorMessage, isNotFoundError} from 'app/grpc';
 import {Paginator} from 'app/paginator/paginator/paginator';
 import {map} from 'rxjs';
@@ -25,15 +26,9 @@ export class ModerTrafficWhitelist implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
 
-  readonly #page = toSignal(
-    this.#route.queryParamMap.pipe(
-      map((params) => {
-        const page = Number(params.get('page'));
-        return Number.isInteger(page) && page > 0 && page <= 2147483647 ? page : 1;
-      }),
-    ),
-    {requireSync: true},
-  );
+  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))), {
+    requireSync: true,
+  });
 
   protected readonly itemsResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.

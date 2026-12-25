@@ -10,6 +10,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {map} from 'rxjs';
 
 import {Paginator} from '../../../paginator/paginator/paginator';
@@ -29,7 +30,7 @@ export class ModerItemsAlpha implements OnInit {
   protected readonly groups = rxResource({stream: () => this.#itemsClient.getAlpha(new Empty())});
   protected readonly query = toSignal(
     this.#route.queryParamMap.pipe(
-      map((params) => ({char: params.get('char'), page: Number(params.get('page')) || 1})),
+      map((params) => ({char: params.get('char'), page: pageNumber(params.getAll('page'))})),
     ),
     {requireSync: true},
   );

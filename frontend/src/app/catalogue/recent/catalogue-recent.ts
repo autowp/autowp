@@ -19,6 +19,7 @@ import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {pageNumber} from '@utils/route-param';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 import {errorMessage} from 'app/grpc';
 import {map, of} from 'rxjs';
@@ -54,9 +55,7 @@ export class CatalogueRecent {
   readonly #picturesClient = inject(PicturesClient);
   readonly #response = inject(RESPONSE_INIT);
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   readonly #brand = createCatalogueBrand('recent');
   protected readonly brandResource = this.#brand.brandResource;
@@ -139,7 +138,7 @@ export class CatalogueRecent {
       const page = this.page();
       const last = this.picturesResource.value().paginator?.pageCount;
 
-      if (!last || !Number.isFinite(page) || page <= last) {
+      if (!last || page <= last) {
         return;
       }
 

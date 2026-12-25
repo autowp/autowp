@@ -9,6 +9,7 @@ import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {pageNumber} from '@utils/route-param';
 import {chunkBy} from 'app/chunk';
 import {errorMessage} from 'app/grpc';
 import {Paginator} from 'app/paginator/paginator/paginator';
@@ -37,9 +38,7 @@ export class CategoriesCategoryPictures {
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly categoryData = this.#categoriesService.data;
 

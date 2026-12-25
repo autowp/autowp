@@ -9,6 +9,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {map} from 'rxjs';
 
 import {chunk} from '../../../chunk';
@@ -32,15 +33,9 @@ export class DonateVodSelect implements OnInit {
   protected readonly brandID = toSignal(
     this.#route.queryParamMap.pipe(map((params) => positiveParam(params, 'brand_id'))),
   );
-  readonly #page = toSignal(
-    this.#route.queryParamMap.pipe(
-      map((params) => {
-        const page = Number(positiveParam(params, 'page'));
-        return page <= 2147483647 ? page : 1;
-      }),
-    ),
-    {initialValue: 1},
-  );
+  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))), {
+    initialValue: 1,
+  });
 
   protected readonly conceptsExpanded = linkedSignal({source: this.brandID, computation: () => false});
 

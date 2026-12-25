@@ -9,6 +9,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {itemContentPictures} from 'app/picture/picture-page-support';
 
 import {Paginator} from '../../../../paginator/paginator/paginator';
@@ -29,9 +30,7 @@ export class TwinsGroupPicturesList {
 
   protected readonly groupData = inject(TwinsGroup).groupData;
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly picturesResource = rxResource({
     id: `twins-group-pictures-list-data-${this.groupData()?.id ?? ''}${this.#authenticated() ? '-auth' : ''}`,

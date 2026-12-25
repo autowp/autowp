@@ -17,6 +17,7 @@ import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
+import {pageNumber} from '@utils/route-param';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 import {errorMessage} from 'app/grpc';
 import {map, of} from 'rxjs';
@@ -44,9 +45,7 @@ export class CatalogueMixed {
   // that changes without a fresh component instance, so requireSync is safe here.
   protected readonly data = toSignal(this.#route.data as Observable<BrandPerspectivePageData>, {requireSync: true});
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   readonly #brand = createCatalogueBrand('mixed', this.data().catname);
   protected readonly brandResource = this.#brand.brandResource;

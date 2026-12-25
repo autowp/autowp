@@ -21,6 +21,7 @@ import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {pageNumber} from '@utils/route-param';
 import {errorMessage} from 'app/grpc';
 
 import {ItemCard} from '../../item/item/item-card';
@@ -42,9 +43,7 @@ export class CarsDateless implements OnInit {
   // the id string alone and never refetches once auth resolves. See CatalogueIndex.
   readonly #authenticated = this.#auth.authenticated;
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly dataResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.

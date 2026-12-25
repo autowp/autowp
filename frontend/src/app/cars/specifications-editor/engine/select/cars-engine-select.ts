@@ -20,6 +20,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {firstValueFrom, map, of, switchMap, timer} from 'rxjs';
 
 import {chunk} from '../../../../chunk';
@@ -56,9 +57,7 @@ export class CarsEngineSelect {
     alias: 'brand_id',
     transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? '',
   });
-  readonly page = input(1, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
   readonly #searchTerm = computed(() => this.search().trim());
 
   protected readonly itemResource = rxResource({

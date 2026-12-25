@@ -80,7 +80,7 @@ export class ModerComments implements OnInit {
     stream: ({params: {params}}) => {
       const userID = params.get('user_id');
       const picturesOfItemID = params.get('pictures_of_item_id');
-      const page = pageNumber(params.get('page'));
+      const page = pageNumber(params.getAll('page'));
       const moderatorAttention =
         [ModeratorAttention.REQUIRED, ModeratorAttention.COMPLETE].find(
           (value) => String(value) === params.get('moderator_attention'),

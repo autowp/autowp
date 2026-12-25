@@ -23,6 +23,7 @@ import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbTypeahead} from '@ng
 import {AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {Paginator} from 'app/paginator/paginator/paginator';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {catchError, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap} from 'rxjs';
@@ -53,8 +54,8 @@ export class ModerItemsItemCatalogue {
   protected readonly busy = signal(false);
   protected readonly parentsParam = 'parents_page';
   protected readonly childrenParam = 'children_page';
-  readonly #parentsPage = computed(() => Number(this.#query().get(this.parentsParam)) || 1);
-  readonly #childrenPage = computed(() => Number(this.#query().get(this.childrenParam)) || 1);
+  readonly #parentsPage = computed(() => pageNumber(this.#query().getAll(this.parentsParam)));
+  readonly #childrenPage = computed(() => pageNumber(this.#query().getAll(this.childrenParam)));
   readonly item = input.required<Item>();
   protected readonly item$ = toObservable(this.item);
 

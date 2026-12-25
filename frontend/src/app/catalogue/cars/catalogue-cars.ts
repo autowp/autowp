@@ -12,6 +12,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {getVehicleTypeTranslation} from '@utils/translations';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
@@ -33,9 +34,7 @@ export class CatalogueCars {
   readonly #itemsClient = inject(ItemsClient);
   readonly #brand = createCatalogueBrand('cars');
   protected readonly brandResource = this.#brand.brandResource;
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
   protected readonly vehicleTypeCatname = toSignal(
     this.#route.paramMap.pipe(map((params) => params.get('vehicle_type'))),
     {requireSync: true},

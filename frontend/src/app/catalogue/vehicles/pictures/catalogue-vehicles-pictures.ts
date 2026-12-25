@@ -13,6 +13,7 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ItemHeading} from '@utils/item-header/item-heading';
+import {pageNumber} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
 import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
 import {errorMessage, isNotFoundError} from 'app/grpc';
@@ -48,9 +49,7 @@ export class CatalogueVehiclesPictures {
 
   readonly #vehicleRoute = vehicleRoute(this.#route);
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   readonly #exact = toSignal(this.#route.data.pipe(map((data) => !!data['exact'])), {requireSync: true});
 

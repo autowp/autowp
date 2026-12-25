@@ -30,6 +30,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {Paginator} from 'app/paginator/paginator/paginator';
 import {Thumbnail} from 'app/thumbnail/thumbnail/thumbnail';
 import {ToastsService} from 'app/toasts/toasts.service';
@@ -66,9 +67,7 @@ export class ModerPicturesSimilar implements OnInit {
   readonly #itemsClient = inject(ItemsClient);
   readonly #toastService = inject(ToastsService);
 
-  readonly page = input(1, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly brandID = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('brand_id') ?? '')), {
     requireSync: true,

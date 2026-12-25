@@ -8,21 +8,16 @@ import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesReque
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {pageNumber} from '@utils/route-param';
 import {map} from 'rxjs';
 
 export function placePictures(kind: 'factory' | 'museum', routeID: Signal<string>, item: Signal<Item | undefined>) {
   const client = inject(PicturesClient);
   const language = inject(LanguageService);
   const authenticated = inject(AuthService).authenticated;
-  const page = toSignal(
-    inject(ActivatedRoute).queryParamMap.pipe(
-      map((params) => {
-        const value = Number(params.get('page'));
-        return Number.isInteger(value) && value > 0 && value <= 0xff_ff_ff_ff ? value : 1;
-      }),
-    ),
-    {requireSync: true},
-  );
+  const page = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))), {
+    requireSync: true,
+  });
 
   return rxResource({
     id: `${kind}-pictures-${routeID()}-${page()}${authenticated() ? '-auth' : ''}`,

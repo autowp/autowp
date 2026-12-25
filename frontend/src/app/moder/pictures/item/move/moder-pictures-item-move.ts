@@ -25,6 +25,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {firstValueFrom, map, switchMap, timer} from 'rxjs';
 
 import {chunk} from '../../../../chunk';
@@ -166,7 +167,10 @@ export class ModerPicturesItemMove implements OnInit {
       params: () => {
         if (this.active() !== tab || this.brandId()) return undefined;
         const query = this.query();
-        return {page: Number(query.get('page')) || 1, search: searchParam ? query.get(searchParam)?.trim() : undefined};
+        return {
+          page: pageNumber(query.getAll('page')),
+          search: searchParam ? query.get(searchParam)?.trim() : undefined,
+        };
       },
       stream: ({params: {page, search}}) =>
         timer(searchParam ? 30 : 0).pipe(

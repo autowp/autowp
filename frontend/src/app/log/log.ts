@@ -20,6 +20,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {map} from 'rxjs';
@@ -53,7 +54,7 @@ export class Log implements OnInit {
   readonly #itemId = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('item_id'))), {
     requireSync: true,
   });
-  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('page'))), {
+  readonly #page = toSignal(this.#route.queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))), {
     requireSync: true,
   });
   readonly #pictureId = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('picture_id'))), {
@@ -64,7 +65,7 @@ export class Log implements OnInit {
   });
 
   protected readonly responseResource = rxResource({
-    id: `log-events-${this.#articleId() ?? ''}-${this.#itemId() ?? ''}-${this.#page() ?? ''}-${this.#pictureId() ?? ''}-${this.#userId() ?? ''}`,
+    id: `log-events-${this.#articleId() ?? ''}-${this.#itemId() ?? ''}-${this.#page()}-${this.#pictureId() ?? ''}-${this.#userId() ?? ''}`,
     params: () => ({
       articleId: this.#articleId(),
       itemId: this.#itemId(),
@@ -77,7 +78,7 @@ export class Log implements OnInit {
         new LogEventsRequest({
           articleId: articleId ?? undefined,
           itemId: itemId ?? undefined,
-          page: +(page ?? 0),
+          page,
           pictureId: pictureId ?? undefined,
           userId: userId ?? undefined,
         }),

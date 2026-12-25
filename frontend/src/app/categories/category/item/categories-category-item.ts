@@ -19,6 +19,7 @@ import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {RemarkModule} from 'ngx-remark';
 import {map} from 'rxjs';
 
@@ -46,9 +47,7 @@ export class CategoriesCategoryItem {
 
   protected readonly current = computed(() => this.categoryData()?.current);
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly itemParentsResource = rxResource({
     id: `categories-category-item-parents-${this.#categoriesService.key}${this.#authenticated() ? '-auth' : ''}`,

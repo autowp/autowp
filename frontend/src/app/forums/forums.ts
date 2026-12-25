@@ -75,7 +75,7 @@ export class Forums {
   protected readonly dataData = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
 
   protected readonly topicsResource = rxResource({
-    id: `forums-topics-${this.#route.snapshot.queryParamMap.get('page') ?? '1'}-${this.#themeID() ?? ''}${this.#auth.account() ?? ''}-${this.#auth.roles()?.join('-') ?? ''}`,
+    id: `forums-topics-${pageNumber(this.#route.snapshot.queryParamMap.getAll('page'))}-${this.#themeID() ?? ''}${this.#auth.account() ?? ''}-${this.#auth.roles()?.join('-') ?? ''}`,
     params: () => {
       const theme = this.dataData()?.theme;
       if (!theme || theme.disableTopics) return undefined;

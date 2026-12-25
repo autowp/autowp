@@ -26,6 +26,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {map} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
@@ -42,9 +43,7 @@ export class Persons implements OnInit {
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   readonly char = input<null | string, RouteParam>(null, {
     transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? null,

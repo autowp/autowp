@@ -44,6 +44,7 @@ import {parseStringToGrpcDate} from '@services/utils';
 import {VehicleTypeService} from '@services/vehicle-type';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {getPerspectiveTranslation, getVehicleTypeTranslation} from '@utils/translations';
 import {createUserTypeahead} from 'app/users/user-typeahead';
 import {
@@ -594,7 +595,7 @@ export class ModerPictures implements OnInit {
             statuses: statuses,
           }),
           order: this.order(),
-          page: Number.parseInt(params.get('page') ?? '', 10),
+          page: pageNumber(params.getAll('page')),
           paginator: true,
         });
 

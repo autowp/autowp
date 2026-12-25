@@ -18,6 +18,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 
 import {Paginator} from '../../../paginator/paginator/paginator';
@@ -40,9 +41,7 @@ export class CutawayBrandsBrand {
   protected readonly brandResource = this.#brand.brandResource;
   protected readonly brandData = this.#brand.brandData;
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly picturesResource = rxResource({
     id: `cutaway-brand-pictures-${this.#brand.catname() ?? ''}${this.#authenticated() ? '-auth' : ''}`,

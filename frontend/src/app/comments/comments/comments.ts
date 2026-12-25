@@ -99,7 +99,7 @@ export class Comments implements OnInit {
     return this.limit() ? 'page' : 'comment_page';
   });
   readonly #currentPage = computed(() =>
-    this.pageParam() === 'page' ? (this.page() ?? 1) : pageNumber(this.#query().get(this.pageParam())),
+    this.pageParam() === 'page' ? (this.page() ?? 1) : pageNumber(this.#query().getAll(this.pageParam())),
   );
   readonly #anchor = computed(() => {
     const fragment = this.#fragment();

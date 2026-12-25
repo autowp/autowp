@@ -5,21 +5,13 @@ import {inject, untracked} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {formatGrpcDate} from '@services/utils';
+import {pageNumber} from '@utils/route-param';
 import {map} from 'rxjs';
 
 export function picturePage() {
-  return toSignal(
-    inject(ActivatedRoute).queryParamMap.pipe(
-      map((params) => {
-        const values = params.getAll('page');
-        const value = values[0];
-        if (values.length !== 1 || !value || !/^[1-9]\d{0,9}$/u.test(value)) return 1;
-        const page = Number(value);
-        return page <= 2_147_483_647 ? page : 1;
-      }),
-    ),
-    {requireSync: true},
-  );
+  return toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))), {
+    requireSync: true,
+  });
 }
 
 type DayResult =

@@ -16,17 +16,13 @@ import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {RemarkModule} from 'ngx-remark';
 import {map} from 'rxjs';
 
 import {Paginator} from '../../../paginator/paginator/paginator';
 import {Thumbnail} from '../../../thumbnail/thumbnail/thumbnail';
 import {PersonsPerson} from '../persons-person';
-
-function parsePage(value: RouteParam): number {
-  const page = Number(Array.isArray(value) ? value[0] : value);
-  return Number.isInteger(page) && page > 0 && page <= 2147483647 ? page : 1;
-}
 
 @Component({
   selector: 'app-persons-person-info',
@@ -43,8 +39,8 @@ export class PersonsPersonInfo {
   protected readonly itemData = inject(PersonsPerson).itemData;
   readonly #itemID = computed(() => this.itemData()?.id);
 
-  readonly author_page = input(1, {transform: parsePage});
-  readonly content_page = input(1, {transform: parsePage});
+  readonly author_page = input<number, RouteParam>(1, {transform: pageNumber});
+  readonly content_page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly linksResource = rxResource({
     id: `persons-person-info-links-${this.#itemID() ?? ''}`,

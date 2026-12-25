@@ -15,6 +15,7 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {perspectiveIDLogotype, perspectiveIDMixed} from '@services/picture';
+import {pageNumber} from '@utils/route-param';
 import {errorMessage, isNotFoundError} from 'app/grpc';
 import {
   catchError,
@@ -79,7 +80,7 @@ export class UploadSelect implements OnInit {
     this.#route.queryParamMap.pipe(
       map((params) => ({
         brandId: params.get('brand_id'),
-        page: Number.parseInt(params.get('page') ?? '', 10),
+        page: pageNumber(params.getAll('page')),
       })),
     ),
   ]).pipe(
