@@ -394,3 +394,46 @@ func TestPurgeMessageSubmissions(t *testing.T) {
 	require.NoError(t, pool.QueryRowContext(ctx, "SELECT sender_id FROM message_submission").Scan(&sender))
 	require.Equal(t, 2, sender)
 }
+
+func TestReadNotificationUsesWorkerLifetime(t *testing.T) {
+	t.Parallel()
+
+	sender := uuid.NewString()
+	published := make(chan *origin, 1)
+	finished := make(chan struct{})
+	repo := NewRepository(nil, func(ctx context.Context, _ []int64) error {
+		source, _ := ctx.Value(originKey{}).(*origin)
+		published <- source
+
+		<-ctx.Done()
+		close(finished)
+
+		return nil
+	}, nil)
+	stop := repo.StartReadNotifications(t.Context())
+	t.Cleanup(stop)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	repo.enqueueRead(WithOrigin(ctx, 1, sender), 1)
+
+	select {
+	case source := <-published:
+		require.Equal(t, &origin{UserID: 1, ClientID: sender}, source)
+	case <-time.After(testWaitTimeout):
+		t.Fatal("missing read notification")
+	}
+
+	select {
+	case <-finished:
+		t.Fatal("worker inherited request cancellation")
+	default:
+	}
+
+	stop()
+
+	select {
+	case <-finished:
+	default:
+		t.Fatal("notification still running")
+	}
+}

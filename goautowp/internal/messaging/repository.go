@@ -44,6 +44,7 @@ const (
 type Repository struct {
 	db                  *goqu.Database
 	listChangedCallback ListChangedCallback
+	reads               chan wsEvent
 	i18n                *i18nbundle.I18n
 }
 
@@ -652,7 +653,20 @@ func (s *Repository) markReadenRows(
 		return fmt.Errorf("mark messages read: %w", err)
 	}
 
-	return s.notifyChangedRows(ctx, userID, result)
+	if s.reads == nil {
+		return s.notifyChangedRows(ctx, userID, result)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count read messages: %w", err)
+	}
+
+	if affected > 0 {
+		s.enqueueRead(ctx, userID)
+	}
+
+	return nil
 }
 
 func (s *Repository) getBox(
