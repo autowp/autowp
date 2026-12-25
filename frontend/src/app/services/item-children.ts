@@ -11,22 +11,25 @@ export class ItemChildren {
   readonly #items = inject(ItemsClient);
   readonly #language = inject(LanguageService);
 
-  list(parentId: string, filter?: ItemListOptions) {
-    const page = (number: number) =>
-      this.#items.getItemParents(
-        new ItemParentsRequest({
-          fields: new ItemParentFields({item: new ItemFields({childsCount: true, nameHtml: true})}),
-          language: this.#language.language,
-          limit: 500,
-          options: new ItemParentListOptions({item: filter, parentId}),
-          order: ItemParentsRequest.Order.AUTO,
-          page: number,
-        }),
-      );
+  page(parentId: string, number: number, filter?: ItemListOptions) {
+    return this.#items.getItemParents(
+      new ItemParentsRequest({
+        fields: new ItemParentFields({item: new ItemFields({childsCount: true, nameHtml: true})}),
+        language: this.#language.language,
+        limit: 500,
+        options: new ItemParentListOptions({item: filter, parentId}),
+        order: ItemParentsRequest.Order.AUTO,
+        page: number,
+      }),
+    );
+  }
 
-    return page(1).pipe(
+  list(parentId: string, filter?: ItemListOptions) {
+    return this.page(parentId, 1, filter).pipe(
       expand(({paginator}) =>
-        paginator && paginator.current < paginator.pageCount ? page(paginator.current + 1) : EMPTY,
+        paginator && paginator.current < paginator.pageCount
+          ? this.page(parentId, paginator.current + 1, filter)
+          : EMPTY,
       ),
       toArray(),
       map((pages) => pages.flatMap((response) => response.items ?? [])),

@@ -1,44 +1,28 @@
 import type {OnInit} from '@angular/core';
-import type {Item, ItemList, ItemParent, Pages} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal} from '@angular/core';
+import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemRequest, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
-import {ItemChildren} from '@services/item-children';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {perspectiveIDLogotype, perspectiveIDMixed} from '@services/picture';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber, validID} from '@utils/route-param';
-import {errorMessage, isNotFoundError} from 'app/grpc';
-import {
-  catchError,
-  distinctUntilChanged,
-  EMPTY,
-  finalize,
-  forkJoin,
-  map,
-  of,
-  startWith,
-  Subject,
-  switchMap,
-  tap,
-  throwError,
-  timer,
-} from 'rxjs';
+import {isNotFoundError, notFoundError} from 'app/grpc';
+import {of, switchMap, tap, timer} from 'rxjs';
 
 import {chunk} from '../../chunk';
 import {Paginator} from '../../paginator/paginator/paginator';
 import {syncPage} from '../../paginator/sync-page';
-import {UploadSelectTreeItem} from './tree-item/upload-select-tree-item';
+import {UploadBrandSection} from './upload-brand-section';
 
 @Component({
   selector: 'app-upload-select',
-  imports: [RouterLink, Paginator, UploadSelectTreeItem, AsyncPipe],
+  imports: [RouterLink, Paginator, UploadBrandSection, ResourceStatus],
   templateUrl: './upload-select.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -47,67 +31,46 @@ export class UploadSelect implements OnInit {
   readonly #router = inject(Router);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #children = inject(ItemChildren);
+
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
   readonly #syncPage = syncPage();
 
-  protected readonly loadError = signal<null | string>(null);
-  protected readonly retry = new Subject<void>();
-  protected readonly loading = signal(false);
-  protected readonly conceptsOpen = signal(false);
-
-  protected readonly data$: Observable<null | {
-    brand:
-      | undefined
-      | {
-          concepts: ItemParent[];
-          engines: ItemParent[];
-          item: Item;
-          vehicles: ItemParent[];
-        };
-    brands: Item[][] | undefined;
-    paginator: Pages | undefined;
-  }> = this.route.queryParamMap.pipe(
-    map((params) => ({
-      brandId: params.get('brand_id'),
-      page: pageNumber(params.getAll('page')),
-      search: params.get('search')?.trim() ?? '',
-    })),
-    distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-    switchMap((params) =>
-      this.retry.pipe(
-        startWith(undefined),
-        switchMap(() => {
-          this.loading.set(true);
-          this.loadError.set(null);
-          return forkJoin([
-            params.brandId !== null ? this.brandObservable$(params.brandId) : of(undefined),
-            params.brandId !== null
-              ? of(undefined)
-              : timer(50).pipe(switchMap(() => this.brandsObservable$(params.page, params.search))),
-          ]).pipe(
-            map(([brand, brands]) => ({
-              brand,
-              brands: chunk(brands?.items ?? [], 6),
-              paginator: brands?.paginator,
-            })),
-            catchError((error: unknown) => {
-              this.loadError.set(errorMessage(error));
-              return of(null);
-            }),
-            finalize(() => {
-              this.loading.set(false);
-            }),
-          );
-        }),
-      ),
-    ),
+  readonly #params = toSignal(this.route.queryParamMap, {requireSync: true});
+  protected readonly brandId = computed(() => this.#params().get('brand_id'));
+  protected readonly conceptsOpen = linkedSignal({source: this.brandId, computation: () => false});
+  protected readonly brand = rxResource({
+    params: () => this.brandId() ?? undefined,
+    stream: ({params: id}) =>
+      validID(id)
+        ? this.#itemsClient
+            .item(new ItemRequest({id, language: this.#languageService.language}))
+            .pipe(switchMap((item) => (item.itemTypeId === ItemType.ITEM_TYPE_BRAND ? of(item) : notFoundError())))
+        : notFoundError(),
+  });
+  readonly #searchParams = computed(() =>
+    this.brandId() === null
+      ? {page: pageNumber(this.#params().getAll('page')), search: this.#params().get('search')?.trim() ?? ''}
+      : undefined,
   );
+  protected readonly brands = rxResource({
+    params: this.#searchParams,
+    stream: ({params}) => timer(50).pipe(switchMap(() => this.brandsObservable$(params.page, params.search))),
+  });
+  protected readonly groups = computed(() => chunk(this.brands.hasValue() ? (this.brands.value().items ?? []) : [], 6));
+  protected readonly vehicles = new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_VEHICLE});
+  protected readonly engines = new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_ENGINE});
+  protected readonly concepts = new ItemListOptions({isConcept: true});
 
   protected readonly perspectiveIDLogotype = perspectiveIDLogotype;
   protected readonly perspectiveIDMixed = perspectiveIDMixed;
+
+  constructor() {
+    effect(() => {
+      if (isNotFoundError(this.brand.error())) this.#notFound.report();
+    });
+  }
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.UPLOAD_SELECT});
@@ -122,7 +85,7 @@ export class UploadSelect implements OnInit {
     });
   }
 
-  private brandsObservable$(page: number, search: string): Observable<ItemList> {
+  private brandsObservable$(page: number, search: string) {
     const trimmed = search.trim();
 
     return this.#itemsClient
@@ -146,39 +109,5 @@ export class UploadSelect implements OnInit {
           this.#syncPage(page, response.paginator?.current);
         }),
       );
-  }
-
-  private brandObservable$(brandId: string): Observable<{
-    concepts: ItemParent[];
-    engines: ItemParent[];
-    item: Item;
-    vehicles: ItemParent[];
-  }> {
-    if (!validID(brandId)) {
-      this.#notFound.report();
-      return EMPTY;
-    }
-    return this.#itemsClient.item(new ItemRequest({id: brandId, language: this.#languageService.language})).pipe(
-      catchError((error: unknown) => {
-        if (!isNotFoundError(error)) return throwError(() => error);
-        this.#notFound.report();
-        return EMPTY;
-      }),
-      switchMap((item) => {
-        if (item.itemTypeId === ItemType.ITEM_TYPE_BRAND) return this.brandItemsObservable(item);
-        this.#notFound.report();
-        return EMPTY;
-      }),
-      map(([item, vehicles, engines, concepts]) => ({concepts, engines, item, vehicles})),
-    );
-  }
-
-  private brandItemsObservable(item: Item) {
-    return forkJoin([
-      of(item),
-      this.#children.list(item.id, new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_VEHICLE})),
-      this.#children.list(item.id, new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_ENGINE})),
-      this.#children.list(item.id, new ItemListOptions({isConcept: true})),
-    ]);
   }
 }

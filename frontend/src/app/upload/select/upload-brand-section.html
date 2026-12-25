@@ -1,0 +1,27 @@
+<app-resource-status
+  [resource]="children"
+  [empty]="showEmpty() && children.hasValue() && !children.value().items?.length"
+/>
+@if (children.hasValue()) {
+  @if (children.value().items?.length) {
+    <ng-content />
+  }
+  @for (item of children.value().items; track item.itemId) {
+    <div><app-upload-select-tree-item [item]="item" /></div>
+  }
+  @if (children.value().paginator; as pages) {
+    @if (pages.pageCount > 1) {
+      <button class="btn btn-link" type="button" [disabled]="pages.current <= 1" (click)="page.set(pages.current - 1)">
+        <ng-container i18n="@@ngb.pagination.previous-aria">Previous</ng-container>
+      </button>
+      <button
+        class="btn btn-link"
+        type="button"
+        [disabled]="pages.current >= pages.pageCount"
+        (click)="page.set(pages.current + 1)"
+      >
+        <ng-container i18n="@@ngb.pagination.next-aria">Next</ng-container>
+      </button>
+    }
+  }
+}
