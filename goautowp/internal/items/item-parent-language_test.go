@@ -26,6 +26,15 @@ func TestExtractNameBrandAliases(t *testing.T) {
 		{name: "latin inside a word", brand: "Ford", vehicle: "Bedford CF", want: "Bedford CF"},
 		{name: "literal punctuation", brand: "AC (Cars)", vehicle: "Roadster by AC (Cars)", want: "Roadster"},
 		{name: "company suffix", brand: "Škoda", vehicle: "Roadster by The Škoda Company", want: "Roadster"},
+		{name: "powered by prefix", brand: "BMW", vehicle: "Powered by BMW Roadster", want: "Roadster"},
+		{
+			name:    "powered by alias",
+			brand:   "BMW",
+			alias:   "BMW M",
+			vehicle: "Roadster powered by BMW M",
+			want:    "Roadster",
+		},
+		{name: "other engine brand", brand: "AC", vehicle: "AC Cobra powered by Ford", want: "Cobra powered by Ford"},
 		{name: "hyphenated prefix", brand: "Škoda", vehicle: "Škoda-Octavia", want: "Octavia"},
 		{
 			name:    "longest alias first",

@@ -242,6 +242,7 @@ func (s *ItemParentLanguageRepository) ExtractName(
 	for _, alias := range aliases {
 		patterns := []string{
 			"by The " + alias + " Company",
+			"powered by " + alias,
 			"by " + alias,
 			"di " + alias,
 			"par " + alias,
