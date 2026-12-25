@@ -1,11 +1,11 @@
 import type {OnInit} from '@angular/core';
-import type {AccountsAccount} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {DeleteUserAccountRequest} from '@grpc/spec.pb';
+import {AccountsAccount, DeleteUserAccountRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
 import {Empty} from '@ngx-grpc/well-known-types';
+import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -19,11 +19,13 @@ import {ToastsService} from '../../toasts/toasts.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountAccounts implements OnInit {
+  readonly #auth = inject(AuthService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #usersClient = inject(UsersClient);
 
   protected readonly accountsResource = rxResource({
+    params: () => this.#auth.account() ?? undefined,
     stream: () =>
       this.#usersClient.getAccounts(new Empty()).pipe(
         tap({
@@ -31,11 +33,11 @@ export class AccountAccounts implements OnInit {
             this.#toastService.handleError(error);
           },
         }),
-        map((response) => response.items ?? []),
+        map((response) => ({items: response.items ?? [], canRemoveLast: response.canRemoveLast})),
       ),
   });
   protected readonly accounts = computed(() =>
-    this.accountsResource.hasValue() ? this.accountsResource.value() : undefined,
+    this.accountsResource.hasValue() ? this.accountsResource.value().items : undefined,
   );
 
   protected readonly removing = signal(false);
@@ -46,6 +48,8 @@ export class AccountAccounts implements OnInit {
 
   protected remove(account: AccountsAccount) {
     if (this.removing() || this.accountsResource.isLoading()) return;
+    if (!this.accountsResource.hasValue()) return;
+    const snapshot = this.accountsResource.value();
     this.removing.set(true);
     this.#usersClient
       .deleteUserAccount(new DeleteUserAccountRequest({id: account.id}))
@@ -59,9 +63,17 @@ export class AccountAccounts implements OnInit {
           this.#toastService.handleError(response);
         },
         next: () => {
+          if (!this.accountsResource.hasValue() || this.accountsResource.value() !== snapshot) return;
           this.#toastService.success($localize`Account removed`);
 
-          this.accountsResource.reload();
+          const items = snapshot.items.filter((item) => item.id !== account.id);
+          this.accountsResource.set({
+            ...snapshot,
+            items: items.map(
+              (item) =>
+                new AccountsAccount({...item.toObject(), canRemove: snapshot.canRemoveLast || items.length > 1}),
+            ),
+          });
         },
       });
   }

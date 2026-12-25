@@ -327,7 +327,8 @@ func (s *Server) GetAccounts(
 	}
 
 	return &pb.AccountsResponse{
-		Items: accounts,
+		CanRemoveLast: len(rows) > len(accounts) || (email != nil && *email != ""),
+		Items:         accounts,
 	}, nil
 }
 

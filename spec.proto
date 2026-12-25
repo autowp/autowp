@@ -2752,6 +2752,8 @@ message UsersResponse {
 
 message AccountsResponse {
   repeated AccountsAccount items = 1;
+  // Whether another sign-in method remains after removing the last visible account.
+  bool can_remove_last = 2;
 }
 
 message AccountsAccount {
