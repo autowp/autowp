@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -110,6 +111,25 @@ func TestUploadPicture(t *testing.T) {
 	require.NotNil(t, adminToken)
 
 	picturesREST.SetupRouter(router)
+
+	t.Run("missing upload targets", func(t *testing.T) {
+		itemID := createItem(t, &pb.Item{Name: "Upload target", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+		for field, form := range map[string]pictureshttp.PicturePostForm{
+			"item_id":   {ItemID: math.MaxInt64},
+			"author_id": {ItemID: itemID, AuthorID: math.MaxInt64},
+		} {
+			req := testutil.CreatePictureRequest(t, "../testdata/images/test.jpg", form, adminToken.AccessToken)
+			result := httptest.NewRecorder()
+			router.ServeHTTP(result, req)
+			require.Equal(t, http.StatusBadRequest, result.Code, result.Body.String())
+
+			var response struct {
+				InvalidParams map[string]map[string]string `json:"invalid_params"`
+			}
+			require.NoError(t, json.Unmarshal(result.Body.Bytes(), &response))
+			require.NotEmpty(t, response.InvalidParams[field])
+		}
+	})
 
 	cases := []struct {
 		name    string

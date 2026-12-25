@@ -2884,6 +2884,7 @@ func (s *Repository) isAllowedTypeByItemID(
 
 	success, err := s.db.Select(schema.ItemTableItemTypeIDCol).
 		From(schema.ItemTable).Where(schema.ItemTableIDCol.Eq(itemID)).
+		ForShare(goqu.Wait).
 		ScanValContext(ctx, &itemTypeID)
 	if err != nil {
 		return false, fmt.Errorf("pictures.isAllowedTypeByItemID: scan result: %w", err)
@@ -3347,6 +3348,9 @@ func (s *Repository) attachPictureItems(ctx context.Context, pictureID int64, op
 			opts.PerspectiveID,
 			opts.UserID,
 		)
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errCombinationNotAllowed) {
+			return ErrInvalidUploadItem
+		}
 		if err != nil {
 			return err
 		}
@@ -3358,6 +3362,9 @@ func (s *Repository) attachPictureItems(ctx context.Context, pictureID int64, op
 
 	if opts.AuthorID > 0 {
 		_, err := s.CreatePictureItem(ctx, pictureID, opts.AuthorID, schema.PictureItemTypeAuthor, 0, opts.UserID)
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errCombinationNotAllowed) {
+			return ErrInvalidUploadAuthor
+		}
 		if err != nil {
 			return err
 		}

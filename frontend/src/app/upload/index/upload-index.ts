@@ -38,7 +38,6 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
-import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {validID} from '@utils/route-param';
@@ -50,9 +49,9 @@ import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
 import {catchError, concat, concatMap, EMPTY, finalize, map, of, Subject, switchMap, tap, throwError} from 'rxjs';
 interface UploadProgress {
+  errors: string[];
   failed: boolean;
   filename: string;
-  invalidParams: InvalidParams;
   percentage: number;
   retry?: () => void;
   success: boolean;
@@ -83,16 +82,7 @@ function uploadTarget(params: ParamMap) {
 
 @Component({
   selector: 'app-upload-index',
-  imports: [
-    FormField,
-    RouterLink,
-    NgbProgressbar,
-    ResourceStatus,
-    InvalidParamsPipe,
-    RemarkModule,
-    PersonSearch,
-    InboxPicturesGrid,
-  ],
+  imports: [FormField, RouterLink, NgbProgressbar, ResourceStatus, RemarkModule, PersonSearch, InboxPicturesGrid],
   templateUrl: './upload-index.html',
   styleUrl: './upload-index.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -214,7 +204,7 @@ export class UploadIndex implements OnInit {
       this.note().invalid()
     )
       return;
-    this.progress = [];
+    this.progress = this.progress.filter((row) => row.failed && row.retry);
     this.#cdr.markForCheck();
 
     this.formHidden.set(true);
@@ -231,6 +221,7 @@ export class UploadIndex implements OnInit {
         finalize(() => {
           this.formHidden.set(false);
           this.files = undefined;
+          this.progress = this.progress.filter((row) => row.failed);
           this.#cdr.markForCheck();
         }),
       )
@@ -241,13 +232,20 @@ export class UploadIndex implements OnInit {
     const progress: UploadProgress = {
       failed: false,
       filename: file.name,
-      invalidParams: {},
+      errors: [],
       percentage: 0,
       success: false,
     };
 
     this.progress.push(progress);
     this.#cdr.markForCheck();
+
+    if (file.size > 100 * 1024 * 1024) {
+      progress.failed = true;
+      progress.percentage = 100;
+      progress.errors = [$localize`:@@upload-file-size-limit:The maximum file size is 100 MiB.`];
+      return EMPTY;
+    }
 
     const {itemId, replace, perspective} = target;
     const formData: FormData = new FormData();
@@ -316,9 +314,8 @@ export class UploadIndex implements OnInit {
             delete progress.retry;
           const body =
             error instanceof HttpErrorResponse ? (error.error as null | {invalid_params?: InvalidParams}) : null;
-          progress.invalidParams = body?.invalid_params ?? {};
-          if (!body?.invalid_params?.['file'] && !body?.invalid_params?.['comment'])
-            this.#toastService.handleError(error);
+          progress.errors = Object.values(body?.invalid_params ?? {}).flatMap((field) => Object.values(field));
+          if (!progress.errors.length) this.#toastService.handleError(error);
           this.#cdr.markForCheck();
           return EMPTY;
         }),
@@ -327,7 +324,7 @@ export class UploadIndex implements OnInit {
       if (!progress.failed || this.formHidden()) return;
       progress.failed = false;
       progress.percentage = 0;
-      progress.invalidParams = {};
+      progress.errors = [];
       this.formHidden.set(true);
       request$
         .pipe(
@@ -339,6 +336,16 @@ export class UploadIndex implements OnInit {
         .subscribe();
     };
     return request$;
+  }
+
+  protected dismissRetry(row: UploadProgress): void {
+    if (row.failed && row.retry) this.progress = this.progress.filter((entry) => entry !== row);
+  }
+
+  protected batchIncomplete(): boolean {
+    return (
+      this.formHidden() || this.pendingCards().length > 0 || this.progress.some((row) => row.failed && !!row.retry)
+    );
   }
 
   protected retryCard(card: UploadedCard): void {

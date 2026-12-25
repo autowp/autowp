@@ -16832,6 +16832,9 @@ Transmission is not considered</source>
       <trans-unit id="crop-image-load-error" datatype="html">
         <source>Unable to load image</source>
       </trans-unit>
+      <trans-unit id="upload-file-size-limit" datatype="html">
+        <source>The maximum file size is 100 MiB.</source>
+      </trans-unit>
     </body>
   </file>
 </xliff>

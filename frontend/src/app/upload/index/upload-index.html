@@ -50,7 +50,7 @@ Please note that image submissions are moderated. This means that all images wil
                         id="file"
                         name="file"
                         class="form-control"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif"
                         [multiple]="selection.replacement ? null : true"
                         (change)="onChange($event)"
                       />
@@ -130,13 +130,7 @@ Please note that image submissions are moderated. This means that all images wil
                         @if (!p.failed) {
                           <span class="d-inline percentage">{{ p.percentage }}%</span>
                         }
-                        @for (message of p.invalidParams | invalidParams: 'comment'; track message) {
-                          <span>{{ message }}</span>
-                        }
-                        @for (message of p.invalidParams | invalidParams: 'replace_picture_id'; track message) {
-                          <span>{{ message }}</span>
-                        }
-                        @for (message of p.invalidParams | invalidParams: 'file'; track message) {
+                        @for (message of p.errors; track $index) {
                           <span class="d-inline">{{ message }} </span>
                         }
                       </div>
@@ -144,6 +138,9 @@ Please note that image submissions are moderated. This means that all images wil
                     @if (p.failed && p.retry; as retry) {
                       <button type="button" class="btn btn-link" [disabled]="formHidden()" (click)="retry()">
                         <ng-container i18n="@@retry-picture-upload">Retry upload</ng-container>
+                      </button>
+                      <button type="button" class="btn btn-link" (click)="dismissRetry(p)">
+                        <ng-container i18n>Remove</ng-container>
                       </button>
                     }
                   }
@@ -167,7 +164,7 @@ Please note that image submissions are moderated. This means that all images wil
             </div>
           }
           @if (pictures.length) {
-            <app-inbox-pictures-grid class="d-block mt-4" [pictures]="pictures" />
+            <app-inbox-pictures-grid class="d-block mt-4" [pictures]="pictures" [batchIncomplete]="batchIncomplete()" />
           }
         </div>
       } @else {

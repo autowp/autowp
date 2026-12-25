@@ -321,6 +321,19 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 			return
 		}
 
+		if errors.Is(err, pictures.ErrInvalidUploadItem) || errors.Is(err, pictures.ErrInvalidUploadAuthor) {
+			field := "item_id"
+			if errors.Is(err, pictures.ErrInvalidUploadAuthor) {
+				field = "author_id"
+			}
+
+			ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{InvalidParams: map[string]map[string]string{
+				field: {invalidFieldKey: err.Error()},
+			}})
+
+			return
+		}
+
 		if errors.Is(err, pictures.ErrInvalidImage) {
 			ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{
 				InvalidParams: map[string]map[string]string{pictureFileField: {

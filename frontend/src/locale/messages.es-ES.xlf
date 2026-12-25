@@ -17134,6 +17134,10 @@ Utilice el mismo botón, formulario o la misma dirección para denunciar materia
         <source>Unable to load image</source>
         <target>No se pudo cargar la imagen</target>
       </trans-unit>
+      <trans-unit id="upload-file-size-limit" datatype="html">
+        <source>The maximum file size is 100 MiB.</source>
+        <target>El tamaño máximo de archivo es de 100 MiB.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

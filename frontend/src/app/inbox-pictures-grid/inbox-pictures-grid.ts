@@ -100,6 +100,7 @@ export class InboxPicturesGrid implements DoCheck {
   readonly #destroyRef = inject(DestroyRef);
   readonly #injector = inject(Injector);
 
+  readonly batchIncomplete = input(false);
   readonly pictures = input.required<InboxPicture[]>();
 
   protected readonly PictureItemType = PictureItemType;
@@ -303,7 +304,7 @@ export class InboxPicturesGrid implements DoCheck {
 
   protected applyAuthorToAll(): void {
     const choice = this.batchAuthor();
-    if (!choice) return;
+    if (!choice || this.batchIncomplete() || this.pendingAuthors.size) return;
     for (const upload of this.pictures()) {
       if (!upload.author) this.chooseAuthor(upload, choice);
     }
@@ -391,7 +392,12 @@ export class InboxPicturesGrid implements DoCheck {
   protected applyLicenseToAll(): void {
     const license = this.batchLicense();
     const sourceUrl = this.batchSourceUrl().trim() || undefined;
-    if (this.batchLicenseNeedsSource() || [...this.licenseForms.values()].some((field) => field().submitting())) return;
+    if (
+      this.batchIncomplete() ||
+      this.batchLicenseNeedsSource() ||
+      [...this.licenseForms.values()].some((field) => field().submitting())
+    )
+      return;
     void submit(this.batchForm, async () => {
       for (const upload of [...this.pictures()]) {
         if (this.#destroyRef.destroyed) return;

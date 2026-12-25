@@ -27,17 +27,25 @@
   </div>
 }
 @if (pictures().length > 1) {
+  <p><ng-container i18n>Images uploaded:</ng-container>&ngsp;{{ pictures().length }}</p>
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <span class="text-muted" i18n>Set author on every photo without one:</span>
-    <app-person-search
-      [pictureItemType]="PictureItemType.PICTURE_ITEM_AUTHOR"
-      (selected)="onBatchAuthorSelected($event)"
-    />
+    @if (batchAuthor(); as author) {
+      <strong [innerHTML]="author.nameHtml"></strong>
+      <button type="button" class="btn btn-link btn-sm" (click)="clearBatchAuthor()">
+        <ng-container i18n>Change</ng-container>
+      </button>
+    } @else {
+      <app-person-search
+        [pictureItemType]="PictureItemType.PICTURE_ITEM_AUTHOR"
+        (selected)="onBatchAuthorSelected($event)"
+      />
+    }
     <button
       type="button"
       class="btn btn-sm btn-outline-primary"
       i18n
-      [disabled]="!batchAuthor()"
+      [disabled]="batchIncomplete() || pendingAuthors.size > 0 || !batchAuthor()"
       (click)="applyAuthorToAll()"
     >
       Apply to all
@@ -72,7 +80,7 @@
       type="button"
       class="btn btn-sm btn-outline-primary"
       i18n
-      [disabled]="batchForm().submitting() || batchForm().invalid() || batchLicenseNeedsSource()"
+      [disabled]="batchIncomplete() || batchForm().submitting() || batchForm().invalid() || batchLicenseNeedsSource()"
       (click)="applyLicenseToAll()"
     >
       Apply to all

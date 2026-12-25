@@ -17154,6 +17154,10 @@ Supprimer l'utilisateur
         <source>Unable to load image</source>
         <target>Impossible de charger l’image</target>
       </trans-unit>
+      <trans-unit id="upload-file-size-limit" datatype="html">
+        <source>The maximum file size is 100 MiB.</source>
+        <target>La taille maximale du fichier est de 100 Mio.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

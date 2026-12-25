@@ -17129,6 +17129,10 @@ Use the same button, form, or email address to report material that infringes a 
         <source>Unable to load image</source>
         <target>无法加载图片</target>
       </trans-unit>
+      <trans-unit id="upload-file-size-limit" datatype="html">
+        <source>The maximum file size is 100 MiB.</source>
+        <target>文件大小上限为 100 MiB。</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -16,6 +16,12 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
+// ErrInvalidUploadItem indicates that the selected content object is missing or incompatible.
+var ErrInvalidUploadItem = errors.New("select an existing catalogue item that can contain photos")
+
+// ErrInvalidUploadAuthor indicates that the selected author is missing or incompatible.
+var ErrInvalidUploadAuthor = errors.New("select an existing photo author")
+
 var errMissingFilename = errors.New("picture filename has no usable name")
 
 func transactionRepository(tx *goqu.TxDatabase) *Repository {

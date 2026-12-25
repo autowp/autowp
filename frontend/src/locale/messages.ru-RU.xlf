@@ -17131,6 +17131,10 @@ Use the same button, form, or email address to report material that infringes a 
         <source>Unable to load image</source>
         <target>Не удалось загрузить изображение</target>
       </trans-unit>
+      <trans-unit id="upload-file-size-limit" datatype="html">
+        <source>The maximum file size is 100 MiB.</source>
+        <target>Максимальный размер файла — 100 МиБ.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

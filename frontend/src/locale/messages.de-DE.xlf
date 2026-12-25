@@ -17720,6 +17720,10 @@ Getriebe wird nicht berücksichtigt</target>
         <source>Unable to load image</source>
         <target>Das Bild konnte nicht geladen werden</target>
       </trans-unit>
+      <trans-unit id="upload-file-size-limit" datatype="html">
+        <source>The maximum file size is 100 MiB.</source>
+        <target>Die maximale Dateigröße beträgt 100 MiB.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
