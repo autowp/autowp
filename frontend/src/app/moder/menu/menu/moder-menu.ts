@@ -1,19 +1,15 @@
-import type {ResourceRef} from '@angular/core';
-
-import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
+import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
+import {GetModerationSummaryRequest} from '@grpc/spec.pb';
+import {AutowpClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
-import {PictureService} from '@services/picture';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-
-import {APICommentsService} from '../../../api/comments/comments.service';
-import {APIContentReportsService} from '../../../api/content-reports/content-reports.service';
-import {APIGdprObjectionsService} from '../../../api/gdpr-objections/gdpr-objections.service';
 
 interface MenuItem {
   badgeClass?: string;
-  countResource?: ResourceRef<null | number | undefined>;
+  count?: number | undefined;
   icon: string;
   label: string;
   queryParams?: Record<string, string | undefined>;
@@ -29,23 +25,20 @@ interface MenuItem {
 })
 export class ModerMenu {
   protected readonly auth = inject(AuthService);
-  readonly #pictureService = inject(PictureService);
-  readonly #commentService = inject(APICommentsService);
-  readonly #contentReportsService = inject(APIContentReportsService);
-  readonly #gdprObjectionsService = inject(APIGdprObjectionsService);
-
+  readonly #client = inject(AutowpClient);
   readonly #isModer = this.auth.hasRole(Role.MODER);
-  readonly #inboxSize = this.#pictureService.getInboxSizeResource();
-  readonly #similarPicturesCount = this.#pictureService.getSimilarPicturesCountResource();
-  readonly #attentionCommentsCount = this.#commentService.getAttentionCommentsCountResource();
-  readonly #openReportsCount = this.#contentReportsService.getOpenReportsCountResource();
-  readonly #openObjectionHitsCount = this.#gdprObjectionsService.getOpenObjectionHitsCountResource();
+  protected readonly open = signal(false);
+  protected readonly summary = rxResource({
+    params: () => (this.open() && this.#isModer() ? (this.auth.account() ?? undefined) : undefined),
+    stream: () => this.#client.getModerationSummary(new GetModerationSummaryRequest()),
+  });
 
   protected readonly items = computed<MenuItem[] | null>(() => {
     if (!this.#isModer()) return null;
+    const counts = this.summary.hasValue() ? this.summary.value() : undefined;
     return [
       {
-        countResource: this.#inboxSize,
+        count: counts?.inbox,
         icon: 'bi bi-grid-3x2-gap-fill',
         label: $localize`Inbox`,
         queryParams: {
@@ -55,13 +48,13 @@ export class ModerMenu {
         routerLink: ['/moder/pictures'],
       },
       {
-        countResource: this.#similarPicturesCount,
+        count: counts?.similar,
         icon: 'bi bi-file-earmark-image',
         label: $localize`Similar pictures`,
         routerLink: ['/moder/pictures/similar'],
       },
       {
-        countResource: this.#attentionCommentsCount,
+        count: counts?.attention,
         icon: 'bi bi-chat-fill',
         label: $localize`Comments`,
         queryParams: {
@@ -76,16 +69,17 @@ export class ModerMenu {
       },
       {
         badgeClass: 'text-bg-danger',
-        countResource: this.#openReportsCount,
+        count: counts?.reports,
         icon: 'bi bi-flag-fill',
         label: $localize`Content reports`,
         routerLink: ['/moder/content-reports'],
       },
       {
         badgeClass: 'text-bg-danger',
-        countResource: this.#openObjectionHitsCount,
+        count: counts?.objections,
         icon: 'bi bi-shield-exclamation',
         label: $localize`GDPR suppression list`,
+        queryParams: {hits_only: '1'},
         routerLink: ['/moder/gdpr-objections'],
       },
     ];

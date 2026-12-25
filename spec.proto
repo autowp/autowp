@@ -18,6 +18,7 @@ import "google/type/latlng.proto";
 option go_package = "github.com/autowp/goautowp/api/pb";
 
 service Autowp {
+  rpc GetModerationSummary(GetModerationSummaryRequest) returns (GetModerationSummaryResponse) {}
   rpc CreateFeedback(CreateFeedbackRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {
       post: "/v3/feedback"
@@ -1172,6 +1173,16 @@ message GetGdprObjectionSourceTextRequest {
 
 message GdprObjectionSourceText {
   string text = 1;
+}
+
+message GetModerationSummaryRequest {}
+
+message GetModerationSummaryResponse {
+  int32 inbox = 1;
+  int32 similar = 2;
+  int32 attention = 3;
+  int32 reports = 4;
+  int32 objections = 5;
 }
 
 message GetGdprObjectionsRequest {

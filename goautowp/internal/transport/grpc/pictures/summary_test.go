@@ -48,38 +48,16 @@ func newPicturesSummaryTestServer(t *testing.T) (*Server, *sql.DB, *itemBatchQue
 	return &Server{repository: repository, auth: &authn.Service{}}, database, logger
 }
 
-func TestPicturesUserSummaryParallelCounts(t *testing.T) {
+func TestPicturesUserSummarySingleQuery(t *testing.T) {
 	t.Parallel()
 
 	server, _, logger := newPicturesSummaryTestServer(t)
-	unblock := blockItemExtractionQueries(t, logger, 2)
 	ctx := authn.WithUser(t.Context(), authn.User{UserID: 1})
-
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	type summaryResult struct {
-		summary *pb.PicturesUserSummary
-		err     error
-	}
-
-	done := make(chan summaryResult, 1)
-
-	go func() {
-		summary, err := server.GetUserSummary(ctx, &emptypb.Empty{})
-		done <- summaryResult{summary: summary, err: err}
-	}()
-
-	// Block before connection acquisition to prove both counts start together,
-	// while keeping the temporary-table fixture on a single connection.
-	unblock()
-
-	result := <-done
-	require.NoError(t, result.err)
-
-	expected := &pb.PicturesUserSummary{AcceptedCount: 3, InboxCount: 2}
-	require.True(t, proto.Equal(expected, result.summary), "unexpected counts: %s", result.summary)
-	require.EqualValues(t, 2, logger.queries.Load(), "one query per counter")
+	result, err := server.GetUserSummary(ctx, &emptypb.Empty{})
+	require.NoError(t, err)
+	require.EqualValues(t, 3, result.GetAcceptedCount())
+	require.EqualValues(t, 2, result.GetInboxCount())
+	require.EqualValues(t, 1, logger.queries.Load())
 
 	for _, testCase := range []struct {
 		userID   int64
@@ -154,13 +132,13 @@ func TestPicturesUserSummaryHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(parentCtx)
 	defer cancel()
 
-	// Occupy the fixture's only connection so both counts have to await it.
+	// Occupy the fixture's only connection so the query has to await it.
 	connection, err := database.Conn(ctx)
 	require.NoError(t, err)
 
 	defer func() { require.NoError(t, connection.Close()) }()
 
-	started := make(chan struct{}, 2)
+	started := make(chan struct{}, 1)
 	logger.beforeQuery = func() { started <- struct{}{} }
 	done := make(chan error, 1)
 
@@ -169,12 +147,10 @@ func TestPicturesUserSummaryHonorsCancellation(t *testing.T) {
 		done <- err
 	}()
 
-	for range 2 {
-		select {
-		case <-started:
-		case <-parentCtx.Done():
-			t.Fatal("counts did not start")
-		}
+	select {
+	case <-started:
+	case <-parentCtx.Done():
+		t.Fatal("count did not start")
 	}
 
 	cancel()

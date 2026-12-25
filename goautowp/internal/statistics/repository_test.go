@@ -131,3 +131,23 @@ func TestReadCancellation(t *testing.T) {
 	_, err = repository.Contributors(ctx)
 	require.ErrorIs(t, err, context.Canceled)
 }
+
+func TestModerationSummary(t *testing.T) {
+	t.Parallel()
+
+	repository, pool := newTestRepository(t)
+	_, err := pool.ExecContext(t.Context(), `
+ ALTER TABLE pg_temp.picture ADD COLUMN id serial;
+ ALTER TABLE pg_temp.comment_message ADD COLUMN moderator_attention integer DEFAULT 1;
+ CREATE TEMP TABLE df_distance(src_picture_id integer,dst_picture_id integer,hide boolean);
+ INSERT INTO df_distance VALUES (1,2,false),(1,4,false),(4,5,false),(5,1,false),(2,3,true);
+ CREATE TEMP TABLE content_report(status integer);
+ INSERT INTO content_report VALUES(1),(1),(2);
+ CREATE TEMP TABLE gdpr_objection(hit_count integer);
+ INSERT INTO gdpr_objection VALUES(0),(5);
+ `)
+	require.NoError(t, err)
+	counts, err := repository.ModerationSummary(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, ModerationCounts{Inbox: 1, Similar: 1, Attention: 3, Reports: 2, Objections: 1}, counts)
+}

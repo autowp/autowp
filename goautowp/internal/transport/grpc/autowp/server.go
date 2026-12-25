@@ -13,9 +13,12 @@ import (
 	"github.com/autowp/goautowp/internal/contentreport"
 	"github.com/autowp/goautowp/internal/feedback"
 	"github.com/autowp/goautowp/internal/pictures"
+	"github.com/autowp/goautowp/internal/statistics"
 	"github.com/autowp/goautowp/internal/timezones"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/transport/grpc/ipextractor"
+	"github.com/autowp/goautowp/internal/users"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -33,6 +36,8 @@ const (
 type Server struct {
 	pb.UnimplementedAutowpServer
 
+	statistics *statistics.Repository
+
 	auth                 *authn.Service
 	reCaptchaConfig      config.RecaptchaConfig
 	comments             *comments.Repository
@@ -45,6 +50,7 @@ type Server struct {
 }
 
 type ServerDependencies struct {
+	Statistics           *statistics.Repository
 	Auth                 *authn.Service
 	RecaptchaConfig      config.RecaptchaConfig
 	Comments             *comments.Repository
@@ -58,6 +64,7 @@ type ServerDependencies struct {
 
 func NewServer(deps ServerDependencies) *Server {
 	return &Server{
+		statistics:           deps.Statistics,
 		auth:                 deps.Auth,
 		reCaptchaConfig:      deps.RecaptchaConfig,
 		comments:             deps.Comments,
@@ -68,6 +75,32 @@ func NewServer(deps ServerDependencies) *Server {
 		picturesRepository:   deps.PicturesRepository,
 		captchaEnabled:       deps.CaptchaEnabled,
 	}
+}
+
+func (s *Server) GetModerationSummary(
+	ctx context.Context, _ *pb.GetModerationSummaryRequest,
+) (*pb.GetModerationSummaryResponse, error) {
+	user, err := s.auth.ValidateGRPC(ctx)
+	if err != nil {
+		return nil, grpcerrors.Authentication(err)
+	}
+
+	if !util.Contains(user.Roles, users.RoleModer) {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	counts, err := s.statistics.ModerationSummary(ctx)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	return &pb.GetModerationSummaryResponse{
+		Inbox:      counts.Inbox,
+		Similar:    counts.Similar,
+		Attention:  counts.Attention,
+		Reports:    counts.Reports,
+		Objections: counts.Objections,
+	}, nil
 }
 
 func (s *Server) GetReCaptchaConfig(context.Context, *emptypb.Empty) (*pb.ReCaptchaConfig, error) {

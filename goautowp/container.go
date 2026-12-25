@@ -1836,7 +1836,13 @@ func (s *Container) grpcServerLocked(ctx context.Context) (*autowpgrpc.Server, e
 			return nil, err
 		}
 
+		stats, err := s.statisticsRepositoryLocked(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		s.grpcServer = autowpgrpc.NewServer(autowpgrpc.ServerDependencies{
+			Statistics:           stats,
 			Auth:                 auth,
 			RecaptchaConfig:      cfg.Recaptcha,
 			Comments:             commentsRepository,

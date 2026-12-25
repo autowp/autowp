@@ -515,6 +515,24 @@ func (s *Repository) CopyrightStats(ctx context.Context) (CopyrightStats, error)
 	return stats, errutil.Wrap(err, "read copyright statistics")
 }
 
+type UserSummary struct {
+	Accepted int32 `db:"accepted"`
+	Inbox    int32 `db:"inbox"`
+}
+
+func (s *Repository) UserPictureSummary(ctx context.Context, ownerID int64) (UserSummary, error) {
+	const countIf = "COUNT(*) FILTER (WHERE ?)"
+
+	var counts UserSummary
+
+	_, err := s.db.From(schema.PictureTable).Select(
+		goqu.L(countIf, schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted)).As("accepted"),
+		goqu.L(countIf, schema.PictureTableStatusCol.Eq(schema.PictureStatusInbox)).As("inbox"),
+	).Where(schema.PictureTableOwnerIDCol.Eq(ownerID)).ScanStructContext(ctx, &counts)
+
+	return counts, errutil.Wrap(err, "count user pictures")
+}
+
 func (s *Repository) Count(ctx context.Context, options *query.PictureListOptions) (int, error) {
 	var count int
 

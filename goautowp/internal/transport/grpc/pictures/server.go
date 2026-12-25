@@ -506,40 +506,12 @@ func (s *Server) GetUserSummary(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	var acceptedCount, inboxCount int32
-
-	group, countCtx := errgroup.WithContext(ctx)
-
-	group.Go(func() error {
-		var err error
-
-		acceptedCount, err = util.CountResult32(s.repository.Count(countCtx, &query.PictureListOptions{
-			Status:  schema.PictureStatusAccepted,
-			OwnerID: userCtx.UserID,
-		}))
-
-		return errutil.Wrap(err, "pictures.GetUserSummary: CountResult32")
-	})
-
-	group.Go(func() error {
-		var err error
-
-		inboxCount, err = util.CountResult32(s.repository.Count(countCtx, &query.PictureListOptions{
-			Status:  schema.PictureStatusInbox,
-			OwnerID: userCtx.UserID,
-		}))
-
-		return errutil.Wrap(err, "pictures.GetUserSummary: CountResult32")
-	})
-
-	if err := group.Wait(); err != nil {
+	counts, err := s.repository.UserPictureSummary(ctx, userCtx.UserID)
+	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	return &pb.PicturesUserSummary{
-		AcceptedCount: acceptedCount,
-		InboxCount:    inboxCount,
-	}, nil
+	return &pb.PicturesUserSummary{AcceptedCount: counts.Accepted, InboxCount: counts.Inbox}, nil
 }
 
 func (s *Server) Normalize(

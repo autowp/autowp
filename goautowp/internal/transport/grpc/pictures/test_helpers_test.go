@@ -3,10 +3,8 @@ package pictures
 import (
 	"context"
 	"database/sql"
-	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/autowp/goautowp/internal/comments"
 	"github.com/autowp/goautowp/internal/config"
@@ -32,47 +30,6 @@ func (s *itemBatchQueryLogger) Printf(_ string, _ ...any) {
 
 	if s.beforeQuery != nil {
 		s.beforeQuery()
-	}
-}
-
-func blockItemExtractionQueries(t *testing.T, logger *itemBatchQueryLogger, count int) func() {
-	t.Helper()
-
-	started := make(chan struct{}, count)
-	release := make(chan struct{})
-
-	var once sync.Once
-
-	unblock := func() { once.Do(func() { close(release) }) }
-	t.Cleanup(unblock)
-
-	var observed atomic.Int64
-
-	logger.beforeQuery = func() {
-		if observed.Add(1) > int64(count) {
-			return
-		}
-
-		started <- struct{}{}
-
-		<-release
-	}
-
-	return func() {
-		t.Helper()
-
-		defer unblock()
-
-		timer := time.NewTimer(5 * time.Second)
-		defer timer.Stop()
-
-		for range count {
-			select {
-			case <-started:
-			case <-timer.C:
-				t.Fatal("independent item lookups did not start together")
-			}
-		}
 	}
 }
 

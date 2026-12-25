@@ -1,13 +1,12 @@
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink, RouterOutlet} from '@angular/router';
-import {ForumsClient} from '@grpc/spec.pbsc';
+import {ForumsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {Empty} from '@ngx-grpc/well-known-types';
 import {AuthService} from '@services/auth-service';
 import {MessageService} from '@services/message';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {PictureService} from '@services/picture';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {of} from 'rxjs';
 
@@ -27,11 +26,12 @@ interface SidebarItem {
   imports: [RouterLink, RouterOutlet, ResourceStatus],
   templateUrl: './account.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {'(window:focus)': 'pictureSummaryResource.reload()'},
 })
 export class Account {
   readonly #messageService = inject(MessageService);
   readonly #auth = inject(AuthService);
-  readonly #pictureService = inject(PictureService);
+  readonly #picturesClient = inject(PicturesClient);
   readonly #pageEnv = inject(PageEnvService);
   readonly #forumsClient = inject(ForumsClient);
   protected readonly userStatus = this.#auth.userStatus;
@@ -41,7 +41,10 @@ export class Account {
     stream: ({params}) => (params ? this.#forumsClient.getUserSummary(new Empty()) : of(null)),
   });
   protected readonly messageSummaryResource = this.#messageService.getSummaryResource();
-  protected readonly pictureSummaryResource = this.#pictureService.getSummaryResource();
+  protected readonly pictureSummaryResource = rxResource({
+    params: () => this.#auth.account() ?? undefined,
+    stream: () => this.#picturesClient.getUserSummary(new Empty()),
+  });
 
   readonly #items = computed(() => {
     const user = this.#auth.user();

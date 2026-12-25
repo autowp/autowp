@@ -34,6 +34,53 @@ func NewRepository(db *goqu.Database) *Repository {
 	return &Repository{db: db}
 }
 
+type ModerationCounts struct {
+	Inbox      int32 `db:"inbox"`
+	Similar    int32 `db:"similar"`
+	Attention  int32 `db:"attention"`
+	Reports    int32 `db:"reports"`
+	Objections int32 `db:"objections"`
+}
+
+// ModerationSummary reads all badges from the same snapshot. Count each source
+// once, even when it has multiple visible matches.
+func (s *Repository) ModerationSummary(ctx context.Context) (ModerationCounts, error) {
+	var counts ModerationCounts
+
+	visible := []schema.PictureStatus{schema.PictureStatusAccepted, schema.PictureStatusInbox}
+	dst := schema.PictureTable.As("dst")
+	similar := s.db.From(schema.DfDistanceTable).
+		Select(goqu.COUNT(goqu.DISTINCT(schema.DfDistanceTableSrcPictureIDCol))).
+		Join(schema.PictureTable, goqu.On(schema.PictureTableIDCol.Eq(schema.DfDistanceTableSrcPictureIDCol))).
+		Join(dst, goqu.On(dst.Col(schema.PictureTableIDColName).Eq(schema.DfDistanceTableDstPictureIDCol))).
+		Where(
+			schema.DfDistanceTableHideCol.IsFalse(),
+			schema.PictureTableStatusCol.In(visible),
+			dst.Col(schema.PictureTableStatusColName).In(visible),
+		)
+	_, err := s.db.Select(
+		s.db.From(schema.PictureTable).
+			Select(goqu.COUNT("*")).
+			Where(schema.PictureTableStatusCol.Eq(schema.PictureStatusInbox)).
+			As("inbox"),
+		similar.As("similar"),
+		s.db.From(schema.CommentMessageTable).Select(goqu.COUNT("*")).Where(
+			schema.CommentMessageTableModeratorAttentionCol.Eq(schema.CommentMessageModeratorAttentionRequired),
+		).
+			As("attention"),
+		s.db.From(schema.ContentReportTable).
+			Select(goqu.COUNT("*")).
+			Where(schema.ContentReportTableStatusCol.Eq(schema.ContentReportStatusOpen)).
+			As("reports"),
+		s.db.From(schema.GdprObjectionTable).
+			Select(goqu.COUNT("*")).
+			Where(schema.GdprObjectionTableHitCountCol.Gt(0)).
+			As("objections"),
+	).ScanStructContext(ctx, &counts)
+
+	return counts, errutil.Wrap(err, "read moderation counts")
+}
+
 func (s *Repository) TotalUsers(ctx context.Context) (int64, error) {
 	result, err := s.db.From(schema.UserTable).Where(schema.UserTableDeletedCol.IsFalse()).CountContext(ctx)
 
