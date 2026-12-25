@@ -3,13 +3,14 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
 import {DeleteUserRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
+import {hasGrpcStatus} from 'app/grpc';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
@@ -69,7 +70,7 @@ export class AccountDelete implements OnInit {
     try {
       await firstValueFrom(this.#usersGrpc.deleteUser(new DeleteUserRequest({userId: user.id})));
     } catch (error: unknown) {
-      if (error instanceof GrpcStatusEvent && error.statusCode === 9) this.confirmedUser.set(null);
+      if (hasGrpcStatus(error, StatusCode.FAILED_PRECONDITION)) this.confirmedUser.set(null);
       this.#toastService.handleError(error);
       this.pending.set(false);
       return;

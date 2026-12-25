@@ -24,25 +24,17 @@ export const notFoundError = (): Observable<never> =>
   // eslint-disable-next-line rxjs-x/throw-error -- Match the GrpcStatusEvent emitted by the generated client.
   throwError(() => new GrpcStatusEvent(StatusCode.NOT_FOUND, 'Not found', new GrpcMetadata()));
 
+export function hasGrpcStatus(error: unknown, ...codes: StatusCode[]): error is GrpcStatusEvent {
+  return error instanceof GrpcStatusEvent && codes.some((code: number) => code === error.statusCode);
+}
+
 /**
  * Detects a NOT_FOUND gRPC status, whether it's the raw event caught by a plain `catchError`
  * or wrapped in an `Error.cause` by rxResource's `encapsulateResourceError`.
  */
-export const isNotFoundError = (error: unknown): boolean => {
-  // GrpcStatusEvent.statusCode is typed as a bare `number` by @ngx-grpc/common (not our
-  // StatusCode enum), so comparing it against StatusCode.NOT_FOUND is a real numeric-code
-  // comparison, not a mismatched-enum bug.
-  if (error instanceof GrpcStatusEvent) {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison -- Both gRPC clients use the same numeric status codes.
-    return error.statusCode === StatusCode.NOT_FOUND;
-  }
-  return (
-    error instanceof Error &&
-    error.cause instanceof GrpcStatusEvent &&
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison -- Both gRPC clients use the same numeric status codes.
-    error.cause.statusCode === StatusCode.NOT_FOUND
-  );
-};
+export const isNotFoundError = (error: unknown): boolean =>
+  hasGrpcStatus(error, StatusCode.NOT_FOUND) ||
+  (error instanceof Error && hasGrpcStatus(error.cause, StatusCode.NOT_FOUND));
 
 /**
  * Extracts a human-readable message from a resource error for inline display, whether it's the

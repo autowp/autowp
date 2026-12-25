@@ -19,7 +19,6 @@ import {form, FormField, submit, validate} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {CreateTopicRequest, GetThemeRequest, Topic} from '@grpc/spec.pb';
 import {ForumsClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -28,8 +27,15 @@ import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getForumsThemeTranslation} from '@utils/translations';
 import {submissionKey} from 'app/comments/submission';
-import {extractFieldViolations, fieldViolations2InvalidParams, isNotFoundError, notFoundError} from 'app/grpc';
+import {
+  extractFieldViolations,
+  fieldViolations2InvalidParams,
+  hasGrpcStatus,
+  isNotFoundError,
+  notFoundError,
+} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
 
@@ -133,7 +139,7 @@ export class ForumsNewTopic implements OnInit {
         void this.#router.navigate(['/forums/topic', response.id]);
       } catch (error: unknown) {
         if (this.#destroyRef.destroyed || this.themeData() !== theme) return;
-        if (error instanceof GrpcStatusEvent && error.statusCode === 3) {
+        if (hasGrpcStatus(error, StatusCode.INVALID_ARGUMENT)) {
           const fieldViolations = extractFieldViolations(error);
           this.invalidParams.set(fieldViolations2InvalidParams(fieldViolations));
         } else {

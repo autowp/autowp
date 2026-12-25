@@ -8,7 +8,6 @@ import {ActivatedRoute, RouterLink} from '@angular/router';
 import {CommentsType, CreateVoteRequest, VotingRequest} from '@grpc/spec.pb';
 import {VotingsClient} from '@grpc/spec.pbsc';
 import {NgbModal, NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -16,7 +15,8 @@ import {PageId} from '@services/page-id';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {timestampToDate} from '@utils/timestamp';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {hasGrpcStatus, isNotFoundError, notFoundError} from 'app/grpc';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Comments} from '../comments/comments/comments';
@@ -121,8 +121,7 @@ export class VotingPage {
           // A timeout or disconnect can arrive after the server committed this ballot.
           if (
             request !== this.#request() ||
-            !(error instanceof GrpcStatusEvent) ||
-            ![2, 4, 14].includes(error.statusCode)
+            !hasGrpcStatus(error, StatusCode.UNKNOWN, StatusCode.DEADLINE_EXCEEDED, StatusCode.UNAVAILABLE)
           )
             throw error;
           await firstValueFrom(this.#votingClient.vote(ballot));

@@ -7,6 +7,7 @@ import {inject, Service} from '@angular/core';
 import {environment} from '@environment/environment';
 import {GrpcDataEvent, GrpcMetadata} from '@ngx-grpc/common';
 import {ssrRequestLabel} from '@utils/ssr-request';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import Keycloak from 'keycloak-js';
 import {catchError, from, switchMap, tap} from 'rxjs';
 
@@ -151,7 +152,7 @@ export class GrpcLogInterceptor implements GrpcInterceptor {
             console.error(`[ssr] ${ssrLabel} grpc ${request.path} threw after ${Date.now() - start}ms`, error);
           },
           next: (event) => {
-            if (event instanceof GrpcDataEvent || event.statusCode === 0) {
+            if (event instanceof GrpcDataEvent || Object.is(event.statusCode, StatusCode.OK)) {
               return;
             }
 
@@ -167,7 +168,7 @@ export class GrpcLogInterceptor implements GrpcInterceptor {
       tap((event) => {
         let style = this.#dataStyle;
         if (!(event instanceof GrpcDataEvent)) {
-          style = event.statusCode !== 0 ? this.#errorStyle : this.#statusOkStyle;
+          style = Object.is(event.statusCode, StatusCode.OK) ? this.#statusOkStyle : this.#errorStyle;
         }
 
         console.groupCollapsed(`%c${Date.now() - start}ms -> ${request.path}`, style);

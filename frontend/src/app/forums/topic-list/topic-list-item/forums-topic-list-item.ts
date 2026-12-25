@@ -4,12 +4,13 @@ import {ChangeDetectionStrategy, Component, computed, inject, input, output, sig
 import {RouterLink} from '@angular/router';
 import {CommentsType, CommentsUnSubscribeRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
 import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator';
 import {timestampToDate} from '@utils/timestamp';
+import {hasGrpcStatus} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom} from 'rxjs';
 
 import type {TopicChange} from '../../topic-change';
@@ -64,7 +65,7 @@ export class ForumsTopicListItem {
       await firstValueFrom(request);
       if (this.topic() === topic) this.changed.emit({topic, action});
     } catch (error) {
-      if (error instanceof GrpcStatusEvent && error.statusCode === 10 && topic === this.topic()) {
+      if (hasGrpcStatus(error, StatusCode.ABORTED) && topic === this.topic()) {
         this.#conflicted.set(topic);
         this.stale.emit();
       }

@@ -28,13 +28,14 @@ import {
 } from '@grpc/spec.pb';
 import {CommentsClient} from '@grpc/spec.pbsc';
 import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {FieldMask, Timestamp} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {UserText} from '@utils/user-text/user-text';
+import {hasGrpcStatus} from 'app/grpc';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom} from 'rxjs';
 
 import {ReportButton} from '../../report/report-button';
@@ -269,7 +270,7 @@ export class CommentsList {
         this.#cdr.markForCheck();
       } catch (error: unknown) {
         this.#toastService.handleError(error);
-        if (error instanceof GrpcStatusEvent && (error.statusCode === 10 || error.statusCode === 9))
+        if (hasGrpcStatus(error, StatusCode.ABORTED, StatusCode.FAILED_PRECONDITION))
           await this.refreshEdit(message.id);
       }
     });
