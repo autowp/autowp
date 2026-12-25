@@ -2,6 +2,7 @@ package autowp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
+	"github.com/google/uuid"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -106,6 +108,7 @@ func (s *Server) GetModerationSummary(
 func (s *Server) GetReCaptchaConfig(context.Context, *emptypb.Empty) (*pb.ReCaptchaConfig, error) {
 	return &pb.ReCaptchaConfig{
 		PublicKey: s.reCaptchaConfig.PublicKey,
+		Enabled:   s.captchaEnabled,
 	}, nil
 }
 
@@ -164,14 +167,29 @@ func (s *Server) CreateFeedback(
 		return nil, grpcerrors.FieldViolations(fv)
 	}
 
-	err = s.feedback.Create(feedback.CreateFeedbackRequest{
-		Name:    fb.GetName(),
-		Email:   fb.GetEmail(),
-		Message: fb.GetMessage(),
-		Captcha: fb.GetCaptcha(),
-		IP:      userCtx.IP.String(),
+	requestID := in.GetRequestId()
+	if requestID != "" {
+		id, parseErr := uuid.Parse(requestID)
+		if parseErr != nil {
+			return nil, status.Error(codes.InvalidArgument, "invalid feedback request ID")
+		}
+
+		requestID = id.String()
+	}
+
+	err = s.feedback.Create(ctx, feedback.CreateFeedbackRequest{
+		Name:       fb.GetName(),
+		Email:      fb.GetEmail(),
+		Message:    fb.GetMessage(),
+		RequestID:  requestID,
+		ReporterID: userCtx.UserID,
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, feedback.ErrPending):
+		return nil, status.Error(codes.Aborted, err.Error())
+	case errors.Is(err, feedback.ErrConflict):
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	case err != nil:
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 

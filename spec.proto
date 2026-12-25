@@ -802,6 +802,7 @@ message AchievementStatsList {
 
 message ReCaptchaConfig {
   string public_key = 1 [(google.api.field_behavior) = REQUIRED];
+  bool enabled = 2;
 }
 
 message BrandIcons {
@@ -1052,6 +1053,7 @@ message IP {
 
 message CreateFeedbackRequest {
   Feedback feedback = 1;
+  string request_id = 2;
 }
 
 message Feedback {

@@ -1,7 +1,7 @@
 import type {OnInit} from '@angular/core';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal, viewChild} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, email, form, FormField, required, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
@@ -14,16 +14,18 @@ import {ReCaptchaService} from '@services/recaptcha';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
-import {RecaptchaModule} from 'ng-recaptcha-2';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {RecaptchaComponent, RecaptchaModule} from 'ng-recaptcha-2';
 import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
 
-import {errorMessage, extractFieldViolations, fieldViolations2InvalidParams} from '../grpc';
+import {submissionKey} from '../comments/submission';
+import {extractFieldViolations, fieldViolations2InvalidParams} from '../grpc';
 import {ToastsService} from '../toasts/toasts.service';
 
 @Component({
   selector: 'app-feedback',
-  imports: [RouterLink, FormField, RecaptchaModule, InvalidParamsPipe, RemarkModule],
+  imports: [ResourceStatus, RouterLink, FormField, RecaptchaModule, InvalidParamsPipe, RemarkModule],
   templateUrl: './feedback.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -47,6 +49,9 @@ export class Feedback implements OnInit {
   });
   protected readonly invalidParams = signal<InvalidParams>({});
 
+  private readonly captcha = viewChild(RecaptchaComponent);
+  readonly #key = submissionKey();
+
   readonly #model = signal({captcha: '', email: '', message: '', name: ''});
 
   protected readonly form = form(this.#model, (path) => {
@@ -61,8 +66,6 @@ export class Feedback implements OnInit {
     maxCodePoints(path.name, 255);
   });
 
-  protected readonly errorMessage = errorMessage;
-
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.FEEDBACK});
   }
@@ -76,6 +79,7 @@ export class Feedback implements OnInit {
         await firstValueFrom(
           this.#autowpClient.createFeedback(
             new CreateFeedbackRequest({
+              requestId: this.#key({email: value.email.trim(), name: value.name.trim(), message: value.message.trim()}),
               feedback: {
                 captcha: this.captchaRequired() ? value.captcha : '',
                 email: value.email,
@@ -90,14 +94,12 @@ export class Feedback implements OnInit {
         }
       } catch (error: unknown) {
         if (this.#destroyRef.destroyed) return;
+        this.captcha()?.reset();
+        this.form.captcha().value.set('');
         const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
         if (violations.length > 0) {
           this.invalidParams.set(fieldViolations2InvalidParams(violations));
-          const captchaRequired = Object.hasOwn(this.invalidParams(), 'captcha');
-          this.captchaRequired.set(captchaRequired);
-          if (!captchaRequired) {
-            this.form.captcha().value.set('');
-          }
+          if (Object.hasOwn(this.invalidParams(), 'captcha')) this.captchaRequired.set(true);
         } else {
           this.#toastService.handleError(error);
         }

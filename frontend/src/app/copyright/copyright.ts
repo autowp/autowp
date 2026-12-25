@@ -13,12 +13,12 @@ import {ReCaptchaService} from '@services/recaptcha';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {RecaptchaComponent, RecaptchaModule} from 'ng-recaptcha-2';
 import {RemarkComponent} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
 
 import {submissionKey} from '../comments/submission';
-import {errorMessage} from '../grpc';
 import {reportFieldErrors, reportMessageLimit} from '../report/report-validation';
 import {ToastsService} from '../toasts/toasts.service';
 
@@ -72,7 +72,7 @@ type Mode = 'appeal' | 'report';
 
 @Component({
   selector: 'app-copyright',
-  imports: [RouterLink, RemarkComponent, FormField, RecaptchaModule, InvalidParamsPipe],
+  imports: [ResourceStatus, RouterLink, RemarkComponent, FormField, RecaptchaModule, InvalidParamsPipe],
   templateUrl: './copyright.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -163,8 +163,6 @@ export class Copyright implements OnInit {
 
   protected readonly submitting = computed(() => this.reportForm().submitting() || this.appealForm().submitting());
 
-  protected readonly errorMessage = errorMessage;
-
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.HOME});
   }
@@ -193,7 +191,7 @@ export class Copyright implements OnInit {
         email: v.email.trim(),
         goodFaith: v.goodFaith,
         kind: v.reasonType,
-        material: v.url.trim(),
+        material: URL.parse(v.url.trim())?.href ?? v.url.trim(),
         name: v.name.trim(),
       };
     }

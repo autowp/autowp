@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/schema"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -48,5 +50,41 @@ func TestFeedbackValidation(t *testing.T) {
 			require.NotEmpty(t, details.GetFieldViolations())
 			require.Equal(t, tc.field, details.GetFieldViolations()[0].GetField())
 		})
+	}
+}
+
+func TestGuestReportRetries(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewAutowpClient(conn)
+	db, err := cnt.GoquDB(t.Context())
+	require.NoError(t, err)
+
+	for _, kind := range []pb.ContentReportEntityType{
+		pb.ContentReportEntityType_CONTENT_REPORT_ENTITY_TYPE_COMMENT,
+		pb.ContentReportEntityType_CONTENT_REPORT_ENTITY_TYPE_PICTURE,
+	} {
+		request := &pb.CreateContentReportRequest{
+			RequestId:  uuid.NewString(),
+			EntityType: kind,
+			EntityId:   1,
+			Message:    "guest report",
+			Reason:     pb.ContentReportReason_CONTENT_REPORT_REASON_SPAM,
+		}
+		where := schema.ContentReportTableRequestIDCol.Eq(request.GetRequestId())
+
+		t.Cleanup(func() {
+			_, err := db.Delete(schema.ContentReportTable).Where(where).Executor().Exec()
+			require.NoError(t, err)
+		})
+
+		for range 2 {
+			_, err := client.CreateContentReport(t.Context(), request)
+			require.NoError(t, err)
+		}
+
+		count, err := db.From(schema.ContentReportTable).Where(where).CountContext(t.Context())
+		require.NoError(t, err)
+		require.EqualValues(t, 1, count)
 	}
 }

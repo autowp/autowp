@@ -89,12 +89,9 @@
           @if (captchaRequired()) {
             <div class="mb-3 row">
               <div class="col-md-10 offset-md-2">
-                @if (recaptchaKeyResource.error(); as error) {
-                  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-                } @else if (recaptchaKeyResource.isLoading()) {
-                  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-                } @else if (recaptchaKeyResource.value(); as response) {
-                  <re-captcha [siteKey]="response.publicKey" (resolved)="resolved($event)" />
+                <app-resource-status [resource]="recaptchaKeyResource" />
+                @if (recaptchaKeyResource.hasValue() && recaptchaKeyResource.value().enabled) {
+                  <re-captcha [siteKey]="recaptchaKeyResource.value().publicKey" (resolved)="resolved($event)" />
                 }
                 @for (message of invalidParams() | invalidParams: 'captcha'; track message) {
                   <p class="invalid-feedback d-block">{{ message }}</p>

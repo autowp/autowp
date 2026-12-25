@@ -84,7 +84,7 @@ func (s *Server) CreateContentReport(
 	requestID := in.GetRequestId()
 	if requestID != "" {
 		id, parseErr := uuid.Parse(requestID)
-		if parseErr != nil || entityType != schema.ContentReportEntityTypeOther {
+		if parseErr != nil {
 			return nil, status.Error(codes.InvalidArgument, "invalid report request ID")
 		}
 

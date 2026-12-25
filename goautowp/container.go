@@ -1067,7 +1067,12 @@ func (s *Container) duplicateFinderLocked(ctx context.Context) (*duplicatefinder
 
 func (s *Container) feedbackLocked() (*feedback.Repository, error) {
 	if s.feedback == nil {
-		s.feedback = feedback.NewRepository(s.Config().Feedback, s.emailSenderLocked())
+		client, err := s.redisLocked()
+		if err != nil {
+			return nil, err
+		}
+
+		s.feedback = feedback.NewRepository(s.Config().Feedback, s.emailSenderLocked(), client)
 	}
 
 	return s.feedback, nil

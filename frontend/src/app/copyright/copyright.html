@@ -57,6 +57,9 @@
       <div class="mb-3">
         <label class="form-label" for="copyright-url" i18n>Address (URL) of the material on the Site</label>
         <input id="copyright-url" type="url" class="form-control" [formField]="reportForm.url" />
+        @for (message of invalidParams() | invalidParams: 'url'; track message) {
+          <p class="invalid-feedback d-block">{{ message }}</p>
+        }
       </div>
       <div class="mb-3">
         <label class="form-label" for="copyright-work" i18n
@@ -109,12 +112,9 @@
       </div>
       @if (captchaRequired()) {
         <div class="mb-3">
-          @if (recaptchaKeyResource.error(); as error) {
-            <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-          } @else if (recaptchaKeyResource.isLoading()) {
-            <output class="spinner-border spinner-border-sm"><span class="visually-hidden" i18n>Loading…</span></output>
-          } @else if (recaptchaKeyResource.value(); as response) {
-            <re-captcha [siteKey]="response.publicKey" (resolved)="resolved($event)" />
+          <app-resource-status [resource]="recaptchaKeyResource" />
+          @if (recaptchaKeyResource.hasValue() && recaptchaKeyResource.value().enabled) {
+            <re-captcha [siteKey]="recaptchaKeyResource.value().publicKey" (resolved)="resolved($event)" />
           }
           @for (message of invalidParams() | invalidParams: 'captcha'; track message) {
             <p class="invalid-feedback d-block">{{ message }}</p>
@@ -140,6 +140,9 @@
           >Address (URL) or identifier of the removed material</label
         >
         <input id="copyright-appeal-url" type="text" class="form-control" [formField]="appealForm.url" />
+        @for (message of invalidParams() | invalidParams: 'url'; track message) {
+          <p class="invalid-feedback d-block">{{ message }}</p>
+        }
       </div>
       <div class="mb-3">
         <label class="form-label" for="copyright-appeal-reason" i18n>Why you believe the removal was a mistake</label>
@@ -185,12 +188,9 @@
       </div>
       @if (captchaRequired()) {
         <div class="mb-3">
-          @if (recaptchaKeyResource.error(); as error) {
-            <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-          } @else if (recaptchaKeyResource.isLoading()) {
-            <output class="spinner-border spinner-border-sm"><span class="visually-hidden" i18n>Loading…</span></output>
-          } @else if (recaptchaKeyResource.value(); as response) {
-            <re-captcha [siteKey]="response.publicKey" (resolved)="resolved($event)" />
+          <app-resource-status [resource]="recaptchaKeyResource" />
+          @if (recaptchaKeyResource.hasValue() && recaptchaKeyResource.value().enabled) {
+            <re-captcha [siteKey]="recaptchaKeyResource.value().publicKey" (resolved)="resolved($event)" />
           }
           @for (message of invalidParams() | invalidParams: 'captcha'; track message) {
             <p class="invalid-feedback d-block">{{ message }}</p>
