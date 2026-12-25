@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 )
 
 // UserVotes reads only the requested user's votes for a page of messages.
@@ -37,7 +39,7 @@ func (s *Repository) UserVotes(ctx context.Context, userID int64, messageIDs []i
 	return result, nil
 }
 
-// NewMessages retains the inclusive timestamp comparison used by IsNewMessage.
+// NewMessages reads only the discussions represented on this page.
 func (s *Repository) NewMessages(
 	ctx context.Context, userID int64, messages []*schema.CommentMessageRow,
 ) (map[int64]bool, error) {
@@ -46,12 +48,19 @@ func (s *Repository) NewMessages(
 		return result, nil
 	}
 
-	types := make(map[schema.CommentMessageType]struct{})
-	items := make(map[int64]struct{})
-
+	topics := make(map[schema.CommentMessageType]map[int64]struct{})
 	for _, message := range messages {
-		types[message.TypeID] = struct{}{}
-		items[message.ItemID] = struct{}{}
+		if topics[message.TypeID] == nil {
+			topics[message.TypeID] = make(map[int64]struct{})
+		}
+
+		topics[message.TypeID][message.ItemID] = struct{}{}
+	}
+
+	conditions := make([]exp.Expression, 0, len(topics))
+	for kind, items := range topics {
+		conditions = append(conditions, goqu.And(schema.CommentTopicViewTableTypeIDCol.Eq(kind),
+			schema.CommentTopicViewTableItemIDCol.In(slices.Collect(maps.Keys(items)))))
 	}
 
 	var rows []struct {
@@ -65,9 +74,7 @@ func (s *Repository) NewMessages(
 			schema.CommentTopicViewTableTimestampCol).
 		Where(
 			schema.CommentTopicViewTableUserIDCol.Eq(userID),
-			schema.CommentTopicViewTableTypeIDCol.In(slices.Collect(maps.Keys(types))),
-			schema.CommentTopicViewTableItemIDCol.In(slices.Collect(maps.Keys(items)))).
-		ScanStructsContext(ctx, &rows)
+			goqu.Or(conditions...)).ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("comments.NewMessages: scan rows: %w", err)
 	}
