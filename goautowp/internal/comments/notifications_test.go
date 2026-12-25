@@ -13,6 +13,7 @@ import (
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/stretchr/testify/require"
 )
@@ -310,4 +311,21 @@ func TestCommentViewBoundary(t *testing.T) {
 	unread, err := repo.NewMessages(ctx, 7, messages)
 	require.NoError(t, err)
 	require.Equal(t, map[int64]bool{1: false, 2: false, 3: true, 4: true}, unread)
+}
+
+func TestDeletionNoticeFailure(t *testing.T) {
+	t.Parallel()
+	repo, _ := maintenanceThread(t)
+	ctx := t.Context()
+	_, err := repo.db.ExecContext(ctx, "ALTER TABLE comment_message DROP COLUMN deletion_notified")
+	require.NoError(t, err)
+
+	msg := amqp.Delivery{Body: []byte(`{"comment_id":1,"deleted_at":"2026-01-01T00:00:00Z"}`)}
+	require.ErrorIs(t, repo.handleDeletion(ctx, msg), jobqueue.ErrRetryDelivery)
+	msg.Redelivered = true
+	err = repo.handleDeletion(ctx, msg)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, jobqueue.ErrRetryDelivery)
+	require.True(t, databaseUnavailable(&pq.Error{Code: "57P03"}))
+	require.False(t, databaseUnavailable(&pq.Error{Code: "23502"}))
 }

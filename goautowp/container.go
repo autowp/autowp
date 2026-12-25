@@ -781,7 +781,12 @@ func (s *Container) YoomoneyHandler(ctx context.Context) (*yoomoneyhttp.Server, 
 func (s *Container) closeLocked() error {
 	s.banRepository = nil
 	s.banChecker = nil
+
 	s.catalogue = nil
+	if s.commentsRepository != nil {
+		s.commentsRepository.CloseDeletionPublisher()
+	}
+
 	s.commentsRepository = nil
 	s.contactsRepository = nil
 	s.duplicateFinder = nil

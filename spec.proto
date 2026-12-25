@@ -2196,6 +2196,7 @@ message CommentsMoveCommentRequest {
   int64 comment_id = 1;
   int64 item_id = 2;
   CommentsType type_id = 3;
+  int64 expected_topic_id = 4;
 }
 
 message CommentsVoteCommentRequest {
@@ -3199,6 +3200,7 @@ message CommentMessage {
   // Set once the author edits after the silent grace period; absent otherwise.
   google.protobuf.Timestamp update_time = 18;
   bool has_more_replies = 19;
+  google.protobuf.Timestamp deleted_at = 20;
 }
 
 message UpdateCommentRequest {
@@ -3213,6 +3215,7 @@ message UpdateCommentResponse {
   google.protobuf.Timestamp update_time = 2;
   bool removed = 3;
   bool topic_deleted = 4;
+  google.protobuf.Timestamp deleted_at = 5;
 }
 
 message AddCommentResponse {

@@ -48,7 +48,7 @@ export class CommentsForm {
   readonly parentID = input<string>();
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
-  readonly sent = output<string>();
+  readonly sent = output<{id: string; resolve: boolean}>();
   readonly canceled = output<null | string>();
 
   readonly resolve = input<boolean>(false);
@@ -68,15 +68,19 @@ export class CommentsForm {
       this.#owner();
       untracked(() => {
         this.#key = submissionKey();
-        this.form().reset({message: this.resolve() ? $localize`Fixed` : '', moderator_attention: false});
+        this.form().reset({message: '', moderator_attention: false});
         this.invalidParams.set({});
       });
     });
     effect(() => {
+      this.#owner();
       const resolve = this.resolve();
       untracked(() => {
-        if (resolve && !this.#model().message && !this.form().submitting())
-          this.form.message().value.set($localize`Fixed`);
+        if (this.form().submitting()) return;
+        const field = this.form.message();
+        const fixed = $localize`Fixed`;
+        if (resolve && !field.value()) field.value.set(fixed);
+        if (!resolve && !field.dirty() && field.value() === fixed) field.value.set('');
       });
     });
   }
@@ -103,7 +107,7 @@ export class CommentsForm {
         this.#key = submissionKey();
         this.form().reset({message: '', moderator_attention: false});
 
-        this.sent.emit(response.id);
+        this.sent.emit({id: response.id, resolve: payload.resolve});
       } catch (error: unknown) {
         if (this.#destroyRef.destroyed || owner !== this.#owner()) return;
         if (error instanceof GrpcStatusEvent) {

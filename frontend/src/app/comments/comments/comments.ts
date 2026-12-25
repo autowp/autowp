@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {CommentMessage, CommentMessages, Pages, User} from '@grpc/spec.pb';
+import type {CommentMessages, Pages, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {ViewportScroller} from '@angular/common';
@@ -16,10 +16,12 @@ import {
 import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
+  CommentMessage,
   CommentMessageFields,
   CommentsType,
   CommentsViewRequest,
   GetMessagePageRequest,
+  GetMessageRequest,
   GetMessagesRequest,
 } from '@grpc/spec.pb';
 import {CommentsClient} from '@grpc/spec.pbsc';
@@ -27,6 +29,7 @@ import {AuthService} from '@services/auth-service';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber, validID} from '@utils/route-param';
+import {errorMessage} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {catchError, EMPTY, map, of, switchMap} from 'rxjs';
 
@@ -34,6 +37,7 @@ import {Paginator} from '../../paginator/paginator/paginator';
 import {CommentsForm} from '../form/comments-form';
 import {CommentsList} from '../list/comments-list';
 interface Discussion {
+  anchorError?: string;
   authors: string;
   focused: boolean;
   messages: CommentMessage[];
@@ -144,6 +148,15 @@ export class Comments implements OnInit {
                   ? {...threadSummary(focused), messages: focused, focused: true}
                   : {...summary, messages, paginator: response.paginator, focused: false};
               }),
+              catchError((error: unknown) =>
+                of({
+                  ...summary,
+                  messages,
+                  paginator: response.paginator,
+                  focused: false,
+                  anchorError: errorMessage(error),
+                }),
+              ),
             );
           }),
         );
@@ -180,6 +193,37 @@ export class Comments implements OnInit {
       },
       {injector: this.#injector},
     );
+  }
+
+  protected onReply({id, parentId, deep}: {deep: number; id: string; parentId: string}) {
+    if (deep >= 21) {
+      void this.#router.navigate([], {
+        queryParamsHandling: 'merge',
+        queryParams: {comment_parent: parentId, reply_page: 1},
+        fragment: 'msg' + id,
+      });
+      return;
+    }
+    const account = this.auth.account();
+    this.#commentsGrpc
+      .getMessage(
+        new GetMessageRequest({id, fields: new CommentMessageFields({text: true, vote: true, userVote: true})}),
+      )
+      .pipe(
+        takeUntilDestroyed(this.#destroyRef),
+        catchError(() => of(null)),
+      )
+      .subscribe((reply) => {
+        if (account !== this.auth.account() || !this.dataResource.hasValue()) return;
+        const data = this.dataResource.value();
+        if (!reply) {
+          this.dataResource.reload();
+          return;
+        }
+        if (reply.parentId !== parentId || reply.itemId !== this.itemID() || reply.typeId !== this.typeID()) return;
+        const messages = insertReply(data.messages, reply);
+        if (messages !== data.messages) this.dataResource.set({...data, ...threadSummary(messages), messages});
+      });
   }
 
   protected onRemoved(topicDeleted: boolean) {
@@ -277,4 +321,23 @@ function threadSummary(messages: CommentMessage[], anchor?: string) {
     }
   }
   return {containsAnchor, authors: [...authors].join(','), throughMessageId: newest?.id};
+}
+
+function insertReply(messages: CommentMessage[], reply: CommentMessage): CommentMessage[] {
+  for (const [index, message] of messages.entries()) {
+    const children = message.replies ?? [];
+    let replies: CommentMessage[];
+    if (message.id === reply.parentId) {
+      if (children.some((child) => child.id === reply.id)) return messages;
+      replies = [reply, ...children];
+    } else {
+      if (!children.length) continue;
+      replies = insertReply(children, reply);
+      if (replies === children) continue;
+    }
+    const result = [...messages];
+    result[index] = Object.assign(new CommentMessage(), message, {replies});
+    return result;
+  }
+  return messages;
 }

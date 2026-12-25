@@ -30,7 +30,8 @@ func newTestExtractor(
   CREATE TEMP TABLE comment_message (
    id bigint, type_id integer, item_id bigint, parent_id bigint,
    datetime timestamptz, updated_at timestamptz, deleted boolean,
-   moderator_attention integer, author_id bigint, ip inet, message text, vote integer,replies_count integer default 0
+   moderator_attention integer, author_id bigint, ip inet, message text, vote integer,
+   replies_count integer default 0, delete_date timestamptz
   );
   CREATE TEMP TABLE comment_vote (user_id bigint, comment_id bigint, vote integer);
   CREATE TEMP TABLE comment_topic_view (user_id bigint, type_id integer, item_id bigint, timestamp timestamptz);

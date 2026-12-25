@@ -282,7 +282,12 @@ func (state *commentMessageState) message(
 	content.ParentId = parentID
 	content.CreateTime = timestamppb.New(row.CreatedAt)
 	content.UpdateTime = updateTime
+
 	content.Deleted = row.Deleted
+	if row.Deleted && row.DeleteDate.Valid && util.Contains(roles, users.RoleCommentsModer) {
+		content.DeletedAt = timestamppb.New(row.DeleteDate.Time)
+	}
+
 	content.ModeratorAttention = ma
 	content.IsNew = state.isNew[row.ID]
 	content.AuthorId = authorID

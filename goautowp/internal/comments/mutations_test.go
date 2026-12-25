@@ -135,13 +135,18 @@ func TestMoveNestedReply(t *testing.T) {
 	opts.ParentID = root
 	child, err := repo.Add(ctx, opts)
 	require.NoError(t, err)
-	require.ErrorIs(t, repo.MoveMessage(ctx, root, schema.CommentMessageTypeIDPictures, -1), sql.ErrNoRows)
+	require.ErrorIs(t, repo.MoveMessage(ctx, root, topic, schema.CommentMessageTypeIDPictures, -1), sql.ErrNoRows)
 	checkReply(t, db, root, parent)
 	dst := createTestPicture(t, db)
+	require.ErrorIs(
+		t,
+		repo.MoveMessage(ctx, root, topic+1, schema.CommentMessageTypeIDPictures, dst),
+		ErrMessageChanged,
+	)
 	checkCanceledMove(t, repo, db, topic, root, dst)
 	checkReply(t, db, root, parent)
 	checkReply(t, db, child, root)
-	require.NoError(t, repo.MoveMessage(ctx, root, schema.CommentMessageTypeIDPictures, dst))
+	require.NoError(t, repo.MoveMessage(ctx, root, topic, schema.CommentMessageTypeIDPictures, dst))
 	checkReply(t, db, child, root)
 
 	opts.ParentID = parent
@@ -155,7 +160,7 @@ func TestMoveNestedReply(t *testing.T) {
 		CountContext(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
-	require.NoError(t, repo.MoveMessage(ctx, parent, schema.CommentMessageTypeIDPictures, dst))
+	require.NoError(t, repo.MoveMessage(ctx, parent, topic, schema.CommentMessageTypeIDPictures, dst))
 	count, err = db.From(schema.ForumsTopicsTable).Where(schema.ForumsTopicsTableIDCol.Eq(topic),
 		schema.ForumsTopicsTableStatusCol.Eq(schema.ForumsTopicStatusDeleted),
 		schema.ForumsTopicsTableDeletedAtCol.IsNotNull()).CountContext(ctx)
@@ -177,9 +182,72 @@ func checkCanceledMove(t *testing.T, repo *Repository, db *goqu.Database, topic,
 	defer cancel()
 
 	done := make(chan error, 1)
-	go func() { done <- repo.MoveMessage(moveCtx, root, schema.CommentMessageTypeIDPictures, dst) }()
+	go func() { done <- repo.MoveMessage(moveCtx, root, topic, schema.CommentMessageTypeIDPictures, dst) }()
 
 	waitForCommentLock(t, tx)
 	cancel()
 	require.Error(t, <-done)
+}
+
+func TestResolveClosedTopicOnce(t *testing.T) {
+	t.Parallel()
+	repo, db := createRepository(t)
+	ctx := t.Context()
+	userID := createRandomUser(ctx, t, db)
+
+	var topic int64
+
+	found, err := db.Insert(schema.ForumsTopicsTable).Rows(goqu.Record{
+		schema.ForumsTopicsTableAuthorIDColName: userID,
+	}).Returning(schema.ForumsTopicsTableIDCol).Executor().ScanValContext(ctx, &topic)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	post := AddOptions{
+		TypeID: schema.CommentMessageTypeIDForums, ItemID: topic, UserID: userID,
+		RemoteAddr: "127.0.0.1", Message: "question", ModeratorAttention: true,
+	}
+	parent, err := repo.Add(ctx, post)
+	require.NoError(t, err)
+
+	setStatus := func(status schema.ForumsTopicStatus) {
+		_, err := db.Update(schema.ForumsTopicsTable).Set(goqu.Record{schema.ForumsTopicsTableStatusColName: status}).
+			Where(schema.ForumsTopicsTableIDCol.Eq(topic)).Executor().ExecContext(ctx)
+		require.NoError(t, err)
+	}
+	setStatus(schema.ForumsTopicStatusClosed)
+
+	post.ParentID = parent
+	post.ModeratorAttention = false
+	post.Message = "resolved"
+	_, err = repo.Add(ctx, post)
+	require.ErrorIs(t, err, ErrForumsTopicClosed)
+
+	post.ResolveParent = true
+	done := make(chan error, 2)
+
+	for range 2 {
+		go func() { _, err := repo.Add(ctx, post); done <- err }()
+	}
+
+	first, second := <-done, <-done
+	if first != nil {
+		first, second = second, first
+	}
+
+	require.NoError(t, first)
+	require.ErrorIs(t, second, ErrMessageChanged)
+
+	request := Request{UserID: userID, ExcludeDeleted: true, SkipPaginator: true, PerPage: 10}
+	rows, _, err := repo.Messages(ctx, request)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	setStatus(schema.ForumsTopicStatusDeleted)
+
+	rows, _, err = repo.Messages(ctx, request)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+
+	_, err = repo.Add(ctx, post)
+	require.ErrorIs(t, err, ErrForumsTopicClosed)
 }

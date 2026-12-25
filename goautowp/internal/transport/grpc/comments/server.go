@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
@@ -221,14 +222,16 @@ func (s *Server) MoveComment(
 	}
 
 	kind, err := commentmapper.TypeFromProto(in.GetTypeId())
-	if err != nil || kind == 0 || in.GetCommentId() <= 0 || in.GetItemId() <= 0 {
+	if err != nil || kind == 0 || in.GetExpectedTopicId() <= 0 || in.GetCommentId() <= 0 || in.GetItemId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	err = s.repository.MoveMessage(ctx, in.GetCommentId(), kind, in.GetItemId())
+	err = s.repository.MoveMessage(ctx, in.GetCommentId(), in.GetExpectedTopicId(), kind, in.GetItemId())
 	switch {
 	case errors.Is(err, comments.ErrMessageNotFound), errors.Is(err, sql.ErrNoRows):
 		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	case errors.Is(err, comments.ErrMessageChanged):
+		return nil, commentWriteError(err)
 	case errors.Is(err, comments.ErrNonForumMessage):
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	case errors.Is(err, comments.ErrForumsTopicClosed), errors.Is(err, comments.ErrPictureRemoved):
@@ -334,7 +337,11 @@ func (s *Server) Add(
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	if in.GetParentId() < 0 || in.GetItemId() <= 0 || commentsType == 0 {
+	if in.GetResolve() && !util.Contains(userCtx.Roles, users.RoleModer) {
+		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	if (in.GetResolve() && in.GetParentId() == 0) || in.GetParentId() < 0 || in.GetItemId() <= 0 || commentsType == 0 {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -348,7 +355,7 @@ func (s *Server) Add(
 		Message:            in.GetMessage(),
 		RemoteAddr:         userCtx.IP.String(),
 		ModeratorAttention: in.GetModeratorAttention(),
-		ResolveParent:      in.GetResolve() && util.Contains(userCtx.Roles, users.RoleModer),
+		ResolveParent:      in.GetResolve(),
 		RecordActivity:     true,
 		Notify:             true,
 	})
@@ -664,7 +671,12 @@ func (s *Server) updateDeletion(
 		// An author may delete their own comment; only a moderator can delete anyone's (with a
 		// reason and a notification - see QueueDeleteMessage).
 		if isModer {
-			err = s.repository.QueueDeleteMessage(ctx, comment.GetId(), userID, in.GetDeleteReason(), s.broker)
+			var at time.Time
+
+			at, err = s.repository.QueueDeleteMessage(ctx, comment.GetId(), userID, in.GetDeleteReason(), s.broker)
+			if !at.IsZero() {
+				result.DeletedAt = timestamppb.New(at)
+			}
 		} else {
 			var deletion comments.Deletion
 
@@ -677,7 +689,17 @@ func (s *Server) updateDeletion(
 			return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 
-		err = s.repository.RestoreMessage(ctx, comment.GetId())
+		var expected time.Time
+
+		if at := comment.GetDeletedAt(); at != nil {
+			if !at.IsValid() {
+				return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+			}
+
+			expected = at.AsTime()
+		}
+
+		err = s.repository.RestoreMessage(ctx, comment.GetId(), expected)
 	}
 
 	if err != nil {

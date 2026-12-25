@@ -359,7 +359,7 @@ func TestVoteComment(t *testing.T) {
 
 	// delete comment - author self-delete is covered by TestDeleteOwnComment; here a moderator
 	// removes it so the comment survives as a tombstone for the vote/restore checks below.
-	_, err = client.UpdateComment(
+	deletion, err := client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
 		&pb.UpdateCommentRequest{
 			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: true},
@@ -371,11 +371,22 @@ func TestVoteComment(t *testing.T) {
 	_, err = client.VoteComment(adminCtx, &pb.CommentsVoteCommentRequest{CommentId: commentItem.GetId(), Vote: 1})
 	require.Equal(t, codes.NotFound, status.Code(err))
 
+	deleted, err := client.GetMessage(adminCtx, &pb.GetMessageRequest{Id: commentItem.GetId()})
+	require.NoError(t, err)
+	require.NotNil(t, deleted.GetDeletedAt())
+	require.Equal(t, deletion.GetDeletedAt().AsTime(), deleted.GetDeletedAt().AsTime())
+
+	_, err = client.UpdateComment(adminCtx, &pb.UpdateCommentRequest{
+		Comment:    &pb.CommentMessage{Id: commentItem.GetId()},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
+	})
+	require.Equal(t, codes.Aborted, status.Code(err))
+
 	// restore comment
 	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
 		&pb.UpdateCommentRequest{
-			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false},
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false, DeletedAt: deletion.GetDeletedAt()},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
 		},
 	)
@@ -384,7 +395,7 @@ func TestVoteComment(t *testing.T) {
 	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
 		&pb.UpdateCommentRequest{
-			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false},
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false, DeletedAt: deletion.GetDeletedAt()},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
 		},
 	)
@@ -394,9 +405,10 @@ func TestVoteComment(t *testing.T) {
 	_, err = client.MoveComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
 		&pb.CommentsMoveCommentRequest{
-			CommentId: commentItem.GetId(),
-			ItemId:    2,
-			TypeId:    pb.CommentsType_ARTICLES_TYPE_ID,
+			ExpectedTopicId: 1,
+			CommentId:       commentItem.GetId(),
+			ItemId:          2,
+			TypeId:          pb.CommentsType_ARTICLES_TYPE_ID,
 		},
 	)
 	require.ErrorContains(t, err, "PermissionDenied")
@@ -699,9 +711,10 @@ func TestMoveComment(t *testing.T) {
 	_, err = client.MoveComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
 		&pb.CommentsMoveCommentRequest{
-			CommentId: commentItem.GetId(),
-			ItemId:    topic2.GetId(),
-			TypeId:    pb.CommentsType_FORUMS_TYPE_ID,
+			ExpectedTopicId: topic.GetId(),
+			CommentId:       commentItem.GetId(),
+			ItemId:          topic2.GetId(),
+			TypeId:          pb.CommentsType_FORUMS_TYPE_ID,
 		},
 	)
 	require.NoError(t, err)

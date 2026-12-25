@@ -1,4 +1,6 @@
 @for (row of rows(); track row.message.id) {
+  @let canReply = !closed() && authenticated() && deep() < 21 && !row.message.deleted;
+  @let canResolve = !row.message.deleted && row.message.moderatorAttention === ModeratorAttention.REQUIRED && isModer();
   <div
     class="message"
     [id]="`msg${row.message.id}`"
@@ -37,6 +39,9 @@
     </div>
     <div class="content">
       @if (row.editForm; as editForm) {
+        @if (editForms().get(row.message.id)?.original !== row.message.text) {
+          <div class="alert alert-warning" role="alert"><app-user-text [text]="row.message.text" /></div>
+        }
         <form class="comment-edit mb-2" novalidate (submit)="$event.preventDefault(); saveEdit(row.message)">
           <textarea
             aria-label="Comment"
@@ -121,7 +126,6 @@
             <i class="bi bi-hand-thumbs-down me-1" aria-hidden="true"></i>
           </span>
         }
-        @let canReply = !closed() && authenticated() && deep() < 21 && !row.message.deleted;
         @if (canReply) {
           <button
             type="button"
@@ -134,7 +138,7 @@
             <span class="d-none d-md-inline" i18n>reply</span>
           </button>
         }
-        @if (canReply && row.message.moderatorAttention === ModeratorAttention.REQUIRED && isModer()) {
+        @if (canResolve) {
           <button type="button" class="btn btn-sm btn-success resolve me-1" (click)="reply(row.message, true)">
             <i class="bi bi-reply me-1" aria-hidden="true"></i>
             <ng-container i18n>reply & resolve</ng-container>
@@ -201,7 +205,7 @@
             i18n-aria-label
             routerLink="/forums/move-message"
             class="btn btn-secondary btn-sm float-end me-1"
-            [queryParams]="{message_id: row.message.id}"
+            [queryParams]="{message_id: row.message.id, source_topic_id: itemID()}"
           >
             <i class="bi bi-arrows-move me-1" aria-hidden="true"></i>
             <span class="d-none d-md-inline" i18n>Move</span>
@@ -238,20 +242,20 @@
             [messages]="row.message.replies ?? []"
             [deep]="deep() + 1"
             (removed)="removed.emit($event)"
-            (sent)="onSent($event)"
-          />
-        }
-        @if (!closed() && authenticated() && !row.message.deleted && row.message.showReply) {
-          <app-comments-form
-            [itemID]="itemID()"
-            [typeID]="typeID()"
-            [parentID]="row.message.id"
-            [resolve]="row.message.resolve || false"
-            (sent)="onSent($event)"
-            (canceled)="onCancel(row.message)"
+            (sent)="sent.emit($event)"
           />
         }
       </div>
+    }
+    @if (row.resolve !== undefined && (row.resolve ? canResolve : canReply)) {
+      <app-comments-form
+        [itemID]="itemID()"
+        [typeID]="typeID()"
+        [parentID]="row.message.id"
+        [resolve]="row.resolve"
+        (sent)="onSent($event.id, row.message, $event.resolve)"
+        (canceled)="onCancel(row.message)"
+      />
     }
   </div>
 }

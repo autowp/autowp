@@ -3,7 +3,7 @@ import type {Item, User} from '@grpc/spec.pb';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 
 import {AsyncPipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
 import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
@@ -18,6 +18,7 @@ import {
 } from '@grpc/spec.pb';
 import {CommentsClient, ItemsClient, UsersClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
+import {AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -38,6 +39,7 @@ import {createItemTypeahead} from '../item-typeahead';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerComments implements OnInit {
+  readonly #auth = inject(AuthService);
   readonly #userService = inject(UserService);
   readonly #destroyRef = inject(DestroyRef);
   readonly #route = inject(ActivatedRoute);
@@ -70,10 +72,12 @@ export class ModerComments implements OnInit {
     distinctUntilChanged(),
   );
 
+  readonly #moder = this.#auth.hasRole(Role.MODER);
   readonly #params = toSignal(this.#route.queryParamMap, {requireSync: true});
   protected readonly journal = rxResource({
-    params: this.#params,
-    stream: ({params}) => {
+    params: () =>
+      this.#moder() ? {params: this.#params(), account: this.#auth.account(), roles: this.#auth.roles()} : undefined,
+    stream: ({params: {params}}) => {
       const userID = params.get('user_id');
       const picturesOfItemID = params.get('pictures_of_item_id');
       const page = pageNumber(params.get('page'));
@@ -102,18 +106,15 @@ export class ModerComments implements OnInit {
       );
     },
   });
-  protected readonly data = computed(() => {
-    if (!this.journal.hasValue()) return undefined;
-    const response = this.journal.value();
-    return {
-      comments: (response.items ?? []).map((comment) => ({
-        comment,
-        // Authenticated lookup: this is a moderation screen, where an admin is meant to see a
-        // deleted account's name rather than the stub the cacheable anonymous lookup returns.
-        user$: this.#userService.getUser$(comment.authorId, {authenticated: true}).pipe(catchError(() => of(null))),
-      })),
-      paginator: response.paginator,
-    };
+  protected readonly authors = rxResource({
+    params: () =>
+      this.journal.hasValue()
+        ? this.journal
+            .value()
+            .items?.map((comment) => comment.authorId)
+            .filter((id) => id !== '0')
+        : undefined,
+    stream: ({params}) => this.#userService.getUserMap$(params, {authenticated: true}),
   });
   protected readonly ModeratorAttention = ModeratorAttention;
 

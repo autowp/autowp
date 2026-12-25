@@ -3,12 +3,15 @@ package comments
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/autowp/goautowp/internal/errutil"
@@ -18,6 +21,7 @@ import (
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
+	"github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -466,25 +470,74 @@ type deletionNotice struct {
 	DeletedAt time.Time `json:"deleted_at"`
 }
 
-func publishDeletion(ctx context.Context, broker string, notice deletionNotice) error {
+type deletionPublisher struct {
+	mu        sync.Mutex
+	conn      *amqp.Connection
+	publisher *jobqueue.Publisher
+	closed    bool
+}
+
+func (s *Repository) CloseDeletionPublisher() {
+	p := &s.deletionPublisher
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.closed = true
+	p.reset()
+}
+
+func (p *deletionPublisher) reset() {
+	if p.publisher != nil {
+		util.Close(p.publisher)
+		p.publisher = nil
+	}
+
+	if p.conn != nil {
+		util.Close(p.conn)
+		p.conn = nil
+	}
+}
+
+func (p *deletionPublisher) publish(ctx context.Context, broker string, notice deletionNotice) error {
 	body, err := json.Marshal(notice)
 	if err != nil {
 		return fmt.Errorf("encode comment deletion: %w", err)
 	}
 
-	conn, err := util.DialRabbitMQ(ctx, broker)
-	if err != nil {
-		return fmt.Errorf("connect for comment deletion: %w", err)
-	}
-	defer util.Close(conn)
+	p.mu.Lock()
+	defer p.mu.Unlock()
 
-	publisher, err := jobqueue.NewPublisher(conn, deletionQueue)
-	if err != nil {
-		return fmt.Errorf("open deletion publisher: %w", err)
+	if p.closed {
+		return context.Canceled
 	}
-	defer util.Close(publisher)
 
-	return errutil.Wrap(publisher.Publish(ctx, body), "publish comment deletion")
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("wait for deletion publisher: %w", err)
+	}
+
+	if p.conn == nil || p.conn.IsClosed() {
+		p.reset()
+
+		p.conn, err = util.DialRabbitMQ(ctx, broker)
+		if err != nil {
+			return fmt.Errorf("connect for comment deletion: %w", err)
+		}
+
+		p.publisher, err = jobqueue.NewPublisher(p.conn, deletionQueue)
+		if err != nil {
+			p.reset()
+
+			return fmt.Errorf("open deletion publisher: %w", err)
+		}
+	}
+
+	if err := p.publisher.Publish(ctx, body); err != nil {
+		p.reset()
+
+		return fmt.Errorf("publish comment deletion: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Repository) handleDeletion(ctx context.Context, msg amqp.Delivery) error {
@@ -493,6 +546,32 @@ func (s *Repository) handleDeletion(ctx context.Context, msg amqp.Delivery) erro
 		return errInvalidNotification
 	}
 
+	// A database outage can span many reconnects. Other failures get one
+	// broker redelivery before the consumer parks the original body in .failed.
+	err := s.deliverDeletion(ctx, notice)
+	if err != nil && (!msg.Redelivered || databaseUnavailable(err)) {
+		return fmt.Errorf("%w: %w", jobqueue.ErrRetryDelivery, err)
+	}
+
+	return err
+}
+
+func databaseUnavailable(err error) bool {
+	if pg, ok := errors.AsType[*pq.Error](err); ok {
+		switch pg.Code.Class() {
+		case "08", "40", "53":
+			return true
+		}
+
+		return pg.Code == "57P01" || pg.Code == "57P02" || pg.Code == "57P03"
+	}
+
+	_, network := errors.AsType[*net.OpError](err)
+
+	return network || errors.Is(err, driver.ErrBadConn)
+}
+
+func (s *Repository) deliverDeletion(ctx context.Context, notice deletionNotice) error {
 	ctx, cancel := context.WithTimeout(ctx, recipientTimeout)
 	defer cancel()
 
@@ -534,7 +613,7 @@ func (s *Repository) handleDeletion(ctx context.Context, msg amqp.Delivery) erro
 		return errutil.Wrap(err, "save deletion notice")
 	})
 	if err != nil {
-		return fmt.Errorf("%w: %w", jobqueue.ErrRetryDelivery, err)
+		return err
 	}
 
 	if notify != nil {

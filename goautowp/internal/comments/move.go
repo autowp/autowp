@@ -21,11 +21,11 @@ type messageMove struct {
 
 func (s *Repository) MoveMessage(
 	ctx context.Context,
-	commentID int64,
+	commentID, expectedTopicID int64,
 	dstType schema.CommentMessageType,
 	dstItemID int64,
 ) error {
-	move := messageMove{id: commentID, destination: dstItemID, kind: dstType}
+	move := messageMove{id: commentID, source: expectedTopicID, destination: dstItemID, kind: dstType}
 
 	return s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
 		return move.run(ctx, tx)
@@ -51,7 +51,10 @@ func (m messageMove) run(ctx context.Context, tx *goqu.TxDatabase) error {
 		return ErrNonForumMessage
 	}
 
-	m.source = row.ItemID
+	if m.source != row.ItemID {
+		return ErrMessageChanged
+	}
+
 	if m.kind == schema.CommentMessageTypeIDForums && m.destination == m.source {
 		return nil
 	}
@@ -175,7 +178,7 @@ func (m messageMove) transfer(ctx context.Context, tx *goqu.TxDatabase) error {
 	}
 
 	if !found {
-		return ErrMessageNotFound
+		return ErrMessageChanged
 	}
 
 	branch := goqu.T("branch")

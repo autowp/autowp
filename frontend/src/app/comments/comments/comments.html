@@ -3,6 +3,10 @@
     @if (itemID(); as itemID) {
       <app-resource-status [resource]="dataResource" />
       @if (dataResource.hasValue() ? dataResource.value() : undefined; as data) {
+        @if (data.anchorError; as error) {
+          <div role="alert" class="alert alert-danger">{{ error }}</div>
+          <button class="btn btn-outline-danger" type="button" i18n (click)="dataResource.reload()">Refresh</button>
+        }
         @if (parent() || data.focused) {
           <a routerLink="." queryParamsHandling="merge" i18n [queryParams]="{comment_parent: null, reply_page: null}"
             >Comments</a
@@ -22,7 +26,7 @@
             [messages]="data.messages"
             [users]="usersResource.hasValue() ? usersResource.value() : undefined"
             [deep]="0"
-            (sent)="dataResource.reload()"
+            (sent)="onReply($event)"
             (removed)="onRemoved($event)"
           />
         }
@@ -32,7 +36,7 @@
       }
       @if (!parent()) {
         @if (!closed() && authenticated()) {
-          <app-comments-form [itemID]="itemID" [typeID]="typeID" (sent)="onSent($event)" />
+          <app-comments-form [itemID]="itemID" [typeID]="typeID" (sent)="onSent($event.id)" />
         } @else if (!closed()) {
           <remark
             class="alert alert-block alert-info d-block"

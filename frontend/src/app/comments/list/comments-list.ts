@@ -19,14 +19,17 @@ import {disabled, form, FormField, submit, validate} from '@angular/forms/signal
 import {RouterLink} from '@angular/router';
 import {
   CommentMessage,
+  CommentMessageFields,
   CommentsVoteCommentRequest,
   ContentReportEntityType,
+  GetMessageRequest,
   ModeratorAttention,
   UpdateCommentRequest,
 } from '@grpc/spec.pb';
 import {CommentsClient} from '@grpc/spec.pbsc';
 import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
-import {FieldMask} from '@ngx-grpc/well-known-types';
+import {GrpcStatusEvent} from '@ngx-grpc/common';
+import {FieldMask, Timestamp} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
@@ -40,10 +43,6 @@ import {UserLink} from '../../user/user/user-link';
 import {CommentsForm} from '../form/comments-form';
 import {validateComment} from '../validate-comment';
 import {CommentsVotes} from '../votes/comments-votes';
-export interface CommentInList extends CommentMessage {
-  resolve?: boolean;
-  showReply?: boolean;
-}
 
 @Component({
   selector: 'app-comments-list',
@@ -65,11 +64,12 @@ export class CommentsList {
   readonly closed = input(false);
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
-  readonly messages = input.required<CommentInList[]>();
+  readonly messages = input.required<CommentMessage[]>();
   readonly users = input<Record<string, User>>();
   readonly deep = input.required<number>();
 
-  readonly sent = output<string>();
+  readonly sent = output<{deep: number; id: string; parentId: string}>();
+  readonly #replies = signal(new Map<string, boolean>());
   readonly removed = output<boolean>();
 
   protected readonly currentUser = this.auth.user;
@@ -82,6 +82,7 @@ export class CommentsList {
     const usersById = this.users() ?? {};
     const currentUser = this.currentUser();
     const editForms = this.editForms();
+    const replies = this.#replies();
 
     return this.messages()
       .filter((message) => !this.#removed().has(message.id))
@@ -99,7 +100,8 @@ export class CommentsList {
         // hydration, `message` is a plain JSON-shaped object, not a real CommentMessage class
         // instance, so createTime has no .toDate() method even though it still has seconds/nanos.
         createdDate: timestampToDate(message.createTime),
-        editForm: editForms.get(message.id)?.field,
+        editForm: message.deleted ? undefined : editForms.get(message.id)?.field,
+        resolve: replies.get(message.id),
         message,
         updatedDate: timestampToDate(message.updateTime),
         user: usersById[message.authorId] ?? null,
@@ -117,7 +119,12 @@ export class CommentsList {
   protected readonly voting = signal<ReadonlySet<string>>(new Set());
   constructor() {
     effect(() => {
-      const ids = new Set(this.messages().map((message) => message.id));
+      const ids = new Set(
+        this.messages()
+          .filter((message) => !message.deleted)
+          .map((message) => message.id),
+      );
+      this.#replies.update((forms) => new Map([...forms].filter(([id]) => ids.has(id))));
       this.editForms.update((forms) => new Map([...forms].filter(([id]) => ids.has(id))));
     });
   }
@@ -145,7 +152,7 @@ export class CommentsList {
       });
     }
   }
-  protected async setIsDeleted(message: CommentInList, value: boolean) {
+  protected async setIsDeleted(message: CommentMessage, value: boolean) {
     const id = message.id;
     const account = this.auth.account();
     if (this.changing().has(id) || message.deleted === value || this.editForms().get(id)?.field().submitting()) return;
@@ -154,7 +161,11 @@ export class CommentsList {
       const result = await firstValueFrom(
         this.#commentsGrpc.updateComment(
           new UpdateCommentRequest({
-            comment: new CommentMessage({id, deleted: value}),
+            comment: new CommentMessage({
+              id,
+              deleted: value,
+              deletedAt: message.deletedAt ? new Timestamp(message.deletedAt) : undefined,
+            }),
             updateMask: new FieldMask({paths: ['deleted']}),
           }),
         ),
@@ -168,8 +179,9 @@ export class CommentsList {
           return;
         }
         current.deleted = value;
+        current.deletedAt = result.deletedAt;
         if (value) {
-          current.showReply = false;
+          this.onCancel(current);
           this.cancelEdit(current);
         }
       }
@@ -184,12 +196,11 @@ export class CommentsList {
     }
   }
 
-  protected reply(message: CommentInList, resolve: boolean) {
-    message.showReply = true;
-    message.resolve = resolve;
+  protected reply(message: CommentMessage, resolve: boolean) {
+    this.#replies.update((forms) => new Map(forms).set(message.id, resolve));
   }
 
-  protected startEdit(message: CommentInList): void {
+  protected startEdit(message: CommentMessage): void {
     if (message.deleted || this.changing().has(message.id) || this.editForms().has(message.id)) {
       return;
     }
@@ -204,7 +215,7 @@ export class CommentsList {
     this.editForms.update((forms) => new Map(forms).set(message.id, {field: editForm, original: message.text}));
   }
 
-  protected cancelEdit(message: CommentInList): void {
+  protected cancelEdit(message: CommentMessage): void {
     if (this.editForms().get(message.id)?.field().submitting()) {
       return;
     }
@@ -215,7 +226,7 @@ export class CommentsList {
     });
   }
 
-  protected saveEdit(message: CommentInList): void {
+  protected saveEdit(message: CommentMessage): void {
     const edit = this.editForms().get(message.id);
     const editForm = edit?.field;
     if (message.deleted || this.changing().has(message.id) || !editForm) {
@@ -245,6 +256,8 @@ export class CommentsList {
         this.#cdr.markForCheck();
       } catch (error: unknown) {
         this.#toastService.handleError(error);
+        if (error instanceof GrpcStatusEvent && (error.statusCode === 10 || error.statusCode === 9))
+          await this.refreshEdit(message.id);
       }
     });
   }
@@ -258,11 +271,38 @@ export class CommentsList {
     componentRef.setInput('messageID', message.id);
   }
 
-  protected onSent(id: string) {
-    this.sent.emit(id);
+  private async refreshEdit(id: string) {
+    try {
+      const latest = await firstValueFrom(
+        this.#commentsGrpc.getMessage(new GetMessageRequest({id, fields: new CommentMessageFields({text: true})})),
+      );
+      const current = this.messages().find((row) => row.id === id);
+      if (!current || this.#destroy.destroyed) return;
+      current.text = latest.text;
+      current.updateTime = latest.updateTime;
+      current.deleted = latest.deleted;
+      current.deletedAt = latest.deletedAt;
+      this.editForms.update((forms) => {
+        const next = new Map(forms);
+        if (latest.deleted) next.delete(id);
+        return next;
+      });
+    } catch (error) {
+      this.#toastService.handleError(error);
+    }
   }
 
-  protected onCancel(message: CommentInList) {
-    message.showReply = false;
+  protected onSent(id: string, message: CommentMessage, resolve: boolean) {
+    if (resolve) message.moderatorAttention = ModeratorAttention.COMPLETE;
+    this.onCancel(message);
+    this.sent.emit({id, parentId: message.id, deep: this.deep()});
+  }
+
+  protected onCancel(message: CommentMessage) {
+    this.#replies.update((forms) => {
+      const next = new Map(forms);
+      next.delete(message.id);
+      return next;
+    });
   }
 }

@@ -107,8 +107,9 @@ func TestCleanupRechecksRestoredComment(t *testing.T) {
 
 	repo, opts := maintenanceThread(t)
 	ctx := t.Context()
-	markDeleted(t, repo, opts.ParentID, true, time.Now().AddDate(0, 0, -301))
-	require.NoError(t, repo.RestoreMessage(ctx, opts.ParentID))
+	at := time.Now().AddDate(0, 0, -301).Truncate(time.Microsecond)
+	markDeleted(t, repo, opts.ParentID, true, at)
+	require.NoError(t, repo.RestoreMessage(ctx, opts.ParentID, at))
 
 	// Simulate cleanup reaching an ID selected before the moderator restored it.
 	err := repo.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
@@ -155,8 +156,11 @@ func TestModeratorDeleteAndRestore(t *testing.T) {
 	repo, opts := maintenanceThread(t)
 	ctx := t.Context()
 	id := opts.ParentID
-	require.NoError(t, repo.QueueDeleteMessage(ctx, id, opts.UserID, "original", ""))
-	require.NoError(t, repo.QueueDeleteMessage(ctx, id, opts.UserID+1, "duplicate", ""))
+	at, err := repo.QueueDeleteMessage(ctx, id, opts.UserID, "original", "")
+	require.NoError(t, err)
+	again, err := repo.QueueDeleteMessage(ctx, id, opts.UserID+1, "duplicate", "")
+	require.NoError(t, err)
+	require.True(t, at.Equal(again))
 
 	deletedBy := schema.CommentMessageTable.Col(schema.CommentMessageTableDeletedByColName)
 	reason := schema.CommentMessageTable.Col(schema.CommentMessageTableDeleteReasonColName)
@@ -168,7 +172,9 @@ func TestModeratorDeleteAndRestore(t *testing.T) {
 		CountContext(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
-	require.NoError(t, repo.RestoreMessage(ctx, id))
+	require.ErrorIs(t, repo.RestoreMessage(ctx, id, at.Add(-time.Second)), ErrMessageChanged)
+	require.NoError(t, repo.RestoreMessage(ctx, id, at))
+	require.NoError(t, repo.RestoreMessage(ctx, id, at))
 	count, err = row.Where(
 		deletedBy.IsNull(), reason.IsNull(),
 		schema.CommentMessageTableDeleteDateCol.IsNull(), schema.CommentMessageTableDeletedCol.IsFalse(),
@@ -176,8 +182,9 @@ func TestModeratorDeleteAndRestore(t *testing.T) {
 		CountContext(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
-	require.ErrorIs(t, repo.RestoreMessage(ctx, -1), ErrMessageNotFound)
-	require.ErrorIs(t, repo.QueueDeleteMessage(ctx, -1, opts.UserID, "reason", ""), ErrMessageNotFound)
+	require.ErrorIs(t, repo.RestoreMessage(ctx, -1, at), ErrMessageNotFound)
+	_, err = repo.QueueDeleteMessage(ctx, -1, opts.UserID, "reason", "")
+	require.ErrorIs(t, err, ErrMessageNotFound)
 }
 
 func TestDisabledArticleRejectsReply(t *testing.T) {
@@ -190,4 +197,26 @@ func TestDisabledArticleRejectsReply(t *testing.T) {
 	require.NoError(t, err)
 	_, err = repo.Add(ctx, opts)
 	require.ErrorIs(t, err, sql.ErrNoRows)
+}
+
+func TestCleanupContinuesPastBlockedComment(t *testing.T) {
+	t.Parallel()
+	repo, opts := maintenanceThread(t)
+	ctx := t.Context()
+	first, err := repo.Add(ctx, opts)
+	require.NoError(t, err)
+	second, err := repo.Add(ctx, opts)
+	require.NoError(t, err)
+
+	expired := time.Now().AddDate(0, 0, -301)
+	markDeleted(t, repo, first, true, expired)
+	markDeleted(t, repo, second, true, expired)
+	_, err = repo.db.ExecContext(ctx, "CREATE TEMP TABLE blocked_comment(id bigint REFERENCES comment_message(id))")
+	require.NoError(t, err)
+	_, err = repo.db.ExecContext(ctx, "INSERT INTO blocked_comment VALUES ($1)", first)
+	require.NoError(t, err)
+	affected, err := repo.CleanupDeleted(ctx)
+	require.ErrorContains(t, err, "blocked_comment")
+	require.EqualValues(t, 1, affected)
+	checkThread(t, repo.db, opts, 1, false)
 }

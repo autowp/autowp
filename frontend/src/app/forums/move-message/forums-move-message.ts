@@ -3,18 +3,17 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {CommentsMoveCommentRequest, CommentsType, GetMessagePageRequest, ListTopicsRequest} from '@grpc/spec.pb';
+import {CommentsMoveCommentRequest, CommentsType, ListTopicsRequest} from '@grpc/spec.pb';
 import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
-import {catchError, firstValueFrom, map, of} from 'rxjs';
+import {firstValueFrom, map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {ToastsService} from '../../toasts/toasts.service';
-import {MESSAGES_PER_PAGE} from '../forums.module';
 import {forumId, moveSession, moveThemes} from '../move-themes';
 
 @Component({
@@ -40,6 +39,7 @@ export class ForumsMoveMessage implements OnInit {
       map((params) => {
         const page = pageNumber(params.getAll('page'));
         return {
+          source: forumId(params.get('source_topic_id')),
           messageId: forumId(params.get('message_id')),
           themeId: forumId(params.get('theme_id')),
           page,
@@ -59,7 +59,7 @@ export class ForumsMoveMessage implements OnInit {
   });
   constructor() {
     effect(() => {
-      if (!this.selection().messageId) this.#notFound.report();
+      if (!this.selection().messageId || !this.selection().source) this.#notFound.report();
     });
   }
 
@@ -70,12 +70,19 @@ export class ForumsMoveMessage implements OnInit {
   protected async selectTopic(messageId: string, itemId: string) {
     const account = this.session();
     if (!account || this.pending()) return;
-    this.pending.set(true);
+
     const selection = this.selection();
+    if (!selection.source) return;
+    this.pending.set(true);
     try {
       await firstValueFrom(
         this.#commentsClient.moveComment(
-          new CommentsMoveCommentRequest({commentId: messageId, itemId, typeId: CommentsType.FORUMS_TYPE_ID}),
+          new CommentsMoveCommentRequest({
+            expectedTopicId: selection.source,
+            commentId: messageId,
+            itemId,
+            typeId: CommentsType.FORUMS_TYPE_ID,
+          }),
         ),
       );
     } catch (error) {
@@ -84,17 +91,8 @@ export class ForumsMoveMessage implements OnInit {
       return;
     }
 
-    // The move is committed. A failed page lookup must not prompt another move.
-    const location = await firstValueFrom(
-      this.#commentsClient
-        .getMessagePage(new GetMessagePageRequest({messageId, perPage: MESSAGES_PER_PAGE}))
-        .pipe(catchError(() => of(null))),
-    );
     if (account === this.session() && !this.#destroyRef.destroyed && this.selection() === selection) {
-      await this.#router.navigate(['/forums/topic', itemId], {
-        fragment: 'msg' + messageId,
-        queryParams: {page: location?.page},
-      });
+      await this.#router.navigate(['/forums/message', messageId], {replaceUrl: true});
     }
     this.pending.set(false);
   }

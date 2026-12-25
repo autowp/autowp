@@ -50,6 +50,7 @@ type CommentMessageRow struct {
 	ItemID             int64                            `db:"item_id"`
 	ParentID           sql.NullInt64                    `db:"parent_id"`
 	CreatedAt          time.Time                        `db:"datetime"`
+	DeleteDate         sql.NullTime                     `db:"delete_date"`
 	UpdatedAt          sql.NullTime                     `db:"updated_at"`
 	Deleted            bool                             `db:"deleted"`
 	ModeratorAttention CommentMessageModeratorAttention `db:"moderator_attention"`

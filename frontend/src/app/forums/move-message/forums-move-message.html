@@ -23,7 +23,7 @@
             <button
               type="button"
               class="btn btn-link"
-              [disabled]="pending()"
+              [disabled]="pending() || topic.id === selection().source"
               (click)="selectTopic(messageID, topic.id)"
             >
               {{ topic.name }}
@@ -41,9 +41,11 @@
           @for (entry of themes.value(); track entry.theme.id) {
             @if (!entry.theme.disableTopics) {
               <li>
-                <a routerLink="." [queryParams]="{message_id: messageID, theme_id: entry.theme.id}">{{
-                  entry.label
-                }}</a>
+                <a
+                  routerLink="."
+                  [queryParams]="{source_topic_id: selection().source, message_id: messageID, theme_id: entry.theme.id}"
+                  >{{ entry.label }}</a
+                >
               </li>
             }
           }
