@@ -3,9 +3,21 @@
 The chart rejects unknown keys in application values. Before upgrading, remove the
 unused top-level sections `auth`, `google`, `facebook`, `vk`, and `twitter`, along with
 `s3.endpoints`, `goautowp.sentry`, and `goautowp.postgres` from existing values files.
+Older values files may also contain the obsolete top-level sections `backend` and `mysql`.
 Keep `rabbitmq.auth` and `valkey.auth` settings for the respective subcharts.
 The PostgreSQL user and password come from `traffic.postgres`, and the hostname and
 port come from `postgres`.
+
+To diagnose a failed production render, use a private terminal and the exact file
+from the GitLab `VALUES` file variable. From the chart directory at the release tag,
+run the same render with its manifest discarded and Helm diagnostics visible locally:
+
+```bash
+helm -n autowp template autowp . --is-upgrade --kube-version "$KUBERNETES_VERSION" \
+  -f "$VALUES" --set-string "frontend.image.tag=$CI_COMMIT_TAG,goautowp.image.tag=$CI_COMMIT_TAG" >/dev/null
+```
+
+After correcting the values, update the protected file variable and retry the deploy job.
 
 The chart accepts a subset of the Angular production locales. Each language code
 must appear only once and match the locale in the production build. Keep the
