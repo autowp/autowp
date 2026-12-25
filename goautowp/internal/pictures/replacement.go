@@ -15,6 +15,10 @@ import (
 
 var ErrConflictingSuppression = errors.New("pictures are linked to different author objections")
 
+var ErrReplacementResolved = errors.New("picture replacement has already been resolved")
+
+var ErrReplacementTargetNotFound = errors.New("replacement picture not found")
+
 var ErrInvalidReplacement = errors.New("invalid picture replacement")
 
 // PictureReplacement captures both rows before the change, including the owners to notify.
@@ -55,10 +59,10 @@ func (s *Repository) AcceptReplacement(ctx context.Context, id, moderator int64)
 }
 
 func lockReplacement(ctx context.Context, tx *goqu.TxDatabase, id int64) (*PictureReplacement, error) {
-	var old int64
+	var old sql.NullInt64
 
 	found, err := tx.Select(schema.PictureTableReplacePictureIDCol).From(schema.PictureTable).
-		Where(schema.PictureTableIDCol.Eq(id), schema.PictureTableReplacePictureIDCol.IsNotNull()).
+		Where(schema.PictureTableIDCol.Eq(id)).
 		ScanValContext(ctx, &old)
 	if err != nil {
 		return nil, fmt.Errorf("find replacement: %w", err)
@@ -68,7 +72,11 @@ func lockReplacement(ctx context.Context, tx *goqu.TxDatabase, id int64) (*Pictu
 		return nil, sql.ErrNoRows
 	}
 
-	if old == id {
+	if !old.Valid {
+		return nil, ErrReplacementResolved
+	}
+
+	if old.Int64 == id {
 		return nil, ErrInvalidReplacement
 	}
 
@@ -84,7 +92,7 @@ func lockReplacement(ctx context.Context, tx *goqu.TxDatabase, id int64) (*Pictu
 		schema.PictureTableIdentityCol,
 		schema.PictureTableAcceptDatetimeCol,
 		schema.PictureTableAuthorSuppressionIDCol,
-	).From(schema.PictureTable).Where(schema.PictureTableIDCol.In(id, old)).
+	).From(schema.PictureTable).Where(schema.PictureTableIDCol.In(id, old.Int64)).
 		Order(schema.PictureTableIDCol.Asc()).ForUpdate(goqu.Wait).ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("lock replacement pictures: %w", err)
@@ -99,8 +107,9 @@ func lockReplacement(ctx context.Context, tx *goqu.TxDatabase, id int64) (*Pictu
 	}
 
 	pair := &PictureReplacement{Incoming: rows[0], Outgoing: rows[1]}
-	if !pair.Incoming.ReplacePictureID.Valid || pair.Incoming.ReplacePictureID.Int64 != old {
-		return nil, sql.ErrNoRows
+	if !pair.Incoming.ReplacePictureID.Valid || pair.Incoming.ReplacePictureID.Int64 != old.Int64 ||
+		pair.Outgoing.WasReplaced {
+		return nil, ErrReplacementResolved
 	}
 
 	if !pair.allowed() {
@@ -111,8 +120,7 @@ func lockReplacement(ctx context.Context, tx *goqu.TxDatabase, id int64) (*Pictu
 }
 
 func (p *PictureReplacement) allowed() bool {
-	return !p.Outgoing.WasReplaced &&
-		(p.Incoming.Status == schema.PictureStatusAccepted || p.Incoming.Status == schema.PictureStatusInbox) &&
+	return (p.Incoming.Status == schema.PictureStatusAccepted || p.Incoming.Status == schema.PictureStatusInbox) &&
 		(p.Outgoing.Status == schema.PictureStatusAccepted || p.Outgoing.Status == schema.PictureStatusInbox ||
 			p.Outgoing.Status == schema.PictureStatusRemoving)
 }
@@ -154,6 +162,13 @@ func (p *PictureReplacement) apply(ctx context.Context, tx *goqu.TxDatabase, mod
 		Executor().ExecContext(ctx)
 	if err != nil {
 		return fmt.Errorf("retire replaced picture: %w", err)
+	}
+
+	_, err = tx.Update(schema.PictureTable).
+		Set(goqu.Record{schema.PictureTableReplacePictureIDColName: nil}).
+		Where(schema.PictureTableReplacePictureIDCol.Eq(p.Outgoing.ID)).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("clear superseded replacement proposals: %w", err)
 	}
 
 	if err := comments.MovePictureMessagesTx(ctx, tx, p.Outgoing.ID, p.Incoming.ID); err != nil {

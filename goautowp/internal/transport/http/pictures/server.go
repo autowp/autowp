@@ -297,6 +297,19 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 		SourceURL:        values.SourceURL,
 	})
 	if err != nil {
+		if errors.Is(err, pictures.ErrReplacementResolved) || errors.Is(err, pictures.ErrReplacementTargetNotFound) {
+			code := http.StatusConflict
+			if errors.Is(err, pictures.ErrReplacementTargetNotFound) {
+				code = http.StatusNotFound
+			}
+
+			ctx.JSON(code, httperrors.BadRequestResponse{InvalidParams: map[string]map[string]string{
+				"replace_picture_id": {invalidFieldKey: err.Error()},
+			}})
+
+			return
+		}
+
 		if errors.Is(err, pictures.ErrInvalidImage) {
 			ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{
 				InvalidParams: map[string]map[string]string{pictureFileField: {

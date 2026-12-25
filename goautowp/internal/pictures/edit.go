@@ -135,7 +135,7 @@ func (e *Edit) ClearReplacePicture(ctx context.Context, id, moderator int64) err
 	}
 
 	if affected == 0 {
-		return nil
+		return ErrReplacementResolved
 	}
 
 	return e.Record(

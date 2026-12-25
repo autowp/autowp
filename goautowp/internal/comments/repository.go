@@ -1499,6 +1499,10 @@ func MovePictureMessagesTx(ctx context.Context, tx *goqu.TxDatabase, source, des
 		return fmt.Errorf("move picture comments: %w", err)
 	}
 
+	if err := movePictureTopicReaders(ctx, tx, source, destination); err != nil {
+		return err
+	}
+
 	if err := refreshTopic(ctx, tx, kind, source); err != nil {
 		return err
 	}
@@ -1573,7 +1577,7 @@ func incrementTopic(ctx context.Context, tx *goqu.TxDatabase, kind schema.Commen
 	}).OnConflict(goqu.DoUpdate(schema.CommentTopicTableItemIDColName+","+schema.CommentTopicTableTypeIDColName,
 		goqu.Record{
 			schema.CommentTopicTableLastUpdateColName: goqu.Func(
-				"GREATEST",
+				greatest,
 				schema.CommentTopicTableLastUpdateCol,
 				schema.Now(),
 			),

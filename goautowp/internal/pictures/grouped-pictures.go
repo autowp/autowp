@@ -58,7 +58,7 @@ func (s *Repository) GroupedPictures(
 		Position int64 `db:"batch_position"`
 	}
 
-	err := s.db.From(combined.As("batch")).Select(goqu.Star()).
+	err := s.db.From(combined.As("batch")).Select(goqu.T("batch").All()).
 		Order(goqu.C(batchGroupColumn).Asc(), goqu.C(batchPositionColumn).Asc()).ScanStructsContext(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("pictures.GroupedPictures: scan rows: %w", err)

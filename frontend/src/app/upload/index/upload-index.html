@@ -133,6 +133,9 @@ Please note that image submissions are moderated. This means that all images wil
                         @for (message of p.invalidParams | invalidParams: 'comment'; track message) {
                           <span>{{ message }}</span>
                         }
+                        @for (message of p.invalidParams | invalidParams: 'replace_picture_id'; track message) {
+                          <span>{{ message }}</span>
+                        }
                         @for (message of p.invalidParams | invalidParams: 'file'; track message) {
                           <span class="d-inline">{{ message }} </span>
                         }

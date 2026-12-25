@@ -41,6 +41,10 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
  CREATE TEMP TABLE comment_message(id integer primary key,parent_id integer,
  type_id integer,item_id integer,datetime timestamptz DEFAULT now());
  CREATE TEMP TABLE comment_topic (LIKE public.comment_topic INCLUDING ALL);
+ CREATE TEMP TABLE comment_topic_subscribe (LIKE public.comment_topic_subscribe INCLUDING ALL);
+ CREATE TEMP TABLE comment_topic_view (LIKE public.comment_topic_view INCLUDING ALL);
+ INSERT INTO comment_topic_view(type_id,item_id,user_id,timestamp) VALUES(1,11,7,now()),(1,12,7,now()-interval '1 day');
+ INSERT INTO comment_topic_subscribe(type_id,item_id,user_id) VALUES(1,11,7),(1,12,8);
  CREATE TEMP TABLE picture_moder_vote (LIKE public.picture_moder_vote INCLUDING ALL);
  CREATE TEMP TABLE log_event (LIKE public.log_event INCLUDING ALL);
  CREATE TEMP TABLE log_event_picture (LIKE public.log_event_picture INCLUDING ALL,CONSTRAINT stop_audit CHECK(false));
@@ -117,6 +121,20 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 	require.NoError(t, err)
 	checkReplacement(t, db, true)
 
+	var readers int
+	require.NoError(
+		t,
+		pool.QueryRowContext(ctx, `SELECT count(*) FROM comment_topic_subscribe WHERE item_id=12`).Scan(&readers),
+	)
+	require.Equal(t, 2, readers)
+	require.NoError(
+		t,
+		pool.QueryRowContext(ctx, `SELECT count(*) FROM comment_topic_view WHERE item_id=12
+ AND timestamp>now()-interval '1 hour'`).
+			Scan(&readers),
+	)
+	require.Equal(t, 1, readers)
+
 	var jobs int
 	require.NoError(t, pool.QueryRowContext(ctx, `SELECT count(*) FROM telegram_picture_delivery
  WHERE picture_id=12 AND event_status='accepted' AND chat_id=5000000`).Scan(&jobs))
@@ -129,9 +147,9 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 	require.Equal(t, 2, matchedGroups)
 
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
-	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.ErrorIs(t, err, pictures.ErrReplacementResolved)
 	_, err = repo.AcceptReplacement(ctx, 13, 9)
-	require.ErrorIs(t, err, pictures.ErrInvalidReplacement)
+	require.ErrorIs(t, err, pictures.ErrReplacementResolved)
 	require.Equal(t, 3, callbacks)
 }
 

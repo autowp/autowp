@@ -52,6 +52,7 @@ import (
 )
 
 const (
+	pictureLicenseField     = "license"
 	moderationTimeout       = 30 * time.Second
 	newboxPicturesPerPage   = 60
 	newboxPicturesPerLine   = 6
@@ -888,10 +889,9 @@ func (s *Server) AcceptReplacePicture(
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
-	case errors.Is(err, pictures.ErrConflictingSuppression):
+	case errors.Is(err, pictures.ErrConflictingSuppression), errors.Is(err, pictures.ErrReplacementResolved),
+		errors.Is(err, pictures.ErrInvalidReplacement):
 		return nil, status.Error(codes.FailedPrecondition, err.Error())
-	case errors.Is(err, pictures.ErrInvalidReplacement):
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	case err != nil:
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -926,6 +926,14 @@ func (s *Server) UpdatePicture(
 
 	maskPaths := in.GetUpdateMask().GetPaths()
 
+	for _, path := range maskPaths {
+		switch path {
+		case "special_name", "taken_date", "status", "copyrights", "point", "crop", pictureLicenseField, "source_url":
+		default:
+			return nil, status.Errorf(codes.InvalidArgument, "unknown picture update path: %s", path)
+		}
+	}
+
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 	if !isModer && hasModeratorField(maskPaths) {
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
@@ -939,7 +947,7 @@ func (s *Server) UpdatePicture(
 		}
 	}
 
-	if util.Contains(maskPaths, "license") && !picturevalidation.ValidLicense(values.GetLicense()) {
+	if util.Contains(maskPaths, pictureLicenseField) && !picturevalidation.ValidLicense(values.GetLicense()) {
 		return nil, status.Error(codes.InvalidArgument, "unknown license")
 	}
 
@@ -2467,19 +2475,32 @@ func (s *pictureEdit) pictureCanDelete(
 }
 
 func (s *Server) notifyReplacement(ctx context.Context, moderator int64, pair *pictures.PictureReplacement) {
-	const timeout = 30 * time.Second
-
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
-	defer cancel()
-
-	s.inboxBrandsCached.Invalidate(ctx)
-
+	ctx = context.WithoutCancel(ctx)
 	pic, replacePicture := pair.Incoming, pair.Outgoing
+
+	go func() {
+		cacheCtx, cancel := context.WithTimeout(ctx, moderationTimeout)
+		defer cancel()
+
+		s.inboxBrandsCached.Invalidate(cacheCtx)
+	}()
+
 	for _, id := range []int64{replacePicture.ID, pic.ID} {
-		if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, id); err != nil {
-			logging.Errorf("flush replaced picture %d: %s", id, err)
-		}
+		go func() {
+			cacheCtx, cancel := context.WithTimeout(ctx, moderationTimeout)
+			defer cancel()
+
+			if err := s.itemOfDayCached.FlushItemOfDayCacheByPictureID(cacheCtx, id); err != nil {
+				logging.Errorf("flush replaced picture %d: %s", id, err)
+			}
+		}()
 	}
+
+	s.notifyReplacementOwners(ctx, moderator, pair)
+}
+
+func (s *Server) notifyReplacementOwners(ctx context.Context, moderator int64, pair *pictures.PictureReplacement) {
+	pic, replacePicture := pair.Incoming, pair.Outgoing
 	// pms
 	recipients := make(map[int64]sql.NullInt64)
 
@@ -2491,8 +2512,11 @@ func (s *Server) notifyReplacement(ctx context.Context, moderator int64, pair *p
 		recipients[replacePicture.OwnerID.Int64] = replacePicture.OwnerID
 	}
 
+	lookupCtx, cancel := context.WithTimeout(ctx, moderationTimeout)
+	defer cancel()
+
 	user, err := s.userRepository.User(
-		ctx,
+		lookupCtx,
 		&query.UserListOptions{ID: moderator},
 		users.UserFields{},
 		users.OrderByNone,
@@ -2504,8 +2528,9 @@ func (s *Server) notifyReplacement(ctx context.Context, moderator int64, pair *p
 	}
 
 	for _, recipient := range recipients {
+		sendCtx, stop := context.WithTimeout(ctx, moderationTimeout)
 		err = s.sendLocalizedMessage(
-			ctx, moderator, recipient, "pm/user-%s-accept-replace-%s-%s",
+			sendCtx, moderator, recipient, "pm/user-%s-accept-replace-%s-%s",
 			func(lang string) (map[string]any, error) {
 				uri, err := s.hostManager.URIByLanguage(lang)
 				if err != nil {
@@ -2518,6 +2543,9 @@ func (s *Server) notifyReplacement(ctx context.Context, moderator int64, pair *p
 					acceptReplaceMessageReplacementPictureURL: frontend.PictureURL(uri, pic.Identity),
 				}, nil
 			})
+
+		stop()
+
 		if err != nil {
 			logging.Errorf("notify owner %d of replacement %d: %s", recipient.Int64, pic.ID, err)
 		}
@@ -2941,6 +2969,10 @@ func moderationError(err error) error {
 		return status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
 
+	if errors.Is(err, pictures.ErrReplacementResolved) {
+		return status.Error(codes.FailedPrecondition, err.Error())
+	}
+
 	if errors.Is(err, pictures.ErrStatusChanged) {
 		return status.Error(codes.Aborted, err.Error())
 	}
@@ -2961,7 +2993,7 @@ func hasModeratorFilters(inOptions *pb.PictureListOptions) bool {
 func (s *pictureEdit) updatePictureLicense(
 	ctx context.Context, pictureID int64, values *pb.Picture, maskPaths []string, userCtx authn.User,
 ) error {
-	changingLicense := util.Contains(maskPaths, "license")
+	changingLicense := util.Contains(maskPaths, pictureLicenseField)
 
 	changingSource := util.Contains(maskPaths, "source_url")
 	if !changingLicense && !changingSource {

@@ -37,6 +37,25 @@ type pictureUpload struct {
 }
 
 func (u *pictureUpload) attach(ctx context.Context, tx *goqu.TxDatabase, imageID int) (string, error) {
+	if u.opts.ReplacePictureID > 0 {
+		var replaced bool
+
+		found, err := tx.From(schema.PictureTable).Select(schema.PictureTableWasReplacedCol).
+			Where(schema.PictureTableIDCol.Eq(u.opts.ReplacePictureID)).
+			ForShare(goqu.Wait).ScanValContext(ctx, &replaced)
+		if err != nil {
+			return "", fmt.Errorf("check replacement target: %w", err)
+		}
+
+		if !found {
+			return "", ErrReplacementTargetNotFound
+		}
+
+		if replaced {
+			return "", ErrReplacementResolved
+		}
+	}
+
 	repo := transactionRepository(tx)
 
 	id, err := repo.insertUpload(ctx, imageID, u)

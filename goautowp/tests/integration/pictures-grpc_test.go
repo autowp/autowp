@@ -1257,6 +1257,14 @@ func TestUpdatePicture(t *testing.T) {
 	_, err = client.UpdatePicture(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.UpdatePictureRequest{
+			Picture:    &pb.Picture{Id: pictureID, SpecialName: "unused"},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"special_name", "unknown"}},
+		})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = client.UpdatePicture(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
+		&pb.UpdatePictureRequest{
 			Picture: &pb.Picture{
 				Id:          pictureID,
 				SpecialName: "Foo",
@@ -2044,7 +2052,7 @@ func TestReplacePicture(t *testing.T) {
 	}
 
 	close(start)
-	require.ElementsMatch(t, []codes.Code{codes.OK, codes.NotFound}, []codes.Code{<-done, <-done})
+	require.ElementsMatch(t, []codes.Code{codes.OK, codes.FailedPrecondition}, []codes.Code{<-done, <-done})
 
 	success, err = goquDB.Select(schema.PictureTableStatusCol).
 		From(schema.PictureTable).Where(schema.PictureTableIDCol.Eq(pictureID)).

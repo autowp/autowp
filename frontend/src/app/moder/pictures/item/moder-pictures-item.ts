@@ -60,12 +60,13 @@ import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {hasGrpcStatus, isNotFoundError, notFoundError} from 'app/grpc';
 import {MarkdownEdit} from 'app/markdown-edit/markdown-edit/markdown-edit';
 import {PictureModerVote} from 'app/picture-moder-vote/picture-moder-vote/picture-moder-vote';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
 import {banPeriods, createBanForm} from 'app/users/ban-form';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {NgDatePipesModule, NgMathPipesModule} from 'ngx-pipes';
 import {RemarkModule} from 'ngx-remark';
 import {
@@ -759,6 +760,9 @@ export class ModerPicturesItem {
       );
       if (id === this.id()) this.pictureResource.reload();
     } catch (error: unknown) {
+      if (id === this.id() && hasGrpcStatus(error, StatusCode.FAILED_PRECONDITION, StatusCode.NOT_FOUND)) {
+        this.pictureResource.reload();
+      }
       this.#toastService.handleError(error);
     } finally {
       this.replaceLoading.set(false);

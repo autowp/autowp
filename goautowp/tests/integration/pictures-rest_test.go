@@ -142,6 +142,15 @@ func TestUploadPicture(t *testing.T) {
 			require.NoError(t, err)
 			db, err := cnt.GoquDB(t.Context())
 			require.NoError(t, err)
+			ready, err := db.Select(goqu.V(1)).From(schema.PictureTable).Join(schema.ImageFormattedTable, goqu.On(
+				schema.ImageFormattedTableImageIDCol.Eq(schema.PictureTableImageIDCol),
+			)).Where(schema.PictureTableIDCol.Eq(id), schema.ImageFormattedTableFormatCol.Eq("picture-thumb-medium"),
+				schema.ImageFormattedTableImageFormattedIDCol.IsNotNull(),
+			).
+				Executor().ScanValContext(t.Context(), new(int))
+			require.NoError(t, err)
+			require.True(t, ready)
+
 			count, err := db.From(schema.CommentMessageTable).Join(schema.CommentTopicSubscribeTable, goqu.On(
 				schema.CommentTopicSubscribeTableUserIDCol.Eq(schema.CommentMessageTableAuthorIDCol),
 				schema.CommentTopicSubscribeTableItemIDCol.Eq(schema.CommentMessageTableItemIDCol),
@@ -152,6 +161,16 @@ func TestUploadPicture(t *testing.T) {
 				CountContext(t.Context())
 			require.NoError(t, err)
 			require.EqualValues(t, 1, count)
+
+			_, err = db.Update(schema.PictureTable).Set(goqu.Record{schema.PictureTableWasReplacedColName: true}).
+				Where(schema.PictureTableIDCol.Eq(id)).Executor().ExecContext(t.Context())
+			require.NoError(t, err)
+			replacement := testutil.CreatePictureRequest(t, "../testdata/images/test.jpg",
+				pictureshttp.PicturePostForm{ReplacePictureID: id}, adminToken.AccessToken)
+			rejected := httptest.NewRecorder()
+			router.ServeHTTP(rejected, replacement)
+			require.Equal(t, http.StatusConflict, rejected.Code, rejected.Body.String())
+			require.Contains(t, rejected.Body.String(), "replace_picture_id")
 		})
 	}
 }
