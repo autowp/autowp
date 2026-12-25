@@ -2332,9 +2332,11 @@ func (s *Repository) AddPictureFromReader(
 		upload.notify()
 	}
 
-	if err := s.queueCommittedImage(ctx, upload.id, imageID); err != nil {
-		logging.Errorf("queue uploaded picture %d: %s", upload.id, err)
-	}
+	go func() {
+		if err := s.queueCommittedImage(ctx, upload.id, imageID); err != nil {
+			logging.Errorf("queue uploaded picture %d: %s", upload.id, err)
+		}
+	}()
 
 	if err := s.generateDefaultThumbnails(ctx, imageID); err != nil {
 		logging.Warnf("generate thumbnail for picture %d: %s", upload.id, err)
