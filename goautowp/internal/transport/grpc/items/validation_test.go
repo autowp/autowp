@@ -94,12 +94,18 @@ func TestGetItemParentsDenialLogFields(t *testing.T) {
 		want   grpclogging.Fields
 	}{
 		{"missing scope", nil, grpclogging.Fields{"denial_reason", "missing_item_scope"}},
-		{"item inbox", &pb.ItemParentFields{Item: &pb.ItemFields{InboxPicturesCount: true}},
-			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "inbox_pictures_count"}},
-		{"parent attentions", &pb.ItemParentFields{Parent: &pb.ItemFields{CommentsAttentionsCount: true}},
-			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "comments_attentions_count"}},
-		{"parent metadata", &pb.ItemParentFields{Parent: &pb.ItemFields{Meta: true}},
-			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "meta"}},
+		{
+			"item inbox", &pb.ItemParentFields{Item: &pb.ItemFields{InboxPicturesCount: true}},
+			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "inbox_pictures_count"},
+		},
+		{
+			"parent attentions", &pb.ItemParentFields{Parent: &pb.ItemFields{CommentsAttentionsCount: true}},
+			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "comments_attentions_count"},
+		},
+		{
+			"parent metadata", &pb.ItemParentFields{Parent: &pb.ItemFields{Meta: true}},
+			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "meta"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
