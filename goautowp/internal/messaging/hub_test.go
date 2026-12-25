@@ -77,7 +77,7 @@ func TestHubBroadcastFiltersByUserID(t *testing.T) {
 	require.Error(t, err, "user 2 was not targeted by the broadcast and should receive nothing")
 }
 
-func TestBroadcastSkipsOnlyOriginTab(t *testing.T) {
+func TestBroadcastRefreshesOnlyCountsForOriginTab(t *testing.T) {
 	t.Parallel()
 
 	hub := NewHub()
@@ -87,7 +87,8 @@ func TestBroadcastSkipsOnlyOriginTab(t *testing.T) {
 	hub.clients[1] = map[*Client]struct{}{sender: {}, other: {}}
 	hub.clients[2] = map[*Client]struct{}{recipient: {}}
 	hub.broadcast(wsEvent{UserIDs: []int64{1, 2}, Origin: &origin{UserID: 1, ClientID: "same"}})
-	require.Empty(t, sender.send)
+	require.Len(t, sender.send, 1)
+	require.JSONEq(t, `{"type":"messages","scope":"counts"}`, string(<-sender.send))
 	require.Len(t, other.send, 1)
 	require.Len(t, recipient.send, 1)
 }

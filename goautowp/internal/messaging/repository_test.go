@@ -410,11 +410,11 @@ func TestReadNotificationUsesWorkerLifetime(t *testing.T) {
 
 		return nil
 	}, nil)
-	stop := repo.StartReadNotifications(t.Context())
+	stop := repo.StartListNotifications(t.Context())
 	t.Cleanup(stop)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	repo.enqueueRead(WithOrigin(ctx, 1, sender), 1)
+	repo.notifyLists(WithOrigin(ctx, 1, sender), []int64{1}, scopePersonal)
 
 	select {
 	case source := <-published:

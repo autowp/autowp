@@ -146,7 +146,7 @@ type Container struct {
 	keyCloak                     *gocloak.GoCloak
 	messagingGrpcServer          *messaginggrpc.Server
 	messagingRepository          *messaging.Repository
-	stopReadNotifications        func()
+	stopListNotifications        func()
 	messagingHub                 *messaging.Hub
 	messagingWS                  *messagingws.Server
 	publicHTTPServer             *http.Server
@@ -789,9 +789,9 @@ func (s *Container) closeLocked() error {
 	s.usersRepository = nil
 
 	s.feedback = nil
-	if s.stopReadNotifications != nil {
-		s.stopReadNotifications()
-		s.stopReadNotifications = nil
+	if s.stopListNotifications != nil {
+		s.stopListNotifications()
+		s.stopListNotifications = nil
 		s.messagingRepository = nil
 		s.messagingGrpcServer = nil
 	}
@@ -1558,8 +1558,8 @@ func (s *Container) grpcServerWithServicesLocked(ctx context.Context) (*grpc.Ser
 		return nil, err
 	}
 
-	if s.stopReadNotifications == nil {
-		s.stopReadNotifications = s.messagingRepository.StartReadNotifications(ctx)
+	if s.stopListNotifications == nil {
+		s.stopListNotifications = s.messagingRepository.StartListNotifications(ctx)
 	}
 
 	s.trafficRecorder = traffic.NewRecorder(ctx, traf.Monitoring)

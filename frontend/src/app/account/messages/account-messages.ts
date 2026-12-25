@@ -74,7 +74,7 @@ export class AccountMessages {
         folder: this.folder(),
         page: this.page(),
         userId: this.folder() === 'dialog' ? this.userId() : undefined,
-        changed: this.#messageService.changed(),
+        changed: this.#messageService.changed(this.folder()),
       };
     },
     stream: ({params}) => {

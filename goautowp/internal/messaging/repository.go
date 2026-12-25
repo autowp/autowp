@@ -14,7 +14,6 @@ import (
 
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/i18nbundle"
-	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
@@ -44,7 +43,7 @@ const (
 type Repository struct {
 	db                  *goqu.Database
 	listChangedCallback ListChangedCallback
-	reads               chan wsEvent
+	notifications       chan wsEvent
 	i18n                *i18nbundle.I18n
 }
 
@@ -141,7 +140,9 @@ func (s *Repository) DeleteMessage(ctx context.Context, userID, messageID int64)
 	from := schema.PersonalMessageTableFromUserIDCol.Eq(userID)
 	to := schema.PersonalMessageTableToUserIDCol.Eq(userID)
 
-	result, err := s.db.Update(schema.PersonalMessageTable).Set(goqu.Record{
+	var sender int64
+
+	found, err := s.db.Update(schema.PersonalMessageTable).Set(goqu.Record{
 		schema.PersonalMessageTableDeletedByFromColName: goqu.Case().
 			When(from, true).
 			Else(schema.PersonalMessageTableDeletedByFromCol),
@@ -151,12 +152,21 @@ func (s *Repository) DeleteMessage(ctx context.Context, userID, messageID int64)
 	}).Where(schema.PersonalMessageTableIDCol.Eq(messageID), goqu.Or(
 		goqu.And(from, schema.PersonalMessageTableDeletedByFromCol.IsNotTrue()),
 		goqu.And(to, schema.PersonalMessageTableDeletedByToCol.IsNotTrue()),
-	)).Executor().ExecContext(ctx)
+	)).Returning(goqu.COALESCE(schema.PersonalMessageTableFromUserIDCol, 0)).Executor().ScanValContext(ctx, &sender)
 	if err != nil {
 		return fmt.Errorf("delete message: %w", err)
 	}
 
-	return s.notifyChangedRows(ctx, userID, result)
+	if found {
+		scope := scopePersonal
+		if sender == 0 {
+			scope = scopeSystem
+		}
+
+		s.notifyLists(ctx, []int64{userID}, scope)
+	}
+
+	return nil
 }
 
 func (s *Repository) ClearSent(ctx context.Context, userID int64) error {
@@ -168,7 +178,7 @@ func (s *Repository) ClearSent(ctx context.Context, userID int64) error {
 		return fmt.Errorf("messaging.ClearSent: execute statement: %w", err)
 	}
 
-	return s.notifyChangedRows(ctx, userID, result)
+	return s.notifyChangedRows(ctx, userID, result, scopePersonal)
 }
 
 func (s *Repository) ClearSystem(ctx context.Context, userID int64) error {
@@ -182,7 +192,7 @@ func (s *Repository) ClearSystem(ctx context.Context, userID int64) error {
 		return fmt.Errorf("messaging.ClearSystem: execute statement: %w", err)
 	}
 
-	return s.notifyChangedRows(ctx, userID, result)
+	return s.notifyChangedRows(ctx, userID, result, scopeSystem)
 }
 
 func (s *Repository) CreateMessageFromTemplate(
@@ -267,16 +277,7 @@ func (s *Repository) SystemMessagesTx(
 
 // NotifyRecipients publishes one change for a committed batch, even on worker cancellation.
 func (s *Repository) NotifyRecipients(ctx context.Context, recipients []int64) {
-	if len(recipients) == 0 || s.listChangedCallback == nil {
-		return
-	}
-
-	notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), listChangeTimeout)
-	defer cancel()
-
-	if err := s.listChangedCallback(notify, recipients); err != nil {
-		logging.Errorf("publish message changes: %v", err)
-	}
+	s.notifyLists(ctx, recipients, scopeSystem)
 }
 
 // ModerationAppealMessageID is the standard "a moderator did this, here is how to contest it"
@@ -590,38 +591,27 @@ func isBlacklisted(ctx context.Context, query *goqu.SelectDataset, byUserID, tar
 }
 
 func (s *Repository) notifyCreated(ctx context.Context, fromID, toID int64) {
-	const timeout = 30 * time.Second
-
-	notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
-	defer cancel()
+	scope := scopePersonal
+	if fromID == 0 {
+		scope = scopeSystem
+	}
 
 	ids := []int64{toID}
 	if fromID != 0 && fromID != toID {
 		ids = append(ids, fromID)
 	}
 
-	if s.listChangedCallback != nil {
-		if err := s.listChangedCallback(notify, ids); err != nil {
-			logging.Errorf("publish message list change: %s", err)
-		}
-	}
+	s.notifyLists(ctx, ids, scope)
 }
 
-func (s *Repository) notifyChangedRows(ctx context.Context, userID int64, result sql.Result) error {
+func (s *Repository) notifyChangedRows(ctx context.Context, userID int64, result sql.Result, scope string) error {
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("count changed messages: %w", err)
 	}
 
-	if affected > 0 && s.listChangedCallback != nil {
-		const timeout = 5 * time.Second
-
-		notify, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
-		defer cancel()
-
-		if err := s.listChangedCallback(notify, []int64{userID}); err != nil {
-			logging.Errorf("publish message list change: %s", err)
-		}
+	if affected > 0 {
+		s.notifyLists(ctx, []int64{userID}, scope)
 	}
 
 	return nil
@@ -653,20 +643,12 @@ func (s *Repository) markReadenRows(
 		return fmt.Errorf("mark messages read: %w", err)
 	}
 
-	if s.reads == nil {
-		return s.notifyChangedRows(ctx, userID, result)
+	scope := scopePersonal
+	if !rows[0].FromUserID.Valid {
+		scope = scopeSystem
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("count read messages: %w", err)
-	}
-
-	if affected > 0 {
-		s.enqueueRead(ctx, userID)
-	}
-
-	return nil
+	return s.notifyChangedRows(ctx, userID, result, scope)
 }
 
 func (s *Repository) getBox(

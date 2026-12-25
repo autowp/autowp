@@ -28,7 +28,7 @@ type origin struct {
 	ClientID string `json:"client_id"`
 }
 
-// WithOrigin limits echo suppression to the authenticated sender's own tab.
+// WithOrigin limits the originating tab's refresh to counts.
 func WithOrigin(ctx context.Context, userID int64, clientID string) context.Context {
 	id, err := uuid.Parse(clientID)
 	if err != nil || id == uuid.Nil {
@@ -38,7 +38,15 @@ func WithOrigin(ctx context.Context, userID int64, clientID string) context.Cont
 	return context.WithValue(ctx, originKey{}, &origin{UserID: userID, ClientID: id.String()})
 }
 
+type scopeKey struct{}
+
+const (
+	scopeSystem   = "system"
+	scopePersonal = "personal"
+)
+
 type wsEvent struct {
+	Scope   string  `json:"scope,omitempty"`
 	UserIDs []int64 `json:"user_ids"`
 	Origin  *origin `json:"origin,omitempty"`
 }
@@ -51,7 +59,9 @@ func PublishEvent(ctx context.Context, redisClient *redis.Client, userIDs []int6
 
 	source, _ := ctx.Value(originKey{}).(*origin)
 
-	payload, err := json.Marshal(wsEvent{UserIDs: userIDs, Origin: source})
+	scope, _ := ctx.Value(scopeKey{}).(string)
+
+	payload, err := json.Marshal(wsEvent{Scope: scope, UserIDs: userIDs, Origin: source})
 	if err != nil {
 		return fmt.Errorf("messaging.PublishEvent: marshal: %w", err)
 	}

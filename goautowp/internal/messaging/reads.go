@@ -6,12 +6,12 @@ import (
 	"github.com/autowp/goautowp/internal/logging"
 )
 
-// StartReadNotifications runs once before the repository is shared. Only live
-// refresh hints are queued. The read flags have already been committed.
-func (s *Repository) StartReadNotifications(ctx context.Context) func() {
+// StartListNotifications runs once before the repository is shared. Only live
+// refresh hints are queued. The changes have already been committed.
+func (s *Repository) StartListNotifications(ctx context.Context) func() {
 	const capacity = 256
 
-	s.reads = make(chan wsEvent, capacity)
+	s.notifications = make(chan wsEvent, capacity)
 	ctx, cancel := context.WithCancel(ctx)
 
 	done := make(chan struct{})
@@ -22,8 +22,8 @@ func (s *Repository) StartReadNotifications(ctx context.Context) func() {
 			select {
 			case <-ctx.Done():
 				return
-			case event := <-s.reads:
-				s.publishRead(ctx, event)
+			case event := <-s.notifications:
+				s.publishListChange(ctx, event)
 			}
 		}
 	}()
@@ -31,24 +31,38 @@ func (s *Repository) StartReadNotifications(ctx context.Context) func() {
 	return func() { cancel(); <-done }
 }
 
-func (s *Repository) enqueueRead(ctx context.Context, userID int64) {
+func (s *Repository) notifyLists(ctx context.Context, ids []int64, scope string) {
+	if s.listChangedCallback == nil || len(ids) == 0 {
+		return
+	}
+
 	source, _ := ctx.Value(originKey{}).(*origin)
+	event := wsEvent{UserIDs: ids, Origin: source, Scope: scope}
+	// Non-server processes have no lifecycle worker.
+	if s.notifications == nil {
+		s.publishListChange(context.WithoutCancel(ctx), event)
+
+		return
+	}
+
 	select {
-	case s.reads <- wsEvent{UserIDs: []int64{userID}, Origin: source}:
+	case s.notifications <- event:
 	default:
-		logging.Warnf("message read notification queue full")
+		logging.Warnf("message notification queue full")
 	}
 }
 
-func (s *Repository) publishRead(ctx context.Context, event wsEvent) {
+func (s *Repository) publishListChange(ctx context.Context, event wsEvent) {
 	if event.Origin != nil {
 		ctx = context.WithValue(ctx, originKey{}, event.Origin)
 	}
+
+	ctx = context.WithValue(ctx, scopeKey{}, event.Scope)
 
 	notify, cancel := context.WithTimeout(ctx, listChangeTimeout)
 	defer cancel()
 
 	if err := s.listChangedCallback(notify, event.UserIDs); err != nil {
-		logging.Errorf("publish read notification: %s", err)
+		logging.Errorf("publish message notification: %s", err)
 	}
 }

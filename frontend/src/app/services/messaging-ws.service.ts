@@ -11,14 +11,9 @@ import {AuthService} from './auth-service';
 
 const RECONNECT_DELAY_MS = 3000;
 
-// Live push companion to MessageService: the backend sends a fixed, content-free
-// {"type":"messages"} frame over /ws/messages on registration and whenever a personal-messages list
-// changed (send/delete/clear) for the connected user, and nothing else — the payload
-// itself is discarded, subscribers only care that *something* happened.
-//
-// Emits once synchronously on subscribe (in addition to on every real event) so
-// callers can drop this straight into a combineLatest alongside their other,
-// synchronously-emitting sources without it withholding the initial value forever.
+type Scope = 'all' | 'counts' | 'personal' | 'system';
+
+// A missing scope on registration or reconnect invalidates both lists.
 @Service()
 export class MessagingWebSocketService {
   readonly #auth = inject(AuthService);
@@ -27,7 +22,7 @@ export class MessagingWebSocketService {
 
   readonly clientId = this.#window?.isSecureContext ? this.#window.crypto.randomUUID() : '';
 
-  public readonly messagesChanged$: Observable<void> = toObservable(this.#auth.account).pipe(
+  public readonly messagesChanged$: Observable<Scope> = toObservable(this.#auth.account).pipe(
     switchMap((authenticated) => {
       if (!authenticated || !this.#window) {
         return EMPTY;
@@ -36,10 +31,10 @@ export class MessagingWebSocketService {
       return this.#connect$();
     }),
     share(),
-    startWith(void 0),
+    startWith('all' as const),
   );
 
-  #connect$(): Observable<void> {
+  #connect$(): Observable<Scope> {
     return defer(() => {
       const location = this.#window?.location;
       const token = this.#keycloak.token;
@@ -51,7 +46,7 @@ export class MessagingWebSocketService {
       const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const url = `${protocol}//${location.host}/ws/messages?access_token=${encodeURIComponent(token)}&client_id=${this.clientId}`;
 
-      return webSocket<unknown>(url).pipe(map(() => void 0));
+      return webSocket<{scope?: Scope}>(url).pipe(map((event) => event.scope ?? 'all'));
     }).pipe(
       // Reconnect on both errors (retry) and clean closes (repeat), re-reading a fresh
       // token each time via the defer() above.

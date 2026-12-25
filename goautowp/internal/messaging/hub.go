@@ -17,8 +17,8 @@ const (
 	readLimit = 512
 )
 
-// messagesChangedFrame is the only payload ever pushed to clients: a content-free signal
-// telling the frontend to refetch its message list. It never carries message text or IDs.
+// messagesChangedFrame invalidates all folders on connection and reconnect.
+// Scoped notifications also carry no message text or IDs.
 var messagesChangedFrame = []byte(`{"type":"messages"}`)
 
 // Client is a single live WebSocket connection belonging to userID.
@@ -74,15 +74,26 @@ func (h *Hub) broadcast(event wsEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	frame := messagesChangedFrame
+
+	switch event.Scope {
+	case scopeSystem:
+		frame = []byte(`{"type":"messages","scope":"system"}`)
+	case scopePersonal:
+		frame = []byte(`{"type":"messages","scope":"personal"}`)
+	}
+
 	for _, userID := range event.UserIDs {
 		for client := range h.clients[userID] {
+			payload := frame
 			if event.Origin != nil && event.Origin.UserID == userID && client.clientID != "" &&
 				event.Origin.ClientID == client.clientID {
-				continue
+				// A response can be lost after commit. Refresh counts without cancelling the active list read.
+				payload = []byte(`{"type":"messages","scope":"counts"}`)
 			}
 
 			select {
-			case client.send <- messagesChangedFrame:
+			case client.send <- payload:
 			default:
 				// Slow consumer: close it instead of blocking the hub. ReadPump will
 				// observe the close and unregister the client.
