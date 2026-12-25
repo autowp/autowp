@@ -2,7 +2,7 @@ import type {Routes} from '@angular/router';
 
 import {moderGuard} from '../moder.guard';
 
-export const routes: Routes = [
+const pages: Routes = [
   {
     canActivate: [moderGuard],
     loadComponent: () => import('./comments/moder-comments').then((m) => m.ModerComments),
@@ -89,5 +89,13 @@ export const routes: Routes = [
     loadComponent: () => import('./index/moder-index').then((m) => m.ModerIndex),
     path: '',
     title: $localize`Moderator page`,
+  },
+];
+
+export const routes: Routes = [
+  {
+    path: '',
+    loadComponent: () => import('./moder-session').then((m) => m.ModerSession),
+    children: pages,
   },
 ];

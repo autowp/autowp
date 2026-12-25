@@ -23,6 +23,7 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {timestampToDate} from '@utils/timestamp';
 import {catchError, defer, firstValueFrom, map, throwError} from 'rxjs';
 
@@ -78,9 +79,7 @@ export class ModerContentReports implements OnInit {
       ),
   });
 
-  readonly page = input(0, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 0,
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   readonly #rowForms = new Map<string, FieldTree<string>>();
 
