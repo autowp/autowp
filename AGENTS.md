@@ -70,6 +70,13 @@ before building either side, so a proto change without regenerating output will 
 - CI (`.gitlab-ci.yml`) is the authoritative source for exact lint/build/test invocations if this
   file and reality diverge — check it first when in doubt.
 
+## Background jobs
+
+Use RabbitMQ directly for new queues. Assume broker availability and publish persistent jobs
+with publisher confirmations after the database transaction commits. Avoid adding a PostgreSQL
+outbox for each RabbitMQ queue. Keep consumers idempotent on redelivery. Log publication
+failures and preserve the successful result of an already committed mutation.
+
 ## CI tools
 
 Install new system-wide CI tools in the `autowp/runner-base-image` Dockerfile.
