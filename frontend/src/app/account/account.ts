@@ -37,7 +37,7 @@ export class Account {
   protected readonly userStatus = this.#auth.userStatus;
 
   protected readonly forumSummaryResource = rxResource({
-    params: () => this.#auth.authenticated(),
+    params: () => this.#auth.account(),
     stream: ({params}) => (params ? this.#forumsClient.getUserSummary(new Empty()) : of(null)),
   });
   protected readonly messageSummaryResource = this.#messageService.getSummaryResource();

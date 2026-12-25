@@ -37,7 +37,7 @@ export class AccountContacts implements OnInit {
 
   readonly #authenticated = this.#auth.authenticated;
   protected readonly itemsResource = rxResource({
-    params: () => this.#authenticated(),
+    params: () => this.#auth.account(),
     stream: ({params}) =>
       params
         ? this.#contactsClient.getContacts(new Empty()).pipe(
@@ -68,6 +68,7 @@ export class AccountContacts implements OnInit {
 
   protected deleteContact(userId: string) {
     if (this.removing()) return;
+    const account = this.#auth.account();
     this.removing.set(userId);
     this.#contactsClient
       .deleteContact(new DeleteContactRequest({userId}))
@@ -81,7 +82,7 @@ export class AccountContacts implements OnInit {
           this.#toastService.handleError(response);
         },
         next: () => {
-          if (this.itemsResource.hasValue())
+          if (account === this.#auth.account() && this.itemsResource.hasValue())
             this.itemsResource.update((items) => items.filter((item) => item.user?.id !== userId));
         },
       });

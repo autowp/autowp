@@ -1,6 +1,7 @@
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
+import {toObservable} from '@angular/core/rxjs-interop';
 import {browserWindow} from '@utils/browser-window';
 import Keycloak from 'keycloak-js';
 import {defer, EMPTY, map, repeat, retry, share, startWith, switchMap} from 'rxjs';
@@ -24,7 +25,7 @@ export class MessagingWebSocketService {
   readonly #keycloak = inject(Keycloak);
   readonly #window = browserWindow();
 
-  public readonly messagesChanged$: Observable<void> = this.#auth.authenticated$.pipe(
+  public readonly messagesChanged$: Observable<void> = toObservable(this.#auth.account).pipe(
     switchMap((authenticated) => {
       if (!authenticated || !this.#window) {
         return EMPTY;

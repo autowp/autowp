@@ -67,6 +67,10 @@ export class AuthService {
     return session === undefined ? undefined : session !== null;
   });
   readonly subject = computed(() => this.#session()?.subject);
+  readonly account = computed(() => {
+    const session = this.#session();
+    return session ? session.subject : session;
+  });
   readonly ready = computed(() => this.authenticated() !== undefined);
   readonly roles = computed(() => {
     const session = this.#session();

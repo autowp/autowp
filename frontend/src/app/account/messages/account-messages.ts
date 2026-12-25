@@ -70,6 +70,7 @@ export class AccountMessages {
       // A defined inactive param cancels an in-flight authenticated read on logout.
       if (!authenticated) return null;
       return {
+        account: this.#auth.account(),
         folder: this.folder(),
         page: this.page(),
         userId: this.userId(),

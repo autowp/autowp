@@ -34,7 +34,7 @@ export class MessageService {
       params: () => {
         const authenticated = this.#auth.authenticated();
         if (authenticated === undefined) return undefined;
-        return {authenticated, revision: this.#newRevision(), changed: this.changed()};
+        return {authenticated, account: this.#auth.account(), revision: this.#newRevision(), changed: this.changed()};
       },
       stream: ({params}) =>
         params.authenticated
@@ -50,7 +50,12 @@ export class MessageService {
       params: () => {
         const authenticated = this.#auth.authenticated();
         if (authenticated === undefined) return undefined;
-        return {authenticated, revision: this.#summaryRevision(), changed: this.changed()};
+        return {
+          authenticated,
+          account: this.#auth.account(),
+          revision: this.#summaryRevision(),
+          changed: this.changed(),
+        };
       },
       stream: ({params}) => (params.authenticated ? this.#messagingClient.getMessagesSummary(new Empty()) : of(null)),
     });

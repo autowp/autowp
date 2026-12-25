@@ -27,7 +27,7 @@ export class PictureService {
   getSummaryResource(): ResourceRef<null | PicturesUserSummary | undefined> {
     this.#summaryResource ??= rxResource({
       injector: this.#injector,
-      params: () => this.#auth.authenticated(),
+      params: () => this.#auth.account(),
       stream: ({params}) => (params ? this.#picturesClient.getUserSummary(new Empty()) : of(null)),
     });
     return this.#summaryResource;
