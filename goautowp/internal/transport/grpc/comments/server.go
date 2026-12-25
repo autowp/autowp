@@ -28,10 +28,13 @@ import (
 const (
 	commentMessageField = "message"
 	maxMessageIDs       = 500
+	defaultMessageLimit = 50
 )
 
 type Server struct {
 	pb.UnimplementedCommentsServer
+
+	broker string
 
 	auth             *authn.Service
 	repository       *comments.Repository
@@ -46,8 +49,10 @@ func NewServer(
 	usersRepository *users.Repository,
 	messageExtractor *commentextractor.Extractor,
 	userExtractor *userextractor.Extractor,
+	broker string,
 ) *Server {
 	return &Server{
+		broker:           broker,
 		auth:             auth,
 		repository:       commentsRepository,
 		usersRepository:  usersRepository,
@@ -123,44 +128,6 @@ func (s *Server) View(ctx context.Context, in *pb.CommentsViewRequest) (*emptypb
 	)
 }
 
-func (s *Server) SetDeleted(
-	ctx context.Context,
-	in *pb.CommentsSetDeletedRequest,
-) (*emptypb.Empty, error) {
-	userCtx, err := s.auth.ValidateGRPC(ctx)
-	if err != nil {
-		return nil, grpcerrors.Authentication(err)
-	}
-
-	if userCtx.UserID == 0 {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
-	isModer := util.Contains(userCtx.Roles, users.RoleCommentsModer)
-
-	if in.GetDeleted() {
-		// An author may delete their own comment; only a moderator can delete anyone's (with a
-		// reason and a notification - see QueueDeleteMessage).
-		if isModer {
-			err = s.repository.QueueDeleteMessage(ctx, in.GetCommentId(), userCtx.UserID, in.GetReason())
-		} else {
-			err = s.repository.DeleteMessageByAuthor(ctx, in.GetCommentId(), userCtx.UserID)
-		}
-	} else {
-		if !isModer {
-			return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-		}
-
-		err = s.repository.RestoreMessage(ctx, in.GetCommentId())
-	}
-
-	if err != nil {
-		return &emptypb.Empty{}, commentWriteError(err)
-	}
-
-	return &emptypb.Empty{}, nil
-}
-
 func (s *Server) UpdateComment(ctx context.Context, in *pb.UpdateCommentRequest) (*pb.UpdateCommentResponse, error) {
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
@@ -176,8 +143,17 @@ func (s *Server) UpdateComment(ctx context.Context, in *pb.UpdateCommentRequest)
 		return nil, status.Errorf(codes.InvalidArgument, "id is zero")
 	}
 
-	if !util.Contains(in.GetUpdateMask().GetPaths(), "text") {
-		return &pb.UpdateCommentResponse{}, nil
+	paths := in.GetUpdateMask().GetPaths()
+	if len(paths) != 1 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	if paths[0] == "deleted" {
+		return s.updateDeletion(ctx, in, userCtx.UserID, util.Contains(userCtx.Roles, users.RoleCommentsModer))
+	}
+
+	if paths[0] != "text" {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	message, problems, err := commentMessageInputFilter.IsValidString(comment.GetText())
@@ -197,7 +173,7 @@ func (s *Server) UpdateComment(ctx context.Context, in *pb.UpdateCommentRequest)
 		return nil, grpcerrors.FieldViolations(fvs)
 	}
 
-	updated, err := s.repository.UpdateMessage(ctx, comment.GetId(), userCtx.UserID, message)
+	updated, err := s.repository.UpdateMessage(ctx, comment.GetId(), userCtx.UserID, message, in.GetExpectedText())
 	if err != nil {
 		return nil, commentWriteError(err)
 	}
@@ -216,6 +192,8 @@ func commentWriteError(err error) error {
 		return nil
 	case errors.Is(err, comments.ErrMessageNotFound):
 		return status.Error(codes.NotFound, err.Error())
+	case errors.Is(err, comments.ErrMessageChanged):
+		return status.Error(codes.Aborted, err.Error())
 	case errors.Is(err, comments.ErrNotMessageAuthor):
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.Is(err, comments.ErrMessageLocked), errors.Is(err, comments.ErrMessageIsDeleted):
@@ -356,11 +334,8 @@ func (s *Server) Add(
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	// Picture and forum topic status are checked under a row lock in Add.
-	if commentsType != schema.CommentMessageTypeIDPictures && commentsType != schema.CommentMessageTypeIDForums {
-		if err := s.repository.AssertItem(ctx, commentsType, in.GetItemId()); err != nil {
-			return nil, status.Error(codes.InvalidArgument, err.Error())
-		}
+	if in.GetParentId() < 0 || in.GetItemId() <= 0 || commentsType == 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	messageID, err := s.repository.Add(ctx, comments.AddOptions{
@@ -395,13 +370,12 @@ func (s *Server) Add(
 		return nil, status.Error(codes.FailedPrecondition, err.Error())
 	}
 
-	if commentsType == schema.CommentMessageTypeIDPictures &&
-		(errors.Is(err, comments.ErrPictureRemoved) || errors.Is(err, sql.ErrNoRows)) {
+	if errors.Is(err, comments.ErrPictureRemoved) || errors.Is(err, sql.ErrNoRows) {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, commentWriteError(err)
 	}
 
 	if messageID == 0 {
@@ -511,18 +485,19 @@ func (s *Server) GetMessages(
 	}
 
 	options := comments.Request{
-		IDs:           in.GetIds(),
-		SkipPaginator: in.GetSkipPaginator(),
-		ItemID:        in.GetItemId(),
-		TypeID:        typeID,
-		ParentID:      in.GetParentId(),
-		NoParents:     in.GetNoParents(),
-		UserID:        in.GetUserId(),
-		OrderBy:       comments.OrderByDateAsc,
-		FetchMessage:  fields.GetPreview() || fields.GetText(),
-		FetchVote:     fields.GetVote(),
-		FetchIP:       canViewIP,
-		Page:          in.GetPage(),
+		IDs:            in.GetIds(),
+		SkipPaginator:  in.GetSkipPaginator(),
+		ExcludeDeleted: in.GetExcludeDeleted(),
+		ItemID:         in.GetItemId(),
+		TypeID:         typeID,
+		ParentID:       in.GetParentId(),
+		NoParents:      in.GetNoParents(),
+		UserID:         in.GetUserId(),
+		OrderBy:        comments.OrderByDateAsc,
+		FetchMessage:   fields.GetPreview() || fields.GetText(),
+		FetchVote:      fields.GetVote(),
+		FetchIP:        canViewIP,
+		Page:           in.GetPage(),
 	}
 
 	switch in.GetOrder() {
@@ -550,7 +525,10 @@ func (s *Server) GetMessages(
 
 	options.PerPage = in.GetLimit()
 	if options.PerPage == 0 {
-		options.PerPage = 50000
+		options.PerPage = defaultMessageLimit
+		if len(in.GetIds()) > defaultMessageLimit {
+			options.PerPage = maxMessageIDs
+		}
 	}
 
 	rows, pages, err := s.repository.Messages(ctx, options)
@@ -561,19 +539,6 @@ func (s *Server) GetMessages(
 	msgs, err := s.messageExtractor.ExtractRows(ctx, rows, userCtx.UserID, userCtx.Roles, canViewIP, fields)
 	if err != nil {
 		return nil, fmt.Errorf("comments.GetMessages: ExtractRows: %w", err)
-	}
-
-	if userCtx.UserID > 0 && in.GetItemId() > 0 && in.GetTypeId() > 0 {
-		err = s.repository.SetSubscriptionSent(
-			ctx,
-			typeID,
-			in.GetItemId(),
-			userCtx.UserID,
-			false,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("comments.GetMessages: SetSubscriptionSent: %w", err)
-		}
 	}
 
 	return &pb.CommentMessages{
@@ -605,7 +570,8 @@ func (s *Server) topicAction(
 		return nil, status.Error(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
-	if view, ok := in.(*pb.CommentsViewRequest); ok && view.GetThroughMessageId() <= 0 {
+	if view, ok := in.(*pb.CommentsViewRequest); ok &&
+		view.GetThroughMessageId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -624,7 +590,7 @@ func (s *Server) topicAction(
 	}
 
 	if err = action(ctx, user.UserID, kind, in.GetItemId()); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, commentWriteError(err)
 	}
 
 	return &emptypb.Empty{}, nil
@@ -661,7 +627,7 @@ func (s *Server) applyModeratorFilters(
 }
 
 func invalidMessageQuery(in *pb.GetMessagesRequest) bool {
-	return in.GetLimit() < 0 || in.GetPage() < 0 ||
+	return in.GetLimit() > maxMessageIDs || in.GetLimit() < 0 || in.GetPage() < 0 ||
 		(in.GetSkipPaginator() && (in.GetPage() > 1 || in.GetLimit() == 0)) ||
 		!validMessageIDs(in.GetIds()) ||
 		in.GetItemId() < 0 || in.GetUserId() < 0 ||
@@ -681,4 +647,42 @@ func validMessageIDs(ids []int64) bool {
 	}
 
 	return true
+}
+
+func (s *Server) updateDeletion(
+	ctx context.Context,
+	in *pb.UpdateCommentRequest,
+	userID int64,
+	isModer bool,
+) (*pb.UpdateCommentResponse, error) {
+	var err error
+
+	result := &pb.UpdateCommentResponse{}
+
+	comment := in.GetComment()
+	if comment.GetDeleted() {
+		// An author may delete their own comment; only a moderator can delete anyone's (with a
+		// reason and a notification - see QueueDeleteMessage).
+		if isModer {
+			err = s.repository.QueueDeleteMessage(ctx, comment.GetId(), userID, in.GetDeleteReason(), s.broker)
+		} else {
+			var deletion comments.Deletion
+
+			deletion, err = s.repository.DeleteMessageByAuthor(ctx, comment.GetId(), userID)
+			result.Removed = deletion.Removed
+			result.TopicDeleted = deletion.TopicDeleted
+		}
+	} else {
+		if !isModer {
+			return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		}
+
+		err = s.repository.RestoreMessage(ctx, comment.GetId())
+	}
+
+	if err != nil {
+		return nil, commentWriteError(err)
+	}
+
+	return result, nil
 }

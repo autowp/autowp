@@ -15,6 +15,7 @@ import (
 	"github.com/autowp/goautowp/internal/jobqueue"
 	"github.com/autowp/goautowp/internal/messaging"
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -83,6 +84,10 @@ func queueNotifications(ctx context.Context, tx *goqu.TxDatabase, id int64, opts
 
 func (s *Repository) RunNotifications(ctx context.Context, broker string, publish bool) {
 	s.notificationOutbox().Run(ctx, broker, publish, s.handleNotification)
+}
+
+func (s *Repository) RunDeletionNotifications(ctx context.Context, broker string) {
+	jobqueue.RunConsumer(ctx, broker, deletionQueue, s.handleDeletion)
 }
 
 func (s *Repository) notificationOutbox() jobqueue.Outbox {
@@ -383,7 +388,10 @@ func (s *Repository) sendNotification(ctx context.Context, post *notification, t
 		var claimed int64
 
 		changed, err := tx.Update(schema.CommentTopicSubscribeTable).
-			Set(goqu.Record{schema.CommentTopicSubscribeTableSentColName: true}).
+			Set(goqu.Record{
+				schema.CommentTopicSubscribeTableSentColName:          true,
+				schema.CommentTopicSubscribeTableSentMessageIDColName: post.ID,
+			}).
 			Where(
 				schema.CommentTopicSubscribeTableTypeIDCol.Eq(post.TypeID),
 				schema.CommentTopicSubscribeSinceCol.Lte(post.CreatedAt),
@@ -449,4 +457,89 @@ func (s *Repository) storeNotification(
 	)
 
 	return notify, errutil.Wrap(err, "store comment notification")
+}
+
+const deletionQueue = "comment-deletion-notices"
+
+type deletionNotice struct {
+	CommentID int64     `json:"comment_id"`
+	DeletedAt time.Time `json:"deleted_at"`
+}
+
+func publishDeletion(ctx context.Context, broker string, notice deletionNotice) error {
+	body, err := json.Marshal(notice)
+	if err != nil {
+		return fmt.Errorf("encode comment deletion: %w", err)
+	}
+
+	conn, err := util.DialRabbitMQ(ctx, broker)
+	if err != nil {
+		return fmt.Errorf("connect for comment deletion: %w", err)
+	}
+	defer util.Close(conn)
+
+	publisher, err := jobqueue.NewPublisher(conn, deletionQueue)
+	if err != nil {
+		return fmt.Errorf("open deletion publisher: %w", err)
+	}
+	defer util.Close(publisher)
+
+	return errutil.Wrap(publisher.Publish(ctx, body), "publish comment deletion")
+}
+
+func (s *Repository) handleDeletion(ctx context.Context, msg amqp.Delivery) error {
+	var notice deletionNotice
+	if json.Unmarshal(msg.Body, &notice) != nil || notice.CommentID <= 0 || notice.DeletedAt.IsZero() {
+		return errInvalidNotification
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, recipientTimeout)
+	defer cancel()
+
+	var notify func()
+
+	err := s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
+		// A restore or a new deletion invalidates the previous delivery.
+		var row struct {
+			AuthorID sql.NullInt64  `db:"author_id"`
+			Reason   sql.NullString `db:"delete_reason"`
+		}
+
+		found, err := tx.Update(schema.CommentMessageTable).
+			Set(goqu.Record{schema.CommentMessageTableDeletionNotifiedColName: true}).
+			Where(schema.CommentMessageTableIDCol.Eq(notice.CommentID), schema.CommentMessageTableDeletedCol.IsTrue(),
+				schema.CommentMessageTableDeleteDateCol.Eq(notice.DeletedAt),
+				schema.CommentMessageTableDeletionNotifiedCol.IsFalse()).
+			Returning(schema.CommentMessageTableAuthorIDCol, schema.CommentMessageTableDeleteReasonCol).
+			Executor().ScanStructContext(ctx, &row)
+		if err != nil || !found || !row.AuthorID.Valid {
+			return errutil.Wrap(err, "claim deletion notice")
+		}
+
+		var lang string
+
+		found, err = tx.From(schema.UserTable).Select(schema.UserTableLanguageCol).
+			Where(schema.UserTableIDCol.Eq(row.AuthorID.Int64), schema.UserTableDeletedCol.IsFalse()).
+			ScanValContext(ctx, &lang)
+		if err != nil || !found {
+			return errutil.Wrap(err, "read notice language")
+		}
+
+		notify, err = s.messageRepository.StoreModerationTx(ctx, tx, row.AuthorID.Int64, lang, "pm/comment-deleted",
+			map[string]any{"Reason": row.Reason.String})
+		if errors.Is(err, messaging.ErrParticipantNotFound) {
+			return nil
+		}
+
+		return errutil.Wrap(err, "save deletion notice")
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %w", jobqueue.ErrRetryDelivery, err)
+	}
+
+	if notify != nil {
+		notify()
+	}
+
+	return nil
 }

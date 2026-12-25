@@ -43,7 +43,6 @@ export class CommentsForm {
     itemId: this.itemID(),
     typeId: this.typeID(),
     parentId: this.parentID(),
-    resolve: this.resolve(),
   }));
   #key = submissionKey();
   readonly parentID = input<string>();
@@ -66,11 +65,18 @@ export class CommentsForm {
 
   constructor() {
     effect(() => {
-      const owner = this.#owner();
+      this.#owner();
       untracked(() => {
         this.#key = submissionKey();
-        this.form().reset({message: owner.resolve ? $localize`Fixed` : '', moderator_attention: false});
+        this.form().reset({message: this.resolve() ? $localize`Fixed` : '', moderator_attention: false});
         this.invalidParams.set({});
+      });
+    });
+    effect(() => {
+      const resolve = this.resolve();
+      untracked(() => {
+        if (resolve && !this.#model().message && !this.form().submitting())
+          this.form.message().value.set($localize`Fixed`);
       });
     });
   }
@@ -86,7 +92,7 @@ export class CommentsForm {
           itemId: owner.itemId,
           typeId: owner.typeId,
           parentId: owner.parentId,
-          resolve: owner.resolve,
+          resolve: this.resolve(),
           message: this.#model().message.trim(),
           moderatorAttention: this.#model().moderator_attention,
         };

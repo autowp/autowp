@@ -2,8 +2,12 @@
   <h3 class="modal-title" i18n>Votes</h3>
   <button type="button" class="btn-close" aria-label="Close" i18n-aria-label (click)="activeModal.dismiss()"></button>
 </div>
-<app-resource-status [resource]="votesResource" />
-@if (votesResource.hasValue() ? votesResource.value() : undefined; as votes) {
+@let result = votesResource.hasValue() ? votesResource.value() : undefined;
+<app-resource-status
+  [resource]="votesResource"
+  [empty]="!!result && !result.positive.length && !result.negative.length"
+/>
+@if (result; as votes) {
   <div class="modal-body">
     @if (votes) {
       @if (votes.positive.length) {

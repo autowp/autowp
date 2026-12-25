@@ -28,6 +28,11 @@ type Outbox struct {
 	LeaseName     string
 }
 
+// RunConsumer reconnects a direct RabbitMQ consumer without a database publisher.
+func RunConsumer(ctx context.Context, broker, queue string, handle Handler) {
+	Outbox{Queue: queue}.Run(ctx, broker, false, handle)
+}
+
 func (o Outbox) Run(ctx context.Context, broker string, publish bool, handle Handler) {
 	for ctx.Err() == nil {
 		err := o.connect(ctx, broker, publish, handle)

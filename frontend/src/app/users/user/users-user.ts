@@ -162,6 +162,7 @@ export class UsersUser {
       return this.#commentsClient
         .getMessages(
           new GetMessagesRequest({
+            excludeDeleted: true,
             fields: new CommentMessageFields({
               preview: true,
               route: true,

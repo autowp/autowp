@@ -439,7 +439,11 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 		require.Equal(t, expected, messages)
 	}
 	check(2)
-	require.NoError(t, repo.commentsRepository.DeleteMessageByAuthor(ctx, replyID, reply.UserID))
+
+	replyResult, err := repo.commentsRepository.DeleteMessageByAuthor(ctx, replyID, reply.UserID)
+	require.NoError(t, err)
+	require.True(t, replyResult.Removed)
+	require.False(t, replyResult.TopicDeleted)
 	check(1)
 
 	var first int64
@@ -449,7 +453,11 @@ func TestCreateTopicRollbackAndRetry(t *testing.T) {
 		ScanValContext(ctx, &first)
 	require.NoError(t, err)
 	require.True(t, found)
-	require.NoError(t, repo.commentsRepository.DeleteMessageByAuthor(ctx, first, reply.UserID))
+
+	firstResult, err := repo.commentsRepository.DeleteMessageByAuthor(ctx, first, reply.UserID)
+	require.NoError(t, err)
+	require.True(t, firstResult.Removed)
+	require.True(t, firstResult.TopicDeleted)
 	check(0)
 
 	count, err = db.From(schema.ForumsTopicsTable).Where(schema.ForumsTopicsTableIDCol.Eq(id),

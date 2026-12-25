@@ -175,6 +175,23 @@ func TestNotificationDelivery(t *testing.T) {
 	queue(106, 0)
 	require.NoError(t, repo.DeliverNotifications(ctx, 106))
 	require.Len(t, read(), 107)
+
+	_, err = pool.ExecContext(ctx, `ALTER TABLE comment_message ADD COLUMN deletion_notified boolean DEFAULT false,
+ ADD COLUMN delete_reason text, ADD COLUMN delete_date timestamptz;
+ UPDATE comment_message SET deleted=true,delete_reason='duplicate',delete_date='2026-01-01 00:00:00+00' WHERE id=99;`)
+	require.NoError(t, err)
+
+	for range 2 {
+		require.NoError(
+			t,
+			repo.handleDeletion(
+				ctx,
+				amqp.Delivery{Body: []byte(`{"comment_id":99,"deleted_at":"2026-01-01T00:00:00Z"}`)},
+			),
+		)
+	}
+
+	require.Len(t, read(), 108)
 }
 
 func TestConcurrentCommentNotifications(t *testing.T) {
@@ -263,6 +280,8 @@ func TestCommentViewBoundary(t *testing.T) {
 
 	_, err = pool.ExecContext(ctx, `
  CREATE TEMP TABLE comment_topic_view(LIKE public.comment_topic_view INCLUDING ALL);
+ CREATE TEMP TABLE comment_topic_subscribe(LIKE public.comment_topic_subscribe INCLUDING ALL);
+ INSERT INTO comment_topic_subscribe(type_id,item_id,user_id,sent,sent_message_id) VALUES(5,55,7,true,2);
  CREATE TEMP TABLE comment_message(id int,datetime timestamptz,type_id int,item_id int);
  INSERT INTO comment_message VALUES(1,'2026-01-01',5,55),(2,'2026-01-02',5,55),
  (3,'2026-01-03',5,55),(4,'2026-01-04',5,56);`)
@@ -270,10 +289,19 @@ func TestCommentViewBoundary(t *testing.T) {
 
 	db := goqu.New("postgres", pool)
 	repo := NewRepository(db, nil, nil, nil, nil)
-	// A delayed acknowledgement and a message from another topic cannot move the boundary.
-	for _, id := range []int64{2, 1, 4} {
-		require.NoError(t, repo.View(ctx, 7, schema.CommentMessageTypeIDForums, 55, id))
-	}
+	view := func(id int64) error { return repo.View(ctx, 7, schema.CommentMessageTypeIDForums, 55, id) }
+	require.ErrorIs(t, view(4), ErrMessageNotFound)
+	require.ErrorIs(t, view(999), ErrMessageNotFound)
+	require.NoError(t, view(1))
+
+	var sent bool
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT sent FROM comment_topic_subscribe").Scan(&sent))
+	require.True(t, sent)
+	require.NoError(t, view(2))
+	require.NoError(t, view(1))
+	require.NoError(t, view(2))
+	require.NoError(t, pool.QueryRowContext(ctx, "SELECT sent FROM comment_topic_subscribe").Scan(&sent))
+	require.False(t, sent)
 
 	var messages []*schema.CommentMessageRow
 	require.NoError(t, db.From(schema.CommentMessageTable).Select(schema.CommentMessageTableIDCol,

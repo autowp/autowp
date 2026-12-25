@@ -1,6 +1,7 @@
 package comments
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -19,6 +20,12 @@ func maintenanceThread(t *testing.T) (*Repository, AddOptions) {
 		_, err := pool.ExecContext(t.Context(), "CREATE TEMP TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)")
 		require.NoError(t, err)
 	}
+
+	_, err := pool.ExecContext(
+		t.Context(),
+		"CREATE TEMP TABLE article(id bigint,enabled boolean);INSERT INTO article VALUES(47,true)",
+	)
+	require.NoError(t, err)
 
 	repo := &Repository{db: goqu.New("postgres", pool)}
 	opts := AddOptions{
@@ -148,8 +155,8 @@ func TestModeratorDeleteAndRestore(t *testing.T) {
 	repo, opts := maintenanceThread(t)
 	ctx := t.Context()
 	id := opts.ParentID
-	require.NoError(t, repo.QueueDeleteMessage(ctx, id, opts.UserID, "original"))
-	require.NoError(t, repo.QueueDeleteMessage(ctx, id, opts.UserID+1, "duplicate"))
+	require.NoError(t, repo.QueueDeleteMessage(ctx, id, opts.UserID, "original", ""))
+	require.NoError(t, repo.QueueDeleteMessage(ctx, id, opts.UserID+1, "duplicate", ""))
 
 	deletedBy := schema.CommentMessageTable.Col(schema.CommentMessageTableDeletedByColName)
 	reason := schema.CommentMessageTable.Col(schema.CommentMessageTableDeleteReasonColName)
@@ -170,5 +177,17 @@ func TestModeratorDeleteAndRestore(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
 	require.ErrorIs(t, repo.RestoreMessage(ctx, -1), ErrMessageNotFound)
-	require.ErrorIs(t, repo.QueueDeleteMessage(ctx, -1, opts.UserID, "reason"), ErrMessageNotFound)
+	require.ErrorIs(t, repo.QueueDeleteMessage(ctx, -1, opts.UserID, "reason", ""), ErrMessageNotFound)
+}
+
+func TestDisabledArticleRejectsReply(t *testing.T) {
+	t.Parallel()
+	repo, opts := maintenanceThread(t)
+	ctx := t.Context()
+	require.NoError(t, repo.AssertItem(ctx, opts.TypeID, opts.ItemID))
+	_, err := repo.db.Update(schema.ArticleTable).Set(goqu.Record{schema.ArticleTableEnabledColName: false}).
+		Where(schema.ArticleTableIDCol.Eq(opts.ItemID)).Executor().ExecContext(ctx)
+	require.NoError(t, err)
+	_, err = repo.Add(ctx, opts)
+	require.ErrorIs(t, err, sql.ErrNoRows)
 }

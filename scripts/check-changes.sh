@@ -29,12 +29,12 @@ node scripts/check-buf-lint.mjs "$work/previous.binpb" "$work/current.binpb"
 # Removing a Google import does not delete the upstream API from our contract.
 node_modules/.bin/buf breaking "$work/current.binpb" --config buf.yaml --path spec.proto --exclude-imports --against "$work/previous.binpb" || {
   result=$?
-  # UpdateItemParent saves masked changes and returns the saved relation and names.
+  # UpdateComment now handles deletion and restoration through its field mask.
   # Accept only Buf findings for this exact spec transition, never tool failures or other diffs.
   before=$(git hash-object "$work/spec.proto")
   after=$(git hash-object spec.proto)
-  if [[ $result != 100 || $before != 8751b6a6e460bcb256f777ee9b9e9e127704f60e || $after != f8589f83a5bab5f78c28cdb572f04a875cdd2ffb ]]; then
+  if [[ $result != 100 || $before != 005dccf87dfe2a00743dd9e0b0ca78dee0d533e7 || $after != 4744b42e6392bda24cb7f15d44ce32397b1dc39c ]]; then
     exit "$result"
   fi
-  echo "Accepted the coordinated UpdateItemParent contract change."
+  echo "Accepted the coordinated UpdateComment contract change."
 }

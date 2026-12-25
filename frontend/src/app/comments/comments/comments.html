@@ -1,9 +1,16 @@
 <div class="comments">
   @if (typeID(); as typeID) {
     @if (itemID(); as itemID) {
-      @if (dataResource.error(); as error) {
-        <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-      } @else if (dataResource.value(); as data) {
+      <app-resource-status [resource]="dataResource" />
+      @if (dataResource.hasValue() ? dataResource.value() : undefined; as data) {
+        @if (parent() || data.focused) {
+          <a routerLink="." queryParamsHandling="merge" i18n [queryParams]="{comment_parent: null, reply_page: null}"
+            >Comments</a
+          >
+        }
+        @if (usersResource.error()) {
+          <app-resource-status [resource]="usersResource" />
+        }
         @if (data.messages && typeID !== CommentsType.FORUMS_TYPE_ID) {
           <h2 i18n>Comments</h2>
         }
@@ -13,25 +20,26 @@
             [itemID]="itemID"
             [typeID]="typeID"
             [messages]="data.messages"
-            [users]="usersResource.value()"
+            [users]="usersResource.hasValue() ? usersResource.value() : undefined"
             [deep]="0"
-            (sent)="onSent($event)"
+            (sent)="dataResource.reload()"
+            (removed)="onRemoved($event)"
           />
         }
         @if (data.paginator) {
-          <app-paginator [data]="data.paginator" />
+          <app-paginator [pageParam]="pageParam()" [data]="data.paginator" />
         }
-      } @else {
-        <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
       }
-      @if (!closed() && authenticated()) {
-        <app-comments-form [itemID]="itemID" [typeID]="typeID" (sent)="onSent($event)" />
-      } @else if (!closed()) {
-        <remark
-          class="alert alert-block alert-info d-block"
-          i18n-markdown
-          markdown="To be able to post a comment, you must [create an account or sign in using social networks account](/login)"
-        />
+      @if (!parent()) {
+        @if (!closed() && authenticated()) {
+          <app-comments-form [itemID]="itemID" [typeID]="typeID" (sent)="onSent($event)" />
+        } @else if (!closed()) {
+          <remark
+            class="alert alert-block alert-info d-block"
+            i18n-markdown
+            markdown="To be able to post a comment, you must [create an account or sign in using social networks account](/login)"
+          />
+        }
       }
     }
   }

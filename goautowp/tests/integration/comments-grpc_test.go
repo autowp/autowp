@@ -359,11 +359,11 @@ func TestVoteComment(t *testing.T) {
 
 	// delete comment - author self-delete is covered by TestDeleteOwnComment; here a moderator
 	// removes it so the comment survives as a tombstone for the vote/restore checks below.
-	_, err = client.SetDeleted(
+	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.CommentsSetDeletedRequest{
-			CommentId: commentItem.GetId(),
-			Deleted:   true,
+		&pb.UpdateCommentRequest{
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: true},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
 		},
 	)
 	require.NoError(t, err)
@@ -372,20 +372,20 @@ func TestVoteComment(t *testing.T) {
 	require.Equal(t, codes.NotFound, status.Code(err))
 
 	// restore comment
-	_, err = client.SetDeleted(
+	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
-		&pb.CommentsSetDeletedRequest{
-			CommentId: commentItem.GetId(),
-			Deleted:   false,
+		&pb.UpdateCommentRequest{
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
 		},
 	)
 	require.ErrorContains(t, err, "PermissionDenied")
 
-	_, err = client.SetDeleted(
+	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.CommentsSetDeletedRequest{
-			CommentId: commentItem.GetId(),
-			Deleted:   false,
+		&pb.UpdateCommentRequest{
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
 		},
 	)
 	require.NoError(t, err)
@@ -433,9 +433,12 @@ func TestDeleteOwnComment(t *testing.T) {
 	require.NoError(t, err)
 
 	// the author removes their own comment - no moderator role required
-	_, err = client.SetDeleted(
+	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
-		&pb.CommentsSetDeletedRequest{CommentId: commentItem.GetId(), Deleted: true},
+		&pb.UpdateCommentRequest{
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: true},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
+		},
 	)
 	require.NoError(t, err)
 
@@ -478,18 +481,18 @@ func TestUpdateOwnComment(t *testing.T) {
 	require.NoError(t, err)
 
 	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken)
-	update := func(text string) *pb.UpdateCommentResponse {
+	update := func(original, text string) *pb.UpdateCommentResponse {
 		t.Helper()
 
 		result, updateErr := client.UpdateComment(authCtx, &pb.UpdateCommentRequest{
-			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Text: text},
+			ExpectedText: original, Comment: &pb.CommentMessage{Id: commentItem.GetId(), Text: text},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"text"}},
 		})
 		require.NoError(t, updateErr)
 
 		return result
 	}
-	silent := update("  second revision  ")
+	silent := update("first revision", "  second revision  ")
 	require.Equal(t, "second revision", silent.GetText())
 	require.Nil(t, silent.GetUpdateTime())
 
@@ -499,7 +502,21 @@ func TestUpdateOwnComment(t *testing.T) {
 	}).Where(schema.CommentMessageTableIDCol.Eq(commentItem.GetId())).Executor().ExecContext(ctx)
 	require.NoError(t, err)
 
-	edited := update("  third revision  ")
+	require.Nil(t, update("first revision", "second revision").GetUpdateTime())
+
+	stale := &pb.UpdateCommentRequest{
+		ExpectedText: "first revision",
+		Comment:      &pb.CommentMessage{Id: commentItem.GetId(), Text: "stale"},
+		UpdateMask:   &fieldmaskpb.FieldMask{Paths: []string{"text"}},
+	}
+	_, err = client.UpdateComment(authCtx, stale)
+	require.Equal(t, codes.Aborted, status.Code(err))
+
+	stale.UpdateMask.Paths = []string{"text", "other"}
+	_, err = client.UpdateComment(authCtx, stale)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	edited := update("second revision", "  third revision  ")
 	require.Equal(t, "third revision", edited.GetText())
 	require.NotNil(t, edited.GetUpdateTime())
 
@@ -767,11 +784,11 @@ func TestAddCommentToDeletedOrNotExistentParent(t *testing.T) {
 	require.NotEmpty(t, response.GetId())
 
 	// delete comment
-	_, err = client.SetDeleted(
+	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
-		&pb.CommentsSetDeletedRequest{
-			CommentId: response.GetId(),
-			Deleted:   true,
+		&pb.UpdateCommentRequest{
+			Comment:    &pb.CommentMessage{Id: response.GetId(), Deleted: true},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
 		},
 	)
 	require.NoError(t, err)
@@ -788,7 +805,7 @@ func TestAddCommentToDeletedOrNotExistentParent(t *testing.T) {
 			Resolve:            false,
 		},
 	)
-	require.Error(t, err)
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
 
 	// reply to non-existent comment
 	_, err = client.Add(
@@ -802,7 +819,12 @@ func TestAddCommentToDeletedOrNotExistentParent(t *testing.T) {
 			Resolve:            false,
 		},
 	)
-	require.Error(t, err)
+	require.Equal(t, codes.NotFound, status.Code(err))
+	_, err = client.Add(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
+		&pb.AddCommentRequest{ItemId: 1, TypeId: pb.CommentsType_ARTICLES_TYPE_ID, Message: "invalid", ParentId: -1},
+	)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 func TestNegativeMessageFilters(t *testing.T) {
@@ -810,7 +832,7 @@ func TestNegativeMessageFilters(t *testing.T) {
 
 	server := pb.NewCommentsClient(conn)
 	for _, request := range []*pb.GetMessagesRequest{
-		{ItemId: -1}, {UserId: -1}, {ItemId: 1, ParentId: -1}, {UserId: 1, PicturesOfItemId: -1},
+		{ItemId: 1, Limit: 501}, {ItemId: -1}, {UserId: -1}, {ItemId: 1, ParentId: -1}, {UserId: 1, PicturesOfItemId: -1},
 	} {
 		_, err := server.GetMessages(t.Context(), request)
 		require.Equal(t, codes.InvalidArgument, status.Code(err))

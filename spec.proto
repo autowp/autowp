@@ -267,7 +267,6 @@ service Comments {
   rpc Subscribe(CommentsSubscribeRequest) returns (google.protobuf.Empty) {}
   rpc UnSubscribe(CommentsUnSubscribeRequest) returns (google.protobuf.Empty) {}
   rpc View(CommentsViewRequest) returns (google.protobuf.Empty) {}
-  rpc SetDeleted(CommentsSetDeletedRequest) returns (google.protobuf.Empty) {}
   rpc UpdateComment(UpdateCommentRequest) returns (UpdateCommentResponse) {}
   rpc MoveComment(CommentsMoveCommentRequest) returns (google.protobuf.Empty) {}
   rpc VoteComment(CommentsVoteCommentRequest) returns (CommentsVoteCommentResponse) {}
@@ -2193,12 +2192,6 @@ message CommentsViewRequest {
   int64 through_message_id = 3;
 }
 
-message CommentsSetDeletedRequest {
-  int64 comment_id = 1;
-  bool deleted = 2;
-  string reason = 3;
-}
-
 message CommentsMoveCommentRequest {
   int64 comment_id = 1;
   int64 item_id = 2;
@@ -3165,6 +3158,7 @@ message GetMessagesRequest {
   int32 page = 12;
   repeated int64 ids = 13;
   bool skip_paginator = 14;
+  bool exclude_deleted = 15;
 }
 
 message CommentMessagePage {
@@ -3204,17 +3198,21 @@ message CommentMessage {
   PictureStatus picture_status = 17;
   // Set once the author edits after the silent grace period; absent otherwise.
   google.protobuf.Timestamp update_time = 18;
+  bool has_more_replies = 19;
 }
 
 message UpdateCommentRequest {
   CommentMessage comment = 1;
-
   google.protobuf.FieldMask update_mask = 2;
+  string expected_text = 3;
+  string delete_reason = 4;
 }
 
 message UpdateCommentResponse {
   string text = 1;
   google.protobuf.Timestamp update_time = 2;
+  bool removed = 3;
+  bool topic_deleted = 4;
 }
 
 message AddCommentResponse {

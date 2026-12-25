@@ -10,6 +10,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 
@@ -34,14 +35,11 @@ export class UsersUserComments {
   readonly #pageEnv = inject(PageEnvService);
   readonly #commentsClient = inject(CommentsClient);
 
-  readonly page = input(Number.NaN, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
+  readonly order = input<string, RouteParam>('date_desc', {
+    transform: (value) =>
+      typeof value === 'string' && ['date_asc', 'vote_asc', 'vote_desc'].includes(value) ? value : 'date_desc',
   });
-
-  readonly order = input('date_desc', {
-    transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) ?? 'date_desc',
-  });
-
   readonly #identity = toSignal(this.#route.paramMap.pipe(map((params) => params.get('identity') ?? '')), {
     requireSync: true,
   });
@@ -64,7 +62,7 @@ export class UsersUserComments {
   protected readonly userData = computed(() => (this.userResource.hasValue() ? this.userResource.value() : undefined));
 
   protected readonly commentsResource = rxResource({
-    id: `users-user-comments-data-${this.#identity()}`,
+    id: `users-user-comments-data-${this.#identity()}-${this.page()}-${this.order()}`,
     params: () => {
       const user = this.userData();
 
@@ -73,6 +71,7 @@ export class UsersUserComments {
     stream: ({params: {order, page, userId}}) =>
       this.#commentsClient.getMessages(
         new GetMessagesRequest({
+          excludeDeleted: true,
           fields: new CommentMessageFields({
             preview: true,
             route: true,

@@ -866,6 +866,12 @@ func (s *Application) startNotificationWorkers(
 		})
 	}
 
+	workers.run(&workers.background, "comment-deletion-consumer", func() error {
+		commentsRepo.RunDeletionNotifications(workerCtx, s.container.Config().RabbitMQ)
+
+		return nil
+	})
+
 	for name, publish := range map[string]bool{
 		"comment-notification-publisher": true,
 		"comment-notification-consumer":  false,

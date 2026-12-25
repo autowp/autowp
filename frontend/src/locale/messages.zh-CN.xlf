@@ -4025,14 +4025,6 @@ Some of them discovered by other visitors can be found [here](/account/specs-con
         </context-group>
         <target state="translated">匿名</target>
       </trans-unit>
-      <trans-unit id="5292726412857761300" datatype="html">
-        <source>Message deleted by site administration</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/comments/list/comments-list.html</context>
-          <context context-type="linenumber">40,44</context>
-        </context-group>
-        <target state="translated">消息已通过网站管理删除</target>
-      </trans-unit>
       <trans-unit id="1324963758459213723" datatype="html">
         <source>reply &amp; resolve</source>
         <context-group purpose="location">

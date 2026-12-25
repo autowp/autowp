@@ -177,7 +177,11 @@
                 <ul>
                   @for (comment of comments; track comment.id) {
                     <li>
-                      <a [routerLink]="comment.route" [fragment]="`msg${comment.id}`">{{ comment.preview }}</a>
+                      @if (comment.route?.length && comment.preview) {
+                        <a [routerLink]="comment.route" [fragment]="`msg${comment.id}`">{{ comment.preview }}</a>
+                      } @else {
+                        {{ comment.preview || `#${comment.id}` }}
+                      }
                     </li>
                   }
                   <li>&#xa0;…</li>

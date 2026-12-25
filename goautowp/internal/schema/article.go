@@ -8,7 +8,8 @@ import (
 )
 
 const (
-	ArticleTableName = "article"
+	ArticleTableName           = "article"
+	ArticleTableEnabledColName = "enabled"
 )
 
 var (
@@ -17,7 +18,7 @@ var (
 	ArticleTableNameCol            = ArticleTable.Col(nameColumn)
 	ArticleTableCatnameCol         = ArticleTable.Col("catname")
 	ArticleTableAuthorIDCol        = ArticleTable.Col("author_id")
-	ArticleTableEnabledCol         = ArticleTable.Col("enabled")
+	ArticleTableEnabledCol         = ArticleTable.Col(ArticleTableEnabledColName)
 	ArticleTableCreatedAtCol       = ArticleTable.Col("created_at")
 	ArticleTablePreviewFilenameCol = ArticleTable.Col("preview_filename")
 	ArticleTableDescriptionCol     = ArticleTable.Col(descriptionColumn)

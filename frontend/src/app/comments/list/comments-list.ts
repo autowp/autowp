@@ -7,6 +7,7 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   Injector,
@@ -18,7 +19,6 @@ import {disabled, form, FormField, submit, validate} from '@angular/forms/signal
 import {RouterLink} from '@angular/router';
 import {
   CommentMessage,
-  CommentsSetDeletedRequest,
   CommentsVoteCommentRequest,
   ContentReportEntityType,
   ModeratorAttention,
@@ -59,6 +59,7 @@ export class CommentsList {
   readonly #commentsGrpc = inject(CommentsClient);
 
   readonly #injector = inject(Injector);
+  readonly #destroy = inject(DestroyRef);
   readonly #cdr = inject(ChangeDetectorRef);
 
   readonly closed = input(false);
@@ -69,36 +70,40 @@ export class CommentsList {
   readonly deep = input.required<number>();
 
   readonly sent = output<string>();
+  readonly removed = output<boolean>();
 
   protected readonly currentUser = this.auth.user;
 
-  protected readonly editForms = signal(new Map<string, FieldTree<string>>());
+  protected readonly editForms = signal(new Map<string, {field: FieldTree<string>; original: string}>());
 
+  readonly #removed = signal<ReadonlySet<string>>(new Set());
   protected readonly changing = signal<ReadonlySet<string>>(new Set());
   protected readonly rows = computed(() => {
     const usersById = this.users() ?? {};
     const currentUser = this.currentUser();
     const editForms = this.editForms();
 
-    return this.messages().map((message) => ({
-      // Author acting on their own comment: edit and delete, but not once it is deleted or a
-      // moderator has flagged it (the backend rejects those too).
-      changing: this.changing().has(message.id),
-      canManageOwn:
-        currentUser?.id === message.authorId &&
-        !message.deleted &&
-        message.moderatorAttention !== ModeratorAttention.REQUIRED,
-      canVote: !!(currentUser && currentUser.id !== message.authorId),
-      // Computed here (from seconds/nanos) rather than via message.createTime.toDate() in the
-      // template: after this component is recreated from a TransferState-seeded resource on
-      // hydration, `message` is a plain JSON-shaped object, not a real CommentMessage class
-      // instance, so createTime has no .toDate() method even though it still has seconds/nanos.
-      createdDate: timestampToDate(message.createTime),
-      editForm: editForms.get(message.id),
-      message,
-      updatedDate: timestampToDate(message.updateTime),
-      user: usersById[message.authorId] ?? null,
-    }));
+    return this.messages()
+      .filter((message) => !this.#removed().has(message.id))
+      .map((message) => ({
+        // Author acting on their own comment: edit and delete, but not once it is deleted or a
+        // moderator has flagged it (the backend rejects those too).
+        changing: this.changing().has(message.id),
+        canManageOwn:
+          currentUser?.id === message.authorId &&
+          !message.deleted &&
+          message.moderatorAttention !== ModeratorAttention.REQUIRED,
+        canVote: !!(currentUser && currentUser.id !== message.authorId),
+        // Computed here (from seconds/nanos) rather than via message.createTime.toDate() in the
+        // template: after this component is recreated from a TransferState-seeded resource on
+        // hydration, `message` is a plain JSON-shaped object, not a real CommentMessage class
+        // instance, so createTime has no .toDate() method even though it still has seconds/nanos.
+        createdDate: timestampToDate(message.createTime),
+        editForm: editForms.get(message.id)?.field,
+        message,
+        updatedDate: timestampToDate(message.updateTime),
+        user: usersById[message.authorId] ?? null,
+      }));
   });
 
   protected readonly canRemoveComments = this.auth.hasRole(Role.COMMENTS_MODER);
@@ -142,14 +147,26 @@ export class CommentsList {
   }
   protected async setIsDeleted(message: CommentInList, value: boolean) {
     const id = message.id;
-    if (this.changing().has(id) || message.deleted === value || this.editForms().get(id)?.().submitting()) return;
+    const account = this.auth.account();
+    if (this.changing().has(id) || message.deleted === value || this.editForms().get(id)?.field().submitting()) return;
     this.changing.update((ids) => new Set(ids).add(id));
     try {
-      await firstValueFrom(
-        this.#commentsGrpc.setDeleted(new CommentsSetDeletedRequest({commentId: id, deleted: value})),
+      const result = await firstValueFrom(
+        this.#commentsGrpc.updateComment(
+          new UpdateCommentRequest({
+            comment: new CommentMessage({id, deleted: value}),
+            updateMask: new FieldMask({paths: ['deleted']}),
+          }),
+        ),
       );
+      if (this.#destroy.destroyed || account !== this.auth.account()) return;
       const current = this.messages().find((item) => item.id === id);
       if (current) {
+        if (result.removed) {
+          this.#removed.update((ids) => new Set(ids).add(id));
+          this.removed.emit(result.topicDeleted);
+          return;
+        }
         current.deleted = value;
         if (value) {
           current.showReply = false;
@@ -184,11 +201,11 @@ export class CommentsList {
       },
       {injector: this.#injector},
     );
-    this.editForms.update((forms) => new Map(forms).set(message.id, editForm));
+    this.editForms.update((forms) => new Map(forms).set(message.id, {field: editForm, original: message.text}));
   }
 
   protected cancelEdit(message: CommentInList): void {
-    if (this.editForms().get(message.id)?.().submitting()) {
+    if (this.editForms().get(message.id)?.field().submitting()) {
       return;
     }
     this.editForms.update((forms) => {
@@ -199,7 +216,8 @@ export class CommentsList {
   }
 
   protected saveEdit(message: CommentInList): void {
-    const editForm = this.editForms().get(message.id);
+    const edit = this.editForms().get(message.id);
+    const editForm = edit?.field;
     if (message.deleted || this.changing().has(message.id) || !editForm) {
       return;
     }
@@ -208,6 +226,7 @@ export class CommentsList {
         const response = await firstValueFrom(
           this.#commentsGrpc.updateComment(
             new UpdateCommentRequest({
+              expectedText: edit.original,
               comment: new CommentMessage({id: message.id, text: editForm().value().trim()}),
               updateMask: new FieldMask({paths: ['text']}),
             }),

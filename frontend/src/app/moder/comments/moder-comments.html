@@ -37,7 +37,14 @@
             [class.border-primary]="!!userID"
             (selectItem)="userOnSelect($event)"
           />
-          <button class="btn btn-outline-secondary" type="button" [disabled]="userID === null" (click)="clearUser()">
+          <button
+            class="btn btn-outline-secondary"
+            type="button"
+            aria-label="Clear user filter"
+            i18n-aria-label="@@attrs-change-log.clear-user"
+            [disabled]="userID === null"
+            (click)="clearUser()"
+          >
             <span class="bi bi-x" aria-hidden="true"></span>
           </button>
         </div>
@@ -75,6 +82,9 @@
             (selectItem)="itemOnSelect($event)"
           />
           <button class="btn btn-outline-secondary" type="button" [disabled]="!itemID()" (click)="clearItem()">
+            <span class="visually-hidden"
+              ><ng-container i18n>Remove</ng-container> <ng-container i18n>Item</ng-container></span
+            >
             <span class="bi bi-x" aria-hidden="true"></span>
           </button>
         </div>

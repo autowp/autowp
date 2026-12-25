@@ -2229,6 +2229,7 @@ func (s *Container) commentsGRPCServerLocked(ctx context.Context) (*commentsgrpc
 			usersRepository,
 			messageExtractor,
 			userExtractor,
+			s.Config().RabbitMQ,
 		)
 	}
 

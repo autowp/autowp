@@ -84,9 +84,11 @@ func TestAuthorDeleteUpdatesTopic(t *testing.T) {
 		Set(goqu.Record{schema.CommentMessageTableDatetimeColName: time.Now().Add(-24 * time.Hour)}).
 		Where(schema.CommentMessageTableIDCol.Eq(opts.ParentID)).Executor().ExecContext(ctx)
 	require.NoError(t, err)
-	require.NoError(t, repo.DeleteMessageByAuthor(ctx, reply, opts.UserID))
+	_, err = repo.DeleteMessageByAuthor(ctx, reply, opts.UserID)
+	require.NoError(t, err)
 	checkThread(t, db, opts, 0, false)
-	require.NoError(t, repo.DeleteMessageByAuthor(ctx, opts.ParentID, opts.UserID))
+	_, err = repo.DeleteMessageByAuthor(ctx, opts.ParentID, opts.UserID)
+	require.NoError(t, err)
 
 	count, err := db.From(schema.CommentTopicTable).
 		Where(schema.CommentTopicTableTypeIDCol.Eq(opts.TypeID), schema.CommentTopicTableItemIDCol.Eq(opts.ItemID)).
@@ -126,7 +128,8 @@ func TestAuthorDeleteDuringReply(t *testing.T) {
 	require.NoError(t, err)
 
 	done := make(chan error, 1)
-	go func() { done <- repo.DeleteMessageByAuthor(ctx, opts.ParentID, opts.UserID) }()
+
+	go func() { _, deleteErr := repo.DeleteMessageByAuthor(ctx, opts.ParentID, opts.UserID); done <- deleteErr }()
 
 	waitForCommentLock(t, tx)
 	require.NoError(t, tx.Commit())
@@ -157,7 +160,8 @@ func TestCancelAuthorDeleteBeforeTopicUpdate(t *testing.T) {
 	defer cancel()
 
 	done := make(chan error, 1)
-	go func() { done <- repo.DeleteMessageByAuthor(deleteCtx, reply, opts.UserID) }()
+
+	go func() { _, deleteErr := repo.DeleteMessageByAuthor(deleteCtx, reply, opts.UserID); done <- deleteErr }()
 
 	waitForCommentLock(t, tx)
 	cancel()
@@ -178,7 +182,7 @@ func TestReplyDuringAuthorDelete(t *testing.T) {
 
 	defer func() { _ = tx.Rollback() }()
 
-	require.NoError(t, deleteByAuthor(ctx, tx, opts.ParentID, opts.UserID))
+	require.NoError(t, deleteByAuthor(ctx, tx, opts.ParentID, opts.UserID, &Deletion{}))
 
 	done := make(chan error, 1)
 
@@ -216,12 +220,12 @@ func TestEditDuringModeration(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, updateErr := repo.UpdateMessage(ctx, opts.ParentID, opts.UserID, "changed")
+		_, updateErr := repo.UpdateMessage(ctx, opts.ParentID, opts.UserID, "changed", "Thread")
 		done <- updateErr
 	}()
 
 	waitForCommentLock(t, tx)
 	require.NoError(t, tx.Commit())
 	require.ErrorIs(t, <-done, ErrMessageLocked)
-	require.ErrorIs(t, repo.QueueDeleteMessage(ctx, opts.ParentID, opts.UserID, "locked"), ErrMessageLocked)
+	require.ErrorIs(t, repo.QueueDeleteMessage(ctx, opts.ParentID, opts.UserID, "locked", ""), ErrMessageLocked)
 }

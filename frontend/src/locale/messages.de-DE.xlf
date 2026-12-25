@@ -4173,14 +4173,6 @@ Alle hier eingegebenen Werte werden auf der Seite in den Spezifikationen angezei
           <context context-type="linenumber">54,58</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="5292726412857761300" datatype="html">
-        <source>Message deleted by site administration</source>
-        <target state="translated">Nachricht von der Seitenverwaltung gelöscht</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/comments/list/comments-list.html</context>
-          <context context-type="linenumber">59,63</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="1324963758459213723" datatype="html">
         <source>reply &amp; resolve</source>
         <target state="translated">antworten &amp; erledigen</target>

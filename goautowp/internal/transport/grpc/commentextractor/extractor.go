@@ -89,6 +89,10 @@ func (s *Extractor) ExtractRows(
 
 	if fields.GetReplies() {
 		attachReplies(msgs)
+
+		for i, msg := range msgs {
+			msg.HasMoreReplies = rows[i].RepliesCount > len(msg.GetReplies())
+		}
 	}
 
 	return msgs[:roots], nil

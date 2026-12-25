@@ -23,8 +23,9 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {createUserTypeahead} from 'app/users/user-typeahead';
-import {catchError, distinctUntilChanged, EMPTY, map, of, switchMap} from 'rxjs';
+import {catchError, distinctUntilChanged, EMPTY, map, of, switchMap, tap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {UserLink} from '../../user/user/user-link';
@@ -75,7 +76,7 @@ export class ModerComments implements OnInit {
     stream: ({params}) => {
       const userID = params.get('user_id');
       const picturesOfItemID = params.get('pictures_of_item_id');
-      const page = Number.parseInt(params.get('page') ?? '', 10) || 0;
+      const page = pageNumber(params.get('page'));
       const moderatorAttention =
         [ModeratorAttention.REQUIRED, ModeratorAttention.COMPLETE].find(
           (value) => String(value) === params.get('moderator_attention'),
@@ -126,6 +127,9 @@ export class ModerComments implements OnInit {
     // load (and on back/forward), otherwise the field looks empty while the filter is active.
     this.userID$
       .pipe(
+        tap((id) => {
+          this.userQuery().value.set(id ? `#${id}` : '');
+        }),
         switchMap((userID) =>
           userID
             ? this.#usersClient.getUser(new GetUserRequest({userId: userID})).pipe(catchError(() => EMPTY))
@@ -139,6 +143,9 @@ export class ModerComments implements OnInit {
 
     this.#picturesOfItemID$
       .pipe(
+        tap((id) => {
+          this.itemQuery().value.set(id ? `#${id}` : '');
+        }),
         switchMap((itemID) =>
           itemID
             ? this.#itemsClient

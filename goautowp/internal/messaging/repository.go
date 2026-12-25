@@ -295,20 +295,33 @@ func (s *Repository) CreateModerationMessageFromTemplate(
 	templateData map[string]any,
 	lang string,
 ) error {
-	appeal, err := s.i18n.Localizer(lang).Localize(&i18n.LocalizeConfig{
-		DefaultMessage: &i18n.Message{ID: ModerationAppealMessageID},
-	})
-	if err != nil {
-		return fmt.Errorf("messaging.CreateModerationMessageFromTemplate: localize message: %w", err)
-	}
-
 	if templateData == nil {
 		templateData = map[string]any{}
 	}
 
-	templateData["Appeal"] = appeal
+	if err := s.addAppeal(templateData, lang); err != nil {
+		return err
+	}
 
 	return s.CreateMessageFromTemplate(ctx, fromUserID, toUserID, messageID, templateData, lang)
+}
+
+func (s *Repository) StoreModerationTx(
+	ctx context.Context,
+	tx *goqu.TxDatabase,
+	userID int64,
+	lang, key string,
+	data map[string]any,
+) (func(), error) {
+	if data == nil {
+		data = map[string]any{}
+	}
+
+	if err := s.addAppeal(data, lang); err != nil {
+		return nil, err
+	}
+
+	return s.StoreTemplateTx(ctx, tx, userID, lang, key, data)
 }
 
 func (s *Repository) CreateMessage(
@@ -940,4 +953,17 @@ func reserveSubmission(
 	}
 
 	return false, nil
+}
+
+func (s *Repository) addAppeal(templateData map[string]any, lang string) error {
+	appeal, err := s.i18n.Localizer(lang).Localize(&i18n.LocalizeConfig{
+		DefaultMessage: &i18n.Message{ID: ModerationAppealMessageID},
+	})
+	if err != nil {
+		return fmt.Errorf("messaging.CreateModerationMessageFromTemplate: localize message: %w", err)
+	}
+
+	templateData["Appeal"] = appeal
+
+	return nil
 }

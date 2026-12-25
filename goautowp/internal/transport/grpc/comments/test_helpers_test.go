@@ -97,7 +97,7 @@ func newTestServer(
   CREATE TEMP TABLE comment_message (
    id bigint, type_id integer, item_id bigint, parent_id bigint,
    datetime timestamptz, updated_at timestamptz, deleted boolean,
-   moderator_attention integer, author_id bigint, ip inet, message text, vote integer
+   moderator_attention integer, author_id bigint, ip inet, message text, vote integer,replies_count integer default 0
   );
   CREATE TEMP TABLE comment_vote (user_id bigint, comment_id bigint, vote integer);
   CREATE TEMP TABLE comment_topic_view (user_id bigint, type_id integer, item_id bigint, timestamp timestamptz);
@@ -114,7 +114,7 @@ func newTestServer(
 
 	repository := comments.NewRepository(db, nil, nil, nil, nil)
 	picturesRepository := pictures.NewRepository(pictures.RepositoryDependencies{DB: db})
-	server := NewServer(nil, repository, nil, commentextractor.New(repository, picturesRepository), nil)
+	server := NewServer(nil, repository, nil, commentextractor.New(repository, picturesRepository), nil, "")
 
 	db.Logger(nil)
 

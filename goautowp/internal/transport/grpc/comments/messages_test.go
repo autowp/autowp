@@ -92,7 +92,7 @@ func TestGetMessagesBatchMatchesIndividualReads(t *testing.T) {
 			db.Logger(nil)
 			require.True(t, proto.Equal(expected, actual), "fields=%v roles=%v", fields, roles)
 
-			requireMessageQueryCount(t, fields, request, logger, len(roles) > 0)
+			requireMessageQueryCount(t, fields, logger, len(roles) > 0)
 		}
 	}
 
@@ -103,13 +103,12 @@ func TestGetMessagesBatchMatchesIndividualReads(t *testing.T) {
 		Where(goqu.Ex{"user_id": 7}).
 		ScanValContext(t.Context(), &sent)
 	require.NoError(t, err)
-	require.False(t, sent)
+	require.True(t, sent)
 }
 
 func requireMessageQueryCount(
 	t *testing.T,
 	fields *pb.CommentMessageFields,
-	request *pb.GetMessagesRequest,
 	logger *queryLogger, moder bool,
 ) {
 	t.Helper()
@@ -122,10 +121,6 @@ func requireMessageQueryCount(
 				want++
 			} // picture statuses
 		}
-
-		if request.GetItemId() > 0 {
-			want++
-		} // subscription update
 
 		require.EqualValues(t, want, logger.queries.Load())
 	}
@@ -307,4 +302,41 @@ func TestRecentCommentsSkipCount(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.GetItems(), 1)
 	require.EqualValues(t, 1, logger.queries.Load())
+}
+
+func TestDiscussionPagination(t *testing.T) {
+	t.Parallel()
+	server, db, pool := newTestServer(t)
+	server.auth = &authn.Service{}
+	ctx := authn.WithUser(t.Context(), authn.User{})
+	logger := &queryLogger{}
+	db.Logger(logger)
+
+	request := &pb.GetMessagesRequest{ItemId: 10, TypeId: pb.CommentsType_PICTURES_TYPE_ID, NoParents: true}
+	result, err := server.GetMessages(ctx, request)
+	require.NoError(t, err)
+	require.Len(t, result.GetItems(), 1)
+	require.EqualValues(t, 1, logger.queries.Load())
+
+	_, err = pool.ExecContext(ctx, `INSERT INTO comment_message
+ SELECT n,1,10,NULL,'2020-01-05',NULL,false,0,7,NULL,'extra',0,0
+ FROM generate_series(5,54) n`)
+	require.NoError(t, err)
+	result, err = server.GetMessages(ctx, request)
+	require.NoError(t, err)
+	require.Len(t, result.GetItems(), 50)
+	require.EqualValues(t, 2, result.GetPaginator().GetPageCount())
+
+	request.Page = 2
+	result, err = server.GetMessages(ctx, request)
+	require.NoError(t, err)
+	require.Len(t, result.GetItems(), 1)
+	require.EqualValues(t, 54, result.GetItems()[0].GetId())
+
+	request.Page = 1
+	request.NoParents = false
+	request.ExcludeDeleted = true
+	result, err = server.GetMessages(ctx, request)
+	require.NoError(t, err)
+	require.EqualValues(t, 53, result.GetPaginator().GetTotalItemCount())
 }

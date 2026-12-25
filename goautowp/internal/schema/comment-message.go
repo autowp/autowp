@@ -32,6 +32,7 @@ const (
 	CommentMessageTableModeratorAttentionColName = "moderator_attention"
 	CommentMessageTableDeletedColName            = "deleted"
 	CommentMessageTableDeletedByColName          = "deleted_by"
+	CommentMessageTableDeletionNotifiedColName   = "deletion_notified"
 	CommentMessageTableDeleteDateColName         = "delete_date"
 	CommentMessageTableDeleteReasonColName       = "delete_reason"
 	CommentMessageTableRepliesCountColName       = "replies_count"
@@ -43,6 +44,7 @@ const (
 )
 
 type CommentMessageRow struct {
+	RepliesCount       int                              `db:"replies_count"`
 	ID                 int64                            `db:"id"                  goqu:"pk,skipinsert"`
 	TypeID             CommentMessageType               `db:"type_id"`
 	ItemID             int64                            `db:"item_id"`
@@ -58,9 +60,11 @@ type CommentMessageRow struct {
 }
 
 var (
-	CommentMessageTable          = goqu.T(CommentMessageTableName)
-	CommentMessageTableIDCol     = CommentMessageTable.Col(CommentMessageTableIDColName)
-	CommentMessageTableTypeIDCol = CommentMessageTable.Col(
+	CommentMessageTableDeleteReasonCol     = CommentMessageTable.Col(CommentMessageTableDeleteReasonColName)
+	CommentMessageTableDeletionNotifiedCol = CommentMessageTable.Col(CommentMessageTableDeletionNotifiedColName)
+	CommentMessageTable                    = goqu.T(CommentMessageTableName)
+	CommentMessageTableIDCol               = CommentMessageTable.Col(CommentMessageTableIDColName)
+	CommentMessageTableTypeIDCol           = CommentMessageTable.Col(
 		CommentMessageTableTypeIDColName,
 	)
 	CommentMessageTableItemIDCol = CommentMessageTable.Col(

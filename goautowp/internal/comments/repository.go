@@ -30,6 +30,7 @@ const (
 
 var (
 	ErrInvalidPageSize   = errors.New("invalid page size")
+	ErrMessageChanged    = errors.New("comment changed since editing began")
 	ErrMessageNotFound   = errors.New("message not found")
 	ErrMessageIsDeleted  = errors.New("message is deleted")
 	ErrInvalidVote       = errors.New("vote must be -1 or 1")
@@ -71,6 +72,7 @@ type Request struct {
 	TypeID             schema.CommentMessageType
 	ParentID           int64
 	NoParents          bool
+	ExcludeDeleted     bool
 	UserID             int64
 	Order              []exp.OrderedExpression
 	OrderBy            OrderBy
@@ -267,37 +269,56 @@ func (s *Repository) UnSubscribe(
 }
 
 func (s *Repository) View(
-	ctx context.Context, userID int64, kind schema.CommentMessageType, itemID, throughID int64,
+	ctx context.Context,
+	userID int64,
+	kind schema.CommentMessageType,
+	itemID, throughID int64,
 ) error {
-	boundary := s.db.From(schema.CommentMessageTable).
-		Select(goqu.V(userID), schema.CommentMessageTableTypeIDCol, schema.CommentMessageTableItemIDCol,
-			schema.CommentMessageTableDatetimeCol).
-		Where(schema.CommentMessageTableIDCol.Eq(throughID),
-			schema.CommentMessageTableTypeIDCol.Eq(kind), schema.CommentMessageTableItemIDCol.Eq(itemID))
+	return s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
+		var boundary time.Time
 
-	_, err := s.db.Insert(schema.CommentTopicViewTable).Cols(
-		schema.CommentTopicViewTableUserIDColName, schema.CommentTopicViewTableTypeIDColName,
-		schema.CommentTopicViewTableItemIDColName, schema.CommentTopicViewTableTimestampColName,
-	).FromQuery(boundary).OnConflict(topicViewConflict()).Executor().ExecContext(ctx)
+		found, err := tx.From(schema.CommentMessageTable).Select(schema.CommentMessageTableDatetimeCol).
+			Where(schema.CommentMessageTableIDCol.Eq(throughID), schema.CommentMessageTableTypeIDCol.Eq(kind),
+				schema.CommentMessageTableItemIDCol.Eq(itemID)).ForShare(goqu.Wait).ScanValContext(ctx, &boundary)
+		if err != nil {
+			return fmt.Errorf("validate viewed message: %w", err)
+		}
 
-	return errutil.Wrap(err, "comments.View: execute statement")
-}
+		if !found {
+			return ErrMessageNotFound
+		}
 
-func topicViewConflict() exp.ConflictUpdateExpression {
-	return goqu.DoUpdate(schema.CommentTopicViewTableUserIDColName+","+
-		schema.CommentTopicViewTableTypeIDColName+","+schema.CommentTopicViewTableItemIDColName,
-		goqu.Record{schema.CommentTopicViewTableTimestampColName: goqu.Func("GREATEST",
-			schema.CommentTopicViewTableTimestampCol, schema.Excluded(schema.CommentTopicViewTableTimestampColName))})
+		if err = updateTopicView(ctx, tx, kind, itemID, userID, boundary); err != nil {
+			return err
+		}
+
+		outstanding := tx.From(schema.CommentMessageTable).Select(goqu.V(1)).Where(
+			schema.CommentMessageTableIDCol.Eq(schema.CommentTopicSubscribeTableSentMessageIDCol),
+			schema.CommentMessageTableDatetimeCol.Gt(boundary), schema.CommentMessageTableTypeIDCol.Eq(kind),
+			schema.CommentMessageTableItemIDCol.Eq(itemID))
+		_, err = tx.Update(schema.CommentTopicSubscribeTable).Set(goqu.Record{
+			schema.CommentTopicSubscribeTableSentColName:          false,
+			schema.CommentTopicSubscribeTableSentMessageIDColName: nil,
+		}).Where(schema.CommentTopicSubscribeTableTypeIDCol.Eq(kind),
+			schema.CommentTopicSubscribeTableItemIDCol.Eq(itemID),
+			schema.CommentTopicSubscribeTableUserIDCol.Eq(userID),
+			schema.CommentTopicSubscribeTableSentCol.IsTrue(),
+			goqu.L(notExistsSQL, outstanding)).
+			Executor().ExecContext(ctx)
+
+		return errutil.Wrap(err, "acknowledge subscription")
+	})
 }
 
 func (s *Repository) QueueDeleteMessage(
 	ctx context.Context,
 	commentID, byUserID int64,
-	reason string,
+	reason, broker string,
 ) error {
-	var author sql.NullInt64
-
-	changed := false
+	var (
+		deletedAt time.Time
+		notify    bool
+	)
 
 	err := s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
 		var row schema.CommentMessageRow
@@ -321,33 +342,31 @@ func (s *Repository) QueueDeleteMessage(
 			return ErrMessageLocked
 		}
 
-		author = row.AuthorID
-		changed = true
+		notify = row.AuthorID.Valid && row.AuthorID.Int64 != byUserID
 		_, err = tx.Update(schema.CommentMessageTable).Set(goqu.Record{
-			schema.CommentMessageTableDeletedColName:      true,
-			schema.CommentMessageTableDeletedByColName:    byUserID,
-			schema.CommentMessageTableDeleteDateColName:   schema.Now(),
-			schema.CommentMessageTableDeleteReasonColName: sql.NullString{String: reason, Valid: reason != ""},
-		}).Where(schema.CommentMessageTableIDCol.Eq(commentID)).Executor().ExecContext(ctx)
+			schema.CommentMessageTableDeletionNotifiedColName: false,
+			schema.CommentMessageTableDeletedColName:          true,
+			schema.CommentMessageTableDeletedByColName:        byUserID,
+			schema.CommentMessageTableDeleteDateColName:       schema.Now(),
+			schema.CommentMessageTableDeleteReasonColName:     sql.NullString{String: reason, Valid: reason != ""},
+		}).Where(schema.CommentMessageTableIDCol.Eq(commentID)).
+			Returning(schema.CommentMessageTableDeleteDateCol).Executor().ScanValContext(ctx, &deletedAt)
 
 		return errutil.Wrap(err, "mark comment deleted")
 	})
-	if err != nil || !changed {
+	if err != nil || !notify {
 		return err
 	}
 
-	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentFollowupTimeout)
+	followup, cancel := context.WithTimeout(context.WithoutCancel(ctx), recipientTimeout)
 	defer cancel()
 
-	if err := s.notifyCommentDeleted(followup, author, byUserID, reason); err != nil {
-		slog.ErrorContext(
-			followup,
-			"comment deletion notification failed",
-			commentIDLogKey,
-			commentID,
-			errorLogKey,
-			err,
-		)
+	if err := publishDeletion(
+		followup,
+		broker,
+		deletionNotice{CommentID: commentID, DeletedAt: deletedAt},
+	); err != nil {
+		slog.ErrorContext(followup, "publish comment deletion", commentIDLogKey, commentID, errorLogKey, err)
 	}
 
 	return nil
@@ -382,19 +401,14 @@ func (s *Repository) RestoreMessage(ctx context.Context, commentID int64) error 
 func (s *Repository) UpdateMessage(
 	ctx context.Context,
 	commentID, byUserID int64,
-	message string,
+	message, expected string,
 ) (sql.NullTime, error) {
 	var updated sql.NullTime
 
 	err := s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
-		var row struct {
-			AuthorID           sql.NullInt64                           `db:"author_id"`
-			Deleted            bool                                    `db:"deleted"`
-			ModeratorAttention schema.CommentMessageModeratorAttention `db:"moderator_attention"`
-			CreatedAt          time.Time                               `db:"datetime"`
-		}
+		var row schema.CommentMessageRow
 
-		found, err := tx.Select(
+		found, err := tx.Select(schema.CommentMessageTableMessageCol, schema.CommentMessageTableUpdatedAtCol,
 			schema.CommentMessageTableAuthorIDCol,
 			schema.CommentMessageTableDeletedCol,
 			schema.CommentMessageTableModeratorAttentionCol,
@@ -402,7 +416,8 @@ func (s *Repository) UpdateMessage(
 		).
 			From(schema.CommentMessageTable).
 			Where(schema.CommentMessageTableIDCol.Eq(commentID)).
-			ForUpdate(goqu.Wait).ScanStructContext(ctx, &row)
+			ForUpdate(goqu.Wait).
+			ScanStructContext(ctx, &row)
 		if err != nil {
 			return fmt.Errorf("comments.UpdateMessage: scan result: %w", err)
 		}
@@ -423,6 +438,16 @@ func (s *Repository) UpdateMessage(
 			return ErrMessageLocked
 		}
 
+		if row.Message == message {
+			updated = row.UpdatedAt
+
+			return nil
+		}
+
+		if row.Message != expected {
+			return ErrMessageChanged
+		}
+
 		set := goqu.Record{schema.CommentMessageTableMessageColName: message}
 		if time.Since(row.CreatedAt) > commentEditGracePeriod {
 			set[schema.CommentMessageTableUpdatedAtColName] = schema.Now()
@@ -441,13 +466,20 @@ func (s *Repository) UpdateMessage(
 	return updated, err
 }
 
+type Deletion struct{ Removed, TopicDeleted bool }
+
 // DeleteMessageByAuthor removes the author's own comment: a hard delete when nothing hangs off
 // it, a tombstone (deleted flag, no reason, no PM) when it has replies so the thread stays
 // readable. Idempotent if already deleted.
-func (s *Repository) DeleteMessageByAuthor(ctx context.Context, commentID, byUserID int64) error {
-	return s.withCommentTx(ctx, func(tx *goqu.TxDatabase) error {
-		return deleteByAuthor(ctx, tx, commentID, byUserID)
-	})
+func (s *Repository) DeleteMessageByAuthor(ctx context.Context, commentID, byUserID int64) (Deletion, error) {
+	var result Deletion
+
+	err := s.withCommentTx(
+		ctx,
+		func(tx *goqu.TxDatabase) error { return deleteByAuthor(ctx, tx, commentID, byUserID, &result) },
+	)
+
+	return result, err
 }
 
 func (s *Repository) UserVote(ctx context.Context, userID, commentID int64) (int32, error) {
@@ -756,7 +788,7 @@ func insertComment(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) (i
 		return 0, err
 	}
 
-	err = updateTopicView(ctx, tx, opts.TypeID, opts.ItemID, opts.UserID)
+	err = updateTopicView(ctx, tx, opts.TypeID, opts.ItemID, opts.UserID, schema.Now())
 	if err != nil {
 		return 0, err
 	}
@@ -776,51 +808,23 @@ func updateMessageRepliesCount(ctx context.Context, tx *goqu.TxDatabase, message
 	return errutil.Wrap(err, "update comment reply count")
 }
 
-func updateTopicView(
-	ctx context.Context, tx *goqu.TxDatabase, typeID schema.CommentMessageType, itemID, userID int64,
-) error {
-	_, err := tx.Insert(schema.CommentTopicViewTable).Rows(goqu.Record{
-		schema.CommentTopicViewTableUserIDColName:    userID,
-		schema.CommentTopicViewTableTypeIDColName:    typeID,
-		schema.CommentTopicViewTableItemIDColName:    itemID,
-		schema.CommentTopicViewTableTimestampColName: schema.Now(),
-	}).OnConflict(topicViewConflict()).Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "comments.UpdateTopicView: execute statement")
-}
-
 func (s *Repository) AssertItem(
 	ctx context.Context,
 	typeID schema.CommentMessageType,
 	itemID int64,
 ) error {
-	var (
-		err     error
-		val     int
-		success bool
-	)
+	return checkTarget(ctx, s.db.Select(goqu.V(1)), typeID, itemID)
+}
 
-	switch typeID {
+func checkTarget(ctx context.Context, target *goqu.SelectDataset, kind schema.CommentMessageType, id int64) error {
+	switch kind {
 	case schema.CommentMessageTypeIDPictures:
-		return checkPicture(ctx, s.db.From(schema.PictureTable), itemID)
-
-	case schema.CommentMessageTypeIDItems:
-		success, err = s.db.Select(goqu.L("1")).From(schema.ItemTable).
-			Where(schema.ItemTableIDCol.Eq(itemID)).ScanValContext(ctx, &val)
-
-	case schema.CommentMessageTypeIDVotings:
-		success, err = s.db.Select(goqu.L("1")).From(schema.VotingTable).
-			Where(schema.VotingTableIDCol.Eq(itemID)).ScanValContext(ctx, &val)
-
-	case schema.CommentMessageTypeIDArticles:
-		success, err = s.db.Select(goqu.L("1")).From(schema.ArticleTable).
-			Where(schema.ArticleTableIDCol.Eq(itemID), schema.ArticleTableEnabledCol).ScanValContext(ctx, &val)
-
+		return checkPicture(ctx, target.From(schema.PictureTable), id)
 	case schema.CommentMessageTypeIDForums:
 		var topicStatus schema.ForumsTopicStatus
 
-		success, err = s.db.Select(schema.ForumsTopicsTableStatusCol).From(schema.ForumsTopicsTable).
-			Where(schema.ForumsTopicsTableIDCol.Eq(itemID)).ScanValContext(ctx, &topicStatus)
+		success, err := target.Select(schema.ForumsTopicsTableStatusCol).From(schema.ForumsTopicsTable).
+			Where(schema.ForumsTopicsTableIDCol.Eq(id)).ScanValContext(ctx, &topicStatus)
 		if err != nil {
 			return fmt.Errorf("comments.AssertItem: scan result: %w", err)
 		}
@@ -839,11 +843,20 @@ func (s *Repository) AssertItem(
 
 		return nil
 
+	case schema.CommentMessageTypeIDItems:
+		target = target.From(schema.ItemTable).Where(schema.ItemTableIDCol.Eq(id))
+	case schema.CommentMessageTypeIDVotings:
+		target = target.From(schema.VotingTable).Where(schema.VotingTableIDCol.Eq(id))
+	case schema.CommentMessageTypeIDArticles:
+		target = target.From(schema.ArticleTable).Where(schema.ArticleTableIDCol.Eq(id), schema.ArticleTableEnabledCol)
 	default:
 		return errInvalidType
 	}
 
-	if !success {
+	var val int
+
+	success, err := target.ScanValContext(ctx, &val)
+	if err == nil && !success {
 		return sql.ErrNoRows
 	}
 
@@ -921,24 +934,6 @@ func (s *Repository) RefreshRepliesCount(ctx context.Context) (int64, error) {
 	affected, err := res.RowsAffected()
 
 	return affected, errutil.Wrap(err, "read refreshed reply count")
-}
-
-func (s *Repository) SetSubscriptionSent(
-	ctx context.Context,
-	typeID schema.CommentMessageType,
-	itemID, subscriberID int64,
-	sent bool,
-) error {
-	_, err := s.db.Update(schema.CommentTopicSubscribeTable).
-		Set(goqu.Record{schema.CommentTopicSubscribeTableSentColName: sent}).
-		Where(
-			schema.CommentTopicSubscribeTableTypeIDCol.Eq(typeID),
-			schema.CommentTopicSubscribeTableItemIDCol.Eq(itemID),
-			schema.CommentTopicSubscribeTableUserIDCol.Eq(subscriberID),
-		).
-		Executor().ExecContext(ctx)
-
-	return errutil.Wrap(err, "comments.SetSubscriptionSent: execute statement")
 }
 
 func (s *Repository) CleanBrokenMessages(ctx context.Context) (int64, error) {
@@ -1278,31 +1273,6 @@ func (s *Repository) Message(
 	return &row, nil
 }
 
-func (s *Repository) IsNewMessage(
-	ctx context.Context,
-	typeID schema.CommentMessageType,
-	itemID int64,
-	msgTime time.Time,
-	userID int64,
-) (bool, error) {
-	var success bool
-
-	success, err := s.db.Select(goqu.L("1")).
-		From(schema.CommentTopicViewTable).
-		Where(
-			schema.CommentTopicViewTableTypeIDCol.Eq(typeID),
-			schema.CommentTopicViewTableItemIDCol.Eq(itemID),
-			schema.CommentTopicViewTableUserIDCol.Eq(userID),
-			schema.CommentTopicViewTableTimestampCol.Gte(msgTime),
-		).
-		ScanValContext(ctx, &success)
-	if err != nil {
-		return false, fmt.Errorf("comments.IsNewMessage: scan result: %w", err)
-	}
-
-	return !success, nil
-}
-
 func itemMessageRoute(itemID int64, itemTypeID schema.ItemTableItemTypeID) ([]string, error) {
 	switch itemTypeID {
 	case schema.ItemTableItemTypeIDTwins:
@@ -1372,6 +1342,10 @@ func (s *Repository) Paginator(request Request) *util.Paginator {
 			schema.CommentMessageTableTypeIDCol.Eq(schema.CommentMessageTypeIDPictures),
 			goqu.L("EXISTS ?", matches),
 		)
+	}
+
+	if request.ExcludeDeleted {
+		sqSelect = sqSelect.Where(schema.CommentMessageTableDeletedCol.IsFalse())
 	}
 
 	if request.NoParents {
@@ -1511,41 +1485,6 @@ func DeleteTopicTx(ctx context.Context, tx *goqu.TxDatabase, typeID schema.Comme
 	return nil
 }
 
-// notifyCommentDeleted tells the comment's author a moderator removed it, with the reason and the
-// standard appeal line (DSA Art. 17). No-op when the author deleted their own comment or has left.
-func (s *Repository) notifyCommentDeleted(
-	ctx context.Context,
-	authorID sql.NullInt64,
-	byUserID int64,
-	reason string,
-) error {
-	if !authorID.Valid || authorID.Int64 == byUserID {
-		return nil
-	}
-
-	notDeleted := false
-
-	author, err := s.userRepository.User(
-		ctx,
-		&query.UserListOptions{ID: authorID.Int64, Deleted: &notDeleted},
-		users.UserFields{},
-		users.OrderByNone,
-	)
-	if err != nil && !errors.Is(err, users.ErrUserNotFound) {
-		return fmt.Errorf("comments.notifyCommentDeleted: User: %w", err)
-	}
-
-	if author == nil {
-		return nil
-	}
-
-	return errutil.Wrap(s.messageRepository.CreateModerationMessageFromTemplate(
-		ctx, 0, author.ID, "pm/comment-deleted",
-		map[string]any{"Reason": reason},
-		author.Language,
-	), "comments.notifyCommentDeleted: CreateModerationMessageFromTemplate")
-}
-
 // A topic may not have a statistics row yet. Serialize recounts even for the first two posts.
 func lockTopic(ctx context.Context, tx *goqu.TxDatabase, kind schema.CommentMessageType, itemID int64) error {
 	_, err := tx.Select(goqu.Func("pg_advisory_xact_lock", kind, itemID)).Executor().ExecContext(ctx)
@@ -1680,7 +1619,7 @@ func (s *Repository) withCommentTx(ctx context.Context, mutate func(*goqu.TxData
 	return errutil.Wrap(tx.Commit(), "commit comment transaction")
 }
 
-func deleteByAuthor(ctx context.Context, tx *goqu.TxDatabase, commentID, byUserID int64) error {
+func deleteByAuthor(ctx context.Context, tx *goqu.TxDatabase, commentID, byUserID int64, result *Deletion) error {
 	var row schema.CommentMessageRow
 
 	found, err := tx.Select(
@@ -1732,7 +1671,21 @@ func deleteByAuthor(ctx context.Context, tx *goqu.TxDatabase, commentID, byUserI
 		return errutil.Wrap(err, "comments.DeleteMessageByAuthor: execute statement")
 	}
 
-	return deleteLeafComment(ctx, tx, row)
+	if err := deleteLeafComment(ctx, tx, row); err != nil {
+		return err
+	}
+
+	result.Removed = true
+	if row.TypeID == schema.CommentMessageTypeIDForums {
+		_, err = tx.From(schema.ForumsTopicsTable).
+			Select(schema.ForumsTopicsTableStatusCol.Eq(schema.ForumsTopicStatusDeleted)).
+			Where(schema.ForumsTopicsTableIDCol.Eq(row.ItemID)).
+			ScanValContext(ctx, &result.TopicDeleted)
+
+		return errutil.Wrap(err, "read retired topic")
+	}
+
+	return nil
 }
 
 func expiredComment() exp.Expression {
@@ -1852,6 +1805,7 @@ func updateForumMessages(
 
 func (s *Repository) columns(fetchMessage, fetchVote, fetchIP bool) []any {
 	columns := []any{
+		schema.CommentMessageTableRepliesCountCol,
 		schema.CommentMessageTableIDCol, schema.CommentMessageTableTypeIDCol,
 		schema.CommentMessageTableItemIDCol, schema.CommentMessageTableParentIDCol,
 		schema.CommentMessageTableDatetimeCol, schema.CommentMessageTableUpdatedAtCol,
@@ -1933,28 +1887,16 @@ func checkPicture(ctx context.Context, ds *goqu.SelectDataset, id int64) error {
 }
 
 func lockCommentTarget(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions) error {
-	if opts.TypeID == schema.CommentMessageTypeIDPictures {
-		if err := checkPicture(ctx, tx.From(schema.PictureTable).ForShare(goqu.Wait), opts.ItemID); err != nil {
-			return err
-		}
+	err := checkTarget(ctx, tx.Select(goqu.V(1)).ForShare(goqu.Wait), opts.TypeID, opts.ItemID)
+	if opts.TypeID == schema.CommentMessageTypeIDForums && errors.Is(err, sql.ErrNoRows) {
+		return ErrForumsTopicClosed
 	}
 
-	if opts.TypeID == schema.CommentMessageTypeIDForums {
-		// A topic can be closed or purged after the request was validated.
-		var status schema.ForumsTopicStatus
-
-		found, err := tx.Select(schema.ForumsTopicsTableStatusCol).From(schema.ForumsTopicsTable).
-			Where(schema.ForumsTopicsTableIDCol.Eq(opts.ItemID)).ForShare(goqu.Wait).ScanValContext(ctx, &status)
-		if err != nil {
-			return fmt.Errorf("lock forum topic: %w", err)
-		}
-
-		if !found || status != schema.ForumsTopicStatusNormal {
-			return ErrForumsTopicClosed
-		}
+	if err != nil {
+		return err
 	}
 
-	if opts.ParentID <= 0 {
+	if opts.ParentID == 0 {
 		return nil
 	}
 
@@ -1981,4 +1923,23 @@ func lockCommentTarget(ctx context.Context, tx *goqu.TxDatabase, opts AddOptions
 	}
 
 	return nil
+}
+
+func updateTopicView(
+	ctx context.Context, tx *goqu.TxDatabase, typeID schema.CommentMessageType, itemID, userID int64, boundary any,
+) error {
+	_, err := tx.Insert(schema.CommentTopicViewTable).Rows(goqu.Record{
+		schema.CommentTopicViewTableUserIDColName:    userID,
+		schema.CommentTopicViewTableTypeIDColName:    typeID,
+		schema.CommentTopicViewTableItemIDColName:    itemID,
+		schema.CommentTopicViewTableTimestampColName: boundary,
+	}).OnConflict(goqu.DoUpdate(schema.CommentTopicViewTableUserIDColName+","+
+		schema.CommentTopicViewTableTypeIDColName+","+schema.CommentTopicViewTableItemIDColName,
+		goqu.Record{
+			schema.CommentTopicViewTableTimestampColName: schema.Excluded(schema.CommentTopicViewTableTimestampColName),
+		}).
+		Where(schema.CommentTopicViewTableTimestampCol.Lt(schema.Excluded(schema.CommentTopicViewTableTimestampColName))),
+	).Executor().ExecContext(ctx)
+
+	return errutil.Wrap(err, "comments.UpdateTopicView: execute statement")
 }

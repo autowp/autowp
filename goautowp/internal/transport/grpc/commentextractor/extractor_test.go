@@ -30,7 +30,7 @@ func newTestExtractor(
   CREATE TEMP TABLE comment_message (
    id bigint, type_id integer, item_id bigint, parent_id bigint,
    datetime timestamptz, updated_at timestamptz, deleted boolean,
-   moderator_attention integer, author_id bigint, ip inet, message text, vote integer
+   moderator_attention integer, author_id bigint, ip inet, message text, vote integer,replies_count integer default 0
   );
   CREATE TEMP TABLE comment_vote (user_id bigint, comment_id bigint, vote integer);
   CREATE TEMP TABLE comment_topic_view (user_id bigint, type_id integer, item_id bigint, timestamp timestamptz);
@@ -229,4 +229,29 @@ func TestExtractMessageReadFailure(t *testing.T) {
 		"canceled reads must release their connections")
 
 	db.Logger(nil)
+}
+
+func TestReplyBounds(t *testing.T) {
+	t.Parallel()
+	extractor, row, _, pool := newTestExtractor(t)
+	_, err := pool.ExecContext(t.Context(), `DELETE FROM comment_message WHERE id>1;
+ INSERT INTO comment_message(id,type_id,item_id,parent_id,datetime,replies_count,deleted,moderator_attention)
+ SELECT n,1,10,1,'2021-01-01',0,false,0 FROM generate_series(2,52) n;
+ INSERT INTO comment_message(id,type_id,item_id,parent_id,datetime,replies_count,deleted,moderator_attention)
+ SELECT n,1,10,n-1,'2021-01-01',1,false,0 FROM generate_series(53,80) n;`)
+	require.NoError(t, err)
+
+	row.RepliesCount = 51
+	root, err := extractor.Extract(t.Context(), row, 0, nil, false, &pb.CommentMessageFields{Replies: true})
+	require.NoError(t, err)
+	require.Len(t, root.GetReplies(), 50)
+	require.True(t, root.GetHasMoreReplies())
+
+	for range 21 {
+		require.NotEmpty(t, root.GetReplies())
+		root = root.GetReplies()[0]
+	}
+
+	require.Empty(t, root.GetReplies())
+	require.True(t, root.GetHasMoreReplies())
 }

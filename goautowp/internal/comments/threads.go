@@ -10,12 +10,15 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
+	"golang.org/x/sync/errgroup"
 )
 
-const MaxReplies = 500
+const (
+	MaxReplies    = 50
+	maxReplyDepth = 21
+)
 
-// ReplyRows follows each parent only within its discussion. UNION deduplicates
-// overlapping roots and terminates even if a damaged parent chain loops.
+// ReplyRows bounds recursion even for cycles and deduplicates overlapping branches in the outer query.
 func (s *Repository) ReplyRows(ctx context.Context, ids []int64, fields Request) ([]*schema.CommentMessageRow, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -30,11 +33,18 @@ func (s *Repository) ReplyRows(ctx context.Context, ids []int64, fields Request)
 	id := schema.CommentMessageTableIDCol
 	keys := s.db.From(schema.CommentMessageTable).
 		Select(id, schema.CommentMessageTableTypeIDCol, schema.CommentMessageTableItemIDCol)
-	root := keys.Where(id.In(ids))
-	child := keys.Where(schema.CommentMessageTableParentIDCol.Eq(tree.Col(schema.CommentMessageTableIDColName)),
-		schema.CommentMessageTableTypeIDCol.Eq(tree.Col(schema.CommentMessageTableTypeIDColName)),
-		schema.CommentMessageTableItemIDCol.Eq(tree.Col(schema.CommentMessageTableItemIDColName))).
-		Order(schema.CommentMessageTableDatetimeCol.Desc(), id.Desc()).Limit(MaxReplies).As(childAlias)
+
+	const depth = "depth"
+
+	root := keys.SelectAppend(goqu.L("0").As(depth)).Where(id.In(ids))
+	child := keys.SelectAppend(goqu.L("? + 1", tree.Col(depth)).As(depth)).
+		Where(tree.Col(depth).Lt(maxReplyDepth),
+			schema.CommentMessageTableParentIDCol.Eq(tree.Col(schema.CommentMessageTableIDColName)),
+			schema.CommentMessageTableTypeIDCol.Eq(tree.Col(schema.CommentMessageTableTypeIDColName)),
+			schema.CommentMessageTableItemIDCol.Eq(tree.Col(schema.CommentMessageTableItemIDColName))).
+		Order(schema.CommentMessageTableDatetimeCol.Desc(), id.Desc()).
+		Limit(MaxReplies).
+		As(childAlias)
 	step := s.db.From(tree).Join(goqu.Lateral(child), goqu.On(goqu.V(true))).Select(goqu.T(childAlias).All())
 
 	var rows []*schema.CommentMessageRow
@@ -92,40 +102,57 @@ func (s *Repository) MessageRoutes(ctx context.Context, rows []*schema.CommentMe
 		ids[row.TypeID] = append(ids[row.TypeID], row.ItemID)
 	}
 
-	pictures, err := routeKeys[string](
-		ctx,
-		s.db,
-		schema.PictureTable,
-		schema.PictureTableIDCol,
-		schema.PictureTableIdentityCol,
-		ids[schema.CommentMessageTypeIDPictures],
+	var (
+		pictures, articles map[int64]string
+		items              map[int64]schema.ItemTableItemTypeID
 	)
-	if err != nil {
-		return nil, err
-	}
 
-	items, err := routeKeys[schema.ItemTableItemTypeID](
-		ctx,
-		s.db,
-		schema.ItemTable,
-		schema.ItemTableIDCol,
-		schema.ItemTableItemTypeIDCol,
-		ids[schema.CommentMessageTypeIDItems],
-	)
-	if err != nil {
-		return nil, err
-	}
+	group, ctx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		var err error
 
-	articles, err := routeKeys[string](
-		ctx,
-		s.db,
-		schema.ArticleTable,
-		schema.ArticleTableIDCol,
-		schema.ArticleTableCatnameCol,
-		ids[schema.CommentMessageTypeIDArticles],
-	)
-	if err != nil {
-		return nil, err
+		pictures, err = routeKeys[string](
+			ctx,
+			s.db,
+			schema.PictureTable,
+			schema.PictureTableIDCol,
+			schema.PictureTableIdentityCol,
+			ids[schema.CommentMessageTypeIDPictures],
+		)
+
+		return err
+	})
+	group.Go(func() error {
+		var err error
+
+		items, err = routeKeys[schema.ItemTableItemTypeID](
+			ctx,
+			s.db,
+			schema.ItemTable,
+			schema.ItemTableIDCol,
+			schema.ItemTableItemTypeIDCol,
+			ids[schema.CommentMessageTypeIDItems],
+		)
+
+		return err
+	})
+	group.Go(func() error {
+		var err error
+
+		articles, err = routeKeys[string](
+			ctx,
+			s.db,
+			schema.ArticleTable,
+			schema.ArticleTableIDCol,
+			schema.ArticleTableCatnameCol,
+			ids[schema.CommentMessageTypeIDArticles],
+		)
+
+		return err
+	})
+
+	if err := group.Wait(); err != nil {
+		return nil, fmt.Errorf("read route batches: %w", err)
 	}
 
 	routes := make(map[int64][]string, len(rows))

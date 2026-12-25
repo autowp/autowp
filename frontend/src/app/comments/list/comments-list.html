@@ -11,16 +11,18 @@
       }
       @if (row.user; as user) {
         <app-user [user]="user" />
+      } @else if (row.message.authorId && row.message.authorId !== '0') {
+        <span>#{{ row.message.authorId }}</span>
       } @else {
         <span i18n>Anonymous</span>
       }
     </div>
     <div class="photo">
       @if (row.user; as user) {
-        @if (!user.deleted) {
+        @if (!user.deleted && (user.avatar || user.gravatar)) {
           <a
             class="photo"
-            [attr.aria-label]="user.name"
+            [attr.aria-label]="user.name || `#${user.id}`"
             [routerLink]="['/users', user.identity ? user.identity : `user${user.id}`]"
           >
             @if (user.avatar) {
@@ -70,7 +72,7 @@
         </div>
       }
       @if (canRemoveComments() || row.message.deleted) {
-        <p class="alert alert-warning deleted-message" i18n>Message deleted by site administration</p>
+        <p class="alert alert-warning deleted-message" i18n>Deleted</p>
       }
       <div>
         @if (row.canVote && !row.message.deleted) {
@@ -93,6 +95,7 @@
               [class.zero]="row.message.vote === 0"
               (click)="showVotes(row.message)"
             >
+              <span class="visually-hidden" i18n>Votes</span>
               {{ (row.message.vote > 0 ? '+' : '') + row.message.vote }}
             </button>
             <button
@@ -112,6 +115,7 @@
           <span class="vote">
             <i class="bi bi-hand-thumbs-up me-1" aria-hidden="true"></i>
             <button type="button" class="btn btn-link p-0 border-0 value me-1" (click)="showVotes(row.message)">
+              <span class="visually-hidden" i18n>Votes</span>
               {{ row.message.vote }}
             </button>
             <i class="bi bi-hand-thumbs-down me-1" aria-hidden="true"></i>
@@ -204,7 +208,7 @@
           </a>
         }
         @if (row.message.ipAddress) {
-          <i class="float-end bi bi-eye ip-address" aria-hidden="true" [ngbTooltip]="row.message.ipAddress"></i>
+          <span class="float-end ip-address">{{ row.message.ipAddress }}</span>
         }
         @if (row.message.moderatorAttention === ModeratorAttention.REQUIRED) {
           <div class="moderator-attention-sign">
@@ -214,6 +218,15 @@
         }
       </div>
     </div>
+    @if (row.message.hasMoreReplies) {
+      <a
+        routerLink="."
+        queryParamsHandling="merge"
+        i18n
+        [queryParams]="{comment_parent: row.message.id, reply_page: deep() === 21 ? 1 : 2}"
+        >More</a
+      >
+    }
     @if (deep() < 21) {
       <div class="replies">
         @if (row.message.replies?.length) {
@@ -224,6 +237,7 @@
             [typeID]="typeID()"
             [messages]="row.message.replies ?? []"
             [deep]="deep() + 1"
+            (removed)="removed.emit($event)"
             (sent)="onSent($event)"
           />
         }
