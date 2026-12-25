@@ -73,9 +73,10 @@ export class ForumsTopic {
     this.topicResource.hasValue() ? this.topicResource.value() : undefined,
   );
 
+  readonly #themeId = computed(() => this.topicData()?.themeId);
   protected readonly themeResource = rxResource({
     id: `forums-topic-theme-${this.#topicID()}${this.auth.account() ?? ''}-${this.auth.roles()?.join('-') ?? ''}`,
-    params: () => (this.topicData() ? {themeId: this.topicData()?.themeId, session: this.#session()} : undefined),
+    params: () => (this.#themeId() ? {themeId: this.#themeId(), session: this.#session()} : undefined),
     stream: ({params: {themeId}}) => this.#grpc.getTheme(new GetThemeRequest({id: themeId})),
   });
 
