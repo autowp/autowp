@@ -1,7 +1,6 @@
 package pictures
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -1811,15 +1810,34 @@ type NameDataOptions struct {
 func (s *Repository) NameData(
 	ctx context.Context, rows []*schema.PictureRow, options NameDataOptions,
 ) (map[int64]PictureNameFormatterOptions, error) {
-	var (
-		result = make(map[int64]PictureNameFormatterOptions, len(rows))
-		// prefetch
-		itemIDs        = make(map[int64]int32)
-		perspectiveIDs = make(map[int32]bool)
-	)
+	result := make(map[int64]PictureNameFormatterOptions, len(rows))
+	ids := make([]int64, 0, len(rows))
 
-	if err := s.collectNameIDs(ctx, rows, itemIDs, perspectiveIDs); err != nil {
+	for _, row := range rows {
+		if row.Name.Valid && row.Name.String != "" {
+			result[row.ID] = PictureNameFormatterOptions{Name: row.Name.String}
+		} else {
+			ids = append(ids, row.ID)
+		}
+	}
+
+	if len(ids) == 0 {
+		return result, nil
+	}
+
+	links, err := s.nameLinks(ctx, ids)
+	if err != nil {
 		return nil, err
+	}
+
+	itemIDs := make(map[int64]bool)
+	perspectiveIDs := make(map[int32]bool)
+
+	for _, link := range links {
+		itemIDs[link.ItemID] = true
+		if link.PerspectiveID.Valid && util.Contains(prefixedPerspectives, link.PerspectiveID.Int32) {
+			perspectiveIDs[link.PerspectiveID.Int32] = true
+		}
 	}
 
 	itemsCache := make(map[int64]items.ItemNameFormatterOptions)
@@ -1863,51 +1881,18 @@ func (s *Repository) NameData(
 		return nil, err
 	}
 
-	for _, row := range rows {
-		if row.Name.Valid && row.Name.String != "" {
-			result[row.ID] = PictureNameFormatterOptions{
-				Name: row.Name.String,
-			}
+	for _, id := range ids {
+		result[id] = PictureNameFormatterOptions{Items: []PictureNameFormatterItem{}}
+	}
 
-			continue
-		}
-
-		pictureItemRows, err := s.PictureItems(ctx, &query.PictureItemListOptions{
-			PictureID: row.ID,
-			TypeID:    schema.PictureItemTypeContent,
-		}, PictureItemOrderByNone, 0)
-		if err != nil {
-			return nil, err
-		}
-
-		slices.SortFunc(pictureItemRows, func(rowA, rowB *schema.PictureItemRow) int {
-			return cmp.Compare(itemIDs[rowA.ItemID], itemIDs[rowB.ItemID])
+	for _, link := range links {
+		name := result[link.PictureID]
+		name.Items = append(name.Items, PictureNameFormatterItem{
+			Item:        itemsCache[link.ItemID],
+			ItemTypeID:  itemTypes[link.ItemID],
+			Perspective: perspectives[link.PerspectiveID.Int32],
 		})
-
-		resultItems := make([]PictureNameFormatterItem, 0)
-
-		for _, pictureItemRow := range pictureItemRows {
-			itemID := pictureItemRow.ItemID
-			perspectiveID := pictureItemRow.PerspectiveID
-
-			item := itemsCache[itemID]
-
-			perspective := ""
-
-			if perspectiveID.Valid {
-				perspective = perspectives[perspectiveID.Int32]
-			}
-
-			resultItems = append(resultItems, PictureNameFormatterItem{
-				Item:        item,
-				ItemTypeID:  itemTypes[itemID],
-				Perspective: perspective,
-			})
-		}
-
-		result[row.ID] = PictureNameFormatterOptions{
-			Items: resultItems,
-		}
+		result[link.PictureID] = name
 	}
 
 	return result, nil
@@ -3331,40 +3316,25 @@ func (s *Repository) multipleItemFilename(
 	return prefixedFilename(result)
 }
 
-func (s *Repository) collectNameIDs(
-	ctx context.Context,
-	rows []*schema.PictureRow,
-	itemIDs map[int64]int32,
-	perspectiveIDs map[int32]bool,
-) error {
-	for _, row := range rows {
-		var pictureItemRows []schema.PictureItemRow
+func (s *Repository) nameLinks(ctx context.Context, pictureIDs []int64) ([]schema.PictureItemRow, error) {
+	var links []schema.PictureItemRow
 
-		err := s.db.Select(
-			schema.PictureItemTableItemIDCol, schema.PictureItemTableCropLeftCol,
-			schema.PictureItemTablePerspectiveIDCol,
+	err := s.db.From(schema.PictureItemTable).
+		Select(
+			schema.PictureItemTablePictureIDCol, schema.PictureItemTableItemIDCol, schema.PictureItemTablePerspectiveIDCol,
 		).
-			From(schema.PictureItemTable).
-			Where(
-				schema.PictureItemTablePictureIDCol.Eq(row.ID),
-				schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeContent),
-			).
-			ScanStructsContext(ctx, &pictureItemRows)
-		if err != nil {
-			return fmt.Errorf("read picture items: %w", err)
-		}
+		Where(
+			schema.PictureItemTablePictureIDCol.In(pictureIDs),
+			schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeContent),
+		).
+		Order(
+			schema.PictureItemTablePictureIDCol.Asc(),
+			goqu.COALESCE(schema.PictureItemTableCropLeftCol, 0).Asc(),
+			schema.PictureItemTableItemIDCol.Asc(),
+		).
+		ScanStructsContext(ctx, &links)
 
-		for _, pictureItemRow := range pictureItemRows {
-			itemIDs[pictureItemRow.ItemID] = util.NullInt32ToScalar(pictureItemRow.CropLeft)
-
-			if pictureItemRow.PerspectiveID.Valid &&
-				util.Contains(prefixedPerspectives, pictureItemRow.PerspectiveID.Int32) {
-				perspectiveIDs[pictureItemRow.PerspectiveID.Int32] = true
-			}
-		}
-	}
-
-	return nil
+	return links, errutil.Wrap(err, "read picture name links")
 }
 
 func (s *Repository) attachPictureItems(ctx context.Context, pictureID int64, opts UploadOptions) error {

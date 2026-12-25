@@ -785,3 +785,44 @@ func TestTruncatedImageHeader(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalidImage)
 	}
 }
+
+func TestNameDataOrdersContentPerPicture(t *testing.T) {
+	t.Parallel()
+
+	db, repo := repository(t)
+	userID := createRandomUser(t, db)
+	vehicle := schema.ItemRow{ItemTypeID: schema.ItemTableItemTypeIDVehicle}
+	firstItem, err := repo.itemsRepository.CreateItem(t.Context(), vehicle, "First", userID)
+	require.NoError(t, err)
+	secondItem, err := repo.itemsRepository.CreateItem(t.Context(), vehicle, "Second", userID)
+	require.NoError(t, err)
+
+	rows := make([]*schema.PictureRow, 0, 2)
+
+	for _, left := range []int{20, 0} {
+		id := createTestPicture(t, db, sql.NullInt64{})
+		rows = append(rows, &schema.PictureRow{ID: id})
+
+		for itemID, cropLeft := range map[int64]int{firstItem: left, secondItem: 0} {
+			_, err := db.Insert(schema.PictureItemTable).Rows(goqu.Record{
+				schema.PictureItemTablePictureIDColName: id,
+				schema.PictureItemTableTypeColName:      schema.PictureItemTypeContent,
+				schema.PictureItemTableItemIDColName:    itemID,
+				schema.PictureItemTableCropLeftColName:  cropLeft,
+			}).Executor().ExecContext(t.Context())
+			require.NoError(t, err)
+		}
+	}
+
+	opts := NameDataOptions{Language: schema.EnglishLanguageCode}
+	batch, err := repo.NameData(t.Context(), rows, opts)
+	require.NoError(t, err)
+
+	for i, row := range rows {
+		single, err := repo.NameData(t.Context(), []*schema.PictureRow{row}, opts)
+		require.NoError(t, err)
+		require.Equal(t, single[row.ID], batch[row.ID])
+		require.Len(t, batch[row.ID].Items, 2)
+		require.Equal(t, []string{"Second", "First"}[i], batch[row.ID].Items[0].Item.Name)
+	}
+}
