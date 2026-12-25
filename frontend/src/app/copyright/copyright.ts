@@ -3,7 +3,7 @@ import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {form, FormField, maxLength, required, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, maxLength, required, submit} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
 import {ContentReportEntityType, ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
@@ -116,6 +116,7 @@ export class Copyright implements OnInit {
     workDescription: '',
   });
   protected readonly reportForm = form(this.#reportFormModel, (path) => {
+    disabled(path, {when: ({state}) => state.submitting()});
     required(path.accurate);
     required(path.email);
     required(path.goodFaith);
@@ -131,6 +132,7 @@ export class Copyright implements OnInit {
   protected readonly appealForm = form(this.#appealFormModel, (path) => {
     required(path.email);
     required(path.name);
+    disabled(path, {when: ({state}) => state.submitting()});
     required(path.reason);
     required(path.statementAccurate);
     required(path.url);
@@ -154,6 +156,7 @@ export class Copyright implements OnInit {
   }
 
   protected setMode(mode: Mode): void {
+    if (this.submitting()) return;
     this.mode.set(mode);
     this.sent.set(false);
     this.invalidParams.set({});

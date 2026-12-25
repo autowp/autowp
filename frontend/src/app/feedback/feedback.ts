@@ -1,9 +1,9 @@
 import type {OnInit} from '@angular/core';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {form, FormField, maxLength, required, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, maxLength, required, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {CreateFeedbackRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
@@ -26,6 +26,7 @@ import {ToastsService} from '../toasts/toasts.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Feedback implements OnInit {
+  readonly #destroyRef = inject(DestroyRef);
   readonly #autowpClient = inject(AutowpClient);
   readonly #router = inject(Router);
   readonly #reCaptchaService = inject(ReCaptchaService);
@@ -47,6 +48,7 @@ export class Feedback implements OnInit {
   readonly #model = signal({captcha: '', email: '', message: '', name: ''});
 
   protected readonly form = form(this.#model, (path) => {
+    disabled(path, {when: ({state}) => state.submitting()});
     required(path.captcha, {when: () => this.captchaRequired()});
     required(path.email);
     maxLength(path.email, 255);
@@ -80,8 +82,11 @@ export class Feedback implements OnInit {
             }),
           ),
         );
-        void this.#router.navigate(['/feedback/sent']);
+        if (!this.#destroyRef.destroyed && !this.#router.currentNavigation()) {
+          void this.#router.navigate(['/feedback/sent']);
+        }
       } catch (error: unknown) {
+        if (this.#destroyRef.destroyed) return;
         const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
         if (violations.length > 0) {
           this.invalidParams.set(fieldViolations2InvalidParams(violations));

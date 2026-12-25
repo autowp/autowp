@@ -7,6 +7,7 @@
     i18n-ngbTooltip
     ngbTooltip="Report"
     [class.btn-sm]="!large()"
+    [disabled]="form().submitting()"
     (click)="toggle()"
   >
     <i class="bi bi-flag" aria-hidden="true" [class.fs-1]="large()"></i>
@@ -50,7 +51,7 @@
       <button type="submit" class="btn btn-primary btn-sm" [disabled]="form().submitting() || form().invalid()">
         <ng-container i18n>Send report</ng-container>
       </button>
-      <button type="button" class="btn btn-link btn-sm" (click)="toggle()">
+      <button type="button" class="btn btn-link btn-sm" [disabled]="form().submitting()" (click)="toggle()">
         <ng-container i18n>Cancel</ng-container>
       </button>
     </form>

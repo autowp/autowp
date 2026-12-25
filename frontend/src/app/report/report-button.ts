@@ -4,7 +4,7 @@ import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, inject, Injector, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {form, FormField, maxLength, required, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, maxLength, required, submit} from '@angular/forms/signals';
 import {ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
@@ -84,6 +84,7 @@ export class ReportButton implements OnChanges {
     return form(
       signal({captcha: '', message: '', reason: String(ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT)}),
       (path) => {
+        disabled(path, {when: ({state}) => state.submitting()});
         required(path.message);
         maxLength(path.message, reportMessageLimit);
       },
@@ -92,6 +93,7 @@ export class ReportButton implements OnChanges {
   }
 
   protected toggle(): void {
+    if (this.form().submitting()) return;
     this.open.update((v) => !v);
   }
 
