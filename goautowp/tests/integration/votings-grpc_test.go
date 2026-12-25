@@ -100,9 +100,11 @@ func TestConcurrentPollBallots(t *testing.T) {
 	empty, err := client.GetVotingVariantVotes(ctx, variant)
 	require.NoError(t, err)
 	require.Empty(t, empty.GetUserIds())
+
 	variant.AfterUserId = -1
 	_, err = client.GetVotingVariantVotes(ctx, variant)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
 	request := &pb.VotingRequest{Id: id}
 	guest, err := client.GetVoting(t.Context(), request)
 	require.NoError(t, err)

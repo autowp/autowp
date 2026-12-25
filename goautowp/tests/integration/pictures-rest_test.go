@@ -72,6 +72,8 @@ func TestUploadPictureTooSmall(t *testing.T) {
 	require.Contains(t, string(body), "640x360")
 	require.Equal(t, http.StatusBadRequest, resRecorder.Code)
 	t.Run("truncated PNG", func(t *testing.T) {
+		t.Parallel()
+
 		var payload bytes.Buffer
 
 		writer := multipart.NewWriter(&payload)

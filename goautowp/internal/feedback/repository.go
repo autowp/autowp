@@ -124,6 +124,16 @@ func (s *Repository) Create(ctx context.Context, request CreateFeedbackRequest) 
 	return sendErr
 }
 
+// Accepted checks a completed delivery without reserving the key or sending mail.
+func (s *Repository) Accepted(ctx context.Context, request CreateFeedbackRequest) (bool, error) {
+	value, err := s.redis.Get(ctx, request.key()).Result()
+	if errors.Is(err, redis.Nil) {
+		return false, nil
+	}
+
+	return value == request.digest(), errutil.Wrap(err, "look up delivered feedback")
+}
+
 func (s *Repository) send(
 	ctx context.Context, request CreateFeedbackRequest, beforeSend func() error,
 ) error {
@@ -149,14 +159,4 @@ func (request CreateFeedbackRequest) digest() string {
 			fmt.Appendf(nil, "%d %q %q %q", request.ReporterID, request.Name, request.Email, request.Message),
 		),
 	)
-}
-
-// Accepted checks a completed delivery without reserving the key or sending mail.
-func (s *Repository) Accepted(ctx context.Context, request CreateFeedbackRequest) (bool, error) {
-	value, err := s.redis.Get(ctx, request.key()).Result()
-	if errors.Is(err, redis.Nil) {
-		return false, nil
-	}
-
-	return value == request.digest(), errutil.Wrap(err, "look up delivered feedback")
 }

@@ -30,6 +30,7 @@ func (s *blockedSender) Send(_ context.Context, _ string, _ []string, _, _, _ st
 	if err := beforeSend(); err != nil {
 		return err
 	}
+
 	if s.calls.Add(1) == 1 {
 		close(s.started)
 		<-s.release

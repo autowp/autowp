@@ -3849,7 +3849,7 @@ func TestVehiclesOnEnginesMerge(t *testing.T) {
 				bearerPrefix+token.AccessToken,
 			),
 			&pb.ItemParent{
-				ItemId: childChildID, ParentId: childID, Catname: "vehicle1",
+				ItemId: childChildID, ParentId: childID, Catname: fmt.Sprintf("vehicle-%d", i),
 			},
 		)
 		require.NoError(t, err)

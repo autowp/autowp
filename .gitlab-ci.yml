@@ -191,7 +191,7 @@ test-goautowp:
     - go test -run TestPostgresMigrations
     - docker exec -t goautowp_postgres_test sh -c "psql --username=traffic traffic < /dump.sql"
     # All packages share one Postgres: bound package and in-package test concurrency.
-    - gotestsum --junitfile report.xml --format testname -- -race -p 4 -parallel 8 -coverpkg=./... -coverprofile=cov.out -covermode atomic ./... -timeout=40m
+    - gotestsum --junitfile report.xml --format testname -- -race -p 2 -parallel 4 -coverpkg=./... -coverprofile=cov.out -covermode atomic ./... -timeout=40m
     - gocover-cobertura < cov.out > coverage.xml
     - *sonar-version
     - *sonar-scan

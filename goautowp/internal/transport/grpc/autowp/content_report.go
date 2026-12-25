@@ -92,8 +92,6 @@ func (s *Server) CreateContentReport(
 		return nil, status.Error(codes.InvalidArgument, "invalid reason")
 	}
 
-	rawMessage := in.GetMessage()
-
 	requestID := in.GetRequestId()
 	if requestID != "" {
 		id, parseErr := uuid.Parse(requestID)
@@ -104,39 +102,9 @@ func (s *Server) CreateContentReport(
 		requestID = id.String()
 	}
 
-	if notice := in.GetNotice(); notice != nil {
-		if entityType != schema.ContentReportEntityTypeOther || in.GetEntityId() != 0 || in.GetRequestId() == "" {
-			return nil, status.Error(codes.InvalidArgument, "invalid notice target or request ID")
-		}
-
-		var fields []*errdetails.BadRequest_FieldViolation
-
-		rawMessage, fields = copyrightMessage(notice)
-		if len(fields) != 0 {
-			return nil, grpcerrors.FieldViolations(fields)
-		}
-	}
-
-	messageFilter := validation.InputFilter{
-		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{
-			&validation.NotEmpty{},
-			&validation.StringLength{Min: 0, Max: contentReportMessageMaxLength},
-		},
-	}
-
-	message, problems, err := messageFilter.IsValidString(rawMessage)
+	message, err := contentReportMessage(in, entityType)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	fv := make([]*errdetails.BadRequest_FieldViolation, 0)
-	for _, p := range problems {
-		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "message", Description: p})
-	}
-
-	if len(fv) > 0 {
-		return nil, grpcerrors.FieldViolations(fv)
+		return nil, err
 	}
 
 	reporterID := sql.NullInt64{}
@@ -261,6 +229,49 @@ func (s *Server) ResolveContentReport(
 	}
 
 	return &emptypb.Empty{}, nil
+}
+
+func contentReportMessage(
+	in *pb.CreateContentReportRequest,
+	entityType schema.ContentReportEntityType,
+) (string, error) {
+	rawMessage := in.GetMessage()
+	if notice := in.GetNotice(); notice != nil {
+		if entityType != schema.ContentReportEntityTypeOther || in.GetEntityId() != 0 || in.GetRequestId() == "" {
+			return "", status.Error(codes.InvalidArgument, "invalid notice target or request ID")
+		}
+
+		var fields []*errdetails.BadRequest_FieldViolation
+
+		rawMessage, fields = copyrightMessage(notice)
+		if len(fields) != 0 {
+			return "", grpcerrors.FieldViolations(fields)
+		}
+	}
+
+	messageFilter := validation.InputFilter{
+		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
+		Validators: []validation.ValidatorInterface{
+			&validation.NotEmpty{},
+			&validation.StringLength{Min: 0, Max: contentReportMessageMaxLength},
+		},
+	}
+
+	message, problems, err := messageFilter.IsValidString(rawMessage)
+	if err != nil {
+		return "", status.Error(codes.Internal, err.Error())
+	}
+
+	fv := make([]*errdetails.BadRequest_FieldViolation, 0)
+	for _, p := range problems {
+		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "message", Description: p})
+	}
+
+	if len(fv) > 0 {
+		return "", grpcerrors.FieldViolations(fv)
+	}
+
+	return message, nil
 }
 
 func validateResolution(resolution string) error {
