@@ -16,7 +16,7 @@ import {
   signal,
 } from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, maxLength, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {
   CommentsSubscribeRequest,
@@ -57,6 +57,7 @@ import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
 import {LicenseBadge, pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
+import {maxCodePoints} from '@utils/max-code-points';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
@@ -209,7 +210,7 @@ export class PictureDetails implements OnInit {
         : {license: String(PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED), sourceUrl: picture.sourceUrl},
   });
   protected readonly fillForm = form(this.#fillModel, (path) => {
-    maxLength(path.sourceUrl, 500);
+    maxCodePoints(path.sourceUrl, 500);
     disabled(path, {when: ({state}) => state.submitting()});
   });
   protected readonly fillLicense = computed(() =>

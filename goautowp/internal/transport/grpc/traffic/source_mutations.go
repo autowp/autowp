@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/traffic"
@@ -113,7 +114,7 @@ func validateSource(input *pb.TrafficSourceItem, paths []string) (traffic.Source
 	for _, path := range paths {
 		switch path {
 		case "name":
-			if source.Name == "" || len(source.Name) > sourceTextLimit {
+			if source.Name == "" || utf8.RuneCountInString(source.Name) > sourceTextLimit {
 				return traffic.Source{}, status.Error(codes.InvalidArgument, "invalid source name")
 			}
 		case "networks":

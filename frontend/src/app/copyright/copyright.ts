@@ -3,7 +3,7 @@ import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, maxLength, required, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
 import {ContentReportEntityType, ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
@@ -11,6 +11,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ReCaptchaService} from '@services/recaptcha';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {maxCodePoints} from '@utils/max-code-points';
 import {RecaptchaModule} from 'ng-recaptcha-2';
 import {RemarkComponent} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
@@ -123,9 +124,9 @@ export class Copyright implements OnInit {
     required(path.name);
     required(path.url);
     required(path.workDescription);
-    maxLength(path.email, 255);
-    maxLength(path.name, 255);
-    maxLength(path.url, 2000);
+    maxCodePoints(path.email, 255);
+    maxCodePoints(path.name, 255);
+    maxCodePoints(path.url, 2000);
   });
 
   readonly #appealFormModel = signal({captcha: '', email: '', name: '', reason: '', statementAccurate: false, url: ''});
@@ -136,9 +137,9 @@ export class Copyright implements OnInit {
     required(path.reason);
     required(path.statementAccurate);
     required(path.url);
-    maxLength(path.email, 255);
-    maxLength(path.name, 255);
-    maxLength(path.url, 2000);
+    maxCodePoints(path.email, 255);
+    maxCodePoints(path.name, 255);
+    maxCodePoints(path.url, 2000);
   });
 
   readonly #message = computed(() => this.buildMessage());

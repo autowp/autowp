@@ -5,7 +5,7 @@ import type {RouteParam} from '@utils/route-param';
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, maxLength, required, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {
   AcknowledgeGdprObjectionHitRequest,
@@ -20,6 +20,7 @@ import {AuthService, Role} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
+import {maxCodePoints} from '@utils/max-code-points';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {timestampToDate} from '@utils/timestamp';
@@ -97,11 +98,11 @@ export class ModerGdprObjections implements OnInit {
   readonly #model = signal({contactEmail: '', names: '', note: '', reference: '', sourceText: ''});
   protected readonly createForm = form(this.#model, (path) => {
     disabled(path, {when: ({state}) => state.submitting()});
-    maxLength(path.contactEmail, 255);
+    maxCodePoints(path.contactEmail, 255);
     required(path.names);
-    maxLength(path.note, 4000);
+    maxCodePoints(path.note, 4000);
     required(path.reference);
-    maxLength(path.reference, 255);
+    maxCodePoints(path.reference, 255);
   });
 
   protected readonly timestampToDate = timestampToDate;

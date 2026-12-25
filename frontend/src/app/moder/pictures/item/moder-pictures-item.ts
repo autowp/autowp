@@ -55,6 +55,7 @@ import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
 import {pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
+import {maxCodePoints} from '@utils/max-code-points';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
@@ -178,7 +179,7 @@ export class ModerPicturesItem {
   #loaded?: Picture;
   readonly #settingsModel = signal({year: '', month: '0', day: '0', specialName: ''});
   protected readonly settingsForm = form(this.#settingsModel, (path) => {
-    maxLength(path.specialName, 255);
+    maxCodePoints(path.specialName, 255);
     maxLength(path.year, 4);
     validate(path.year, ({value}) =>
       value() !== '' && (!/^\d{1,4}$/u.test(value()) || Number(value()) < 1) ? {kind: 'year'} : undefined,
@@ -190,7 +191,7 @@ export class ModerPicturesItem {
   });
   readonly #licenseModel = signal({license: '0', sourceUrl: ''});
   protected readonly licenseForm = form(this.#licenseModel, (path) => {
-    maxLength(path.sourceUrl, 500);
+    maxCodePoints(path.sourceUrl, 500);
     disabled(path, {when: () => this.licenseLoading()});
   });
   protected readonly selectedLicense = computed(() =>
@@ -199,7 +200,7 @@ export class ModerPicturesItem {
 
   readonly #copyrightsModel = signal('');
   protected readonly copyrightsForm = form(this.#copyrightsModel, (path) => {
-    maxLength(path, 65536);
+    maxCodePoints(path, 65536);
     disabled(path, {when: () => this.copyrightsLoading()});
   });
 

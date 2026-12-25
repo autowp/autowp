@@ -3,6 +3,7 @@ import {form, FormField, maxLength, pattern, readonly as readonlyField, required
 import {CreateTrafficSourceRequest, TrafficSourceItem, UpdateTrafficSourceRequest} from '@grpc/spec.pb';
 import {TrafficClient} from '@grpc/spec.pbsc';
 import {FieldMask} from '@ngx-grpc/well-known-types';
+import {maxCodePoints} from '@utils/max-code-points';
 import {errorMessage} from 'app/grpc';
 import {firstValueFrom} from 'rxjs';
 
@@ -30,7 +31,7 @@ export class SourceEditor {
     maxLength(path.id, 64);
     pattern(path.id, /^[a-z][a-z0-9_-]{0,63}$/);
     required(path.name);
-    maxLength(path.name, 200);
+    maxCodePoints(path.name, 200);
   });
   protected readonly failure = signal('');
 

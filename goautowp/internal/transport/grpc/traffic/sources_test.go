@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -86,4 +87,16 @@ func TestTrafficSourceAuthorizationAndValidation(t *testing.T) {
 		_, err := server.CreateTrafficSource(ctx, &pb.CreateTrafficSourceRequest{Source: source})
 		require.Equal(t, codes.InvalidArgument, status.Code(err))
 	}
+}
+
+func TestTrafficSourceUnicodeNameLimit(t *testing.T) {
+	t.Parallel()
+
+	source := &pb.TrafficSourceItem{Id: "fixture", Name: strings.Repeat("🚗", sourceTextLimit)}
+	_, err := validateSource(source, []string{"name"})
+	require.NoError(t, err)
+
+	source.Name += "!"
+	_, err = validateSource(source, []string{"name"})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }

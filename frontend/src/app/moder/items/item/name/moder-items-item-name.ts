@@ -4,12 +4,13 @@ import type {Item} from '@grpc/spec.pb';
 import {UpperCasePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject, Injector, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {applyEach, disabled, form, FormField, maxLength, submit} from '@angular/forms/signals';
+import {applyEach, disabled, form, FormField, submit} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
 import {GetItemLanguagesRequest, ItemLanguage, SaveItemLanguagesRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbNav, NgbNavContent, NgbNavItem, NgbNavLink, NgbNavLinkBase, NgbNavOutlet} from '@ng-bootstrap/ng-bootstrap';
 import {ContentLanguageService} from '@services/content-language';
+import {maxCodePoints} from '@utils/max-code-points';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {combineLatest, firstValueFrom, map, of} from 'rxjs';
 
@@ -100,7 +101,7 @@ export class ModerItemsItemName {
             signal<LanguagesFormValue>({languages: original}),
             (path) => {
               applyEach(path.languages, (language) => {
-                maxLength(language.name, 255);
+                maxCodePoints(language.name, 255);
               });
               disabled(path, {when: ({state}) => state.submitting()});
             },

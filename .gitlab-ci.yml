@@ -126,6 +126,7 @@ test-frontend:
     - node --test scripts/grpc-optional-fields.test.mjs
     - node --test scripts/google-analytics.test.mjs
     - node --test scripts/user-contact.test.mjs
+    - node --test scripts/max-code-points.test.mjs
     - npm run lint:rules
     - npm run lint:root
     - npm run knip

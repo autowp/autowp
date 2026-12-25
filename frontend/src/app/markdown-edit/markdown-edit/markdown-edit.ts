@@ -14,8 +14,9 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import {disabled, form, FormField, maxLength} from '@angular/forms/signals';
+import {disabled, form, FormField} from '@angular/forms/signals';
 import {NgbNav, NgbNavContent, NgbNavItem, NgbNavLink, NgbNavLinkBase, NgbNavOutlet} from '@ng-bootstrap/ng-bootstrap';
+import {maxCodePoints} from '@utils/max-code-points';
 import {RemarkModule} from 'ngx-remark';
 
 @Component({
@@ -43,7 +44,7 @@ export class MarkdownEdit implements AfterViewInit, FormValueControl<string> {
   private readonly textarea = viewChild<ElementRef<HTMLTextAreaElement>>('textarea');
 
   protected readonly textForm = form(this.value, (path) => {
-    maxLength(path, 65536);
+    maxCodePoints(path, 65536);
     disabled(path, {when: () => this.disabled()});
   });
 

@@ -1,9 +1,10 @@
 import type {Item} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
-import {form, FormField, maxLength, required, submit} from '@angular/forms/signals';
+import {form, FormField, required, submit} from '@angular/forms/signals';
 import {SuppressAuthorRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {maxCodePoints} from '@utils/max-code-points';
 import {firstValueFrom} from 'rxjs';
 
 import {ToastsService} from '../../../../toasts/toasts.service';
@@ -25,10 +26,10 @@ export class ModerItemsItemGdpr {
 
   readonly #model = signal({contactEmail: '', note: '', reference: '', sourceText: ''});
   protected readonly suppressAuthorForm = form(this.#model, (path) => {
-    maxLength(path.contactEmail, 255);
-    maxLength(path.note, 4000);
+    maxCodePoints(path.contactEmail, 255);
+    maxCodePoints(path.note, 4000);
     required(path.reference);
-    maxLength(path.reference, 255);
+    maxCodePoints(path.reference, 255);
   });
 
   protected suppressAuthor(): void {

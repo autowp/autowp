@@ -1,5 +1,6 @@
 import {signal} from '@angular/core';
-import {form, maxLength, required} from '@angular/forms/signals';
+import {form, required} from '@angular/forms/signals';
+import {maxCodePoints} from '@utils/max-code-points';
 
 export const banPeriods = [
   {name: $localize`hour`, value: 1},
@@ -14,6 +15,6 @@ export const banPeriods = [
 export function createBanForm() {
   return form(signal({period: '1', reason: ''}), (path) => {
     required(path.period);
-    maxLength(path.reason, 50);
+    maxCodePoints(path.reason, 50);
   });
 }

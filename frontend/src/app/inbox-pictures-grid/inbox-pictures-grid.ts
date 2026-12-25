@@ -14,7 +14,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import {disabled, form, FormField, maxLength, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {
   CreatePictureItemRequest,
   DeletePictureItemRequest,
@@ -33,6 +33,7 @@ import {FieldMask} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {LicenseBadge, pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
+import {maxCodePoints} from '@utils/max-code-points';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {PersonSearch} from '@utils/person-search/person-search';
@@ -113,7 +114,7 @@ export class InboxPicturesGrid implements DoCheck {
 
   readonly #batchModel = signal({license: String(PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED), sourceUrl: ''});
   protected readonly batchForm = form(this.#batchModel, (path) => {
-    maxLength(path.sourceUrl, 500);
+    maxCodePoints(path.sourceUrl, 500);
     disabled(path, {when: ({state}) => state.submitting()});
   });
   protected readonly batchLicense = computed(() =>
@@ -140,7 +141,7 @@ export class InboxPicturesGrid implements DoCheck {
         form(
           signal({license: String(upload.picture.license), sourceUrl: upload.picture.sourceUrl}),
           (path) => {
-            maxLength(path.sourceUrl, 500);
+            maxCodePoints(path.sourceUrl, 500);
             disabled(path, {when: ({state}) => state.submitting() || this.batchForm().submitting()});
           },
           {injector: this.#injector},

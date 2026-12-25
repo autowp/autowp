@@ -5,7 +5,7 @@ import type {InvalidParams} from '@utils/invalid-params.pipe';
 import {UpperCasePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, Injector, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {applyEach, disabled, form, FormField, maxLength, submit} from '@angular/forms/signals';
+import {applyEach, disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
@@ -27,6 +27,7 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {maxCodePoints} from '@utils/max-code-points';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {validID} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
@@ -161,9 +162,9 @@ export class ModerItemParent {
             form: form(
               signal(original),
               (path) => {
-                maxLength(path.catname, 150);
+                maxCodePoints(path.catname, 150);
                 applyEach(path.languages, (language) => {
-                  maxLength(language.name, 255);
+                  maxCodePoints(language.name, 255);
                 });
                 disabled(path, {when: ({state}) => state.submitting()});
                 disabled(path.type, {when: () => !this.canEditRelation()});

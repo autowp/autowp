@@ -3,7 +3,7 @@ import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, maxLength, required, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {CreateFeedbackRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
@@ -12,6 +12,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ReCaptchaService} from '@services/recaptcha';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {maxCodePoints} from '@utils/max-code-points';
 import {RecaptchaModule} from 'ng-recaptcha-2';
 import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
@@ -51,11 +52,11 @@ export class Feedback implements OnInit {
     disabled(path, {when: ({state}) => state.submitting()});
     required(path.captcha, {when: () => this.captchaRequired()});
     required(path.email);
-    maxLength(path.email, 255);
+    maxCodePoints(path.email, 255);
     required(path.message);
-    maxLength(path.message, 65536);
+    maxCodePoints(path.message, 65536);
     required(path.name);
-    maxLength(path.name, 255);
+    maxCodePoints(path.name, 255);
   });
 
   protected readonly errorMessage = errorMessage;

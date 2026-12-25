@@ -23,6 +23,7 @@ import {LanguageService} from '@services/language';
 import {SpecService} from '@services/spec';
 import {VehicleTypeService} from '@services/vehicle-type';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {maxCodePoints} from '@utils/max-code-points';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {getVehicleTypeTranslation} from '@utils/translations';
 import {map, shareReplay} from 'rxjs';
@@ -323,9 +324,9 @@ export class ItemMetaForm {
   protected readonly editForm = form(this.#model, (path) => {
     disabled(path, {when: () => this.sending()});
     required(path.name);
-    maxLength(path.name, this.#nameMaxlength);
-    maxLength(path.full_name, this.#fullnameMaxlength);
-    maxLength(path.body, this.#bodyMaxlength);
+    maxCodePoints(path.name, this.#nameMaxlength);
+    maxCodePoints(path.full_name, this.#fullnameMaxlength);
+    maxCodePoints(path.body, this.#bodyMaxlength);
     hidden(path.full_name, {when: () => this.item().itemTypeId !== ItemType.ITEM_TYPE_BRAND});
     hidden(path.catname, {
       when: () => ![ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_CATEGORY].includes(this.item().itemTypeId),

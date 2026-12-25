@@ -3,7 +3,7 @@ import type {PersonSearchSelection} from '@utils/person-search/person-search';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
-import {disabled, form, FormField, maxLength} from '@angular/forms/signals';
+import {disabled, form, FormField} from '@angular/forms/signals';
 import {
   CreatePictureItemRequest,
   Picture,
@@ -23,6 +23,7 @@ import {FieldMask} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
+import {maxCodePoints} from '@utils/max-code-points';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
@@ -71,7 +72,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
   // Empty licence/URL and a null author mean "leave as is".
   readonly #editModel = signal({license: '', sourceUrl: ''});
   protected readonly editForm = form(this.#editModel, (path) => {
-    maxLength(path.sourceUrl, 500);
+    maxCodePoints(path.sourceUrl, 500);
     disabled(path, {when: () => this.saving()});
   });
   protected readonly licenseChoice = computed(() =>
