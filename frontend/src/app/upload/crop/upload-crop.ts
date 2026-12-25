@@ -1,8 +1,19 @@
-import type {Picture} from '@grpc/spec.pb';
-
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, input, output, viewChild} from '@angular/core';
-import {PictureCrop} from '@grpc/spec.pb';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import {Picture, PictureCrop, UpdatePictureRequest} from '@grpc/spec.pb';
+import {PicturesClient} from '@grpc/spec.pbsc';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
+import {FieldMask} from '@ngx-grpc/well-known-types';
+import {ToastsService} from 'app/toasts/toasts.service';
+import {firstValueFrom} from 'rxjs';
 
 import type {JcropCrop} from '../../jcrop/jcrop';
 
@@ -18,6 +29,9 @@ export class UploadCrop {
   protected readonly activeModal = inject(NgbActiveModal);
   readonly #cdr = inject(ChangeDetectorRef);
 
+  readonly #picturesClient = inject(PicturesClient);
+  readonly #toasts = inject(ToastsService);
+  readonly saving = signal(false);
   readonly changed = output<PictureCrop>();
 
   readonly picture = input.required<Picture>();
@@ -59,16 +73,31 @@ export class UploadCrop {
     this.jcrop()?.selectAll();
   }
 
-  protected onSave() {
+  protected async onSave(): Promise<void> {
     const {x, y, w, h} = this.currentCrop;
-    this.changed.emit(
-      new PictureCrop({
-        left: Math.round(x),
-        top: Math.round(y),
-        width: Math.round(w),
-        height: Math.round(h),
-      }),
-    );
-    this.activeModal.close();
+    if (this.saving() || !w || !h) return;
+    this.saving.set(true);
+    const crop = new PictureCrop({
+      left: Math.round(x),
+      top: Math.round(y),
+      width: Math.round(w),
+      height: Math.round(h),
+    });
+    try {
+      await firstValueFrom(
+        this.#picturesClient.updatePicture(
+          new UpdatePictureRequest({
+            picture: new Picture({id: this.picture().id, crop}),
+            updateMask: new FieldMask({paths: ['crop']}),
+          }),
+        ),
+      );
+      this.changed.emit(crop);
+      this.activeModal.close();
+    } catch (error: unknown) {
+      this.#toasts.handleError(error);
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

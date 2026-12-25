@@ -77,13 +77,15 @@
     <div>
       <div class="mb-4">
         <input
+          #brandSearch
           aria-label="Brand"
           i18n-aria-label
           type="text"
           class="form-control"
           placeholder="Type to search …"
           i18n-placeholder
-          [formField]="search"
+          [value]="route.snapshot.queryParamMap.get('search') ?? ''"
+          (input)="searchBrands(brandSearch.value)"
         />
       </div>
       @if (loading()) {

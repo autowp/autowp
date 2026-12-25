@@ -1,17 +1,18 @@
-@if (cascade(); as cascade) {
-  <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" [class.alert-warning]="cascadeSticky()">
+@for (cascade of cascades(); track cascade) {
+  <div
+    class="alert alert-info d-flex flex-wrap align-items-center gap-2"
+    [class.alert-warning]="cascade.pictureIds.size > cascadeStickyThreshold"
+  >
     <span>
       <ng-container i18n>Author</ng-container>
       <strong class="mx-1" [innerHTML]="cascade.authorName"></strong>
-      <ng-container i18n
-        >applied to {{ cascade.pictureIds.length }} more photos with the same suggestions.</ng-container
-      >
+      <ng-container i18n>applied to {{ cascade.pictureIds.size }} more photos with the same suggestions.</ng-container>
     </span>
     <button
       type="button"
       class="btn btn-sm btn-outline-secondary"
-      [disabled]="undoingCascade()"
-      (click)="undoCascade()"
+      [disabled]="pendingAuthors.size > 0"
+      (click)="undoCascade(cascade)"
     >
       <ng-container i18n>Undo</ng-container>
     </button>
@@ -20,7 +21,8 @@
       class="btn-close ms-auto"
       aria-label="Close"
       i18n-aria-label
-      (click)="dismissCascade()"
+      [disabled]="pendingAuthors.size > 0"
+      (click)="dismissCascade(cascade)"
     ></button>
   </div>
 }
@@ -103,6 +105,7 @@
               type="button"
               class="btn btn-link btn-sm p-0 align-baseline"
               i18n
+              [disabled]="pendingAuthors.has(picture.picture.id)"
               (click)="toggleEditAuthor(picture.picture.id)"
             >
               change
@@ -111,6 +114,7 @@
               type="button"
               class="btn btn-link btn-sm p-0 align-baseline text-danger"
               i18n
+              [disabled]="pendingAuthors.has(picture.picture.id)"
               (click)="clearAuthor(picture)"
             >
               remove
@@ -122,6 +126,7 @@
                 type="button"
                 class="btn btn-outline-secondary btn-sm py-0 px-1 align-baseline"
                 [innerHTML]="suggestion.item?.nameHtml"
+                [disabled]="pendingAuthors.has(picture.picture.id)"
                 (click)="pickSuggestion(picture, suggestion)"
               ></button>
             }
@@ -129,6 +134,7 @@
               type="button"
               class="btn btn-link btn-sm p-0 align-baseline"
               i18n
+              [disabled]="pendingAuthors.has(picture.picture.id)"
               (click)="toggleEditAuthor(picture.picture.id)"
             >
               pick another
@@ -139,6 +145,7 @@
               type="button"
               class="btn btn-link btn-sm p-0 align-baseline"
               i18n
+              [disabled]="pendingAuthors.has(picture.picture.id)"
               (click)="toggleEditAuthor(picture.picture.id)"
             >
               set
