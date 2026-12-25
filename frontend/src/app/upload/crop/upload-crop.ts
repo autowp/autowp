@@ -8,10 +8,19 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import {Picture, PictureCrop, UpdatePictureRequest} from '@grpc/spec.pb';
+import {rxResource} from '@angular/core/rxjs-interop';
+import {
+  Picture,
+  PictureCrop,
+  PictureFields,
+  PictureListOptions,
+  PicturesRequest,
+  UpdatePictureRequest,
+} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
 import {FieldMask} from '@ngx-grpc/well-known-types';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {firstValueFrom} from 'rxjs';
 
@@ -21,7 +30,7 @@ import {cropSummary, Jcrop} from '../../jcrop/jcrop';
 
 @Component({
   selector: 'app-upload-crop',
-  imports: [Jcrop],
+  imports: [Jcrop, ResourceStatus],
   templateUrl: './upload-crop.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -35,6 +44,17 @@ export class UploadCrop {
   readonly changed = output<PictureCrop>();
 
   readonly picture = input.required<Picture>();
+
+  protected readonly fullResource = rxResource({
+    params: () => this.picture().id,
+    stream: ({params: id}) =>
+      this.#picturesClient.getPicture(
+        new PicturesRequest({
+          options: new PictureListOptions({id}),
+          fields: new PictureFields({imageGalleryFull: true}),
+        }),
+      ),
+  });
 
   protected readonly minSize: [number, number] = [400, 300];
   protected readonly jcrop = viewChild(Jcrop);

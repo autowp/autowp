@@ -131,7 +131,9 @@ export class InboxPicturesGrid implements DoCheck {
   // suggestionKey → chosen person: once a suggestion is accepted on one photo, every later photo
   // with the identical candidate set gets the same author without asking again.
   readonly #batchAuthorChoice = new Map<string, CascadeState>();
-  readonly #seen = new Set<string>();
+  #previousPictures: InboxPicture[] | undefined;
+  #processedCount = 0;
+  readonly #cropRefreshes = new WeakMap<InboxPicture, object>();
 
   constructor() {
     this.#authorJobs
@@ -145,10 +147,15 @@ export class InboxPicturesGrid implements DoCheck {
   ngDoCheck(): void {
     let added = false;
 
-    for (const upload of this.pictures()) {
-      if (this.#seen.has(upload.picture.id)) {
-        continue;
-      }
+    const pictures = this.pictures();
+    if (pictures !== this.#previousPictures) {
+      this.#previousPictures = pictures;
+      this.#processedCount = 0;
+      this.licenseForms.clear();
+    }
+    while (this.#processedCount < pictures.length) {
+      const upload = pictures[this.#processedCount++];
+      if (!upload) continue;
       this.licenseForms.set(
         upload.picture.id,
         form(
@@ -160,7 +167,6 @@ export class InboxPicturesGrid implements DoCheck {
           {injector: this.#injector},
         ),
       );
-      this.#seen.add(upload.picture.id);
       this.#applyBatchChoice(upload);
       added = true;
     }
@@ -391,11 +397,15 @@ export class InboxPicturesGrid implements DoCheck {
         if (this.#destroyRef.destroyed) return;
         try {
           await firstValueFrom(this.#updateLicense$(upload.picture, license, sourceUrl));
+          const field = this.licenseForms.get(upload.picture.id);
+          const previousLicense = String(upload.picture.license);
+          const previousSource = upload.picture.sourceUrl;
           upload.picture.license = license;
           if (sourceUrl !== undefined) upload.picture.sourceUrl = sourceUrl;
-          this.licenseForms
-            .get(upload.picture.id)?.()
-            .value.set({license: String(license), sourceUrl: upload.picture.sourceUrl});
+          if (field?.license().value() === previousLicense) field.license().value.set(String(license));
+          if (field && sourceUrl !== undefined && field.sourceUrl().value() === previousSource) {
+            field.sourceUrl().value.set(sourceUrl);
+          }
           this.#cdr.markForCheck();
         } catch (error: unknown) {
           this.#toastService.handleError(error);
@@ -422,6 +432,8 @@ export class InboxPicturesGrid implements DoCheck {
     modalRef.hidden.subscribe(unregister);
 
     componentRef.instance.changed.subscribe((crop) => {
+      const refresh = {};
+      this.#cropRefreshes.set(upload, refresh);
       const image = upload.picture.image;
       if (image) {
         const fullImage = crop.left === 0 && crop.top === 0 && crop.width >= image.width && crop.height >= image.height;
@@ -442,10 +454,12 @@ export class InboxPicturesGrid implements DoCheck {
         )
         .pipe(
           catchError((response: unknown) => {
-            this.#toastService.handleError(response);
+            if (this.#cropRefreshes.get(upload) === refresh) this.#toastService.handleError(response);
             return EMPTY;
           }),
+          takeUntilDestroyed(this.#destroyRef),
           tap((response: Picture) => {
+            if (this.#cropRefreshes.get(upload) !== refresh) return;
             // Reassign the whole object rather than mutating .image/.thumbMedium in place: the
             // OnPush <app-thumbnail> only re-renders when its `picture` input reference changes.
             upload.picture = new Picture({
