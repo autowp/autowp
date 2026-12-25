@@ -16829,6 +16829,9 @@ Transmission is not considered</source>
       <trans-unit id="report-already-open" datatype="html">
         <source>Your report is already open.</source>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+      </trans-unit>
     </body>
   </file>
 </xliff>

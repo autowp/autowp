@@ -40,12 +40,17 @@
     }
     <div class="crop-actions">
       <span class="me-1" i18n>{{ details.resolution }} (aspect is about {{ details.aspect }})</span>
-      <button type="button" class="btn btn-secondary" [disabled]="saving()" (click)="jcrop()?.selectAll()">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [disabled]="saving() || !jcrop()?.ready()"
+        (click)="jcrop()?.selectAll()"
+      >
         <ng-container i18n>Select all</ng-container>
       </button>
       <span class="float-end">
         <a class="btn btn-secondary me-1" i18n [routerLink]="['/moder/pictures', picture.id]">Close</a>
-        <button type="button" class="btn btn-primary" [disabled]="saving() || !picture.image" (click)="saveCrop()">
+        <button type="button" class="btn btn-primary" [disabled]="saving() || !jcrop()?.ready()" (click)="saveCrop()">
           <ng-container i18n>Save changes</ng-container>
         </button>
       </span>

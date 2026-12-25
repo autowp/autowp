@@ -17150,6 +17150,10 @@ Supprimer l'utilisateur
         <source>Your report is already open.</source>
         <target state="translated">Votre signalement est déjà en cours de traitement.</target>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+        <target>Impossible de charger l’image</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

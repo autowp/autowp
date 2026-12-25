@@ -17130,6 +17130,10 @@ Utilice el mismo botón, formulario o la misma dirección para denunciar materia
         <source>Your report is already open.</source>
         <target state="translated">Tu denuncia ya está en trámite.</target>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+        <target>No se pudo cargar la imagen</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -17128,6 +17128,10 @@ Use o mesmo botão, formulário ou o mesmo endereço para denunciar material que
         <source>Your report is already open.</source>
         <target state="translated">Sua denúncia já está em análise.</target>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+        <target>Não foi possível carregar a imagem</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

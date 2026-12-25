@@ -552,7 +552,7 @@ func (s *Storage) SetImageCrop(ctx context.Context, imageID int, crop sampler.Cr
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	cleanup, changed, err := s.SetImageCropTx(ctx, tx, imageID, crop)
+	cleanup, changed, err := s.SetImageCropTx(ctx, tx, imageID, crop, nil)
 	if err != nil {
 		return err
 	}
@@ -577,6 +577,7 @@ func (s *Storage) SetImageCropTx(
 	tx *goqu.TxDatabase,
 	imageID int,
 	crop sampler.Crop,
+	expected *sampler.Crop,
 ) (func(context.Context), bool, error) {
 	if imageID <= 0 {
 		return nil, false, fmt.Errorf("%w: `%v`", errInvalidImageID, imageID)
@@ -611,6 +612,10 @@ func (s *Storage) SetImageCropTx(
 	}
 	if current == crop {
 		return nil, false, nil
+	}
+
+	if expected != nil && normalizeCrop(*expected, int(img.Width), int(img.Height)) != current {
+		return nil, false, sampler.ErrCropChanged
 	}
 
 	_, err = tx.Update(schema.ImageTable).

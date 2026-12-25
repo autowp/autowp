@@ -443,6 +443,16 @@ func TestPictureItemAreaAndPerspective(t *testing.T) {
 	_, err = client.UpdatePictureItem(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.UpdatePictureItemRequest{
+			PictureItem:  link,
+			ExpectedCrop: &pb.PictureCrop{},
+			UpdateMask:   &fieldmaskpb.FieldMask{Paths: []string{"crop"}},
+		},
+	)
+	require.Equal(t, codes.Aborted, status.Code(err))
+
+	_, err = client.UpdatePictureItem(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
+		&pb.UpdatePictureItemRequest{
 			PictureItem: &pb.PictureItem{
 				PictureId:  pictureID,
 				ItemId:     itemID,
@@ -812,6 +822,16 @@ func TestPictureCrop(t *testing.T) {
 		},
 	)
 	require.NoError(t, err)
+
+	_, err = client.UpdatePicture(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
+		&pb.UpdatePictureRequest{
+			Picture:      &pb.Picture{Id: pictureID, Crop: &pb.PictureCrop{}},
+			ExpectedCrop: &pb.PictureCrop{},
+			UpdateMask:   &fieldmaskpb.FieldMask{Paths: []string{"crop"}},
+		},
+	)
+	require.Equal(t, codes.Aborted, status.Code(err))
 
 	res, err := client.GetPicture(ctx, &pb.PicturesRequest{
 		Options: &pb.PictureListOptions{Id: pictureID},

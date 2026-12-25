@@ -604,13 +604,16 @@ func TestCropRollbackKeepsFormattedImage(t *testing.T) {
 	defer func() { _ = tx.Rollback() }()
 
 	crop := sampler.Crop{Left: 1, Top: 1, Width: 10, Height: 10}
-	_, changed, err := store.SetImageCropTx(ctx, tx, imageID, crop)
+	_, changed, err := store.SetImageCropTx(ctx, tx, imageID, crop, &sampler.Crop{})
 	require.NoError(t, err)
 	require.True(t, changed)
-	cleanup, changed, err := store.SetImageCropTx(ctx, tx, imageID, crop)
+	cleanup, changed, err := store.SetImageCropTx(ctx, tx, imageID, crop, &sampler.Crop{})
 	require.NoError(t, err)
 	require.False(t, changed)
 	require.Nil(t, cleanup)
+
+	_, _, err = store.SetImageCropTx(ctx, tx, imageID, sampler.Crop{}, &sampler.Crop{})
+	require.ErrorIs(t, err, sampler.ErrCropChanged)
 
 	count, err := tx.From(schema.ImageFormattedTable).Where(schema.ImageFormattedTableImageIDCol.Eq(imageID),
 		schema.ImageFormattedTableFormatCol.Eq(format)).CountContext(ctx)

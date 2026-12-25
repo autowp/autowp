@@ -17152,6 +17152,10 @@ Cancella utente
         <source>Your report is already open.</source>
         <target state="translated">La tua segnalazione è già in esame.</target>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+        <target>Impossibile caricare l’immagine</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -17125,6 +17125,10 @@ Use the same button, form, or email address to report material that infringes a 
         <source>Your report is already open.</source>
         <target state="translated">你的举报已在处理中。</target>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+        <target>无法加载图片</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

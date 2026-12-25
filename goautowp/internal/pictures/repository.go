@@ -972,6 +972,7 @@ func (s *Repository) SetPictureItemArea(
 	pictureID, itemID int64,
 	pictureItemType schema.PictureItemType,
 	area PictureItemArea,
+	expected *sampler.Crop,
 ) error {
 	if pictureItemType != schema.PictureItemTypeContent {
 		return errIsAllowedForPictureItemContentOnly
@@ -1005,13 +1006,25 @@ func (s *Repository) SetPictureItemArea(
 			schema.PictureItemTablePictureIDCol.Eq(pictureID),
 			schema.PictureItemTableItemIDCol.Eq(itemID),
 			schema.PictureItemTableTypeCol.Eq(pictureItemType),
-		).ScanStructContext(ctx, &picItem)
+		).ForUpdate(goqu.Wait).ScanStructContext(ctx, &picItem)
 	if err != nil {
 		return fmt.Errorf("pictures.SetPictureItemArea: scan result: %w", err)
 	}
 
 	if !success {
 		return sql.ErrNoRows
+	}
+
+	if expected != nil {
+		current := sampler.Crop{
+			Left:   int(picItem.CropLeft.Int32),
+			Top:    int(picItem.CropTop.Int32),
+			Width:  int(picItem.CropWidth.Int32),
+			Height: int(picItem.CropHeight.Int32),
+		}
+		if *expected != current {
+			return sampler.ErrCropChanged
+		}
 	}
 
 	area = PictureItemArea(util.IntersectBounds(util.Rect[uint16](area), util.Rect[uint16]{
@@ -1429,12 +1442,17 @@ func (s *Repository) CreatePictureItem(
 	return affected > 0, nil
 }
 
-func (s *Edit) SetPictureCrop(ctx context.Context, pic *schema.PictureRow, area sampler.Crop) (bool, error) {
+func (s *Edit) SetPictureCrop(
+	ctx context.Context,
+	pic *schema.PictureRow,
+	area sampler.Crop,
+	expected *sampler.Crop,
+) (bool, error) {
 	if !pic.ImageID.Valid {
 		return false, errImageIDIsNil
 	}
 
-	cleanup, changed, err := s.original.imageStorage.SetImageCropTx(ctx, s.tx, int(pic.ImageID.Int64), area)
+	cleanup, changed, err := s.original.imageStorage.SetImageCropTx(ctx, s.tx, int(pic.ImageID.Int64), area, expected)
 	if err != nil {
 		return false, fmt.Errorf("crop picture: %w", err)
 	}

@@ -33,7 +33,8 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {hasGrpcStatus, isNotFoundError, notFoundError} from 'app/grpc';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {distinctUntilChanged, filter, firstValueFrom, forkJoin, map, of, startWith} from 'rxjs';
 
 import type {JcropCrop} from '../../../../jcrop/jcrop.js';
@@ -132,8 +133,20 @@ export class ModerPicturesItemCrop implements OnInit {
   protected async saveCrop(): Promise<void> {
     const data = this.data();
     const crop = this.crop();
-    if (!data?.picture.image || !crop || this.saving()) return;
+    const initial = this.initial();
+    if (!data?.picture.image || !crop || !initial || this.saving() || !this.jcrop()?.ready()) return;
+    if (crop.x === initial.x && crop.y === initial.y && crop.w === initial.w && crop.h === initial.h) {
+      await this.#router.navigate(['/moder/pictures', data.picture.id]);
+      return;
+    }
     const {picture, link} = data;
+    const source = link ?? picture.image;
+    const expectedCrop = new PictureCrop({
+      left: source?.cropLeft,
+      top: source?.cropTop,
+      width: source?.cropWidth,
+      height: source?.cropHeight,
+    });
     const left = Math.max(0, Math.round(crop.x));
     const top = Math.max(0, Math.round(crop.y));
     const width = Math.min(picture.width - left, Math.round(crop.w));
@@ -156,12 +169,14 @@ export class ModerPicturesItemCrop implements OnInit {
                 cropWidth: width,
                 cropHeight: height,
               }),
+              expectedCrop,
               updateMask,
             }),
           )
         : this.#picturesClient.updatePicture(
             new UpdatePictureRequest({
               picture: new Picture({id: picture.id, crop: new PictureCrop({left, top, width, height})}),
+              expectedCrop,
               updateMask,
             }),
           );
@@ -176,6 +191,7 @@ export class ModerPicturesItemCrop implements OnInit {
       }
     } catch (error: unknown) {
       this.#toastService.handleError(error);
+      if (hasGrpcStatus(error, StatusCode.ABORTED) && this.data() === data) this.resource.reload();
     } finally {
       this.saving.set(false);
     }

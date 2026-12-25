@@ -10,10 +10,10 @@
   ></button>
 </div>
 <div class="modal-body" [inert]="saving()">
-  @if (picture(); as picture) {
-    @if (fullResource.error() || fullResource.isLoading()) {
-      <app-resource-status [resource]="fullResource" />
-    } @else if (fullResource.value()?.imageGalleryFull; as image) {
+  @if (fullResource.error() || fullResource.isLoading()) {
+    <app-resource-status [resource]="fullResource" />
+  } @else if (fullResource.value(); as picture) {
+    @if (picture.imageGalleryFull; as image) {
       <app-jcrop
         [src]="image.src"
         [pictureWidth]="picture.width"
@@ -30,7 +30,7 @@
     <button
       type="button"
       class="btn btn-secondary float-start select-all"
-      [disabled]="saving() || !jcrop()"
+      [disabled]="saving() || !jcrop()?.ready()"
       (click)="selectAll()"
     >
       <i class="bi bi-arrows-fullscreen me-1" aria-hidden="true"></i>
@@ -45,7 +45,7 @@
     <ng-container i18n>Close</ng-container>
   </button>
   @if (picture()) {
-    <button type="button" class="btn btn-primary" [disabled]="saving() || !jcrop()" (click)="onSave()">
+    <button type="button" class="btn btn-primary" [disabled]="saving() || !jcrop()?.ready()" (click)="onSave()">
       <ng-container i18n>Save changes</ng-container>
     </button>
   }

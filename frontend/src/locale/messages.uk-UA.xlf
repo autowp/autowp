@@ -17124,6 +17124,10 @@ Use the same button, form, or email address to report material that infringes a 
         <source>Your report is already open.</source>
         <target state="translated">Ваша скарга вже на розгляді.</target>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+        <target>Не вдалося завантажити зображення</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

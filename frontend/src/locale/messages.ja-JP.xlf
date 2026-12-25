@@ -17716,6 +17716,10 @@ Transmission is not considered</source>
         <source>Your report is already open.</source>
         <target state="translated">この通報はすでに受け付けています。</target>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+        <target>画像を読み込めませんでした</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

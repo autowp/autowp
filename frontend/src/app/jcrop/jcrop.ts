@@ -47,6 +47,7 @@ import {
   ElementRef,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -156,6 +157,11 @@ function clamp(value: number, min: number, max: number): number {
   return value;
 }
 
+function constrainEdge(anchor: number, edge: number, minimum: number): number {
+  if (Math.abs(edge - anchor) >= minimum) return edge;
+  return edge > anchor ? anchor + minimum : anchor - minimum;
+}
+
 // Shifts [a, b] by the same delta so probe lands exactly on bound, keeping b-a (the selection's size)
 // intact - unlike clamp() above, which would squash the pair instead of sliding it.
 function slideToBound(a: number, b: number, probe: number, bound: number): [number, number] {
@@ -186,13 +192,13 @@ const BG_OPACITY = 0.6;
   encapsulation: ViewEncapsulation.None,
   // Permanently bound (Angular can't attach/detach a document listener conditionally) and forward
   // every event unconditionally - onDocumentMove()/onDocumentEnd() gate on whether a drag is actually
-  // in progress. onDocumentTouchStart is unconditional by design (see its own comment).
+  // in progress. touchcancel restores the selection from the start of the interrupted gesture.
   host: {
     '(document:mousemove)': 'onDocumentMove($event)',
     '(document:mouseup)': 'onDocumentEnd($event)',
     '(document:touchend)': 'onDocumentEnd($event)',
     '(document:touchmove)': 'onDocumentMove($event)',
-    '(document:touchstart)': 'onDocumentTouchStart($event)',
+    '(document:touchcancel)': 'cancelGesture()',
   },
 })
 export class Jcrop {
@@ -225,6 +231,15 @@ export class Jcrop {
   readonly initialCrop = input<JcropCrop>();
   readonly selectionKey = input<unknown>();
   readonly minSize = input.required<[number, number]>();
+
+  protected readonly attempt = signal(0);
+  protected readonly imageRequest = computed(() => ({src: this.src(), attempt: this.attempt()}));
+  protected readonly imageState = linkedSignal({
+    source: this.imageRequest,
+    computation: (): 'error' | 'loading' | 'ready' => 'loading',
+  });
+  readonly ready = computed(() => this.imageState() === 'ready');
+  #gestureStart: FixedCrop | undefined;
 
   readonly cropChange = output<JcropCrop>();
 
@@ -309,23 +324,23 @@ export class Jcrop {
   // to the min-size and in-bounds constraints, then normalizes via flipCoords/makeObj. Callers persist
   // the clamp themselves via #setCoordsPressed()/#setCoordsCurrent(). Inherently branchy - splitting
   // it up to satisfy the complexity budget below would risk the geometry itself.
-  // eslint-disable-next-line sonarjs/cognitive-complexity -- Keep the coupled crop bounds and aspect ratio calculations together.
+
   readonly #coordsFixed = computed<FixedCrop>(() => {
     let x1 = this.#x1(),
       x2 = this.#x2(),
       y1 = this.#y1(),
       y2 = this.#y2();
-    const xsize = x2 - x1,
-      ysize = y2 - y1;
-    const [xmin, ymin] = this.#constrainDrag() ? this.minSize() : ([0, 0] as const);
     const displayWidth = this.pictureWidth();
     const displayHeight = this.pictureHeight();
-
-    if (ymin && Math.abs(ysize) < ymin) {
-      y2 = ysize > 0 ? y1 + ymin : y1 - ymin;
-    }
-    if (xmin && Math.abs(xsize) < xmin) {
-      x2 = xsize > 0 ? x1 + xmin : x1 - xmin;
+    if (this.#constrainDrag()) {
+      const mode = this.#dragMode();
+      const [minWidth, minHeight] = this.minSize();
+      if (mode !== 'move' && mode !== 'n' && mode !== 's') {
+        x2 = constrainEdge(x1, x2, Math.min(minWidth, displayWidth));
+      }
+      if (mode !== 'move' && mode !== 'e' && mode !== 'w') {
+        y2 = constrainEdge(y1, y2, Math.min(minHeight, displayHeight));
+      }
     }
 
     if (x1 < 0) [x1, x2] = slideToBound(x1, x2, x1, 0);
@@ -369,6 +384,9 @@ export class Jcrop {
         const initial = this.initialCrop() ?? {h: pictureHeight, w: pictureWidth, x: 0, y: 0};
 
         this.#initialized = true;
+        this.#trackerBtndown.set(false);
+        this.#gestureStart = undefined;
+        this.#dragMode.set(null);
 
         this.#setSelect([initial.x, initial.y, initial.x + initial.w, initial.y + initial.h]);
       });
@@ -380,6 +398,10 @@ export class Jcrop {
   public selectAll(): void {
     if (!this.#initialized) return;
     this.#setSelect([0, 0, this.pictureWidth(), this.pictureHeight()]);
+  }
+
+  protected retryImage(): void {
+    this.attempt.update((attempt) => attempt + 1);
   }
 
   protected minValue(key: keyof JcropCrop): number {
@@ -425,7 +447,13 @@ export class Jcrop {
   // against firing before the constructor's own effect() has run; touch is rejected on a device
   // #touchSupport says can't generate one.
   #canStartGesture(touch: boolean): boolean {
-    return this.#initialized && this.displayWidth() > 0 && this.displayHeight() > 0 && (!touch || this.#touchSupport);
+    return (
+      this.ready() &&
+      this.#initialized &&
+      this.displayWidth() > 0 &&
+      this.displayHeight() > 0 &&
+      (!touch || this.#touchSupport)
+    );
   }
 
   // Called directly by onDocumentMove() for onTrackerStart()'s own freehand gesture.
@@ -438,6 +466,7 @@ export class Jcrop {
   protected onTrackerStart(e: JcropMouseEvent): void {
     const touch = isTouchEvent(e);
     if (!this.#canStartGesture(touch)) return;
+    this.#gestureStart = this.#coordsFixed();
     this.#constrainDrag.set(true);
 
     this.handlesVisible.set(false);
@@ -471,6 +500,7 @@ export class Jcrop {
   protected onSelectionTrackerStart(e: JcropMouseEvent): void {
     const touch = isTouchEvent(e);
     if (!this.#canStartGesture(touch)) return;
+    this.#gestureStart = this.#coordsFixed();
     this.#constrainDrag.set(true);
 
     this.#dragMode.set('move');
@@ -505,12 +535,13 @@ export class Jcrop {
   protected onDragStart(ord: Ordinal, e: JcropMouseEvent): void {
     const touch = isTouchEvent(e);
     if (!this.#canStartGesture(touch)) return;
+    this.#gestureStart = this.#coordsFixed();
     this.#constrainDrag.set(true);
 
     this.#dragMode.set(ord);
 
     this.#dragStartOrd = ord;
-    this.#dragStartFc = this.#coordsFixed();
+    this.#dragStartFc = this.#gestureStart;
     const opp = oppLockCorners[ord];
     const opc = this.#getCoordsCorner(oppLockCorners[opp]);
 
@@ -558,8 +589,7 @@ export class Jcrop {
     // selection, and a plain move never changes size.
     if (c.w > 0 && c.h > 0) {
       this.handlesVisible.set(true);
-      this.#selectionRefresh();
-      this.#emitSelect();
+      this.#setSelect([c.x, c.y, c.x2, c.y2]);
     } else {
       this.handlesVisible.set(false);
       this.selectionAwake.set(false);
@@ -567,12 +597,12 @@ export class Jcrop {
     this.#dragMode.set(null);
   }
 
-  // iOS5 touch hack. e.currentTarget is always `document` here (not delegated), so the `instanceof
-  // Element` check below never passes and stopPropagation() never runs - preserved as dead-but-safe
-  // rather than "fixed" to e.target, which would be a behavior change.
-  protected onDocumentTouchStart(e: TouchEvent): void {
-    const target = e.currentTarget;
-    if (target instanceof Element && target.classList.contains('jcrop-tracker')) e.stopPropagation();
+  protected cancelGesture(): void {
+    const start = this.#gestureStart;
+    if (!this.#trackerBtndown() || !this.#trackerIstouch || !start) return;
+    this.#trackerBtndown.set(false);
+    this.#dragMode.set(null);
+    this.#setSelect([start.x, start.y, start.x2, start.y2]);
   }
 
   #setCoordsPressed(pos: Point): void {
@@ -592,7 +622,7 @@ export class Jcrop {
   // The four cases below (ne/nw/se/sw) are really one rule, not four: east picks x2 over x, south
   // picks y2 over y - a switch would just spell that same rule out longhand per corner.
   #getCoordsCorner(ord: Corner): Point {
-    const c = this.#coordsFixed();
+    const c = this.#dragStartFc;
     return [ord.includes('e') ? c.x2 : c.x, ord.includes('s') ? c.y2 : c.y];
   }
 
@@ -628,12 +658,5 @@ export class Jcrop {
     const offsetY = rect.top + this.#window.scrollY;
 
     return [Math.round((src.pageX - offsetX) / this.#xscale()), Math.round((src.pageY - offsetY) / this.#yscale())];
-  }
-
-  #selectionRefresh(): void {
-    const c = this.#coordsFixed();
-
-    this.#setCoordsPressed([c.x, c.y]);
-    this.#setCoordsCurrent([c.x2, c.y2]);
   }
 }

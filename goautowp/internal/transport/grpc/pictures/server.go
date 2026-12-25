@@ -652,7 +652,7 @@ func (s *Server) UpdatePictureItem(
 
 	return s.editItem(ctx, values.GetPictureId(), []int64{values.GetItemId()}, func(change *pictureEdit) error {
 		if updateCrop {
-			if err := change.setPictureItemArea(ctx, values, userCtx, area); err != nil {
+			if err := change.setPictureItemArea(ctx, in, userCtx, area); err != nil {
 				return err
 			}
 		}
@@ -952,7 +952,7 @@ func (s *Server) UpdatePicture(
 	}
 
 	return s.editPicture(ctx, pictureID, func(change *pictureEdit) error {
-		return change.update(ctx, values, maskPaths, inDate, userCtx)
+		return change.update(ctx, in, inDate, userCtx)
 	})
 }
 
@@ -1930,24 +1930,36 @@ func (s *pictureEdit) requirePictureOwnerOrModer(
 	return pic, nil
 }
 
+func cropCoordinates(crop *pb.PictureCrop) sampler.Crop {
+	return sampler.Crop{
+		Left:   int(crop.GetLeft()),
+		Top:    int(crop.GetTop()),
+		Width:  int(crop.GetWidth()),
+		Height: int(crop.GetHeight()),
+	}
+}
+
+func cropValue(crop *pb.PictureCrop) *sampler.Crop {
+	if crop == nil {
+		return nil
+	}
+
+	value := cropCoordinates(crop)
+
+	return &value
+}
+
 func (s *pictureEdit) setPictureCrop(
-	ctx context.Context, pictureID int64, crop *pb.PictureCrop, userCtx authn.User,
+	ctx context.Context, pictureID int64, crop, expected *pb.PictureCrop, userCtx authn.User,
 ) error {
 	pic, err := s.requirePictureOwnerOrModer(ctx, pictureID, userCtx, false)
 	if err != nil {
 		return err
 	}
 
-	changed, err := s.edit.SetPictureCrop(
-		ctx, pic, sampler.Crop{
-			Left:   int(crop.GetLeft()),
-			Top:    int(crop.GetTop()),
-			Width:  int(crop.GetWidth()),
-			Height: int(crop.GetHeight()),
-		},
-	)
+	changed, err := s.edit.SetPictureCrop(ctx, pic, cropCoordinates(crop), cropValue(expected))
 	if err != nil {
-		return status.Error(codes.Internal, err.Error())
+		return moderationError(err)
 	}
 
 	if !changed {
@@ -2057,11 +2069,22 @@ func (s *pictureEdit) setPictureSourceURL(
 }
 
 func (s *pictureEdit) setPictureItemArea(
-	ctx context.Context, values *pb.PictureItem, userCtx authn.User, area pictures.PictureItemArea,
+	ctx context.Context,
+	request *pb.UpdatePictureItemRequest,
+	userCtx authn.User,
+	area pictures.PictureItemArea,
 ) error {
+	values := request.GetPictureItem()
 	pictureItemType := picturemapper.ItemTypeFromProto(values.GetType())
 
-	err := s.edit.SetPictureItemArea(ctx, values.GetPictureId(), values.GetItemId(), pictureItemType, area)
+	err := s.edit.SetPictureItemArea(
+		ctx,
+		values.GetPictureId(),
+		values.GetItemId(),
+		pictureItemType,
+		area,
+		cropValue(request.GetExpectedCrop()),
+	)
 	if err != nil {
 		return moderationError(err)
 	}
@@ -2973,7 +2996,7 @@ func moderationError(err error) error {
 		return status.Error(codes.FailedPrecondition, err.Error())
 	}
 
-	if errors.Is(err, pictures.ErrStatusChanged) {
+	if errors.Is(err, pictures.ErrStatusChanged) || errors.Is(err, sampler.ErrCropChanged) {
 		return status.Error(codes.Aborted, err.Error())
 	}
 
@@ -3097,12 +3120,13 @@ func (s *Server) editItem(
 
 func (s *pictureEdit) update(
 	ctx context.Context,
-	values *pb.Picture,
-	maskPaths []string,
+	request *pb.UpdatePictureRequest,
 	inDate takenDate,
 	userCtx authn.User,
 ) error {
 	s.skipFlush = true
+	values := request.GetPicture()
+	maskPaths := request.GetUpdateMask().GetPaths()
 	pictureID := values.GetId()
 
 	success, err := s.edit.UpdatePicture(
@@ -3147,7 +3171,7 @@ func (s *pictureEdit) update(
 	}
 
 	if util.Contains(maskPaths, "crop") {
-		err = s.setPictureCrop(ctx, pictureID, values.GetCrop(), userCtx)
+		err = s.setPictureCrop(ctx, pictureID, values.GetCrop(), request.GetExpectedCrop(), userCtx)
 		if err != nil {
 			return err
 		}

@@ -17716,6 +17716,10 @@ Getriebe wird nicht berücksichtigt</target>
         <source>Your report is already open.</source>
         <target state="translated">Ihre Meldung liegt bereits zur Prüfung vor.</target>
       </trans-unit>
+      <trans-unit id="crop-image-load-error" datatype="html">
+        <source>Unable to load image</source>
+        <target>Das Bild konnte nicht geladen werden</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -21,7 +21,9 @@ import {PicturesClient} from '@grpc/spec.pbsc';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {hasGrpcStatus} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom} from 'rxjs';
 
 import type {JcropCrop} from '../../jcrop/jcrop';
@@ -51,7 +53,7 @@ export class UploadCrop {
       this.#picturesClient.getPicture(
         new PicturesRequest({
           options: new PictureListOptions({id}),
-          fields: new PictureFields({imageGalleryFull: true}),
+          fields: new PictureFields({imageGalleryFull: true, image: true}),
         }),
       ),
   });
@@ -95,7 +97,13 @@ export class UploadCrop {
 
   protected async onSave(): Promise<void> {
     const {x, y, w, h} = this.currentCrop;
-    if (this.saving() || !w || !h) return;
+    if (this.saving() || !this.jcrop()?.ready() || !w || !h || !this.fullResource.hasValue()) return;
+    const picture = this.fullResource.value();
+    const initial = this.initialCropFor(picture);
+    if (x === initial.x && y === initial.y && w === initial.w && h === initial.h) {
+      this.activeModal.close();
+      return;
+    }
     this.saving.set(true);
     const crop = new PictureCrop({
       left: Math.round(x),
@@ -107,7 +115,8 @@ export class UploadCrop {
       await firstValueFrom(
         this.#picturesClient.updatePicture(
           new UpdatePictureRequest({
-            picture: new Picture({id: this.picture().id, crop}),
+            picture: new Picture({id: picture.id, crop}),
+            expectedCrop: new PictureCrop({left: initial.x, top: initial.y, width: initial.w, height: initial.h}),
             updateMask: new FieldMask({paths: ['crop']}),
           }),
         ),
@@ -116,6 +125,7 @@ export class UploadCrop {
       this.activeModal.close();
     } catch (error: unknown) {
       this.#toasts.handleError(error);
+      if (hasGrpcStatus(error, StatusCode.ABORTED)) this.fullResource.reload();
     } finally {
       this.saving.set(false);
     }

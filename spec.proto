@@ -2546,6 +2546,7 @@ message PictureItem {
 message UpdatePictureItemRequest {
   PictureItem picture_item = 1;
   google.protobuf.FieldMask update_mask = 2;
+  PictureCrop expected_crop = 3;
 }
 
 message SetPictureItemItemIDRequest {
@@ -2573,6 +2574,7 @@ message CreatePictureItemRequest {
 message UpdatePictureRequest {
   Picture picture = 1;
   google.protobuf.FieldMask update_mask = 2;
+  PictureCrop expected_crop = 3;
 }
 
 message NewboxRequest {
