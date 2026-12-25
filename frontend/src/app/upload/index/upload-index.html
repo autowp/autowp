@@ -141,6 +141,11 @@ Please note that image submissions are moderated. This means that all images wil
                         }
                       </div>
                     </ngb-progressbar>
+                    @if (p.failed && p.retry; as retry) {
+                      <button type="button" class="btn btn-link" [disabled]="formHidden()" (click)="retry()">
+                        <ng-container i18n="@@retry-picture-upload">Retry upload</ng-container>
+                      </button>
+                    }
                   }
                 }
               </div>

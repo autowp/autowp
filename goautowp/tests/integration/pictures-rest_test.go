@@ -15,6 +15,7 @@ import (
 	pictureshttp "github.com/autowp/goautowp/internal/transport/http/pictures"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -114,15 +115,34 @@ func TestUploadPicture(t *testing.T) {
 				Catname:    test.catname,
 			})
 
+			form := pictureshttp.PicturePostForm{
+				ItemID:    brandID,
+				Comment:   "Upload comment",
+				RequestID: uuid.NewString(),
+			}
 			req := testutil.CreatePictureRequest(
 				t,
 				"../testdata/images/test.jpg",
-				pictureshttp.PicturePostForm{ItemID: brandID, Comment: "Upload comment"},
+				form,
 				adminToken.AccessToken,
 			)
 
+			concurrent := testutil.CreatePictureRequest(t, "../testdata/images/test.jpg", form, adminToken.AccessToken)
+			done := make(chan *httptest.ResponseRecorder, 1)
+
+			go func() {
+				result := httptest.NewRecorder()
+				router.ServeHTTP(result, concurrent)
+
+				done <- result
+			}()
+
 			resRecorder := httptest.NewRecorder()
 			router.ServeHTTP(resRecorder, req)
+
+			duplicate := <-done
+			require.Equal(t, http.StatusCreated, duplicate.Code, duplicate.Body.String())
+			require.JSONEq(t, resRecorder.Body.String(), duplicate.Body.String())
 
 			body, err := io.ReadAll(resRecorder.Result().Body)
 			require.NoError(t, err)
@@ -137,6 +157,14 @@ func TestUploadPicture(t *testing.T) {
 
 			err = json.Unmarshal(body, &st)
 			require.NoError(t, err, "failed to decode json. `%s` given", string(body))
+
+			replay := httptest.NewRecorder()
+			router.ServeHTTP(
+				replay,
+				testutil.CreatePictureRequest(t, "../testdata/images/test.jpg", form, adminToken.AccessToken),
+			)
+			require.Equal(t, http.StatusCreated, replay.Code)
+			require.JSONEq(t, string(body), replay.Body.String())
 
 			id, err := strconv.ParseInt(st.ID, 10, 64)
 			require.NoError(t, err)

@@ -54,6 +54,7 @@ interface UploadProgress {
   filename: string;
   invalidParams: InvalidParams;
   percentage: number;
+  retry?: () => void;
   success: boolean;
 }
 
@@ -237,7 +238,7 @@ export class UploadIndex implements OnInit {
   }
 
   private uploadFile$(file: File, target: NonNullable<ReturnType<typeof uploadTarget>>): Observable<unknown> {
-    const progress = {
+    const progress: UploadProgress = {
       failed: false,
       filename: file.name,
       invalidParams: {},
@@ -251,6 +252,7 @@ export class UploadIndex implements OnInit {
     const {itemId, replace, perspective} = target;
     const formData: FormData = new FormData();
     formData.append('file', file);
+    formData.append('request_id', crypto.randomUUID());
     if (this.#note()) {
       formData.append('comment', this.#note());
     }
@@ -269,7 +271,7 @@ export class UploadIndex implements OnInit {
       formData.append('author_id', batchAuthor.id);
     }
 
-    return this.#http
+    const request$ = this.#http
       .request<{id: string}>('POST', '/api/picture', {
         body: formData,
         observe: 'events',
@@ -293,6 +295,7 @@ export class UploadIndex implements OnInit {
 
             progress.percentage = 100;
             progress.success = true;
+            delete progress.retry;
             this.#cdr.markForCheck();
 
             const card = {id: event.body.id, filename: file.name, error: null};
@@ -314,6 +317,22 @@ export class UploadIndex implements OnInit {
           return EMPTY;
         }),
       );
+    progress.retry = () => {
+      if (!progress.failed || this.formHidden()) return;
+      progress.failed = false;
+      progress.percentage = 0;
+      progress.invalidParams = {};
+      this.formHidden.set(true);
+      request$
+        .pipe(
+          takeUntilDestroyed(this.#destroyRef),
+          finalize(() => {
+            this.formHidden.set(false);
+          }),
+        )
+        .subscribe();
+    };
+    return request$;
   }
 
   protected retryCard(card: UploadedCard): void {

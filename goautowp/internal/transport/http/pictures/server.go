@@ -32,7 +32,7 @@ import (
 	"github.com/gabriel-vasile/mimetype"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-	"golang.org/x/text/language"
+	"github.com/google/uuid"
 )
 
 const (
@@ -92,6 +92,7 @@ func NewServer(deps ServerDependencies) *Server {
 }
 
 type PicturePostForm struct {
+	RequestID        string                `form:"request_id"         json:"request_id"`
 	File             *multipart.FileHeader `form:"file"`
 	Comment          string                `form:"comment"            json:"comment"`
 	ItemID           int64                 `form:"item_id"            json:"item_id"`
@@ -108,6 +109,15 @@ func (s *PicturePostForm) Validate() (map[string]map[string]string, error) {
 		problems []string
 		err      error
 	)
+
+	if s.RequestID != "" {
+		key, err := uuid.Parse(s.RequestID)
+		if err != nil {
+			result["request_id"] = map[string]string{invalidFieldKey: "invalid request ID"}
+		} else {
+			s.RequestID = key.String()
+		}
+	}
 
 	if s.ItemID < 0 || s.ReplacePictureID < 0 || (s.ItemID == 0) == (s.ReplacePictureID == 0) {
 		result["item_id"] = map[string]string{
@@ -166,7 +176,7 @@ func (s *PicturePostForm) Validate() (map[string]map[string]string, error) {
 
 func (s *Server) SetupRouter(router *gin.Engine) {
 	router.GET("/api/picture/random-picture", func(ctx *gin.Context) {
-		s.handlePicture(ctx, pictures.OrderByRandom)
+		s.handlePicture(ctx, pictures.OrderByRandomAccepted)
 	})
 
 	router.GET("/api/picture/new-picture", func(ctx *gin.Context) {
@@ -286,6 +296,7 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 	license := picturemapper.LicenseFromProto(pb.PictureLicense(values.LicenseID))
 
 	pictureID, err := s.picturesRepository.AddPictureFromReader(requestCtx, handle, pictures.UploadOptions{
+		RequestID:        values.RequestID,
 		Submission:       &pictures.UserSubmission{Comment: values.Comment},
 		UserID:           userCtx.UserID,
 		RemoteAddr:       ctx.ClientIP(),
@@ -350,29 +361,8 @@ func (s *Server) afterUpload(ctx context.Context, id int64) {
 	)
 }
 
-func (s *Server) detectLanguage(ctx *gin.Context) (string, error) {
-	tags, _, err := language.ParseAcceptLanguage(ctx.Request.Header.Get("Accept-Language"))
-	if err != nil {
-		return "", fmt.Errorf("pictures.detectLanguage: ParseAcceptLanguage: %w", err)
-	}
-
-	lang := schema.EnglishLanguageCode
-
-	if len(tags) > 0 {
-		base, _ := tags[0].Base()
-		lang = base.String()
-	}
-
-	return lang, nil
-}
-
 func (s *Server) handlePicture(ctx *gin.Context, orderBy pictures.OrderBy) {
-	lang, err := s.detectLanguage(ctx)
-	if err != nil {
-		ctx.String(http.StatusInternalServerError, err.Error())
-
-		return
-	}
+	lang := s.hostManager.PreferredLanguage(ctx.GetHeader("Accept-Language"))
 
 	row, err := s.picturesRepository.Picture(ctx, &query.PictureListOptions{
 		Status: schema.PictureStatusAccepted,
@@ -395,14 +385,15 @@ func (s *Server) handlePicture(ctx *gin.Context, orderBy pictures.OrderBy) {
 }
 
 func (s *Server) handleItemOfDayPicture(ctx *gin.Context) {
-	lang, err := s.detectLanguage(ctx)
-	if err != nil {
-		ctx.String(http.StatusInternalServerError, err.Error())
+	lang := s.hostManager.PreferredLanguage(ctx.GetHeader("Accept-Language"))
+
+	itemOfDay, err := s.itemOfDay.Current(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		s.populatePicture(ctx, nil, lang)
 
 		return
 	}
 
-	itemOfDay, err := s.itemOfDay.Current(ctx)
 	if err != nil {
 		ctx.String(http.StatusInternalServerError, err.Error())
 

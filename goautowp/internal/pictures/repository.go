@@ -167,7 +167,7 @@ const (
 	OrderByPerspectivesGroupPerspectives
 	OrderByVotesAndPerspectivesGroupPerspectives
 	OrderByAncestorStockFrontFirst
-	OrderByRandom
+	OrderByRandomAccepted
 )
 
 type PictureItemOrderBy = int
@@ -2280,6 +2280,7 @@ type UserSubmission struct {
 }
 
 type UploadOptions struct {
+	RequestID        string
 	Submission       *UserSubmission
 	UserID           int64
 	RemoteAddr       string
@@ -2296,6 +2297,13 @@ func (s *Repository) AddPictureFromReader(
 	handle io.ReadSeeker,
 	opts UploadOptions,
 ) (int64, error) {
+	if opts.RequestID != "" {
+		existing, err := s.submittedPicture(ctx, opts)
+		if existing > 0 || err != nil {
+			return existing, err
+		}
+	}
+
 	imageConfig, imageType, fileSize, err := readPictureInfo(handle)
 	if err != nil {
 		return 0, err
@@ -2323,6 +2331,17 @@ func (s *Repository) AddPictureFromReader(
 		Attach:    upload.attach,
 	})
 	if err != nil {
+		if opts.RequestID != "" {
+			existing, lookupErr := s.submittedPicture(ctx, opts)
+			if lookupErr != nil {
+				return 0, errors.Join(err, lookupErr)
+			}
+
+			if existing > 0 {
+				return existing, nil
+			}
+		}
+
 		return 0, fmt.Errorf("save picture: %w", err)
 	}
 
@@ -2343,6 +2362,46 @@ func (s *Repository) AddPictureFromReader(
 	}
 
 	return upload.id, nil
+}
+
+// Try a uniform ID first. A gap or a non-approved picture falls back to a
+// uniform offset among approved IDs in the same PostgreSQL snapshot.
+func (s *Repository) randomAcceptedID() exp.SQLFunctionExpression {
+	id := schema.PictureTableIDCol
+	approved := s.db.From(schema.PictureTable).Where(schema.PictureTableStatusCol.Eq(schema.PictureStatusAccepted))
+	maximum := s.db.From(schema.PictureTable).Select(goqu.MAX(id))
+	draw := s.db.Select(goqu.L("(1 + FLOOR(RANDOM() * ?))::bigint", maximum))
+	hit := approved.Select(id).Where(id.Eq(draw))
+	ids := approved.Select(id).Order(id.Asc())
+	count := approved.Select(goqu.COUNT(goqu.Star()))
+
+	return goqu.COALESCE(hit, goqu.L("(? OFFSET FLOOR(RANDOM() * ?) LIMIT 1)", ids, count))
+}
+
+func (s *Repository) submittedPicture(ctx context.Context, opts UploadOptions) (int64, error) {
+	var row struct {
+		ID      int64         `db:"id"`
+		ImageID sql.NullInt32 `db:"image_id"`
+	}
+
+	found, err := s.db.From(schema.PictureTable).Select(schema.PictureTableIDCol, schema.PictureTableImageIDCol).
+		Where(schema.PictureTableOwnerIDCol.Eq(opts.UserID), schema.PictureTableRequestIDCol.Eq(opts.RequestID)).
+		ScanStructContext(ctx, &row)
+	if err != nil {
+		return 0, fmt.Errorf("find submitted picture: %w", err)
+	}
+
+	if found && row.ImageID.Valid {
+		// A concurrent retry can see the committed row while the first request prepares its preview.
+		previewCtx, cancel := context.WithTimeout(ctx, pictureWriteTimeout)
+		defer cancel()
+
+		if err := s.generateDefaultThumbnails(previewCtx, int(row.ImageID.Int32)); err != nil {
+			logging.Warnf("generate thumbnail for picture %d: %s", row.ID, err)
+		}
+	}
+
+	return row.ID, nil
 }
 
 func readPictureInfo(handle io.ReadSeeker) (image.Config, string, int64, error) {
@@ -2696,8 +2755,8 @@ func (s *Repository) orderBy(
 			goqu.L("?", perspectiveIDCol.Eq(schema.Perspective3Div4Left)).Desc(),
 			goqu.L("?", perspectiveIDCol.Eq(schema.Perspective3Div4Right)).Desc(),
 		)
-	case OrderByRandom:
-		sqSelect = sqSelect.Order(goqu.Func("RANDOM").Asc())
+	case OrderByRandomAccepted:
+		sqSelect = sqSelect.Where(aliasTable.Col(schema.PictureTableIDColName).Eq(s.randomAcceptedID()))
 	default:
 		sqSelect = orderByPictureColumns(sqSelect, order)
 	}
@@ -3459,20 +3518,23 @@ func (s *Repository) insertUpload(ctx context.Context, imageID int, upload *pict
 
 	var pictureID int64
 
-	// add record to db
-	success, err := s.db.Insert(schema.PictureTable).
-		Rows(newPictureRow(pictureInsertParams{
-			fileSize:         upload.size,
-			height:           upload.dims.Height,
-			identity:         identity,
-			imageID:          imageID,
-			license:          opts.License,
-			remoteAddr:       opts.RemoteAddr,
-			replacePictureID: opts.ReplacePictureID,
-			sourceURL:        opts.SourceURL,
-			userID:           opts.UserID,
-			width:            upload.dims.Width,
-		})).
+	rec := newPictureRow(pictureInsertParams{
+		fileSize:         upload.size,
+		height:           upload.dims.Height,
+		identity:         identity,
+		imageID:          imageID,
+		license:          opts.License,
+		remoteAddr:       opts.RemoteAddr,
+		replacePictureID: opts.ReplacePictureID,
+		sourceURL:        opts.SourceURL,
+		userID:           opts.UserID,
+		width:            upload.dims.Width,
+	})
+	if opts.RequestID != "" {
+		rec[schema.PictureTableRequestIDColName] = opts.RequestID
+	}
+
+	success, err := s.db.Insert(schema.PictureTable).Rows(rec).
 		Returning(schema.PictureTableIDCol).Executor().ScanValContext(ctx, &pictureID)
 	if err != nil {
 		return 0, fmt.Errorf("pictures.AddPictureFromReader: scan result: %w", err)

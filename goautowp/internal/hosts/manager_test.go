@@ -43,3 +43,12 @@ func TestTimezoneByLanguage(t *testing.T) {
 	_, err = mgr.TimezoneByLanguage("xx")
 	require.ErrorIs(t, err, errHostForLanguageNotFound)
 }
+
+func TestPreferredLanguage(t *testing.T) {
+	t.Parallel()
+
+	manager := NewManager(map[string]config.LanguageConfig{"en": {}, "ru": {}, "pt-br": {}})
+	for header, want := range map[string]string{"pt-BR": "pt-br", "nl, ru;q=0.8": "ru", "fr": "en", "": "en"} {
+		require.Equal(t, want, manager.PreferredLanguage(header), header)
+	}
+}

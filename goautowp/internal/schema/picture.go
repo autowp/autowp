@@ -28,6 +28,7 @@ const (
 	PictureTableHeightColName                = "height"
 	PictureTableContentCountColName          = "content_count"
 	PictureTableReplacePictureIDColName      = "replace_picture_id"
+	PictureTableRequestIDColName             = "request_id"
 	PictureTableWasReplacedColName           = "was_replaced"
 	PictureTablePointColName                 = "point"
 	PictureTableNameColName                  = "name"
@@ -53,6 +54,7 @@ const (
 var (
 	PictureTable                         = goqu.T(PictureTableName)
 	PictureTableIDCol                    = PictureTable.Col(PictureTableIDColName)
+	PictureTableRequestIDCol             = PictureTable.Col(PictureTableRequestIDColName)
 	PictureTableIdentityCol              = PictureTable.Col(PictureTableIdentityColName)
 	PictureTableOwnerIDCol               = PictureTable.Col(PictureTableOwnerIDColName)
 	PictureTableStatusCol                = PictureTable.Col(PictureTableStatusColName)

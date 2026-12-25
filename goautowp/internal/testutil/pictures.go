@@ -70,6 +70,7 @@ func CreatePictureRequest(
 	)
 
 	WriteUploadFixture(t, multipartWriter, file)
+	require.NoError(t, multipartWriter.WriteField("request_id", data.RequestID))
 
 	part, err := multipartWriter.CreateFormField("comment")
 	require.NoError(t, err)

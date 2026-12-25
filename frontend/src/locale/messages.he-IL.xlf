@@ -2,6 +2,10 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
   <file source-language="en" datatype="plaintext" original="ng2.template" target-language="he">
     <body>
+      <trans-unit id="retry-picture-upload" datatype="html">
+        <source>Retry upload</source>
+        <target>ניסיון העלאה נוסף</target>
+      </trans-unit>
       <trans-unit id="contact-duplicate" datatype="html">
         <source>This social network is already listed</source>
         <target>הרשת החברתית הזאת כבר ברשימה</target>
