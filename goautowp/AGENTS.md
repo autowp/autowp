@@ -15,6 +15,18 @@ go test ./internal/items/...           # single package
 go test -race ./tests/integration      # extracted integration suite
 ```
 
+Before committing Go changes, run `golangci-lint fmt --diff` from `goautowp/`
+with the paths of all Go files being committed, including tests. This uses the
+project's configured formatters, including `gofumpt`. If it prints a diff, run
+`golangci-lint fmt` on those paths, review and stage the fixes, then repeat the
+check until the diff is empty. For a partially staged file, compare the staged
+content with its formatted output in Bash:
+
+```bash
+file=internal/transport/grpc/items/validation_test.go
+git show ":./$file" | golangci-lint fmt --stdin | diff -u <(git show ":./$file") -
+```
+
 The main lint run enforces gocognit and gocyclo across the entire module with a limit of 30.
 `wrapcheck` also runs across the entire module. Add operation context when propagating
 errors and preserve their causes with `%w`. Return final gRPC statuses unchanged.
