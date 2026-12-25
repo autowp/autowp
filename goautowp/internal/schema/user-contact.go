@@ -37,6 +37,7 @@ const (
 var (
 	UserContactTable            = goqu.T(UserContactTableName)
 	UserContactTableUserIDCol   = UserContactTable.Col(UserContactTableUserIDColName)
+	UserContactTableUsernameCol = UserContactTable.Col(UserContactTableUsernameColName)
 	UserContactTablePlatformCol = UserContactTable.Col(UserContactTablePlatformColName)
 )
 

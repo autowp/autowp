@@ -43,6 +43,8 @@ func TestProfileContactRollback(t *testing.T) {
 	require.NoError(t, repo.UpdateUser(ctx, row, []string{"contacts"}, []schema.UserContactRow{original}))
 
 	mask := []string{"timezone", "contacts"}
+	require.ErrorIs(t, repo.UpdateUser(ctx, row, mask, nil), users.ErrContactsChanged)
+	row.ContactsRevision = 1
 	require.Error(t, repo.UpdateUser(ctx, row, mask, []schema.UserContactRow{original, original}))
 
 	cancelled, cancel := context.WithCancel(ctx)
@@ -143,4 +145,43 @@ func TestLinkedAccountRemoval(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, accounts)
 	}
+}
+
+func TestContactImportRespectsProfileChanges(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	db, pool, _ := newUsersTestDB(t)
+	for _, table := range []string{schema.UserTableName, schema.UserContactTableName, schema.UserAccountTableName} {
+		_, err := pool.ExecContext(ctx, "CREATE TEMP TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)")
+		require.NoError(t, err)
+	}
+
+	repo := users.NewRepository(db, nil, nil, config.KeycloakConfig{}, 0, nil)
+	id := profileUser(t, db)
+	other := profileUser(t, db)
+	_, err := db.Update(schema.UserTable).
+		Set(goqu.Record{schema.UserTableURLColName: "https://github.com/example"}).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+	_, err = db.Update(schema.UserTable).
+		Set(goqu.Record{schema.UserTableDeletedColName: true}).
+		Where(schema.UserTableIDCol.Eq(other)).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+	require.ErrorIs(t, repo.SetUserBlacklist(ctx, id, other, true), users.ErrUserNotFound)
+	require.ErrorIs(t, repo.SetDisableUserCommentsNotifications(ctx, id, other, true), users.ErrUserNotFound)
+	result, err := repo.BackfillUserContacts(ctx, true)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Matched)
+	require.Zero(t, result.Inserted)
+	result, err = repo.BackfillUserContacts(ctx, false)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Inserted)
+	require.NoError(t, repo.UpdateUser(ctx, schema.UsersRow{ID: id, ContactsRevision: 1}, []string{"contacts"}, nil))
+	result, err = repo.BackfillUserContacts(ctx, false)
+	require.NoError(t, err)
+	require.Zero(t, result.Inserted)
 }

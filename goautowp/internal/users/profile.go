@@ -12,6 +12,10 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
+var ErrDuplicateContact = errors.New("duplicate social platform")
+
+var ErrContactsChanged = errors.New("contacts changed")
+
 var ErrAccountRequired = errors.New("cannot remove this linked account")
 
 func (s *Repository) UpdateUser(
@@ -26,17 +30,26 @@ func (s *Repository) UpdateUser(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := lockActiveUser(ctx, tx, row.ID); err != nil {
+	current, err := lockActiveUser(ctx, tx, row.ID)
+	if err != nil {
 		return err
 	}
 
 	set := goqu.Record{}
 
-	if util.Contains(mask, "language") {
+	if util.Contains(mask, "contacts") || util.Contains(mask, "contacts_public") {
+		if current.ContactsRevision != row.ContactsRevision {
+			return ErrContactsChanged
+		}
+
+		set[schema.UserTableContactsRevisionColName] = goqu.L("? + 1", schema.UserTableContactsRevisionCol)
+	}
+
+	if util.Contains(mask, "language") && current.Language != row.Language {
 		set[schema.UserTableLanguageColName] = row.Language
 	}
 
-	if util.Contains(mask, "timezone") {
+	if util.Contains(mask, "timezone") && current.Timezone != row.Timezone {
 		set[schema.UserTableTimezoneColName] = row.Timezone
 	}
 
@@ -119,6 +132,7 @@ func lockActiveUser(ctx context.Context, tx *goqu.TxDatabase, id int64) (schema.
 	var user schema.UsersRow
 
 	found, err := tx.Select(
+		schema.UserTableLanguageCol, schema.UserTableTimezoneCol, schema.UserTableContactsRevisionCol,
 		schema.UserTableIDCol, schema.UserTableUUIDCol, schema.UserTableImgCol, schema.UserTableEmailCol.As("email"),
 	).
 		From(schema.UserTable).
@@ -139,11 +153,27 @@ func lockActiveUser(ctx context.Context, tx *goqu.TxDatabase, id int64) (schema.
 func replaceContacts(
 	ctx context.Context, tx *goqu.TxDatabase, userID int64, contacts []schema.UserContactRow,
 ) error {
-	_, err := tx.Delete(schema.UserContactTable).
-		Where(schema.UserContactTableUserIDCol.Eq(userID)).
-		Executor().ExecContext(ctx)
-	if err != nil {
-		return fmt.Errorf("replace user contacts: %w", err)
+	seen := make(map[schema.UserContactPlatform]bool, len(contacts))
+
+	platforms := make([]schema.UserContactPlatform, 0, len(contacts))
+	for _, contact := range contacts {
+		if contact.Username != "" {
+			if seen[contact.Platform] {
+				return ErrDuplicateContact
+			}
+
+			seen[contact.Platform] = true
+			platforms = append(platforms, contact.Platform)
+		}
+	}
+
+	del := tx.Delete(schema.UserContactTable).Where(schema.UserContactTableUserIDCol.Eq(userID))
+	if len(platforms) > 0 {
+		del = del.Where(schema.UserContactTablePlatformCol.NotIn(platforms))
+	}
+
+	if _, err := del.Executor().ExecContext(ctx); err != nil {
+		return fmt.Errorf("remove obsolete contacts: %w", err)
 	}
 
 	records := make([]any, 0, len(contacts))
@@ -164,7 +194,12 @@ func replaceContacts(
 		return nil
 	}
 
-	_, err = tx.Insert(schema.UserContactTable).Rows(records...).Executor().ExecContext(ctx)
+	name := schema.UserContactTableUsernameColName
+	excluded := schema.Excluded(name)
+	key := schema.UserContactTableUserIDColName + ", " + schema.UserContactTablePlatformColName
+	conflict := goqu.DoUpdate(key, goqu.Record{name: excluded}).
+		Where(schema.UserContactTableUsernameCol.Neq(excluded))
+	_, err := tx.Insert(schema.UserContactTable).Rows(records...).OnConflict(conflict).Executor().ExecContext(ctx)
 
 	return errutil.Wrap(err, "replace user contacts")
 }

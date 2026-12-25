@@ -204,6 +204,7 @@ func (s *Extractor) extract(
 	if isMe {
 		user.TermsAcceptanceRequired = row.TermsVersion == nil || *row.TermsVersion < users.TermsVersion
 		user.ContactsPublic = row.ContactsPublic
+		user.ContactsRevision = row.ContactsRevision
 	}
 
 	if !row.Deleted || util.Contains(currentUserRoles, users.RoleAdmin) {

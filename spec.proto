@@ -887,6 +887,8 @@ message User {
   repeated UserContact contacts = 28;
   // Whether `contacts` is shown to anonymous visitors. Returned on Me() only.
   bool contacts_public = 29;
+  // Owner-only revision required when editing contacts or their visibility.
+  int64 contacts_revision = 30;
 }
 
 // A registry of external platforms a user may link a profile on. Kept in sync with

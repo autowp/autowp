@@ -6,7 +6,12 @@
   <div class="row g-2 mb-2 align-items-start">
     <label class="col-sm-4">
       <span class="visually-hidden" i18n>Social network</span>
-      <select class="form-select" [formField]="row.platform" (change)="validateRow(i)">
+      <select
+        class="form-select"
+        [formField]="row.platform"
+        [attr.aria-describedby]="`contact-error-${i}`"
+        (change)="validateAll()"
+      >
         <option i18n [value]="UNSPECIFIED">— social network —</option>
         @for (platform of platforms; track platform.id) {
           <option [value]="platform.id">{{ platform.name }}</option>
@@ -23,16 +28,19 @@
         placeholder="link or username"
         [formField]="row.value"
         [class.is-invalid]="rowErrors()[i] || invalidParams()[`contacts[${i}]`]"
+        [attr.aria-describedby]="`contact-error-${i}`"
+        [attr.aria-invalid]="!!(rowErrors()[i] || invalidParams()[`contacts[${i}]`])"
         (input)="onValueInput(i)"
-        (blur)="validateRow(i)"
       />
-      @if (rowErrors()[i]; as message) {
-        <p class="invalid-feedback d-block">{{ message }}</p>
-      } @else {
-        @for (message of invalidParams() | invalidParams: `contacts[${i}]`; track message) {
+      <div aria-live="polite" [id]="`contact-error-${i}`">
+        @if (rowErrors()[i]; as message) {
           <p class="invalid-feedback d-block">{{ message }}</p>
+        } @else {
+          @for (message of invalidParams() | invalidParams: `contacts[${i}]`; track message) {
+            <p class="invalid-feedback d-block">{{ message }}</p>
+          }
         }
-      }
+      </div>
     </div>
     <div class="col-sm-1">
       <button

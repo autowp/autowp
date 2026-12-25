@@ -25,7 +25,6 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres" // enable postgres dialect
 	"github.com/doug-martin/goqu/v9/exp"
-	"github.com/lib/pq"
 	"gopkg.in/gographics/imagick.v3/imagick"
 )
 
@@ -91,19 +90,20 @@ type CreateUserOptions struct {
 }
 
 type UserFields struct {
-	ProfileList   bool
-	Email         bool
-	Timezone      bool
-	Language      bool
-	VotesPerDay   bool
-	VotesLeft     bool
-	RegDate       bool
-	LastOnline    bool
-	Accounts      bool
-	PicturesAdded bool
-	LastIP        bool
-	Login         bool
-	Contacts      bool
+	ProfileList        bool
+	PublicContactsOnly bool
+	Email              bool
+	Timezone           bool
+	Language           bool
+	VotesPerDay        bool
+	VotesLeft          bool
+	RegDate            bool
+	LastOnline         bool
+	Accounts           bool
+	PicturesAdded      bool
+	LastIP             bool
+	Login              bool
+	Contacts           bool
 }
 
 type OrderBy int
@@ -131,6 +131,7 @@ type Repository struct {
 
 // UserPreferences object.
 type UserPreferences struct {
+	BlockedByTarget              bool `db:"blocked_by_target"              json:"blocked_by_target"`
 	DisableCommentsNotifications bool `db:"disable_comments_notifications" json:"disable_comments_notifications"`
 	Blacklist                    bool `db:"blacklist"                      json:"blacklist"`
 }
@@ -219,6 +220,11 @@ func (s *Repository) Users(
 			schema.UserTableEmailColName,
 		), aliasTable.Col(schema.UserTableTermsVersionColName),
 		aliasTable.Col(schema.UserTableContactsPublicColName),
+	}
+
+	if fields.Contacts {
+		valuePtrs = append(valuePtrs, &row.ContactsRevision)
+		columns = append(columns, aliasTable.Col(schema.UserTableContactsRevisionColName))
 	}
 
 	if !fields.ProfileList {
@@ -344,8 +350,8 @@ func (s *Repository) Users(
 		return nil, nil, fmt.Errorf("users.Users: iterate rows: %w", err)
 	}
 
-	if fields.Contacts && len(result) > 0 {
-		if err = s.fillContacts(ctx, result); err != nil {
+	if fields.Contacts {
+		if err = s.fillContacts(ctx, result, fields.PublicContactsOnly); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -455,24 +461,7 @@ func (s *Repository) SetDisableUserCommentsNotifications(
 	userID, toUserID int64,
 	disabled bool,
 ) error {
-	_, err := s.db.Insert(schema.UserUserPreferencesTable).
-		Rows(goqu.Record{
-			schema.UserUserPreferencesTableUserIDColName:   userID,
-			schema.UserUserPreferencesTableToUserIDColName: toUserID,
-			schema.UserUserPreferencesTableDCNColName:      disabled,
-		}).
-		OnConflict(
-			goqu.DoUpdate(
-				schema.UserUserPreferencesTableUserIDColName+", "+schema.UserUserPreferencesTableToUserIDColName,
-				goqu.Record{
-					schema.UserUserPreferencesTableDCNColName: schema.Excluded(
-						schema.UserUserPreferencesTableDCNColName,
-					),
-				},
-			),
-		).Executor().ExecContext(ctx)
-
-	return preferenceWriteError(err, "set comment notification preference")
+	return s.setUserPreference(ctx, userID, toUserID, schema.UserUserPreferencesTableDCNColName, disabled)
 }
 
 // SetUserBlacklist adds toUserID to userID's blacklist (or removes it). A blacklisted user
@@ -483,100 +472,37 @@ func (s *Repository) SetUserBlacklist(
 	userID, toUserID int64,
 	blacklisted bool,
 ) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin blacklist change: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	// Sends take FOR SHARE on the recipient, including before the first blacklist entry exists.
-	var id int64
-
-	found, err := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
-		Where(schema.UserTableIDCol.Eq(userID), schema.UserTableDeletedCol.IsFalse()).
-		ForNoKeyUpdate(goqu.Wait).ScanValContext(ctx, &id)
-	if err != nil {
-		return fmt.Errorf("lock blacklist owner: %w", err)
-	}
-
-	if !found {
-		return ErrUserNotFound
-	}
-
-	_, err = tx.Insert(schema.UserUserPreferencesTable).
-		Rows(goqu.Record{
-			schema.UserUserPreferencesTableUserIDColName:    userID,
-			schema.UserUserPreferencesTableToUserIDColName:  toUserID,
-			schema.UserUserPreferencesTableBlacklistColName: blacklisted,
-		}).
-		OnConflict(
-			goqu.DoUpdate(
-				schema.UserUserPreferencesTableUserIDColName+", "+schema.UserUserPreferencesTableToUserIDColName,
-				goqu.Record{
-					schema.UserUserPreferencesTableBlacklistColName: schema.Excluded(
-						schema.UserUserPreferencesTableBlacklistColName,
-					),
-				},
-			),
-		).Executor().ExecContext(ctx)
-	if err != nil {
-		return preferenceWriteError(err, "set blacklist")
-	}
-
-	return errutil.Wrap(tx.Commit(), "commit blacklist change")
+	return s.setUserPreference(ctx, userID, toUserID, schema.UserUserPreferencesTableBlacklistColName, blacklisted)
 }
 
-func preferenceWriteError(err error, operation string) error {
-	if pgErr, ok := errors.AsType[*pq.Error](err); ok && pgErr.Code == "23503" &&
-		pgErr.Constraint == "user_user_preferences_users_id_fk_2" {
-		return ErrUserNotFound
-	}
-
-	return errutil.Wrap(err, operation)
-}
-
-func (s *Repository) UserPreferences(
-	ctx context.Context,
-	userID, toUserID int64,
-) (*UserPreferences, error) {
+func (s *Repository) UserPreferences(ctx context.Context, userID, toUserID int64) (*UserPreferences, error) {
 	var row UserPreferences
 
-	_, err := s.db.Select(
-		schema.UserUserPreferencesTableDCNCol,
-		schema.UserUserPreferencesTableBlacklistCol,
-	).
-		From(schema.UserUserPreferencesTable).
-		Where(
-			schema.UserUserPreferencesTableUserIDCol.Eq(userID),
-			schema.UserUserPreferencesTableToUserIDCol.Eq(toUserID),
-		).ScanStructContext(ctx, &row)
+	reverse := schema.UserUserPreferencesTable.As("reverse_pref")
+	blocked := schema.UserUserPreferencesTableBlacklistColName
+	disabled := schema.UserUserPreferencesTableDCNColName
 
-	return &row, errutil.Wrap(err, "users.UserPreferences: scan result")
-}
-
-// IsBlacklisted reports whether byUserID has blacklisted targetUserID.
-func (s *Repository) IsBlacklisted(
-	ctx context.Context,
-	byUserID, targetUserID int64,
-) (bool, error) {
-	var blacklisted bool
-
-	found, err := s.db.From(schema.UserTable).
-		Select(goqu.COALESCE(schema.UserUserPreferencesTableBlacklistCol, false)).
-		LeftJoin(schema.UserUserPreferencesTable, goqu.On(
-			schema.UserUserPreferencesTableUserIDCol.Eq(schema.UserTableIDCol),
-			schema.UserUserPreferencesTableToUserIDCol.Eq(targetUserID),
-		)).
-		Where(schema.UserTableIDCol.Eq(byUserID)).
-		ScanValContext(ctx, &blacklisted)
+	found, err := s.db.From(schema.UserTable).Select(
+		goqu.COALESCE(schema.UserUserPreferencesTableDCNCol, false).As(disabled),
+		goqu.COALESCE(schema.UserUserPreferencesTableBlacklistCol, false).As(blocked),
+		goqu.COALESCE(reverse.Col(blocked), false).As("blocked_by_target"),
+	).LeftJoin(schema.UserUserPreferencesTable, goqu.On(
+		schema.UserUserPreferencesTableUserIDCol.Eq(userID),
+		schema.UserUserPreferencesTableToUserIDCol.Eq(schema.UserTableIDCol),
+	)).LeftJoin(reverse, goqu.On(
+		reverse.Col(schema.UserUserPreferencesTableUserIDColName).Eq(schema.UserTableIDCol),
+		reverse.Col(schema.UserUserPreferencesTableToUserIDColName).Eq(userID),
+	)).
+		Where(schema.UserTableIDCol.Eq(toUserID), schema.UserTableDeletedCol.IsFalse()).ScanStructContext(ctx, &row)
 	if err != nil {
-		return false, fmt.Errorf("users.IsBlacklisted: scan result: %w", err)
+		return nil, fmt.Errorf("read user preferences: %w", err)
 	}
 
 	if !found {
-		return false, ErrUserNotFound
+		return nil, ErrUserNotFound
 	}
 
-	return blacklisted, nil
+	return &row, nil
 }
 
 func IncForumTopicsTx(ctx context.Context, tx *goqu.TxDatabase, userID int64) error {
@@ -1013,28 +939,90 @@ func (s *Repository) messagingInterval(regDate time.Time, messagingInterval int6
 	return util.Max(messagingInterval, s.messageInterval)
 }
 
+func (s *Repository) setUserPreference(ctx context.Context, userID, toUserID int64, column string, value bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin preference change: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Lock both accounts in ID order. Sends lock the recipient FOR SHARE.
+	var ids []int64
+
+	query := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
+		Where(schema.UserTableIDCol.In(userID, toUserID))
+	if value {
+		query = query.Where(schema.UserTableDeletedCol.IsFalse())
+	} else {
+		// Allow removal of a stale preference for a deleted target.
+		query = query.Where(goqu.Or(schema.UserTableDeletedCol.IsFalse(), schema.UserTableIDCol.Eq(toUserID)))
+	}
+
+	err = query.Order(schema.UserTableIDCol.Asc()).ForNoKeyUpdate(goqu.Wait).ScanValsContext(ctx, &ids)
+	if err != nil {
+		return fmt.Errorf("lock preference accounts: %w", err)
+	}
+
+	if len(ids) != 2 {
+		return ErrUserNotFound
+	}
+
+	owner, target := schema.UserUserPreferencesTableUserIDColName, schema.UserUserPreferencesTableToUserIDColName
+
+	change := tx.Update(schema.UserUserPreferencesTable).Set(goqu.Record{column: false}).Where(
+		schema.UserUserPreferencesTableUserIDCol.Eq(userID), schema.UserUserPreferencesTableToUserIDCol.Eq(toUserID),
+		schema.UserUserPreferencesTable.Col(column).IsTrue()).Executor()
+	if value {
+		change = tx.Insert(schema.UserUserPreferencesTable).
+			Rows(goqu.Record{owner: userID, target: toUserID, column: true}).
+			OnConflict(goqu.DoUpdate(owner+", "+target, goqu.Record{column: true})).
+			Executor()
+	}
+
+	if _, err = change.ExecContext(ctx); err != nil {
+		return fmt.Errorf("write preference: %w", err)
+	}
+
+	return errutil.Wrap(tx.Commit(), "commit preference change")
+}
+
 // fillContacts loads user_contact rows for the given users and attaches them to each row's
 // Contacts slice, ordered by platform id for a stable render.
-func (s *Repository) fillContacts(ctx context.Context, rows []schema.UsersRow) error {
+func (s *Repository) fillContacts(ctx context.Context, rows []schema.UsersRow, publicOnly bool) error {
 	ids := make([]int64, 0, len(rows))
 	for i := range rows {
-		ids = append(ids, rows[i].ID)
+		if !publicOnly || rows[i].ContactsPublic {
+			ids = append(ids, rows[i].ID)
+		}
+	}
+
+	if len(ids) == 0 {
+		return nil
 	}
 
 	var contacts []schema.UserContactRow
 
-	err := s.db.Select(
+	query := s.db.Select(
 		schema.UserContactTableUserIDCol,
 		schema.UserContactTablePlatformCol,
-		schema.UserContactTable.Col(schema.UserContactTableUsernameColName),
+		schema.UserContactTableUsernameCol,
 	).
 		From(schema.UserContactTable).
 		Where(schema.UserContactTableUserIDCol.In(ids)).
 		Order(
 			schema.UserContactTableUserIDCol.Asc(),
 			schema.UserContactTablePlatformCol.Asc(),
-		).
-		ScanStructsContext(ctx, &contacts)
+		)
+	if publicOnly {
+		query = query.InnerJoin(
+			schema.UserTable,
+			goqu.On(
+				schema.UserTableIDCol.Eq(schema.UserContactTableUserIDCol),
+				schema.UserTable.Col(schema.UserTableContactsPublicColName).IsTrue(),
+			),
+		)
+	}
+
+	err := query.ScanStructsContext(ctx, &contacts)
 	if err != nil {
 		return fmt.Errorf("users.fillContacts: scan rows: %w", err)
 	}

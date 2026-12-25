@@ -657,3 +657,45 @@ func TestTermsAndConsentVersions(t *testing.T) {
 	_, err = client.RecordConsent(ctx, &pb.RecordConsentRequest{PolicyVersion: users.ConsentPolicyVersion})
 	require.NoError(t, err)
 }
+
+func TestProfileContactRevision(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewUsersClient(conn)
+	token, id := registerRandomUser(t)
+	ctx := metadata.AppendToOutgoingContext(t.Context(), authn.AuthorizationHeader, bearerPrefix+token)
+	fields := &pb.UserFields{Contacts: true}
+	me := &pb.MeRequest{Fields: fields}
+	before, err := client.Me(ctx, me)
+	require.NoError(t, err)
+
+	values := &pb.User{Id: id, ContactsRevision: before.GetContactsRevision(), Contacts: []*pb.UserContact{
+		{Platform: pb.UserContactPlatform_USER_CONTACT_PLATFORM_YOUTUBE, Username: "user/Example"},
+	}}
+	req := &pb.UpdateUserRequest{User: values, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"contacts"}}}
+	_, err = client.UpdateUser(ctx, req)
+	require.NoError(t, err)
+	current, err := client.Me(ctx, me)
+	require.NoError(t, err)
+	require.Len(t, current.GetContacts(), 1)
+	require.Equal(t, "user/Example", current.GetContacts()[0].GetUsername())
+	require.Equal(t, before.GetContactsRevision()+1, current.GetContactsRevision())
+
+	req.UpdateMask.Paths = []string{"contacts_public"}
+	values.ContactsPublic = true
+	_, err = client.UpdateUser(ctx, req)
+	require.Equal(t, codes.Aborted, status.Code(err))
+
+	public := &pb.GetUserRequest{UserId: id, Fields: fields}
+	guest, err := client.GetUser(t.Context(), public)
+	require.NoError(t, err)
+	require.Empty(t, guest.GetContacts())
+
+	values.ContactsRevision = current.GetContactsRevision()
+	_, err = client.UpdateUser(ctx, req)
+	require.NoError(t, err)
+	guest, err = client.GetUser(t.Context(), public)
+	require.NoError(t, err)
+	require.Len(t, guest.GetContacts(), 1)
+	require.Zero(t, guest.GetContactsRevision())
+}

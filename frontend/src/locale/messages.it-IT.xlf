@@ -2,6 +2,10 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
   <file source-language="en" datatype="plaintext" original="ng2.template" target-language="it">
     <body>
+      <trans-unit id="contact-duplicate" datatype="html">
+        <source>This social network is already listed</source>
+        <target>Questo social network è già in elenco</target>
+      </trans-unit>
       <trans-unit id="1130914636248035703" datatype="html">
         <source>Achievements</source>
         <context-group purpose="location">

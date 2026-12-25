@@ -79,7 +79,7 @@ func (s *Server) GetUser(ctx context.Context, in *pb.GetUserRequest) (*pb.User, 
 	dbUser, err := s.userRepository.User(ctx, &query.UserListOptions{
 		ID:       in.GetUserId(),
 		Identity: in.GetIdentity(),
-	}, convertUserFields(in.GetFields(), userCtx.Roles), users.OrderByNone)
+	}, convertUserFields(in.GetFields(), userCtx.Roles, userCtx.UserID == 0), users.OrderByNone)
 	if err != nil {
 		if errors.Is(err, users.ErrUserNotFound) {
 			return nil, status.Error(codes.NotFound, "User not found")
@@ -172,11 +172,6 @@ func (s *Server) GetUserPreferences(
 	}
 
 	prefs, err := s.userRepository.UserPreferences(ctx, userCtx.UserID, in.GetUserId())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	blockedByTarget, err := s.userRepository.IsBlacklisted(ctx, in.GetUserId(), userCtx.UserID)
 	if errors.Is(err, users.ErrUserNotFound) {
 		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
@@ -188,7 +183,7 @@ func (s *Server) GetUserPreferences(
 	return &pb.UserPreferencesResponse{
 		DisableCommentsNotifications: prefs.DisableCommentsNotifications,
 		Blacklist:                    prefs.Blacklist,
-		BlockedByTarget:              blockedByTarget,
+		BlockedByTarget:              prefs.BlockedByTarget,
 	}, nil
 }
 
@@ -221,7 +216,7 @@ func (s *Server) GetBlacklistedUsers(
 
 	rows, _, err := s.userRepository.Users(ctx, &query.UserListOptions{
 		BlacklistedBy: userCtx.UserID,
-	}, users.UserFields{}, users.OrderByDeletedName)
+	}, users.UserFields{ProfileList: true}, users.OrderByDeletedName)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -266,7 +261,7 @@ func (s *Server) GetUsers(
 		options.Limit = 0
 	}
 
-	fields := convertUserFields(in.GetFields(), userCtx.Roles)
+	fields := convertUserFields(in.GetFields(), userCtx.Roles, userCtx.UserID == 0)
 	fields.ProfileList = true
 
 	rows, pages, err := s.userRepository.Users(ctx, options, fields, order)
@@ -497,7 +492,8 @@ func (s *Server) UpdateUser(
 	}
 
 	set := schema.UsersRow{
-		ID: userCtx.UserID,
+		ContactsRevision: values.GetContactsRevision(),
+		ID:               userCtx.UserID,
 	}
 
 	if util.Contains(maskPaths, languageField) {
@@ -513,6 +509,10 @@ func (s *Server) UpdateUser(
 	}
 
 	err = s.userRepository.UpdateUser(ctx, set, maskPaths, contacts)
+	if errors.Is(err, users.ErrContactsChanged) {
+		return nil, status.Error(codes.Aborted, "Contacts changed. Reload the profile before saving.")
+	}
+
 	if errors.Is(err, users.ErrUserNotFound) {
 		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
 	}
