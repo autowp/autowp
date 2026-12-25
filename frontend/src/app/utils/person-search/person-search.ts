@@ -9,7 +9,7 @@ import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {LanguageService} from '@services/language';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {catchError, debounceTime, distinctUntilChanged, EMPTY, map, of, switchMap} from 'rxjs';
+import {catchError, distinctUntilChanged, map, of, startWith, switchMap, timer} from 'rxjs';
 
 export interface PersonSearchSelection {
   id: string;
@@ -39,16 +39,15 @@ export class PersonSearch {
 
   protected readonly dataSource: (text$: Observable<string>) => Observable<Item[]> = (text$) =>
     text$.pipe(
-      debounceTime(200),
+      map((query) => query.trim()),
       distinctUntilChanged(),
-      switchMap((query) => {
-        const trimmed = query.trim();
+      switchMap((trimmed) => {
         if (trimmed === '') {
           return of<Item[]>([]);
         }
 
         const options = new ItemListOptions({
-          name: '%' + trimmed + '%',
+          name: '%' + trimmed.replaceAll(/[\\%_]/gu, '\\$&') + '%',
           typeId: ItemType.ITEM_TYPE_PERSON,
         });
 
@@ -57,22 +56,25 @@ export class PersonSearch {
           options.pictureItems = new PictureItemListOptions({typeId: pictureItemType});
         }
 
-        return this.#itemsClient
-          .list(
-            new ItemsRequest({
-              fields: new ItemFields({nameHtml: true, nameText: true}),
-              language: this.#languageService.language,
-              limit: 10,
-              options,
-            }),
-          )
-          .pipe(
-            catchError((err: unknown) => {
-              this.#toastService.handleError(err);
-              return EMPTY;
-            }),
-            map((response) => response.items ?? []),
-          );
+        return timer(200).pipe(
+          switchMap(() =>
+            this.#itemsClient.list(
+              new ItemsRequest({
+                fields: new ItemFields({nameHtml: true, nameText: true}),
+                language: this.#languageService.language,
+                limit: 10,
+                options,
+                skipPaginator: true,
+              }),
+            ),
+          ),
+          map((response) => response.items ?? []),
+          catchError((err: unknown) => {
+            this.#toastService.handleError(err);
+            return of<Item[]>([]);
+          }),
+          startWith([] as Item[]),
+        );
       }),
     );
 

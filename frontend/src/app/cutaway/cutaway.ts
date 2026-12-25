@@ -2,6 +2,7 @@ import type {OnInit} from '@angular/core';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
+import {RouterLink} from '@angular/router';
 import {PictureItemType} from '@grpc/spec.pb';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -15,7 +16,7 @@ import {CutawayNav} from './cutaway-nav';
 
 @Component({
   selector: 'app-cutaway',
-  imports: [CutawayNav, Paginator, Thumbnail],
+  imports: [RouterLink, CutawayNav, Paginator, Thumbnail],
   templateUrl: './cutaway.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

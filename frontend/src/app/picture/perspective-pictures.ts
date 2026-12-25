@@ -1,23 +1,30 @@
 import type {Signal} from '@angular/core';
 import type {PictureItemType} from '@grpc/spec.pb';
 
-import {inject} from '@angular/core';
+import {effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
+import {ActivatedRoute} from '@angular/router';
 import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {pageNumber} from '@utils/route-param';
+
+import {syncPage} from '../paginator/sync-page';
 
 export function perspectivePictures(
   currentPage: Signal<number>,
   {id, limit, perspectiveId, typeId}: {id: string; limit: number; perspectiveId: number; typeId?: PictureItemType},
 ) {
-  const authenticated = inject(AuthService).authenticated;
+  const auth = inject(AuthService);
+  const route = inject(ActivatedRoute);
+  const sync = syncPage();
   const picturesClient = inject(PicturesClient);
   const languageService = inject(LanguageService);
-  return rxResource({
-    id: `${id}${authenticated() ? '-auth' : ''}`,
-    params: () => authenticatedParams(authenticated(), {page: currentPage()}),
+  const resource = rxResource({
+    id: `${id}-${pageNumber(route.snapshot.queryParamMap.getAll('page'))}-${auth.authenticated() === undefined ? 'pending' : (auth.account() ?? 'guest')}-${auth.roles()?.join('-') ?? ''}`,
+    params: () =>
+      authenticatedParams(auth.authenticated(), {page: currentPage(), account: auth.account(), roles: auth.roles()}),
     stream: ({params: {page}}) =>
       picturesClient.getPictures(
         new PicturesRequest({
@@ -45,4 +52,8 @@ export function perspectivePictures(
         }),
       ),
   });
+  effect(() => {
+    if (resource.status() === 'resolved') sync(currentPage(), resource.value()?.paginator?.current);
+  });
+  return resource;
 }
