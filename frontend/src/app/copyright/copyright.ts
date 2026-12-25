@@ -1,9 +1,9 @@
 import type {OnInit} from '@angular/core';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, signal, viewChild} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
+import {disabled, email, form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
 import {ContentReportEntityType, ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
@@ -12,10 +12,12 @@ import {PageId} from '@services/page-id';
 import {ReCaptchaService} from '@services/recaptcha';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
-import {RecaptchaModule} from 'ng-recaptcha-2';
+import {requiredText} from '@utils/required-text';
+import {RecaptchaComponent, RecaptchaModule} from 'ng-recaptcha-2';
 import {RemarkComponent} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
 
+import {submissionKey} from '../comments/submission';
 import {errorMessage} from '../grpc';
 import {reportFieldErrors, reportMessageLimit} from '../report/report-validation';
 import {ToastsService} from '../toasts/toasts.service';
@@ -80,6 +82,9 @@ export class Copyright implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
 
+  private readonly captcha = viewChild(RecaptchaComponent);
+  readonly #keys = {appeal: submissionKey(), report: submissionKey()};
+
   protected readonly copyrightText = copyrightText;
 
   protected readonly mode = signal<Mode>('report');
@@ -119,11 +124,17 @@ export class Copyright implements OnInit {
   protected readonly reportForm = form(this.#reportFormModel, (path) => {
     disabled(path, {when: ({state}) => state.submitting()});
     required(path.accurate);
+    required(path.captcha, {when: () => this.captchaRequired()});
     required(path.email);
+    email(path.email);
     required(path.goodFaith);
-    required(path.name);
-    required(path.url);
-    required(path.workDescription);
+    requiredText(path.name);
+    requiredText(path.url);
+    validate(path.url, ({value}) => {
+      const url = URL.parse(value().trim());
+      return url && ['http:', 'https:'].includes(url.protocol) && url.hostname ? undefined : {kind: 'url'};
+    });
+    requiredText(path.workDescription);
     maxCodePoints(path.email, 255);
     maxCodePoints(path.name, 255);
     maxCodePoints(path.url, 2000);
@@ -131,12 +142,14 @@ export class Copyright implements OnInit {
 
   readonly #appealFormModel = signal({captcha: '', email: '', name: '', reason: '', statementAccurate: false, url: ''});
   protected readonly appealForm = form(this.#appealFormModel, (path) => {
+    required(path.captcha, {when: () => this.captchaRequired()});
     required(path.email);
-    required(path.name);
+    email(path.email);
+    requiredText(path.name);
     disabled(path, {when: ({state}) => state.submitting()});
-    required(path.reason);
+    requiredText(path.reason);
     required(path.statementAccurate);
-    required(path.url);
+    requiredText(path.url);
     maxCodePoints(path.email, 255);
     maxCodePoints(path.name, 255);
     maxCodePoints(path.url, 2000);
@@ -144,7 +157,7 @@ export class Copyright implements OnInit {
 
   readonly #message = computed(() => this.buildMessage());
   protected readonly messageLimit = reportMessageLimit;
-  // Match Go's rune count for the complete notice, including translated labels.
+  // Match Go's rune count for the complete notice, including the labels stored with the submission.
   protected readonly messageLength = computed(() => Array.from(this.#message()).length);
   protected readonly tooLong = computed(() => this.messageLength() > this.messageLimit);
 
@@ -158,6 +171,8 @@ export class Copyright implements OnInit {
 
   protected setMode(mode: Mode): void {
     if (this.submitting()) return;
+    this.currentForm().captcha().value.set('');
+    this.captcha()?.reset();
     this.mode.set(mode);
     this.sent.set(false);
     this.invalidParams.set({});
@@ -167,31 +182,54 @@ export class Copyright implements OnInit {
     return this.mode() === 'report' ? this.reportForm : this.appealForm;
   }
 
-  private buildMessage(): string {
+  private notice() {
     if (this.mode() === 'report') {
-      const value = this.#reportFormModel();
+      const v = this.#reportFormModel();
+      return {
+        appeal: false,
+        accurate: v.accurate,
+        capacity: v.capacity,
+        details: v.workDescription.trim(),
+        email: v.email.trim(),
+        goodFaith: v.goodFaith,
+        kind: v.reasonType,
+        material: v.url.trim(),
+        name: v.name.trim(),
+      };
+    }
+    const v = this.#appealFormModel();
+    return {
+      appeal: true,
+      accurate: v.statementAccurate,
+      capacity: '',
+      details: v.reason.trim(),
+      email: v.email.trim(),
+      goodFaith: false,
+      kind: '',
+      material: v.url.trim(),
+      name: v.name.trim(),
+    };
+  }
 
-      const reasonLabel = this.reasons.find((r) => r.value === value.reasonType)?.label ?? value.reasonType;
-      const capacityLabel = this.capacities.find((c) => c.value === value.capacity)?.label ?? value.capacity;
-
+  private buildMessage(): string {
+    const value = this.notice();
+    if (!value.appeal) {
       return [
         '[Copyright/content notice submitted via /copyright]',
-        `Type: ${reasonLabel}`,
-        `Material URL: ${value.url}`,
-        `Identification of the work / right: ${value.workDescription}`,
+        `Type: ${value.kind}`,
+        `Material URL: ${value.material}`,
+        `Identification of the work / right: ${value.details}`,
         `Submitted by: ${value.name} <${value.email}>`,
-        `Capacity: ${capacityLabel}`,
+        `Capacity: ${value.capacity}`,
         'Good-faith statement: confirmed',
         'Accuracy statement: confirmed',
       ].join('\n');
     }
 
-    const value = this.#appealFormModel();
-
     return [
       '[Takedown appeal submitted via /copyright]',
-      `Material URL/identifier: ${value.url}`,
-      `Reason the removal was a mistake: ${value.reason}`,
+      `Material URL/identifier: ${value.material}`,
+      `Reason the removal was a mistake: ${value.details}`,
       `Submitted by: ${value.name} <${value.email}>`,
       'Accuracy statement: confirmed',
     ].join('\n');
@@ -219,6 +257,7 @@ export class Copyright implements OnInit {
     const action = async () => {
       this.invalidParams.set({});
       const activeForm = this.currentForm();
+      const notice = this.notice();
       try {
         await firstValueFrom(
           this.#autowpClient.createContentReport(
@@ -226,11 +265,13 @@ export class Copyright implements OnInit {
               captcha: activeForm.captcha().value(),
               entityId: '0',
               entityType: ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER,
-              message: this.#message(),
+              notice,
+              requestId: this.#keys[this.mode()](notice),
               reason: this.reasonToProto(),
             }),
           ),
         );
+        this.#keys[this.mode()] = submissionKey();
         this.sent.set(true);
         if (activeForm === this.reportForm) {
           this.reportForm().reset({
@@ -253,6 +294,8 @@ export class Copyright implements OnInit {
         if (fields) {
           this.invalidParams.set(fields);
           if (Object.hasOwn(this.invalidParams(), 'captcha')) {
+            this.captcha()?.reset();
+            activeForm.captcha().value.set('');
             this.captchaRequired.set(true);
           }
         } else {

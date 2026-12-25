@@ -18,6 +18,7 @@ import {
   ResolveContentReportRequest,
 } from '@grpc/spec.pb';
 import {AutowpClient, CommentsClient} from '@grpc/spec.pbsc';
+import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
@@ -25,6 +26,7 @@ import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {timestampToDate} from '@utils/timestamp';
+import {StatusCode} from 'grpc-web-client/statuscode';
 import {catchError, defer, firstValueFrom, map, throwError} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
@@ -61,22 +63,14 @@ export class ModerContentReports implements OnInit {
 
   readonly status = input(ContentReportStatus.CONTENT_REPORT_STATUS_OPEN, {
     transform: (value: RouteParam) =>
-      numericEnumValue(
-        ContentReportStatus,
-        Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-        ContentReportStatus.CONTENT_REPORT_STATUS_OPEN,
-      ),
+      numericEnumValue(ContentReportStatus, value, ContentReportStatus.CONTENT_REPORT_STATUS_OPEN),
   });
 
   readonly entityType = input(ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED, {
     // eslint-disable-next-line @angular-eslint/no-input-rename -- Preserve the public query parameter name.
     alias: 'entity_type',
     transform: (value: RouteParam) =>
-      numericEnumValue(
-        ContentReportEntityType,
-        Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10),
-        ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED,
-      ),
+      numericEnumValue(ContentReportEntityType, value, ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED),
   });
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
@@ -211,11 +205,12 @@ export class ModerContentReports implements OnInit {
             }),
           ),
         );
-        this.resolved.update((ids) => new Set(ids).add(row.report.id));
-        this.dataResource.reload();
       } catch (error: unknown) {
         this.#toasts.handleError(error);
+        if (!(error instanceof GrpcStatusEvent && Object.is(error.statusCode, StatusCode.FAILED_PRECONDITION))) return;
       }
+      this.resolved.update((ids) => new Set(ids).add(row.report.id));
+      this.dataResource.reload();
     });
   }
 }

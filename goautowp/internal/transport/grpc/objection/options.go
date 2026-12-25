@@ -3,6 +3,7 @@ package objection
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/validation"
@@ -44,6 +45,10 @@ func Options(in Request, authorID int64) (compliance.CreateOptions, []*errdetail
 		}
 		if field.required {
 			filter.Validators = append(filter.Validators, &validation.NotEmpty{})
+		}
+
+		if field.name == "contact_email" && strings.TrimSpace(field.raw) != "" {
+			filter.Validators = append(filter.Validators, &validation.EmailAddress{})
 		}
 
 		value, problems, err := filter.IsValidString(field.raw)

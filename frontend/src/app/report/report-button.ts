@@ -4,7 +4,7 @@ import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, inject, Injector, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
 import {AutowpClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
@@ -12,6 +12,7 @@ import {AuthService} from '@services/auth-service';
 import {ReCaptchaService} from '@services/recaptcha';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
+import {requiredText} from '@utils/required-text';
 import {RecaptchaModule} from 'ng-recaptcha-2';
 import {firstValueFrom} from 'rxjs';
 
@@ -86,7 +87,7 @@ export class ReportButton implements OnChanges {
       signal({captcha: '', message: '', reason: String(ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT)}),
       (path) => {
         disabled(path, {when: ({state}) => state.submitting()});
-        required(path.message);
+        requiredText(path.message);
         maxCodePoints(path.message, reportMessageLimit);
       },
       {injector: this.#injector},

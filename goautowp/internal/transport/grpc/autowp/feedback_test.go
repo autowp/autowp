@@ -13,7 +13,7 @@ func TestFeedbackLimits(t *testing.T) {
 
 	feedback := &pb.Feedback{
 		Name:    strings.Repeat("я", 255),
-		Email:   strings.Repeat("a", 243) + "@example.org",
+		Email:   strings.Repeat("a", 64) + "@" + strings.Repeat("b.", 93) + "org",
 		Message: strings.Repeat("汽", 65536),
 	}
 	violations, err := validateFeedback(feedback, false, "")

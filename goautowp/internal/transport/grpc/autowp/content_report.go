@@ -3,6 +3,7 @@ package autowp
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -12,6 +13,7 @@ import (
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
+	"github.com/google/uuid"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -77,6 +79,31 @@ func (s *Server) CreateContentReport(
 		return nil, status.Error(codes.InvalidArgument, "invalid reason")
 	}
 
+	rawMessage := in.GetMessage()
+
+	requestID := in.GetRequestId()
+	if requestID != "" {
+		id, parseErr := uuid.Parse(requestID)
+		if parseErr != nil || entityType != schema.ContentReportEntityTypeOther {
+			return nil, status.Error(codes.InvalidArgument, "invalid report request ID")
+		}
+
+		requestID = id.String()
+	}
+
+	if notice := in.GetNotice(); notice != nil {
+		if entityType != schema.ContentReportEntityTypeOther || in.GetEntityId() != 0 || in.GetRequestId() == "" {
+			return nil, status.Error(codes.InvalidArgument, "invalid notice target or request ID")
+		}
+
+		var fields []*errdetails.BadRequest_FieldViolation
+
+		rawMessage, fields = copyrightMessage(notice)
+		if len(fields) != 0 {
+			return nil, grpcerrors.FieldViolations(fields)
+		}
+	}
+
 	messageFilter := validation.InputFilter{
 		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
 		Validators: []validation.ValidatorInterface{
@@ -85,7 +112,7 @@ func (s *Server) CreateContentReport(
 		},
 	}
 
-	message, problems, err := messageFilter.IsValidString(in.GetMessage())
+	message, problems, err := messageFilter.IsValidString(rawMessage)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -129,6 +156,7 @@ func (s *Server) CreateContentReport(
 	}
 
 	_, err = s.contentReports.Create(ctx, contentreport.CreateOptions{
+		RequestID:  requestID,
 		EntityType: entityType,
 		EntityID:   in.GetEntityId(),
 		Reason:     reason,
@@ -136,6 +164,10 @@ func (s *Server) CreateContentReport(
 		ReporterID: reporterID,
 		ReporterIP: reporterIP,
 	})
+	if errors.Is(err, contentreport.ErrRequestConflict) {
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

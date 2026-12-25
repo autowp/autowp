@@ -11,7 +11,7 @@ import (
 func TestObjectionOptions(t *testing.T) {
 	t.Parallel()
 
-	email := strings.Repeat("я", 255)
+	email := strings.Repeat("a", 64) + "@" + strings.Repeat("b.", 93) + "org"
 	opts, violations, err := Options(
 		&pb.SuppressAuthorRequest{Reference: " case ", ContactEmail: " " + email + " ", Note: " note "},
 		7,

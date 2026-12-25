@@ -38,6 +38,7 @@ const (
 
 const (
 	ContentReportTableName              = "content_report"
+	ContentReportTableRequestIDColName  = "request_id"
 	ContentReportTableIDColName         = "id"
 	ContentReportTableEntityTypeColName = "entity_type"
 	ContentReportTableEntityIDColName   = "entity_id"
@@ -54,6 +55,8 @@ const (
 
 var (
 	ContentReportTable              = goqu.T(ContentReportTableName)
+	ContentReportTableRequestIDCol  = ContentReportTable.Col(ContentReportTableRequestIDColName)
+	ContentReportTableMessageCol    = ContentReportTable.Col(ContentReportTableMessageColName)
 	ContentReportTableIDCol         = ContentReportTable.Col(ContentReportTableIDColName)
 	ContentReportTableEntityTypeCol = ContentReportTable.Col(ContentReportTableEntityTypeColName)
 	ContentReportTableEntityIDCol   = ContentReportTable.Col(ContentReportTableEntityIDColName)

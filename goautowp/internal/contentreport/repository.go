@@ -3,6 +3,7 @@ package contentreport
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/autowp/goautowp/internal/dbtx"
@@ -11,6 +12,8 @@ import (
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 )
+
+var ErrRequestConflict = errors.New("request ID already used for a different report")
 
 const reportsPerPage = 30
 
@@ -26,6 +29,7 @@ func NewRepository(db *goqu.Database) *Repository {
 
 // CreateOptions is a new report.
 type CreateOptions struct {
+	RequestID  string
 	EntityType schema.ContentReportEntityType
 	EntityID   int64
 	Reason     schema.ContentReportReason
@@ -62,6 +66,8 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 			Where(schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
 				schema.ContentReportTableEntityIDCol.Eq(opts.EntityID),
 				schema.ContentReportTableReporterIDCol.Eq(reporter),
+				schema.ContentReportTableMessageCol.Eq(opts.Message),
+				schema.ContentReportTableReasonCol.Eq(opts.Reason),
 				schema.ContentReportTableStatusCol.Eq(schema.ContentReportStatusOpen)).
 			Order(schema.ContentReportTableIDCol.Asc()).Limit(1).ScanValContext(ctx, &id)
 		if err != nil {
@@ -100,14 +106,44 @@ func insertReport(ctx context.Context, db *goqu.Database, opts CreateOptions) (i
 		record[schema.ContentReportTableReporterIPColName] = opts.ReporterIP
 	}
 
+	if opts.RequestID != "" {
+		record[schema.ContentReportTableRequestIDColName] = opts.RequestID
+	}
+
 	var id int64
 
-	_, err := db.Insert(schema.ContentReportTable).
-		Rows(record).
-		Returning(schema.ContentReportTableIDCol).
-		Executor().ScanValContext(ctx, &id)
+	insert := db.Insert(schema.ContentReportTable).Rows(record).Returning(schema.ContentReportTableIDCol)
 
-	return id, errutil.Wrap(err, "contentreport.Create: scan result")
+	if opts.RequestID != "" {
+		insert = insert.OnConflict(goqu.DoNothing())
+	}
+
+	found, err := insert.Executor().ScanValContext(ctx, &id)
+	if err != nil || found {
+		return id, errutil.Wrap(err, "insert content report")
+	}
+
+	reporter := schema.ContentReportTableReporterIDCol.IsNull()
+	if opts.ReporterID.Valid {
+		reporter = schema.ContentReportTableReporterIDCol.Eq(opts.ReporterID.Int64)
+	}
+
+	found, err = db.From(schema.ContentReportTable).Select(schema.ContentReportTableIDCol).
+		Where(schema.ContentReportTableRequestIDCol.Eq(opts.RequestID),
+			reporter,
+			schema.ContentReportTableMessageCol.Eq(opts.Message),
+			schema.ContentReportTableReasonCol.Eq(opts.Reason),
+			schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
+			schema.ContentReportTableEntityIDCol.Eq(opts.EntityID)).ScanValContext(ctx, &id)
+	if err != nil {
+		return 0, fmt.Errorf("read previous report: %w", err)
+	}
+
+	if !found {
+		return 0, ErrRequestConflict
+	}
+
+	return id, nil
 }
 
 // ListOptions filters the moderation queue.

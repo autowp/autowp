@@ -4,6 +4,7 @@ import {CreateTrafficSourceRequest, TrafficSourceItem, UpdateTrafficSourceReques
 import {TrafficClient} from '@grpc/spec.pbsc';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {maxCodePoints} from '@utils/max-code-points';
+import {requiredText} from '@utils/required-text';
 import {errorMessage} from 'app/grpc';
 import {firstValueFrom} from 'rxjs';
 
@@ -30,7 +31,7 @@ export class SourceEditor {
     readonlyField(path.id, {when: () => !!this.source()});
     maxLength(path.id, 64);
     pattern(path.id, /^[a-z][a-z0-9_-]{0,63}$/);
-    required(path.name);
+    requiredText(path.name);
     maxCodePoints(path.name, 200);
   });
   protected readonly failure = signal('');

@@ -1107,6 +1107,20 @@ message CreateContentReportRequest {
   ContentReportReason reason = 3;
   string message = 4;
   string captcha = 5;
+  string request_id = 6;
+  CopyrightNotice notice = 7;
+}
+
+message CopyrightNotice {
+  string name = 1;
+  string email = 2;
+  string material = 3;
+  string details = 4;
+  bool appeal = 5;
+  string capacity = 6;
+  string kind = 7;
+  bool accurate = 8;
+  bool good_faith = 9;
 }
 
 message ContentReport {

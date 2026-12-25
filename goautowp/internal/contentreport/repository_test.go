@@ -117,3 +117,69 @@ func TestConcurrentReports(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEqual(t, ids[0], next)
 }
+
+func TestReportCorrectionsAndNoticeRetries(t *testing.T) {
+	t.Parallel()
+	repo, opts := newReports(t)
+	ctx := t.Context()
+	first, err := repo.Create(ctx, opts)
+	require.NoError(t, err)
+
+	opts.Message = "additional information"
+	second, err := repo.Create(ctx, opts)
+	require.NoError(t, err)
+	require.NotEqual(t, first, second)
+
+	opts.Reason = schema.ContentReportReasonOther
+	third, err := repo.Create(ctx, opts)
+	require.NoError(t, err)
+	require.NotEqual(t, second, third)
+
+	opts.EntityType = schema.ContentReportEntityTypeOther
+	opts.EntityID = 0
+	opts.RequestID = uuid.NewString()
+	first, err = repo.Create(ctx, opts)
+	require.NoError(t, err)
+	second, err = repo.Create(ctx, opts)
+	require.NoError(t, err)
+	require.Equal(t, first, second)
+
+	opts.Message = "different appeal"
+	_, err = repo.Create(ctx, opts)
+	require.ErrorIs(t, err, ErrRequestConflict)
+}
+
+func TestConcurrentGuestNotices(t *testing.T) {
+	t.Parallel()
+	repo, opts := newReports(t)
+	opts.EntityType = schema.ContentReportEntityTypeOther
+	opts.EntityID = 0
+	opts.ReporterID = sql.NullInt64{}
+	opts.RequestID = uuid.NewString()
+
+	t.Cleanup(func() {
+		_, err := repo.db.Delete(schema.ContentReportTable).
+			Where(schema.ContentReportTableRequestIDCol.Eq(opts.RequestID)).
+			Executor().
+			Exec()
+		require.NoError(t, err)
+	})
+
+	var (
+		ids   [2]int64
+		errs  [2]error
+		group sync.WaitGroup
+	)
+
+	ctx := t.Context()
+
+	for i := range ids {
+		group.Go(func() { ids[i], errs[i] = repo.Create(ctx, opts) })
+	}
+
+	group.Wait()
+	require.NoError(t, errs[0])
+	require.NoError(t, errs[1])
+	require.Positive(t, ids[0])
+	require.Equal(t, ids[0], ids[1])
+}

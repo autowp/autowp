@@ -14,7 +14,7 @@ import {
   linkedSignal,
   output,
 } from '@angular/core';
-import {disabled, form, FormField, hidden, maxLength, required, validate} from '@angular/forms/signals';
+import {disabled, form, FormField, hidden, maxLength, validate} from '@angular/forms/signals';
 import {LatLng} from '@grpc/google/type/latlng.pb';
 import {Item, ItemType, VehicleType} from '@grpc/spec.pb';
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
@@ -25,6 +25,7 @@ import {VehicleTypeService} from '@services/vehicle-type';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {getModalComponentRef} from '@utils/modal-component-ref';
+import {requiredText} from '@utils/required-text';
 import {getVehicleTypeTranslation} from '@utils/translations';
 import {map, shareReplay} from 'rxjs';
 
@@ -323,7 +324,7 @@ export class ItemMetaForm {
   });
   protected readonly editForm = form(this.#model, (path) => {
     disabled(path, {when: () => this.sending()});
-    required(path.name);
+    requiredText(path.name);
     maxCodePoints(path.name, this.#nameMaxlength);
     maxCodePoints(path.full_name, this.#fullnameMaxlength);
     maxCodePoints(path.body, this.#bodyMaxlength);
