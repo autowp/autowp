@@ -32,8 +32,8 @@
         [src]="src()"
         [style.height.px]="displayHeight()"
         [style.width.px]="displayWidth()"
-        [style.left.px]="img2Left()"
-        [style.top.px]="img2Top()"
+        [style.left.px]="-selLeft()"
+        [style.top.px]="-selTop()"
       />
     </div>
     <div class="jcrop-handles-holder" [style.display]="handlesVisible() ? '' : 'none'">
@@ -77,4 +77,21 @@
     [style.height.px]="displayHeight()"
     [style.width.px]="displayWidth()"
   />
+</div>
+<div class="d-flex flex-wrap gap-2 mt-2">
+  @for (field of fields; track field.key) {
+    <label class="form-label">
+      {{ field.label }}
+      <input
+        #coordinate
+        class="form-control form-control-sm"
+        type="number"
+        step="1"
+        [min]="minValue(field.key)"
+        [max]="maxValue(field.key)"
+        [value]="selection()[field.key]"
+        (change)="editCoordinate(field.key, coordinate)"
+      />
+    </label>
+  }
 </div>

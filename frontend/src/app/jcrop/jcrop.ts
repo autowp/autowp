@@ -38,9 +38,11 @@
  */
 
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -194,48 +196,20 @@ const BG_OPACITY = 0.6;
   },
 })
 export class Jcrop {
+  readonly #destroyRef = inject(DestroyRef);
   readonly #elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #window = browserWindow();
   // Whether this device supports touch - computed once here (not in the constructor's own init
   // effect() below) since it only ever needs #window above.
   readonly #touchSupport: boolean;
 
-  // The <img> box size (whole CSS pixels) that fits pictureWidth/pictureHeight inside the real page
-  // container at its current width, preserving aspect ratio. displayWidth/displayHeight are thin
-  // per-axis views onto this so callers (including the template) don't have to destructure a pair.
-  readonly #display = computed(() => {
-    const win = this.#window;
-    if (!win) {
-      return {height: 0, width: 0};
-    }
-
-    // Reads the container's own width, not this component's host element (which has no padding of
-    // its own).
-    const container = this.#elementRef.nativeElement.parentElement;
-    if (!container) {
-      return {height: 0, width: 0};
-    }
-
-    const pictureWidth = this.pictureWidth();
-    const pictureHeight = this.pictureHeight();
-
-    const styles = win.getComputedStyle(container, null);
-    const containerWidth =
-      container.clientWidth - Number.parseFloat(styles.paddingLeft) - Number.parseFloat(styles.paddingRight) || 1;
-
-    const scale = pictureWidth / containerWidth;
-    return {
-      height: Math.round(pictureHeight / scale),
-      width: Math.round(pictureWidth / scale),
-    };
-  });
-  protected readonly displayWidth = computed(() => this.#display().width);
-  protected readonly displayHeight = computed(() => this.#display().height);
-
-  // Scale factor between pictureWidth/pictureHeight (full resolution) and displayWidth/displayHeight
-  // (on-screen size).
-  readonly #xscale = computed(() => this.pictureWidth() / this.displayWidth());
-  readonly #yscale = computed(() => this.pictureHeight() / this.displayHeight());
+  protected readonly displayWidth = signal(0);
+  protected readonly displayHeight = computed(() =>
+    Math.round((this.displayWidth() * this.pictureHeight()) / this.pictureWidth()),
+  );
+  // Store selection coordinates in original pixels. Only the overlay and pointer events use CSS pixels.
+  readonly #xscale = computed(() => this.displayWidth() / this.pictureWidth());
+  readonly #yscale = computed(() => this.displayHeight() / this.pictureHeight());
 
   // The selection rectangle's pressed/current corners. Signals so #coordsFixed below (and the
   // selection/preview position/size signals derived from it) can be computed() rather than something
@@ -289,13 +263,19 @@ export class Jcrop {
 
   // Negated top-left corner, so the full-size preview image shifts under the selection box by exactly
   // its offset.
-  protected readonly img2Left = computed(() => -this.#coordsFixed().x);
-  protected readonly img2Top = computed(() => -this.#coordsFixed().y);
+  protected readonly selLeft = computed(() => this.#coordsFixed().x * this.#xscale());
+  protected readonly selTop = computed(() => this.#coordsFixed().y * this.#yscale());
+  protected readonly selHeight = computed(() => this.#coordsFixed().h * this.#yscale());
+  protected readonly selWidth = computed(() => this.#coordsFixed().w * this.#xscale());
 
-  protected readonly selLeft = computed(() => this.#coordsFixed().x);
-  protected readonly selTop = computed(() => this.#coordsFixed().y);
-  protected readonly selHeight = computed(() => Math.round(this.#coordsFixed().h));
-  protected readonly selWidth = computed(() => Math.round(this.#coordsFixed().w));
+  protected readonly fields = [
+    {key: 'x', label: $localize`:@@crop-left:Left (px)`},
+    {key: 'y', label: $localize`:@@crop-top:Top (px)`},
+    {key: 'w', label: $localize`:@@crop-width:Width (px)`},
+    {key: 'h', label: $localize`:@@crop-height:Height (px)`},
+  ] as const;
+  protected readonly selection = computed(() => this.#coordsFixed());
+  readonly #constrainDrag = signal(false);
 
   // #workingImg's opacity - dimmed to BG_OPACITY while a selection is awake, restored to fully
   // opaque on release - a pure derivation of selectionAwake below.
@@ -337,17 +317,15 @@ export class Jcrop {
       y2 = this.#y2();
     const xsize = x2 - x1,
       ysize = y2 - y1;
-    const xscale = this.#xscale(),
-      yscale = this.#yscale();
-    const [xmin, ymin] = this.minSize();
-    const displayWidth = this.displayWidth();
-    const displayHeight = this.displayHeight();
+    const [xmin, ymin] = this.#constrainDrag() ? this.minSize() : ([0, 0] as const);
+    const displayWidth = this.pictureWidth();
+    const displayHeight = this.pictureHeight();
 
-    if (ymin / yscale && Math.abs(ysize) < ymin / yscale) {
-      y2 = ysize > 0 ? y1 + ymin / yscale : y1 - ymin / yscale;
+    if (ymin && Math.abs(ysize) < ymin) {
+      y2 = ysize > 0 ? y1 + ymin : y1 - ymin;
     }
-    if (xmin / xscale && Math.abs(xsize) < xmin / xscale) {
-      x2 = xsize > 0 ? x1 + xmin / xscale : x1 - xmin / xscale;
+    if (xmin && Math.abs(xsize) < xmin) {
+      x2 = xsize > 0 ? x1 + xmin : x1 - xmin;
     }
 
     if (x1 < 0) [x1, x2] = slideToBound(x1, x2, x1, 0);
@@ -368,6 +346,18 @@ export class Jcrop {
     this.#touchSupport =
       !!this.#window && ('ontouchstart' in this.#window || this.#window.navigator.maxTouchPoints > 0);
 
+    afterNextRender(() => {
+      const container = this.#elementRef.nativeElement.parentElement;
+      if (!container) return;
+      const observer = new ResizeObserver(([entry]) => {
+        if (entry) this.displayWidth.set(entry.contentRect.width);
+      });
+      observer.observe(container);
+      this.#destroyRef.onDestroy(() => {
+        observer.disconnect();
+      });
+    });
+
     // A replacement may have the same dimensions. Keep drag feedback untracked.
     effect(() => {
       this.src();
@@ -381,9 +371,6 @@ export class Jcrop {
         this.#initialized = true;
 
         this.#setSelect([initial.x, initial.y, initial.x + initial.w, initial.y + initial.h]);
-        // Rounds x1/y1/x2/y2 to whole pixels in case the min-size clamp in #coordsFixed left them
-        // fractional - #setSelect() above doesn't do that rounding itself.
-        this.#selectionRefresh();
       });
     });
   }
@@ -395,25 +382,50 @@ export class Jcrop {
     this.#setSelect([0, 0, this.pictureWidth(), this.pictureHeight()]);
   }
 
+  protected minValue(key: keyof JcropCrop): number {
+    if (key === 'w') return Math.min(this.minSize()[0], this.pictureWidth());
+    if (key === 'h') return Math.min(this.minSize()[1], this.pictureHeight());
+    return 0;
+  }
+
+  protected maxValue(key: keyof JcropCrop): number {
+    const {x, y, w, h} = this.selection();
+    switch (key) {
+      case 'h':
+        return this.pictureHeight() - y;
+      case 'w':
+        return this.pictureWidth() - x;
+      case 'x':
+        return this.pictureWidth() - w;
+      case 'y':
+        return this.pictureHeight() - h;
+    }
+  }
+
+  protected editCoordinate(key: keyof JcropCrop, field: HTMLInputElement): void {
+    const selection = this.selection();
+    const value = Number.isFinite(field.valueAsNumber)
+      ? clamp(Math.round(field.valueAsNumber), this.minValue(key), this.maxValue(key))
+      : selection[key];
+    field.value = String(value);
+    const edited: JcropCrop = {...selection};
+    edited[key] = value;
+    const {x, y, w, h} = edited;
+    this.#setSelect([x, y, x + w, y + h]);
+  }
+
   // Emits the current selection in picture-pixel space. Pulled out since the same chain repeats at
   // both call sites below.
   #emitSelect(): void {
     const c = this.#coordsFixed();
-    const xscale = this.#xscale();
-    const yscale = this.#yscale();
-    // Coords already clamps against [0, boundx]/[0, boundy] in scaled space, but rounding through
-    // xscale/yscale can still leave a hair of negative slop after a drag to the top/left edge - guard
-    // against saving that.
-    const x = Math.max(0, c.x * xscale);
-    const y = Math.max(0, c.y * yscale);
-    this.cropChange.emit({h: c.h * yscale, w: c.w * xscale, x, y});
+    this.cropChange.emit({h: c.h, w: c.w, x: c.x, y: c.y});
   }
 
   // Shared by onTrackerStart()/onSelectionTrackerStart()/onDragStart() below - #initialized guards
   // against firing before the constructor's own effect() has run; touch is rejected on a device
   // #touchSupport says can't generate one.
   #canStartGesture(touch: boolean): boolean {
-    return this.#initialized && (!touch || this.#touchSupport);
+    return this.#initialized && this.displayWidth() > 0 && this.displayHeight() > 0 && (!touch || this.#touchSupport);
   }
 
   // Called directly by onDocumentMove() for onTrackerStart()'s own freehand gesture.
@@ -426,6 +438,7 @@ export class Jcrop {
   protected onTrackerStart(e: JcropMouseEvent): void {
     const touch = isTouchEvent(e);
     if (!this.#canStartGesture(touch)) return;
+    this.#constrainDrag.set(true);
 
     this.handlesVisible.set(false);
     this.#dragMode.set(null);
@@ -444,8 +457,8 @@ export class Jcrop {
     const pos = this.#mouseAbs(e);
     // Clamps the move so the selection stays in bounds - the same two-sided clamp() #rebound() does
     // for a single point, applied here to how far the whole selection may shift.
-    const ox = clamp(pos[0] - this.#moveLastPos[0], -this.#x1(), this.displayWidth() - this.#x2());
-    const oy = clamp(pos[1] - this.#moveLastPos[1], -this.#y1(), this.displayHeight() - this.#y2());
+    const ox = clamp(pos[0] - this.#moveLastPos[0], -this.#x1(), this.pictureWidth() - this.#x2());
+    const oy = clamp(pos[1] - this.#moveLastPos[1], -this.#y1(), this.pictureHeight() - this.#y2());
     this.#x1.update((v) => v + ox);
     this.#x2.update((v) => v + ox);
     this.#y1.update((v) => v + oy);
@@ -458,6 +471,7 @@ export class Jcrop {
   protected onSelectionTrackerStart(e: JcropMouseEvent): void {
     const touch = isTouchEvent(e);
     if (!this.#canStartGesture(touch)) return;
+    this.#constrainDrag.set(true);
 
     this.#dragMode.set('move');
 
@@ -491,6 +505,7 @@ export class Jcrop {
   protected onDragStart(ord: Ordinal, e: JcropMouseEvent): void {
     const touch = isTouchEvent(e);
     if (!this.#canStartGesture(touch)) return;
+    this.#constrainDrag.set(true);
 
     this.#dragMode.set(ord);
 
@@ -582,15 +597,16 @@ export class Jcrop {
   }
 
   #rebound(p: Point): Point {
-    const px0 = clamp(p[0], 0, this.displayWidth());
-    const py0 = clamp(p[1], 0, this.displayHeight());
+    const px0 = clamp(p[0], 0, this.pictureWidth());
+    const py0 = clamp(p[1], 0, this.pictureHeight());
 
     return [Math.round(px0), Math.round(py0)];
   }
 
   #setSelect(rect: number[]): void {
-    this.#setCoordsPressed([(rect[0] ?? 0) / this.#xscale(), (rect[1] ?? 0) / this.#yscale()]);
-    this.#setCoordsCurrent([(rect[2] ?? 0) / this.#xscale(), (rect[3] ?? 0) / this.#yscale()]);
+    this.#constrainDrag.set(false);
+    this.#setCoordsPressed([rect[0] ?? 0, rect[1] ?? 0]);
+    this.#setCoordsCurrent([rect[2] ?? 0, rect[3] ?? 0]);
     this.selectionAwake.set(true);
     this.#emitSelect();
     this.handlesVisible.set(true);
@@ -611,7 +627,7 @@ export class Jcrop {
     const offsetX = rect.left + this.#window.scrollX;
     const offsetY = rect.top + this.#window.scrollY;
 
-    return [src.pageX - offsetX, src.pageY - offsetY];
+    return [Math.round((src.pageX - offsetX) / this.#xscale()), Math.round((src.pageY - offsetY) / this.#yscale())];
   }
 
   #selectionRefresh(): void {

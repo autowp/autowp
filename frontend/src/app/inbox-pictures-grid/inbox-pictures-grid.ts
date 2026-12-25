@@ -441,6 +441,11 @@ export class InboxPicturesGrid implements DoCheck {
         image.cropTop = fullImage ? 0 : crop.top;
         image.cropWidth = fullImage ? 0 : crop.width;
         image.cropHeight = fullImage ? 0 : crop.height;
+        upload.picture = new Picture({
+          ...upload.picture.toObject(),
+          cropped: !fullImage,
+          cropResolution: fullImage ? '' : `${image.cropWidth}×${image.cropHeight}`,
+        });
         upload.cropTitle = inboxCropTitle(image);
         this.#cdr.markForCheck();
       }
@@ -464,6 +469,8 @@ export class InboxPicturesGrid implements DoCheck {
             // OnPush <app-thumbnail> only re-renders when its `picture` input reference changes.
             upload.picture = new Picture({
               ...upload.picture.toObject(),
+              cropped: response.cropped,
+              cropResolution: response.cropResolution,
               image: response.image?.toObject(),
               thumbMedium: response.thumbMedium?.toObject(),
             });

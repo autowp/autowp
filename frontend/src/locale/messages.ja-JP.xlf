@@ -2,6 +2,22 @@
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file source-language="en-GB" datatype="plaintext" original="ng2.template" target-language="ja">
     <body>
+      <trans-unit id="crop-left" datatype="html">
+        <source>Left (px)</source>
+        <target>左 (px)</target>
+      </trans-unit>
+      <trans-unit id="crop-top" datatype="html">
+        <source>Top (px)</source>
+        <target>上 (px)</target>
+      </trans-unit>
+      <trans-unit id="crop-width" datatype="html">
+        <source>Width (px)</source>
+        <target>幅 (px)</target>
+      </trans-unit>
+      <trans-unit id="crop-height" datatype="html">
+        <source>Height (px)</source>
+        <target>高さ (px)</target>
+      </trans-unit>
       <trans-unit id="retry-picture-upload" datatype="html">
         <source>Retry upload</source>
         <target>アップロードを再試行</target>
