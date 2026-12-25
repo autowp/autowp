@@ -109,6 +109,18 @@ func (s *PicturePostForm) Validate() (map[string]map[string]string, error) {
 		err      error
 	)
 
+	if s.ItemID < 0 || s.ReplacePictureID < 0 || (s.ItemID == 0) == (s.ReplacePictureID == 0) {
+		result["item_id"] = map[string]string{
+			invalidFieldKey: "provide exactly one positive item_id or replace_picture_id",
+		}
+	}
+
+	if s.PerspectiveID < 0 || (s.PerspectiveID > 0 && s.ItemID == 0) {
+		result["perspective_id"] = map[string]string{
+			invalidFieldKey: "a perspective requires a catalogue item and a positive ID",
+		}
+	}
+
 	commentInputFilter := validation.InputFilter{
 		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
 		Validators: []validation.ValidatorInterface{
@@ -191,11 +203,16 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 		return
 	}
 
-	if values.ItemID == 0 && values.ReplacePictureID == 0 {
+	problems, err := values.Validate()
+	if err != nil {
+		ctx.String(http.StatusInternalServerError, err.Error())
+
+		return
+	}
+
+	if len(problems) > 0 {
 		ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{
-			InvalidParams: map[string]map[string]string{"item_id": {
-				invalidFieldKey: "item_id or replace_picture_id is required",
-			}},
+			InvalidParams: problems,
 		})
 
 		return
@@ -264,21 +281,6 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 		return
 	}
 
-	problems, err := values.Validate()
-	if err != nil {
-		ctx.String(http.StatusInternalServerError, err.Error())
-
-		return
-	}
-
-	if len(problems) > 0 {
-		ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{
-			InvalidParams: problems,
-		})
-
-		return
-	}
-
 	requestCtx := ctx.Request.Context()
 
 	license := picturemapper.LicenseFromProto(pb.PictureLicense(values.LicenseID))
@@ -328,8 +330,8 @@ func (s *Server) afterUpload(ctx context.Context, id int64) {
 			slog.ErrorContext(followup, operation, "picture_id", id, "error", err)
 		}
 	}
-	run("flush inbox brands", s.inboxBrandsCached.Flush)
-	run(
+	go run("flush inbox brands", s.inboxBrandsCached.Flush)
+	go run(
 		"flush item of day",
 		func(ctx context.Context) error { return s.itemOfDayCached.FlushItemOfDayCacheByPictureID(ctx, id) },
 	)

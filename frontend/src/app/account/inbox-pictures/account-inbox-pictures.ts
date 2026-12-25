@@ -25,9 +25,10 @@ import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {inboxCropTitle, InboxPicturesGrid, inboxSuggestionKey} from 'app/inbox-pictures-grid/inbox-pictures-grid';
-import {map, of} from 'rxjs';
+import {map, of, tap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
+import {syncPage} from '../../paginator/sync-page';
 
 interface InboxData {
   items: InboxPicture[];
@@ -46,6 +47,7 @@ export class AccountInboxPictures implements OnInit {
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
 
+  readonly #syncPage = syncPage();
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
   readonly #userId = computed(() => this.#auth.user()?.id);
   protected readonly dataResource = rxResource({
@@ -92,6 +94,9 @@ export class AccountInboxPictures implements OnInit {
           }),
         )
         .pipe(
+          tap((response) => {
+            this.#syncPage(page, response.paginator?.current);
+          }),
           map((response): InboxData => ({
             items: (response.items ?? []).map((picture) => {
               const pictureItems = picture.pictureItems?.items ?? [];

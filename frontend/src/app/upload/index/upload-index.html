@@ -46,7 +46,6 @@ Please note that image submissions are moderated. This means that all images wil
                     <label class="col-md-2 col-form-label" for="file" i18n>Image file</label>
                     <div class="col-md-10">
                       <input
-                        #input
                         type="file"
                         id="file"
                         name="file"
@@ -89,12 +88,29 @@ Please note that image submissions are moderated. This means that all images wil
                   <div class="mb-3 row">
                     <label class="col-md-2 col-form-label" for="note" i18n>Note</label>
                     <div class="col-md-10">
-                      <textarea id="note" rows="3" class="form-control" [formField]="note"></textarea>
+                      <textarea
+                        id="note"
+                        aria-describedby="note-length"
+                        rows="3"
+                        class="form-control"
+                        [class.is-invalid]="note().invalid()"
+                        [formField]="note"
+                      ></textarea>
+                      <small id="note-length" class="form-text" [class.text-danger]="note().invalid()"
+                        >{{ noteLength() }} / 16384</small
+                      >
                     </div>
                   </div>
                   <div class="row">
                     <div class="col-md-10 offset-md-2">
-                      <button type="submit" name="submit" class="btn btn-primary" i18n [disabled]="!files">send</button>
+                      <button
+                        type="submit"
+                        name="submit"
+                        class="btn btn-primary"
+                        [disabled]="!files?.length || note().invalid()"
+                      >
+                        <ng-container i18n>send</ng-container>
+                      </button>
                     </div>
                   </div>
                 </form>
@@ -114,6 +130,9 @@ Please note that image submissions are moderated. This means that all images wil
                         @if (!p.failed) {
                           <span class="d-inline percentage">{{ p.percentage }}%</span>
                         }
+                        @for (message of p.invalidParams | invalidParams: 'comment'; track message) {
+                          <span>{{ message }}</span>
+                        }
                         @for (message of p.invalidParams | invalidParams: 'file'; track message) {
                           <span class="d-inline">{{ message }} </span>
                         }
@@ -124,6 +143,21 @@ Please note that image submissions are moderated. This means that all images wil
               </div>
             }
           </div>
+          @for (card of pendingCards(); track card.id) {
+            <div class="my-2">
+              {{ card.filename }} (#{{ card.id }})
+              @if (card.error !== null) {
+                <span class="text-danger" role="alert">{{ card.error }}</span>
+                <button class="btn btn-outline-secondary btn-sm" type="button" (click)="retryCard(card)">
+                  <ng-container i18n>Refresh</ng-container>
+                </button>
+              } @else {
+                <output class="spinner-border spinner-border-sm"
+                  ><span class="visually-hidden" i18n>Loading…</span></output
+                >
+              }
+            </div>
+          }
           @if (pictures.length) {
             <app-inbox-pictures-grid class="d-block mt-4" [pictures]="pictures" />
           }

@@ -1,14 +1,22 @@
-import type {ElementRef, OnInit} from '@angular/core';
-import type {Picture} from '@grpc/spec.pb';
+import type {OnInit} from '@angular/core';
+import type {ParamMap} from '@angular/router';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {PersonSearchSelection} from '@utils/person-search/person-search';
 import type {InboxPicture} from 'app/inbox-pictures-grid/inbox-pictures-grid';
 import type {Observable} from 'rxjs';
 
 import {HttpClient, HttpErrorResponse, HttpEventType} from '@angular/common/http';
-import {ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, signal, viewChild} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
-import {form, FormField} from '@angular/forms/signals';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
+import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
+import {form, FormField, validate} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
@@ -26,23 +34,50 @@ import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {validID} from '@utils/route-param';
+import {validateComment} from 'app/comments/validate-comment';
+import {errorMessage} from 'app/grpc';
 import {inboxCropTitle, InboxPicturesGrid, inboxSuggestionKey} from 'app/inbox-pictures-grid/inbox-pictures-grid';
 import {ToastsService} from 'app/toasts/toasts.service';
 import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
-import {catchError, concat, EMPTY, finalize, map, of, switchMap, tap, throwError} from 'rxjs';
+import {catchError, concat, concatMap, EMPTY, finalize, map, of, Subject, switchMap, tap, throwError} from 'rxjs';
 interface UploadProgress {
   failed: boolean;
   filename: string;
   invalidParams: InvalidParams;
   percentage: number;
   success: boolean;
+}
+
+interface UploadedCard {
+  error: null | string;
+  filename: string;
+  id: string;
+}
+
+function uploadTarget(params: ParamMap) {
+  const itemId = params.get('item_id');
+  const replace = params.get('replace');
+  const perspective = params.get('perspective_id');
+  if (['item_id', 'replace', 'perspective_id'].some((key) => params.getAll(key).length > 1)) return null;
+  if ((itemId !== null && !validID(itemId)) || (replace !== null && replace !== '0' && !validID(replace))) return null;
+  const replacementId = replace === '0' ? null : replace;
+  if (itemId && replacementId) return null;
+  if (
+    perspective !== null &&
+    perspective !== '0' &&
+    (!itemId || !validID(perspective) || Number(perspective) > 2147483647)
+  )
+    return null;
+  return {itemId, replace: replacementId, perspective};
 }
 
 @Component({
@@ -63,6 +98,7 @@ interface UploadProgress {
 })
 export class UploadIndex implements OnInit {
   readonly #http = inject(HttpClient);
+  readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
   protected readonly auth = inject(AuthService);
   readonly #pageEnv = inject(PageEnvService);
@@ -72,11 +108,17 @@ export class UploadIndex implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #cdr = inject(ChangeDetectorRef);
+  readonly #destroyRef = inject(DestroyRef);
   readonly #window = browserWindow();
 
   protected files: File[] | undefined;
   readonly #note = signal('');
-  protected readonly note = form(this.#note);
+  protected readonly note = form(this.#note, (path) => {
+    validate(path, ({value}) => (value().trim() ? validateComment(value()) : undefined));
+  });
+  protected readonly noteLength = computed(() => Array.from(this.#note().trim()).length);
+  protected readonly pendingCards = signal<UploadedCard[]>([]);
+  readonly #cardLoads = new Subject<UploadedCard>();
   protected progress: UploadProgress[] = [];
   protected readonly pictures: InboxPicture[] = [];
   protected readonly formHidden = signal(false);
@@ -87,20 +129,18 @@ export class UploadIndex implements OnInit {
   // Batch author picked in the form and sent as author_id with every uploaded file.
   protected readonly batchAuthor = signal<null | PersonSearchSelection>(null);
 
-  public readonly input = viewChild<ElementRef<HTMLInputElement>>('input');
-
   readonly #params = toSignal(this.#route.queryParamMap, {requireSync: true});
+  readonly #target = computed(() => uploadTarget(this.#params()));
   protected readonly selectionResource = rxResource({
-    id: `upload-selection-${this.#params().get('replace') ?? ''}-${this.#params().get('item_id') ?? ''}-${this.authenticated() ? 'auth' : 'anon'}`,
-    params: () =>
-      this.authenticated()
-        ? {
-            replace: this.#params().get('replace'),
-            itemId: this.#params().get('item_id'),
-          }
-        : undefined,
-    stream: ({params: {replace, itemId}}) => {
-      if (replace && replace !== '0') {
+    id: `upload-selection-${JSON.stringify(this.#target())}-${this.authenticated() ? 'auth' : 'anon'}`,
+    params: () => (this.authenticated() ? {target: this.#target()} : undefined),
+    stream: ({params: {target}}) => {
+      if (!target) {
+        this.#notFound.report();
+        return EMPTY;
+      }
+      const {replace, itemId} = target;
+      if (replace) {
         return this.#picturesClient
           .getPicture(
             new PicturesRequest({
@@ -126,6 +166,15 @@ export class UploadIndex implements OnInit {
     },
   });
 
+  constructor() {
+    this.#cardLoads
+      .pipe(
+        concatMap((card) => this.loadCard$(card)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+  }
+
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.UPLOAD});
   }
@@ -143,35 +192,39 @@ export class UploadIndex implements OnInit {
   }
 
   protected submit() {
+    const target = this.#target();
+    if (
+      !target ||
+      (!target.itemId && !target.replace) ||
+      this.formHidden() ||
+      !this.files?.length ||
+      this.note().invalid()
+    )
+      return;
     this.progress = [];
     this.#cdr.markForCheck();
 
     this.formHidden.set(true);
 
-    const xhrs: Observable<Picture>[] = [];
+    const xhrs: Observable<unknown>[] = [];
 
-    for (const file of this.files ?? []) {
-      xhrs.push(this.uploadFile$(file));
+    for (const file of this.files) {
+      xhrs.push(this.uploadFile$(file, target));
     }
 
     concat(...xhrs)
       .pipe(
+        takeUntilDestroyed(this.#destroyRef),
         finalize(() => {
-          const elementRef = this.input();
-          if (elementRef) {
-            elementRef.nativeElement.value = '';
-          }
           this.formHidden.set(false);
           this.files = undefined;
           this.#cdr.markForCheck();
         }),
       )
       .subscribe();
-
-    return false;
   }
 
-  private uploadFile$(file: File): Observable<Picture> {
+  private uploadFile$(file: File, target: NonNullable<ReturnType<typeof uploadTarget>>): Observable<unknown> {
     const progress = {
       failed: false,
       filename: file.name,
@@ -183,130 +236,134 @@ export class UploadIndex implements OnInit {
     this.progress.push(progress);
     this.#cdr.markForCheck();
 
-    return of(this.#params()).pipe(
-      map((params) => {
-        const itemID = params.get('item_id');
-        const replace = params.get('replace');
-        const perspectiveID = Number.parseInt(params.get('perspective_id') ?? '', 10);
-        const formData: FormData = new FormData();
-        formData.append('file', file);
-        if (this.#note()) {
-          formData.append('comment', this.#note());
-        }
+    const {itemId, replace, perspective} = target;
+    const formData: FormData = new FormData();
+    formData.append('file', file);
+    if (this.#note()) {
+      formData.append('comment', this.#note());
+    }
 
-        if (itemID) {
-          formData.append('item_id', itemID);
-        }
-        if (replace && replace !== '0') {
-          formData.append('replace_picture_id', replace);
-        }
-        if (perspectiveID) {
-          formData.append('perspective_id', perspectiveID + '');
-        }
-        const batchAuthor = this.batchAuthor();
-        if (batchAuthor) {
-          formData.append('author_id', batchAuthor.id);
-        }
+    if (itemId) {
+      formData.append('item_id', itemId);
+    }
+    if (replace) {
+      formData.append('replace_picture_id', replace);
+    }
+    if (perspective && perspective !== '0') {
+      formData.append('perspective_id', perspective);
+    }
+    const batchAuthor = this.batchAuthor();
+    if (batchAuthor) {
+      formData.append('author_id', batchAuthor.id);
+    }
 
-        return formData;
-      }),
-      switchMap((formData) =>
-        this.#http.request<{id: string}>('POST', '/api/picture', {
-          body: formData,
-          observe: 'events',
-          reportUploadProgress: true,
-        }),
-      ),
-      switchMap((event) => {
-        if (event.type === HttpEventType.UploadProgress) {
-          if (event.total) {
-            progress.percentage = Math.floor(100 * (event.loaded / event.total));
+    return this.#http
+      .request<{id: string}>('POST', '/api/picture', {
+        body: formData,
+        observe: 'events',
+        reportUploadProgress: true,
+      })
+      .pipe(
+        switchMap((event) => {
+          if (event.type === HttpEventType.UploadProgress) {
+            if (event.total) {
+              progress.percentage = Math.floor(100 * (event.loaded / event.total));
+            }
+
+            this.#cdr.markForCheck();
+            return EMPTY;
           }
 
+          if (event.type === HttpEventType.Response) {
+            if (!event.body?.id) {
+              return throwError(() => new Error('Missing picture ID in upload response'));
+            }
+
+            progress.percentage = 100;
+            progress.success = true;
+            this.#cdr.markForCheck();
+
+            const card = {id: event.body.id, filename: file.name, error: null};
+            this.pendingCards.update((cards) => [...cards, card]);
+            this.#cardLoads.next(card);
+          }
+
+          return EMPTY;
+        }),
+        catchError((error: unknown) => {
+          progress.percentage = 100;
+          progress.failed = true;
+          const body =
+            error instanceof HttpErrorResponse ? (error.error as null | {invalid_params?: InvalidParams}) : null;
+          progress.invalidParams = body?.invalid_params ?? {};
+          if (!body?.invalid_params?.['file'] && !body?.invalid_params?.['comment'])
+            this.#toastService.handleError(error);
           this.#cdr.markForCheck();
           return EMPTY;
-        }
+        }),
+      );
+  }
 
-        if (event.type === HttpEventType.Response) {
-          if (!event.body?.id) {
-            return throwError(() => new Error('Missing picture ID in upload response'));
-          }
+  protected retryCard(card: UploadedCard): void {
+    if (card.error === null) return;
+    card.error = null;
+    this.#cardLoads.next(card);
+  }
 
-          progress.percentage = 100;
-          progress.success = true;
+  private loadCard$(card: UploadedCard): Observable<unknown> {
+    return this.#picturesClient
+      .getPicture(
+        new PicturesRequest({
+          fields: new PictureFields({
+            authorSuggestions: true,
+            commentsCount: true,
+            image: true,
+            imageGalleryFull: true,
+            moderVote: true,
+            nameHtml: true,
+            nameText: true,
+            pictureItem: new PictureItemsRequest({
+              fields: new PictureItemFields({item: new ItemsRequest({fields: new ItemFields({nameHtml: true})})}),
+              options: new PictureItemListOptions(),
+            }),
+            thumbMedium: true,
+            views: true,
+            votes: true,
+          }),
+          language: this.#languageService.language,
+          options: new PictureListOptions({id: card.id}),
+        }),
+      )
+      .pipe(
+        tap((picture) => {
+          this.pendingCards.update((cards) => cards.filter((entry) => entry !== card));
+
+          const pictureItems = picture.pictureItems?.items ?? [];
+          const authorItem = pictureItems.find(
+            (pictureItem) => pictureItem.type === PictureItemType.PICTURE_ITEM_AUTHOR,
+          );
+          const contentItem = pictureItems.find(
+            (pictureItem) => pictureItem.type === PictureItemType.PICTURE_ITEM_CONTENT,
+          );
+          const suggestions = picture.authorSuggestions ?? [];
+
+          this.pictures.push({
+            author: authorItem?.item ? {id: authorItem.itemId, nameHtml: authorItem.item.nameHtml} : null,
+            authorSuggestions: suggestions,
+            contentItemId: contentItem ? contentItem.itemId : null,
+            cropTitle: inboxCropTitle(picture.image),
+            perspectiveId: contentItem?.perspectiveId ?? 0,
+            picture,
+            suggestionKey: inboxSuggestionKey(suggestions),
+          });
           this.#cdr.markForCheck();
-
-          const pictureID = event.body.id;
-
-          return this.#picturesClient
-            .getPicture(
-              new PicturesRequest({
-                fields: new PictureFields({
-                  authorSuggestions: true,
-                  commentsCount: true,
-                  image: true,
-                  imageGalleryFull: true,
-                  moderVote: true,
-                  nameHtml: true,
-                  nameText: true,
-                  pictureItem: new PictureItemsRequest({
-                    fields: new PictureItemFields({item: new ItemsRequest({fields: new ItemFields({nameHtml: true})})}),
-                    options: new PictureItemListOptions(),
-                  }),
-                  thumbMedium: true,
-                  views: true,
-                  votes: true,
-                }),
-                language: this.#languageService.language,
-                options: new PictureListOptions({id: pictureID}),
-              }),
-            )
-            .pipe(
-              tap((picture) => {
-                progress.percentage = 100;
-
-                const pictureItems = picture.pictureItems?.items ?? [];
-                const authorItem = pictureItems.find(
-                  (pictureItem) => pictureItem.type === PictureItemType.PICTURE_ITEM_AUTHOR,
-                );
-                const contentItem = pictureItems.find(
-                  (pictureItem) => pictureItem.type === PictureItemType.PICTURE_ITEM_CONTENT,
-                );
-                const suggestions = picture.authorSuggestions ?? [];
-
-                this.pictures.push({
-                  author: authorItem?.item ? {id: authorItem.itemId, nameHtml: authorItem.item.nameHtml} : null,
-                  authorSuggestions: suggestions,
-                  contentItemId: contentItem ? contentItem.itemId : null,
-                  cropTitle: inboxCropTitle(picture.image),
-                  perspectiveId: contentItem?.perspectiveId ?? 0,
-                  picture,
-                  suggestionKey: inboxSuggestionKey(suggestions),
-                });
-                this.#cdr.markForCheck();
-              }),
-              catchError((response: unknown) => {
-                if (response instanceof HttpErrorResponse) {
-                  this.#toastService.response(response);
-                }
-                return EMPTY;
-              }),
-            );
-        }
-
-        return EMPTY;
-      }),
-      catchError((error: unknown) => {
-        progress.percentage = 100;
-        progress.failed = true;
-        const body =
-          error instanceof HttpErrorResponse ? (error.error as null | {invalid_params?: InvalidParams}) : null;
-        progress.invalidParams = body?.invalid_params ?? {};
-        if (!body?.invalid_params?.['file']) this.#toastService.handleError(error);
-        this.#cdr.markForCheck();
-        return EMPTY;
-      }),
-    );
+        }),
+        catchError((error: unknown) => {
+          card.error = errorMessage(error);
+          this.#cdr.markForCheck();
+          return EMPTY;
+        }),
+      );
   }
 
   protected onBatchAuthorSelected(selection: PersonSearchSelection): void {
