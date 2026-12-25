@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/users"
+	grpclogging "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/logging"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -81,4 +83,33 @@ func TestParentPatchPermissions(t *testing.T) {
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 	_, err = server.parentPatch(req, []string{users.RoleModer, users.RoleCarsModer})
 	require.NoError(t, err)
+}
+
+func TestGetItemParentsDenialLogFields(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		fields *pb.ItemParentFields
+		want   grpclogging.Fields
+	}{
+		{"missing scope", nil, grpclogging.Fields{"denial_reason", "missing_item_scope"}},
+		{"item inbox", &pb.ItemParentFields{Item: &pb.ItemFields{InboxPicturesCount: true}},
+			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "inbox_pictures_count"}},
+		{"parent attentions", &pb.ItemParentFields{Parent: &pb.ItemFields{CommentsAttentionsCount: true}},
+			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "comments_attentions_count"}},
+		{"parent metadata", &pb.ItemParentFields{Parent: &pb.ItemFields{Meta: true}},
+			grpclogging.Fields{"denial_reason", "moderator_fields_requested", "requested_field", "meta"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := grpclogging.InjectFields(auth.WithUser(t.Context(), auth.User{}), nil)
+			server := &Server{auth: &auth.Service{}}
+			_, err := server.GetItemParents(ctx, &pb.ItemParentsRequest{Fields: tc.fields})
+			require.Equal(t, codes.PermissionDenied, status.Code(err))
+			require.Equal(t, "permission denied", status.Convert(err).Message())
+			require.Equal(t, tc.want, grpclogging.ExtractFields(ctx))
+		})
+	}
 }

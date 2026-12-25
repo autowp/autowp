@@ -44,6 +44,7 @@ import (
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
+	grpclogging "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/logging"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/redis/go-redis/v9"
 	"github.com/twpayne/go-geom"
@@ -206,14 +207,6 @@ func NewServer(deps ServerDependencies) *Server {
 	}
 }
 
-func cacheError(err error) error {
-	if errors.Is(err, index.ErrCacheNotReady) {
-		return status.Error(codes.Unavailable, err.Error())
-	}
-
-	return status.Error(codes.Internal, err.Error())
-}
-
 func (s *Server) GetBrands(
 	ctx context.Context,
 	in *pb.GetBrandsRequest,
@@ -226,7 +219,7 @@ func (s *Server) GetBrands(
 
 	resultArray, err := s.index.BrandsCache(ctx, lang)
 	if err != nil {
-		return nil, cacheError(err)
+		return nil, s.cacheError(err, lang)
 	}
 
 	result := make([]*pb.BrandsListLine, 0, len(resultArray))
@@ -286,7 +279,7 @@ func (s *Server) GetTopBrandsList(
 
 	cache, err := s.index.TopBrandsCache(ctx, in.GetLanguage())
 	if err != nil {
-		return nil, cacheError(err)
+		return nil, s.cacheError(err, in.GetLanguage())
 	}
 
 	brands := make([]*pb.TopBrandsListItem, len(cache.Items))
@@ -328,7 +321,7 @@ func (s *Server) GetTopPersonsList(
 
 	res, err := s.index.PersonsCache(ctx, pictureItemType, in.GetLanguage())
 	if err != nil {
-		return nil, cacheError(err)
+		return nil, s.cacheError(err, in.GetLanguage())
 	}
 
 	is := make([]*pb.TopPersonsListItem, len(res))
@@ -350,7 +343,7 @@ func (s *Server) GetTopFactoriesList(
 ) (*pb.TopFactoriesList, error) {
 	res, err := s.index.FactoriesCache(ctx, in.GetLanguage())
 	if err != nil {
-		return nil, cacheError(err)
+		return nil, s.cacheError(err, in.GetLanguage())
 	}
 
 	is := make([]*pb.TopFactoriesListItem, len(res))
@@ -374,7 +367,7 @@ func (s *Server) GetTopCategoriesList(
 ) (*pb.TopCategoriesList, error) {
 	res, err := s.index.CategoriesCache(ctx, in.GetLanguage())
 	if err != nil {
-		return nil, cacheError(err)
+		return nil, s.cacheError(err, in.GetLanguage())
 	}
 
 	is := make([]*pb.TopCategoriesListItem, len(res))
@@ -399,7 +392,7 @@ func (s *Server) GetTopTwinsBrandsList(
 ) (*pb.TopTwinsBrandsList, error) {
 	twinsData, err := s.index.TwinsCache(ctx, in.GetLanguage())
 	if err != nil {
-		return nil, cacheError(err)
+		return nil, s.cacheError(err, in.GetLanguage())
 	}
 
 	is := make([]*pb.TwinsBrandsListItem, len(twinsData.Res))
@@ -467,7 +460,22 @@ func (s *Server) GetTwinsBrandsList(
 // requestsModeratorOnlyFields reports whether fields asks for any field
 // that's only meant to be visible to moderators.
 func requestsModeratorOnlyFields(fields *items.ItemFields) bool {
-	return fields != nil && (fields.InboxPicturesCount || fields.CommentsAttentionsCount || fields.Meta)
+	return moderatorOnlyField(fields) != ""
+}
+
+func moderatorOnlyField(fields *items.ItemFields) string {
+	switch {
+	case fields == nil:
+		return ""
+	case fields.InboxPicturesCount:
+		return "inbox_pictures_count"
+	case fields.CommentsAttentionsCount:
+		return "comments_attentions_count"
+	case fields.Meta:
+		return "meta"
+	default:
+		return ""
+	}
 }
 
 // requestsModeratorOnlyListFilter reports whether inOptions asks for a list
@@ -1742,15 +1750,27 @@ func (s *Server) GetItemParents(
 
 	isModer := util.Contains(userCtx.Roles, users.RoleModer)
 
-	if !isModer && (requestsModeratorOnlyFields(itemmapper.FieldsFromProto(in.GetFields().GetItem())) ||
-		requestsModeratorOnlyFields(itemmapper.FieldsFromProto(in.GetFields().GetParent()))) {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
-	}
-
 	inOptions := in.GetOptions()
 
-	if inOptions.GetItemId() == 0 && inOptions.GetParentId() == 0 && !isModer {
-		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	if !isModer {
+		field := moderatorOnlyField(itemmapper.FieldsFromProto(in.GetFields().GetItem()))
+		if field == "" {
+			field = moderatorOnlyField(itemmapper.FieldsFromProto(in.GetFields().GetParent()))
+		}
+
+		if field != "" {
+			grpclogging.AddFields(ctx, grpclogging.Fields{
+				"denial_reason", "moderator_fields_requested", "requested_field", field,
+			})
+
+			return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		}
+
+		if inOptions.GetItemId() == 0 && inOptions.GetParentId() == 0 {
+			grpclogging.AddFields(ctx, grpclogging.Fields{"denial_reason", "missing_item_scope"})
+
+			return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+		}
 	}
 
 	options, err := querymapper.ItemParentListOptionsFromProto(inOptions)
@@ -2536,6 +2556,21 @@ func (s *Server) GetBrandIcons(context.Context, *emptypb.Empty) (*pb.BrandIcons,
 		Image: imageURL,
 		Css:   cssURL,
 	}, nil
+}
+
+func (s *Server) cacheError(err error, lang string) error {
+	if !errors.Is(err, index.ErrCacheNotReady) {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	message, err := s.i18n.Localizer(items.NormalizeCacheLanguage(lang)).Localize(&i18n.LocalizeConfig{
+		MessageID: "catalogue/cache-not-ready",
+	})
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	return status.Error(codes.Unavailable, message)
 }
 
 func (s *Server) formatterOptions(row *items.Item) items.ItemNameFormatterOptions {

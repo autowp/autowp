@@ -7,6 +7,8 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/i18nbundle"
+	"github.com/autowp/goautowp/internal/index"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/textstorage"
@@ -16,6 +18,18 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestCacheNotReadyMessageUsesRequestedLanguage(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := i18nbundle.New()
+	require.NoError(t, err)
+
+	server := &Server{i18n: bundle}
+	msg := status.Convert(server.cacheError(index.ErrCacheNotReady, schema.RussianLanguageCode))
+	require.Equal(t, codes.Unavailable, msg.Code())
+	require.Equal(t, "Этот раздел каталога временно недоступен. Попробуйте позже.", msg.Message())
+}
 
 func newItemLanguagesBatchTestServer(t *testing.T) (*Server, *sql.DB, *itemBatchQueryLogger) {
 	t.Helper()
