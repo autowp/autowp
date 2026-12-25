@@ -207,6 +207,11 @@ test-goautowp:
 trigger-release:
   stage: release
   script:
+    # A reused checkout can still be shallow even with GIT_DEPTH=0.
+    - if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --unshallow origin "$CI_DEFAULT_BRANCH"; fi
+    - git fetch --tags origin "$CI_DEFAULT_BRANCH"
+    - test "$(git rev-parse --is-shallow-repository)" = false
+    - git describe --tags --first-parent --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD
     - npx semantic-release
   rules:
     - if: $CI_COMMIT_TAG !~ /^v\d.*/
