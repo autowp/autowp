@@ -282,6 +282,10 @@ func (s *Server) GetTheme(
 		return nil, grpcerrors.Authentication(err)
 	}
 
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	isModerator := util.Contains(userCtx.Roles, users.RoleForumsModer)
 
 	theme, err := s.forums.Theme(ctx, in.GetId(), isModerator)
@@ -307,8 +311,8 @@ func (s *Server) ListThemes(
 
 	isModerator := util.Contains(userCtx.Roles, users.RoleForumsModer)
 
-	if in.GetThemeId() < 0 {
-		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	if err := s.validateThemeFilter(ctx, in.GetThemeId(), isModerator); err != nil {
+		return nil, err
 	}
 
 	themes, err := s.forums.Themes(
@@ -343,6 +347,10 @@ func (s *Server) GetLastTopic(
 		return nil, grpcerrors.Authentication(err)
 	}
 
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	isModerator := util.Contains(userCtx.Roles, users.RoleForumsModer)
 
 	topic, err := s.forums.LastTopic(ctx, in.GetId(), userCtx.UserID, isModerator)
@@ -364,6 +372,10 @@ func (s *Server) GetLastMessage(
 	userCtx, err := s.auth.ValidateGRPC(ctx)
 	if err != nil {
 		return nil, grpcerrors.Authentication(err)
+	}
+
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	isModerator := util.Contains(userCtx.Roles, users.RoleForumsModer)
@@ -401,8 +413,8 @@ func (s *Server) ListTopics(
 
 	isModerator := util.Contains(userCtx.Roles, users.RoleForumsModer)
 
-	if in.GetThemeId() < 0 {
-		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	if err := s.validateThemeFilter(ctx, in.GetThemeId(), isModerator); err != nil {
+		return nil, err
 	}
 
 	topics, pages, err := s.forums.Topics(ctx, forums.TopicOptions{
@@ -447,6 +459,10 @@ func (s *Server) GetTopic(
 		return nil, grpcerrors.Authentication(err)
 	}
 
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	isModerator := util.Contains(userCtx.Roles, users.RoleForumsModer)
 
 	topic, err := s.forums.Topic(ctx, in.GetId(), userCtx.UserID, isModerator)
@@ -459,6 +475,27 @@ func (s *Server) GetTopic(
 	}
 
 	return convertTopic(topic), nil
+}
+
+func (s *Server) validateThemeFilter(ctx context.Context, id int64, moderator bool) error {
+	if id < 0 {
+		return status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	if id == 0 {
+		return nil
+	}
+
+	theme, err := s.forums.Theme(ctx, id, moderator)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if theme == nil {
+		return status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	return nil
 }
 
 func (s *Server) summarize(ctx context.Context, themes []*pb.Theme, moder bool) error {

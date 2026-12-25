@@ -47,6 +47,7 @@ export const routes: Routes = [
   {loadComponent: () => import('./page-not-found').then((m) => m.PageNotFound), path: 'error-404'},
   {loadComponent: () => import('./forbidden').then((m) => m.Forbidden), path: 'error-403'},
   {loadComponent: () => import('./login/login').then((m) => m.Login), path: 'login'},
+  {loadComponent: () => import('./login/login').then((m) => m.Login), path: 'signup'},
   lazyRoute(':brand', () => import('./catalogue/catalogue.routes')),
   {path: '**', redirectTo: 'error-404'},
 ];

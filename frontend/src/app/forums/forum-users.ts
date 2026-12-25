@@ -1,25 +1,28 @@
-import type {Topic} from '@grpc/spec.pb';
-
 import {computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {AuthService} from '@services/auth-service';
 import {UserService} from '@services/user';
+import {catchError, forkJoin, map, of} from 'rxjs';
 
-export function forumUsers(topics: () => (Topic | undefined)[]) {
+export function forumUsers(userIDs: () => (string | undefined)[]) {
   const users = inject(UserService);
   const auth = inject(AuthService);
-  const ids = computed(() =>
-    [
-      ...new Set(
-        topics()
-          .flatMap((topic) => [topic?.userId, topic?.lastMessage?.authorId])
-          .filter((id): id is string => !!id && id !== '0'),
-      ),
-    ].join(','),
-  );
-  const profiles = rxResource({
+  const ids = computed(() => [...new Set(userIDs().filter((id): id is string => !!id && id !== '0'))].join(','));
+  return rxResource({
     params: () => (ids() ? {ids: ids(), account: auth.account(), roles: auth.roles()} : undefined),
-    stream: ({params}) => users.getUserMap$(params.ids.split(',')),
+    stream: ({params}) =>
+      forkJoin(
+        params.ids.split(',').map((id) =>
+          users.getUser$(id).pipe(
+            map((user) => ({id, user, failed: false})),
+            catchError(() => of({id, user: null, failed: true})),
+          ),
+        ),
+      ).pipe(
+        map((rows) => ({
+          users: new Map(rows.flatMap(({id, user}) => (user ? [[id, user] as const] : []))),
+          failed: rows.some(({failed}) => failed),
+        })),
+      ),
   });
-  return computed(() => (profiles.hasValue() ? profiles.value() : undefined));
 }

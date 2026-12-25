@@ -68,7 +68,7 @@ func (s *Server) CreateContentReport(
 		return nil, status.Error(codes.InvalidArgument, "invalid entity")
 	}
 
-	if entityType != schema.ContentReportEntityTypeOther && in.GetEntityId() == 0 {
+	if in.GetEntityId() < 0 || (entityType != schema.ContentReportEntityTypeOther && in.GetEntityId() == 0) {
 		return nil, status.Error(codes.InvalidArgument, "invalid entity")
 	}
 

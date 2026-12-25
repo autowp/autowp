@@ -4,6 +4,7 @@ import {ChangeDetectionStrategy, Component, computed, inject, input, output, sig
 import {RouterLink} from '@angular/router';
 import {CommentsType, CommentsUnSubscribeRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
 import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
+import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator';
 import {timestampToDate} from '@utils/timestamp';
@@ -33,13 +34,16 @@ export class ForumsTopicListItem {
   readonly forumAdmin = input(false);
 
   protected readonly pending = signal(false);
+  readonly stale = output();
+  readonly #conflicted = signal<Topic | undefined>(undefined);
+  protected readonly busy = computed(() => this.pending() || this.refreshing() || this.#conflicted() === this.topic());
   readonly changed = output<TopicChange>();
   protected readonly createdAt = computed(() => timestampToDate(this.topic().createTime));
 
   protected readonly lastMessageData = computed(() => this.topic().lastMessage);
   protected readonly lastMessageDate = computed(() => timestampToDate(this.lastMessageData()?.createTime));
   protected async change(action: 'closed' | 'deleted' | 'normal' | 'unsubscribe') {
-    if (this.pending() || this.refreshing()) return;
+    if (this.busy()) return;
     this.pending.set(true);
     const topic = this.topic();
     const id = topic.id;
@@ -60,6 +64,10 @@ export class ForumsTopicListItem {
       await firstValueFrom(request);
       if (this.topic() === topic) this.changed.emit({topic, action});
     } catch (error) {
+      if (error instanceof GrpcStatusEvent && error.statusCode === 10 && topic === this.topic()) {
+        this.#conflicted.set(topic);
+        this.stale.emit();
+      }
       this.#toastService.handleError(error);
     } finally {
       this.pending.set(false);

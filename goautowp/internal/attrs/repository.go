@@ -274,6 +274,15 @@ func (s *Repository) ZoneAttributes(
 	return attrs, errutil.Wrap(err, "attrs.ZoneAttributes: scan rows")
 }
 
+func (s *Repository) ZoneExists(ctx context.Context, id int64) (bool, error) {
+	var exists bool
+
+	found, err := s.db.From(schema.AttrsZonesTable).Select(goqu.V(true)).
+		Where(schema.AttrsZonesTableIDCol.Eq(id)).ScanValContext(ctx, &exists)
+
+	return found && exists, errutil.Wrap(err, "attrs.ZoneExists")
+}
+
 func (s *Repository) Zones(ctx context.Context) ([]schema.AttrsZoneRow, error) {
 	r := make([]schema.AttrsZoneRow, 0)
 	err := s.db.Select(schema.AttrsZonesTableIDCol, schema.AttrsZonesTableNameCol).

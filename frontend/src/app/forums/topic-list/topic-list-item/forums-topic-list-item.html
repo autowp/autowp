@@ -22,6 +22,8 @@
   <br />
   @if (authors()?.get(topic().userId); as author) {
     <app-user [user]="author" />
+  } @else if (topic().userId && topic().userId !== '0') {
+    #{{ topic().userId }}
   }
 </td>
 <td>
@@ -35,6 +37,8 @@
       }
       @if (authors()?.get(lastMessage.authorId); as lastMessageAuthor) {
         <app-user [user]="lastMessageAuthor" />
+      } @else if (lastMessage.authorId && lastMessage.authorId !== '0') {
+        #{{ lastMessage.authorId }}
       }
       <a
         i18n-title
@@ -52,12 +56,7 @@
 </td>
 @if (showSubscribe()) {
   <td>
-    <button
-      type="button"
-      class="btn btn-sm btn-warning"
-      [disabled]="pending() || refreshing()"
-      (click)="change('unsubscribe')"
-    >
+    <button type="button" class="btn btn-sm btn-warning" [disabled]="busy()" (click)="change('unsubscribe')">
       <ng-container i18n>Unsubscribe</ng-container>
     </button>
   </td>
@@ -73,7 +72,7 @@
           i18n-aria-label
           aria-label="open"
           class="btn btn-sm btn-warning open"
-          [disabled]="pending() || refreshing()"
+          [disabled]="busy()"
           (click)="change('normal')"
         >
           <i class="bi bi-check-circle" aria-hidden="true"></i>
@@ -86,7 +85,7 @@
           i18n-aria-label
           aria-label="close"
           class="btn btn-sm btn-warning close-topic"
-          [disabled]="pending() || refreshing()"
+          [disabled]="busy()"
           (click)="change('closed')"
         >
           <i class="bi bi-x-circle-fill" aria-hidden="true"></i>
@@ -110,7 +109,7 @@
         i18n-aria-label
         aria-label="delete"
         class="btn btn-sm btn-danger delete ms-1"
-        [disabled]="pending() || refreshing()"
+        [disabled]="busy()"
         (click)="change('deleted')"
       >
         <i class="bi bi-slash-circle" aria-hidden="true"></i>

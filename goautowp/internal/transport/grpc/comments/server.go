@@ -431,6 +431,10 @@ func (s *Server) GetMessage(
 		return nil, grpcerrors.Authentication(err)
 	}
 
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	canViewIP := util.Contains(userCtx.Roles, users.RoleModer)
 
 	fields := in.GetFields()

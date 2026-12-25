@@ -674,16 +674,18 @@ func (s *Repository) ItemLanguageCount(
 
 func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]ItemLanguage, error) {
 	sqSelect := s.db.Select(
-		schema.ItemLanguageTableItemIDCol,
+		schema.ItemTableIDCol,
 		schema.ItemLanguageTableLanguageCol,
 		schema.ItemLanguageTableNameCol,
 		schema.ItemLanguageTableTextIDCol,
 		schema.ItemLanguageTableFullTextIDCol,
 	).
-		From(schema.ItemLanguageTable).Where(
-		schema.ItemLanguageTableItemIDCol.Eq(itemID),
-		schema.ItemLanguageTableLanguageCol.Neq(schema.DefaultLanguageCode),
-	)
+		From(schema.ItemTable).
+		LeftJoin(schema.ItemLanguageTable, goqu.On(
+			schema.ItemLanguageTableItemIDCol.Eq(schema.ItemTableIDCol),
+			schema.ItemLanguageTableLanguageCol.Neq(schema.DefaultLanguageCode),
+		)).
+		Where(schema.ItemTableIDCol.Eq(itemID))
 
 	rows, err := sqSelect.Executor().QueryContext(ctx) //nolint:sqlclosecheck // Deferred util.Close handles rows.
 	if err != nil {
@@ -693,39 +695,41 @@ func (s *Repository) ItemLanguageList(ctx context.Context, itemID int64) ([]Item
 
 	var result []ItemLanguage
 
+	found := false
+
 	for rows.Next() {
 		var (
-			row            ItemLanguage
-			nullName       sql.NullString
-			nullTextID     sql.NullInt32
-			nullFullTextID sql.NullInt32
+			row                ItemLanguage
+			language, nullName sql.NullString
+			nullTextID         sql.NullInt32
+			nullFullTextID     sql.NullInt32
 		)
 
-		err = rows.Scan(&row.ItemID, &row.Language, &nullName, &nullTextID, &nullFullTextID)
+		err = rows.Scan(&row.ItemID, &language, &nullName, &nullTextID, &nullFullTextID)
 		if err != nil {
 			return nil, fmt.Errorf("items.ItemLanguageList: scan row: %w", err)
 		}
 
-		row.Name = ""
-		if nullName.Valid {
-			row.Name = nullName.String
+		found = true
+
+		if !language.Valid {
+			continue
 		}
 
-		row.TextID = 0
-		if nullTextID.Valid {
-			row.TextID = nullTextID.Int32
-		}
-
-		row.FullTextID = 0
-		if nullFullTextID.Valid {
-			row.FullTextID = nullFullTextID.Int32
-		}
+		row.Language = language.String
+		row.Name = nullName.String
+		row.TextID = nullTextID.Int32
+		row.FullTextID = nullFullTextID.Int32
 
 		result = append(result, row)
 	}
 
 	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("items.ItemLanguageList: iterate rows: %w", err)
+	}
+
+	if !found {
+		return nil, sql.ErrNoRows
 	}
 
 	return result, nil

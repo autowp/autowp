@@ -610,29 +610,40 @@ const (
 // PurgeDeletedTopics permanently removes topics (and their comments) that have sat in the
 // soft-deleted state for longer than deletedTopicsRetentionDays. Returns how many were removed.
 func (s *Repository) PurgeDeletedTopics(ctx context.Context) (int64, error) {
-	var ids []int64
+	id := schema.ForumsTopicsTableIDCol
+	query := s.db.Select(id).From(schema.ForumsTopicsTable).
+		Where(expiredTopic()).Order(id.Asc()).Limit(deletedTopicsPurgeBatch)
 
-	err := s.db.Select(schema.ForumsTopicsTableIDCol).From(schema.ForumsTopicsTable).
-		Where(expiredTopic()).Order(schema.ForumsTopicsTableIDCol.Asc()).
-		Limit(deletedTopicsPurgeBatch).ScanValsContext(ctx, &ids)
-	if err != nil {
-		return 0, fmt.Errorf("list expired forum topics: %w", err)
-	}
+	var (
+		removed, after int64
+		failures       []error
+	)
 
-	var removed int64
-
-	for _, id := range ids {
-		ok, err := s.purgeTopic(ctx, id)
-		if err != nil {
-			return removed, err
+	for {
+		var ids []int64
+		if err := query.Where(id.Gt(after)).ScanValsContext(ctx, &ids); err != nil {
+			return removed, errors.Join(append(failures, fmt.Errorf("list expired forum topics: %w", err))...)
 		}
 
-		if ok {
-			removed++
+		for _, topicID := range ids {
+			if err := ctx.Err(); err != nil {
+				return removed, errors.Join(append(failures, err)...)
+			}
+
+			ok, err := s.purgeTopic(ctx, topicID)
+			if err != nil {
+				failures = append(failures, fmt.Errorf("purge topic %d: %w", topicID, err))
+			} else if ok {
+				removed++
+			}
+
+			after = topicID
+		}
+
+		if len(ids) < deletedTopicsPurgeBatch {
+			return removed, errors.Join(failures...)
 		}
 	}
-
-	return removed, nil
 }
 
 func expiredTopic() exp.Expression {

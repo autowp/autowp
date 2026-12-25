@@ -122,6 +122,8 @@ func TestGetZoneAttributes(t *testing.T) {
 
 	_, err := client.GetZoneAttributes(ctx, &pb.AttrZoneAttributesRequest{ZoneId: 1})
 	require.NoError(t, err)
+	_, err = client.GetZoneAttributes(ctx, &pb.AttrZoneAttributesRequest{ZoneId: 2147483647})
+	require.Equal(t, codes.NotFound, status.Code(err))
 }
 
 func TestGetListOptions(t *testing.T) {

@@ -284,3 +284,29 @@ func TestUpdateTopicStatus(t *testing.T) {
 	)
 	require.NoError(t, err)
 }
+
+func TestForumLookupIDs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	client := pb.NewForumsClient(conn)
+
+	for _, id := range []int64{-1, 0} {
+		theme := &pb.GetThemeRequest{Id: id}
+		topic := &pb.GetTopicRequest{Id: id}
+		_, err := client.GetTheme(ctx, theme)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetLastTopic(ctx, theme)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetTopic(ctx, topic)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = client.GetLastMessage(ctx, topic)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	const missingID = 2147483647
+
+	_, err := client.ListTopics(ctx, &pb.ListTopicsRequest{ThemeId: missingID})
+	require.Equal(t, codes.NotFound, status.Code(err))
+	_, err = client.ListThemes(ctx, &pb.ListThemesRequest{ThemeId: missingID})
+	require.Equal(t, codes.NotFound, status.Code(err))
+}

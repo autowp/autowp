@@ -703,6 +703,10 @@ func (s *Server) DeleteItemLink(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	err = s.repository.DeleteLink(ctx, in.GetId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -963,6 +967,10 @@ func (s *Server) GetItemLanguages(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetItemId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	return itemLanguages(ctx, s.repository, s.textstorageRepository, in.GetItemId())
 }
 
@@ -973,6 +981,10 @@ func itemLanguages(
 	id int64,
 ) (*pb.ItemLanguages, error) {
 	rows, err := repo.ItemLanguageList(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

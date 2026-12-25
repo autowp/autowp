@@ -131,6 +131,10 @@ func (s *Server) View(
 	ctx context.Context,
 	in *pb.PicturesViewRequest,
 ) (*emptypb.Empty, error) {
+	if in.GetPictureId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	err := s.repository.IncView(ctx, in.GetPictureId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -264,6 +268,10 @@ func (s *Server) DeleteModerVoteTemplate(
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	err = s.repository.DeleteModerVoteTemplate(ctx, in.GetId(), userCtx.UserID)
@@ -567,7 +575,7 @@ func (s *Server) DeleteSimilar(
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetId() == 0 || in.GetSimilarPictureId() == 0 {
+	if in.GetId() <= 0 || in.GetSimilarPictureId() <= 0 {
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -593,6 +601,10 @@ func (s *Server) Repair(
 
 	if !util.Contains(userCtx.Roles, users.RoleModer) {
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
+	}
+
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	err = s.repository.Repair(ctx, in.GetId())
@@ -868,6 +880,10 @@ func (s *Server) AcceptReplacePicture(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	pair, err := s.repository.AcceptReplacement(ctx, in.GetId(), userCtx.UserID)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -904,8 +920,8 @@ func (s *Server) UpdatePicture(
 	values := in.GetPicture()
 
 	pictureID := values.GetId()
-	if pictureID == 0 {
-		return nil, status.Errorf(codes.InvalidArgument, "id is zero")
+	if pictureID <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	maskPaths := in.GetUpdateMask().GetPaths()
@@ -1024,6 +1040,10 @@ func (s *Server) GetPictureItems(
 	}
 
 	inOptions := in.GetOptions()
+
+	if inOptions.GetPictureId() < 0 || inOptions.GetItemId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
 
 	if inOptions.GetPictureId() == 0 && inOptions.GetItemId() == 0 {
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
@@ -1573,7 +1593,7 @@ func (s *Server) CorrectFileNames(
 	}
 
 	id := in.GetId()
-	if id == 0 {
+	if id <= 0 {
 		return nil, status.Errorf(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -2158,8 +2178,8 @@ func (s *Server) enforcePictureImageOperation(
 	ctx context.Context,
 	pictureID int64,
 ) (int64, error) {
-	if pictureID == 0 {
-		return 0, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	if pictureID <= 0 {
+		return 0, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	userCtx, err := s.auth.ValidateGRPC(ctx)
@@ -3000,6 +3020,10 @@ func (s *Server) editItem(
 	id int64, itemIDs []int64,
 	apply func(*pictureEdit) error,
 ) (*emptypb.Empty, error) {
+	if id <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	change := &pictureEdit{server: s}
 
 	err := s.repository.WithItemEdit(ctx, id, itemIDs, func(edit *pictures.Edit) error {

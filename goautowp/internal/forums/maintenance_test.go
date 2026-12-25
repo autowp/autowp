@@ -77,6 +77,8 @@ func TestPurgeRollback(t *testing.T) {
 	ctx := t.Context()
 	_, err := db.ExecContext(ctx, `
 		ALTER TABLE comment_topic_subscribe ADD PRIMARY KEY (type_id, item_id, user_id);
+		INSERT INTO forums_topics SELECT 15, name, status, created_at, author_id, theme_id, deleted_at
+         FROM forums_topics WHERE id = 14;
 		CREATE TEMP TABLE protected_subscription (
 			type_id integer, item_id bigint, user_id bigint,
 			FOREIGN KEY(type_id, item_id, user_id) REFERENCES comment_topic_subscribe
@@ -92,8 +94,8 @@ func TestPurgeRollback(t *testing.T) {
 		ExecContext(ctx)
 	require.NoError(t, err)
 	affected, err := repo.PurgeDeletedTopics(ctx)
-	require.Error(t, err)
-	require.Zero(t, affected)
+	require.ErrorContains(t, err, "purge topic 14")
+	require.EqualValues(t, 1, affected)
 
 	count, err := db.From(schema.CommentMessageTable).
 		Where(schema.CommentMessageTableItemIDCol.Eq(14)).

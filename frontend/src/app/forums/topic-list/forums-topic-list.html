@@ -1,3 +1,6 @@
+@if (authors.hasValue() && authors.value().failed) {
+  <button type="button" class="btn btn-outline-secondary" i18n (click)="authors.reload()">Refresh</button>
+}
 <table class="table table-striped">
   <thead>
     <tr>
@@ -20,7 +23,8 @@
         [refreshing]="refreshing()"
         [showSubscribe]="showSubscribe()"
         [forumAdmin]="forumAdmin() === true"
-        [authors]="authors()"
+        [authors]="authors.hasValue() ? authors.value().users : undefined"
+        (stale)="stale.emit()"
         (changed)="changed.emit($event)"
       ></tr>
     }

@@ -94,6 +94,7 @@ export const serverRoutes: ServerRoute[] = [
   // ever render its permission-denied state.
   {path: 'log/**', renderMode: RenderMode.Client},
 
+  {path: 'signup', renderMode: RenderMode.Client},
   {path: 'login/**', renderMode: RenderMode.Client}, // Keycloak never runs server-side
 
   // Leaflet, no platform guard yet - unlike factories/** and museums/**, whose own Leaflet usage is

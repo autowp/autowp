@@ -21,7 +21,10 @@ export class ForumsTopicList {
   readonly refreshing = input(false);
   readonly showSubscribe = input(false);
 
-  protected readonly authors = forumUsers(this.topics);
+  protected readonly authors = forumUsers(() =>
+    this.topics().flatMap((topic) => [topic.userId, topic.lastMessage?.authorId]),
+  );
+  readonly stale = output();
   readonly changed = output<TopicChange>();
 
   protected readonly forumAdmin = this.#auth.hasRole(Role.FORUMS_MODER);

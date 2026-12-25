@@ -14,7 +14,7 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
 import {isNotFoundError, notFoundError} from 'app/grpc';
-import {combineLatest, map} from 'rxjs';
+import {map, of} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
 import {forumUsers} from './forum-users';
@@ -52,18 +52,21 @@ export class Forums {
     id: `forums-data-${this.#themeID() ?? ''}${this.#auth.account() ?? ''}-${this.#auth.roles()?.join('-') ?? ''}`,
     params: () => this.#session() && {session: this.#session(), themeID: this.#themeID()},
     stream: ({params: {themeID}}) => {
-      if (themeID === null) {
-        return this.#grpc
-          .listThemes(new ListThemesRequest({includeSummary: true}))
-          .pipe(map((response) => ({theme: null, themes: response.items ?? []})));
-      }
-
+      if (themeID === null) return of<{theme: null | Theme}>({theme: null});
       if (!forumId(themeID)) return notFoundError();
-      return combineLatest([
-        this.#grpc.getTheme(new GetThemeRequest({id: themeID})),
-        this.#grpc.listThemes(new ListThemesRequest({includeSummary: true, themeId: themeID})),
-      ]).pipe(map(([theme, themes]): {theme: null | Theme; themes: Theme[]} => ({theme, themes: themes.items ?? []})));
+      return this.#grpc.getTheme(new GetThemeRequest({id: themeID})).pipe(map((theme) => ({theme})));
     },
+  });
+
+  protected readonly themesResource = rxResource({
+    id: `forums-subthemes-${this.#themeID() ?? ''}-${this.#auth.account() ?? ''}-${this.#auth.roles()?.join('-') ?? ''}`,
+    params: () => {
+      const themeID = this.#themeID();
+      if (themeID !== null && !forumId(themeID)) return undefined;
+      return this.#session() && {session: this.#session(), themeID: themeID ?? '0'};
+    },
+    stream: ({params: {themeID}}) =>
+      this.#grpc.listThemes(new ListThemesRequest({includeSummary: true, themeId: themeID})),
   });
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
@@ -84,7 +87,11 @@ export class Forums {
       this.#grpc.listTopics(new ListTopicsRequest({page, themeId: themeID, includeLastMessage: true})),
   });
 
-  protected readonly authors = forumUsers(() => this.dataData()?.themes.map((theme) => theme.lastTopic) ?? []);
+  protected readonly authors = forumUsers(() =>
+    this.themesResource.hasValue()
+      ? (this.themesResource.value().items ?? []).map((theme) => theme.lastTopic?.lastMessage?.authorId)
+      : [],
+  );
 
   constructor() {
     effect(() => {
@@ -120,6 +127,8 @@ export class Forums {
     if (updated === data) return;
     if (change.action === 'deleted') {
       this.dataResource.reload();
+      this.themesResource.reload();
+      resource.reload();
       return;
     }
     if (updated) resource.set(updated);

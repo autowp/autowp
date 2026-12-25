@@ -22,6 +22,8 @@ func newItemLanguagesBatchTestServer(t *testing.T) (*Server, *sql.DB, *itemBatch
 
 	db, pool, logger := newRelatedGroupTestDB(t)
 	_, err := pool.ExecContext(t.Context(), `
+		CREATE TEMP TABLE item (id bigint PRIMARY KEY);
+		INSERT INTO item VALUES (10), (11), (12);
 		CREATE TEMP TABLE item_language
 			(item_id bigint, language text, name text, text_id integer, full_text_id integer);
 		CREATE TEMP TABLE textstorage_text (id integer PRIMARY KEY, text text);
@@ -154,4 +156,13 @@ func TestGetItemLanguagesBatchCancellation(t *testing.T) {
 	require.Nil(t, actual)
 	require.Equal(t, codes.Internal, status.Code(err))
 	require.Contains(t, status.Convert(err).Message(), context.Canceled.Error())
+}
+
+func TestGetItemLanguagesMissingItem(t *testing.T) {
+	t.Parallel()
+	server, _, logger := newItemLanguagesBatchTestServer(t)
+	ctx := authn.WithUser(t.Context(), authn.User{Roles: []string{users.RoleModer}})
+	_, err := server.GetItemLanguages(ctx, &pb.GetItemLanguagesRequest{ItemId: 13})
+	require.Equal(t, codes.NotFound, status.Code(err))
+	require.EqualValues(t, 1, logger.queries.Load())
 }

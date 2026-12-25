@@ -53,6 +53,10 @@ func (s *Server) GetAttribute(
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	row, err := s.repository.Attribute(ctx, in.GetId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -189,9 +193,24 @@ func (s *Server) GetUnits(
 func (s *Server) GetZoneAttributes(
 	ctx context.Context, in *pb.AttrZoneAttributesRequest,
 ) (*pb.AttrZoneAttributesResponse, error) {
+	if in.GetZoneId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	rows, err := s.repository.ZoneAttributes(ctx, in.GetZoneId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
+	}
+
+	if len(rows) == 0 {
+		exists, err := s.repository.ZoneExists(ctx, in.GetZoneId())
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+
+		if !exists {
+			return nil, status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+		}
 	}
 
 	res := make([]*pb.AttrZoneAttribute, len(rows))

@@ -460,8 +460,8 @@ func (s *Server) UpdateUser(
 
 	values := in.GetUser()
 
-	if values.GetId() == 0 {
-		return nil, status.Errorf(codes.InvalidArgument, "id is zero")
+	if values.GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
 	if userCtx.UserID != values.GetId() {

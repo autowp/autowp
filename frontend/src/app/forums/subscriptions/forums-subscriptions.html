@@ -4,6 +4,7 @@
     [refreshing]="dataResource.isLoading()"
     [topics]="data.items || []"
     [showSubscribe]="true"
+    (stale)="dataResource.reload()"
     (changed)="change($event)"
   />
   @if (data.paginator) {

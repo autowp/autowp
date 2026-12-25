@@ -22,8 +22,17 @@
       <h1 i18n id="header">Forums</h1>
     }
   </div>
-  @for (theme of data.themes; track theme.id) {
-    <app-forums-theme-summary [theme]="theme" [author]="authors()?.get(theme.lastTopic?.lastMessage?.authorId ?? '')" />
+  <app-resource-status [resource]="themesResource" />
+  @if (authors.hasValue() && authors.value().failed) {
+    <button type="button" class="btn btn-outline-secondary" i18n (click)="authors.reload()">Refresh</button>
+  }
+  @for (theme of themesResource.hasValue() ? themesResource.value().items : []; track theme.id) {
+    <app-forums-theme-summary
+      [theme]="theme"
+      [author]="
+        authors.hasValue() ? authors.value().users.get(theme.lastTopic?.lastMessage?.authorId ?? '') : undefined
+      "
+    />
   }
   @if (data.theme && !data.theme.disableTopics) {
     <div>
@@ -39,6 +48,7 @@
         <app-forums-topic-list
           [refreshing]="dataResource.isLoading() || topicsResource.isLoading()"
           [topics]="topics.items || []"
+          (stale)="topicsResource.reload()"
           (changed)="change($event)"
         />
         @if (topics.paginator) {

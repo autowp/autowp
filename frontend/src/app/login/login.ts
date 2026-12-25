@@ -19,7 +19,8 @@ export class Login {
   readonly #keycloak = inject(Keycloak);
   readonly #auth = inject(AuthService);
   readonly #router = inject(Router);
-  readonly #standalone = inject(ActivatedRoute).snapshot.routeConfig?.path === 'login';
+  readonly #path = inject(ActivatedRoute).snapshot.routeConfig?.path;
+  readonly #standalone = this.#path === 'login' || this.#path === 'signup';
 
   constructor() {
     const win = browserWindow();
@@ -31,7 +32,9 @@ export class Login {
     effect(() => {
       const authenticated = this.#auth.authenticated();
       if (authenticated === false) {
-        void this.#keycloak.login({locale: this.#languageService.language, redirectUri: target});
+        const options = {locale: this.#languageService.language, redirectUri: target};
+        if (this.#path === 'signup') void this.#keycloak.register(options);
+        else void this.#keycloak.login(options);
       } else if (authenticated && this.#standalone) {
         win.location.replace(target);
       }
