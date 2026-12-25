@@ -1298,20 +1298,17 @@ func (s *Repository) SetAuthorSuppression(ctx context.Context, pictureIDs []int6
 	return errutil.Wrap(err, "pictures.SetAuthorSuppression: execute statement")
 }
 
-// PicturesSuppressedByObjection returns ids and identities of pictures whose author credit was
-// removed under the given GDPR case (picture.author_suppression_id) - the /moder/gdpr-objections
-// reverse lookup. Identity is returned alongside id because the public picture route is
-// /picture/:identity, not /picture/:id - a moderator handing a GDPR Art. 15 requester an
-// id-based link would send them to a 404.
+// PicturesSuppressedByObjection includes every internal ID but only public identities.
 func (s *Repository) PicturesSuppressedByObjection(
 	ctx context.Context, objectionID int64,
 ) ([]int64, []string, error) {
 	var rows []struct {
-		ID       int64  `db:"id"`
-		Identity string `db:"identity"`
+		ID       int64                `db:"id"`
+		Status   schema.PictureStatus `db:"status"`
+		Identity string               `db:"identity"`
 	}
 
-	err := s.db.Select(schema.PictureTableIDCol, schema.PictureTableIdentityCol).
+	err := s.db.Select(schema.PictureTableIDCol, schema.PictureTableStatusCol, schema.PictureTableIdentityCol).
 		From(schema.PictureTable).
 		Where(schema.PictureTableAuthorSuppressionIDCol.Eq(objectionID)).
 		Order(schema.PictureTableIDCol.Asc()).
@@ -1321,11 +1318,13 @@ func (s *Repository) PicturesSuppressedByObjection(
 	}
 
 	ids := make([]int64, len(rows))
-	identities := make([]string, len(rows))
+	identities := make([]string, 0, len(rows))
 
 	for i, row := range rows {
 		ids[i] = row.ID
-		identities[i] = row.Identity
+		if row.Status == schema.PictureStatusAccepted && row.Identity != "" {
+			identities = append(identities, row.Identity)
+		}
 	}
 
 	return ids, identities, nil

@@ -184,8 +184,29 @@ func TestCleanupMentions(t *testing.T) {
 		}
 	}
 
-	rows, err := repo.complianceRepository.CleanupCandidates(ctx, id)
-	require.NoError(t, err)
+	var (
+		rows   []schema.GdprObjectionCleanupCandidateRow
+		before int64
+	)
+	for {
+		batch, next, err := repo.complianceRepository.CleanupCandidates(ctx, id, before)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(batch), 50)
+
+		if before != 0 {
+			require.NotEmpty(t, batch)
+			require.Less(t, batch[0].ID, before)
+		}
+
+		rows = append(rows, batch...)
+
+		if next == 0 {
+			break
+		}
+
+		before = next
+	}
+
 	require.Len(t, rows, 1002)
 
 	for _, row := range rows {
@@ -321,14 +342,14 @@ func TestReviewGDPRMentions(t *testing.T) {
 	}
 
 	id := ids[0]
-	candidates, err := repo.CleanupCandidates(ctx, id)
+	candidates, _, err := repo.CleanupCandidates(ctx, id, 0)
 	require.NoError(t, err)
 	require.Len(t, candidates, 1)
 	first := candidates[0]
 	require.NoError(t, repo.ResolveCleanupCandidate(ctx, first.ID, user, first.FoundAt))
 	require.NoError(t, repo.ResolveCleanupCandidate(ctx, first.ID, user+1, first.FoundAt))
 	require.NoError(t, repo.AddCleanupCandidates(ctx, id, first.EntityType, []int64{picture}))
-	candidates, err = repo.CleanupCandidates(ctx, id)
+	candidates, _, err = repo.CleanupCandidates(ctx, id, 0)
 	require.NoError(t, err)
 	require.Equal(t, user, candidates[0].ResolvedBy.Int64)
 	require.True(t, candidates[0].ResolvedAt.Valid)
@@ -336,7 +357,7 @@ func TestReviewGDPRMentions(t *testing.T) {
 	_, err = repo.RecordTextMatches(ctx, "new "+text, picture)
 	require.NoError(t, err)
 	require.ErrorIs(t, repo.ResolveCleanupCandidate(ctx, first.ID, user, first.FoundAt), compliance.ErrReviewChanged)
-	candidates, err = repo.CleanupCandidates(ctx, id)
+	candidates, _, err = repo.CleanupCandidates(ctx, id, 0)
 	require.NoError(t, err)
 	require.Len(t, candidates, 1)
 	require.False(t, candidates[0].ResolvedAt.Valid)
@@ -368,7 +389,7 @@ func TestReviewGDPRAudit(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, after.HitCount)
 
-	candidates, err := repo.CleanupCandidates(ctx, id)
+	candidates, _, err := repo.CleanupCandidates(ctx, id, 0)
 	require.NoError(t, err)
 	require.Empty(t, candidates)
 

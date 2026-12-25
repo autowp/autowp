@@ -1,0 +1,92 @@
+<app-resource-status [resource]="candidatesResource" />
+<app-resource-status [resource]="commentsResource" />
+@if (page(); as result) {
+  @if (result.items.length) {
+    <div class="small">
+      <ng-container i18n>Also mentioned in (review manually):</ng-container>
+      <ul class="list-unstyled mb-0">
+        @for (item of result.items; track item.candidate.id) {
+          <li>
+            @if (
+              item.candidate.entityType ===
+              CleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COPYRIGHTS_TEXT_PICTURE
+            ) {
+              <i class="bi bi-image me-1" aria-hidden="true"></i>
+              <a [routerLink]="['/moder/pictures', item.candidate.entityId]">{{
+                `#${item.candidate.entityId}`
+              }}</a>&ngsp;
+              <span class="text-muted" i18n>(copyrights text)</span>
+            } @else if (
+              item.candidate.entityType ===
+              CleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COMMENT
+            ) {
+              <i class="bi bi-chat me-1" aria-hidden="true"></i>
+              @let link = comments()?.get(item.candidate.entityId);
+              @if (link && link.route.length) {
+                <a [routerLink]="link.route" [fragment]="`msg${item.candidate.entityId}`">{{
+                  link.preview || `#${item.candidate.entityId}`
+                }}</a>
+              } @else if (comments()) {
+                <span class="text-muted">{{ `#${item.candidate.entityId}` }}</span>&ngsp;
+                <span class="text-muted" i18n>(comment not found)</span>
+              }
+            }
+            @if (item.resolved()) {
+              <span class="badge text-bg-secondary ms-1" i18n>resolved</span>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary ms-1 py-0"
+                [disabled]="item.resolving() || pictureId().submitting() || candidatesResource.isLoading()"
+                (click)="resolve(item)"
+              >
+                <ng-container i18n>Mark resolved</ng-container>
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  } @else {
+    <div class="small text-muted" i18n>No cleanup candidates found.</div>
+  }
+  @if (cursors().length > 1) {
+    <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="busy()" (click)="previous()">
+      <ng-container i18n="@@ngb.pagination.previous-aria">Previous</ng-container>
+    </button>
+  }
+  @if (result.next !== '0') {
+    <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="busy()" (click)="next(result.next)">
+      <ng-container i18n="@@ngb.pagination.next-aria">Next</ng-container>
+    </button>
+  }
+} @else if (!cursors().length) {
+  <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="busy()" (click)="next('0')">
+    <i class="bi bi-search me-1" aria-hidden="true"></i>
+    <ng-container i18n>View cleanup candidates</ng-container>
+  </button>
+}
+@if (isModer()) {
+  <form class="d-flex gap-1 mt-1" novalidate (submit)="$event.preventDefault(); add()">
+    <input
+      aria-label="Picture ID"
+      i18n-aria-label
+      type="text"
+      inputmode="numeric"
+      class="form-control form-control-sm objection-status"
+      placeholder="Picture ID"
+      i18n-placeholder
+      [formField]="pictureId"
+    />
+    <button type="submit" class="btn btn-sm btn-outline-secondary" [disabled]="busy() || pictureId().invalid()">
+      @if (pictureId().submitting()) {
+        <output class="spinner-border spinner-border-sm me-1"
+          ><span class="visually-hidden" i18n>Loading…</span></output
+        >
+      } @else {
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
+      }
+      <ng-container i18n>Attach picture</ng-container>
+    </button>
+  </form>
+}

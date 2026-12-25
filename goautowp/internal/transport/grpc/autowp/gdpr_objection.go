@@ -12,6 +12,7 @@ import (
 	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
+	"github.com/autowp/goautowp/internal/transport/grpc/objection"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
@@ -23,11 +24,9 @@ import (
 )
 
 const (
-	objectionNameSeparator          = " / "
-	invalidIDMessage                = "invalid id"
-	gdprObjectionNameMaxLength      = 255
-	gdprObjectionReferenceMaxLength = 255
-	gdprObjectionNoteMaxLength      = 4000
+	objectionNameSeparator     = " / "
+	invalidIDMessage           = "invalid id"
+	gdprObjectionNameMaxLength = 255
 )
 
 // CreateGdprObjection, GetGdprObjections, DeleteGdprObjection, AcknowledgeGdprObjectionHit and
@@ -49,7 +48,10 @@ func (s *Server) CreateGdprObjection(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	fv := make([]*errdetails.BadRequest_FieldViolation, 0)
+	opts, fv, err := objection.Options(in, userCtx.UserID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 
 	names := make([]string, 0, len(in.GetNames()))
 
@@ -82,52 +84,14 @@ func (s *Server) CreateGdprObjection(
 		)
 	}
 
-	referenceFilter := validation.InputFilter{
-		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{
-			&validation.NotEmpty{},
-			&validation.StringLength{Min: 0, Max: gdprObjectionReferenceMaxLength},
-		},
-	}
-
-	reference, problems, err := referenceFilter.IsValidString(in.GetReference())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	for _, p := range problems {
-		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "reference", Description: p})
-	}
-
-	noteFilter := validation.InputFilter{
-		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{
-			&validation.StringLength{Min: 0, Max: gdprObjectionNoteMaxLength},
-		},
-	}
-
-	note, problems, err := noteFilter.IsValidString(in.GetNote())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	for _, p := range problems {
-		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "note", Description: p})
-	}
-
 	if len(fv) > 0 {
 		return nil, grpcerrors.FieldViolations(fv)
 	}
 
 	err = s.complianceRepository.WithAudit(ctx, func(repo *compliance.Repository) (audit.Event, error) {
-		_, err := repo.Create(ctx, compliance.CreateOptions{
-			Names:        names,
-			Reference:    reference,
-			ContactEmail: in.GetContactEmail(),
-			Note:         note,
-			SourceText:   in.GetSourceText(),
-			AuthorUserID: userCtx.UserID,
-		})
+		opts.Names = names
+
+		_, err := repo.Create(ctx, opts)
 		if err != nil {
 			return audit.Event{}, fmt.Errorf("create objection: %w", err)
 		}
@@ -137,7 +101,7 @@ func (s *Server) CreateGdprObjection(
 			Message: fmt.Sprintf(
 				"GDPR: %q добавлено в suppression list (реф. %q)",
 				strings.Join(names, objectionNameSeparator),
-				reference,
+				opts.Reference,
 			),
 		}, nil
 	})
@@ -160,6 +124,10 @@ func (s *Server) GetGdprObjections(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
+	if in.GetPage() < 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid page")
+	}
+
 	rows, pages, err := s.complianceRepository.List(ctx, compliance.ListOptions{
 		Page:     in.GetPage(),
 		HitsOnly: in.GetHitsOnly(),
@@ -170,13 +138,13 @@ func (s *Server) GetGdprObjections(
 
 	items := make([]*pb.GdprObjection, 0, len(rows))
 
-	for _, row := range rows {
-		names, namesErr := s.complianceRepository.Names(ctx, row.ID)
-		if namesErr != nil {
-			return nil, status.Error(codes.Internal, namesErr.Error())
-		}
+	names, err := s.complianceRepository.NamesByObjection(ctx, rows)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 
-		items = append(items, gdprObjectionRowToGRPC(row, names))
+	for _, row := range rows {
+		items = append(items, gdprObjectionRowToGRPC(row, names[row.ID]))
 	}
 
 	return &pb.GdprObjectionsResponse{
@@ -201,7 +169,7 @@ func (s *Server) DeleteGdprObjection(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetId() == 0 {
+	if in.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
@@ -261,7 +229,7 @@ func (s *Server) AcknowledgeGdprObjectionHit(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetId() == 0 {
+	if in.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
@@ -292,7 +260,7 @@ func (s *Server) GetGdprObjectionSourceText(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetId() == 0 {
+	if in.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
@@ -313,6 +281,19 @@ func (s *Server) GetGdprObjectionSourceText(
 	return &pb.GdprObjectionSourceText{Text: text}, nil
 }
 
+func (s *Server) checkObjection(ctx context.Context, id int64) error {
+	_, found, err := s.complianceRepository.Get(ctx, id)
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
+
+	if !found {
+		return status.Error(codes.NotFound, grpcerrors.NotFoundMessage)
+	}
+
+	return nil
+}
+
 func (s *Server) GetGdprObjectionAffectedPictures(
 	ctx context.Context, in *pb.GetGdprObjectionAffectedPicturesRequest,
 ) (*pb.GetGdprObjectionAffectedPicturesResponse, error) {
@@ -325,8 +306,12 @@ func (s *Server) GetGdprObjectionAffectedPictures(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetId() == 0 {
+	if in.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
+	}
+
+	if err := s.checkObjection(ctx, in.GetId()); err != nil {
+		return nil, err
 	}
 
 	pictureIDs, pictureIdentities, err := s.picturesRepository.PicturesSuppressedByObjection(ctx, in.GetId())
@@ -352,11 +337,19 @@ func (s *Server) GetGdprObjectionCleanupCandidates(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetObjectionId() == 0 {
+	if in.GetObjectionId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "invalid objection_id")
 	}
 
-	rows, err := s.complianceRepository.CleanupCandidates(ctx, in.GetObjectionId())
+	if in.GetBeforeId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
+	}
+
+	if err := s.checkObjection(ctx, in.GetObjectionId()); err != nil {
+		return nil, err
+	}
+
+	rows, next, err := s.complianceRepository.CleanupCandidates(ctx, in.GetObjectionId(), in.GetBeforeId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -366,7 +359,7 @@ func (s *Server) GetGdprObjectionCleanupCandidates(
 		items = append(items, cleanupCandidateRowToGRPC(row))
 	}
 
-	return &pb.GetGdprObjectionCleanupCandidatesResponse{Items: items}, nil
+	return &pb.GetGdprObjectionCleanupCandidatesResponse{Items: items, NextBeforeId: next}, nil
 }
 
 func (s *Server) ResolveGdprObjectionCleanupCandidate(
@@ -381,7 +374,7 @@ func (s *Server) ResolveGdprObjectionCleanupCandidate(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetId() == 0 {
+	if in.GetId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, invalidIDMessage)
 	}
 
@@ -411,11 +404,11 @@ func (s *Server) AddGdprObjectionCleanupCandidate(
 		return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetObjectionId() == 0 {
+	if in.GetObjectionId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "invalid objection_id")
 	}
 
-	if in.GetPictureId() == 0 {
+	if in.GetPictureId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "invalid picture_id")
 	}
 

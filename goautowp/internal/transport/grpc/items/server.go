@@ -19,7 +19,6 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/brandssprite"
 	"github.com/autowp/goautowp/internal/catalogue"
-	"github.com/autowp/goautowp/internal/compliance"
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/frontend"
@@ -40,6 +39,7 @@ import (
 	"github.com/autowp/goautowp/internal/transport/grpc/itemextractor"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemparentextractor"
+	"github.com/autowp/goautowp/internal/transport/grpc/objection"
 	"github.com/autowp/goautowp/internal/transport/grpc/querymapper"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
@@ -2173,11 +2173,6 @@ func (s *Server) CreateItem(
 	return &pb.ItemID{Id: creation.id}, nil
 }
 
-const (
-	suppressAuthorReferenceMaxLength = 255
-	suppressAuthorNoteMaxLength      = 4000
-)
-
 // SuppressAuthor is the one-click GDPR erasure/objection action on a person item's moderator
 // card: unlink it from every picture it is credited AUTHOR of, drop any pending EXIF author
 // suggestions for it, and add it to the suppression list so the name is not silently reintroduced
@@ -2195,26 +2190,20 @@ func (s *Server) SuppressAuthor(
 		return nil, status.Errorf(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
 
-	if in.GetItemId() == 0 {
+	if in.GetItemId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "invalid item_id")
 	}
 
-	reference, note, violations, err := validateSuppressionDetails(in)
+	opts, violations, err := objection.Options(in, userCtx.UserID)
 	if err != nil {
-		return nil, err
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	if len(violations) > 0 {
 		return nil, grpcerrors.FieldViolations(violations)
 	}
 
-	result, err := s.picturesRepository.SuppressAuthor(ctx, in.GetItemId(), compliance.CreateOptions{
-		Reference:    reference,
-		ContactEmail: in.GetContactEmail(),
-		Note:         note,
-		SourceText:   in.GetSourceText(),
-		AuthorUserID: userCtx.UserID,
-	})
+	result, err := s.picturesRepository.SuppressAuthor(ctx, in.GetItemId(), opts)
 	if errors.Is(err, pictures.ErrInvalidAuthor) {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
@@ -2239,46 +2228,6 @@ func (s *Server) SuppressAuthor(
 	}
 
 	return &pb.SuppressAuthorResponse{UnlinkedPicturesCount: result.Count, GdprObjectionId: result.ID}, nil
-}
-
-func validateSuppressionDetails(
-	in *pb.SuppressAuthorRequest,
-) (string, string, []*errdetails.BadRequest_FieldViolation, error) {
-	referenceFilter := validation.InputFilter{
-		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{
-			&validation.NotEmpty{},
-			&validation.StringLength{Min: 0, Max: suppressAuthorReferenceMaxLength},
-		},
-	}
-
-	reference, problems, err := referenceFilter.IsValidString(in.GetReference())
-	if err != nil {
-		return "", "", nil, status.Errorf(codes.Internal, "%v", err)
-	}
-
-	fv := make([]*errdetails.BadRequest_FieldViolation, 0)
-	for _, p := range problems {
-		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "reference", Description: p})
-	}
-
-	noteFilter := validation.InputFilter{
-		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
-		Validators: []validation.ValidatorInterface{
-			&validation.StringLength{Min: 0, Max: suppressAuthorNoteMaxLength},
-		},
-	}
-
-	note, problems, err := noteFilter.IsValidString(in.GetNote())
-	if err != nil {
-		return "", "", nil, status.Errorf(codes.Internal, "%v", err)
-	}
-
-	for _, p := range problems {
-		fv = append(fv, &errdetails.BadRequest_FieldViolation{Field: "note", Description: p})
-	}
-
-	return reference, note, fv, nil
 }
 
 func (s *Server) UpdateItem(

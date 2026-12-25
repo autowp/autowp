@@ -206,6 +206,33 @@ func (s *Repository) Names(ctx context.Context, objectionID int64) ([]string, er
 	return names, errutil.Wrap(err, "compliance.Names: scan rows")
 }
 
+func (s *Repository) NamesByObjection(ctx context.Context, rows []schema.GdprObjectionRow) (map[int64][]string, error) {
+	result := make(map[int64][]string, len(rows))
+	if len(rows) == 0 {
+		return result, nil
+	}
+
+	ids := make([]int64, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+
+	var names []schema.GdprObjectionNameRow
+
+	err := s.db.Select(schema.GdprObjectionNameTableObjectionIDCol, schema.GdprObjectionNameTableNameCol).
+		From(schema.GdprObjectionNameTable).Where(schema.GdprObjectionNameTableObjectionIDCol.In(ids)).
+		Order(schema.GdprObjectionNameTableIDCol.Asc()).ScanStructsContext(ctx, &names)
+	if err != nil {
+		return nil, fmt.Errorf("read objection names: %w", err)
+	}
+
+	for _, name := range names {
+		result[name.ObjectionID] = append(result[name.ObjectionID], name.Name)
+	}
+
+	return result, nil
+}
+
 // SourceText returns the original request correspondence attached to an objection, if any.
 func (s *Repository) SourceText(ctx context.Context, row schema.GdprObjectionRow) (string, error) {
 	if !row.SourceTextID.Valid {
@@ -425,18 +452,31 @@ func (s *Repository) AddCleanupCandidates(
 	return errutil.Wrap(err, "compliance.AddCleanupCandidates: execute statement")
 }
 
-// CleanupCandidates returns every cleanup candidate recorded for a case, oldest first.
+// CleanupCandidates pages newest first without shifting older pages when a candidate is added.
 func (s *Repository) CleanupCandidates(
-	ctx context.Context, objectionID int64,
-) ([]schema.GdprObjectionCleanupCandidateRow, error) {
+	ctx context.Context,
+	objectionID, beforeID int64,
+) ([]schema.GdprObjectionCleanupCandidateRow, int64, error) {
+	const size = 50
+
+	id := schema.GdprObjectionCleanupCandidateTableIDCol
+
+	query := s.db.From(schema.GdprObjectionCleanupCandidateTable).
+		Where(schema.GdprObjectionCleanupCandidateTableObjectionIDCol.Eq(objectionID))
+	if beforeID > 0 {
+		query = query.Where(id.Lt(beforeID))
+	}
+
 	var rows []schema.GdprObjectionCleanupCandidateRow
+	if err := query.Order(id.Desc()).Limit(size+1).ScanStructsContext(ctx, &rows); err != nil {
+		return nil, 0, fmt.Errorf("read candidates: %w", err)
+	}
 
-	err := s.db.From(schema.GdprObjectionCleanupCandidateTable).
-		Where(schema.GdprObjectionCleanupCandidateTableObjectionIDCol.Eq(objectionID)).
-		Order(schema.GdprObjectionCleanupCandidateTableIDCol.Asc()).
-		ScanStructsContext(ctx, &rows)
+	if len(rows) > size {
+		return rows[:size], rows[size-1].ID, nil
+	}
 
-	return rows, errutil.Wrap(err, "compliance.CleanupCandidates: scan rows")
+	return rows, 0, nil
 }
 
 // WithAudit commits the objection, its source text and names together with the event.

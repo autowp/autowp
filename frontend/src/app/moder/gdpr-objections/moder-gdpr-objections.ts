@@ -1,58 +1,39 @@
 import type {OnInit, WritableSignal} from '@angular/core';
-import type {FieldTree} from '@angular/forms/signals';
-import type {GdprObjection, GdprObjectionCleanupCandidate} from '@grpc/spec.pb';
+import type {GdprObjection} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe, DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, signal} from '@angular/core';
+import {DatePipe} from '@angular/common';
+import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {disabled, form, FormField, maxLength, pattern, required, submit} from '@angular/forms/signals';
+import {disabled, form, FormField, maxLength, required, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {
   AcknowledgeGdprObjectionHitRequest,
-  AddGdprObjectionCleanupCandidateRequest,
-  CommentMessageFields,
   CreateGdprObjectionRequest,
   DeleteGdprObjectionRequest,
-  GdprObjectionCleanupCandidateEntityType,
   GetGdprObjectionAffectedPicturesRequest,
-  GetGdprObjectionCleanupCandidatesRequest,
   GetGdprObjectionSourceTextRequest,
   GetGdprObjectionsRequest,
-  GetMessageRequest,
-  ResolveGdprObjectionCleanupCandidateRequest,
 } from '@grpc/spec.pb';
-import {AutowpClient, CommentsClient} from '@grpc/spec.pbsc';
+import {AutowpClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {timestampToDate} from '@utils/timestamp';
-import {catchError, defer, EMPTY, firstValueFrom, map, of, shareReplay, switchMap} from 'rxjs';
+import {defer, EMPTY, firstValueFrom, map, switchMap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {ToastsService} from '../../toasts/toasts.service';
-interface CommentLink {
-  readonly preview: string;
-  readonly route: string[];
-}
-
-interface CleanupCandidateInList {
-  readonly candidate: GdprObjectionCleanupCandidate;
-  readonly resolving: WritableSignal<boolean>;
-}
+import {CleanupCandidates} from './cleanup-candidates';
 
 interface ObjectionInList {
-  readonly acknowledging: WritableSignal<boolean>;
-  readonly addCandidatePictureId: FieldTree<string>;
+  readonly acting: WritableSignal<boolean>;
   readonly affectedPictureIdentities: WritableSignal<null | string[]>;
   readonly affectedPictureIds: WritableSignal<null | string[]>;
   readonly affectedPicturesLoading: WritableSignal<boolean>;
-  readonly cleanupCandidates: WritableSignal<CleanupCandidateInList[] | null>;
-  readonly cleanupCandidatesLoading: WritableSignal<boolean>;
-  readonly deleting: WritableSignal<boolean>;
   readonly objection: GdprObjection;
   readonly sourceText: WritableSignal<null | string>;
   readonly sourceTextLoading: WritableSignal<boolean>;
@@ -60,22 +41,18 @@ interface ObjectionInList {
 
 @Component({
   selector: 'app-moder-gdpr-objections',
-  imports: [ResourceStatus, FormField, RouterLink, Paginator, AsyncPipe, DatePipe],
+  imports: [CleanupCandidates, ResourceStatus, FormField, RouterLink, Paginator, DatePipe],
   templateUrl: './moder-gdpr-objections.html',
   styleUrl: './moder-gdpr-objections.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerGdprObjections implements OnInit {
-  readonly #injector = inject(Injector);
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
   readonly #autowpClient = inject(AutowpClient);
-  readonly #commentsClient = inject(CommentsClient);
   readonly #toasts = inject(ToastsService);
   readonly #auth = inject(AuthService);
   readonly #window = browserWindow();
-
-  protected readonly CleanupCandidateEntityType = GdprObjectionCleanupCandidateEntityType;
 
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
 
@@ -88,12 +65,7 @@ export class ModerGdprObjections implements OnInit {
     transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value) === '1',
   });
 
-  readonly page = input(0, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 0,
-  });
-
-  readonly #rowForms = new Map<string, FieldTree<string>>();
-
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
   protected readonly dataResource = rxResource({
     params: () => [this.hitsFilter(), this.page()] as const,
     stream: ({params: [hitsOnly, page]}) =>
@@ -103,31 +75,13 @@ export class ModerGdprObjections implements OnInit {
         return this.#autowpClient.getGdprObjections(new GetGdprObjectionsRequest({hitsOnly, page}));
       }).pipe(
         map((response) => {
-          const previousForms = new Map(this.#rowForms);
-          this.#rowForms.clear();
           return {
             objections: (response.items ?? []).map((objection): ObjectionInList => {
-              const addCandidatePictureId =
-                previousForms.get(objection.id) ??
-                form(
-                  signal(''),
-                  (path) => {
-                    required(path);
-                    pattern(path, /^\s*\d+\s*$/);
-                    disabled(path, {when: ({state}) => state.submitting()});
-                  },
-                  {injector: this.#injector},
-                );
-              this.#rowForms.set(objection.id, addCandidatePictureId);
               return {
-                acknowledging: signal(false),
-                addCandidatePictureId,
+                acting: signal(false),
                 affectedPictureIdentities: signal(null),
                 affectedPictureIds: signal(null),
                 affectedPicturesLoading: signal(false),
-                cleanupCandidates: signal(null),
-                cleanupCandidatesLoading: signal(false),
-                deleting: signal(false),
                 objection,
                 sourceText: signal(null),
                 sourceTextLoading: signal(false),
@@ -142,6 +96,7 @@ export class ModerGdprObjections implements OnInit {
 
   readonly #model = signal({contactEmail: '', names: '', note: '', reference: '', sourceText: ''});
   protected readonly createForm = form(this.#model, (path) => {
+    disabled(path, {when: ({state}) => state.submitting()});
     maxLength(path.contactEmail, 255);
     required(path.names);
     maxLength(path.note, 4000);
@@ -150,8 +105,6 @@ export class ModerGdprObjections implements OnInit {
   });
 
   protected readonly timestampToDate = timestampToDate;
-
-  readonly #commentLinkCache = new Map<string, Observable<CommentLink | null>>();
 
   ngOnInit(): void {
     this.#pageEnv.set({
@@ -200,11 +153,11 @@ export class ModerGdprObjections implements OnInit {
   }
 
   protected acknowledge(row: ObjectionInList): void {
-    if (row.acknowledging() || !row.objection.lastHitTime) {
+    if (row.acting() || !row.objection.lastHitTime) {
       return;
     }
 
-    row.acknowledging.set(true);
+    row.acting.set(true);
 
     this.#autowpClient
       .acknowledgeGdprObjectionHit(
@@ -222,7 +175,7 @@ export class ModerGdprObjections implements OnInit {
       )
       .subscribe({
         error: (error: unknown) => {
-          row.acknowledging.set(false);
+          row.acting.set(false);
           this.dataResource.reload();
           this.#toasts.handleError(error);
         },
@@ -230,15 +183,15 @@ export class ModerGdprObjections implements OnInit {
   }
 
   protected delete(row: ObjectionInList): void {
-    if (row.deleting()) {
+    if (row.acting()) {
       return;
     }
 
-    row.deleting.set(true);
+    row.acting.set(true);
 
     this.#autowpClient.deleteGdprObjection(new DeleteGdprObjectionRequest({id: row.objection.id})).subscribe({
       error: (error: unknown) => {
-        row.deleting.set(false);
+        row.acting.set(false);
         this.#toasts.handleError(error);
       },
       next: () => {
@@ -297,7 +250,8 @@ export class ModerGdprObjections implements OnInit {
   // window.location.origin matches whichever language domain the moderator is currently on.
   protected copyAffectedPictureLinks(pictureIdentities: string[]): void {
     const window = this.#window;
-    if (!window) {
+    if (!window?.navigator.clipboard) {
+      this.#toasts.error($localize`Could not copy to clipboard.`);
       return;
     }
 
@@ -312,97 +266,5 @@ export class ModerGdprObjections implements OnInit {
         this.#toasts.error($localize`Could not copy to clipboard.`);
       },
     );
-  }
-
-  protected loadCleanupCandidates(row: ObjectionInList): void {
-    if (row.cleanupCandidatesLoading() || row.cleanupCandidates() !== null) {
-      return;
-    }
-
-    row.cleanupCandidatesLoading.set(true);
-
-    this.#autowpClient
-      .getGdprObjectionCleanupCandidates(new GetGdprObjectionCleanupCandidatesRequest({objectionId: row.objection.id}))
-      .subscribe({
-        error: (error: unknown) => {
-          row.cleanupCandidatesLoading.set(false);
-          this.#toasts.handleError(error);
-        },
-        next: (response) => {
-          row.cleanupCandidatesLoading.set(false);
-          row.cleanupCandidates.set(
-            (response.items ?? []).map((candidate): CleanupCandidateInList => ({candidate, resolving: signal(false)})),
-          );
-        },
-      });
-  }
-
-  protected resolveCleanupCandidate(row: ObjectionInList, candidate: CleanupCandidateInList): void {
-    if (candidate.resolving() || candidate.candidate.resolveTime || !candidate.candidate.foundTime) {
-      return;
-    }
-
-    candidate.resolving.set(true);
-
-    this.#autowpClient
-      .resolveGdprObjectionCleanupCandidate(
-        new ResolveGdprObjectionCleanupCandidateRequest({
-          id: candidate.candidate.id,
-          foundTime: candidate.candidate.foundTime,
-        }),
-      )
-      .subscribe({
-        error: (error: unknown) => {
-          candidate.resolving.set(false);
-          row.cleanupCandidates.set(null);
-          this.loadCleanupCandidates(row);
-          this.#toasts.handleError(error);
-        },
-        next: () => {
-          row.cleanupCandidates.set(null);
-          this.loadCleanupCandidates(row);
-        },
-      });
-  }
-
-  // Covers pictures the SuppressAuthor-time site-wide search missed - a spelling variant, or one
-  // found/uploaded afterwards - that a moderator spots by hand (e.g. searching the inbox) and
-  // wants tracked against the case alongside the automatically found hits.
-  protected addCleanupCandidate(row: ObjectionInList): void {
-    void submit(row.addCandidatePictureId, async () => {
-      try {
-        await firstValueFrom(
-          this.#autowpClient.addGdprObjectionCleanupCandidate(
-            new AddGdprObjectionCleanupCandidateRequest({
-              objectionId: row.objection.id,
-              pictureId: row.addCandidatePictureId().value().trim(),
-            }),
-          ),
-        );
-        row.addCandidatePictureId().reset('');
-        row.cleanupCandidates.set(null);
-        this.loadCleanupCandidates(row);
-      } catch (error: unknown) {
-        this.#toasts.handleError(error);
-      }
-    });
-  }
-
-  protected getCommentLink$(id: string): Observable<CommentLink | null> {
-    let o$ = this.#commentLinkCache.get(id);
-    if (!o$) {
-      o$ = this.#commentsClient
-        .getMessage(new GetMessageRequest({fields: new CommentMessageFields({preview: true, route: true}), id}))
-        .pipe(
-          map((message): CommentLink | null =>
-            message.route.length > 0 ? {preview: message.preview, route: message.route} : null,
-          ),
-          catchError(() => of(null)),
-          shareReplay({bufferSize: 1, refCount: false}),
-        );
-      this.#commentLinkCache.set(id, o$);
-    }
-
-    return o$;
   }
 }

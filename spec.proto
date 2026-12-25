@@ -1213,7 +1213,7 @@ message GetGdprObjectionAffectedPicturesRequest {
 
 message GetGdprObjectionAffectedPicturesResponse {
   repeated int64 picture_ids = 1;
-  // Same order as picture_ids - the public picture route is /picture/:identity, not :id.
+  // Only accepted pictures have public links. This list can be shorter than picture_ids.
   repeated string picture_identities = 2;
 }
 
@@ -1239,10 +1239,13 @@ message GdprObjectionCleanupCandidate {
 
 message GetGdprObjectionCleanupCandidatesRequest {
   int64 objection_id = 1;
+  // Exclusive cursor, newest first. Zero starts the first page.
+  int64 before_id = 2;
 }
 
 message GetGdprObjectionCleanupCandidatesResponse {
   repeated GdprObjectionCleanupCandidate items = 1;
+  int64 next_before_id = 2;
 }
 
 message ResolveGdprObjectionCleanupCandidateRequest {

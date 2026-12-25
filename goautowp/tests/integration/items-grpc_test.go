@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +33,43 @@ import (
 const tokenWithInvalidSignature = "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9." +
 	"eyJhdWQiOiJkZWZhdWx0Iiwic3ViIjoiMSJ9." +
 	"yuzUurjlDfEKchYseIrHQ1D5_RWnSuMxM-iK9FDNlQBBw8kCz3H-94xHvyd9pAA6Ry2-YkGi1v6Y3AHIpkDpcQ"
+
+func TestModerationSummaryAndObjectionValidation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	autowpClient := pb.NewAutowpClient(conn)
+	_, err := autowpClient.GetModerationSummary(ctx, &pb.GetModerationSummaryRequest{})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	apiCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	_, err = autowpClient.GetModerationSummary(apiCtx, &pb.GetModerationSummaryRequest{})
+	require.NoError(t, err)
+	_, err = autowpClient.CreateGdprObjection(
+		apiCtx,
+		&pb.CreateGdprObjectionRequest{
+			Names:        []string{"test"},
+			Reference:    "test",
+			ContactEmail: strings.Repeat("я", 256),
+		},
+	)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = autowpClient.GetGdprObjectionAffectedPictures(
+		apiCtx,
+		&pb.GetGdprObjectionAffectedPicturesRequest{Id: math.MaxInt64},
+	)
+	require.Equal(t, codes.NotFound, status.Code(err))
+	_, err = autowpClient.GetGdprObjectionCleanupCandidates(
+		apiCtx,
+		&pb.GetGdprObjectionCleanupCandidatesRequest{ObjectionId: -1},
+	)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = autowpClient.GetGdprObjections(apiCtx, &pb.GetGdprObjectionsRequest{Page: 1})
+	require.NoError(t, err)
+}
 
 // TestSuppressAuthor exercises the GDPR erasure/objection flow end to end: unlink the author from
 // every picture, record the suppression case, and delete the person item itself (so it can't be
@@ -76,6 +114,11 @@ func TestSuppressAuthor(t *testing.T) {
 
 	reference := fmt.Sprintf("TEST-%d", random.Int())
 
+	_, err = itemsClient.SuppressAuthor(
+		apiCtx,
+		&pb.SuppressAuthorRequest{ItemId: personID, Reference: reference, ContactEmail: strings.Repeat("я", 256)},
+	)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	res, err := itemsClient.SuppressAuthor(apiCtx, &pb.SuppressAuthorRequest{
 		ItemId:       personID,
 		Reference:    reference,
@@ -159,6 +202,19 @@ func TestSuppressAuthor(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.Equal(t, []int64{pictureID}, affected.GetPictureIds())
+	require.Empty(t, affected.GetPictureIdentities())
+
+	_, err = db.Update(schema.PictureTable).
+		Set(goqu.Record{schema.PictureTableStatusColName: schema.PictureStatusAccepted}).
+		Where(schema.PictureTableIDCol.Eq(pictureID)).
+		Executor().
+		ExecContext(ctx)
+	require.NoError(t, err)
+	affected, err = autowpClient.GetGdprObjectionAffectedPictures(
+		apiCtx,
+		&pb.GetGdprObjectionAffectedPicturesRequest{Id: res.GetGdprObjectionId()},
+	)
+	require.NoError(t, err)
 	require.Equal(t, []string{pic.GetIdentity()}, affected.GetPictureIdentities())
 
 	// A moderator can manually attach a picture the SuppressAuthor-time site-wide search missed
