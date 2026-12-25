@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"html"
 
-	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/i18nbundle"
 	"github.com/autowp/goautowp/internal/items"
 	"github.com/autowp/goautowp/internal/schema"
@@ -37,90 +36,90 @@ type PictureNameFormatterItem struct {
 	Perspective string
 }
 
-func (s *PictureNameFormatter) FormatText(
-	picture PictureNameFormatterOptions, lang string,
-) (string, error) {
-	if picture.Name != "" {
-		return picture.Name, nil
-	}
+func (s *PictureNameFormatter) FormatText(picture PictureNameFormatterOptions, lang string) (string, error) {
+	text, _, err := s.Format(picture, lang, true, false)
 
-	if len(picture.Items) > 1 {
-		item, err := s.sharedPictureItem(picture.Items, lang)
-		if err != nil {
-			return "", err
-		}
-
-		result, err := s.ItemNameFormatter.FormatText(item, lang)
-
-		return result, errutil.Wrap(err, "pictures.FormatText")
-	}
-
-	if len(picture.Items) == 1 {
-		item := picture.Items[0]
-		prefix := ""
-
-		if item.Perspective != "" {
-			localizer := s.i18nBundle.Localizer(lang)
-
-			translated, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: item.Perspective})
-			if err != nil {
-				return "", fmt.Errorf("pictures.FormatText: localize message: %w", err)
-			}
-
-			prefix = util.TitleCase(translated, s.i18nBundle.Tag(lang)) + " "
-		}
-
-		formatted, err := s.ItemNameFormatter.FormatText(item.Item, lang)
-		if err != nil {
-			return "", fmt.Errorf("pictures.FormatText: %w", err)
-		}
-
-		return prefix + formatted, nil
-	}
-
-	return "Picture", nil
+	return text, err
 }
 
-func (s *PictureNameFormatter) FormatHTML(
-	picture PictureNameFormatterOptions, lang string,
-) (string, error) {
-	if picture.Name != "" {
-		return html.EscapeString(picture.Name), nil
-	}
+func (s *PictureNameFormatter) FormatHTML(picture PictureNameFormatterOptions, lang string) (string, error) {
+	_, rendered, err := s.Format(picture, lang, false, true)
 
-	if len(picture.Items) > 1 {
-		item, err := s.sharedPictureItem(picture.Items, lang)
-		if err != nil {
-			return "", err
-		}
+	return rendered, err
+}
 
-		result, err := s.ItemNameFormatter.FormatHTML(item, lang)
+func (s *PictureNameFormatter) Format(
+	picture PictureNameFormatterOptions, lang string, wantText, wantHTML bool,
+) (string, string, error) {
+	var text, rendered string
 
-		return result, errutil.Wrap(err, "pictures.FormatHTML")
-	}
-
-	if len(picture.Items) == 1 {
-		item := picture.Items[0]
-		prefix := ""
-
-		if item.Perspective != "" {
-			localizer := s.i18nBundle.Localizer(lang)
-
-			translated, err := localizer.Localize(&i18n.LocalizeConfig{MessageID: item.Perspective})
+	if picture.Name != "" || len(picture.Items) == 0 {
+		name := picture.Name
+		if name == "" {
+			translated, err := s.i18nBundle.Localizer(lang).
+				Localize(&i18n.LocalizeConfig{MessageID: "picture/untitled"})
 			if err != nil {
-				return "", fmt.Errorf("pictures.FormatHTML: localize message: %w", err)
+				return "", "", fmt.Errorf("localize picture name: %w", err)
 			}
 
-			prefix = html.EscapeString(util.TitleCase(translated, s.i18nBundle.Tag(lang))) + " "
+			name = translated
 		}
 
-		formatted, err := s.ItemNameFormatter.FormatHTML(item.Item, lang)
-		if err != nil {
-			return "", fmt.Errorf("pictures.FormatHTML: %w", err)
+		if wantText {
+			text = name
 		}
 
-		return prefix + formatted, nil
+		if wantHTML {
+			rendered = html.EscapeString(name)
+		}
+
+		return text, rendered, nil
 	}
 
-	return "Picture", nil
+	item, prefix, err := s.nameParts(picture.Items, lang)
+	if err != nil {
+		return "", "", err
+	}
+
+	if wantText {
+		formatted, err := s.ItemNameFormatter.FormatText(item, lang)
+		if err != nil {
+			return "", "", fmt.Errorf("format picture name: %w", err)
+		}
+
+		text = prefix + formatted
+	}
+
+	if wantHTML {
+		formatted, err := s.ItemNameFormatter.FormatHTML(item, lang)
+		if err != nil {
+			return "", "", fmt.Errorf("format picture HTML: %w", err)
+		}
+
+		rendered = html.EscapeString(prefix) + formatted
+	}
+
+	return text, rendered, nil
+}
+
+func (s *PictureNameFormatter) nameParts(
+	links []PictureNameFormatterItem, lang string,
+) (items.ItemNameFormatterOptions, string, error) {
+	if len(links) > 1 {
+		item, err := s.sharedPictureItem(links, lang)
+
+		return item, "", err
+	}
+
+	link := links[0]
+	if link.Perspective == "" {
+		return link.Item, "", nil
+	}
+
+	translated, err := s.i18nBundle.Localizer(lang).Localize(&i18n.LocalizeConfig{MessageID: link.Perspective})
+	if err != nil {
+		return link.Item, "", fmt.Errorf("localize perspective: %w", err)
+	}
+
+	return link.Item, util.TitleCase(translated, s.i18nBundle.Tag(lang)) + " ", nil
 }

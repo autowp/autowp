@@ -1323,31 +1323,20 @@ func (graph *pathTreeGraph) addItems(rows []*items.Item) []int64 {
 }
 
 func (b *pictureBatch) setNames(row *schema.PictureRow, resultRow *pb.Picture) error {
-	var err error
-
-	if b.fields.GetNameText() || b.fields.GetNameHtml() {
-		nameData, ok := b.namesData[row.ID]
-		if ok {
-			pictureNameFormatter := pictures.NewPictureNameFormatter(
-				items.NewItemNameFormatter(b.i18nBundle),
-				b.i18nBundle,
-			)
-
-			if b.fields.GetNameText() {
-				resultRow.NameText, err = pictureNameFormatter.FormatText(nameData, b.lang)
-				if err != nil {
-					return fmt.Errorf("format picture name: %w", err)
-				}
-			}
-
-			if b.fields.GetNameHtml() {
-				resultRow.NameHtml, err = pictureNameFormatter.FormatHTML(nameData, b.lang)
-				if err != nil {
-					return fmt.Errorf("format picture HTML: %w", err)
-				}
-			}
-		}
+	name, ok := b.namesData[row.ID]
+	if !ok {
+		return nil
 	}
+
+	formatter := pictures.NewPictureNameFormatter(items.NewItemNameFormatter(b.i18nBundle), b.i18nBundle)
+
+	text, rendered, err := formatter.Format(name, b.lang, b.fields.GetNameText(), b.fields.GetNameHtml())
+	if err != nil {
+		return fmt.Errorf("format picture name: %w", err)
+	}
+
+	resultRow.NameText = text
+	resultRow.NameHtml = rendered
 
 	return nil
 }

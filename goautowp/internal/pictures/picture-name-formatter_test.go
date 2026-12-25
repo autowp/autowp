@@ -617,6 +617,11 @@ func TestPictureNameEscapingAndFallbacks(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Picture", rendered)
 
+	text, rendered, err = formatter.Format(picture, "ru", true, true)
+	require.NoError(t, err)
+	require.Equal(t, "Фотография", text)
+	require.Equal(t, text, rendered)
+
 	picture.Items = []PictureNameFormatterItem{{
 		Item: items.ItemNameFormatterOptions{
 			Name: "Škoda & ГАЗ",
