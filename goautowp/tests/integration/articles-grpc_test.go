@@ -35,8 +35,22 @@ func TestGetArticles(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, response2)
 	require.Equal(t, int64(1), response2.GetId())
+	require.Equal(t, response1.GetItems()[0].GetDescription(), response2.GetDescription())
 	require.Equal(t, "Test html", response2.GetHtml())
 	require.Equal(t, "/img/articles/preview/test.jpg", response2.GetPreviewUrl())
+}
+
+func TestArticlesPageLimit(t *testing.T) {
+	t.Parallel()
+
+	client := pb.NewArticlesClient(conn)
+	_, err := client.GetList(t.Context(), &pb.ArticlesRequest{Limit: 100})
+	require.NoError(t, err)
+
+	for _, limit := range []int32{-1, 101} {
+		_, err := client.GetList(t.Context(), &pb.ArticlesRequest{Limit: limit})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
 }
 
 func TestGetArticleNotFound(t *testing.T) {

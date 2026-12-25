@@ -5,7 +5,7 @@ import {inject, linkedSignal, Service, untracked} from '@angular/core';
 import {GetUserRequest, UsersRequest} from '@grpc/spec.pb';
 import {UsersClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
-import {defer, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray} from 'rxjs';
+import {catchError, defer, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray} from 'rxjs';
 
 import {skipAuthMetadata} from './api.service';
 
@@ -145,6 +145,23 @@ export class UserService {
 
         return result;
       }),
+    );
+  }
+
+  public getAuthorProfiles$(ids: string[]) {
+    const lookups = [...new Set(ids)]
+      .filter((id) => id && id !== '0')
+      .map((id) =>
+        this.getUser$(id).pipe(
+          map((user) => ({id, user, failed: false})),
+          catchError(() => of({id, user: null, failed: true})),
+        ),
+      );
+    return (lookups.length ? forkJoin(lookups) : of([])).pipe(
+      map((rows) => ({
+        users: new Map(rows.flatMap(({id, user}) => (user ? [[id, user] as const] : []))),
+        failed: rows.some(({failed}) => failed),
+      })),
     );
   }
 

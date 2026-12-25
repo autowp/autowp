@@ -13,7 +13,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const previewBaseURL = "/img/articles/preview/"
+const (
+	previewBaseURL     = "/img/articles/preview/"
+	maxArticlesPerPage = 100
+)
 
 type Server struct {
 	pb.UnimplementedArticlesServer
@@ -26,11 +29,12 @@ func NewServer(repository *articles.Repository) *Server {
 }
 
 func (s *Server) GetList(ctx context.Context, in *pb.ArticlesRequest) (*pb.ArticlesResponse, error) {
-	if in.GetLimit() < 0 {
+	limit := in.GetLimit()
+	if limit < 0 || limit > maxArticlesPerPage {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	rows, pages, err := s.repository.List(ctx, in.GetPage(), in.GetLimit())
+	rows, pages, err := s.repository.List(ctx, in.GetPage(), limit)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

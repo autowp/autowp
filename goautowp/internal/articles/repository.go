@@ -60,7 +60,7 @@ func (s *Repository) ByCatname(ctx context.Context, catname string) (schema.Arti
 	found, err := s.db.Select(
 		schema.ArticleTableIDCol, schema.ArticleTableNameCol, schema.ArticleTableAuthorIDCol,
 		schema.ArticleTableCatnameCol, schema.ArticleTableCreatedAtCol, schema.ArticleTablePreviewFilenameCol,
-		schema.ArticleTableHTMLCol,
+		schema.ArticleTableDescriptionCol, schema.ArticleTableHTMLCol,
 	).
 		From(schema.ArticleTable).
 		Where(schema.ArticleTableEnabledCol, schema.ArticleTableCatnameCol.Eq(catname)).

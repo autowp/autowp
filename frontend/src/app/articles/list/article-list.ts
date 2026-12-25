@@ -1,7 +1,6 @@
 import type {OnInit} from '@angular/core';
-import type {Article, User} from '@grpc/spec.pb';
+import type {Article} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
-import type {Observable} from 'rxjs';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
@@ -13,10 +12,11 @@ import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
-import {errorMessage} from 'app/grpc';
-import {catchError, map, of} from 'rxjs';
+import {map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {UserLink} from '../../user/user/user-link';
@@ -33,7 +33,7 @@ interface ArticleListItem {
 
 @Component({
   selector: 'app-articles-list',
-  imports: [RouterLink, UserLink, NgbTooltip, Paginator, DatePipe, TimeAgoPipe],
+  imports: [ResourceStatus, RouterLink, UserLink, NgbTooltip, Paginator, DatePipe, TimeAgoPipe],
   templateUrl: './article-list.html',
   styleUrl: './article-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,9 +43,7 @@ export class ArticleList implements OnInit {
   readonly #articlesClient = inject(ArticlesClient);
   readonly #userService = inject(UserService);
 
-  readonly page = input(1, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
   protected readonly articlesResource = rxResource({
     // Lets the resource seed its status as already-resolved from TransferState on hydration
@@ -79,25 +77,12 @@ export class ArticleList implements OnInit {
   protected readonly authorsResource = rxResource({
     id: 'articles-list-authors',
     params: () => this.articlesData()?.articles.map((article) => article.authorId) ?? [],
-    // A plain object rather than a Map: TransferState round-trips resource values through
-    // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
-    // enumerable properties), losing all entries and coming back as a plain object anyway.
-    stream: ({params: authorIds}): Observable<Record<string, User>> => {
-      const ids = authorIds.filter((id) => id !== '0');
-      if (ids.length === 0) {
-        return of({});
-      }
-      // getUserMap$ leaves out authors the backend doesn't return (e.g. a deleted account), so
-      // the catchError below only covers a genuine RPC failure - degrade to showing no author
-      // rather than erroring the whole resource over it.
-      return this.#userService.getUserMap$(ids).pipe(
-        map((userMap) => Object.fromEntries(userMap)),
-        catchError(() => of({})),
-      );
-    },
+    // TransferState serializes profiles through JSON during hydration.
+    stream: ({params}) =>
+      this.#userService
+        .getAuthorProfiles$(params)
+        .pipe(map(({users, failed}) => ({users: Object.fromEntries(users), failed}))),
   });
-
-  protected readonly errorMessage = errorMessage;
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.ARTICLES});

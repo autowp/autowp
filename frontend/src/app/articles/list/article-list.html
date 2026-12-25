@@ -10,41 +10,49 @@
   <h1 i18n>Articles</h1>
 </div>
 
-@if (articlesResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (articlesResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (articlesResource.value(); as response) {
-  <div class="card card-body">
-    <ul class="article-list">
-      @for (article of response.articles; track article.id) {
-        <li>
-          @if (article.previewUrl) {
-            <a [routerLink]="article.routerLink">
-              <img class="article-preview" loading="lazy" [alt]="article.name" [src]="article.previewUrl" />
-            </a>
-          }
-          <p>
-            <a [routerLink]="article.routerLink">{{ article.name }}</a>
-          </p>
-          <p>
-            {{ article.description }}
-            <a i18n [routerLink]="article.routerLink">details</a>
-          </p>
-          <p>
-            @if (authorsResource.value()?.[article.authorId]; as author) {
-              <app-user [user]="author" />
+<app-resource-status
+  [resource]="articlesResource"
+  [empty]="articlesResource.hasValue() && !articlesResource.value().articles.length"
+/>
+@if (articlesResource.hasValue() && articlesResource.value(); as response) {
+  @let profiles = authorsResource.value();
+  @if (profiles?.failed) {
+    <button class="btn btn-outline-secondary" type="button" i18n (click)="authorsResource.reload()">Refresh</button>
+  }
+  @if (response.articles.length) {
+    <div class="card card-body">
+      <ul class="article-list">
+        @for (article of response.articles; track article.id) {
+          <li>
+            @if (article.previewUrl) {
+              <a [routerLink]="article.routerLink">
+                <img class="article-preview" loading="lazy" [alt]="article.name" [src]="article.previewUrl" />
+              </a>
             }
-            @if (article.createdAt; as date) {
-              <span class="date" [ngbTooltip]="date | date: 'medium'">{{ date | timeAgo }}</span>
-            }
-          </p>
-        </li>
-      }
-    </ul>
+            <p>
+              <a [routerLink]="article.routerLink">{{ article.name }}</a>
+            </p>
+            <p>
+              {{ article.description }}
+              <a i18n [routerLink]="article.routerLink">details</a>
+            </p>
+            <p>
+              @if (profiles?.users?.[article.authorId]; as author) {
+                <app-user [user]="author" />
+              } @else if (article.authorId && article.authorId !== '0') {
+                #{{ article.authorId }}
+              }
+              @if (article.createdAt; as date) {
+                <span class="date" [ngbTooltip]="date | date: 'medium'">{{ date | timeAgo }}</span>
+              }
+            </p>
+          </li>
+        }
+      </ul>
 
-    @if (response.paginator) {
-      <app-paginator [data]="response.paginator" />
-    }
-  </div>
+      @if (response.paginator) {
+        <app-paginator [data]="response.paginator" />
+      }
+    </div>
+  }
 }

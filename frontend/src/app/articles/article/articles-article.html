@@ -9,11 +9,8 @@
   </ol>
 </nav>
 
-@if (articleResource.error(); as error) {
-  <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
-} @else if (articleResource.isLoading()) {
-  <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (articleResource.value(); as article) {
+<app-resource-status [resource]="articleResource" />
+@if (articleResource.hasValue() && articleResource.value(); as article) {
   <div class="page-header">
     <h1>{{ article.name }}</h1>
   </div>

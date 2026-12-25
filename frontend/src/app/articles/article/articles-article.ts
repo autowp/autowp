@@ -7,14 +7,15 @@ import {ArticlesClient} from '@grpc/spec.pbsc';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
 import {Comments} from '../../comments/comments/comments';
 
 @Component({
   selector: 'app-articles-article',
-  imports: [RouterLink, Comments],
+  imports: [RouterLink, Comments, ResourceStatus],
   templateUrl: './articles-article.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -46,7 +47,6 @@ export class ArticlesArticle {
   });
 
   protected readonly CommentsType = CommentsType;
-  protected readonly errorMessage = errorMessage;
 
   constructor() {
     effect(() => {
