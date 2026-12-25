@@ -12,7 +12,7 @@ import (
 )
 
 func (s *Repository) listSelect(
-	ctx context.Context, options *query.ItemListOptions, fields *ItemFields, orderBy OrderBy, pagination, first bool,
+	ctx context.Context, options *query.ItemListOptions, fields *ItemFields, orderBy OrderBy, pagination bool,
 ) (*goqu.SelectDataset, *util.Pages, error) {
 	var err error
 
@@ -54,7 +54,7 @@ func (s *Repository) listSelect(
 	outAlias := query.ItemAlias
 
 	if options.Limit > 0 {
-		sqSelect, pages, err = s.selectItemPage(ctx, options, orderBy, pagination, first, sqSelect)
+		sqSelect, pages, err = s.selectItemPage(ctx, options, orderBy, pagination, sqSelect)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -103,7 +103,7 @@ func (s *Repository) selectItemPage(
 	ctx context.Context,
 	options *query.ItemListOptions,
 	orderBy OrderBy,
-	pagination, first bool,
+	pagination bool,
 	sqSelect *goqu.SelectDataset,
 ) (*goqu.SelectDataset, *util.Pages, error) {
 	var pages *util.Pages
@@ -129,14 +129,13 @@ func (s *Repository) selectItemPage(
 		}
 	}
 
-	if first {
-		// A first-match selection always uses page one; counting cannot change it.
-		sqSelect = sqSelect.Offset(0).Limit(1)
-	} else {
-		sqSelect, err = paginator.GetCurrentItems(ctx)
-		if err != nil {
-			return nil, nil, fmt.Errorf("read current items: %w", err)
-		}
+	if !pagination && options.Page <= 1 {
+		return sqSelect.Limit(uint(options.Limit)), nil, nil
+	}
+
+	sqSelect, err = paginator.GetCurrentItems(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read current items: %w", err)
 	}
 
 	return sqSelect, pages, nil
@@ -201,11 +200,12 @@ func (s *Repository) joinWrappedItems(
 		return nil, err
 	}
 
-	options.Alias = schema.ItemTableName
+	outerOptions := *options
+	outerOptions.Alias = schema.ItemTableName
 
 	wrappedSqSelect := sqSelect
 
-	sqSelect, err = options.Select(s.db, options.Alias)
+	sqSelect, err = outerOptions.Select(s.db, outerOptions.Alias)
 	if err != nil {
 		return nil, fmt.Errorf("build outer item query: %w", err)
 	}
@@ -221,7 +221,7 @@ func (s *Repository) joinWrappedItems(
 	// Must come after the chain above: goqu's From()/GroupBy() replace their clause rather
 	// than appending, so an earlier join/GroupByAppend here (from joinItemLanguageCache)
 	// would be wiped out by them.
-	sqSelect = s.joinItemLanguageCache(sqSelect, options.Alias, fields, orderBy, options.Language)
+	sqSelect = s.joinItemLanguageCache(sqSelect, outerOptions.Alias, fields, orderBy, options.Language)
 
 	wrapperOrderBy, groupBy, err := s.wrapperOrderBy(schema.ItemTableName, wrappedAlias, orderBy, options.Language)
 	if err != nil {

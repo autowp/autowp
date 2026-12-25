@@ -48,7 +48,7 @@ func (s *Repository) groupedList(
 			options.Page = 0
 		}
 
-		selection, _, err := s.listSelect(ctx, options, fields, order, false, first)
+		selection, _, err := s.listSelect(ctx, options, fields, order, false)
 		if err != nil {
 			return nil, err
 		}
