@@ -2643,10 +2643,14 @@ message DeleteModerVoteRequest {
 
 message MessagingDeleteMessage {
   int64 message_id = 1;
+  // Optional per-tab UUID for suppressing local WebSocket echoes.
+  string client_id = 2;
 }
 
 message MessagingClearFolder {
   string folder = 1;
+  // Optional per-tab UUID for suppressing local WebSocket echoes.
+  string client_id = 2;
 }
 
 message Message {
@@ -2667,12 +2671,16 @@ message CreateMessageRequest {
   Message message = 1;
   // Reuse this UUID when retrying the same submission. Deduplication is guaranteed for seven days.
   string request_id = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional per-tab UUID for suppressing local WebSocket echoes.
+  string client_id = 3;
 }
 
 message MessagingGetMessagesRequest {
   int64 user_id = 1 [(google.api.field_behavior) = OPTIONAL];
   string folder = 2 [(google.api.field_behavior) = OPTIONAL];
   int32 page = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional per-tab UUID for suppressing local WebSocket echoes.
+  string client_id = 4;
 }
 
 message MessagingGetMessagesResponse {

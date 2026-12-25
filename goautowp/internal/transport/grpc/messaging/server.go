@@ -21,6 +21,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+const dialogFolder = "dialog"
+
 const messageMessageField = "message"
 
 type Server struct {
@@ -100,6 +102,12 @@ func (s *Server) DeleteMessage(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
+	if in.GetMessageId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	ctx = messaging.WithOrigin(ctx, userCtx.UserID, in.GetClientId())
+
 	err = s.repository.DeleteMessage(ctx, userCtx.UserID, in.GetMessageId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -121,6 +129,7 @@ func (s *Server) ClearFolder(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
+	ctx = messaging.WithOrigin(ctx, userCtx.UserID, in.GetClientId())
 	switch in.GetFolder() {
 	case "sent":
 		err = s.repository.ClearSent(ctx, userCtx.UserID)
@@ -197,6 +206,8 @@ func (s *Server) CreateMessage(
 		options.RequestID = id.String()
 	}
 
+	ctx = messaging.WithOrigin(ctx, userCtx.UserID, in.GetClientId())
+
 	err = s.repository.Send(ctx, userCtx.UserID, message.GetToUserId(), messageText, options)
 	if errors.Is(err, messaging.ErrSubmissionConflict) {
 		return nil, status.Error(codes.AlreadyExists, err.Error())
@@ -230,10 +241,16 @@ func (s *Server) GetMessages(
 		return nil, status.Errorf(codes.Unauthenticated, grpcerrors.UnauthenticatedMessage)
 	}
 
+	if in.GetPage() < 0 || (in.GetFolder() == dialogFolder && in.GetUserId() <= 0) {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	ctx = messaging.WithOrigin(ctx, userCtx.UserID, in.GetClientId())
+
 	var sendingBlocked bool
 
 	admin := util.Contains(userCtx.Roles, users.RoleAdmin)
-	if in.GetFolder() == "dialog" && in.GetUserId() != 0 {
+	if in.GetFolder() == dialogFolder {
 		allowed, err := s.repository.CanSendTo(ctx, userCtx.UserID, in.GetUserId(), admin)
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
@@ -259,7 +276,7 @@ func (s *Server) GetMessages(
 		messages, pages, err = s.repository.GetSentbox(ctx, userCtx.UserID, in.GetPage())
 	case "system":
 		messages, pages, err = s.repository.GetSystembox(ctx, userCtx.UserID, in.GetPage())
-	case "dialog":
+	case dialogFolder:
 		messages, pages, err = s.repository.GetDialogbox(
 			ctx,
 			userCtx.UserID,

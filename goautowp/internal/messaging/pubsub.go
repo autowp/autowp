@@ -9,6 +9,7 @@ import (
 	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/autowp/goautowp/internal/logging"
 	"github.com/autowp/goautowp/internal/util"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -20,10 +21,26 @@ const PubSubChannel = "messaging:ws-events"
 // subscription drops.
 const resubscribeDelay = time.Second
 
-// wsEvent is the wire format published to Redis. It only ever carries the IDs of the
-// users whose message list changed, never message content.
+type originKey struct{}
+
+type origin struct {
+	UserID   int64  `json:"user_id"`
+	ClientID string `json:"client_id"`
+}
+
+// WithOrigin limits echo suppression to the authenticated sender's own tab.
+func WithOrigin(ctx context.Context, userID int64, clientID string) context.Context {
+	id, err := uuid.Parse(clientID)
+	if err != nil || id == uuid.Nil {
+		return ctx
+	}
+
+	return context.WithValue(ctx, originKey{}, &origin{UserID: userID, ClientID: id.String()})
+}
+
 type wsEvent struct {
 	UserIDs []int64 `json:"user_ids"`
+	Origin  *origin `json:"origin,omitempty"`
 }
 
 // PublishEvent notifies every server instance that userIDs' message lists changed.
@@ -32,7 +49,9 @@ func PublishEvent(ctx context.Context, redisClient *redis.Client, userIDs []int6
 		return nil
 	}
 
-	payload, err := json.Marshal(wsEvent{UserIDs: userIDs})
+	source, _ := ctx.Value(originKey{}).(*origin)
+
+	payload, err := json.Marshal(wsEvent{UserIDs: userIDs, Origin: source})
 	if err != nil {
 		return fmt.Errorf("messaging.PublishEvent: marshal: %w", err)
 	}
@@ -40,7 +59,7 @@ func PublishEvent(ctx context.Context, redisClient *redis.Client, userIDs []int6
 	return errutil.Wrap(redisClient.Publish(ctx, PubSubChannel, payload).Err(), "messaging.PublishEvent: redis command")
 }
 
-// Subscribe blocks, forwarding every published event to hub.Broadcast, until quit fires.
+// Subscribe blocks, forwarding every published event to the local hub, until quit fires.
 // It resubscribes automatically if the underlying Redis connection drops.
 func Subscribe(ctx context.Context, redisClient *redis.Client, hub *Hub, quit chan bool) error {
 	for {
@@ -85,7 +104,7 @@ func subscribeOnce(ctx context.Context, redisClient *redis.Client, hub *Hub, qui
 				continue
 			}
 
-			hub.Broadcast(event.UserIDs)
+			hub.broadcast(event)
 		}
 	}
 }

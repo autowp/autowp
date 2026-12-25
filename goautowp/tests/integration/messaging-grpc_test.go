@@ -49,6 +49,13 @@ func TestMessaging(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, testerToken)
 
+	adminCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken.AccessToken)
+	for _, id := range []int64{0, -1} {
+		_, err = messagingClient.GetMessages(adminCtx, &pb.MessagingGetMessagesRequest{Folder: "dialog", UserId: id})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = messagingClient.DeleteMessage(adminCtx, &pb.MessagingDeleteMessage{MessageId: id})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
 	// tester (me)
 	tester, err := usersClient.Me(
 		metadata.AppendToOutgoingContext(

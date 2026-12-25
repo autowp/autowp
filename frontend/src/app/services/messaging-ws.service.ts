@@ -25,6 +25,8 @@ export class MessagingWebSocketService {
   readonly #keycloak = inject(Keycloak);
   readonly #window = browserWindow();
 
+  readonly clientId = this.#window?.isSecureContext ? this.#window.crypto.randomUUID() : '';
+
   public readonly messagesChanged$: Observable<void> = toObservable(this.#auth.account).pipe(
     switchMap((authenticated) => {
       if (!authenticated || !this.#window) {
@@ -47,7 +49,7 @@ export class MessagingWebSocketService {
       }
 
       const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${protocol}//${location.host}/ws/messages?access_token=${encodeURIComponent(token)}`;
+      const url = `${protocol}//${location.host}/ws/messages?access_token=${encodeURIComponent(token)}&client_id=${this.clientId}`;
 
       return webSocket<unknown>(url).pipe(map(() => void 0));
     }).pipe(

@@ -14,13 +14,25 @@
     @if (data.paginator && data.paginator.totalItemCount) {
       @if (folder === 'sent') {
         <div class="mb-4">
-          <button type="button" class="btn btn-danger" i18n [disabled]="clearing()" (click)="clearFolder('sent')">
+          <button
+            type="button"
+            class="btn btn-danger"
+            i18n
+            [disabled]="clearing() || deleting().size > 0"
+            (click)="clearFolder('sent')"
+          >
             Delete all sent messages
           </button>
         </div>
       } @else if (folder === 'system') {
         <div class="mb-4">
-          <button type="button" class="btn btn-danger" i18n [disabled]="clearing()" (click)="clearFolder('system')">
+          <button
+            type="button"
+            class="btn btn-danger"
+            i18n
+            [disabled]="clearing() || deleting().size > 0"
+            (click)="clearFolder('system')"
+          >
             Delete all system notifications
           </button>
         </div>
@@ -66,15 +78,26 @@
                 <span class="badge text-bg-info text-dark me-2" i18n>new</span>
               }
               @if (message.message.canDelete) {
-                <a href="#" class="float-end" (click)="deleteMessage(message.message.id)">
+                <button
+                  type="button"
+                  class="btn btn-link p-0 float-end"
+                  [disabled]="clearing() || deleting().has(message.message.id)"
+                  (click)="deleteMessage(message.message.id)"
+                >
                   <i class="bi bi-trash me-1" aria-hidden="true"></i>
                   <ng-container i18n>delete</ng-container>
-                </a>
+                </button>
               }
               @if (message.message.canReply && !data.sendingBlocked) {
                 <span>
                   <i class="bi bi-reply me-1" aria-hidden="true"></i>
-                  <a href="#" i18n (click)="openMessageForm(folder, message.message.authorId)">reply</a>
+                  <button
+                    type="button"
+                    class="btn btn-link p-0 align-baseline"
+                    (click)="openMessageForm(message.message.authorId)"
+                  >
+                    <ng-container i18n>reply</ng-container>
+                  </button>
                   &nbsp;
                 </span>
               }

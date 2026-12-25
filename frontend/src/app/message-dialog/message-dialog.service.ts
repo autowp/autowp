@@ -8,25 +8,12 @@ import {ModalMessage} from './modal-message/modal-message';
 export class MessageDialogService {
   readonly #modalService = inject(NgbModal);
 
-  public showDialog(userId: string, sentCallback?: () => void, cancelCallback?: () => void) {
+  public showDialog(userId: string) {
     const modalRef = this.#modalService.open(ModalMessage, {
-      beforeDismiss: (): boolean => !componentRef.instance.submitting(),
+      beforeDismiss: (): boolean => !componentRef.instance.active() || !componentRef.instance.submitting(),
       centered: true,
       size: 'lg',
     });
-    modalRef.result.then(
-      () => {
-        if (sentCallback) {
-          sentCallback();
-        }
-      },
-      () => {
-        if (cancelCallback) {
-          cancelCallback();
-        }
-      },
-    );
-
     const componentRef = getModalComponentRef<ModalMessage>(modalRef);
     componentRef.setInput('userId', userId);
   }

@@ -40,7 +40,7 @@ export class Account {
     params: () => this.#auth.account(),
     stream: ({params}) => (params ? this.#forumsClient.getUserSummary(new Empty()) : of(null)),
   });
-  protected readonly messageSummaryResource = this.#messageService.getSummaryResource();
+  protected readonly messageSummaryResource = this.#messageService.counts;
   protected readonly pictureSummaryResource = rxResource({
     params: () => this.#auth.account() ?? undefined,
     stream: () => this.#picturesClient.getUserSummary(new Empty()),
@@ -50,7 +50,9 @@ export class Account {
     const user = this.#auth.user();
     if (!user) return [] as SidebarItem[];
     const forumSummary = this.forumSummaryResource.hasValue() ? this.forumSummaryResource.value() : undefined;
-    const messageSummary = this.messageSummaryResource.hasValue() ? this.messageSummaryResource.value() : undefined;
+    const messageSummary = this.messageSummaryResource.hasValue()
+      ? this.messageSummaryResource.value().summary
+      : undefined;
     const picturesSummary = this.pictureSummaryResource.hasValue() ? this.pictureSummaryResource.value() : undefined;
     const items: SidebarItem[] = [
       {

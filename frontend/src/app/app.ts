@@ -89,9 +89,9 @@ export class App {
 
   protected readonly languages: Language[] = environment.languages;
   protected readonly authenticated = this.#auth.authenticated;
-  protected readonly newPersonalMessagesResource = this.#messageService.getNewResource();
+  protected readonly newPersonalMessagesResource = this.#messageService.counts;
   protected readonly newPersonalMessages = computed(() =>
-    this.newPersonalMessagesResource.hasValue() ? this.newPersonalMessagesResource.value() : null,
+    this.newPersonalMessagesResource.hasValue() ? this.newPersonalMessagesResource.value().count : null,
   );
   protected readonly searchHostname: string;
   // Deterministic (not truly random) so the skeleton's widths match between the SSR pass and

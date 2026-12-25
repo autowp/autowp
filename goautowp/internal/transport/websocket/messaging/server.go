@@ -68,7 +68,7 @@ func (s *Server) serveWS(ctx *gin.Context) {
 		return
 	}
 
-	client := s.hub.Register(userCtx.UserID, conn)
+	client := s.hub.Register(userCtx.UserID, conn, ctx.Query("client_id"))
 
 	go client.WritePump()
 

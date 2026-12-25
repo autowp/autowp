@@ -1,13 +1,13 @@
-import type {ResourceRef} from '@angular/core';
 import type {MessageSummary} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
-import {inject, Injector, Service, signal} from '@angular/core';
+import {computed, inject, Service, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
+import {PRIMARY_OUTLET, Router} from '@angular/router';
 import {CreateMessageRequest, Message, MessagingClearFolder, MessagingDeleteMessage} from '@grpc/spec.pb';
 import {MessagingClient} from '@grpc/spec.pbsc';
 import {Empty} from '@ngx-grpc/well-known-types';
-import {map, of, scan, tap} from 'rxjs';
+import {map, scan, tap} from 'rxjs';
 
 import {AuthService} from './auth-service';
 import {MessagingWebSocketService} from './messaging-ws.service';
@@ -18,80 +18,54 @@ export class MessageService {
   readonly #messagingClient = inject(MessagingClient);
   readonly #ws = inject(MessagingWebSocketService);
 
-  readonly #injector = inject(Injector);
-  // The WebSocket's initial emission becomes revision 0, so subscribing does not refetch.
-  readonly changed = toSignal(this.#ws.messagesChanged$.pipe(scan((revision) => revision + 1, -1)), {
+  readonly #router = inject(Router);
+  readonly clientId = this.#ws.clientId;
+  readonly #remote = toSignal(this.#ws.messagesChanged$.pipe(scan((revision) => revision + 1, -1)), {
     requireSync: true,
   });
-  readonly #newRevision = signal(0);
-  readonly #summaryRevision = signal(0);
-  #newResource: ResourceRef<null | number | undefined> | undefined;
-  #summaryResource: ResourceRef<MessageSummary | null | undefined> | undefined;
+  readonly #local = signal(0);
+  readonly #read = signal(0);
+  readonly changed = computed(() => this.#local() + this.#remote());
+  readonly #inAccount = computed(() => {
+    const url = this.#router.lastSuccessfulNavigation()?.finalUrl;
+    return url ? url.root.children[PRIMARY_OUTLET]?.segments[0]?.path === 'account' : undefined;
+  });
 
-  getNewResource(): ResourceRef<null | number | undefined> {
-    this.#newResource ??= rxResource({
-      injector: this.#injector,
-      params: () => {
-        const authenticated = this.#auth.authenticated();
-        if (authenticated === undefined) return undefined;
-        return {authenticated, account: this.#auth.account(), revision: this.#newRevision(), changed: this.changed()};
-      },
-      stream: ({params}) =>
-        params.authenticated
-          ? this.#messagingClient.getMessagesNewCount(new Empty()).pipe(map((response) => response.count))
-          : of(null),
-    });
-    return this.#newResource;
-  }
-
-  getSummaryResource(): ResourceRef<MessageSummary | null | undefined> {
-    this.#summaryResource ??= rxResource({
-      injector: this.#injector,
-      params: () => {
-        const authenticated = this.#auth.authenticated();
-        if (authenticated === undefined) return undefined;
-        return {
-          authenticated,
-          account: this.#auth.account(),
-          revision: this.#summaryRevision(),
-          changed: this.changed(),
-        };
-      },
-      stream: ({params}) => (params.authenticated ? this.#messagingClient.getMessagesSummary(new Empty()) : of(null)),
-    });
-    return this.#summaryResource;
-  }
+  readonly counts = rxResource({
+    params: () => {
+      const account = this.#auth.account();
+      const full = this.#inAccount();
+      return account && full !== undefined ? {account, full, changed: this.changed(), read: this.#read()} : undefined;
+    },
+    stream: ({params}): Observable<{count: number; summary: MessageSummary | undefined}> =>
+      params.full
+        ? this.#messagingClient
+            .getMessagesSummary(new Empty())
+            .pipe(map((summary) => ({summary, count: summary.inboxNewCount + summary.systemNewCount})))
+        : this.#messagingClient.getMessagesNewCount(new Empty()).pipe(map(({count}) => ({summary: undefined, count}))),
+  });
 
   public seen(messages: Message[]) {
-    let newFound = false;
-    for (const message of messages) {
-      if (message.isNew) {
-        newFound = true;
-      }
-    }
+    if (messages.some((message) => message.isNew)) this.#read.update((value) => value + 1);
+  }
 
-    if (newFound) {
-      this.#newRevision.update((value) => value + 1);
-      this.#summaryRevision.update((value) => value + 1);
-    }
+  private changedLocally() {
+    const account = this.#auth.account();
+    return () => {
+      if (account === this.#auth.account()) this.#local.update((value) => value + 1);
+    };
   }
 
   public clearFolder$(folder: string): Observable<object> {
-    return this.#messagingClient.clearFolder(new MessagingClearFolder({folder})).pipe(
-      tap(() => {
-        this.#newRevision.update((value) => value + 1);
-        this.#summaryRevision.update((value) => value + 1);
-      }),
-    );
+    return this.#messagingClient
+      .clearFolder(new MessagingClearFolder({folder, clientId: this.clientId}))
+      .pipe(tap(this.changedLocally()));
   }
 
   public deleteMessage$(messageId: string): Observable<object> {
-    return this.#messagingClient.deleteMessage(new MessagingDeleteMessage({messageId})).pipe(
-      tap(() => {
-        this.#newRevision.update((value) => value + 1);
-        this.#summaryRevision.update((value) => value + 1);
-      }),
-    );
+    return this.#messagingClient
+      .deleteMessage(new MessagingDeleteMessage({messageId, clientId: this.clientId}))
+      .pipe(tap(this.changedLocally()));
   }
 
   public send$(userId: string, text: string, requestId: string): Observable<object> {
@@ -99,16 +73,13 @@ export class MessageService {
       .createMessage(
         new CreateMessageRequest({
           requestId,
+          clientId: this.clientId,
           message: new Message({
             text: text,
             toUserId: userId,
           }),
         }),
       )
-      .pipe(
-        tap(() => {
-          this.#summaryRevision.update((value) => value + 1);
-        }),
-      );
+      .pipe(tap(this.changedLocally()));
   }
 }

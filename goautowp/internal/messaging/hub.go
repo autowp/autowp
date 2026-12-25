@@ -23,6 +23,7 @@ var messagesChangedFrame = []byte(`{"type":"messages"}`)
 
 // Client is a single live WebSocket connection belonging to userID.
 type Client struct {
+	clientID  string
 	hub       *Hub
 	userID    int64
 	conn      *websocket.Conn
@@ -44,9 +45,9 @@ func NewHub() *Hub {
 
 // Register creates and tracks a Client for userID. Callers must invoke ReadPump (blocking)
 // and WritePump (in its own goroutine) on the returned Client.
-func (h *Hub) Register(userID int64, conn *websocket.Conn) *Client {
+func (h *Hub) Register(userID int64, conn *websocket.Conn, clientID string) *Client {
 	client := &Client{
-		hub:       h,
+		hub: h, clientID: clientID,
 		userID:    userID,
 		conn:      conn,
 		send:      make(chan []byte, sendBufferSize),
@@ -67,14 +68,19 @@ func (h *Hub) Register(userID int64, conn *websocket.Conn) *Client {
 	return client
 }
 
-// Broadcast pushes a content-free "messages changed" frame to every live connection
+// broadcast pushes a content-free "messages changed" frame to every live connection
 // belonging to any of userIDs, on this server instance only.
-func (h *Hub) Broadcast(userIDs []int64) {
+func (h *Hub) broadcast(event wsEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	for _, userID := range userIDs {
+	for _, userID := range event.UserIDs {
 		for client := range h.clients[userID] {
+			if event.Origin != nil && event.Origin.UserID == userID && client.clientID != "" &&
+				event.Origin.ClientID == client.clientID {
+				continue
+			}
+
 			select {
 			case client.send <- messagesChangedFrame:
 			default:

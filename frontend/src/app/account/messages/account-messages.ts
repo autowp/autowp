@@ -12,7 +12,9 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber, validID} from '@utils/route-param';
 import {UserText} from '@utils/user-text/user-text';
+import {notFoundError} from 'app/grpc';
 import {MessageDialogService} from 'app/message-dialog/message-dialog.service';
 import {Paginator} from 'app/paginator/paginator/paginator';
 import {ToastsService} from 'app/toasts/toasts.service';
@@ -34,7 +36,7 @@ export class AccountMessages {
   readonly #userService = inject(UserService);
 
   readonly #auth = inject(AuthService);
-  readonly #revision = signal(0);
+  protected readonly deleting = signal(new Set<string>());
   protected readonly clearing = signal(false);
   readonly folder = input('inbox', {
     transform: (value: RouteParam) => {
@@ -42,13 +44,11 @@ export class AccountMessages {
       return folder === 'sent' || folder === 'system' || folder === 'dialog' ? folder : 'inbox';
     },
   });
-  readonly page = input(1, {
-    transform: (value: RouteParam) => Number.parseInt((Array.isArray(value) ? value[0] : value) ?? '', 10) || 1,
-  });
+  readonly page = input<number, RouteParam>(1, {transform: pageNumber});
   readonly userId = input<string | undefined, RouteParam>(undefined, {
     // eslint-disable-next-line @angular-eslint/no-input-rename -- Preserve the public query parameter name.
     alias: 'user_id',
-    transform: (value: RouteParam) => (Array.isArray(value) ? value[0] : value),
+    transform: (value: RouteParam) => (Array.isArray(value) ? undefined : value),
   });
   readonly #pageInfo = computed(() => {
     switch (this.folder()) {
@@ -73,20 +73,20 @@ export class AccountMessages {
         account: this.#auth.account(),
         folder: this.folder(),
         page: this.page(),
-        userId: this.userId(),
-        revision: this.#revision(),
+        userId: this.folder() === 'dialog' ? this.userId() : undefined,
         changed: this.#messageService.changed(),
       };
     },
     stream: ({params}) => {
       if (!params) return of(undefined);
-      // Preserve the existing coalescing window for route changes, mutations and WebSocket echoes.
+      if (params.folder === 'dialog' && !validID(params.userId ?? '')) return notFoundError();
       // Resource cancellation also cancels the timer, before an obsolete RPC can start.
       return timer(50).pipe(
         switchMap(() =>
           this.#messagingClient.getMessages(
             new MessagingGetMessagesRequest({
               userId: params.userId,
+              clientId: this.#messageService.clientId,
               folder: params.folder,
               page: params.page,
             }),
@@ -125,20 +125,28 @@ export class AccountMessages {
   }
 
   protected deleteMessage(id: string) {
-    this.#messageService.deleteMessage$(id).subscribe({
-      error: (response: unknown) => {
-        this.#toastService.handleError(response);
-      },
-      next: () => {
-        this.#revision.update((value) => value + 1);
-      },
-    });
-
-    return false;
+    if (this.deleting().has(id) || this.clearing()) return;
+    this.deleting.update((ids) => new Set(ids).add(id));
+    this.#messageService
+      .deleteMessage$(id)
+      .pipe(
+        finalize(() => {
+          this.deleting.update((ids) => {
+            const pending = new Set(ids);
+            pending.delete(id);
+            return pending;
+          });
+        }),
+      )
+      .subscribe({
+        error: (error: unknown) => {
+          this.#toastService.handleError(error);
+        },
+      });
   }
 
   protected clearFolder(folder: string) {
-    if (this.clearing()) return;
+    if (this.clearing() || this.deleting().size) return;
     this.clearing.set(true);
     this.#messageService
       .clearFolder$(folder)
@@ -151,21 +159,10 @@ export class AccountMessages {
         error: (response: unknown) => {
           this.#toastService.handleError(response);
         },
-        next: () => {
-          this.#revision.update((value) => value + 1);
-        },
       });
   }
 
-  protected openMessageForm(folder: string, userId: string) {
-    this.#messageDialogService.showDialog(userId, () => {
-      switch (folder) {
-        case 'dialog':
-        case 'sent':
-          this.#revision.update((value) => value + 1);
-          break;
-      }
-    });
-    return false;
+  protected openMessageForm(userId: string) {
+    this.#messageDialogService.showDialog(userId);
   }
 }

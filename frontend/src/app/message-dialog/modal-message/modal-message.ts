@@ -1,6 +1,7 @@
-import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
 import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
+import {AuthService} from '@services/auth-service';
 import {MessageService} from '@services/message';
 import {firstValueFrom} from 'rxjs';
 
@@ -17,6 +18,9 @@ export class ModalMessage {
   readonly #messageService = inject(MessageService);
   readonly #toastService = inject(ToastsService);
 
+  readonly #auth = inject(AuthService);
+  readonly #sender = this.#auth.account();
+  readonly active = computed(() => !!this.#sender && this.#sender === this.#auth.account());
   readonly userId = input.required<string>();
 
   readonly #model = signal({text: ''});
@@ -36,17 +40,25 @@ export class ModalMessage {
   readonly submitting = computed(() => this.form().submitting());
   protected readonly sent = signal(false);
 
+  constructor() {
+    effect(() => {
+      if (!this.active()) this.activeModal.dismiss();
+    });
+  }
+
   protected send() {
+    if (!this.active() || this.submitting()) return;
     void submit(this.form, async () => {
       this.sent.set(false);
 
       const userId = this.userId();
-      if (userId) {
+      if (userId && this.active()) {
         try {
           const text = this.#model().text.trim();
           if (this.#attempt?.text !== text) this.#attempt = {text, id: crypto.randomUUID()};
           await firstValueFrom(this.#messageService.send$(userId, text, this.#attempt.id));
 
+          if (!this.active()) return;
           this.sent.set(true);
           this.form().reset({text: ''});
 
@@ -54,7 +66,7 @@ export class ModalMessage {
 
           this.#toastService.success('Ok');
         } catch (error: unknown) {
-          this.#toastService.handleError(error);
+          if (this.active()) this.#toastService.handleError(error);
         }
       }
     });

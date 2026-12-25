@@ -35,7 +35,7 @@ func TestHubBroadcastFiltersByUserID(t *testing.T) {
 			return
 		}
 
-		client := hub.Register(userID, conn)
+		client := hub.Register(userID, conn, "")
 
 		go client.WritePump()
 
@@ -64,7 +64,7 @@ func TestHubBroadcastFiltersByUserID(t *testing.T) {
 		require.Equal(t, messagesChangedFrame, msg)
 	}
 
-	hub.Broadcast([]int64{1})
+	hub.broadcast(wsEvent{UserIDs: []int64{1}})
 
 	require.NoError(t, connA.SetReadDeadline(time.Now().Add(testWaitTimeout)))
 
@@ -75,4 +75,19 @@ func TestHubBroadcastFiltersByUserID(t *testing.T) {
 	require.NoError(t, connB.SetReadDeadline(time.Now().Add(testNoMsgDeadline)))
 	_, _, err = connB.ReadMessage()
 	require.Error(t, err, "user 2 was not targeted by the broadcast and should receive nothing")
+}
+
+func TestBroadcastSkipsOnlyOriginTab(t *testing.T) {
+	t.Parallel()
+
+	hub := NewHub()
+	sender := &Client{clientID: "same", send: make(chan []byte, 1)}
+	other := &Client{clientID: "other", send: make(chan []byte, 1)}
+	recipient := &Client{clientID: "same", send: make(chan []byte, 1)}
+	hub.clients[1] = map[*Client]struct{}{sender: {}, other: {}}
+	hub.clients[2] = map[*Client]struct{}{recipient: {}}
+	hub.broadcast(wsEvent{UserIDs: []int64{1, 2}, Origin: &origin{UserID: 1, ClientID: "same"}})
+	require.Empty(t, sender.send)
+	require.Len(t, other.send, 1)
+	require.Len(t, recipient.send, 1)
 }
