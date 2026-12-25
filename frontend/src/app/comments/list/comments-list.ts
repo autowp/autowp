@@ -74,7 +74,9 @@ export class CommentsList {
 
   protected readonly currentUser = this.auth.user;
 
-  protected readonly editForms = signal(new Map<string, {field: FieldTree<string>; original: string}>());
+  protected readonly editForms = signal(
+    new Map<string, {field: FieldTree<string>; needsRefresh?: boolean; original: string}>(),
+  );
 
   readonly #removed = signal<ReadonlySet<string>>(new Set());
   protected readonly changing = signal<ReadonlySet<string>>(new Set());
@@ -226,10 +228,21 @@ export class CommentsList {
     });
   }
 
+  protected acceptRevision(message: CommentMessage) {
+    const edit = this.editForms().get(message.id);
+    if (edit) this.editForms.update((forms) => new Map(forms).set(message.id, {...edit, original: message.text}));
+  }
+
   protected saveEdit(message: CommentMessage): void {
     const edit = this.editForms().get(message.id);
     const editForm = edit?.field;
-    if (message.deleted || this.changing().has(message.id) || !editForm) {
+    if (
+      message.deleted ||
+      this.changing().has(message.id) ||
+      !editForm ||
+      edit.needsRefresh ||
+      edit.original !== message.text
+    ) {
       return;
     }
     void submit(editForm, async () => {
@@ -271,7 +284,10 @@ export class CommentsList {
     componentRef.setInput('messageID', message.id);
   }
 
-  private async refreshEdit(id: string) {
+  protected async refreshEdit(id: string) {
+    const edit = this.editForms().get(id);
+    if (!edit) return;
+    this.editForms.update((forms) => new Map(forms).set(id, {...edit, needsRefresh: true}));
     try {
       const latest = await firstValueFrom(
         this.#commentsGrpc.getMessage(new GetMessageRequest({id, fields: new CommentMessageFields({text: true})})),
@@ -285,6 +301,7 @@ export class CommentsList {
       this.editForms.update((forms) => {
         const next = new Map(forms);
         if (latest.deleted) next.delete(id);
+        else if (next.get(id)?.field === edit.field) next.set(id, {...edit, needsRefresh: false});
         return next;
       });
     } catch (error) {

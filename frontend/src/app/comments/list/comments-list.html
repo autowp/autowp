@@ -39,8 +39,25 @@
     </div>
     <div class="content">
       @if (row.editForm; as editForm) {
-        @if (editForms().get(row.message.id)?.original !== row.message.text) {
-          <div class="alert alert-warning" role="alert"><app-user-text [text]="row.message.text" /></div>
+        @if (editForms().get(row.message.id)?.needsRefresh) {
+          <button
+            type="button"
+            class="btn btn-outline-secondary"
+            [disabled]="editForm().submitting()"
+            (click)="refreshEdit(row.message.id)"
+          >
+            <ng-container i18n>Refresh</ng-container>
+          </button>
+        } @else if (editForms().get(row.message.id)?.original !== row.message.text) {
+          <div class="alert alert-warning" role="alert">
+            <app-user-text [text]="row.message.text" /><button
+              type="button"
+              class="btn btn-outline-secondary"
+              (click)="acceptRevision(row.message)"
+            >
+              <ng-container i18n>Apply</ng-container>
+            </button>
+          </div>
         }
         <form class="comment-edit mb-2" novalidate (submit)="$event.preventDefault(); saveEdit(row.message)">
           <textarea
@@ -54,7 +71,12 @@
             <button
               type="submit"
               class="btn btn-sm btn-primary"
-              [disabled]="editForm().submitting() || editForm().invalid()"
+              [disabled]="
+                editForm().submitting() ||
+                editForm().invalid() ||
+                editForms().get(row.message.id)?.needsRefresh ||
+                editForms().get(row.message.id)?.original !== row.message.text
+              "
             >
               <ng-container i18n>Save</ng-container>
             </button>
