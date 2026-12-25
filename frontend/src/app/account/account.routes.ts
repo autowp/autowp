@@ -5,6 +5,7 @@ import {authGuard} from '../auth.guard';
 export const routes: Routes = [
   {
     children: [
+      {path: '', pathMatch: 'full', redirectTo: 'profile'},
       {
         canActivate: [authGuard],
         loadComponent: () => import('./access/account-access').then((m) => m.AccountAccess),
@@ -79,5 +80,4 @@ export const routes: Routes = [
     path: '',
     title: $localize`Account`,
   },
-  {path: '', pathMatch: 'full', redirectTo: 'profile'},
 ];

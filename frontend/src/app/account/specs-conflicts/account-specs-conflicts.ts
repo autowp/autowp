@@ -1,8 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {AttrAttribute, AttrConflict, AttrConflictValue, User} from '@grpc/spec.pb';
-import type {Observable} from 'rxjs';
 
-import {AsyncPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
@@ -14,25 +11,13 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {pageNumber} from '@utils/route-param';
 import {getAttrsTranslation, getUnitAbbrTranslation} from '@utils/translations';
 import {map} from 'rxjs';
 
 import {APIAttrsService} from '../../api/attrs/attrs.service';
 import {Paginator} from '../../paginator/paginator/paginator';
 import {UserLink} from '../../user/user/user-link';
-
-interface APIAttrConflictInList {
-  attribute$: Observable<AttrAttribute | undefined>;
-  conflict: AttrConflict;
-  unitName$: Observable<null | string>;
-  values: APIAttrConflictValueInList[];
-}
-
-interface APIAttrConflictValueInList {
-  own: boolean;
-  user$: null | Observable<null | User>;
-  value: AttrConflictValue;
-}
 
 function mapFilter(filter: null | string): AttrConflictsRequest.Filter {
   switch (filter) {
@@ -51,7 +36,7 @@ function mapFilter(filter: null | string): AttrConflictsRequest.Filter {
 
 @Component({
   selector: 'app-account-specs-conflicts',
-  imports: [ResourceStatus, RouterLink, UserLink, Paginator, AsyncPipe],
+  imports: [ResourceStatus, RouterLink, UserLink, Paginator],
   templateUrl: './account-specs-conflicts.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -67,9 +52,8 @@ export class AccountSpecsConflicts implements OnInit {
   protected readonly query = toSignal(
     this.#route.queryParamMap.pipe(
       map((params) => {
-        const page = Number(params.get('page'));
         return {
-          page: Number.isInteger(page) && page > 0 && page <= 2147483647 ? page : 1,
+          page: pageNumber(params.getAll('page')),
           filter: mapFilter(params.get('filter')),
         };
       }),
@@ -81,7 +65,10 @@ export class AccountSpecsConflicts implements OnInit {
   );
 
   protected readonly dataResource = rxResource({
-    params: () => this.query(),
+    params: () => {
+      const account = this.auth.account();
+      return account ? {account, ...this.query()} : undefined;
+    },
     stream: ({params: {page, filter}}) =>
       this.#attrsClient.getConflicts(
         new AttrConflictsRequest({
@@ -92,27 +79,41 @@ export class AccountSpecsConflicts implements OnInit {
       ),
   });
 
+  readonly #response = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
+  protected readonly attributesResource = rxResource({
+    params: () => (this.#response()?.items?.length ? true : undefined),
+    stream: () => this.#attrsService.attributesById$,
+  });
+  protected readonly authorsResource = rxResource({
+    params: () => {
+      const user = this.auth.user();
+      if (!user) return undefined;
+      const ids = this.#response()
+        ?.items?.flatMap((conflict) => (conflict.values ?? []).map((value) => value.userId))
+        .filter((id) => id !== '0' && id !== user.id);
+      return ids?.length ? ids : undefined;
+    },
+    stream: ({params}) => this.#userService.getUserMap$(params),
+  });
   protected readonly data = computed(() => {
     const user = this.auth.user();
-    if (user === undefined || !this.dataResource.hasValue()) return undefined;
-    const data = this.dataResource.value();
+    const data = this.#response();
+    if (!user || !data) return undefined;
+    const attributes = this.attributesResource.hasValue() ? this.attributesResource.value() : undefined;
+    const authors = this.authorsResource.hasValue() ? this.authorsResource.value() : undefined;
     return {
-      conflicts: (data.items ?? []).map((conflict): APIAttrConflictInList => {
-        const attribute$ = this.#attrsService.getAttribute$(conflict.attributeId);
+      conflicts: (data.items ?? []).map((conflict) => {
+        const attribute = attributes?.get(conflict.attributeId);
+        const unit = attribute?.unitId;
         return {
-          attribute$,
+          attribute,
           conflict,
-          unitName$: attribute$.pipe(
-            map((attr) => (attr?.unitId && attr.unitId !== '0' ? getUnitAbbrTranslation(attr.unitId) : null)),
-          ),
-          values: (conflict.values ?? []).map((value) => {
-            const own = user?.id === value.userId;
-            return {
-              own,
-              user$: own ? null : this.#userService.getUser$(value.userId),
-              value,
-            };
-          }),
+          unitName: unit && unit !== '0' ? getUnitAbbrTranslation(unit) : null,
+          values: (conflict.values ?? []).map((value) => ({
+            own: user.id === value.userId,
+            user: authors?.get(value.userId),
+            value,
+          })),
         };
       }),
       paginator: data.paginator,

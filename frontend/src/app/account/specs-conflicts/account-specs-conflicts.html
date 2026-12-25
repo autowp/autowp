@@ -49,6 +49,8 @@
 
 @let result = data();
 <app-resource-status [resource]="dataResource" [empty]="result?.conflicts.length === 0" />
+<app-resource-status [resource]="attributesResource" />
+<app-resource-status [resource]="authorsResource" />
 @if (result && result.conflicts.length) {
   <table class="table" aria-describedby="header">
     <thead>
@@ -66,7 +68,7 @@
             <span [innerHTML]="conflict.conflict.itemNameHtml"></span>
           </td>
           <td>
-            @if (conflict.attribute$ | async; as attribute) {
+            @if (conflict.attribute; as attribute) {
               {{ getAttrsTranslation(attribute.name) }}
             }
           </td>
@@ -79,7 +81,7 @@
                   } @else {
                     <span class="me-2">
                       {{ value.value.value }}
-                      @if (conflict.unitName$ | async; as unitName) {
+                      @if (conflict.unitName; as unitName) {
                         <span>{{ unitName }}</span>
                       }
                     </span>
@@ -103,12 +105,12 @@
                   } @else {
                     <span class="me-2">
                       {{ value.value.value }}
-                      @if (conflict.unitName$ | async; as unitName) {
+                      @if (conflict.unitName; as unitName) {
                         <span>{{ unitName }}</span>
                       }
                     </span>
                   }
-                  @if (value.user$ | async; as user) {
+                  @if (value.user; as user) {
                     <app-user [user]="user" />
                   }
                 </div>

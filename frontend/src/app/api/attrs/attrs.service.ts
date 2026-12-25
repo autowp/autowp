@@ -24,8 +24,8 @@ function toTree(items: AttrAttribute[], parentID: string): AttrAttributeTreeItem
 export class APIAttrsService {
   readonly #attrsClient = inject(AttrsClient);
 
-  readonly #attrs$: Observable<AttrAttribute[]> = this.#attrsClient.listAttributes(new ListAttributesRequest()).pipe(
-    map((response) => response.items ?? []),
+  public readonly attributesById$ = this.#attrsClient.listAttributes(new ListAttributesRequest()).pipe(
+    map((response) => new Map(response.items?.map((attr) => [attr.id, attr]))),
     shareReplay({bufferSize: 1, refCount: false}),
   );
 
@@ -55,7 +55,7 @@ export class APIAttrsService {
   }
 
   public getAttribute$(id: string): Observable<AttrAttribute | undefined> {
-    return this.#attrs$.pipe(map((attrs) => attrs.find((attr) => attr.id === id)));
+    return this.attributesById$.pipe(map((attrs) => attrs.get(id)));
   }
 
   public getAttributes$(zoneID: null | string, parentID: null | string): Observable<AttrAttributeTreeItem[]> {
