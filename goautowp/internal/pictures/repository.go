@@ -1418,7 +1418,7 @@ func (s *Repository) CreatePictureItem(
 		return false, fmt.Errorf("pictures.CreatePictureItem: read affected row count: %w", err)
 	}
 
-	if affected > 0 {
+	if affected > 0 && pictureItemType == schema.PictureItemTypeContent {
 		err = s.updateContentCount(ctx, pictureID)
 		if err != nil {
 			return false, err
@@ -2943,7 +2943,6 @@ func (s *Repository) processEXIF(
 	imageType string,
 	handle io.ReadSeeker,
 	fileSize, userID int64,
-	authorLinked bool,
 ) error {
 	// EXIF is best-effort metadata (date, GPS, author hint). A missing or malformed EXIF block
 	// must never fail the upload - the dsoprea parser reports several "no data" / partial-parse
@@ -2955,7 +2954,7 @@ func (s *Repository) processEXIF(
 		extractedEXIF = exifExtractedValues{}
 	}
 
-	skipCopyrightsText, err := s.processEXIFAuthor(ctx, pictureID, extractedEXIF, authorLinked, userID)
+	skipCopyrightsText, err := s.processEXIFAuthor(ctx, pictureID, extractedEXIF, userID)
 	if err != nil {
 		return err
 	}
@@ -3016,7 +3015,7 @@ func (s *Repository) processEXIF(
 // author source, and an unambiguous match was found there, the linked author already conveys that
 // exact text - copying it into copyrights too would just duplicate it.
 func (s *Repository) processEXIFAuthor(
-	ctx context.Context, pictureID int64, extractedEXIF exifExtractedValues, authorLinked bool, userID int64,
+	ctx context.Context, pictureID int64, extractedEXIF exifExtractedValues, userID int64,
 ) (bool, error) {
 	source := schema.PictureAuthorSuggestionSourceEXIFArtist
 	rawValue := strings.TrimSpace(extractedEXIF.artist)
@@ -3057,15 +3056,38 @@ func (s *Repository) processEXIFAuthor(
 		return false, err
 	}
 
-	if !authorLinked && len(personIDs) == 1 {
+	if len(personIDs) != 1 {
+		return false, nil
+	}
+
+	var authors []int64
+
+	err = s.db.From(schema.PictureItemTable).Select(schema.PictureItemTableItemIDCol).
+		Where(schema.PictureItemTablePictureIDCol.Eq(pictureID),
+			schema.PictureItemTableTypeCol.Eq(schema.PictureItemTypeAuthor)).
+		ScanValsContext(ctx, &authors)
+	if err != nil {
+		return false, fmt.Errorf("read linked authors: %w", err)
+	}
+
+	if len(authors) > 0 && !slices.Contains(authors, personIDs[0]) {
+		return false, nil
+	}
+
+	if len(authors) == 0 {
 		if _, err = s.CreatePictureItem(
-			ctx, pictureID, personIDs[0], schema.PictureItemTypeAuthor, 0, userID,
+			ctx,
+			pictureID,
+			personIDs[0],
+			schema.PictureItemTypeAuthor,
+			0,
+			userID,
 		); err != nil {
 			return false, err
 		}
 	}
 
-	return source == schema.PictureAuthorSuggestionSourceEXIFCopyright && len(personIDs) == 1, nil
+	return source == schema.PictureAuthorSuggestionSourceEXIFCopyright, nil
 }
 
 func (s *Repository) randomIdentity() string {
@@ -3278,23 +3300,8 @@ func (s *Repository) attachPictureItems(ctx context.Context, pictureID int64, op
 			return err
 		}
 	} else if opts.ReplacePictureID > 0 {
-		itemsData, err := s.PictureItems(ctx, &query.PictureItemListOptions{
-			PictureID: opts.ReplacePictureID,
-		}, PictureItemOrderByNone, 0)
-		if err != nil {
+		if err := s.copyReplacementItems(ctx, pictureID, opts); err != nil {
 			return err
-		}
-
-		for _, item := range itemsData {
-			var perspectiveID int32
-			if item.PerspectiveID.Valid {
-				perspectiveID = item.PerspectiveID.Int32
-			}
-
-			_, err := s.CreatePictureItem(ctx, pictureID, item.ItemID, item.Type, perspectiveID, opts.UserID)
-			if err != nil {
-				return err
-			}
 		}
 	}
 
@@ -3303,6 +3310,61 @@ func (s *Repository) attachPictureItems(ctx context.Context, pictureID int64, op
 		if err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (s *Repository) copyReplacementItems(ctx context.Context, pictureID int64, opts UploadOptions) error {
+	var links []struct {
+		ItemID      int64                      `db:"item_id"`
+		Type        schema.PictureItemType     `db:"type"`
+		ItemType    schema.ItemTableItemTypeID `db:"item_type_id"`
+		Perspective sql.NullInt32              `db:"perspective_id"`
+	}
+
+	err := s.db.From(schema.PictureItemTable).
+		Join(schema.ItemTable, goqu.On(schema.ItemTableIDCol.Eq(schema.PictureItemTableItemIDCol))).
+		Select(schema.PictureItemTableItemIDCol, schema.PictureItemTableTypeCol, schema.ItemTableItemTypeIDCol,
+			schema.PictureItemTablePerspectiveIDCol).
+		Where(schema.PictureItemTablePictureIDCol.Eq(opts.ReplacePictureID)).ScanStructsContext(ctx, &links)
+	if err != nil {
+		return fmt.Errorf("read replacement links: %w", err)
+	}
+
+	rows := make([]goqu.Record, 0, len(links))
+	hasContent := false
+
+	for _, link := range links {
+		if link.Type == schema.PictureItemTypeAuthor && opts.AuthorID > 0 {
+			continue
+		}
+
+		if !s.isAllowedType(link.ItemType, link.Type) {
+			return errCombinationNotAllowed
+		}
+
+		rows = append(rows, goqu.Record{
+			schema.PictureItemTablePictureIDColName:     pictureID,
+			schema.PictureItemTableItemIDColName:        link.ItemID,
+			schema.PictureItemTableTypeColName:          link.Type,
+			schema.PictureItemTablePerspectiveIDColName: link.Perspective,
+			schema.PictureItemTableAddUserIDColName:     sql.NullInt64{Int64: opts.UserID, Valid: opts.UserID > 0},
+		})
+		hasContent = hasContent || link.Type == schema.PictureItemTypeContent
+	}
+
+	if len(rows) == 0 {
+		return nil
+	}
+
+	_, err = s.db.Insert(schema.PictureItemTable).Rows(rows).Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("copy replacement links: %w", err)
+	}
+
+	if hasContent {
+		return s.updateContentCount(ctx, pictureID)
 	}
 
 	return nil

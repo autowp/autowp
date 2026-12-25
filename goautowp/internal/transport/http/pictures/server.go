@@ -121,6 +121,10 @@ func (s *PicturePostForm) Validate() (map[string]map[string]string, error) {
 		}
 	}
 
+	if s.AuthorID < 0 {
+		result["author_id"] = map[string]string{invalidFieldKey: "author_id must be positive when provided"}
+	}
+
 	commentInputFilter := validation.InputFilter{
 		Filters: []validation.FilterInterface{&validation.StringTrimFilter{}},
 		Validators: []validation.ValidatorInterface{
@@ -194,11 +198,7 @@ func (s *Server) handlePicturePOST(ctx *gin.Context) {
 
 	var values PicturePostForm
 	if err := ctx.ShouldBindWith(&values, binding.FormMultipart); err != nil {
-		ctx.JSON(http.StatusBadRequest, httperrors.BadRequestResponse{
-			InvalidParams: map[string]map[string]string{"comment": {
-				invalidFieldKey: err.Error(),
-			}},
-		})
+		ctx.String(http.StatusBadRequest, "invalid multipart form")
 
 		return
 	}

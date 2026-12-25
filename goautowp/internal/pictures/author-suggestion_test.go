@@ -145,7 +145,6 @@ func TestProcessEXIFAuthorSingleMatchAutoLinks(t *testing.T) {
 		ctx,
 		picID,
 		exifExtractedValues{artist: "© 2020 " + name},
-		false,
 		0,
 	)
 	require.NoError(t, err)
@@ -175,13 +174,13 @@ func TestProcessEXIFAuthorRespectsFormAuthor(t *testing.T) {
 
 	picID := createTestPicture(t, db, sql.NullInt64{})
 
-	// authorLinked=true: the uploader picked an author in the form, so the single EXIF match is
-	// stored as a suggestion but not auto-linked.
+	chosen := createPerson(t, db, "Chosen "+suffix)
+	linkPictureAuthor(t, db, picID, chosen)
+
 	skipCopyrightsText, err := repo.processEXIFAuthor(
 		ctx,
 		picID,
-		exifExtractedValues{artist: name},
-		true,
+		exifExtractedValues{copyrights: name},
 		0,
 	)
 	require.NoError(t, err)
@@ -191,6 +190,42 @@ func TestProcessEXIFAuthorRespectsFormAuthor(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, suggestions, 1)
 	require.False(t, hasAuthorPictureItem(t, db, picID, personID))
+}
+
+func TestReplacementCopiesContentAndRespectsAuthor(t *testing.T) {
+	t.Parallel()
+	db, repo := repository(t)
+	ctx := t.Context()
+	suffix := strconv.Itoa(int(createRandomUser(t, db))) + "x"
+	original := createTestPicture(t, db, sql.NullInt64{})
+	inherited := createPerson(t, db, "Inherited "+suffix)
+	name := "Other " + suffix
+	other := createPerson(t, db, name)
+	linkPictureAuthor(t, db, original, inherited)
+	linkPictureAuthor(t, db, createTestPicture(t, db, sql.NullInt64{}), other)
+
+	_, err := repo.CreatePictureItem(ctx, original, inherited, schema.PictureItemTypeContent, 0, 0)
+	require.NoError(t, err)
+
+	for _, explicit := range []int64{0, other} {
+		incoming := createTestPicture(t, db, sql.NullInt64{})
+		require.NoError(t, repo.attachPictureItems(ctx, incoming, UploadOptions{
+			ReplacePictureID: original, AuthorID: explicit,
+		}))
+		skip, err := repo.processEXIFAuthor(ctx, incoming, exifExtractedValues{copyrights: name}, 0)
+		require.NoError(t, err)
+		require.Equal(t, explicit == other, skip)
+		require.Equal(t, explicit == other, hasAuthorPictureItem(t, db, incoming, other))
+		require.Equal(t, explicit == 0, hasAuthorPictureItem(t, db, incoming, inherited))
+
+		var count int
+
+		found, err := db.From(schema.PictureTable).Select(schema.PictureTableContentCountCol).
+			Where(schema.PictureTableIDCol.Eq(incoming)).ScanValContext(ctx, &count)
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Equal(t, 1, count)
+	}
 }
 
 func TestProcessEXIFAuthorNamesakesNoAutoLink(t *testing.T) {
@@ -213,7 +248,6 @@ func TestProcessEXIFAuthorNamesakesNoAutoLink(t *testing.T) {
 		ctx,
 		picID,
 		exifExtractedValues{artist: name},
-		false,
 		0,
 	)
 	require.NoError(t, err)
@@ -241,7 +275,7 @@ func TestProcessEXIFAuthorFallsBackToCopyright(t *testing.T) {
 	picID := createTestPicture(t, db, sql.NullInt64{})
 
 	skipCopyrightsText, err := repo.processEXIFAuthor(
-		ctx, picID, exifExtractedValues{artist: "", copyrights: name}, false, 0,
+		ctx, picID, exifExtractedValues{artist: "", copyrights: name}, 0,
 	)
 	require.NoError(t, err)
 	require.True(t, skipCopyrightsText)

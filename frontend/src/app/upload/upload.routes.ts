@@ -9,7 +9,7 @@ export const routes: Routes = [
         title: $localize`Select brand`,
       },
       {
-        loadComponent: () => import('./index/upload-index').then((m) => m.UploadIndex),
+        loadComponent: () => import('./index/upload-page').then((m) => m.UploadPage),
         path: '',
         pathMatch: 'full',
         title: $localize`Add picture`,

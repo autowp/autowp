@@ -57,7 +57,7 @@ func (u *pictureUpload) attach(ctx context.Context, tx *goqu.TxDatabase, imageID
 		return "", fmt.Errorf("rewind picture for EXIF: %w", err)
 	}
 
-	if err := repo.processEXIF(ctx, id, u.kind, u.handle, u.size, u.opts.UserID, u.opts.AuthorID > 0); err != nil {
+	if err := repo.processEXIF(ctx, id, u.kind, u.handle, u.size, u.opts.UserID); err != nil {
 		return "", err
 	}
 

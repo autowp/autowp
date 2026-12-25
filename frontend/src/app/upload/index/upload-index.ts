@@ -43,7 +43,7 @@ import {PersonSearch} from '@utils/person-search/person-search';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {validID} from '@utils/route-param';
 import {validateComment} from 'app/comments/validate-comment';
-import {errorMessage} from 'app/grpc';
+import {errorMessage, isNotFoundError} from 'app/grpc';
 import {inboxCropTitle, InboxPicturesGrid, inboxSuggestionKey} from 'app/inbox-pictures-grid/inbox-pictures-grid';
 import {ToastsService} from 'app/toasts/toasts.service';
 import Keycloak from 'keycloak-js';
@@ -132,8 +132,8 @@ export class UploadIndex implements OnInit {
   readonly #params = toSignal(this.#route.queryParamMap, {requireSync: true});
   readonly #target = computed(() => uploadTarget(this.#params()));
   protected readonly selectionResource = rxResource({
-    id: `upload-selection-${JSON.stringify(this.#target())}-${this.authenticated() ? 'auth' : 'anon'}`,
-    params: () => (this.authenticated() ? {target: this.#target()} : undefined),
+    id: `upload-selection-${JSON.stringify(this.#target())}-${this.auth.account() ?? 'anon'}`,
+    params: () => (this.auth.account() ? {target: this.#target()} : undefined),
     stream: ({params: {target}}) => {
       if (!target) {
         this.#notFound.report();
@@ -149,7 +149,10 @@ export class UploadIndex implements OnInit {
               options: new PictureListOptions({id: replace}),
             }),
           )
-          .pipe(map((picture) => ({name: picture.nameHtml, selected: true, replacement: true})));
+          .pipe(
+            map((picture) => ({name: picture.nameHtml, selected: true, replacement: true})),
+            catchError((err: unknown) => this.selectionError(err)),
+          );
       }
       if (itemId) {
         return this.#itemsClient
@@ -160,7 +163,10 @@ export class UploadIndex implements OnInit {
               language: this.#languageService.language,
             }),
           )
-          .pipe(map((item) => ({name: item.nameHtml, selected: true, replacement: false})));
+          .pipe(
+            map((item) => ({name: item.nameHtml, selected: true, replacement: false})),
+            catchError((err: unknown) => this.selectionError(err)),
+          );
       }
       return of({name: '', selected: false, replacement: false});
     },
@@ -173,6 +179,12 @@ export class UploadIndex implements OnInit {
         takeUntilDestroyed(),
       )
       .subscribe();
+  }
+
+  private selectionError(error: unknown): Observable<never> {
+    if (!isNotFoundError(error)) return throwError(() => error);
+    this.#notFound.report();
+    return EMPTY;
   }
 
   ngOnInit(): void {

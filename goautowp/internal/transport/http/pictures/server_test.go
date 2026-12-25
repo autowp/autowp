@@ -58,6 +58,7 @@ func TestUploadTarget(t *testing.T) {
 		{ReplacePictureID: -1},
 		{ItemID: 1, ReplacePictureID: 2},
 		{ItemID: 1, PerspectiveID: -1},
+		{ItemID: 1, AuthorID: -1},
 		{ReplacePictureID: 2, PerspectiveID: 1},
 	} {
 		problems, err := form.Validate()

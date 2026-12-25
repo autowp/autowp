@@ -80,6 +80,7 @@ func lockReplacement(ctx context.Context, tx *goqu.TxDatabase, id int64) (*Pictu
 		schema.PictureTableStatusCol,
 		schema.PictureTableOwnerIDCol,
 		schema.PictureTableReplacePictureIDCol,
+		schema.PictureTableWasReplacedCol,
 		schema.PictureTableIdentityCol,
 		schema.PictureTableAcceptDatetimeCol,
 		schema.PictureTableAuthorSuppressionIDCol,
@@ -110,7 +111,8 @@ func lockReplacement(ctx context.Context, tx *goqu.TxDatabase, id int64) (*Pictu
 }
 
 func (p *PictureReplacement) allowed() bool {
-	return (p.Incoming.Status == schema.PictureStatusAccepted || p.Incoming.Status == schema.PictureStatusInbox) &&
+	return !p.Outgoing.WasReplaced &&
+		(p.Incoming.Status == schema.PictureStatusAccepted || p.Incoming.Status == schema.PictureStatusInbox) &&
 		(p.Outgoing.Status == schema.PictureStatusAccepted || p.Outgoing.Status == schema.PictureStatusInbox ||
 			p.Outgoing.Status == schema.PictureStatusRemoving)
 }
@@ -139,15 +141,19 @@ func (p *PictureReplacement) apply(ctx context.Context, tx *goqu.TxDatabase, mod
 		return fmt.Errorf("accept replacement: %w", err)
 	}
 
+	retired := goqu.Record{}
 	if p.Outgoing.Status != schema.PictureStatusRemoving {
-		_, err = tx.Update(schema.PictureTable).
-			Set(removalRecord(moderator)).
-			Where(schema.PictureTableIDCol.Eq(p.Outgoing.ID)).
-			Executor().
-			ExecContext(ctx)
-		if err != nil {
-			return fmt.Errorf("retire replaced picture: %w", err)
-		}
+		retired = removalRecord(moderator)
+	}
+
+	retired[schema.PictureTableWasReplacedColName] = true
+
+	_, err = tx.Update(schema.PictureTable).
+		Set(retired).
+		Where(schema.PictureTableIDCol.Eq(p.Outgoing.ID)).
+		Executor().ExecContext(ctx)
+	if err != nil {
+		return fmt.Errorf("retire replaced picture: %w", err)
 	}
 
 	if err := comments.MovePictureMessagesTx(ctx, tx, p.Outgoing.ID, p.Incoming.ID); err != nil {

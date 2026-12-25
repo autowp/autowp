@@ -19,7 +19,8 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 	db, pool, _ := testutil.NewPostgres(t, "../..")
 	_, err := pool.ExecContext(ctx, `
  CREATE TEMP TABLE picture (id integer primary key,owner_id integer,identity text,status text,
- replace_picture_id integer,author_suppression_id integer,accept_datetime timestamptz,
+ was_replaced boolean NOT NULL DEFAULT false, replace_picture_id integer,
+ author_suppression_id integer,accept_datetime timestamptz,
  removing_date timestamptz,change_status_user_id integer);
  CREATE TEMP TABLE picture_item(picture_id integer,type integer,item_id integer);
  INSERT INTO picture_item VALUES (12,2,NULL),(12,1,901);
@@ -109,6 +110,9 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 
 	_, err = pool.ExecContext(ctx, "ALTER TABLE pg_temp.telegram_picture_delivery DROP CONSTRAINT stop_enqueue")
 	require.NoError(t, err)
+	_, err = pool.ExecContext(ctx, `
+ INSERT INTO pg_temp.picture(id,identity,status,replace_picture_id) VALUES(13,'second','inbox',11)`)
+	require.NoError(t, err)
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
 	require.NoError(t, err)
 	checkReplacement(t, db, true)
@@ -126,6 +130,8 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
 	require.ErrorIs(t, err, sql.ErrNoRows)
+	_, err = repo.AcceptReplacement(ctx, 13, 9)
+	require.ErrorIs(t, err, pictures.ErrInvalidReplacement)
 	require.Equal(t, 3, callbacks)
 }
 
@@ -137,7 +143,7 @@ func checkReplacement(t *testing.T, db *goqu.Database, committed bool) {
 
 	err := db.From(schema.PictureTable).Select(schema.PictureTableStatusCol, schema.PictureTableAuthorSuppressionIDCol,
 		schema.PictureTableReplacePictureIDCol, schema.PictureTableAcceptDatetimeCol).
-		Order(schema.PictureTableIDCol.Asc()).ScanStructsContext(ctx, &rows)
+		Where(schema.PictureTableIDCol.In(11, 12)).Order(schema.PictureTableIDCol.Asc()).ScanStructsContext(ctx, &rows)
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
 

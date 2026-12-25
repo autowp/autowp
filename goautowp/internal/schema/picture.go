@@ -28,6 +28,7 @@ const (
 	PictureTableHeightColName                = "height"
 	PictureTableContentCountColName          = "content_count"
 	PictureTableReplacePictureIDColName      = "replace_picture_id"
+	PictureTableWasReplacedColName           = "was_replaced"
 	PictureTablePointColName                 = "point"
 	PictureTableNameColName                  = "name"
 	PictureTableTakenDayColName              = "taken_day"
@@ -60,6 +61,7 @@ var (
 	PictureTableWidthCol                 = PictureTable.Col(PictureTableWidthColName)
 	PictureTableHeightCol                = PictureTable.Col(PictureTableHeightColName)
 	PictureTableReplacePictureIDCol      = PictureTable.Col(PictureTableReplacePictureIDColName)
+	PictureTableWasReplacedCol           = PictureTable.Col(PictureTableWasReplacedColName)
 	PictureTablePointCol                 = PictureTable.Col(PictureTablePointColName)
 	PictureTableCopyrightsTextIDCol      = PictureTable.Col(PictureTableCopyrightsTextIDColName)
 	PictureTableAcceptDatetimeCol        = PictureTable.Col(PictureTableAcceptDatetimeColName)
@@ -92,6 +94,7 @@ type PictureRow struct {
 	CopyrightsTextID      sql.NullInt32  `db:"copyrights_text_id"`
 	AcceptDatetime        sql.NullTime   `db:"accept_datetime"`
 	ReplacePictureID      sql.NullInt64  `db:"replace_picture_id"`
+	WasReplaced           bool           `db:"was_replaced"`
 	IP                    NullInet       `db:"ip"`
 	Name                  sql.NullString `db:"name"`
 	CreatedAt             time.Time      `db:"created_at"`

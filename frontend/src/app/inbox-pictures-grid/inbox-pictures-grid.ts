@@ -9,6 +9,7 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  DestroyRef,
   inject,
   Injector,
   input,
@@ -96,6 +97,7 @@ export class InboxPicturesGrid implements DoCheck {
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
   readonly #cdr = inject(ChangeDetectorRef);
+  readonly #destroyRef = inject(DestroyRef);
   readonly #injector = inject(Injector);
 
   readonly pictures = input.required<InboxPicture[]>();
@@ -386,6 +388,7 @@ export class InboxPicturesGrid implements DoCheck {
     if (this.batchLicenseNeedsSource() || [...this.licenseForms.values()].some((field) => field().submitting())) return;
     void submit(this.batchForm, async () => {
       for (const upload of [...this.pictures()]) {
+        if (this.#destroyRef.destroyed) return;
         try {
           await firstValueFrom(this.#updateLicense$(upload.picture, license, sourceUrl));
           upload.picture.license = license;
@@ -413,6 +416,10 @@ export class InboxPicturesGrid implements DoCheck {
     });
     const componentRef = getModalComponentRef<UploadCrop>(modalRef);
     componentRef.setInput('picture', upload.picture);
+    const unregister = this.#destroyRef.onDestroy(() => {
+      modalRef.close();
+    });
+    modalRef.hidden.subscribe(unregister);
 
     componentRef.instance.changed.subscribe((crop) => {
       const image = upload.picture.image;
