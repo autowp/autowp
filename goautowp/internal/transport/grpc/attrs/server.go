@@ -3,6 +3,7 @@ package attrs
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/attrs"
@@ -13,6 +14,7 @@ import (
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/users"
 	"github.com/autowp/goautowp/internal/util"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -369,13 +371,40 @@ func (s *Server) GetConflicts(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	userRows, err := s.repository.UserValueRowsForValues(ctx, data)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+	var (
+		names    map[int64]string
+		userRows []schema.AttrsUserValueRow
+		values   []attrs.ValueText
+	)
 
-	values, err := s.repository.UserValues(ctx, userRows, in.GetLanguage(), true)
-	if err != nil {
+	group, readCtx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		result, err := s.repository.ConflictItemNames(readCtx, data, in.GetLanguage())
+		if err != nil {
+			return fmt.Errorf("load conflict names: %w", err)
+		}
+
+		names = result
+
+		return nil
+	})
+	group.Go(func() error {
+		rows, err := s.repository.UserValueRowsForValues(readCtx, data)
+		if err != nil {
+			return fmt.Errorf("load conflict rows: %w", err)
+		}
+
+		texts, err := s.repository.UserValues(readCtx, rows, in.GetLanguage(), true)
+		if err != nil {
+			return fmt.Errorf("load conflict values: %w", err)
+		}
+
+		userRows, values = rows, texts
+
+		return nil
+	})
+
+	if err := group.Wait(); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
@@ -391,11 +420,6 @@ func (s *Server) GetConflicts(
 				UserId:       row.UserID,
 			},
 		)
-	}
-
-	names, err := s.repository.ConflictItemNames(ctx, data, in.GetLanguage())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	res := make([]*pb.AttrConflict, 0, len(data))
