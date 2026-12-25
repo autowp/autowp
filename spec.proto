@@ -466,6 +466,8 @@ message Vote {
 
 message VotingRequest {
   int32 id = 1;
+  // Pagination cursor for GetVotingVariantVotes.
+  int64 after_user_id = 2;
 }
 
 message Voting {
@@ -491,6 +493,7 @@ message VotingVariant {
 
 message VotingVariantVotes {
   repeated int64 user_ids = 1;
+  int64 next_after_user_id = 2;
 }
 
 message ErrorDetails {

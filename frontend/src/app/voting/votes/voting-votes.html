@@ -2,14 +2,31 @@
   <h3 class="modal-title" i18n>Who voted?</h3>
   <button type="button" class="btn-close" aria-label="Close" i18n-aria-label (click)="activeModal.dismiss()"></button>
 </div>
-<app-resource-status [resource]="votesResource" />
+<app-resource-status
+  [resource]="votesResource"
+  [empty]="votesResource.hasValue() && !votesResource.value().rows.length"
+/>
 <div class="modal-body">
   @if (votesResource.hasValue() ? votesResource.value() : undefined; as votes) {
-    @for (user of votes; track user.id) {
-      <app-user [user]="user" />
+    @for (row of votes.rows; track row.id) {
+      @if (row.user; as user) {
+        <app-user [user]="user" />
+      } @else {
+        <span>#{{ row.id }}</span>
+      }
     }
   }
 </div>
 <div class="modal-footer">
+  @if (cursors().length > 1) {
+    <button class="btn btn-secondary" type="button" (click)="previous()">
+      <ng-container i18n="@@ngb.pagination.previous-aria">Previous</ng-container>
+    </button>
+  }
+  @if (votesResource.hasValue() && votesResource.value().next !== '0') {
+    <button class="btn btn-secondary" type="button" (click)="next(votesResource.value().next)">
+      <ng-container i18n="@@ngb.pagination.next-aria">Next</ng-container>
+    </button>
+  }
   <button type="button" class="btn btn-secondary" i18n (click)="activeModal.dismiss()">Close</button>
 </div>

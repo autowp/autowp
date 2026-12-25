@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/autowp/goautowp/internal/errutil"
@@ -130,16 +131,41 @@ func rankVariants(vvRows []*VotingVariant) int32 {
 	return maxVotes
 }
 
-func (s *Repository) Votes(ctx context.Context, id int32) ([]int64, error) {
-	var ids []int64
+func (s *Repository) Votes(ctx context.Context, id int32, after int64) ([]int64, int64, error) {
+	const pageSize = 50
 
-	err := s.db.Select(schema.VotingVariantVoteTableUserIDCol).
-		From(schema.VotingVariantVoteTable).
-		Where(schema.VotingVariantVoteTableVotingVariantIDCol.Eq(id)).
-		Order(schema.VotingVariantVoteTableUserIDCol.Asc()).
-		ScanValsContext(ctx, &ids)
+	user := schema.VotingVariantVoteTableUserIDCol
 
-	return ids, errutil.Wrap(err, "votings.Votes: scan rows")
+	var rows []sql.NullInt64
+
+	err := s.db.From(schema.VotingVariantTable).Select(user).
+		LeftJoin(schema.VotingVariantVoteTable, goqu.On(
+			schema.VotingVariantVoteTableVotingVariantIDCol.Eq(schema.VotingVariantTableIDCol), user.Gt(after),
+		)).
+		Where(schema.VotingVariantTableIDCol.Eq(id)).Order(user.Asc()).Limit(pageSize+1).ScanValsContext(ctx, &rows)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read poll voters: %w", err)
+	}
+
+	if len(rows) == 0 {
+		return nil, 0, sql.ErrNoRows
+	}
+
+	var next int64
+
+	if len(rows) > pageSize {
+		rows = rows[:pageSize]
+		next = rows[pageSize-1].Int64
+	}
+
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.Valid {
+			ids = append(ids, row.Int64)
+		}
+	}
+
+	return ids, next, nil
 }
 
 func (s *Repository) Vote(
@@ -168,9 +194,24 @@ func (s *Repository) Vote(
 		return false, sql.ErrNoRows
 	}
 
-	allowed, err := canVote(ctx, tx.From(schema.VotingVariantVoteTable), &voting, userID)
-	if err != nil || !allowed {
+	if userID <= 0 {
+		return false, nil
+	}
+
+	previous, err := ballot(ctx, tx, &voting, userID)
+	if err != nil {
 		return false, err
+	}
+
+	if len(previous) > 0 {
+		selected := slices.Clone(variantIDs)
+		slices.Sort(selected)
+
+		return slices.Equal(previous, selected), nil
+	}
+
+	if !eligible(&voting, userID) {
+		return false, nil
 	}
 
 	if err := saveBallot(ctx, tx, voting, variantIDs, userID); err != nil {
@@ -228,24 +269,16 @@ func eligible(voting *schema.VotingRow, userID int64) bool {
 	return userID > 0 && !voting.BeginDate.After(now) && !voting.EndDate.Before(now)
 }
 
-func canVote(ctx context.Context, votes *goqu.SelectDataset, voting *schema.VotingRow, userID int64) (bool, error) {
-	if !eligible(voting, userID) {
-		return false, nil
-	}
+func ballot(ctx context.Context, tx *goqu.TxDatabase, voting *schema.VotingRow, userID int64) ([]int32, error) {
+	var ids []int32
 
-	var exists bool
+	variant := schema.VotingVariantTableIDCol
+	err := tx.From(schema.VotingVariantVoteTable).Select(variant).
+		Join(schema.VotingVariantTable, goqu.On(schema.VotingVariantVoteTableVotingVariantIDCol.Eq(variant))).
+		Where(schema.VotingVariantTableVotingIDCol.Eq(voting.ID), schema.VotingVariantVoteTableUserIDCol.Eq(userID)).
+		Order(variant.Asc()).ScanValsContext(ctx, &ids)
 
-	success, err := votes.Select(goqu.V(true)).
-		Join(schema.VotingVariantTable, goqu.On(
-			schema.VotingVariantVoteTableVotingVariantIDCol.Eq(schema.VotingVariantTableIDCol),
-		)).
-		Where(
-			schema.VotingVariantTableVotingIDCol.Eq(voting.ID),
-			schema.VotingVariantVoteTableUserIDCol.Eq(userID),
-		).
-		Limit(1).ScanValContext(ctx, &exists)
-
-	return !success, errutil.Wrap(err, "votings.canVote: scan result")
+	return ids, errutil.Wrap(err, "read existing ballot")
 }
 
 func updateVariantVotesCount(ctx context.Context, tx *goqu.TxDatabase, variantIDs []int32) error {

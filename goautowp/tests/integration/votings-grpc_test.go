@@ -20,16 +20,15 @@ func TestVotingsServiceRegistration(t *testing.T) {
 
 	client := pb.NewVotingsClient(conn)
 	_, err := client.GetVoting(t.Context(), &pb.VotingRequest{Id: -1})
-	require.Equal(t, codes.NotFound, status.Code(err))
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 
 	_, err = client.Vote(t.Context(), &pb.CreateVoteRequest{
 		Vote: &pb.Vote{Id: -1, VotingVariantVoteIds: []int32{-1}},
 	})
-	require.Equal(t, codes.NotFound, status.Code(err))
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 
-	votes, err := client.GetVotingVariantVotes(t.Context(), &pb.VotingRequest{Id: -1})
-	require.NoError(t, err)
-	require.Empty(t, votes.GetUserIds())
+	_, err = client.GetVotingVariantVotes(t.Context(), &pb.VotingRequest{Id: -1})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 func TestConcurrentPollBallots(t *testing.T) {
@@ -88,6 +87,13 @@ func TestConcurrentPollBallots(t *testing.T) {
 	}()
 
 	client := pb.NewVotingsClient(conn)
+	variant := &pb.VotingRequest{Id: ids[0]}
+	empty, err := client.GetVotingVariantVotes(ctx, variant)
+	require.NoError(t, err)
+	require.Empty(t, empty.GetUserIds())
+	variant.AfterUserId = -1
+	_, err = client.GetVotingVariantVotes(ctx, variant)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	request := &pb.VotingRequest{Id: id}
 	guest, err := client.GetVoting(t.Context(), request)
 	require.NoError(t, err)

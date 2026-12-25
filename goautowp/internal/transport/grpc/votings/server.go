@@ -42,6 +42,9 @@ func (s *Server) GetVoting(ctx context.Context, in *pb.VotingRequest) (*pb.Votin
 	}
 
 	id := in.GetId()
+	if id <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid voting id")
+	}
 
 	voting, variants, err := s.repository.Voting(ctx, id, userCtx.UserID)
 	if err != nil {
@@ -81,13 +84,21 @@ func (s *Server) GetVotingVariantVotes(
 	ctx context.Context,
 	in *pb.VotingRequest,
 ) (*pb.VotingVariantVotes, error) {
-	ids, err := s.repository.Votes(ctx, in.GetId())
+	if in.GetId() <= 0 || in.GetAfterUserId() < 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid variant or cursor")
+	}
+
+	ids, next, err := s.repository.Votes(ctx, in.GetId(), in.GetAfterUserId())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, "variant not found")
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &pb.VotingVariantVotes{
-		UserIds: ids,
+		UserIds: ids, NextAfterUserId: next,
 	}, nil
 }
 
@@ -98,7 +109,11 @@ func (s *Server) Vote(ctx context.Context, in *pb.CreateVoteRequest) (*emptypb.E
 	}
 
 	vote := in.GetVote()
+
 	id := vote.GetId()
+	if id <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid voting id")
+	}
 
 	success, err := s.repository.Vote(ctx, id, vote.GetVotingVariantVoteIds(), userCtx.UserID)
 	if errors.Is(err, votings.ErrInvalidVariants) {

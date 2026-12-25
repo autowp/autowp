@@ -1,6 +1,7 @@
 package votings
 
 import (
+	"database/sql"
 	"testing"
 
 	"github.com/autowp/goautowp/internal/schema"
@@ -70,6 +71,9 @@ func TestBallotCounts(t *testing.T) {
 	accepted, err = repo.Vote(ctx, 2, []int32{21, 20}, 7)
 	require.NoError(t, err)
 	require.True(t, accepted)
+	accepted, err = repo.Vote(ctx, 2, []int32{20, 21}, 7)
+	require.NoError(t, err)
+	require.True(t, accepted)
 	accepted, err = repo.Vote(ctx, 2, []int32{21}, 8)
 	require.NoError(t, err)
 	require.True(t, accepted)
@@ -130,7 +134,8 @@ func TestVotingExactExtremes(t *testing.T) {
 
 	require.InDelta(t, 99.9, variants[2].Percent, 0.001)
 
-	voters, err := repo.Votes(ctx, 10)
+	voters, next, err := repo.Votes(ctx, 10, 0)
+	require.Zero(t, next)
 	require.NoError(t, err)
 	require.Equal(t, []int64{3, 5, 9}, voters)
 }
@@ -157,4 +162,30 @@ func TestVotingTie(t *testing.T) {
 		require.True(t, variant.IsMax)
 		require.False(t, variant.IsMin)
 	}
+}
+
+func TestVoterPages(t *testing.T) {
+	t.Parallel()
+	repo := pollFixture(t)
+	ctx := t.Context()
+	_, err := repo.db.ExecContext(
+		ctx,
+		"INSERT INTO voting_variant_vote(voting_variant_id,user_id) SELECT 10,generate_series(1,51)",
+	)
+	require.NoError(t, err)
+	first, next, err := repo.Votes(ctx, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, first, 50)
+
+	last, end, err := repo.Votes(ctx, 10, next)
+	require.NoError(t, err)
+	require.Zero(t, end)
+	require.Equal(t, []int64{51}, last)
+
+	empty, _, err := repo.Votes(ctx, 11, 0)
+	require.NoError(t, err)
+	require.Empty(t, empty)
+
+	_, _, err = repo.Votes(ctx, 999, 0)
+	require.ErrorIs(t, err, sql.ErrNoRows)
 }
