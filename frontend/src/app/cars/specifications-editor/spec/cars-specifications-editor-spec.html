@@ -88,22 +88,14 @@
                               <option [value]="option.id">{{ option.name }}</option>
                             }
                           </select>
-                        } @else if (attr.typeId === AttrAttributeTypeId.INTEGER) {
+                        } @else if (
+                          attr.typeId === AttrAttributeTypeId.INTEGER || attr.typeId === AttrAttributeTypeId.FLOAT
+                        ) {
                           <input
                             id="spec-{{ item.id }}-{{ attr.id }}"
                             type="number"
                             class="form-control form-control-sm"
-                            [formField]="control.value"
-                            [class.is-invalid]="
-                              control.value().invalid() && (control.value().dirty() || control.value().touched())
-                            "
-                          />
-                        } @else if (attr.typeId === AttrAttributeTypeId.FLOAT) {
-                          <input
-                            id="spec-{{ item.id }}-{{ attr.id }}"
-                            type="number"
-                            class="form-control form-control-sm"
-                            [step]="attr.step"
+                            [step]="attr.typeId === AttrAttributeTypeId.FLOAT ? 'any' : '1'"
                             [formField]="control.value"
                             [class.is-invalid]="
                               control.value().invalid() && (control.value().dirty() || control.value().touched())

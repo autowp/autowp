@@ -40,7 +40,6 @@ import {ToastsService} from '../../../toasts/toasts.service';
 import {UserLink} from '../../../user/user/user-link';
 export interface APIAttrAttributeInSpecEditor extends AttrAttributeTreeItem {
   deep: number;
-  step: number;
   typeId: AttrAttributeType.Id;
   unitAbbr: string;
   unitName: string;
@@ -373,7 +372,6 @@ export class CarsSpecificationsEditorSpec {
         deep,
         description: getAttrDescriptionTranslation(item.description),
         name: getAttrsTranslation(item.name),
-        step: Math.pow(10, -item.precision),
         unitAbbr: item.unitId !== '0' ? getUnitAbbrTranslation(item.unitId) : '',
         unitName: item.unitId !== '0' ? getUnitNameTranslation(item.unitId) : '',
       });
