@@ -266,6 +266,9 @@ func TestModerVote(t *testing.T) {
 	}).Where(schema.PictureTableIDCol.Eq(pictureID)).Executor().ExecContext(ctx)
 	require.NoError(t, err)
 
+	_, err = client.DeleteModerVote(authCtx, &pb.DeleteModerVoteRequest{PictureId: pictureID})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+
 	_, err = client.UpdateModerVote(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.UpdateModerVoteRequest{PictureId: pictureID, Reason: "test", Vote: 1, Save: false},

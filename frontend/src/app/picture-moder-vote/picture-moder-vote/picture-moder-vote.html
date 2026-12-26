@@ -48,7 +48,7 @@
           </button>
         </div>
       </div>
-    } @else {
+    } @else if (picture.status !== PictureStatus.PICTURE_STATUS_REMOVING) {
       <button type="button" class="btn btn-secondary" [disabled]="pending()" (click)="cancelVotePicture(picture)">
         <ng-container i18n>Cancel my vote</ng-container>
       </button>

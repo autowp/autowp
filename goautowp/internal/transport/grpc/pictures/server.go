@@ -340,6 +340,15 @@ func (s *Server) DeleteModerVote(
 	pictureID := in.GetPictureId()
 
 	return s.editPicture(ctx, pictureID, func(change *pictureEdit) error {
+		currentStatus, err := change.edit.Status(ctx, pictureID)
+		if err != nil {
+			return moderationError(err)
+		}
+
+		if currentStatus == schema.PictureStatusRemoving {
+			return status.Error(codes.FailedPrecondition, "picture is queued for removal")
+		}
+
 		success, err := change.edit.DeleteModerVote(ctx, pictureID, userCtx.UserID)
 		if err != nil {
 			return moderationError(err)

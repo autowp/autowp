@@ -4,6 +4,7 @@ import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
+import {PictureStatus} from '@grpc/spec.pb';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbModal} from '@ng-bootstrap/ng-bootstrap';
 import {PictureModerVoteService} from '@services/picture-moder-vote';
 import {UserService} from '@services/user';
@@ -28,6 +29,8 @@ export class PictureModerVote implements OnInit {
   readonly #userService = inject(UserService);
   readonly #injector = inject(Injector);
   readonly #toastService = inject(ToastsService);
+
+  protected readonly PictureStatus = PictureStatus;
 
   readonly picture = input.required<Picture>();
 
