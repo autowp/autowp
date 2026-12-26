@@ -16,6 +16,7 @@ type ImageStorageNamingStrategyConfig struct {
 }
 
 type ImageStorageDirConfig struct {
+	StorageClass   string                           `yaml:"storage-class"`
 	NamingStrategy ImageStorageNamingStrategyConfig `yaml:"naming-strategy"`
 	Bucket         string                           `yaml:"bucket"`
 }

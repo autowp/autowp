@@ -102,6 +102,7 @@ func NewStorage(db *goqu.Database, config config.ImageStorageConfig) (*Storage, 
 			return nil, err
 		}
 
+		dir.storageClass = types.StorageClass(dirConfig.StorageClass)
 		dirs[dirName] = dir
 	}
 
@@ -1591,7 +1592,7 @@ func (s *Storage) reportUnlinked(
 
 	key := *item.Key
 	if moveToLostAndFound && prefix != "" && !strings.HasPrefix(key, prefix) {
-		if err := s.moveWithPrefix(ctx, bucket, key, prefix, out); err != nil {
+		if err := s.moveWithPrefix(ctx, dir, key, prefix, out); err != nil {
 			return fmt.Errorf("moveWithPrefix(%s, %s, %s): %w", bucket, key, prefix, err)
 		}
 
@@ -1606,9 +1607,10 @@ func (s *Storage) reportUnlinked(
 
 func (s *Storage) moveWithPrefix(
 	ctx context.Context,
-	bucket, key, prefix string,
+	dir *Dir, key, prefix string,
 	out io.Writer,
 ) error {
+	bucket := dir.Bucket()
 	copySource := bucket + "/" + key
 	dest := prefix + key
 
@@ -1622,10 +1624,11 @@ func (s *Storage) moveWithPrefix(
 	}
 
 	_, err = s3Client.CopyObject(ctx, &s3.CopyObjectInput{
-		Bucket:     &bucket,
-		CopySource: &copySource,
-		Key:        &dest,
-		ACL:        types.ObjectCannedACLPublicRead,
+		Bucket:       &bucket,
+		CopySource:   &copySource,
+		StorageClass: dir.storageClass,
+		Key:          &dest,
+		ACL:          types.ObjectCannedACLPublicRead,
 	})
 	if err != nil {
 		return fmt.Errorf("storage.moveWithPrefix: CopyObject: %w", err)

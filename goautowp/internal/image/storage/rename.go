@@ -84,10 +84,11 @@ func (s *Storage) renameImage(ctx context.Context, imageID int, options Generate
 	source := url.URL{Path: bucket + "/" + img.Filepath}
 
 	_, err = client.CopyObject(ctx, &s3.CopyObjectInput{
-		Bucket:     &bucket,
-		CopySource: aws.String(source.EscapedPath()),
-		Key:        &path,
-		ACL:        types.ObjectCannedACLPublicRead,
+		Bucket:       &bucket,
+		CopySource:   aws.String(source.EscapedPath()),
+		StorageClass: dir.storageClass,
+		Key:          &path,
+		ACL:          types.ObjectCannedACLPublicRead,
 	})
 	if err != nil {
 		return fmt.Errorf("rename image: CopyObject: %w", err)

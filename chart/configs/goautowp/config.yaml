@@ -66,6 +66,9 @@ languages:
 captcha: true
 mock-email-sender: false
 image-storage:
+  dirs:
+    format:
+      storage-class: STANDARD_IA
   s3:
     region: "US-East"
     endpoint: https://s3.wheelsage.org

@@ -192,6 +192,7 @@ func (s *Storage) putUpload(ctx context.Context, dir *Dir, upload imageUpload, p
 	_, err = client.PutObject(ctx, &s3.PutObjectInput{
 		Key:           &path,
 		Body:          upload.body,
+		StorageClass:  dir.storageClass,
 		Bucket:        &bucket,
 		ACL:           types.ObjectCannedACLPublicRead,
 		ContentType:   &upload.contentType,

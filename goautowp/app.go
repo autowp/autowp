@@ -814,6 +814,19 @@ func (s *Application) AuditDuplicates(ctx context.Context, after int64, sample u
 	return errutil.Wrap(f.Audit(ctx, after, sample, out), "audit duplicates")
 }
 
+func (s *Application) MigrateFormatStorageClass(
+	ctx context.Context,
+	options storage.FormatMigrationOptions,
+	out io.Writer,
+) error {
+	images, err := s.container.ImageStorage(ctx)
+	if err != nil {
+		return err
+	}
+
+	return errutil.Wrap(images.MigrateFormatStorageClass(ctx, options, out), "migrate thumbnail storage class")
+}
+
 func (s *Application) AuditImages(ctx context.Context, dir string, out io.Writer) error {
 	images, err := s.container.ImageStorage(ctx)
 	if err != nil {

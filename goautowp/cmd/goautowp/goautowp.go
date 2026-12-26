@@ -32,6 +32,8 @@ const (
 	imageStorageRecreateFlag  = "recreate"
 	imageStorageExtFlag       = "ext"
 	limitFlag                 = "limit"
+	afterFlag                 = "after"
+	dryRunFlag                = "dry-run"
 	loglevelFlag              = "loglevel"
 	ginmodeFlag               = "ginmode"
 	dirFlag                   = "dir"
@@ -121,6 +123,27 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 				Name:    "image-storage",
 				Aliases: []string{"images"},
 				Commands: []*cli.Command{
+					{
+						Name:  "migrate-format-storage-class",
+						Usage: "Apply the configured S3 storage class to existing thumbnails",
+						Flags: []cli.Flag{
+							&cli.StringFlag{Name: "prefix", Usage: "Only scan keys starting with this prefix"},
+							&cli.StringFlag{Name: afterFlag, Usage: "Resume after this object key (exclusive)"},
+							&cli.UintFlag{Name: limitFlag, Usage: "Maximum keys to scan (zero scans all)"},
+							&cli.BoolFlag{Name: dryRunFlag, Usage: "Count candidates without copying objects"},
+						},
+						Action: func(ctx context.Context, cmd *cli.Command) error {
+							ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+							defer cancel()
+
+							return autowpApp.MigrateFormatStorageClass(ctx, storage.FormatMigrationOptions{
+								Prefix: cmd.String("prefix"),
+								After:  cmd.String(afterFlag),
+								Limit:  cmd.Uint(limitFlag),
+								DryRun: cmd.Bool(dryRunFlag),
+							}, cmd.Writer)
+						},
+					},
 					{
 						Name: "audit", Usage: "Compare one image directory with its S3 inventory (read only)",
 						Flags: []cli.Flag{&cli.StringFlag{Name: dirFlag, Required: true}},
@@ -462,12 +485,12 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 						Usage: "Check duplicate index coverage and directed pairs (read only)",
 						Flags: []cli.Flag{
 							&cli.UintFlag{Name: "sample", Usage: "Maximum originals to download and hash"},
-							&cli.Int64Flag{Name: "after", Usage: "Sample picture IDs after this ID"},
+							&cli.Int64Flag{Name: afterFlag, Usage: "Sample picture IDs after this ID"},
 						},
 						Action: func(ctx context.Context, command *cli.Command) error {
 							return autowpApp.AuditDuplicates(
 								ctx,
-								command.Int64("after"),
+								command.Int64(afterFlag),
 								command.Uint("sample"),
 								command.Writer,
 							)
@@ -512,12 +535,12 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 						Usage: "Move social-network links out of the legacy users.url field into user_contact",
 						Flags: []cli.Flag{
 							&cli.BoolFlag{
-								Name:  "dry-run",
+								Name:  dryRunFlag,
 								Usage: "only report what would change",
 							},
 						},
 						Action: func(ctx context.Context, cmd *cli.Command) error {
-							return autowpApp.UsersBackfillContacts(ctx, cmd.Bool("dry-run"))
+							return autowpApp.UsersBackfillContacts(ctx, cmd.Bool(dryRunFlag))
 						},
 					},
 				},

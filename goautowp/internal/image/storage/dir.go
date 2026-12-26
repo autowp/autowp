@@ -4,11 +4,13 @@ import (
 	"errors"
 
 	"github.com/autowp/goautowp/internal/config"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
 var errUnknownNamingStrategy = errors.New("unknown naming strategy")
 
 type Dir struct {
+	storageClass   types.StorageClass
 	bucket         string
 	namingStrategy NamingStrategy
 }
