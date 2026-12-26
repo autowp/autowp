@@ -162,7 +162,7 @@ export class CatalogueVehicles {
         : undefined;
     },
     stream: ({
-      params: {isModer, item, page, routerLink, type},
+      params: {item, page, routerLink, type},
     }): Observable<{items: CatalogueListItem[]; paginator: Pages | undefined}> => {
       if (!item.isGroup) {
         return of({
@@ -191,7 +191,6 @@ export class CatalogueVehicles {
                 hasChildSpecs: true,
                 hasSpecs: true,
                 hasText: true,
-                inboxPicturesCount: isModer,
                 nameDefault: true,
                 nameHtml: true,
                 previewPictures: new PreviewPicturesRequest({
