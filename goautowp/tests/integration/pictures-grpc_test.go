@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"path"
 	"strconv"
 	"testing"
 	"time"
@@ -2151,12 +2152,14 @@ func TestGetPictures(t *testing.T) {
 			PictureItem:      &pb.PictureItemsRequest{},
 			DfDistance:       &pb.DfDistanceRequest{},
 			ImageGalleryFull: true,
+			PreviewLarge:     true,
 			Path:             &pb.PicturePathRequest{},
 		}, Limit: 100},
 	)
 	require.NoError(t, err)
 	require.Len(t, result.GetItems(), 1)
 	require.Equal(t, pictureID, result.GetItems()[0].GetId())
+	require.Equal(t, ".webp", path.Ext(result.GetItems()[0].GetPreviewLarge().GetSrc()))
 }
 
 func TestGetPictureWithPerspectivePrefix(t *testing.T) {

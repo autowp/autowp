@@ -170,6 +170,7 @@ image-storage:
       height: 120
       background: "#F5F5F5"
       strip: true
+      format: webp
     photo:
       fit-type: 2
       width: 555
@@ -223,7 +224,7 @@ image-storage:
       fit-type: 0
       width: 635
       strip: true
-      format: avif
+      format: webp
       quality: 60
     picture-gallery:
       fit-type: 2

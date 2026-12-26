@@ -3,6 +3,7 @@ package itemextractor
 import (
 	"context"
 	"database/sql"
+	"path"
 	"testing"
 	"time"
 
@@ -84,6 +85,7 @@ func TestItemLogosShareParallelFieldGroup(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, proto.Equal(imagemapper.FromStorage(source), result.GetLogo()))
 	require.True(t, proto.Equal(imagemapper.FromStorage(logo), result.GetLogo120()))
+	require.Equal(t, ".webp", path.Ext(result.GetLogo120().GetSrc()))
 	require.True(t, proto.Equal(imagemapper.FromStorage(brandicon), result.GetBrandicon()))
 	require.NotEqual(t, result.GetLogo120().GetId(), result.GetBrandicon().GetId())
 	require.True(t, proto.Equal(original, fields), "logo extraction must not mutate requested fields")
