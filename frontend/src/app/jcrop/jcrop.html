@@ -81,8 +81,8 @@
       [style.opacity]="imgOpacity()"
       [style.height.px]="displayHeight()"
       [style.width.px]="displayWidth()"
-      (load)="imageState.set('ready')"
-      (error)="imageState.set('error')"
+      (load)="imageResult.set({request, state: 'ready'})"
+      (error)="imageResult.set({request, state: 'error'})"
     />
   </div>
 }

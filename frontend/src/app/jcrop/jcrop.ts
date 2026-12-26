@@ -47,7 +47,6 @@ import {
   ElementRef,
   inject,
   input,
-  linkedSignal,
   output,
   signal,
   untracked,
@@ -78,6 +77,11 @@ export function cropSummary(crop: JcropCrop): CropSummary {
     aspect: `${pw}:${ph}`,
     resolution: `${Math.round(crop.w)}×${Math.round(crop.h)}`,
   };
+}
+
+interface CropImageRequest {
+  attempt: number;
+  src: string;
 }
 
 // #coordsFixed (below) returns a JcropCrop plus its own bottom-right corner (x2/y2) - #getCoordsCorner
@@ -233,10 +237,13 @@ export class Jcrop {
   readonly minSize = input.required<[number, number]>();
 
   protected readonly attempt = signal(0);
-  protected readonly imageRequest = computed(() => ({src: this.src(), attempt: this.attempt()}));
-  protected readonly imageState = linkedSignal({
-    source: this.imageRequest,
-    computation: (): 'error' | 'loading' | 'ready' => 'loading',
+  protected readonly imageRequest = computed<CropImageRequest>(() => ({src: this.src(), attempt: this.attempt()}));
+  protected readonly imageResult = signal<undefined | {request: CropImageRequest; state: 'error' | 'ready'}>(undefined);
+  protected readonly imageState = computed(() => {
+    // The parent can read ready() before Angular binds src on the new cropper.
+    const result = this.imageResult();
+    if (!result) return 'loading';
+    return result.request === this.imageRequest() ? result.state : 'loading';
   });
   readonly ready = computed(() => this.imageState() === 'ready');
   #gestureStart: FixedCrop | undefined;
