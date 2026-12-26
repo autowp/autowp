@@ -5,3 +5,9 @@
 .status-help {
   cursor: help;
 }
+
+app-moder-pictures-perspective-picker {
+  display: block;
+
+  --perspective-picker-max-width: 100%;
+}
