@@ -234,12 +234,28 @@ export class PictureDetails implements OnInit {
   protected readonly twinsData = computed(() =>
     this.twinsResource.hasValue() ? this.twinsResource.value() : undefined,
   );
-  protected readonly brandsData = computed(() =>
-    this.brandsResource.hasValue() ? this.brandsResource.value() : undefined,
-  );
   protected readonly pictureItemsData = computed(() =>
     this.pictureItemsResource.hasValue() ? this.pictureItemsResource.value() : undefined,
   );
+
+  protected readonly editableItems = computed(() => {
+    const items = new Map<string, {depth: number; id: string; nameHtml: string}>();
+    const brands = new Map<string, {id: string; nameHtml: string}>();
+    for (const {item, itemId} of this.pictureItemsData() ?? []) {
+      if (item?.itemTypeId === ItemType.ITEM_TYPE_BRAND) {
+        brands.set(itemId, item);
+      } else {
+        items.set(itemId, {id: itemId, nameHtml: item?.nameHtml ?? '', depth: item?.route.length ?? 0});
+      }
+    }
+    if (this.brandsResource.hasValue()) {
+      for (const brand of this.brandsResource.value()) {
+        items.delete(brand.id);
+        brands.set(brand.id, brand);
+      }
+    }
+    return [...Array.from(items.values()).sort((a, b) => b.depth - a.depth), ...brands.values()];
+  });
 
   protected readonly contentItems = computed(() =>
     (this.pictureItemsData() ?? []).filter((item) => item.type === PictureItemType.PICTURE_ITEM_CONTENT),

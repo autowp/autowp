@@ -573,23 +573,13 @@
               <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
               <a i18n [routerLink]="['/moder/pictures', picture.id]">Edit picture №{{ picture.id }}</a>
             </p>
-            @if (pictureItemsData(); as items) {
-              @for (item of items; track item.itemId) {
-                <p>
-                  <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
-                  <a [routerLink]="['/moder/items/item', item.itemId]">
-                    <ng-container i18n>Edit item</ng-container>&ngsp;<span [innerHTML]="item.item?.nameHtml"></span>
-                  </a>
-                </p>
-              }
-              @for (brand of brandsData(); track brand.id) {
-                <p>
-                  <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
-                  <a [routerLink]="['/moder/items/item', brand.id]">
-                    <ng-container i18n>Edit item</ng-container>&ngsp;<span [innerHTML]="brand.nameHtml"></span>
-                  </a>
-                </p>
-              }
+            @for (item of editableItems(); track item.id) {
+              <p>
+                <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
+                <a [routerLink]="['/moder/items/item', item.id]">
+                  <ng-container i18n>Edit item</ng-container>&ngsp;<span [innerHTML]="item.nameHtml"></span>
+                </a>
+              </p>
             }
           </div>
         </div>
