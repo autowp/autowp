@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"cloud.google.com/go/civil"
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/pictures"
@@ -2728,6 +2729,58 @@ func TestNewbox(t *testing.T) {
 	require.Equal(t, newbox.GetCurrentDate().String(), legacy.GetCurrentDate().String())
 	require.Positive(t, newbox.GetCurrentCount())
 	require.Equal(t, newbox.GetPaginator().GetTotalItemCount(), newbox.GetCurrentCount())
+}
+
+func TestNewboxLocalizedGroupName(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	token, err := cnt.Keycloak().
+		Login(ctx, keycloakClientID, "", cnt.Config().Keycloak.Realm, adminUsername, adminPassword)
+	require.NoError(t, err)
+
+	authCtx := metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken)
+	itemID := createItem(t, &pb.Item{Name: "Samotlor-NN", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE})
+	_, err = pb.NewItemsClient(conn).UpdateItemLanguage(authCtx, &pb.ItemLanguage{
+		ItemId: itemID, Language: schema.RussianLanguageCode, Name: "Самотлор-НН",
+	})
+	require.NoError(t, err)
+
+	db, err := cnt.GoquDB(ctx)
+	require.NoError(t, err)
+	// Three pictures form an item group. Use a separate day from concurrent uploads.
+	day := time.Date(1950, 1, 1, 12, 0, 0, 0, time.UTC).AddDate(0, 0, int(itemID%10000))
+
+	for range 3 {
+		id := createPicture(
+			t,
+			"../testdata/images/test.jpg",
+			pictureshttp.PicturePostForm{ItemID: itemID},
+			token.AccessToken,
+		)
+		_, err = db.Update(schema.PictureTable).Set(goqu.Record{
+			schema.PictureTableStatusColName:         schema.PictureStatusAccepted,
+			schema.PictureTableAcceptDatetimeColName: day,
+		}).Where(schema.PictureTableIDCol.Eq(id)).Executor().ExecContext(ctx)
+		require.NoError(t, err)
+	}
+
+	result, err := pb.NewPicturesClient(conn).GetNewbox(authCtx, &pb.NewboxRequest{
+		Language: schema.RussianLanguageCode,
+		Date:     util.DateToGrpcDate(civil.DateOf(day)),
+	})
+	require.NoError(t, err)
+
+	for _, group := range result.GetGroups() {
+		if item := group.GetItem(); item.GetId() == itemID {
+			require.Contains(t, item.GetNameHtml(), "Самотлор-НН")
+			require.ElementsMatch(t, []string{"Samotlor-NN"}, item.GetOtherNames())
+
+			return
+		}
+	}
+
+	t.Fatal("expected a group for the localized item")
 }
 
 func TestInboxCount(t *testing.T) {

@@ -2789,7 +2789,7 @@ func (s *Server) newboxGroups(
 
 	itemFields := pb.ItemFields{
 		NameHtml:    true,
-		NameDefault: true,
+		OtherNames:  true,
 		Description: true,
 		Design:      true,
 		SpecsRoute:  true,
@@ -2841,7 +2841,7 @@ func (s *Server) newboxGroups(
 	if len(itemGroupIDs) > 0 {
 		itemRows, _, err := s.itemRepository.List(
 			ctx,
-			&query.ItemListOptions{ItemIDs: itemGroupIDs},
+			&query.ItemListOptions{ItemIDs: itemGroupIDs, Language: lang},
 			repoItemFields,
 			items.OrderByNone,
 			false,

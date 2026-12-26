@@ -9,8 +9,8 @@
         }"
       />
     </h3>
-    @if (item.nameDefault) {
-      <h4>{{ item.nameDefault }}</h4>
+    @for (name of item.otherNames; track name) {
+      <h4>{{ name }}</h4>
     }
     <div class="row">
       @for (picture of pictures(); track picture) {
