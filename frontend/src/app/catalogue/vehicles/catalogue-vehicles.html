@@ -21,33 +21,41 @@
       }
     }
     @if (isModer()) {
-      <p>
-        <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
-        <a class="me-1" i18n [routerLink]="['/moder/items/item', item.id]">edit</a>
+      <p class="d-flex flex-wrap column-gap-3 row-gap-1">
+        <span>
+          <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
+          <a i18n [routerLink]="['/moder/items/item', item.id]">edit</a>
+        </span>
         @if (canAddItem(); as canAddItem) {
           @if (canAddItem && item.isGroup) {
-            <i class="bi bi-plus me-1" aria-hidden="true"></i>
-            <a
-              class="me-1 text-lowercase"
-              routerLink="/moder/items/new"
-              [queryParams]="{item_type_id: item.itemTypeId, parent_id: item.id}"
-              >{{ getItemTypeTranslation(item.itemTypeId, 'add-sub-item') }}</a
-            >
+            <span>
+              <i class="bi bi-plus me-1" aria-hidden="true"></i>
+              <a
+                class="text-lowercase"
+                routerLink="/moder/items/new"
+                [queryParams]="{item_type_id: item.itemTypeId, parent_id: item.id}"
+                >{{ getItemTypeTranslation(item.itemTypeId, 'add-sub-item') }}</a
+              >
+            </span>
           }
         }
         @if (canAcceptPicture(); as canAcceptPicture) {
           @if (canAcceptPicture && item.inboxPicturesCount && item.inboxPicturesCount > 0) {
-            <i class="bi bi-grid-3x2-gap-fill me-1" aria-hidden="true"></i>
-            <a class="me-1" routerLink="/moder/pictures" [queryParams]="{item_id: item.id, status: 'inbox'}">
-              <ng-container i18n>inbox</ng-container> ({{ item.inboxPicturesCount }})
-            </a>
+            <span>
+              <i class="bi bi-grid-3x2-gap-fill me-1" aria-hidden="true"></i>
+              <a routerLink="/moder/pictures" [queryParams]="{item_id: item.id, status: 'inbox'}">
+                <ng-container i18n>inbox</ng-container> ({{ item.inboxPicturesCount }})
+              </a>
+            </span>
           }
         }
         @if (item.commentsAttentionsCount) {
-          <i class="bi bi-chat-fill me-1" aria-hidden="true"></i>
-          <a routerLink="/moder/comments" [queryParams]="{pictures_of_item_id: item.id, moderator_attention: 1}">
-            <ng-container i18n>comments</ng-container> ({{ item.commentsAttentionsCount }})
-          </a>
+          <span>
+            <i class="bi bi-chat-fill me-1" aria-hidden="true"></i>
+            <a routerLink="/moder/comments" [queryParams]="{pictures_of_item_id: item.id, moderator_attention: 1}">
+              <ng-container i18n>comments</ng-container> ({{ item.commentsAttentionsCount }})
+            </a>
+          </span>
         }
       </p>
     }
