@@ -84,6 +84,7 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.GET("/api/v3/project", handle)
 	router.GET("/api/v3/statistics/pulse", handle)
 	router.GET("/api/v3/donations/transactions", handle)
+	router.GET("/api/v3/donations/vehicle-of-the-day", handle)
 	router.GET("/api/v3/articles", handle)
 	router.GET("/api/v3/articles/:catname", handle)
 	router.GET("/api/v3/autowp/recaptcha-config", handle)

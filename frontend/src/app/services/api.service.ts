@@ -33,8 +33,6 @@ const PUBLIC_GRPC_PATH_PREFIXES = [
   '/goautowp.Statistics/GetAboutData',
   '/goautowp.Statistics/GetPulse',
   '/goautowp.Map/GetPoints',
-  '/goautowp.Donations/GetVODData',
-  '/goautowp.Donations/GetTransactions',
   '/goautowp.Attrs/GetSpecifications',
   '/goautowp.Attrs/GetChildSpecifications',
   '/goautowp.Attrs/GetChartParameters',

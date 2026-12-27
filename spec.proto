@@ -361,7 +361,9 @@ service Statistics {
 }
 
 service Donations {
-  rpc GetVODData(google.protobuf.Empty) returns (VODDataResponse) {}
+  rpc GetVODData(google.protobuf.Empty) returns (VODDataResponse) {
+    option (google.api.http) = {get: "/v3/donations/vehicle-of-the-day"};
+  }
   rpc GetTransactions(google.protobuf.Empty) returns (DonationsTransactionsResponse) {
     option (google.api.http) = {get: "/v3/donations/transactions"};
   }
@@ -2738,13 +2740,13 @@ message DonationsTransactionsResponse {
 }
 
 message VODDataResponse {
-  repeated VODDataDate dates = 1;
-  int32 sum = 2;
+  repeated VODDataDate dates = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 sum = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message VODDataDate {
-  google.protobuf.Timestamp date = 1;
-  bool free = 2;
+  google.protobuf.Timestamp date = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool free = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AboutDataResponse {

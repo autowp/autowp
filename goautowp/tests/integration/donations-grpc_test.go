@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/schema"
@@ -27,6 +28,24 @@ func TestGetVODData(t *testing.T) {
 	require.NotEmpty(t, r)
 	require.NotEmpty(t, r.GetDates())
 	require.NotEmpty(t, r.GetSum())
+
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	res := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v3/donations/vehicle-of-the-day", nil)
+	router.ServeHTTP(res, req)
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var calendar pb.VODDataResponse
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &calendar))
+	require.Equal(t, r.GetSum(), calendar.GetSum())
+	require.Len(t, calendar.GetDates(), len(r.GetDates()))
+
+	for _, day := range calendar.GetDates() {
+		require.NotNil(t, day.GetDate())
+		require.Equal(t, "00:00:00", day.GetDate().AsTime().Format(time.TimeOnly))
+	}
 }
 
 func TestGetTransactions(t *testing.T) {

@@ -3,27 +3,30 @@ import type {Item, User, VODDataResponse} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, formatDate} from '@angular/common';
+import {HttpClient} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, signal} from '@angular/core';
 import {rxResource, toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, ItemRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {API_ORIGIN} from '@services/api-origin';
+import {SKIP_AUTH_HEADER} from '@services/api.service';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {timestampToDate} from '@utils/timestamp';
 import {RemarkModule} from 'ngx-remark';
 import {combineLatest, distinctUntilChanged, firstValueFrom, forkJoin, map, of, shareReplay, switchMap} from 'rxjs';
 
 import {usdToRub} from '../../currencies';
 import {ItemOfDayCard} from '../../item-of-day/item-of-day/item-of-day-card';
 import {ToastsService} from '../../toasts/toasts.service';
-import {DonateService} from '../donate.service';
 import {positiveParam} from './vod-params';
 
+const CALENDAR_PATH = 'donations/vehicle-of-the-day';
 const VOD_TIMEZONE = 'UTC';
 
 @Component({
@@ -35,7 +38,8 @@ const VOD_TIMEZONE = 'UTC';
 export class DonateVod implements OnInit {
   readonly #route = inject(ActivatedRoute);
   protected readonly auth = inject(AuthService);
-  readonly #donateService = inject(DonateService);
+  readonly #http = inject(HttpClient);
+  readonly #api = inject(API_ORIGIN);
   readonly #pageEnv = inject(PageEnvService);
   protected readonly locale = inject(LOCALE_ID);
   readonly #languageService = inject(LanguageService);
@@ -78,10 +82,7 @@ export class DonateVod implements OnInit {
   protected readonly userID$ = this.#user$.pipe(map((user) => (user ? user.id : null)));
 
   protected readonly checking = signal(false);
-  protected readonly calendarResource = rxResource({
-    id: 'donate-vod-calendar',
-    stream: () => this.#donateService.getVOD$(),
-  });
+  protected readonly calendarResource = publicApiResource<VODDataResponse.AsProtobufJSON>(() => ({url: CALENDAR_PATH}));
   protected readonly vod$ = toObservable(
     computed(() => (this.calendarResource.hasValue() ? this.calendarResource.value() : null)),
   );
@@ -89,7 +90,7 @@ export class DonateVod implements OnInit {
   protected readonly dates$ = combineLatest([this.vod$, this.date$]).pipe(
     map(([vod, currentDate]) =>
       (vod?.dates ?? []).map((d) => {
-        const date = timestampToDate(d.date);
+        const date = d.date;
         const value = date ? formatDate(date, 'yyyy-MM-dd', this.locale, VOD_TIMEZONE) : null;
         return {
           active: value === currentDate,
@@ -168,7 +169,14 @@ export class DonateVod implements OnInit {
     this.checking.set(true);
     try {
       const [current, vehicle] = await firstValueFrom(
-        forkJoin([this.#donateService.getVOD$(), this.#loadItem(item.id)]),
+        forkJoin([
+          this.#http.get<VODDataResponse.AsProtobufJSON>(this.#api + '/api/v3/' + CALENDAR_PATH, {
+            cache: 'no-store',
+            headers: {[SKIP_AUTH_HEADER]: '1'},
+            transferCache: false,
+          }),
+          this.#loadItem(item.id),
+        ]),
       );
       this.calendarResource.set(current);
       if (vehicle.id !== this.#itemID() || vehicle.id !== item.id) {
@@ -207,9 +215,9 @@ export class DonateVod implements OnInit {
     );
   }
 
-  #available(vod: VODDataResponse, value: string): boolean {
+  #available(vod: VODDataResponse.AsProtobufJSON, value: string): boolean {
     return (vod.dates ?? []).some((d) => {
-      const date = timestampToDate(d.date);
+      const date = d.date;
       return d.free && date && formatDate(date, 'yyyy-MM-dd', this.locale, VOD_TIMEZONE) === value;
     });
   }

@@ -21,7 +21,8 @@ Angular может получить статью по HTTP,
 | `Achievements.GetAchievementStats` | Каталог достижений | `GET /api/v3/achievements/statistics` | — |
 | `Achievements.GetUserAchievements` | Награды и прогресс в профиле | `GET /api/v3/users/{user_id}/achievements` | Данные профиля |
 | `Statistics.GetAboutData` | О проекте | `GET /api/v3/project` | Профили участников |
-| `Donations.GetTransactions` | Журнал пожертвований | `GET /api/v3/donations/transactions` | Профили жертвователей |
+| `Donations.GetTransactions` | Журнал пожертвований и блок на главной | `GET /api/v3/donations/transactions` | Профили жертвователей |
+| `Donations.GetVODData` | Календарь платного выбора автомобиля дня и проверка перед оплатой | `GET /api/v3/donations/vehicle-of-the-day` | Проверка автомобиля |
 | `Statistics.GetPulse` | Пульс | `GET /api/v3/statistics/pulse?period=MONTH` | Профили участников |
 | `Attrs.GetChartParameters`, `Attrs.GetChartData` | Графики характеристик | `GET /api/v3/specification-charts`, `GET /api/v3/specification-charts/{id}` | — |
 | `Items.GetSpecs` | Справочник спецификаций | `GET /api/v3/items/specs` | `SpecService` ещё вызывает этот RPC для двух форм модерации |
@@ -98,6 +99,13 @@ Angular может получить статью по HTTP,
 Leaflet передаёт границы в порядке запад, юг, восток, север. В режиме объектов
 `HttpClient.get` включён в существующий поток событий карты: `switchMap` отменяет запрос
 при смене режима или области просмотра. Язык берём из текущей версии сайта.
+
+## Календарь автомобиля дня
+
+Дату из JSON форматируем в UTC и для показа, и для параметра `date` в ссылке и платёжной форме.
+Перед переходом к оплате клиент повторно получает календарь в обход кэша и параллельно проверяет
+автомобиль. Переход возможен, пока выбранная дата свободна, автомобиль подходит, а цена совпадает
+с суммой в форме.
 
 ## Голосования
 
