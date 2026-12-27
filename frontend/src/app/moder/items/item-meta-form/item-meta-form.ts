@@ -1,5 +1,5 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {PictureItem, Spec} from '@grpc/spec.pb';
+import type {Item, PictureItem, Spec} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {Observable} from 'rxjs';
 
@@ -15,10 +15,8 @@ import {
   output,
 } from '@angular/core';
 import {disabled, form, FormField, hidden, maxLength, validate} from '@angular/forms/signals';
-import {LatLng} from '@grpc/google/type/latlng.pb';
-import {Item, ItemType, VehicleType} from '@grpc/spec.pb';
+import {ItemType, VehicleType} from '@grpc/spec.pb';
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
-import {BoolValue, Int32Value} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {SpecService} from '@services/spec';
 import {VehicleTypeService} from '@services/vehicle-type';
@@ -105,35 +103,33 @@ interface ItemMetaFormAPISpec {
   short_name: string;
 }
 
-export function itemMetaFormResultsToAPIItem(result: ItemMetaFormResult): Item {
-  return new Item({
-    beginModelYear: result.model_years?.begin_year ?? undefined,
-    beginModelYearFraction: result.model_years?.begin_year_fraction,
-    beginMonth: result.begin?.month ?? undefined,
-    beginYear: result.begin?.year ?? undefined,
+export function itemMetadata(result: ItemMetaFormResult) {
+  return {
+    beginModelYear: result.model_years?.begin_year ?? 0,
+    beginModelYearFraction: result.model_years?.begin_year_fraction ?? '',
+    beginMonth: result.begin?.month ?? 0,
+    beginYear: result.begin?.year ?? 0,
     body: result.body,
     catname: result.catname,
-    endModelYear: result.model_years?.end_year ?? undefined,
-    endModelYearFraction: result.model_years?.end_year_fraction,
-    endMonth: result.end?.month ?? undefined,
-    endYear: result.end?.year ?? undefined,
+    endModelYear: result.model_years?.end_year ?? 0,
+    endModelYearFraction: result.model_years?.end_year_fraction ?? '',
+    endMonth: result.end?.month ?? 0,
+    endYear: result.end?.year ?? 0,
     fullName: result.full_name,
     isConcept: result.is_concept === 'inherited' ? false : result.is_concept,
     isConceptInherit: result.is_concept === 'inherited',
     isGroup: result.is_group,
-    location: result.point
-      ? new LatLng({latitude: result.point.lat ?? undefined, longitude: result.point.lng ?? undefined})
-      : undefined,
+    location:
+      result.point?.lat != null && result.point.lng != null
+        ? {latitude: result.point.lat, longitude: result.point.lng}
+        : null,
     name: result.name,
-    produced:
-      result.produced?.count !== null && result.produced?.count !== undefined
-        ? new Int32Value({value: result.produced.count})
-        : undefined,
+    produced: result.produced?.count ?? null,
     producedExactly: result.produced?.exactly ?? false,
-    specId: result.spec_id === 'inherited' ? undefined : (result.spec_id ?? undefined),
+    specId: result.spec_id === 'inherited' ? 0 : (result.spec_id ?? 0),
     specInherit: result.spec_id === 'inherited',
-    today: result.end?.today == null ? undefined : new BoolValue({value: result.end.today}),
-  });
+    today: result.end?.today ?? null,
+  } satisfies Partial<Item.AsProtobufJSON>;
 }
 
 function localizeInherited(parentIsConcept: null | ParentIsConcept) {

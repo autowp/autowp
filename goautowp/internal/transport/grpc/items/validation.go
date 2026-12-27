@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -16,6 +18,9 @@ import (
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/autowp/goautowp/internal/validation"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -642,4 +647,40 @@ func (v *itemValidation) validateLocation() {
 	if !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
 		v.add(locationField, "invalid coordinates")
 	}
+}
+
+// JSON PATCH expands location into leaf paths. The repository replaces the coordinate pair together.
+func itemUpdateMask(mask *fieldmaskpb.FieldMask) (*fieldmaskpb.FieldMask, error) {
+	const (
+		latitude  = "location.latitude"
+		longitude = "location.longitude"
+	)
+
+	paths := mask.GetPaths()
+	if len(paths) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "empty item update mask")
+	}
+
+	if !slices.ContainsFunc(paths, func(path string) bool { return strings.HasPrefix(path, "location.") }) {
+		return mask, nil
+	}
+
+	if !slices.Contains(paths, latitude) || !slices.Contains(paths, longitude) {
+		return nil, status.Error(codes.InvalidArgument, "location requires latitude and longitude")
+	}
+
+	result := make([]string, 0, len(paths))
+	for _, path := range paths {
+		switch path {
+		case locationField, latitude, longitude:
+		default:
+			if strings.HasPrefix(path, "location.") {
+				return nil, status.Error(codes.InvalidArgument, "unknown location field")
+			}
+
+			result = append(result, path)
+		}
+	}
+
+	return &fieldmaskpb.FieldMask{Paths: append(result, locationField)}, nil
 }

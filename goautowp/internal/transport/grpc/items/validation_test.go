@@ -119,3 +119,16 @@ func TestGetItemParentsDenialLogFields(t *testing.T) {
 		})
 	}
 }
+
+func TestItemLocationUpdateMask(t *testing.T) {
+	t.Parallel()
+
+	mask, err := itemUpdateMask(
+		&fieldmaskpb.FieldMask{Paths: []string{"name", "location.longitude", "location.latitude"}},
+	)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"name", "location"}, mask.GetPaths())
+
+	_, err = itemUpdateMask(&fieldmaskpb.FieldMask{Paths: []string{"location.latitude"}})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+}

@@ -15,8 +15,8 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {distinctUntilChanged, filter, map, startWith} from 'rxjs';
 
@@ -29,7 +29,7 @@ interface SvcPathItem {
 @Service()
 export class CategoriesService {
   readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #catalogue = inject(CatalogueDetailsApi);
 
   readonly #route = inject(ActivatedRoute);
   readonly #authenticated = inject(AuthService).authenticated;
@@ -52,7 +52,7 @@ export class CategoriesService {
     id: `categories-category-data-${this.key}-${this.#location().details ? 'details' : 'media'}${this.#authenticated() ? '-auth' : ''}`,
     params: () => authenticatedParams(this.#authenticated(), this.#location()),
     stream: ({params}) =>
-      this.#itemsClient
+      this.#catalogue
         .getPath(
           new PathRequest({
             catname: params.category,

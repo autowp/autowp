@@ -1,15 +1,14 @@
 import type {OnInit} from '@angular/core';
-import type {TopPersonsList} from '@grpc/spec.pb';
+import type {ItemOfDay, TopPersonsList} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemOfDayRequest, PictureItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
-import {skipAuthMetadata} from '@services/api.service';
+import {Item, PictureItemType} from '@grpc/spec.pb';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {item as itemFromJson} from '@services/picture-json';
 import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -44,7 +43,6 @@ import {IndexTwins} from './twins/index-twins';
 })
 export class HomePage implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #userService = inject(UserService);
 
@@ -67,18 +65,16 @@ export class HomePage implements OnInit {
     },
   ];
 
-  protected readonly itemOfDayResource = rxResource({
-    id: 'index-item-of-day',
-    stream: () =>
-      this.#itemsClient.getItemOfDay(
-        new ItemOfDayRequest({language: this.#languageService.language}),
-        skipAuthMetadata(),
-      ),
-  });
+  protected readonly itemOfDayResource = publicApiResource<ItemOfDay.AsProtobufJSON>(() => ({
+    url: 'catalogue/vehicle-of-the-day',
+    params: {language: this.#languageService.language},
+  }));
 
-  protected readonly itemOfDay = computed(() =>
-    this.itemOfDayResource.hasValue() ? this.itemOfDayResource.value() : undefined,
-  );
+  protected readonly itemOfDay = computed(() => {
+    if (!this.itemOfDayResource.hasValue()) return undefined;
+    const value = this.itemOfDayResource.value();
+    return {userId: value.userId, item: value.item ? new Item(itemFromJson(value.item)) : undefined};
+  });
   protected readonly userResource = rxResource({
     id: 'index-item-of-day-user',
     params: () => this.itemOfDay()?.userId,

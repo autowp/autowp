@@ -1,13 +1,14 @@
-import type {User} from '@grpc/spec.pb';
+import type {TopSpecsContributions, User} from '@grpc/spec.pb';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {TopSpecsContributionsRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {Item} from '@grpc/spec.pb';
 import {LanguageService} from '@services/language';
+import {item as itemFromJson} from '@services/picture-json';
+import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -26,60 +27,47 @@ type RawSpecsCarItem = Omit<CatalogueListItem, 'contributors'> & {contributorIds
 })
 export class IndexSpecsCars {
   readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
   readonly #userService = inject(UserService);
 
-  protected readonly rawItemsResource = rxResource({
-    // GetTopSpecsContributions always returns the same anonymous snapshot, even for moderators.
-    id: 'index-specs-cars',
-    stream: () =>
-      this.#itemsClient
-        .getTopSpecsContributions(new TopSpecsContributionsRequest({language: this.#languageService.language}))
-        .pipe(
-          map((response) =>
-            (response.items ?? []).map((item): RawSpecsCarItem => {
-              return {
-                acceptedPicturesCount: item.acceptedPicturesCount,
-                canEditSpecs: item.canEditSpecs,
-                categories: item.categories,
-                childsCounts: item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
-                contributorIds: (item.specsContributors ?? []).map((contributor) => contributor.userId),
-                description: item.description,
-                design: item.design,
-                details: {
-                  count: item.childsCount,
-                  routerLink: item.route,
-                },
-                engineVehicles: item.engineVehicles,
-                hasText: item.hasText,
-                id: item.id,
-                itemTypeId: item.itemTypeId,
-                nameDefault: item.nameDefault,
-                nameHtml: item.nameHtml,
-                picturesRouterLink: item.route.concat(['pictures']),
-                previewPictures: {
-                  ...cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
-                  largeFormat: false,
-                },
-                produced: item.produced?.value,
-                producedExactly: item.producedExactly,
-                specsRouterLink: item.specsRoute,
-                twinsGroups: item.twins,
-              };
-            }),
-          ),
-        ),
-  });
+  protected readonly rawItemsResource = publicApiResource<TopSpecsContributions.AsProtobufJSON>(() => ({
+    url: 'catalogue/top-specification-contributions',
+    params: {language: this.#languageService.language},
+  }));
 
-  // Chained off the flat rawItemsResource rather than resolved inline there: a raw Observable
-  // (getUser$) created per item and consumed via `| async` only once the template renders each
-  // item would race Angular's SSR whenStable() check the same way the Articles list author lookup
-  // did — the outer resource's pending task completes before the deferred change-detection pass
-  // that would subscribe to it. Chaining this resource off rawItemsResource keeps the lookup
-  // inside Angular's pending-task tracking instead.
-  readonly #rawItemsData = computed(() =>
-    this.rawItemsResource.hasValue() ? this.rawItemsResource.value() : undefined,
-  );
+  readonly #rawItemsData = computed(() => {
+    if (!this.rawItemsResource.hasValue()) return undefined;
+    return (this.rawItemsResource.value().items ?? []).map((entry): RawSpecsCarItem => {
+      const item = new Item(itemFromJson(entry));
+      return {
+        acceptedPicturesCount: item.acceptedPicturesCount,
+        canEditSpecs: item.canEditSpecs,
+        categories: item.categories,
+        childsCounts: item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
+        contributorIds: (item.specsContributors ?? []).map((contributor) => contributor.userId),
+        description: item.description,
+        design: item.design,
+        details: {
+          count: item.childsCount,
+          routerLink: item.route,
+        },
+        engineVehicles: item.engineVehicles,
+        hasText: item.hasText,
+        id: item.id,
+        itemTypeId: item.itemTypeId,
+        nameDefault: item.nameDefault,
+        nameHtml: item.nameHtml,
+        picturesRouterLink: item.route.concat(['pictures']),
+        previewPictures: {
+          ...cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
+          largeFormat: false,
+        },
+        produced: item.produced?.value,
+        producedExactly: item.producedExactly,
+        specsRouterLink: item.specsRoute,
+        twinsGroups: item.twins,
+      };
+    });
+  });
 
   readonly #contributorsResource = rxResource({
     id: 'index-specs-cars-contributors',

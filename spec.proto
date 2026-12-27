@@ -350,7 +350,9 @@ service Rating {
 }
 
 service Items {
-  rpc GetItemOfDay(ItemOfDayRequest) returns (ItemOfDay) {}
+  rpc GetItemOfDay(ItemOfDayRequest) returns (ItemOfDay) {
+    option (google.api.http) = {get: "/v3/catalogue/vehicle-of-the-day"};
+  }
   rpc GetBrands(GetBrandsRequest) returns (BrandsList) {
     option (google.api.http) = {get: "/v3/brands"};
   }
@@ -375,9 +377,21 @@ service Items {
   rpc GetTopTwinsBrandsList(GetTopTwinsBrandsListRequest) returns (TopTwinsBrandsList) {
     option (google.api.http) = {get: "/v3/twins/brands/top"};
   }
-  rpc GetTopSpecsContributions(TopSpecsContributionsRequest) returns (TopSpecsContributions) {}
-  rpc CreateItem(CreateItemRequest) returns (ItemID) {}
-  rpc UpdateItem(UpdateItemRequest) returns (google.protobuf.Empty) {}
+  rpc GetTopSpecsContributions(TopSpecsContributionsRequest) returns (TopSpecsContributions) {
+    option (google.api.http) = {get: "/v3/catalogue/top-specification-contributions"};
+  }
+  rpc CreateItem(CreateItemRequest) returns (ItemID) {
+    option (google.api.http) = {
+      post: "/v3/items"
+      body: "*"
+    };
+  }
+  rpc UpdateItem(UpdateItemRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/v3/items/{item.id}"
+      body: "item"
+    };
+  }
   rpc Item(ItemRequest) returns (.goautowp.Item) {}
   rpc List(ItemsRequest) returns (ItemList) {}
   rpc GetItemsFirstChars(ItemsFirstCharsRequest) returns (AlphaResponse) {
@@ -449,8 +463,12 @@ service Items {
   rpc GetStats(google.protobuf.Empty) returns (StatsResponse) {
     option (google.api.http) = {get: "/v3/catalogue/statistics"};
   }
-  rpc GetBrandNewItems(NewItemsRequest) returns (NewItemsResponse) {}
-  rpc GetNewItems(NewItemsRequest) returns (NewItemsResponse) {}
+  rpc GetBrandNewItems(NewItemsRequest) returns (NewItemsResponse) {
+    option (google.api.http) = {get: "/v3/brands/{item_id}/new-items"};
+  }
+  rpc GetNewItems(NewItemsRequest) returns (NewItemsResponse) {
+    option (google.api.http) = {get: "/v3/items/{item_id}/new-items"};
+  }
   rpc GetItemParent(ItemParentsRequest) returns (ItemParent) {
     option (google.api.http) = {get: "/v3/items/{options.item_id}/parents/{options.parent_id}"};
   }
@@ -496,7 +514,12 @@ service Items {
       body: "*"
     };
   }
-  rpc GetPath(PathRequest) returns (PathResponse) {}
+  rpc GetPath(PathRequest) returns (PathResponse) {
+    option (google.api.http) = {
+      post: "/v3/categories/paths/resolve"
+      body: "*"
+    };
+  }
   rpc GetAlpha(google.protobuf.Empty) returns (AlphaResponse) {
     option (google.api.http) = {get: "/v3/catalogue/vehicle-initials"};
   }
@@ -2013,11 +2036,11 @@ message GetTopTwinsBrandsListRequest {
 }
 
 message TopSpecsContributionsRequest {
-  string language = 1;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message TopSpecsContributions {
-  repeated Item items = 1;
+  repeated Item items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetTopCategoriesListRequest {
@@ -2273,7 +2296,7 @@ message AltName {
 }
 
 message ItemID {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message SuppressAuthorRequest {
@@ -2321,10 +2344,10 @@ message SaveItemLinksRequest {
 }
 
 message UpdateItemRequest {
-  Item item = 1;
-  repeated int64 previous_vehicle_type_ids = 3;
+  Item item = 1 [(google.api.field_behavior) = REQUIRED];
+  repeated int64 previous_vehicle_type_ids = 3 [(google.api.field_behavior) = OPTIONAL];
 
-  google.protobuf.FieldMask update_mask = 2;
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ItemRequest {
@@ -2481,90 +2504,90 @@ message CreateItemRequest {
     MODE_GROUP_PICTURES = 2;
   }
 
-  Item item = 1;
-  int64 parent_id = 2;
-  repeated int64 vehicle_type_ids = 3;
-  Mode mode = 4;
-  repeated int64 child_ids = 5;
-  repeated int64 picture_ids = 6;
+  Item item = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 parent_id = 2 [(google.api.field_behavior) = OPTIONAL];
+  repeated int64 vehicle_type_ids = 3 [(google.api.field_behavior) = OPTIONAL];
+  Mode mode = 4 [(google.api.field_behavior) = OPTIONAL];
+  repeated int64 child_ids = 5 [(google.api.field_behavior) = OPTIONAL];
+  repeated int64 picture_ids = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message Item {
-  int64 id = 1;
-  string catname = 2;
-  string name_only = 3;
-  string name_text = 4;
-  string name_html = 5;
-  string name_default = 38;
-  int32 descendants_count = 6;
-  int64 engine_item_id = 7;
-  ItemType item_type_id = 8;
-  string description = 9;
-  bool is_concept = 10;
-  bool is_concept_inherit = 11;
-  int32 spec_id = 12;
-  bool spec_inherit = 72;
-  string full_text = 13;
-  int32 descendant_pictures_count = 14;
-  int32 inbox_pictures_count = 17;
-  int32 accepted_pictures_count = 27;
-  int32 exact_pictures_count = 69;
-  int32 childs_count = 15;
-  int32 parents_count = 68;
-  int32 descendant_twins_groups_count = 16;
-  string full_name = 18;
-  Image logo = 67;
-  Image logo120 = 19;
-  bool mosts_active = 20;
-  int32 comments_attentions_count = 21;
-  bool is_compiles_item_of_day = 22;
-  Image brandicon = 23;
-  int64 attr_zone_id = 24;
-  bool engine_inherit = 25;
-  google.type.LatLng location = 26;
-  bool has_child_specs = 28;
-  bool has_specs = 29;
-  google.protobuf.Int32Value produced = 74;
-  bool produced_exactly = 31;
-  repeated string other_names = 32;
-  Design design = 33;
-  repeated string specs_route = 34;
-  bool is_group = 35;
-  repeated ChildsCount childs_counts = 36;
-  repeated PublicRoute public_routes = 37;
-  PictureItems picture_items = 39;
-  repeated AltName alt_names = 40;
-  repeated string route = 41;
-  ItemLinks links = 42;
-  bool has_text = 43;
-  repeated Item categories = 44;
-  repeated Item twins = 45;
-  bool can_edit_specs = 46;
-  ItemParents item_parent_childs = 47;
-  int32 comments_count = 48;
-  PreviewPictures preview_pictures = 49;
-  repeated Item engine_vehicles = 50;
-  repeated RelatedGroupPicture related_group_pictures = 51;
-  repeated ItemOfDayPicture item_of_day_pictures = 52;
-  int32 begin_year = 53;
-  int32 end_year = 54;
-  int32 begin_month = 55;
-  int32 end_month = 56;
-  int32 begin_model_year = 57;
-  int32 end_model_year = 58;
-  string begin_model_year_fraction = 59;
-  string end_model_year_fraction = 60;
-  string body = 61;
-  string name = 62;
-  google.protobuf.BoolValue today = 63;
-  int32 engine_vehicles_count = 64;
-  int32 item_language_count = 65;
-  int32 links_count = 66;
-  int32 specifications_count = 70;
-  bool subscription = 71;
-  repeated SpecsContributor specs_contributors = 73;
-  Image category_preview = 75;
-  repeated int64 vehicle_type_ids = 76;
+  int64 id = 1 [(google.api.field_behavior) = OPTIONAL];
+  string catname = 2 [(google.api.field_behavior) = OPTIONAL];
+  string name_only = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name_text = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name_html = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name_default = 38 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 descendants_count = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 engine_item_id = 7 [(google.api.field_behavior) = OPTIONAL];
+  ItemType item_type_id = 8 [(google.api.field_behavior) = OPTIONAL];
+  string description = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool is_concept = 10 [(google.api.field_behavior) = OPTIONAL];
+  bool is_concept_inherit = 11 [(google.api.field_behavior) = OPTIONAL];
+  int32 spec_id = 12 [(google.api.field_behavior) = OPTIONAL];
+  bool spec_inherit = 72 [(google.api.field_behavior) = OPTIONAL];
+  string full_text = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 descendant_pictures_count = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 inbox_pictures_count = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 accepted_pictures_count = 27 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 exact_pictures_count = 69 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 childs_count = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 parents_count = 68 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 descendant_twins_groups_count = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string full_name = 18 [(google.api.field_behavior) = OPTIONAL];
+  Image logo = 67 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image logo120 = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool mosts_active = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 comments_attentions_count = 21 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool is_compiles_item_of_day = 22 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image brandicon = 23 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 attr_zone_id = 24 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool engine_inherit = 25 [(google.api.field_behavior) = OPTIONAL];
+  google.type.LatLng location = 26 [(google.api.field_behavior) = OPTIONAL];
+  bool has_child_specs = 28 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool has_specs = 29 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Int32Value produced = 74 [(google.api.field_behavior) = OPTIONAL];
+  bool produced_exactly = 31 [(google.api.field_behavior) = OPTIONAL];
+  repeated string other_names = 32 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Design design = 33 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string specs_route = 34 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool is_group = 35 [(google.api.field_behavior) = OPTIONAL];
+  repeated ChildsCount childs_counts = 36 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated PublicRoute public_routes = 37 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureItems picture_items = 39 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated AltName alt_names = 40 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string route = 41 [(google.api.field_behavior) = OUTPUT_ONLY];
+  ItemLinks links = 42 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool has_text = 43 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Item categories = 44 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Item twins = 45 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool can_edit_specs = 46 [(google.api.field_behavior) = OUTPUT_ONLY];
+  ItemParents item_parent_childs = 47 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 comments_count = 48 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PreviewPictures preview_pictures = 49 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Item engine_vehicles = 50 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated RelatedGroupPicture related_group_pictures = 51 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated ItemOfDayPicture item_of_day_pictures = 52 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 begin_year = 53 [(google.api.field_behavior) = OPTIONAL];
+  int32 end_year = 54 [(google.api.field_behavior) = OPTIONAL];
+  int32 begin_month = 55 [(google.api.field_behavior) = OPTIONAL];
+  int32 end_month = 56 [(google.api.field_behavior) = OPTIONAL];
+  int32 begin_model_year = 57 [(google.api.field_behavior) = OPTIONAL];
+  int32 end_model_year = 58 [(google.api.field_behavior) = OPTIONAL];
+  string begin_model_year_fraction = 59 [(google.api.field_behavior) = OPTIONAL];
+  string end_model_year_fraction = 60 [(google.api.field_behavior) = OPTIONAL];
+  string body = 61 [(google.api.field_behavior) = OPTIONAL];
+  string name = 62 [(google.api.field_behavior) = OPTIONAL];
+  google.protobuf.BoolValue today = 63 [(google.api.field_behavior) = OPTIONAL];
+  int32 engine_vehicles_count = 64 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 item_language_count = 65 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 links_count = 66 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 specifications_count = 70 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool subscription = 71 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated SpecsContributor specs_contributors = 73 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image category_preview = 75 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated int64 vehicle_type_ids = 76 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message SpecsContributor {
@@ -2579,12 +2602,12 @@ message ItemOfDayPicture {
 }
 
 message ItemOfDayRequest {
-  string language = 1;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ItemOfDay {
-  Item item = 1;
-  int64 user_id = 2;
+  Item item = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 user_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message RelatedGroupPicture {
@@ -3407,13 +3430,13 @@ message StatsValue {
 }
 
 message NewItemsRequest {
-  int64 item_id = 1;
-  string language = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string language = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message NewItemsResponse {
-  Item brand = 1;
-  repeated Item items = 2;
+  Item brand = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Item items = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ItemParentFields {
@@ -3505,15 +3528,15 @@ message GetCataloguePathResponse {
 }
 
 message PathRequest {
-  string catname = 1;
-  string path = 2;
-  string language = 3;
+  string catname = 1 [(google.api.field_behavior) = REQUIRED];
+  string path = 2 [(google.api.field_behavior) = OPTIONAL];
+  string language = 3 [(google.api.field_behavior) = OPTIONAL];
   // Fields for the final non-category item when it has no children.
-  ItemFields leaf_fields = 4;
+  ItemFields leaf_fields = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message PathResponse {
-  repeated PathItem path = 1;
+  repeated PathItem path = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AlphaResponse {
@@ -3525,9 +3548,9 @@ message AlphaResponse {
 }
 
 message PathItem {
-  string catname = 1;
-  Item item = 2;
-  int64 parent_id = 3;
+  string catname = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Item item = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 parent_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MostsMenuRequest {

@@ -2,6 +2,7 @@ import type {PictureItem} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {Observable} from 'rxjs';
 
+import {HttpErrorResponse} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, NavigationEnd, Router, RouterLink} from '@angular/router';
@@ -23,7 +24,6 @@ import {
   PicturesRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {allowedItemTypeCombinations} from '@services/item';
 import {ItemParentsApi} from '@services/item-parents-api';
@@ -33,17 +33,18 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
 import {browserWindow} from '@utils/browser-window';
+import {jsonFieldViolations} from '@utils/json-field-violations';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getItemTypeTranslation} from '@utils/translations';
-import {extractFieldViolations, fieldViolations2InvalidParams, isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {RemarkModule} from 'ngx-remark';
 import {distinctUntilChanged, filter, firstValueFrom, forkJoin, map, of, startWith, switchMap} from 'rxjs';
 
 import type {ItemMetaFormResult} from '../item-meta-form/item-meta-form';
 
-import {ItemMetaForm, itemMetaFormResultsToAPIItem} from '../item-meta-form/item-meta-form';
+import {itemMetadata, ItemMetaForm} from '../item-meta-form/item-meta-form';
 
 const Mode = CreateItemRequest.Mode;
 
@@ -205,31 +206,28 @@ export class ModerItemsNew {
 
   protected async submit(data: CreationForm, event: ItemMetaFormResult) {
     if (this.sending() || data !== this.data() || this.empty()) return;
-    const item = itemMetaFormResultsToAPIItem(event);
-    item.itemTypeId = data.item.itemTypeId;
+    const type = data.item.itemTypeId;
     this.sending.set(true);
     this.invalidParams.set({});
     try {
       const result = await firstValueFrom(
-        this.#items.createItem(
-          new CreateItemRequest({
-            item,
-            parentId: data.parent?.id ?? '0',
-            mode: this.mode,
-            childIds: event.items,
-            pictureIds: event.pictures,
-            vehicleTypeIds: [ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(item.itemTypeId)
-              ? event.vehicle_type_id
-              : [],
-          }),
-        ),
+        this.#catalogue.createItem({
+          item: {...itemMetadata(event), itemTypeId: ItemType[type]},
+          parentId: data.parent?.id ?? '0',
+          mode: Mode[this.mode],
+          childIds: event.items,
+          pictureIds: event.pictures,
+          vehicleTypeIds: [ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(type)
+            ? event.vehicle_type_id
+            : [],
+        }),
       );
       if (this.current(data)) this.openResult(result.id, data);
     } catch (error: unknown) {
       if (!this.current(data)) return;
-      const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
-      this.invalidParams.set(fieldViolations2InvalidParams(violations));
-      if (!violations.length) this.#toastService.handleError(error);
+      const violations = error instanceof HttpErrorResponse ? jsonFieldViolations(error.error) : {};
+      this.invalidParams.set(violations);
+      if (!Object.keys(violations).length) this.#toastService.handleError(error);
     } finally {
       this.sending.set(false);
     }

@@ -26,6 +26,9 @@ func TestCatalogueJSONReads(t *testing.T) {
 			"&options.descendant.pictureItemsByItemId.typeId=1" +
 			"&options.descendant.pictureItemsByItemId.pictures.status=PICTURE_STATUS_ACCEPTED", http.StatusOK, true},
 		{"/api/v3/ratings/users/details?kind=1&userIds=1&userIds=1", http.StatusBadRequest, false},
+		{"/api/v3/catalogue/top-specification-contributions?language=en", http.StatusOK, false},
+		{"/api/v3/items/0/new-items", http.StatusBadRequest, true},
+		{"/api/v3/brands/0/new-items", http.StatusBadRequest, true},
 		{"/api/v3/items/0/child-specifications", http.StatusBadRequest, false},
 		{"/api/v3/comments/1/page?perPage=0", http.StatusBadRequest, false},
 		{"/api/v3/catalogue/initials?options.descendant.pictureItemsByItemId.typeId=bad", http.StatusBadRequest, true},

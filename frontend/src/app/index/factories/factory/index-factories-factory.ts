@@ -2,8 +2,7 @@ import type {TopFactoriesListItem} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {NewItemsRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {NameCount} from '@utils/name-count/name-count';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -16,7 +15,7 @@ import {of} from 'rxjs';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexFactoriesFactory {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly factory = input.required<TopFactoriesListItem.AsProtobufJSON>();
@@ -27,10 +26,6 @@ export class IndexFactoriesFactory {
   protected readonly responseResource = rxResource({
     params: () => (this.popoverOpen() ? this.factory().id : null),
     stream: ({params}) =>
-      params === null
-        ? of(undefined)
-        : this.#itemsClient.getNewItems(
-            new NewItemsRequest({itemId: params, language: this.#languageService.language}),
-          ),
+      params === null ? of(undefined) : this.#catalogue.newItems(params, this.#languageService.language),
   });
 }

@@ -1,20 +1,19 @@
+import type {Item} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {Router, RouterLink} from '@angular/router';
 import {
-  Item,
   ItemFields,
   ItemListOptions,
   ItemParentCacheListOptions,
   ItemRequest,
   ItemsRequest,
   ItemType,
-  UpdateItemRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
-import {FieldMask} from '@ngx-grpc/well-known-types';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ItemChildren} from '@services/item-children';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -36,6 +35,7 @@ import {CarsSelectEngineTreeItem} from './tree-item/cars-select-engine-tree-item
 })
 export class CarsEngineSelect {
   readonly #children = inject(ItemChildren);
+  readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #destroyRef = inject(DestroyRef);
   readonly #router = inject(Router);
@@ -135,14 +135,7 @@ export class CarsEngineSelect {
     if (this.saving()) return;
     this.saving.set(true);
     try {
-      await firstValueFrom(
-        this.#itemsClient.updateItem(
-          new UpdateItemRequest({
-            item: new Item({engineInherit: false, engineItemId: engineId, id: itemID}),
-            updateMask: new FieldMask({paths: ['engine_inherit', 'engine_item_id']}),
-          }),
-        ),
-      );
+      await firstValueFrom(this.#catalogue.updateItem(itemID, {engineInherit: false, engineItemId: engineId}));
       if (!this.#destroyRef.destroyed && this.itemID() === itemID) {
         await this.#router.navigate(['/cars/specifications-editor'], {
           queryParams: {item_id: itemID, tab: 'engine'},

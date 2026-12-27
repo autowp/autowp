@@ -2278,6 +2278,12 @@ func (s *Server) UpdateItem(
 		return nil, status.Error(codes.InvalidArgument, invalidItemID)
 	}
 
+	mask, err := itemUpdateMask(in.GetUpdateMask())
+	if err != nil {
+		return nil, err
+	}
+
+	in.UpdateMask = mask
 	edit := s.repository.WithEdit
 
 	typesChanged := util.Contains(in.GetUpdateMask().GetPaths(), vehicleTypesField)

@@ -1,10 +1,12 @@
+import type {Item} from '@grpc/spec.pb';
+
 import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {Item, ItemFields, ItemRequest, UpdateItemRequest} from '@grpc/spec.pb';
+import {ItemFields, ItemRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {finalize, of} from 'rxjs';
@@ -18,6 +20,7 @@ import {ToastsService} from '../../../toasts/toasts.service';
 })
 export class CarsSpecificationsEditorEngine {
   readonly #auth = inject(AuthService);
+  readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #toastService = inject(ToastsService);
   readonly #languageService = inject(LanguageService);
@@ -44,17 +47,8 @@ export class CarsSpecificationsEditorEngine {
   private setEngineID(item: Item, value: string, inherited: boolean) {
     if (this.saving()) return;
     this.saving.set(true);
-    this.#itemsClient
-      .updateItem(
-        new UpdateItemRequest({
-          item: new Item({
-            engineInherit: inherited,
-            engineItemId: value,
-            id: item.id,
-          }),
-          updateMask: new FieldMask({paths: ['engine_inherit', 'engine_item_id']}),
-        }),
-      )
+    this.#catalogue
+      .updateItem(item.id, {engineInherit: inherited, engineItemId: value})
       .pipe(
         finalize(() => {
           this.saving.set(false);

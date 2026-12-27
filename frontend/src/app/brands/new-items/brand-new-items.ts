@@ -1,7 +1,8 @@
+import type {NewItemsResponse} from '@grpc/spec.pb';
+
+import {httpResource} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
-import {NewItemsRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {API_ORIGIN} from '@services/api-origin';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 
@@ -12,15 +13,13 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BrandNewItems {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #origin = inject(API_ORIGIN);
   readonly #languageService = inject(LanguageService);
   readonly brandId = input.required<string>();
 
-  protected readonly responseResource = rxResource({
-    params: () => this.brandId(),
-    stream: ({params}) =>
-      this.#itemsClient.getBrandNewItems(
-        new NewItemsRequest({itemId: params, language: this.#languageService.language}),
-      ),
-  });
+  protected readonly responseResource = httpResource<NewItemsResponse.AsProtobufJSON>(() => ({
+    url: this.#origin + '/api/v3/brands/' + encodeURIComponent(this.brandId()) + '/new-items',
+    params: {language: this.#languageService.language},
+    transferCache: false,
+  }));
 }
