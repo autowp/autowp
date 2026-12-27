@@ -354,7 +354,7 @@ service Statistics {
     option (google.api.http) = {get: "/v3/statistics/pulse"};
   }
   rpc GetAboutData(google.protobuf.Empty) returns (AboutDataResponse) {
-    option (google.api.http) = {get: "/v3/statistics/about-data"};
+    option (google.api.http) = {get: "/v3/project"};
   }
 }
 
@@ -429,7 +429,7 @@ service Achievements {
     option (google.api.http) = {get: "/v3/achievements/user/{user_id}"};
   }
   rpc GetAchievementStats(google.protobuf.Empty) returns (AchievementStatsList) {
-    option (google.api.http) = {get: "/v3/achievements/stats"};
+    option (google.api.http) = {get: "/v3/achievements/statistics"};
   }
 }
 

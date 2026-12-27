@@ -1,17 +1,19 @@
+import type {Article} from '@grpc/spec.pb';
+
 import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
+import {toSignal} from '@angular/core/rxjs-interop';
 import {Meta} from '@angular/platform-browser';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {CommentsType} from '@grpc/spec.pb';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
 import {Comments} from '../../comments/comments/comments';
-import {ArticlesApi} from '../articles-api';
 
 @Component({
   selector: 'app-articles-article',
@@ -22,7 +24,6 @@ import {ArticlesApi} from '../articles-api';
 export class ArticlesArticle {
   readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
-  readonly #articlesApi = inject(ArticlesApi);
   readonly #pageEnv = inject(PageEnvService);
   readonly #meta = inject(Meta);
 
@@ -30,27 +31,16 @@ export class ArticlesArticle {
     requireSync: true,
   });
 
-  protected readonly articleResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    // Suffixed with the catname read once at construction time: a static id would let a second
-    // instance of this component - created by navigating SSR /articles/foo -> away -> /articles/bar
-    // before Angular's whenStable() ever resolves - match TransferState's still-present 'foo'
-    // entry and seed itself with foo's article instead of fetching bar's.
-    id: `articles-article-${this.#catname() ?? ''}`,
-    params: () => this.#catname(),
-    stream: ({params: catname}) => {
-      if (!catname) {
-        return notFoundError();
-      }
-      return this.#articlesApi.getItemByCatname(catname);
-    },
+  protected readonly articleResource = publicApiResource<Article.AsProtobufJSON>(() => {
+    const catname = this.#catname();
+    return catname ? {url: 'articles/' + encodeURIComponent(catname)} : undefined;
   });
 
   protected readonly CommentsType = CommentsType;
 
   constructor() {
     effect(() => {
-      if (isNotFoundError(this.articleResource.error())) {
+      if (!this.#catname() || isNotFoundError(this.articleResource.error())) {
         this.#notFound.report();
         return;
       }

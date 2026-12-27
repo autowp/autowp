@@ -1392,17 +1392,15 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 	//nolint:contextcheck // Gin owns the context.
 	ginEngine.Use(middleware.MonitoringGinMiddleware(s.trafficRecorder, monitoringAuth))
 
-	articlesServer, err := s.articlesGRPCServerLocked(ctx)
-	if err != nil {
-		return nil, err
+	// Reuse the handlers initialized by grpcServerWithServicesLocked above.
+	services := jsongateway.Services{
+		Articles:     s.articlesGRPCServer,
+		Common:       s.grpcServer,
+		Achievements: s.achievementsGrpcServer,
+		Donations:    s.donationsGrpcServer,
+		Statistics:   s.statisticsGrpcServer,
 	}
-
-	commonServer, err := s.grpcServerLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := jsongateway.Register(ctx, ginEngine, articlesServer, commonServer, monitoringAuth); err != nil {
+	if err := jsongateway.Register(ctx, ginEngine, services, monitoringAuth); err != nil {
 		return nil, fmt.Errorf("register JSON gateway: %w", err)
 	}
 

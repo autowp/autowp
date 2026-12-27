@@ -3,6 +3,8 @@ package integration
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -107,8 +110,19 @@ func TestAboutData(t *testing.T) {
 
 	statisticsClient := pb.NewStatisticsClient(conn)
 
-	_, err := statisticsClient.GetAboutData(ctx, &emptypb.Empty{})
+	stats, err := statisticsClient.GetAboutData(ctx, &emptypb.Empty{})
 	require.NoError(t, err)
+
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v3/project", nil))
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var project pb.AboutDataResponse
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &project))
+	require.Equal(t, stats.GetDeveloper(), project.GetDeveloper())
 }
 
 func BenchmarkAboutData(b *testing.B) {

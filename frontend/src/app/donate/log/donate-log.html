@@ -28,16 +28,16 @@
       @for (item of data.items; track item) {
         <tr>
           <td>
-            @if (item.createdAt; as date) {
+            @if (item.createTime; as date) {
               <span [ngbTooltip]="date | date: 'medium'">{{ date | timeAgo }}</span>
             }
           </td>
           <td>
-            @if (data.usersById[item.userId]; as user) {
+            @if (users()[item.userId]; as user) {
               <app-user [user]="user" />
             }
           </td>
-          <td>{{ item.sum | currency: item.currency }}</td>
+          <td>{{ item.sum / 100 | currency: item.currency }}</td>
           <td>{{ item.purpose }}</td>
         </tr>
       }

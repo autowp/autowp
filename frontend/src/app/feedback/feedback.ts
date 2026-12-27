@@ -13,14 +13,13 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, email, form, FormField, required, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {API_ORIGIN} from '@services/api-origin';
-import {SKIP_AUTH_HEADER} from '@services/api.service';
 import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
@@ -53,14 +52,9 @@ export class Feedback implements OnInit {
   // idle, so the site key isn't fetched on every page view, including the SSR pass that could
   // never render <re-captcha> anyway.
   protected readonly captchaRequired = signal(false);
-  protected readonly recaptchaKeyResource = rxResource({
-    id: 'feedback-recaptcha-key',
-    params: () => (this.captchaRequired() ? true : undefined),
-    stream: () =>
-      this.#http.get<ReCaptchaConfig.AsProtobufJSON>(this.#api + '/api/v3/autowp/recaptcha-config', {
-        headers: {[SKIP_AUTH_HEADER]: '1'},
-      }),
-  });
+  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig.AsProtobufJSON>(() =>
+    this.captchaRequired() ? {url: 'autowp/recaptcha-config'} : undefined,
+  );
   protected readonly invalidParams = signal<InvalidParams>({});
 
   private readonly captcha = viewChild(RecaptchaComponent);

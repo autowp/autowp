@@ -1,10 +1,9 @@
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
-import {AchievementsClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
+import type {AchievementStatsList} from '@grpc/spec.pb';
+
+import {ChangeDetectionStrategy, Component, computed} from '@angular/core';
+import {publicApiResource} from '@services/public-api-resource';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {ACHIEVEMENT_CODES, getAchievementDescriptionTranslation, getAchievementTranslation} from '@utils/translations';
-import {map} from 'rxjs';
 
 interface AchievementGroup {
   codes: string[];
@@ -40,21 +39,15 @@ function buildGroups(codes: string[]): AchievementGroup[] {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Achievements {
-  readonly #achievementsClient = inject(AchievementsClient);
-
   protected readonly groups: AchievementGroup[] = buildGroups(ACHIEVEMENT_CODES);
-
-  protected readonly countsResource = rxResource({
-    id: 'achievement-stats',
-    stream: () =>
-      this.#achievementsClient
-        .getAchievementStats(new Empty())
-        .pipe(
-          map((response): Record<string, string> =>
-            Object.fromEntries((response.items ?? []).map((item) => [item.code, item.usersCount])),
-          ),
-        ),
-  });
+  protected readonly countsResource = publicApiResource<AchievementStatsList.AsProtobufJSON>(() => ({
+    url: 'achievements/statistics',
+  }));
+  protected readonly counts = computed(() =>
+    this.countsResource.hasValue()
+      ? Object.fromEntries((this.countsResource.value().items ?? []).map((item) => [item.code, item.usersCount]))
+      : undefined,
+  );
 
   protected getAchievementTranslation(code: string): string {
     return getAchievementTranslation(code);

@@ -14,25 +14,42 @@ import (
 
 const maxFeedbackBodyBytes = 4 << 20 // Match the native gRPC receive limit.
 
-// Register exposes the opted-in public services behind the normal HTTP middleware.
-func Register(
-	ctx context.Context,
-	router *gin.Engine,
-	articles pb.ArticlesServer,
-	common pb.AutowpServer,
-	authentication *auth.Service,
-) error {
+type Services struct {
+	Articles     pb.ArticlesServer
+	Common       pb.AutowpServer
+	Achievements pb.AchievementsServer
+	Donations    pb.DonationsServer
+	Statistics   pb.StatisticsServer
+}
+
+// Register exposes the opted-in public methods behind the normal HTTP middleware.
+func Register(ctx context.Context, router *gin.Engine, services Services, authentication *auth.Service) error {
 	mux := runtime.NewServeMux()
-	if err := pb.RegisterArticlesHandlerServer(ctx, mux, articles); err != nil {
+	if err := pb.RegisterArticlesHandlerServer(ctx, mux, services.Articles); err != nil {
 		return fmt.Errorf("register articles: %w", err)
 	}
 
-	if err := pb.RegisterAutowpHandlerServer(ctx, mux, common); err != nil {
+	if err := pb.RegisterAutowpHandlerServer(ctx, mux, services.Common); err != nil {
 		return fmt.Errorf("register feedback: %w", err)
 	}
 
-	// Autowp also has unrelated annotated methods. Only mount the migrated routes.
+	if err := pb.RegisterAchievementsHandlerServer(ctx, mux, services.Achievements); err != nil {
+		return fmt.Errorf("register achievements: %w", err)
+	}
+
+	if err := pb.RegisterDonationsHandlerServer(ctx, mux, services.Donations); err != nil {
+		return fmt.Errorf("register donations: %w", err)
+	}
+
+	if err := pb.RegisterStatisticsHandlerServer(ctx, mux, services.Statistics); err != nil {
+		return fmt.Errorf("register project statistics: %w", err)
+	}
+
+	// Only mount methods migrated to the JSON API.
 	handle := gin.WrapH(http.StripPrefix("/api", mux))
+	router.GET("/api/v3/achievements/statistics", handle)
+	router.GET("/api/v3/project", handle)
+	router.GET("/api/v3/donations/transactions", handle)
 	router.GET("/api/v3/articles", handle)
 	router.GET("/api/v3/articles/:catname", handle)
 	router.GET("/api/v3/autowp/recaptcha-config", handle)

@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Article} from '@grpc/spec.pb';
+import type {Article, ArticlesResponse} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 
 import {DatePipe} from '@angular/common';
@@ -9,6 +9,7 @@ import {RouterLink} from '@angular/router';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -17,7 +18,6 @@ import {map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {UserLink} from '../../user/user/user-link';
-import {ArticlesApi} from '../articles-api';
 
 interface ArticleListItem {
   authorId: string;
@@ -38,32 +38,22 @@ interface ArticleListItem {
 })
 export class ArticleList implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #articlesApi = inject(ArticlesApi);
   readonly #userService = inject(UserService);
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
-  protected readonly articlesResource = rxResource({
-    // Lets the resource seed its status as already-resolved from TransferState on hydration
-    // instead of restarting at 'loading' and flashing the spinner before the (already
-    // transfer-cached) HTTP response resolves a tick later.
-    id: 'articles-list',
-    params: () => this.page(),
-    stream: ({params: page}) =>
-      this.#articlesApi.getList(page, 10).pipe(
-        map((response) => ({
-          articles: (response.items ?? []).map((article) => this.#mapArticle(article)),
-          paginator: response.paginator,
-        })),
-      ),
+  protected readonly articlesResource = publicApiResource<ArticlesResponse.AsProtobufJSON>(() => ({
+    url: 'articles',
+    params: {page: this.page(), limit: 10},
+  }));
+  protected readonly articlesData = computed(() => {
+    if (!this.articlesResource.hasValue()) return undefined;
+    const response = this.articlesResource.value();
+    return {
+      articles: (response.items ?? []).map((article) => this.#mapArticle(article)),
+      paginator: response.paginator,
+    };
   });
-
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that, so authorsResource's params() below doesn't blow up on a non-NOT_FOUND
-  // articlesResource error (surfaced generically by the template instead).
-  protected readonly articlesData = computed(() =>
-    this.articlesResource.hasValue() ? this.articlesResource.value() : undefined,
-  );
 
   // A raw Observable + `| async` subscribed lazily from the template only starts once the
   // template first evaluates it, which can race Angular's SSR whenStable() check: the article

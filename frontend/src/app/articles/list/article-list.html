@@ -10,11 +10,8 @@
   <h1 i18n>Articles</h1>
 </div>
 
-<app-resource-status
-  [resource]="articlesResource"
-  [empty]="articlesResource.hasValue() && !articlesResource.value().articles.length"
-/>
-@if (articlesResource.hasValue() && articlesResource.value(); as response) {
+<app-resource-status [resource]="articlesResource" [empty]="articlesData()?.articles.length === 0" />
+@if (articlesData(); as response) {
   @let profiles = authorsResource.value();
   @if (profiles?.failed) {
     <button class="btn btn-outline-secondary" type="button" i18n (click)="authorsResource.reload()">Refresh</button>

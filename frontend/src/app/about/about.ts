@@ -1,15 +1,14 @@
 import type {OnInit} from '@angular/core';
-import type {User} from '@grpc/spec.pb';
+import type {AboutDataResponse, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {DecimalPipe, NgTemplateOutlet} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {StatisticsClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage} from 'app/grpc';
@@ -96,16 +95,11 @@ Take part in [the translation of the site](https://github.com/autowp/autowp/tree
 export class About implements OnInit {
   readonly #userService = inject(UserService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #statisticsClient = inject(StatisticsClient);
 
   protected readonly version = versionJson;
   protected readonly aboutText = aboutText;
 
-  protected readonly aboutResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'about-data',
-    stream: () => this.#statisticsClient.getAboutData(new Empty()),
-  });
+  protected readonly aboutResource = publicApiResource<AboutDataResponse.AsProtobufJSON>(() => ({url: 'project'}));
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so usersResource's params() below doesn't blow up on a non-NOT_FOUND

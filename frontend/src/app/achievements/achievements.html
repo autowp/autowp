@@ -15,8 +15,7 @@
             <div>
               <h3>{{ getAchievementTranslation(code) }}</h3>
               <p class="mb-0">{{ getAchievementDescriptionTranslation(code) }}</p>
-              @if (countsResource.hasValue()) {
-                @let counts = countsResource.value();
+              @if (counts(); as counts) {
                 <p class="text-muted mb-0">
                   <ng-container i18n>{{ counts[code] || '0' }} users earned this</ng-container>
                 </p>

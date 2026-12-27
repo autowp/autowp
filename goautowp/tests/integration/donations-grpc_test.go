@@ -2,12 +2,16 @@ package integration
 
 import (
 	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -54,4 +58,18 @@ func TestGetTransactions(t *testing.T) {
 	r, err := client.GetTransactions(ctx, &emptypb.Empty{})
 	require.NoError(t, err)
 	require.NotEmpty(t, r)
+
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v3/donations/transactions", nil))
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var transactions pb.DonationsTransactionsResponse
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &transactions))
+	require.True(t, slices.ContainsFunc(transactions.GetItems(), func(item *pb.DonationsTransaction) bool {
+		return item.GetSum() == 10 && item.GetCurrency() == "EUR" && item.GetPurpose() == "Purpose" &&
+			item.GetCreateTime() != nil
+	}))
 }
