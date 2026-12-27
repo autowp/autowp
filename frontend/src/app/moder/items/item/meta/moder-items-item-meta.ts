@@ -1,16 +1,16 @@
 import type {Item} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
-import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
-import {GetItemVehicleTypesRequest, ItemType, UpdateItemRequest} from '@grpc/spec.pb';
+import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
+import {ItemType, UpdateItemRequest} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {firstValueFrom, map, of} from 'rxjs';
+import {firstValueFrom} from 'rxjs';
 
 import type {ItemMetaFormResult} from '../../item-meta-form/item-meta-form';
 
@@ -26,6 +26,7 @@ import {ItemMetaForm, itemMetaFormResultsToAPIItem} from '../../item-meta-form/i
 export class ModerItemsItemMeta {
   readonly #auth = inject(AuthService);
 
+  readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #toastService = inject(ToastsService);
   readonly saved = output();
@@ -36,19 +37,21 @@ export class ModerItemsItemMeta {
   protected readonly canEditMeta = this.#auth.hasRole(Role.CARS_MODER);
   protected readonly invalidParams = signal<InvalidParams>({});
 
-  protected readonly vehicleTypeIDsResource = rxResource({
-    params: () => (this.canEditMeta() ? this.item() : undefined),
-    stream: ({params: item}) =>
-      [ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(item.itemTypeId)
-        ? this.#itemsClient
-            .getItemVehicleTypes(new GetItemVehicleTypesRequest({itemId: item.id}))
-            .pipe(map((res) => (res.items ?? []).map((row) => row.vehicleTypeId)))
-        : of([] as string[]),
+  readonly #vehicleTypesItemId = computed(() => {
+    if (!this.canEditMeta()) return undefined;
+    const item = this.item();
+    return [ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(item.itemTypeId) ? item.id : undefined;
+  });
+  protected readonly vehicleTypesResource = this.#catalogue.vehicleTypesResource(this.#vehicleTypesItemId);
+  protected readonly vehicleTypeIDs = computed(() => {
+    if (!this.#vehicleTypesItemId()) return [];
+    if (!this.vehicleTypesResource.hasValue()) return undefined;
+    return (this.vehicleTypesResource.value().items ?? []).map((row) => row.vehicleTypeId);
   });
 
   protected async saveMeta(item: Item, event: ItemMetaFormResult) {
-    if (this.loadingNumber() || !this.vehicleTypeIDsResource.hasValue()) return;
-    const originalIds = this.vehicleTypeIDsResource.value();
+    const originalIds = this.vehicleTypeIDs();
+    if (this.loadingNumber() || !originalIds) return;
     const newItem = itemMetaFormResultsToAPIItem(event);
     newItem.id = item.id;
 

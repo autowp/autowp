@@ -7,7 +7,6 @@ import {rxResource, toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
-  DeleteItemParentRequest,
   ItemFields,
   ItemListOptions,
   ItemParent,
@@ -21,6 +20,7 @@ import {
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -46,6 +46,7 @@ import {catchError, debounceTime, distinctUntilChanged, firstValueFrom, map, of,
 export class ModerItemsItemCatalogue {
   readonly #query = toSignal(inject(ActivatedRoute).queryParamMap, {requireSync: true});
   readonly #auth = inject(AuthService);
+  readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
@@ -231,6 +232,6 @@ export class ModerItemsItemCatalogue {
 
   protected deleteRelation(itemId: string, parentId: string) {
     if (this.busy()) return;
-    void this.mutate(this.#itemsClient.deleteItemParent(new DeleteItemParentRequest({itemId, parentId})));
+    void this.mutate(this.#catalogue.deleteParent(itemId, parentId));
   }
 }

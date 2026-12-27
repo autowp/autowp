@@ -263,6 +263,8 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.GET("/api/v3/ratings/users/:id/picture-fans", handle)
 	router.GET("/api/v3/ratings/users/:id/specification-brands", handle)
 	router.GET("/api/v3/items/:id/tree", withUser)
+	router.GET("/api/v3/items/:id/vehicle-types", withUser)
+	router.DELETE("/api/v3/items/:id/parents/:parent_id", withUser)
 	router.GET(catalogueLinkPath, withUser)
 	router.GET("/api/v3/catalogue/links", handle)
 	router.DELETE(catalogueLinkPath, withUser)

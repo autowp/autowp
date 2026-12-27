@@ -4,8 +4,8 @@
       <ngb-progressbar type="success" class="mb-2" [striped]="true" [animated]="true" [value]="100" />
     }
     @if (canEditMeta()) {
-      <app-resource-status [resource]="vehicleTypeIDsResource" />
-      @if (vehicleTypeIDsResource.hasValue() ? vehicleTypeIDsResource.value() : undefined; as vehicleTypeIDs) {
+      <app-resource-status [resource]="vehicleTypesResource" />
+      @if (vehicleTypeIDs(); as vehicleTypeIDs) {
         <app-item-meta-form
           [item]="item"
           [invalidParams]="invalidParams()"

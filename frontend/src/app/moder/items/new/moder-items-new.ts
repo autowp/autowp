@@ -7,7 +7,6 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, NavigationEnd, Router, RouterLink} from '@angular/router';
 import {
   CreateItemRequest,
-  GetItemVehicleTypesRequest,
   Item,
   ItemFields,
   ItemListOptions,
@@ -25,6 +24,7 @@ import {
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {GrpcStatusEvent} from '@ngx-grpc/common';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {allowedItemTypeCombinations} from '@services/item';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -65,6 +65,7 @@ export class ModerItemsNew {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
+  readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #items = inject(ItemsClient);
   readonly #pictures = inject(PicturesApi);
   readonly #language = inject(LanguageService).language;
@@ -166,8 +167,8 @@ export class ModerItemsNew {
   private vehicleTypes(parent: Item | null) {
     if (!parent || ![ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(parent.itemTypeId))
       return of([] as string[]);
-    return this.#items
-      .getItemVehicleTypes(new GetItemVehicleTypesRequest({itemId: parent.id}))
+    return this.#catalogue
+      .vehicleTypes(parent.id)
       .pipe(map((res) => (res.items ?? []).map((row) => row.vehicleTypeId)));
   }
 

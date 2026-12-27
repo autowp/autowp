@@ -410,7 +410,9 @@ service Items {
       body: "*"
     };
   }
-  rpc GetItemVehicleTypes(GetItemVehicleTypesRequest) returns (GetItemVehicleTypesResponse) {}
+  rpc GetItemVehicleTypes(GetItemVehicleTypesRequest) returns (GetItemVehicleTypesResponse) {
+    option (google.api.http) = {get: "/v3/items/{item_id}/vehicle-types"};
+  }
   rpc GetItemVehicleType(ItemVehicleTypeRequest) returns (ItemVehicleType) {}
   rpc CreateItemVehicleType(ItemVehicleType) returns (google.protobuf.Empty) {}
   rpc DeleteItemVehicleType(ItemVehicleTypeRequest) returns (google.protobuf.Empty) {}
@@ -446,7 +448,9 @@ service Items {
   rpc GetItemParents(ItemParentsRequest) returns (ItemParents) {}
   rpc CreateItemParent(ItemParent) returns (google.protobuf.Empty) {}
   rpc UpdateItemParent(UpdateItemParentRequest) returns (UpdateItemParentResponse) {}
-  rpc DeleteItemParent(DeleteItemParentRequest) returns (google.protobuf.Empty) {}
+  rpc DeleteItemParent(DeleteItemParentRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/items/{item_id}/parents/{parent_id}"};
+  }
   rpc MoveItemParent(MoveItemParentRequest) returns (google.protobuf.Empty) {}
   rpc RefreshInheritance(RefreshInheritanceRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {post: "/v3/items/{item_id}/inheritance-refresh"};
@@ -3304,18 +3308,19 @@ message CreateItemLinkResponse {
   int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
+// Supply at least one filter. The item-scoped HTTP route supplies item_id.
 message GetItemVehicleTypesRequest {
-  int64 item_id = 1;
-  int64 vehicle_type_id = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  int64 vehicle_type_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ItemVehicleType {
-  int64 item_id = 1;
-  int64 vehicle_type_id = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 vehicle_type_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GetItemVehicleTypesResponse {
-  repeated ItemVehicleType items = 1;
+  repeated ItemVehicleType items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ItemVehicleTypeRequest {
@@ -3432,8 +3437,8 @@ message UpdateItemParentResponse {
 }
 
 message DeleteItemParentRequest {
-  int64 item_id = 1;
-  int64 parent_id = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 parent_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message MoveItemParentRequest {

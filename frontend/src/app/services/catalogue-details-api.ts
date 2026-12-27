@@ -1,4 +1,5 @@
 import type {
+  GetItemVehicleTypesResponse,
   ItemLanguages,
   ItemLinks,
   SaveItemLanguagesRequest,
@@ -8,7 +9,7 @@ import type {
   TreeItem,
 } from '@grpc/spec.pb';
 
-import {HttpClient} from '@angular/common/http';
+import {HttpClient, httpResource} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
 
 import type {JsonQuery} from './json-query';
@@ -21,6 +22,21 @@ export class CatalogueDetailsApi {
   readonly #api = inject(JsonApi);
   readonly #http = inject(HttpClient);
   readonly #base = inject(API_ORIGIN) + '/api/v3/items/';
+  private vehicleTypesUrl(id: string) {
+    return this.#base + encodeURIComponent(id) + '/vehicle-types';
+  }
+  vehicleTypes(id: string) {
+    return this.#http.get<GetItemVehicleTypesResponse.AsProtobufJSON>(this.vehicleTypesUrl(id), {transferCache: false});
+  }
+  vehicleTypesResource(itemId: () => string | undefined) {
+    return httpResource<GetItemVehicleTypesResponse.AsProtobufJSON>(() => {
+      const id = itemId();
+      return id ? {url: this.vehicleTypesUrl(id), transferCache: false} : undefined;
+    });
+  }
+  deleteParent(itemId: string, parentId: string) {
+    return this.#http.delete(this.#base + encodeURIComponent(itemId) + '/parents/' + encodeURIComponent(parentId));
+  }
   links(options: JsonQuery) {
     return this.#api.getPublic<ItemLinks.AsProtobufJSON>('catalogue/links', {options});
   }
