@@ -7,19 +7,13 @@
       <ul class="list-unstyled mb-0">
         @for (item of result.items; track item.candidate.id) {
           <li>
-            @if (
-              item.candidate.entityType ===
-              CleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COPYRIGHTS_TEXT_PICTURE
-            ) {
+            @if (item.candidate.entityType === pictureType) {
               <i class="bi bi-image me-1" aria-hidden="true"></i>
               <a [routerLink]="['/moder/pictures', item.candidate.entityId]">{{
                 `#${item.candidate.entityId}`
               }}</a>&ngsp;
               <span class="text-muted" i18n>(copyrights text)</span>
-            } @else if (
-              item.candidate.entityType ===
-              CleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COMMENT
-            ) {
+            } @else if (item.candidate.entityType === commentType) {
               <i class="bi bi-chat me-1" aria-hidden="true"></i>
               @let link = comments()?.get(item.candidate.entityId);
               @if (link && link.route.length) {

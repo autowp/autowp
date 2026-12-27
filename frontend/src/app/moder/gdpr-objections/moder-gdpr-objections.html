@@ -129,13 +129,13 @@
                 <app-cleanup-candidates [objectionId]="row.objection.id" />
               </div>
             </td>
-            <td class="text-nowrap">{{ timestampToDate(row.objection.createTime) | date: 'short' }}</td>
+            <td class="text-nowrap">{{ row.objection.createTime | date: 'short' }}</td>
             <td>
               @if (row.objection.hitCount !== '0') {
                 <span class="badge text-bg-danger">{{ row.objection.hitCount }}</span>
                 @if (row.objection.lastHitTime) {
                   <div class="small text-muted text-nowrap">
-                    {{ timestampToDate(row.objection.lastHitTime) | date: 'short' }}
+                    {{ row.objection.lastHitTime | date: 'short' }}
                   </div>
                 }
               } @else {

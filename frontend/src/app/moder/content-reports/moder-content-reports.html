@@ -47,18 +47,24 @@
     @for (row of data.reports; track row.report.id) {
       <li class="list-group-item">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-          @if (row.report.status === ContentReportStatus.CONTENT_REPORT_STATUS_OPEN) {
+          @if (row.report.status === ContentReportStatus[ContentReportStatus.CONTENT_REPORT_STATUS_OPEN]) {
             <span class="badge text-bg-warning" i18n>Open</span>
-          } @else if (row.report.status === ContentReportStatus.CONTENT_REPORT_STATUS_ACCEPTED) {
+          } @else if (row.report.status === ContentReportStatus[ContentReportStatus.CONTENT_REPORT_STATUS_ACCEPTED]) {
             <span class="badge text-bg-success" i18n>Accepted</span>
-          } @else if (row.report.status === ContentReportStatus.CONTENT_REPORT_STATUS_REJECTED) {
+          } @else if (row.report.status === ContentReportStatus[ContentReportStatus.CONTENT_REPORT_STATUS_REJECTED]) {
             <span class="badge text-bg-danger" i18n>Rejected</span>
           }
-          @if (row.report.entityType === ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_PICTURE) {
+          @if (
+            row.report.entityType ===
+            ContentReportEntityType[ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_PICTURE]
+          ) {
             <i class="bi bi-image" aria-hidden="true"></i>
             <a [routerLink]="['/moder/pictures', row.report.entityId]">{{ `#${row.report.entityId}` }}</a>&ngsp;
             <span class="text-muted" i18n>(picture)</span>
-          } @else if (row.report.entityType === ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_COMMENT) {
+          } @else if (
+            row.report.entityType ===
+            ContentReportEntityType[ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_COMMENT]
+          ) {
             <i class="bi bi-chat" aria-hidden="true"></i>
             @let link = comments()?.get(row.report.entityId);
             @if (link && link.route.length) {
@@ -73,11 +79,13 @@
               <span class="text-muted">{{ `#${row.report.entityId}` }}</span>&ngsp;
               <span class="text-muted" i18n>(comment not found)</span>
             }
-          } @else if (row.report.entityType === ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER) {
+          } @else if (
+            row.report.entityType === ContentReportEntityType[ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER]
+          ) {
             <i class="bi bi-globe" aria-hidden="true"></i>
             <span class="text-muted" i18n>(other, see message below)</span>
           }
-          <span class="text-muted small">{{ timestampToDate(row.report.createTime) | date: 'short' }}</span>
+          <span class="text-muted small">{{ row.report.createTime | date: 'short' }}</span>
         </div>
 
         <p class="mb-1">
@@ -98,7 +106,7 @@
           }
         </p>
 
-        @if (row.report.status === ContentReportStatus.CONTENT_REPORT_STATUS_OPEN) {
+        @if (row.report.status === ContentReportStatus[ContentReportStatus.CONTENT_REPORT_STATUS_OPEN]) {
           <div class="input-group input-group-sm moderation-form">
             <input
               aria-label="Resolution note"
@@ -115,7 +123,7 @@
               type="button"
               class="btn btn-success"
               i18n
-              [disabled]="resolved().has(row.report.id) || row.resolution().submitting() || row.resolution().invalid()"
+              [disabled]="row.resolved() || row.resolution().submitting() || row.resolution().invalid()"
               (click)="resolve(row, true)"
             >
               Accept
@@ -124,7 +132,7 @@
               type="button"
               class="btn btn-outline-danger"
               i18n
-              [disabled]="resolved().has(row.report.id) || row.resolution().submitting() || row.resolution().invalid()"
+              [disabled]="row.resolved() || row.resolution().submitting() || row.resolution().invalid()"
               (click)="resolve(row, false)"
             >
               Reject
@@ -141,7 +149,7 @@
             } @else if (row.report.resolvedBy !== '0') {
               #{{ row.report.resolvedBy }}
             }
-            @if (timestampToDate(row.report.resolveTime); as resolveTime) {
+            @if (row.report.resolveTime; as resolveTime) {
               <ng-container>,&ngsp;{{ resolveTime | date: 'short' }}</ng-container>
             }
           </p>

@@ -1,11 +1,9 @@
-import type {ContentReportEntityType} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked, viewChild} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
-import {ContentReportReason, CreateContentReportRequest} from '@grpc/spec.pb';
-import {AutowpClient} from '@grpc/spec.pbsc';
+import {ContentReportEntityType, ContentReportReason} from '@grpc/spec.pb';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
 import {ReCaptchaService} from '@services/recaptcha';
@@ -13,14 +11,13 @@ import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {hasGrpcStatus} from 'app/grpc';
-import {StatusCode} from 'grpc-web-client/statuscode';
+import {ContentReportsApi} from 'app/report/content-reports-api';
 import {RecaptchaComponent, RecaptchaModule} from 'ng-recaptcha-2';
 import {firstValueFrom} from 'rxjs';
 
 import {submissionKey} from '../comments/submission';
 import {ToastsService} from '../toasts/toasts.service';
-import {reportFieldErrors, reportMessageLimit} from './report-validation';
+import {reportAlreadyHandled, reportFieldErrors, reportMessageLimit} from './report-validation';
 // Reusable "Report" control for a picture or a comment. Renders a link that expands an inline
 // form (reason + details, plus a captcha for anonymous visitors) and posts a content report
 // (DSA Art. 16). Once submitted it collapses to a short acknowledgement for the session.
@@ -32,7 +29,7 @@ import {reportFieldErrors, reportMessageLimit} from './report-validation';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReportButton {
-  readonly #autowp = inject(AutowpClient);
+  readonly #reports = inject(ContentReportsApi);
   readonly #auth = inject(AuthService);
   readonly #reCaptcha = inject(ReCaptchaService);
   readonly #toasts = inject(ToastsService);
@@ -126,18 +123,18 @@ export class ReportButton {
 
       try {
         await firstValueFrom(
-          this.#autowp.createContentReport(
-            new CreateContentReportRequest({
-              requestId: this.#key({payload}),
-              captcha: value.captcha,
-              entityId: `${this.entityId()}`,
-              entityType: this.entityType(),
-              message: value.message.trim(),
-              reason:
+          this.#reports.create({
+            requestId: this.#key({payload}),
+            captcha: value.captcha,
+            entityId: `${this.entityId()}`,
+            entityType: ContentReportEntityType[this.entityType()],
+            message: value.message.trim(),
+            reason:
+              ContentReportReason[
                 this.reasons.find((reason) => `${reason.value}` === value.reason)?.value ??
-                ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT,
-            }),
-          ),
+                  ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT
+              ],
+          }),
         );
         if (key === this.#key) {
           this.done.set('sent');
@@ -147,7 +144,7 @@ export class ReportButton {
         if (key !== this.#key) {
           return;
         }
-        if (hasGrpcStatus(error, StatusCode.FAILED_PRECONDITION)) {
+        if (reportAlreadyHandled(error)) {
           this.done.set('alreadyOpen');
           this.open.set(false);
           return;

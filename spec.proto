@@ -34,28 +34,70 @@ service Autowp {
   rpc GetTimezones(google.protobuf.Empty) returns (Timezones) {
     option (google.api.http) = {get: "/v3/timezones"};
   }
-  rpc CreateContentReport(CreateContentReportRequest) returns (google.protobuf.Empty) {}
-  rpc GetContentReports(ContentReportsRequest) returns (ContentReportsResponse) {}
-  rpc ResolveContentReport(ResolveContentReportRequest) returns (google.protobuf.Empty) {}
-  rpc CreateGdprObjection(CreateGdprObjectionRequest) returns (google.protobuf.Empty) {}
-  rpc GetGdprObjections(GetGdprObjectionsRequest) returns (GdprObjectionsResponse) {}
-  rpc DeleteGdprObjection(DeleteGdprObjectionRequest) returns (google.protobuf.Empty) {}
-  rpc GetGdprObjectionSourceText(GetGdprObjectionSourceTextRequest) returns (GdprObjectionSourceText) {}
+  rpc CreateContentReport(CreateContentReportRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/content-reports"
+      body: "*"
+    };
+  }
+  rpc GetContentReports(ContentReportsRequest) returns (ContentReportsResponse) {
+    option (google.api.http) = {get: "/v3/content-reports"};
+  }
+  rpc ResolveContentReport(ResolveContentReportRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/content-reports/{id}/resolution"
+      body: "*"
+    };
+  }
+  rpc CreateGdprObjection(CreateGdprObjectionRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/gdpr/objections"
+      body: "*"
+    };
+  }
+  rpc GetGdprObjections(GetGdprObjectionsRequest) returns (GdprObjectionsResponse) {
+    option (google.api.http) = {get: "/v3/gdpr/objections"};
+  }
+  rpc DeleteGdprObjection(DeleteGdprObjectionRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/gdpr/objections/{id}"};
+  }
+  rpc GetGdprObjectionSourceText(GetGdprObjectionSourceTextRequest) returns (GdprObjectionSourceText) {
+    option (google.api.http) = {get: "/v3/gdpr/objections/{id}/source-text"};
+  }
   // AcknowledgeGdprObjectionHit clears an entry's hit counter after a moderator reviewed a
   // reoccurrence, so it stops contributing to the moderator-menu badge count.
-  rpc AcknowledgeGdprObjectionHit(AcknowledgeGdprObjectionHitRequest) returns (google.protobuf.Empty) {}
+  rpc AcknowledgeGdprObjectionHit(AcknowledgeGdprObjectionHitRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/gdpr/objections/{id}/hit-acknowledgement"
+      body: "*"
+    };
+  }
   // GetGdprObjectionAffectedPictures returns ids of pictures this case's author-suppression was
   // applied to (picture.author_suppression_id), for the suppression-list page's reverse lookup.
-  rpc GetGdprObjectionAffectedPictures(GetGdprObjectionAffectedPicturesRequest) returns (GetGdprObjectionAffectedPicturesResponse) {}
+  rpc GetGdprObjectionAffectedPictures(GetGdprObjectionAffectedPicturesRequest) returns (GetGdprObjectionAffectedPicturesResponse) {
+    option (google.api.http) = {get: "/v3/gdpr/objections/{id}/affected-pictures"};
+  }
   // GetGdprObjectionCleanupCandidates / ResolveGdprObjectionCleanupCandidate manage the
   // moderator-review queue of content (copyrights text, comments) found to mention a case's name
   // but not handled automatically - see migration 55.
-  rpc GetGdprObjectionCleanupCandidates(GetGdprObjectionCleanupCandidatesRequest) returns (GetGdprObjectionCleanupCandidatesResponse) {}
-  rpc ResolveGdprObjectionCleanupCandidate(ResolveGdprObjectionCleanupCandidateRequest) returns (google.protobuf.Empty) {}
+  rpc GetGdprObjectionCleanupCandidates(GetGdprObjectionCleanupCandidatesRequest) returns (GetGdprObjectionCleanupCandidatesResponse) {
+    option (google.api.http) = {get: "/v3/gdpr/objections/{objection_id}/cleanup-candidates"};
+  }
+  rpc ResolveGdprObjectionCleanupCandidate(ResolveGdprObjectionCleanupCandidateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/gdpr/cleanup-candidates/{id}/resolution"
+      body: "*"
+    };
+  }
   // AddGdprObjectionCleanupCandidate manually attaches a picture to a case's cleanup-candidate
   // queue - for content the SuppressAuthor-time site-wide search missed (a spelling variant, or a
   // picture uploaded/found afterwards) that a moderator has since found and confirmed by hand.
-  rpc AddGdprObjectionCleanupCandidate(AddGdprObjectionCleanupCandidateRequest) returns (google.protobuf.Empty) {}
+  rpc AddGdprObjectionCleanupCandidate(AddGdprObjectionCleanupCandidateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/gdpr/objections/{objection_id}/cleanup-candidates"
+      body: "*"
+    };
+  }
 }
 
 service Forums {
@@ -288,7 +330,12 @@ service Items {
   // card: it unlinks the person from every picture it is credited AUTHOR of, discards any pending
   // EXIF author suggestions for it, and adds it to the gdpr_objection suppression list so the name
   // is not silently reintroduced later. Admin-only.
-  rpc SuppressAuthor(SuppressAuthorRequest) returns (SuppressAuthorResponse) {}
+  rpc SuppressAuthor(SuppressAuthorRequest) returns (SuppressAuthorResponse) {
+    option (google.api.http) = {
+      post: "/v3/gdpr/authors/{item_id}/suppression"
+      body: "*"
+    };
+  }
 }
 
 service Mosts {
@@ -1196,56 +1243,56 @@ enum ContentReportStatus {
 }
 
 message CreateContentReportRequest {
-  ContentReportEntityType entity_type = 1;
-  int64 entity_id = 2;
-  ContentReportReason reason = 3;
-  string message = 4;
-  string captcha = 5;
-  string request_id = 6;
-  CopyrightNotice notice = 7;
+  ContentReportEntityType entity_type = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 entity_id = 2 [(google.api.field_behavior) = OPTIONAL];
+  ContentReportReason reason = 3 [(google.api.field_behavior) = OPTIONAL];
+  string message = 4 [(google.api.field_behavior) = OPTIONAL];
+  string captcha = 5 [(google.api.field_behavior) = OPTIONAL];
+  string request_id = 6 [(google.api.field_behavior) = OPTIONAL];
+  CopyrightNotice notice = 7 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message CopyrightNotice {
-  string name = 1;
-  string email = 2;
-  string material = 3;
-  string details = 4;
-  bool appeal = 5;
-  string capacity = 6;
-  string kind = 7;
-  bool accurate = 8;
-  bool good_faith = 9;
+  string name = 1 [(google.api.field_behavior) = REQUIRED];
+  string email = 2 [(google.api.field_behavior) = REQUIRED];
+  string material = 3 [(google.api.field_behavior) = REQUIRED];
+  string details = 4 [(google.api.field_behavior) = REQUIRED];
+  bool appeal = 5 [(google.api.field_behavior) = OPTIONAL];
+  string capacity = 6 [(google.api.field_behavior) = OPTIONAL];
+  string kind = 7 [(google.api.field_behavior) = OPTIONAL];
+  bool accurate = 8 [(google.api.field_behavior) = REQUIRED];
+  bool good_faith = 9 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ContentReport {
-  int64 id = 1;
-  ContentReportEntityType entity_type = 2;
-  int64 entity_id = 3;
-  ContentReportReason reason = 4;
-  string message = 5;
-  int64 reporter_id = 6;
-  google.protobuf.Timestamp create_time = 7;
-  ContentReportStatus status = 8;
-  int64 resolved_by = 9;
-  google.protobuf.Timestamp resolve_time = 10;
-  string resolution = 11;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  ContentReportEntityType entity_type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 entity_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  ContentReportReason reason = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string message = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 reporter_id = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  ContentReportStatus status = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 resolved_by = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp resolve_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string resolution = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ContentReportsRequest {
-  ContentReportStatus status = 1;
-  ContentReportEntityType entity_type = 2;
-  int32 page = 3;
+  ContentReportStatus status = 1 [(google.api.field_behavior) = OPTIONAL];
+  ContentReportEntityType entity_type = 2 [(google.api.field_behavior) = OPTIONAL];
+  int32 page = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ContentReportsResponse {
-  repeated ContentReport items = 1;
-  Pages paginator = 2;
+  repeated ContentReport items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ResolveContentReportRequest {
-  int64 id = 1;
-  bool accepted = 2;
-  string resolution = 3;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
+  bool accepted = 2 [(google.api.field_behavior) = REQUIRED];
+  string resolution = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // GdprObjection is an internal, moderator/admin-only record that a named person objected to (or
@@ -1253,36 +1300,36 @@ message ResolveContentReportRequest {
 // under GDPR Art. 17/21. It is never exposed through public endpoints; it exists only to warn
 // staff before the same name is reintroduced as an author credit.
 message GdprObjection {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Every known spelling recorded for this case (a person may be catalogued under several
   // localized name variants - see items.Repository.ItemLanguageList - all of which resolve to
   // this same case).
-  repeated string names = 2;
-  string reference = 3;
-  string contact_email = 4;
-  string note = 5;
-  google.protobuf.Timestamp create_time = 6;
-  int64 hit_count = 7;
-  google.protobuf.Timestamp last_hit_time = 8;
+  repeated string names = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string reference = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string contact_email = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string note = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 hit_count = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp last_hit_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Whether an original-request text is attached (fetched separately via
   // GetGdprObjectionSourceText, never inlined here - see migration 53's source_text_id comment).
-  bool has_source_text = 9;
+  bool has_source_text = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CreateGdprObjectionRequest {
-  repeated string names = 1;
-  string reference = 2;
-  string contact_email = 3;
-  string note = 4;
-  string source_text = 5;
+  repeated string names = 1 [(google.api.field_behavior) = REQUIRED];
+  string reference = 2 [(google.api.field_behavior) = REQUIRED];
+  string contact_email = 3 [(google.api.field_behavior) = OPTIONAL];
+  string note = 4 [(google.api.field_behavior) = OPTIONAL];
+  string source_text = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetGdprObjectionSourceTextRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GdprObjectionSourceText {
-  string text = 1;
+  string text = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetModerationSummaryRequest {}
@@ -1296,35 +1343,35 @@ message GetModerationSummaryResponse {
 }
 
 message GetGdprObjectionsRequest {
-  int32 page = 1;
+  int32 page = 1 [(google.api.field_behavior) = OPTIONAL];
   // Restrict to entries whose name was matched again since last acknowledged (hit_count > 0).
-  bool hits_only = 2;
+  bool hits_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GdprObjectionsResponse {
-  repeated GdprObjection items = 1;
-  Pages paginator = 2;
+  repeated GdprObjection items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message DeleteGdprObjectionRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message AcknowledgeGdprObjectionHitRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
   // Snapshot reviewed by the moderator. A newer hit requires another review.
-  int64 hit_count = 2;
-  google.protobuf.Timestamp last_hit_time = 3;
+  int64 hit_count = 2 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.Timestamp last_hit_time = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GetGdprObjectionAffectedPicturesRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GetGdprObjectionAffectedPicturesResponse {
-  repeated int64 picture_ids = 1;
+  repeated int64 picture_ids = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Only accepted pictures have public links. This list can be shorter than picture_ids.
-  repeated string picture_identities = 2;
+  repeated string picture_identities = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 enum GdprObjectionCleanupCandidateEntityType {
@@ -1340,33 +1387,33 @@ enum GdprObjectionCleanupCandidateEntityType {
 // migration 55. Never auto-resolved; a moderator reviews each one and marks it resolved once
 // they've decided what, if anything, to do with the underlying picture/comment.
 message GdprObjectionCleanupCandidate {
-  int64 id = 1;
-  GdprObjectionCleanupCandidateEntityType entity_type = 2;
-  int64 entity_id = 3;
-  google.protobuf.Timestamp found_time = 4;
-  google.protobuf.Timestamp resolve_time = 5;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  GdprObjectionCleanupCandidateEntityType entity_type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 entity_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp found_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp resolve_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetGdprObjectionCleanupCandidatesRequest {
-  int64 objection_id = 1;
+  int64 objection_id = 1 [(google.api.field_behavior) = REQUIRED];
   // Exclusive cursor, newest first. Zero starts the first page.
-  int64 before_id = 2;
+  int64 before_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetGdprObjectionCleanupCandidatesResponse {
-  repeated GdprObjectionCleanupCandidate items = 1;
-  int64 next_before_id = 2;
+  repeated GdprObjectionCleanupCandidate items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 next_before_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ResolveGdprObjectionCleanupCandidateRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
   // Identifies the version of the candidate the moderator reviewed.
-  google.protobuf.Timestamp found_time = 2;
+  google.protobuf.Timestamp found_time = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message AddGdprObjectionCleanupCandidateRequest {
-  int64 objection_id = 1;
-  int64 picture_id = 2;
+  int64 objection_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 picture_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message DeleteTrafficWhitelistItemRequest {
@@ -1928,16 +1975,16 @@ message ItemID {
 }
 
 message SuppressAuthorRequest {
-  int64 item_id = 1;
-  string reference = 2;
-  string contact_email = 3;
-  string note = 4;
-  string source_text = 5;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string reference = 2 [(google.api.field_behavior) = REQUIRED];
+  string contact_email = 3 [(google.api.field_behavior) = OPTIONAL];
+  string note = 4 [(google.api.field_behavior) = OPTIONAL];
+  string source_text = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message SuppressAuthorResponse {
-  int64 unlinked_pictures_count = 1;
-  int64 gdpr_objection_id = 2;
+  int64 unlinked_pictures_count = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 gdpr_objection_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // EXIF/copyrights-text/comment cleanup all runs in the background after this response is sent
   // (an author credited on thousands of pictures, or a site-wide text search over millions of
   // comments, can easily exceed any request timeout) - see GetGdprObjectionCleanupCandidates for

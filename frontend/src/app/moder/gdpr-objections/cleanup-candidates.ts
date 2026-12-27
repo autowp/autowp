@@ -5,13 +5,7 @@ import {ChangeDetectionStrategy, Component, computed, inject, input, signal} fro
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {
-  AddGdprObjectionCleanupCandidateRequest,
-  GdprObjectionCleanupCandidateEntityType,
-  GetGdprObjectionCleanupCandidatesRequest,
-  ResolveGdprObjectionCleanupCandidateRequest,
-} from '@grpc/spec.pb';
-import {AutowpClient} from '@grpc/spec.pbsc';
+import {GdprObjectionCleanupCandidateEntityType} from '@grpc/spec.pb';
 import {AuthService, Role} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -19,9 +13,10 @@ import {validID} from '@utils/route-param';
 import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
+import {GdprApi} from './gdpr-api';
 
 interface Candidate {
-  readonly candidate: GdprObjectionCleanupCandidate;
+  readonly candidate: GdprObjectionCleanupCandidate.AsProtobufJSON;
   readonly resolved: WritableSignal<boolean>;
   readonly resolving: WritableSignal<boolean>;
 }
@@ -34,42 +29,42 @@ interface Candidate {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CleanupCandidates {
-  readonly #client = inject(AutowpClient);
+  readonly #api = inject(GdprApi);
   readonly #jsonApi = inject(JsonApi);
   readonly #toasts = inject(ToastsService);
-  protected readonly isModer = inject(AuthService).hasRole(Role.MODER);
+  readonly #auth = inject(AuthService);
+  protected readonly isModer = this.#auth.hasRole(Role.MODER);
   readonly objectionId = input.required<string>();
-  protected readonly CleanupCandidateEntityType = GdprObjectionCleanupCandidateEntityType;
+  protected readonly pictureType =
+    GdprObjectionCleanupCandidateEntityType[
+      GdprObjectionCleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COPYRIGHTS_TEXT_PICTURE
+    ];
+  protected readonly commentType =
+    GdprObjectionCleanupCandidateEntityType[
+      GdprObjectionCleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COMMENT
+    ];
   protected readonly cursors = signal<string[]>([]);
-  protected readonly candidatesResource = rxResource({
-    params: () => {
-      const beforeId = this.cursors().at(-1);
-      return beforeId ? {beforeId, objectionId: this.objectionId()} : undefined;
-    },
-    stream: ({params}) =>
-      this.#client.getGdprObjectionCleanupCandidates(new GetGdprObjectionCleanupCandidatesRequest(params)).pipe(
-        map((response) => ({
-          items: (response.items ?? []).map((candidate): Candidate => ({
-            candidate,
-            resolved: signal(!!candidate.resolveTime),
-            resolving: signal(false),
-          })),
-          next: response.nextBeforeId,
-        })),
-      ),
+  protected readonly candidatesResource = this.#api.candidates(() => {
+    const beforeId = this.cursors().at(-1);
+    return beforeId && this.isModer() && this.#auth.account() ? {beforeId, objectionId: this.objectionId()} : undefined;
   });
-  protected readonly page = computed(() =>
-    this.candidatesResource.hasValue() ? this.candidatesResource.value() : undefined,
-  );
+  protected readonly page = computed(() => {
+    if (!this.candidatesResource.hasValue()) return undefined;
+    const response = this.candidatesResource.value();
+    return {
+      items: (response.items ?? []).map((candidate): Candidate => ({
+        candidate,
+        resolved: signal(!!candidate.resolveTime),
+        resolving: signal(false),
+      })),
+      next: response.nextBeforeId,
+    };
+  });
   protected readonly commentsResource = rxResource({
     params: () => {
       const ids = new Set(
         this.page()
-          ?.items.filter(
-            ({candidate}) =>
-              candidate.entityType ===
-              GdprObjectionCleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COMMENT,
-          )
+          ?.items.filter(({candidate}) => candidate.entityType === this.commentType)
           .map(({candidate}) => candidate.entityId),
       );
       return ids.size ? [...ids] : undefined;
@@ -117,11 +112,7 @@ export class CleanupCandidates {
       return;
     item.resolving.set(true);
     try {
-      await firstValueFrom(
-        this.#client.resolveGdprObjectionCleanupCandidate(
-          new ResolveGdprObjectionCleanupCandidateRequest({id, foundTime}),
-        ),
-      );
+      await firstValueFrom(this.#api.resolveCandidate(id, foundTime));
       item.resolved.set(true);
     } catch (error: unknown) {
       this.#refreshPending = true;
@@ -139,14 +130,7 @@ export class CleanupCandidates {
     if (this.busy()) return;
     void submit(this.pictureId, async () => {
       try {
-        await firstValueFrom(
-          this.#client.addGdprObjectionCleanupCandidate(
-            new AddGdprObjectionCleanupCandidateRequest({
-              objectionId: this.objectionId(),
-              pictureId: this.pictureId().value().trim(),
-            }),
-          ),
-        );
+        await firstValueFrom(this.#api.addCandidate(this.objectionId(), this.pictureId().value().trim()));
         this.pictureId().reset('');
         this.cursors.set(['0']);
       } catch (error: unknown) {

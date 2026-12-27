@@ -14,8 +14,7 @@ import {
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, email, form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {ContentReportEntityType, CreateContentReportRequest} from '@grpc/spec.pb';
-import {AutowpClient} from '@grpc/spec.pbsc';
+import {ContentReportEntityType} from '@grpc/spec.pb';
 import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -24,6 +23,7 @@ import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {ContentReportsApi} from 'app/report/content-reports-api';
 import {RecaptchaComponent, RecaptchaModule} from 'ng-recaptcha-2';
 import {RemarkComponent} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
@@ -88,7 +88,7 @@ type Mode = 'appeal' | 'report';
 })
 export class Copyright implements OnInit {
   readonly #auth = inject(AuthService);
-  readonly #autowpClient = inject(AutowpClient);
+  readonly #reports = inject(ContentReportsApi);
   readonly #reCaptchaService = inject(ReCaptchaService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
@@ -279,15 +279,13 @@ export class Copyright implements OnInit {
       const payload = this.payload();
       try {
         await firstValueFrom(
-          this.#autowpClient.createContentReport(
-            new CreateContentReportRequest({
-              captcha: activeForm.captcha().value(),
-              entityId: '0',
-              entityType: ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER,
-              notice,
-              requestId: this.#keys[this.mode()]({payload}),
-            }),
-          ),
+          this.#reports.create({
+            captcha: activeForm.captcha().value(),
+            entityId: '0',
+            entityType: ContentReportEntityType[ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER],
+            notice,
+            requestId: this.#keys[this.mode()]({payload}),
+          }),
         );
         if (account !== this.#auth.account() || keys !== this.#keys) return;
         this.#keys[this.mode()] = submissionKey();

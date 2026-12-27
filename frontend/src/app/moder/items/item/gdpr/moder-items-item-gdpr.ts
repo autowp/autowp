@@ -2,10 +2,9 @@ import type {Item} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
 import {email, form, FormField, submit} from '@angular/forms/signals';
-import {SuppressAuthorRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
+import {GdprApi} from 'app/moder/gdpr-objections/gdpr-api';
 import {firstValueFrom} from 'rxjs';
 
 import {ToastsService} from '../../../../toasts/toasts.service';
@@ -17,7 +16,7 @@ import {ToastsService} from '../../../../toasts/toasts.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemGdpr {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #api = inject(GdprApi);
   readonly #toastService = inject(ToastsService);
 
   readonly item = input.required<Item>();
@@ -40,15 +39,13 @@ export class ModerItemsItemGdpr {
 
       try {
         const response = await firstValueFrom(
-          this.#itemsClient.suppressAuthor(
-            new SuppressAuthorRequest({
-              contactEmail: value.contactEmail.trim(),
-              itemId: this.item().id,
-              note: value.note.trim(),
-              reference: value.reference.trim(),
-              sourceText: value.sourceText.trim(),
-            }),
-          ),
+          this.#api.suppressAuthor({
+            contactEmail: value.contactEmail.trim(),
+            itemId: this.item().id,
+            note: value.note.trim(),
+            reference: value.reference.trim(),
+            sourceText: value.sourceText.trim(),
+          }),
         );
 
         this.showSuppressAuthorForm.set(false);
