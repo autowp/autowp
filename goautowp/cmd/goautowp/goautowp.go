@@ -20,9 +20,10 @@ import (
 )
 
 const (
-	itemIDFlag           = "item_id"
-	userIDFlag           = "user_id"
-	parentItemTypeIDFlag = "parent_item_type_id"
+	defaultFormatMigrationWorkers = 4
+	itemIDFlag                    = "item_id"
+	userIDFlag                    = "user_id"
+	parentItemTypeIDFlag          = "parent_item_type_id"
 )
 
 const (
@@ -130,6 +131,10 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 							&cli.StringFlag{Name: "prefix", Usage: "Only scan keys starting with this prefix"},
 							&cli.StringFlag{Name: afterFlag, Usage: "Resume after this object key (exclusive)"},
 							&cli.UintFlag{Name: limitFlag, Usage: "Maximum keys to scan (zero scans all)"},
+							&cli.IntFlag{
+								Name: "workers", Value: defaultFormatMigrationWorkers,
+								Usage: "Maximum simultaneous thumbnail migrations",
+							},
 							&cli.BoolFlag{Name: dryRunFlag, Usage: "Count candidates without copying objects"},
 						},
 						Action: func(ctx context.Context, cmd *cli.Command) error {
@@ -137,10 +142,11 @@ func mainReturnWithCode() int { //nolint:maintidx // Keep CLI dispatch and exit 
 							defer cancel()
 
 							return autowpApp.MigrateFormatStorageClass(ctx, storage.FormatMigrationOptions{
-								Prefix: cmd.String("prefix"),
-								After:  cmd.String(afterFlag),
-								Limit:  cmd.Uint(limitFlag),
-								DryRun: cmd.Bool(dryRunFlag),
+								Workers: cmd.Int("workers"),
+								Prefix:  cmd.String("prefix"),
+								After:   cmd.String(afterFlag),
+								Limit:   cmd.Uint(limitFlag),
+								DryRun:  cmd.Bool(dryRunFlag),
 							}, cmd.Writer)
 						},
 					},

@@ -8,13 +8,21 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
+	"github.com/autowp/goautowp/internal/errutil"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"golang.org/x/sync/errgroup"
 )
 
-const s3ListPageSize = 1000
+const (
+	s3ListPageSize         = 1000
+	formatProgressInterval = 10 * time.Second
+	bytesPerMiB            = 1 << 20
+)
 
 var (
 	errFormatClassMissing  = errors.New("format storage class is not configured")
@@ -25,6 +33,7 @@ var (
 type FormatMigrationOptions struct {
 	Prefix, After string
 	Limit         uint
+	Workers       int
 	DryRun        bool
 }
 
@@ -40,6 +49,80 @@ func (s *Storage) MigrateFormatStorageClass(ctx context.Context, options FormatM
 		return err
 	}
 
+	if _, err := fmt.Fprintf(
+		out,
+		"starting bucket=%s workers=%d dry_run=%t\n",
+		dir.bucket,
+		max(1, options.Workers),
+		options.DryRun,
+	); err != nil {
+		return fmt.Errorf("write migration progress: %w", err)
+	}
+
+	var progress formatMigrationProgress
+
+	checkpoints := make(chan string)
+	group, runCtx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		defer close(checkpoints)
+
+		return migrateFormatPages(runCtx, client, dir, options, &progress, checkpoints)
+	})
+	group.Go(func() error {
+		return progress.report(runCtx, out, checkpoints, formatProgressInterval)
+	})
+
+	return errutil.Wrap(group.Wait(), "run thumbnail migration")
+}
+
+type formatMigrationProgress struct {
+	scanned, copied, bytes atomic.Uint64
+}
+
+func (p *formatMigrationProgress) report(
+	ctx context.Context,
+	out io.Writer,
+	checkpoints <-chan string,
+	interval time.Duration,
+) error {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	previous := time.Now()
+
+	var previousCopies uint64
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case line, ok := <-checkpoints:
+			if !ok {
+				return nil
+			}
+
+			if _, err := fmt.Fprint(out, line); err != nil {
+				return fmt.Errorf("write checkpoint: %w", err)
+			}
+		case now := <-ticker.C:
+			copies := p.copied.Load()
+
+			_, err := fmt.Fprintf(out, "scanned=%d copied=%d copied_MiB=%.2f objects/s=%.2f\n",
+				p.scanned.Load(), copies, float64(p.bytes.Load())/bytesPerMiB,
+				float64(copies-previousCopies)/now.Sub(previous).Seconds())
+			if err != nil {
+				return fmt.Errorf("write progress: %w", err)
+			}
+
+			previous, previousCopies = now, copies
+		}
+	}
+}
+
+func migrateFormatPages(
+	ctx context.Context, client *s3.Client, dir *Dir, options FormatMigrationOptions,
+	progress *formatMigrationProgress, checkpoints chan<- string,
+) error {
 	list := &s3.ListObjectsV2Input{Bucket: &dir.bucket, Prefix: aws.String(options.Prefix)}
 	if options.After != "" {
 		list.StartAfter = aws.String(options.After)
@@ -59,32 +142,25 @@ func (s *Storage) MigrateFormatStorageClass(ctx context.Context, options FormatM
 			return fmt.Errorf("list %s after %q: %w", dir.bucket, after, err)
 		}
 
-		for _, obj := range page.Contents {
-			if aws.ToString(obj.Key) == "" {
-				return errInvalidListedObject
-			}
+		progress.scanned.Add(uint64(len(page.Contents)))
 
-			if string(obj.StorageClass) != string(dir.storageClass) {
-				if err := migrateFormatObject(ctx, client, dir, obj, options.DryRun); err != nil {
-					return fmt.Errorf("change class of %q (resume after %q): %w", *obj.Key, after, err)
-				}
-
-				candidates++
-			}
-
-			scanned++
-			after = *obj.Key
+		count, err := migrateFormatPage(ctx, client, dir, page.Contents, options, progress)
+		if err != nil {
+			return fmt.Errorf("migrate page (resume after %q): %w", after, err)
 		}
 
-		if _, err := fmt.Fprintf(
-			out,
-			"scanned=%d candidates=%d dry_run=%t after=%q\n",
-			scanned,
-			candidates,
-			options.DryRun,
-			after,
-		); err != nil {
-			return fmt.Errorf("write migration progress: %w", err)
+		candidates += count
+		scanned += uint(len(page.Contents))
+
+		if len(page.Contents) > 0 {
+			after = *page.Contents[len(page.Contents)-1].Key
+		}
+
+		select {
+		case checkpoints <- fmt.Sprintf("scanned=%d candidates=%d dry_run=%t after=%q\n",
+			scanned, candidates, options.DryRun, after):
+		case <-ctx.Done():
+			return errutil.Wrap(ctx.Err(), "publish checkpoint")
 		}
 
 		if !aws.ToBool(page.IsTruncated) || (options.Limit > 0 && scanned >= options.Limit) {
@@ -101,11 +177,56 @@ func (s *Storage) MigrateFormatStorageClass(ctx context.Context, options FormatM
 	}
 }
 
-func migrateFormatObject(ctx context.Context, client *s3.Client, dir *Dir, obj types.Object, dryRun bool) error {
-	if dryRun {
-		return nil
+func migrateFormatPage(
+	ctx context.Context, client *s3.Client, dir *Dir, objects []types.Object, options FormatMigrationOptions,
+	progress *formatMigrationProgress,
+) (uint, error) {
+	for _, obj := range objects {
+		if aws.ToString(obj.Key) == "" {
+			return 0, errInvalidListedObject
+		}
 	}
 
+	group, workerCtx := errgroup.WithContext(ctx)
+	group.SetLimit(max(1, min(options.Workers, len(objects))))
+
+	var candidates uint
+
+	for _, obj := range objects {
+		if workerCtx.Err() != nil {
+			break
+		}
+
+		if string(obj.StorageClass) == string(dir.storageClass) {
+			continue
+		}
+
+		candidates++
+
+		if options.DryRun {
+			continue
+		}
+
+		group.Go(func() error {
+			if err := migrateFormatObject(workerCtx, client, dir, obj); err != nil {
+				return fmt.Errorf("change class of %q: %w", *obj.Key, err)
+			}
+
+			progress.bytes.Add(uint64(max(0, aws.ToInt64(obj.Size))))
+			progress.copied.Add(1)
+
+			return nil
+		})
+	}
+
+	if err := group.Wait(); err != nil {
+		return 0, fmt.Errorf("migrate thumbnails: %w", err)
+	}
+
+	return candidates, errutil.Wrap(ctx.Err(), "scan thumbnails")
+}
+
+func migrateFormatObject(ctx context.Context, client *s3.Client, dir *Dir, obj types.Object) error {
 	if aws.ToString(obj.ETag) == "" {
 		return errInvalidListedObject
 	}

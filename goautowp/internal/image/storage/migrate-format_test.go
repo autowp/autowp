@@ -1,13 +1,16 @@
 package storage
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/autowp/goautowp/internal/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -111,4 +114,86 @@ func TestFormatStorageClass(t *testing.T) {
 	require.NoError(t, store.MigrateFormatStorageClass(t.Context(), opts, &out))
 	require.EqualValues(t, 1, copies.Load())
 	require.Contains(t, out.String(), `scanned=2 candidates=1 dry_run=false after="format/b"`)
+}
+
+func TestFormatMigrationParallelFailureKeepsCheckpoint(t *testing.T) {
+	t.Parallel()
+
+	var arrivals atomic.Int32
+
+	bothStarted := make(chan struct{})
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Query().Get("list-type") == "2" {
+			_, _ = io.WriteString(writer, `<ListBucketResult>
+				<Contents><Key>b</Key><ETag>"b"</ETag></Contents>
+				<Contents><Key>c</Key><ETag>"c"</ETag></Contents>
+			</ListBucketResult>`)
+
+			return
+		}
+
+		if arrivals.Add(1) == 2 {
+			close(bothStarted)
+		}
+
+		select {
+		case <-bothStarted:
+			http.Error(writer, "access denied", http.StatusForbidden)
+		case <-request.Context().Done():
+		}
+	}))
+	defer server.Close()
+
+	cfg := config.LoadConfig("../../..").ImageStorage
+	cfg.S3.Endpoint = server.URL
+	cfg.S3.UsePathStyleEndpoint = true
+	dir := cfg.Dirs["format"]
+	dir.StorageClass = string(types.StorageClassStandardIa)
+	cfg.Dirs["format"] = dir
+	store, err := NewStorage(nil, cfg)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	var out bytes.Buffer
+
+	err = store.MigrateFormatStorageClass(ctx, FormatMigrationOptions{After: "a", Workers: 2}, &out)
+	require.ErrorContains(t, err, `resume after "a"`)
+	require.EqualValues(t, 2, arrivals.Load())
+	require.Contains(t, out.String(), "starting bucket=")
+	require.NotContains(t, out.String(), "after=")
+}
+
+func TestFormatMigrationProgressBeforeCheckpoint(t *testing.T) {
+	t.Parallel()
+
+	var progress formatMigrationProgress
+
+	progress.scanned.Store(1000)
+	progress.copied.Store(5)
+	progress.bytes.Store(2 * bytesPerMiB)
+
+	reader, writer := io.Pipe()
+	defer func() { _ = reader.Close() }()
+
+	checkpoints := make(chan string)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- progress.report(t.Context(), writer, checkpoints, time.Millisecond)
+	}()
+
+	line, err := bufio.NewReader(reader).ReadString('\n')
+	require.NoError(t, err)
+	require.Contains(t, line, "scanned=1000 copied=5 copied_MiB=2.00 objects/s=")
+	require.NotContains(t, line, "after=")
+
+	close(checkpoints)
+	// Release a second tick if it reached the pipe before the checkpoint channel closed.
+	go func() { _, _ = io.Copy(io.Discard, reader) }()
+
+	require.NoError(t, <-done)
+	require.NoError(t, writer.Close())
 }
