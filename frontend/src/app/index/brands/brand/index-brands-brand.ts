@@ -12,7 +12,7 @@ import {BrandNewItems} from '../../../brands/new-items/brand-new-items';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexBrandsBrand {
-  readonly brand = input.required<TopBrandsListItem>();
+  readonly brand = input.required<TopBrandsListItem.AsProtobufJSON>();
   protected readonly popoverTitle = computed(() => {
     const name = this.brand().name;
     return $localize`New ${name} vehicles`;

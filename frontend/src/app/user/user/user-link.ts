@@ -10,5 +10,5 @@ import {RouterLink} from '@angular/router';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UserLink {
-  readonly user = input.required<User>();
+  readonly user = input.required<Pick<User, 'deleted' | 'green' | 'id' | 'identity' | 'longAway' | 'name'>>();
 }

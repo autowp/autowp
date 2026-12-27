@@ -1,8 +1,10 @@
+import type {CommentMessagePage} from '@grpc/spec.pb';
+
 import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router} from '@angular/router';
-import {CommentsType, GetMessagePageRequest} from '@grpc/spec.pb';
-import {CommentsClient} from '@grpc/spec.pbsc';
+import {CommentsType} from '@grpc/spec.pb';
+import {JsonApi} from '@services/json-api';
 import {NotFoundService} from '@services/not-found';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {isNotFoundError, notFoundError} from 'app/grpc';
@@ -18,8 +20,8 @@ import {forumId} from '../move-themes';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Message {
+  readonly #jsonApi = inject(JsonApi);
   readonly #router = inject(Router);
-  readonly #client = inject(CommentsClient);
   readonly #notFound = inject(NotFoundService);
   readonly #messageID = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => forumId(params.get('message_id')))),
@@ -29,7 +31,9 @@ export class Message {
     params: () => ({messageId: this.#messageID()}),
     stream: ({params: {messageId}}) =>
       messageId
-        ? this.#client.getMessagePage(new GetMessagePageRequest({messageId, perPage: MESSAGES_PER_PAGE}))
+        ? this.#jsonApi.getPublic<CommentMessagePage.AsProtobufJSON>(`comments/${encodeURIComponent(messageId)}/page`, {
+            perPage: MESSAGES_PER_PAGE,
+          })
         : notFoundError(),
   });
 
@@ -41,7 +45,7 @@ export class Message {
       }
       if (!this.location.hasValue()) return;
       const message = this.location.value();
-      if (message.typeId !== CommentsType.FORUMS_TYPE_ID) {
+      if (message.typeId !== CommentsType[CommentsType.FORUMS_TYPE_ID]) {
         this.#notFound.report();
         return;
       }

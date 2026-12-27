@@ -1,12 +1,12 @@
 import type {OnInit} from '@angular/core';
+import type {GetTextResponse} from '@grpc/spec.pb';
 import type {DiffEditorModel} from 'ngx-monaco-editor-v2';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, NavigationEnd, Router, RouterLink} from '@angular/router';
-import {GetTextRequest} from '@grpc/spec.pb';
-import {TextClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
+import {JsonApi} from '@services/json-api';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -34,12 +34,12 @@ function model(text: string | undefined): DiffEditorModel {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TextRevisionPage implements OnInit {
+  readonly #jsonApi = inject(JsonApi);
   readonly #userService = inject(UserService);
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #textClient = inject(TextClient);
   readonly #moder = inject(AuthService).hasRole(Role.MODER);
 
   protected readonly options = {
@@ -68,7 +68,7 @@ export class TextRevisionPage implements OnInit {
     },
     stream: ({params: {id, revision}}) => {
       if (!validId(id) || (revision !== '0' && !validId(revision))) return notFoundError();
-      return this.#textClient.getText(new GetTextRequest({id, revision}));
+      return this.#jsonApi.get<GetTextResponse.AsProtobufJSON>(`texts/${encodeURIComponent(id)}`, {revision});
     },
   });
 

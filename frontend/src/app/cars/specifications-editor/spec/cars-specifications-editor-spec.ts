@@ -1,5 +1,5 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {AttrValue, Item, User} from '@grpc/spec.pb';
+import type {AttrValuesResponse, Item, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, DatePipe} from '@angular/common';
@@ -12,12 +12,13 @@ import {
   AttrUserValue,
   AttrUserValuesFields,
   AttrUserValuesRequest,
-  AttrValuesRequest,
+  AttrValue,
   AttrValueValue,
 } from '@grpc/spec.pb';
 import {AttrsClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {UserService} from '@services/user';
 import {groupBy} from '@utils/group-by';
@@ -96,6 +97,7 @@ interface SpecEditor {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CarsSpecificationsEditorSpec {
+  readonly #jsonApi = inject(JsonApi);
   readonly #injector = inject(Injector);
   readonly #attrsService = inject(APIAttrsService);
   readonly #auth = inject(AuthService);
@@ -215,19 +217,28 @@ export class CarsSpecificationsEditorSpec {
     stream: ({params: item}) =>
       item === null
         ? of(undefined)
-        : this.#attrsClient
-            .getValues(
-              new AttrValuesRequest({
-                itemId: item.id,
-                language: this.#languageService.language,
-                zoneId: item.attrZoneId,
-              }),
-            )
+        : this.#jsonApi
+            .get<AttrValuesResponse.AsProtobufJSON>('attrs/values', {
+              itemId: item.id,
+              language: this.#languageService.language,
+              zoneId: item.attrZoneId,
+            })
             .pipe(
               map((response) => {
                 const values = new Map<string, AttrValue>();
                 for (const value of response.items ?? []) {
-                  values.set(value.attributeId, value);
+                  values.set(
+                    value.attributeId,
+                    new AttrValue({
+                      ...value,
+                      value: value.value
+                        ? {
+                            ...value.value,
+                            type: AttrAttributeType.Id[value.value.type as keyof typeof AttrAttributeType.Id],
+                          }
+                        : undefined,
+                    }),
+                  );
                 }
                 return values;
               }),

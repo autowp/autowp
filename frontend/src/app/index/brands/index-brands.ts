@@ -1,11 +1,10 @@
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
+import type {TopBrandsList} from '@grpc/spec.pb';
+
+import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {GetTopBrandsListRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {publicApiResource} from '@services/public-api-resource';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {map} from 'rxjs';
 
 import {IndexBrandsBrand} from './brand/index-brands-brand';
 
@@ -17,7 +16,6 @@ import {IndexBrandsBrand} from './brand/index-brands-brand';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexBrands {
-  readonly #items = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
   // Deterministic (not truly random) so the skeleton's widths match between the SSR pass and
@@ -25,14 +23,13 @@ export class IndexBrands {
   // mismatch the @for block's per-item tracking in the template.
   protected readonly placeholderItems = Array.from({length: 60}, (_, i) => ({width: 3 + (i % 6)}));
 
-  protected readonly resultResource = rxResource({
-    id: 'index-brands',
-    stream: () =>
-      this.#items.getTopBrandsList(new GetTopBrandsListRequest({language: this.#languageService.language})).pipe(
-        map((response) => ({
-          brands: response.brands,
-          more: response.brands ? response.total - response.brands.length : 0,
-        })),
-      ),
+  protected readonly resultResource = publicApiResource<TopBrandsList.AsProtobufJSON>(() => ({
+    url: 'brands/top',
+    params: {language: this.#languageService.language},
+  }));
+  protected readonly result = computed(() => {
+    if (!this.resultResource.hasValue()) return undefined;
+    const {brands, total} = this.resultResource.value();
+    return {brands, more: brands ? total - brands.length : 0};
   });
 }

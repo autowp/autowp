@@ -6,7 +6,7 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
-  InboxRequest,
+  Inbox,
   ItemParentCacheListOptions,
   PictureFields,
   PictureItemListOptions,
@@ -16,6 +16,7 @@ import {
 } from '@grpc/spec.pb';
 import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -24,7 +25,7 @@ import {formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/ut
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import Keycloak from 'keycloak-js';
-import {of} from 'rxjs';
+import {map, of} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
 import {Thumbnail} from '../thumbnail/thumbnail/thumbnail';
@@ -38,6 +39,7 @@ const ALL_BRANDS = 'all';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InboxPage implements OnInit {
+  readonly #jsonApi = inject(JsonApi);
   readonly #router = inject(Router);
   readonly #auth = inject(AuthService);
   readonly #route = inject(ActivatedRoute);
@@ -61,13 +63,27 @@ export class InboxPage implements OnInit {
     stream: ({params: {brand, date}}) => {
       const previous = PictureDayNavigation.take(this.#router, date);
       if (previous?.kind === 'inbox' && previous.brand === brand) return of(previous.response);
-      return this.#picturesClient.getInbox(
-        new InboxRequest({
-          brandId: brand === ALL_BRANDS ? '' : brand,
-          date: date ? parseStringToGrpcDate(date) : undefined,
+      const day = date ? parseStringToGrpcDate(date) : undefined;
+      return this.#jsonApi
+        .get<Inbox.AsProtobufJSON>('pictures/inbox', {
+          brandId: brand === ALL_BRANDS ? undefined : brand,
+          'date.year': day?.year,
+          'date.month': day?.month,
+          'date.day': day?.day,
           language: this.#languageService.language,
-        }),
-      );
+        })
+        .pipe(
+          map(
+            (v) =>
+              new Inbox({
+                ...v,
+                brands: v.brands ?? [],
+                currentDate: v.currentDate ?? undefined,
+                prevDate: v.prevDate ?? undefined,
+                nextDate: v.nextDate ?? undefined,
+              }),
+          ),
+        );
     },
   });
 

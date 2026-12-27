@@ -41,7 +41,7 @@
             } @else if (event.userId && event.userId !== '0') {
               #{{ event.userId }}
             }
-            @if (timestampToDate(event.createTime); as createdAt) {
+            @if (event.createTime; as createdAt) {
               <div [ngbTooltip]="createdAt | date: 'medium'">{{ createdAt | timeAgo }}</div>
             }
           </td>

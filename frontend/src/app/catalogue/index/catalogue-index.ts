@@ -1,4 +1,4 @@
-import type {Item, ItemLink} from '@grpc/spec.pb';
+import type {BrandSections, Item, ItemLink} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
@@ -6,7 +6,6 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {Meta} from '@angular/platform-browser';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
-  GetBrandSectionsRequest,
   ItemFields,
   ItemLinkListOptions,
   ItemLinksRequest,
@@ -25,6 +24,7 @@ import {
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -47,6 +47,7 @@ const RECENT_PICTURES_ACCEPTED_IN_DAYS = 365;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueIndex {
+  readonly #jsonApi = inject(JsonApi);
   readonly #pageEnv = inject(PageEnvService);
   readonly #meta = inject(Meta);
   readonly #route = inject(ActivatedRoute);
@@ -250,13 +251,10 @@ export class CatalogueIndex {
     id: `catalogue-brand-sections-${this.#catname() ?? ''}`,
     params: () => this.brandData(),
     stream: ({params: brand}) =>
-      this.#itemsClient
-        .getBrandSections(
-          new GetBrandSectionsRequest({
-            itemId: brand.id,
-            language: this.#languageService.language,
-          }),
-        )
+      this.#jsonApi
+        .getPublic<BrandSections.AsProtobufJSON>(`brands/${encodeURIComponent(brand.id)}/sections`, {
+          language: this.#languageService.language,
+        })
         .pipe(
           map((response) =>
             (response.sections ?? []).map((section) => ({

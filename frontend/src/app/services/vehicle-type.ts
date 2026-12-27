@@ -1,19 +1,25 @@
-import type {VehicleType} from '@grpc/spec.pb';
+import type {VehicleTypeItems} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
-import {ItemsClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
+import {VehicleType} from '@grpc/spec.pb';
+import {JsonApi} from '@services/json-api';
 import {map, shareReplay} from 'rxjs';
+
+function vehicleType(value: VehicleType.AsProtobufJSON): VehicleType {
+  return new VehicleType({...value, childs: value.childs?.map(vehicleType)});
+}
 
 @Service()
 export class VehicleTypeService {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #jsonApi = inject(JsonApi);
 
-  readonly #types$: Observable<VehicleType[]> = this.#itemsClient.getVehicleTypes(new Empty()).pipe(
-    map((data) => data.items ?? []),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
+  readonly #types$: Observable<VehicleType[]> = this.#jsonApi
+    .get<VehicleTypeItems.AsProtobufJSON>('items/vehicle-types')
+    .pipe(
+      map((data) => (data.items ?? []).map(vehicleType)),
+      shareReplay({bufferSize: 1, refCount: false}),
+    );
 
   readonly #typesPlain$ = this.#types$.pipe(
     map((types) => {

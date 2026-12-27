@@ -26,17 +26,67 @@ Angular может получить статью по HTTP,
 | `Statistics.GetPulse` | Пульс | `GET /api/v3/statistics/pulse?period=MONTH` | Профили участников |
 | `Attrs.GetChartParameters`, `Attrs.GetChartData` | Графики характеристик | `GET /api/v3/specification-charts`, `GET /api/v3/specification-charts/{id}` | — |
 | `Items.GetSpecs` | Справочник спецификаций | `GET /api/v3/items/specs` | `SpecService` ещё вызывает этот RPC для двух форм модерации |
-| `Map.GetPoints` | Карта, режим «Объекты» | `GET /api/v3/map/objects?bounds=…&language=ru` | Фотографии и раскрытие кластеров |
+| `Map.GetPoints` | Карта, режим «Объекты» | `GET /api/v3/map/objects?bounds=…&language=ru` | — |
 | `Autowp.GetTimezones` | Часовые пояса в профиле | `GET /api/v3/timezones` | Остальные настройки профиля |
 | `Pictures.GetPerspectivePages` | Справочник ракурсов модератора | `GET /api/v3/pictures/perspective-pages` | — |
 | `Items.GetBrandVehicleTypes` | Фильтр хронологического списка бренда | `GET /api/v3/brands/{brand_id}/vehicle-types` | Поиск бренда и список автомобилей |
 | `Items.GetTopCategoriesList` | Категории на главной | `GET /api/v3/categories/top?language=ru` | Новинки во всплывающем списке |
 | `Items.GetTopFactoriesList` | Заводы на главной | `GET /api/v3/factories/top?language=ru` | Новинки во всплывающем списке |
-| `Items.GetTwinsBrandsList` | Все бренды раздела «Близнецы» | `GET /api/v3/twins/brands?language=ru` | Иконки брендов |
+| `Items.GetTwinsBrandsList` | Все бренды раздела «Близнецы» | `GET /api/v3/twins/brands?language=ru` | — |
 | `Items.GetTopTwinsBrandsList` | Блок «Близнецы» на главной | `GET /api/v3/twins/brands/top?language=ru` | — |
 | `Votings.GetVoting` | Страница опроса | `GET /api/v3/votings/{id}` | Комментарии |
 | `Votings.Vote` | Отправка голоса | `POST /api/v3/votings/{id}/votes` | — |
 | `Votings.GetVotingVariantVotes` | Кто голосовал | `GET /api/v3/voting-variants/{id}/voters?afterUserId=…` | Профили участников |
+
+## Пакет методов чтения без объектов Item и Picture
+
+Проверяем типы запроса и ответа вместе с вложенными сообщениями. Поля `itemId`,
+`pictureId` и специализированные структуры вроде точки на карте допустимы.
+Например, меню рейтингов доступно через JSON, а сами автомобили в рейтинге
+по-прежнему загружаются через `Mosts.GetItems` по gRPC-Web.
+
+| RPC | Маршрут GET | Доступ |
+| --- | --- | --- |
+| `Items.GetTopBrandsList` | `/api/v3/brands/top` | Публичный |
+| `Items.GetTopPersonsList` | `/api/v3/persons/top` | Публичный |
+| `Items.GetBrands` | `/api/v3/brands` | Публичный |
+| `Items.GetBrandSections` | `/api/v3/brands/{item_id}/sections` | Публичный |
+| `Items.GetBrandIcons` | `/api/v3/brands/icons` | Публичный |
+| `Items.GetItemsFirstChars` | `/api/v3/catalogue/initials` | С учётом пользователя |
+| `Items.GetAlpha` | `/api/v3/catalogue/vehicle-initials` | С учётом пользователя |
+| `Items.GetVehicleTypes` | `/api/v3/items/vehicle-types` | С учётом пользователя |
+| `Items.GetContentLanguages` | `/api/v3/catalogue/languages` | Публичный |
+| `Items.GetStats` | `/api/v3/catalogue/statistics` | С учётом пользователя |
+| `Rating.GetUserRatingDetails` | `/api/v3/ratings/users/details` | Публичный |
+| `Rating.GetUserPicturesRating` | `/api/v3/ratings/users/pictures` | Публичный |
+| `Rating.GetUserCommentsRating` | `/api/v3/ratings/users/comments` | Публичный |
+| `Rating.GetUserPictureLikesRating` | `/api/v3/ratings/users/picture-likes` | Публичный |
+| `Rating.GetUserSpecsRating` | `/api/v3/ratings/users/specifications` | Публичный |
+| `Mosts.GetMenu` | `/api/v3/vehicle-rankings/menu` | Публичный |
+| `Attrs.ListAttributes` | `/api/v3/attrs/attributes` | С учётом пользователя |
+| `Attrs.GetAttributeTypes` | `/api/v3/attrs/attribute-types` | Публичный |
+| `Attrs.GetListOptions` | `/api/v3/attrs/list-options` | С учётом пользователя |
+| `Attrs.GetZoneAttributes` | `/api/v3/attrs/zones/{zone_id}/attributes` | Публичный |
+| `Attrs.GetZones` | `/api/v3/attrs/zones` | Публичный |
+| `Attrs.GetValues` | `/api/v3/attrs/values` | С учётом пользователя |
+| `Attrs.GetSpecifications` | `/api/v3/items/{item_id}/specifications` | Публичный |
+| `Attrs.GetChildSpecifications` | `/api/v3/items/{item_id}/child-specifications` | Публичный |
+| `Pictures.GetPerspectives` | `/api/v3/pictures/perspectives` | Публичный |
+| `Pictures.GetCanonicalRoute` | `/api/v3/pictures/{identity}/canonical-route` | С учётом пользователя |
+| `Pictures.GetInbox` | `/api/v3/pictures/inbox` | С учётом пользователя |
+| `Map.GetPicturePoints` | `/api/v3/map/pictures` | Публичный |
+| `Comments.GetCommentVotes` | `/api/v3/comments/{comment_id}/votes` | С учётом пользователя |
+| `Comments.GetMessagePage` | `/api/v3/comments/{message_id}/page` | Публичный |
+| `Comments.GetMessage` | `/api/v3/comments/{id}` | С учётом пользователя |
+| `Log.GetEvents` | `/api/v3/events` | С учётом пользователя |
+| `Text.GetText` | `/api/v3/texts/{id}` | С учётом пользователя |
+
+Повторяющийся параметр передаём отдельными значениями одного ключа
+(`userIds=7&userIds=9`). Для вложенного сообщения используем путь к полю
+(`fields.userVote=true`, `date.year=2026`). При совмещении JSON и gRPC-Web
+в редакторе комментария сохраняем наносекунды метки удаления: сервер сравнивает
+её при восстановлении. Закрытые GET используют обычный токен, ответ шлюза
+`private, no-store` и отключённый HTTP transfer cache.
 
 ## Стиль HTTP API
 

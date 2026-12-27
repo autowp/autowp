@@ -1,11 +1,10 @@
-import type {AttrZone} from '@grpc/spec.pb';
+import type {AttrZone, AttrZoneAttributesResponse} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {AttrZoneAttributesRequest} from '@grpc/spec.pb';
-import {AttrsClient} from '@grpc/spec.pbsc';
+import {JsonApi} from '@services/json-api';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -23,10 +22,10 @@ import {ModerAttrsZoneAttributeList} from './attribute-list/moder-attrs-zone-att
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerAttrsZone {
+  readonly #jsonApi = inject(JsonApi);
   readonly #attrsService = inject(APIAttrsService);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #attrsClient = inject(AttrsClient);
   readonly #notFound = inject(NotFoundService);
 
   readonly #zoneID$ = this.#route.paramMap.pipe(
@@ -58,7 +57,11 @@ export class ModerAttrsZone {
 
   protected readonly zoneAttributes$ = this.#zoneID$.pipe(
     switchMap((zoneID) =>
-      zoneID ? this.#attrsClient.getZoneAttributes(new AttrZoneAttributesRequest({zoneId: zoneID})) : EMPTY,
+      zoneID
+        ? this.#jsonApi.getPublic<AttrZoneAttributesResponse.AsProtobufJSON>(
+            `attrs/zones/${encodeURIComponent(zoneID)}/attributes`,
+          )
+        : EMPTY,
     ),
     map((response) => new Map((response.items ?? []).map((item, index) => [item.attributeId, index]))),
   );

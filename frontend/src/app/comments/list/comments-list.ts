@@ -19,10 +19,8 @@ import {disabled, form, FormField, submit, validate} from '@angular/forms/signal
 import {RouterLink} from '@angular/router';
 import {
   CommentMessage,
-  CommentMessageFields,
   CommentsVoteCommentRequest,
   ContentReportEntityType,
-  GetMessageRequest,
   ModeratorAttention,
   UpdateCommentRequest,
 } from '@grpc/spec.pb';
@@ -30,17 +28,19 @@ import {CommentsClient} from '@grpc/spec.pbsc';
 import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {FieldMask, Timestamp} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
+import {JsonApi} from '@services/json-api';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {UserText} from '@utils/user-text/user-text';
 import {hasGrpcStatus} from 'app/grpc';
 import {StatusCode} from 'grpc-web-client/statuscode';
-import {firstValueFrom} from 'rxjs';
+import {firstValueFrom, map} from 'rxjs';
 
 import {ReportButton} from '../../report/report-button';
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
+import {commentFromJson} from '../comment-json';
 import {CommentsForm} from '../form/comments-form';
 import {validateComment} from '../validate-comment';
 import {CommentsVotes} from '../votes/comments-votes';
@@ -53,6 +53,7 @@ import {CommentsVotes} from '../votes/comments-votes';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CommentsList {
+  readonly #jsonApi = inject(JsonApi);
   protected readonly auth = inject(AuthService);
   readonly #modalService = inject(NgbModal);
   readonly #toastService = inject(ToastsService);
@@ -291,7 +292,9 @@ export class CommentsList {
     this.editForms.update((forms) => new Map(forms).set(id, {...edit, needsRefresh: true}));
     try {
       const latest = await firstValueFrom(
-        this.#commentsGrpc.getMessage(new GetMessageRequest({id, fields: new CommentMessageFields({text: true})})),
+        this.#jsonApi
+          .get<CommentMessage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {'fields.text': true})
+          .pipe(map(commentFromJson)),
       );
       const current = this.messages().find((row) => row.id === id);
       if (!current || this.#destroy.destroyed) return;

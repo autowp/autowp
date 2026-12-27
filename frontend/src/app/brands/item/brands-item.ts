@@ -13,8 +13,8 @@ import {BrandNewItems} from '../new-items/brand-new-items';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BrandsItem {
-  readonly brand = input.required<BrandsListItem>();
-  readonly icons = input<BrandIcons>();
+  readonly brand = input.required<BrandsListItem.AsProtobufJSON>();
+  readonly icons = input<BrandIcons.AsProtobufJSON>();
 
   protected readonly cssClass = computed(() => this.brand().catname.replaceAll('.', '_'));
 }

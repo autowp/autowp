@@ -1,13 +1,13 @@
 import type {SafeHtml} from '@angular/platform-browser';
-import type {Item} from '@grpc/spec.pb';
+import type {GetSpecificationsResponse, Item} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {DomSanitizer} from '@angular/platform-browser';
 import {ActivatedRoute} from '@angular/router';
-import {GetSpecificationsRequest, ItemFields} from '@grpc/spec.pb';
-import {AttrsClient} from '@grpc/spec.pbsc';
+import {ItemFields} from '@grpc/spec.pb';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -29,11 +29,11 @@ import {VehicleBreadcrumbs} from '../vehicle-breadcrumbs';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueVehiclesSpecifications {
+  readonly #jsonApi = inject(JsonApi);
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
   readonly #catalogueService = inject(CatalogueService);
   readonly #notFound = inject(NotFoundService);
-  readonly #attrsClient = inject(AttrsClient);
   readonly #sanitizer = inject(DomSanitizer);
   readonly #languageService = inject(LanguageService);
 
@@ -78,12 +78,12 @@ export class CatalogueVehiclesSpecifications {
     stream: ({params: item}): Observable<SafeHtml> => {
       if (item.hasChildSpecs) {
         return (
-          this.#attrsClient
-            .getChildSpecifications(
-              new GetSpecificationsRequest({
-                itemId: item.id,
+          this.#jsonApi
+            .getPublic<GetSpecificationsResponse.AsProtobufJSON>(
+              `items/${encodeURIComponent(item.id)}/child-specifications`,
+              {
                 language: this.#languageService.language,
-              }),
+              },
             )
             // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the specification table markup rendered by the backend.
             .pipe(map((response) => this.#sanitizer.bypassSecurityTrustHtml(response.html)))
@@ -92,9 +92,10 @@ export class CatalogueVehiclesSpecifications {
 
       if (item.hasSpecs) {
         return (
-          this.#attrsClient
-            .getSpecifications(
-              new GetSpecificationsRequest({itemId: item.id, language: this.#languageService.language}),
+          this.#jsonApi
+            .getPublic<GetSpecificationsResponse.AsProtobufJSON>(
+              `items/${encodeURIComponent(item.id)}/specifications`,
+              {language: this.#languageService.language},
             )
             // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the specification table markup rendered by the backend.
             .pipe(map((response) => this.#sanitizer.bypassSecurityTrustHtml(response.html)))

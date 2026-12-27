@@ -1,9 +1,9 @@
 import type {CanActivateFn} from '@angular/router';
+import type {CanonicalRoute} from '@grpc/spec.pb';
 
 import {inject} from '@angular/core';
 import {RedirectCommand, Router} from '@angular/router';
-import {CanonicalRouteRequest} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
+import {JsonApi} from '@services/json-api';
 import {catchError, map, of} from 'rxjs';
 
 // Normalises /picture/:identity to the picture's canonical URL as a real HTTP redirect.
@@ -18,7 +18,7 @@ import {catchError, map, of} from 'rxjs';
 // the picture itself and reports its own 404 - so a bad identity still yields a plain 404 with no
 // stray Location header.
 export const pictureCanonicalGuard: CanActivateFn = (route) => {
-  const picturesClient = inject(PicturesClient);
+  const api = inject(JsonApi);
   const router = inject(Router);
   const identity = route.paramMap.get('identity');
 
@@ -26,7 +26,7 @@ export const pictureCanonicalGuard: CanActivateFn = (route) => {
     return of(true);
   }
 
-  return picturesClient.getCanonicalRoute(new CanonicalRouteRequest({identity})).pipe(
+  return api.get<CanonicalRoute.AsProtobufJSON>(`pictures/${encodeURIComponent(identity)}/canonical-route`).pipe(
     map((canonical) =>
       canonical.route.length > 0
         ? new RedirectCommand(router.createUrlTree(canonical.route), {replaceUrl: true})

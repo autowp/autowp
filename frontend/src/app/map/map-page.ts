@@ -11,7 +11,6 @@ import type {LatLng, LatLngBounds, Map, MapOptions, Marker} from 'leaflet';
 import type {Observable, Subscription} from 'rxjs';
 
 import {DOCUMENT} from '@angular/common';
-import {HttpClient} from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -24,10 +23,7 @@ import {
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {LeafletModule} from '@bluehalo/ngx-leaflet';
-import {MapGetPicturePointsRequest} from '@grpc/spec.pb';
-import {MapClient} from '@grpc/spec.pbsc';
-import {API_ORIGIN} from '@services/api-origin';
-import {SKIP_AUTH_HEADER} from '@services/api.service';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -105,7 +101,7 @@ function clusterSize(count: number): number {
   return 30;
 }
 
-function createClusterMarker(cluster: MapPictureCluster, position: LatLng, onClick: () => void): Marker {
+function createClusterMarker(cluster: MapPictureCluster.AsProtobufJSON, position: LatLng, onClick: () => void): Marker {
   const size = clusterSize(cluster.count);
 
   const m = marker(position, {
@@ -130,6 +126,7 @@ function createClusterMarker(cluster: MapPictureCluster, position: LatLng, onCli
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MapPage implements OnDestroy, OnInit {
+  readonly #jsonApi = inject(JsonApi);
   readonly #destroyRef = inject(DestroyRef);
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);
@@ -137,9 +134,6 @@ export class MapPage implements OnDestroy, OnInit {
   readonly #viewContainerRef = inject(ViewContainerRef);
   readonly #toastService = inject(ToastsService);
   readonly #languageService = inject(LanguageService);
-  readonly #http = inject(HttpClient);
-  readonly #apiOrigin = inject(API_ORIGIN);
-  readonly #mapClient = inject(MapClient);
   readonly #cdr = inject(ChangeDetectorRef);
   readonly #document = inject(DOCUMENT);
 
@@ -253,21 +247,21 @@ export class MapPage implements OnDestroy, OnInit {
       .subscribe();
   }
 
-  private loadMarkers(mode: MapMode, viewport: LatLngBounds): Observable<MapPicturePoints | MapPoints.AsProtobufJSON> {
+  private loadMarkers(
+    mode: MapMode,
+    viewport: LatLngBounds,
+  ): Observable<MapPicturePoints.AsProtobufJSON | MapPoints.AsProtobufJSON> {
     const bounds = viewport.toBBoxString();
     if (mode === 'pictures') {
-      return this.#mapClient.getPicturePoints(new MapGetPicturePointsRequest({bounds})).pipe(
+      return this.#jsonApi.getPublic<MapPicturePoints.AsProtobufJSON>('map/pictures', {bounds}).pipe(
         tap((response) => {
           this.renderPictureData(response.points ?? [], viewport);
         }),
       );
     }
 
-    return this.#http
-      .get<MapPoints.AsProtobufJSON>(this.#apiOrigin + '/api/v3/map/objects', {
-        headers: {[SKIP_AUTH_HEADER]: '1'},
-        params: {bounds, language: this.#languageService.language},
-      })
+    return this.#jsonApi
+      .getPublic<MapPoints.AsProtobufJSON>('map/objects', {bounds, language: this.#languageService.language})
       .pipe(
         tap((response) => {
           this.renderData(response.points ?? [], viewport);
@@ -357,7 +351,7 @@ export class MapPage implements OnDestroy, OnInit {
     this.#cdr.markForCheck();
   }
 
-  private renderPictureData(points: MapPicturePoint[], bounds: LatLngBounds) {
+  private renderPictureData(points: MapPicturePoint.AsProtobufJSON[], bounds: LatLngBounds) {
     this.clearMarkers();
 
     for (const {picture, cluster} of points) {
@@ -409,8 +403,8 @@ export class MapPage implements OnDestroy, OnInit {
 
     this.#clusterRequest?.unsubscribe();
     this.#map?.closePopup();
-    this.#clusterRequest = this.#mapClient
-      .getPicturePoints(new MapGetPicturePointsRequest({bounds, individual: true}))
+    this.#clusterRequest = this.#jsonApi
+      .getPublic<MapPicturePoints.AsProtobufJSON>('map/pictures', {bounds, individual: true})
       .subscribe({
         error: (response: unknown) => {
           this.#toastService.handleError(response);
@@ -421,7 +415,7 @@ export class MapPage implements OnDestroy, OnInit {
       });
   }
 
-  private showClusterResolutionPopup(position: LatLng, points: MapPicturePoint[]): void {
+  private showClusterResolutionPopup(position: LatLng, points: MapPicturePoint.AsProtobufJSON[]): void {
     if (!this.#map) {
       return;
     }
@@ -473,7 +467,7 @@ export class MapPage implements OnDestroy, OnInit {
     });
   }
 
-  private createPictureMarker(picture: MapSinglePicture, position: LatLng): Marker {
+  private createPictureMarker(picture: MapSinglePicture.AsProtobufJSON, position: LatLng): Marker {
     const thumb = picture.thumb;
 
     const link = this.#document.createElement('a');

@@ -1,13 +1,15 @@
 import type {OnInit} from '@angular/core';
+import type {TopPersonsList} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {GetTopPersonsListRequest, ItemOfDayRequest, PictureItemType} from '@grpc/spec.pb';
+import {ItemOfDayRequest, PictureItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {RemarkModule} from 'ngx-remark';
@@ -78,28 +80,14 @@ export class HomePage implements OnInit {
     stream: ({params}) => this.#userService.getUser$(params),
   });
 
-  protected readonly contentPersonsResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'index-content-persons',
-    stream: () =>
-      this.#itemsClient.getTopPersonsList(
-        new GetTopPersonsListRequest({
-          language: this.#languageService.language,
-          pictureItemType: PictureItemType.PICTURE_ITEM_CONTENT,
-        }),
-      ),
-  });
-  protected readonly authorPersonsResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'index-author-persons',
-    stream: () =>
-      this.#itemsClient.getTopPersonsList(
-        new GetTopPersonsListRequest({
-          language: this.#languageService.language,
-          pictureItemType: PictureItemType.PICTURE_ITEM_AUTHOR,
-        }),
-      ),
-  });
+  protected readonly contentPersonsResource = publicApiResource<TopPersonsList.AsProtobufJSON>(() => ({
+    url: 'persons/top',
+    params: {language: this.#languageService.language, pictureItemType: PictureItemType.PICTURE_ITEM_CONTENT},
+  }));
+  protected readonly authorPersonsResource = publicApiResource<TopPersonsList.AsProtobufJSON>(() => ({
+    url: 'persons/top',
+    params: {language: this.#languageService.language, pictureItemType: PictureItemType.PICTURE_ITEM_AUTHOR},
+  }));
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.HOME});

@@ -48,7 +48,7 @@
   <p class="alert alert-danger" role="alert">{{ errorMessage(error) }}</p>
 } @else if (usersResource.isLoading()) {
   <output class="spinner-border"><span class="visually-hidden" i18n>Loading…</span></output>
-} @else if (usersResource.value(); as users) {
+} @else if (usersData(); as users) {
   <app-resource-status [resource]="usersByIdResource" />
   <app-resource-status [resource]="detailsResource" />
   <app-resource-status [resource]="fansUsersResource" />
@@ -75,7 +75,7 @@
           </td>
           <td>
             @if (i < EXPANDED_ROWS_COUNT && detailsResource.hasValue()) {
-              @if (detailsResource.value()[row.userId]; as detail) {
+              @if (detailsByUser().get(row.userId); as detail) {
                 @if (detail.failed) {
                   <button
                     type="button"

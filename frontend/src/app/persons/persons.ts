@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Item} from '@grpc/spec.pb';
+import type {AlphaResponse, Item} from '@grpc/spec.pb';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 
@@ -10,7 +10,6 @@ import {
   ItemFields,
   ItemListOptions,
   ItemParentCacheListOptions,
-  ItemsFirstCharsRequest,
   ItemsRequest,
   ItemType,
   PictureItemListOptions,
@@ -21,6 +20,7 @@ import {
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -38,6 +38,7 @@ import {Paginator} from '../paginator/paginator/paginator';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Persons implements OnInit {
+  readonly #jsonApi = inject(JsonApi);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #itemsClient = inject(ItemsClient);
@@ -68,20 +69,12 @@ export class Persons implements OnInit {
     stream: ({params: authors}) => {
       const typeId = authors ? PictureItemType.PICTURE_ITEM_AUTHOR : PictureItemType.PICTURE_ITEM_CONTENT;
 
-      return this.#itemsClient.getItemsFirstChars(
-        new ItemsFirstCharsRequest({
-          language: this.#languageService.language,
-          options: new ItemListOptions({
-            descendant: new ItemParentCacheListOptions({
-              pictureItemsByItemId: new PictureItemListOptions({
-                pictures: new PictureListOptions({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
-                typeId,
-              }),
-            }),
-            typeId: ItemType.ITEM_TYPE_PERSON,
-          }),
-        }),
-      );
+      return this.#jsonApi.get<AlphaResponse.AsProtobufJSON>('catalogue/initials', {
+        language: this.#languageService.language,
+        'options.typeId': ItemType.ITEM_TYPE_PERSON,
+        'options.descendant.pictureItemsByItemId.typeId': typeId,
+        'options.descendant.pictureItemsByItemId.pictures.status': PictureStatus.PICTURE_STATUS_ACCEPTED,
+      });
     },
   });
 

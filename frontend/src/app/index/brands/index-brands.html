@@ -6,7 +6,7 @@
 @if (resultResource.error()) {
   <app-resource-status [resource]="resultResource" />
 }
-@if (resultResource.hasValue() ? resultResource.value() : undefined; as result) {
+@if (result(); as result) {
   <p class="index-brands">
     @for (brand of result.brands; track brand.id) {
       <app-index-brands-brand [brand]="brand" />&ngsp;

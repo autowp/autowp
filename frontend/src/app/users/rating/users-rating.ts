@@ -1,17 +1,16 @@
 import type {OnInit} from '@angular/core';
-import type {User, UserRatingDetail, UsersRatingResponse, UsersRatingUser} from '@grpc/spec.pb';
+import type {GetUserRatingDetailsResponse, User, UsersRatingResponse} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {DecimalPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {GetUserRatingDetailsRequest, UserRatingKind} from '@grpc/spec.pb';
-import {RatingClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
+import {UserRatingKind} from '@grpc/spec.pb';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage} from 'app/grpc';
@@ -29,11 +28,12 @@ enum Rating {
 // Only the top N rows expand into per-user brands/fans detail in the template.
 const EXPANDED_ROWS_COUNT = 10;
 
-interface RatingRow {
-  userId: string;
-  volume: string;
-  weight: number;
-}
+const ratingEndpoints = {
+  [Rating.COMMENT_LIKES]: {path: 'comments', kind: UserRatingKind.USER_RATING_KIND_COMMENT_LIKES},
+  [Rating.PICTURE_LIKES]: {path: 'picture-likes', kind: UserRatingKind.USER_RATING_KIND_PICTURE_LIKES},
+  [Rating.PICTURES]: {path: 'pictures', kind: UserRatingKind.USER_RATING_KIND_PICTURES},
+  [Rating.SPECS]: {path: 'specifications', kind: UserRatingKind.USER_RATING_KIND_SPECS},
+};
 
 @Component({
   selector: 'app-users-rating',
@@ -44,7 +44,6 @@ interface RatingRow {
 export class UsersRating implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #ratingClient = inject(RatingClient);
   readonly #userService = inject(UserService);
   readonly #languageService = inject(LanguageService);
 
@@ -79,47 +78,15 @@ export class UsersRating implements OnInit {
     }
   });
 
-  protected readonly usersResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    // Suffixed with the rating route param read once at construction time - a static id would
-    // let a second instance of this component, created by navigating away and to a different
-    // rating page before Angular's whenStable() ever resolves, match TransferState's
-    // still-present entry from the first rating and seed itself with the wrong data. Every other
-    // resource below is downstream of `rating`/`usersResource` and gets the same treatment.
-    id: `users-rating-${this.rating()}`,
-    params: () => this.rating(),
-    stream: ({params: rating}) => {
-      let o$: Observable<UsersRatingResponse>;
-      switch (rating) {
-        case Rating.COMMENT_LIKES:
-          o$ = this.#ratingClient.getUserCommentsRating(new Empty());
-          break;
-        case Rating.PICTURE_LIKES:
-          o$ = this.#ratingClient.getUserPictureLikesRating(new Empty());
-          break;
-        case Rating.PICTURES:
-          o$ = this.#ratingClient.getUserPicturesRating(new Empty());
-          break;
-        case Rating.SPECS:
-          o$ = this.#ratingClient.getUserSpecsRating(new Empty());
-          break;
-      }
-      return o$.pipe(map((response) => (response.users ?? []).map((user) => this.#mapUser(user))));
-    },
-  });
+  protected readonly usersResource = publicApiResource<UsersRatingResponse.AsProtobufJSON>(() => ({
+    url: 'ratings/users/' + ratingEndpoints[this.rating()].path,
+  }));
 
-  // resource.value() throws while its resource is in an error state - hasValue() is the reactive
-  // guard against that, so the chained resources/computeds below don't blow up on a non-NOT_FOUND
-  // usersResource error (surfaced generically by the template instead).
   protected readonly usersData = computed(() =>
-    this.usersResource.hasValue() ? this.usersResource.value() : undefined,
+    this.usersResource.hasValue() ? (this.usersResource.value().users ?? []) : undefined,
   );
 
-  // Per-item lookups here used to be raw Observables created inside #mapUser and consumed via
-  // `| async` in the template. That races Angular's SSR whenStable() check (the outer resource's
-  // pending task completes before the template's deferred change-detection pass ever subscribes
-  // to the nested Observables), so the data can silently be missing from SSR output. Chaining
-  // resources off usersResource keeps every lookup inside Angular's pending-task tracking.
+  // Track the profile lookup as a resource so SSR waits for the names in the ranking.
   protected readonly usersByIdResource = rxResource({
     id: `users-rating-users-${this.rating()}`,
     params: () => this.usersData()?.map((row) => row.userId) ?? [],
@@ -141,33 +108,36 @@ export class UsersRating implements OnInit {
         .map((row) => row.userId) ?? [],
   );
 
-  protected readonly detailsResource = rxResource({
-    id: `users-rating-details-${this.rating()}`,
-    params: () => {
-      const userIds = this.#topUserIds();
-      const kinds = {
-        [Rating.COMMENT_LIKES]: UserRatingKind.USER_RATING_KIND_COMMENT_LIKES,
-        [Rating.PICTURE_LIKES]: UserRatingKind.USER_RATING_KIND_PICTURE_LIKES,
-        [Rating.PICTURES]: UserRatingKind.USER_RATING_KIND_PICTURES,
-        [Rating.SPECS]: UserRatingKind.USER_RATING_KIND_SPECS,
-      };
-      return userIds.length ? {kind: kinds[this.rating()], userIds} : undefined;
-    },
-    stream: ({params}): Observable<Record<string, UserRatingDetail.AsObject>> =>
-      this.#ratingClient
-        .getUserRatingDetails(new GetUserRatingDetailsRequest({...params, language: this.#languageService.language}))
-        .pipe(
-          map((response) =>
-            Object.fromEntries((response.details ?? []).map((detail) => [detail.userId, detail.toObject()])),
-          ),
-        ),
+  protected readonly detailsResource = publicApiResource<GetUserRatingDetailsResponse.AsProtobufJSON>(() => {
+    const userIds = this.#topUserIds();
+    return userIds.length
+      ? {
+          url: 'ratings/users/details',
+          params: {
+            kind: UserRatingKind[ratingEndpoints[this.rating()].kind],
+            userIds,
+            language: this.#languageService.language,
+          },
+        }
+      : undefined;
   });
+  protected readonly detailsByUser = computed(
+    () =>
+      new Map(
+        this.detailsResource.hasValue()
+          ? this.detailsResource.value().details?.map((detail) => [detail.userId, detail])
+          : [],
+      ),
+  );
 
   protected readonly fansUsersResource = rxResource({
     id: `users-rating-fans-users-${this.rating()}`,
     params: () => {
-      const details = this.detailsResource.hasValue() ? this.detailsResource.value() : {};
-      return [...new Set(Object.values(details).flatMap((detail) => (detail.fans ?? []).map((fan) => fan.userId)))];
+      return [
+        ...new Set(
+          [...this.detailsByUser().values()].flatMap((detail) => (detail.fans ?? []).map((fan) => fan.userId)),
+        ),
+      ];
     },
     stream: ({params: userIds}): Observable<Record<string, User>> => {
       if (userIds.length === 0) {
@@ -180,14 +150,6 @@ export class UsersRating implements OnInit {
   protected readonly Rating = Rating;
   protected readonly EXPANDED_ROWS_COUNT = EXPANDED_ROWS_COUNT;
   protected readonly errorMessage = errorMessage;
-
-  #mapUser(user: UsersRatingUser): RatingRow {
-    return {
-      userId: user.userId,
-      volume: user.volume,
-      weight: user.weight,
-    };
-  }
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.USERS_RATING});

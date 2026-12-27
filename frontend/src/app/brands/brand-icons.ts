@@ -1,8 +1,8 @@
+import type {BrandIcons} from '@grpc/spec.pb';
+
 import {DOCUMENT} from '@angular/common';
 import {computed, effect, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
-import {ItemsClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
+import {publicApiResource} from '@services/public-api-resource';
 
 function addCSS(document: Document, url: string) {
   const cssId = 'brands-css';
@@ -20,11 +20,7 @@ function addCSS(document: Document, url: string) {
 
 export function brandIcons() {
   const document = inject(DOCUMENT);
-  const items = inject(ItemsClient);
-  const resource = rxResource({
-    id: 'brands-icons',
-    stream: () => items.getBrandIcons(new Empty()),
-  });
+  const resource = publicApiResource<BrandIcons.AsProtobufJSON>(() => ({url: 'brands/icons'}));
   const icons = computed(() => (resource.hasValue() ? resource.value() : undefined));
   effect(() => {
     const data = icons();

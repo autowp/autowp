@@ -1,4 +1,5 @@
 import type {OnInit} from '@angular/core';
+import type {LogEvents} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
@@ -8,13 +9,13 @@ import {
   ItemFields,
   ItemListOptions,
   ItemsRequest,
-  LogEventsRequest,
   PictureFields,
   PictureListOptions,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, LogClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -22,7 +23,6 @@ import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
-import {timestampToDate} from '@utils/timestamp';
 import {map} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
@@ -40,9 +40,9 @@ function uniqueIds(ids: string[] | undefined) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Log implements OnInit {
+  readonly #jsonApi = inject(JsonApi);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #logClient = inject(LogClient);
   readonly #userService = inject(UserService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #picturesClient = inject(PicturesClient);
@@ -74,15 +74,13 @@ export class Log implements OnInit {
       userId: this.#userId(),
     }),
     stream: ({params: {articleId, itemId, page, pictureId, userId}}) =>
-      this.#logClient.getEvents(
-        new LogEventsRequest({
-          articleId: articleId ?? undefined,
-          itemId: itemId ?? undefined,
-          page,
-          pictureId: pictureId ?? undefined,
-          userId: userId ?? undefined,
-        }),
-      ),
+      this.#jsonApi.get<LogEvents.AsProtobufJSON>('events', {
+        articleId: articleId ?? undefined,
+        itemId: itemId ?? undefined,
+        page,
+        pictureId: pictureId ?? undefined,
+        userId: userId ?? undefined,
+      }),
   });
 
   protected readonly response = computed(() =>
@@ -130,7 +128,6 @@ export class Log implements OnInit {
   protected readonly pictures = computed(() =>
     this.picturesResource.hasValue() ? this.picturesResource.value() : undefined,
   );
-  protected readonly timestampToDate = timestampToDate;
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.LOG});

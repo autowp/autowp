@@ -1,11 +1,12 @@
 import type {OnInit} from '@angular/core';
+import type {AlphaResponse} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -22,12 +23,15 @@ import {Paginator} from '../../../paginator/paginator/paginator';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsAlpha implements OnInit {
+  readonly #jsonApi = inject(JsonApi);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  protected readonly groups = rxResource({stream: () => this.#itemsClient.getAlpha(new Empty())});
+  protected readonly groups = rxResource({
+    stream: () => this.#jsonApi.get<AlphaResponse.AsProtobufJSON>('catalogue/vehicle-initials'),
+  });
   protected readonly query = toSignal(
     this.#route.queryParamMap.pipe(
       map((params) => ({char: params.get('char'), page: pageNumber(params.getAll('page'))})),

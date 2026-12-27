@@ -163,40 +163,58 @@ enum UserRatingKind {
 }
 
 message GetUserRatingDetailsRequest {
-  UserRatingKind kind = 1;
-  repeated int64 user_ids = 2;
-  string language = 3;
+  UserRatingKind kind = 1 [(google.api.field_behavior) = REQUIRED];
+  repeated int64 user_ids = 2 [(google.api.field_behavior) = OPTIONAL];
+  string language = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UserRatingDetail {
-  int64 user_id = 1;
-  repeated UsersRatingUserBrand brands = 2;
-  repeated UsersRatingUserFan fans = 3;
-  bool failed = 4;
+  int64 user_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated UsersRatingUserBrand brands = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated UsersRatingUserFan fans = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool failed = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetUserRatingDetailsResponse {
-  repeated UserRatingDetail details = 1;
+  repeated UserRatingDetail details = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 service Rating {
-  rpc GetUserRatingDetails(GetUserRatingDetailsRequest) returns (GetUserRatingDetailsResponse) {}
-  rpc GetUserPicturesRating(google.protobuf.Empty) returns (UsersRatingResponse) {}
+  rpc GetUserRatingDetails(GetUserRatingDetailsRequest) returns (GetUserRatingDetailsResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/details"};
+  }
+  rpc GetUserPicturesRating(google.protobuf.Empty) returns (UsersRatingResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/pictures"};
+  }
   rpc GetUserPicturesRatingBrands(UserRatingDetailsRequest) returns (UserRatingBrandsResponse) {}
-  rpc GetUserCommentsRating(google.protobuf.Empty) returns (UsersRatingResponse) {}
+  rpc GetUserCommentsRating(google.protobuf.Empty) returns (UsersRatingResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/comments"};
+  }
   rpc GetUserCommentsRatingFans(UserRatingDetailsRequest) returns (GetUserRatingFansResponse) {}
-  rpc GetUserPictureLikesRating(google.protobuf.Empty) returns (UsersRatingResponse) {}
+  rpc GetUserPictureLikesRating(google.protobuf.Empty) returns (UsersRatingResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/picture-likes"};
+  }
   rpc GetUserPictureLikesRatingFans(UserRatingDetailsRequest) returns (GetUserRatingFansResponse) {}
-  rpc GetUserSpecsRating(google.protobuf.Empty) returns (UsersRatingResponse) {}
+  rpc GetUserSpecsRating(google.protobuf.Empty) returns (UsersRatingResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/specifications"};
+  }
   rpc GetUserSpecsRatingBrands(UserRatingDetailsRequest) returns (UserRatingBrandsResponse) {}
 }
 
 service Items {
   rpc GetItemOfDay(ItemOfDayRequest) returns (ItemOfDay) {}
-  rpc GetBrands(GetBrandsRequest) returns (BrandsList) {}
-  rpc GetBrandSections(GetBrandSectionsRequest) returns (BrandSections) {}
-  rpc GetTopBrandsList(GetTopBrandsListRequest) returns (TopBrandsList) {}
-  rpc GetTopPersonsList(GetTopPersonsListRequest) returns (TopPersonsList) {}
+  rpc GetBrands(GetBrandsRequest) returns (BrandsList) {
+    option (google.api.http) = {get: "/v3/brands"};
+  }
+  rpc GetBrandSections(GetBrandSectionsRequest) returns (BrandSections) {
+    option (google.api.http) = {get: "/v3/brands/{item_id}/sections"};
+  }
+  rpc GetTopBrandsList(GetTopBrandsListRequest) returns (TopBrandsList) {
+    option (google.api.http) = {get: "/v3/brands/top"};
+  }
+  rpc GetTopPersonsList(GetTopPersonsListRequest) returns (TopPersonsList) {
+    option (google.api.http) = {get: "/v3/persons/top"};
+  }
   rpc GetTopFactoriesList(GetTopFactoriesListRequest) returns (TopFactoriesList) {
     option (google.api.http) = {get: "/v3/factories/top"};
   }
@@ -214,9 +232,13 @@ service Items {
   rpc UpdateItem(UpdateItemRequest) returns (google.protobuf.Empty) {}
   rpc Item(ItemRequest) returns (.goautowp.Item) {}
   rpc List(ItemsRequest) returns (ItemList) {}
-  rpc GetItemsFirstChars(ItemsFirstCharsRequest) returns (AlphaResponse) {}
+  rpc GetItemsFirstChars(ItemsFirstCharsRequest) returns (AlphaResponse) {
+    option (google.api.http) = {get: "/v3/catalogue/initials"};
+  }
   rpc GetTree(GetTreeRequest) returns (TreeItem) {}
-  rpc GetContentLanguages(google.protobuf.Empty) returns (ContentLanguages) {}
+  rpc GetContentLanguages(google.protobuf.Empty) returns (ContentLanguages) {
+    option (google.api.http) = {get: "/v3/catalogue/languages"};
+  }
   rpc GetItemLink(ItemLinksRequest) returns (ItemLink) {}
   rpc GetItemLinks(ItemLinksRequest) returns (ItemLinks) {}
   rpc DeleteItemLink(ItemLinkRequest) returns (google.protobuf.Empty) {}
@@ -232,7 +254,9 @@ service Items {
   rpc UpdateItemLanguage(ItemLanguage) returns (google.protobuf.Empty) {}
   rpc GetItemParentLanguages(GetItemParentLanguagesRequest) returns (ItemParentLanguages) {}
   rpc SetItemParentLanguage(ItemParentLanguage) returns (google.protobuf.Empty) {}
-  rpc GetStats(google.protobuf.Empty) returns (StatsResponse) {}
+  rpc GetStats(google.protobuf.Empty) returns (StatsResponse) {
+    option (google.api.http) = {get: "/v3/catalogue/statistics"};
+  }
   rpc GetBrandNewItems(NewItemsRequest) returns (NewItemsResponse) {}
   rpc GetNewItems(NewItemsRequest) returns (NewItemsResponse) {}
   rpc GetItemParent(ItemParentsRequest) returns (ItemParent) {}
@@ -245,7 +269,9 @@ service Items {
   rpc SetUserItemSubscription(SetUserItemSubscriptionRequest) returns (google.protobuf.Empty) {}
   rpc GetCataloguePath(GetCataloguePathRequest) returns (GetCataloguePathResponse) {}
   rpc GetPath(PathRequest) returns (PathResponse) {}
-  rpc GetAlpha(google.protobuf.Empty) returns (AlphaResponse) {}
+  rpc GetAlpha(google.protobuf.Empty) returns (AlphaResponse) {
+    option (google.api.http) = {get: "/v3/catalogue/vehicle-initials"};
+  }
   rpc GetBrandVehicleTypes(GetBrandVehicleTypesRequest) returns (BrandVehicleTypeItems) {
     option (google.api.http) = {get: "/v3/brands/{brand_id}/vehicle-types"};
   }
@@ -256,7 +282,7 @@ service Items {
     option (google.api.http) = {get: "/v3/items/specs"};
   }
   rpc GetBrandIcons(google.protobuf.Empty) returns (BrandIcons) {
-    option (google.api.http) = {get: "/v3/items/brand-icons"};
+    option (google.api.http) = {get: "/v3/brands/icons"};
   }
   // SuppressAuthor is the one-click GDPR erasure/objection action on a person item's moderator
   // card: it unlinks the person from every picture it is credited AUTHOR of, discards any pending
@@ -267,11 +293,15 @@ service Items {
 
 service Mosts {
   rpc GetItems(MostsItemsRequest) returns (MostsItems) {}
-  rpc GetMenu(MostsMenuRequest) returns (MostsMenu) {}
+  rpc GetMenu(MostsMenuRequest) returns (MostsMenu) {
+    option (google.api.http) = {get: "/v3/vehicle-rankings/menu"};
+  }
 }
 
 service Comments {
-  rpc GetCommentVotes(GetCommentVotesRequest) returns (CommentVoteItems) {}
+  rpc GetCommentVotes(GetCommentVotesRequest) returns (CommentVoteItems) {
+    option (google.api.http) = {get: "/v3/comments/{comment_id}/votes"};
+  }
   rpc Subscribe(CommentsSubscribeRequest) returns (google.protobuf.Empty) {}
   rpc UnSubscribe(CommentsUnSubscribeRequest) returns (google.protobuf.Empty) {}
   rpc View(CommentsViewRequest) returns (google.protobuf.Empty) {}
@@ -279,20 +309,28 @@ service Comments {
   rpc MoveComment(CommentsMoveCommentRequest) returns (google.protobuf.Empty) {}
   rpc VoteComment(CommentsVoteCommentRequest) returns (CommentsVoteCommentResponse) {}
   rpc Add(AddCommentRequest) returns (AddCommentResponse) {}
-  rpc GetMessagePage(GetMessagePageRequest) returns (CommentMessagePage) {}
-  rpc GetMessage(GetMessageRequest) returns (CommentMessage) {}
+  rpc GetMessagePage(GetMessagePageRequest) returns (CommentMessagePage) {
+    option (google.api.http) = {get: "/v3/comments/{message_id}/page"};
+  }
+  rpc GetMessage(GetMessageRequest) returns (CommentMessage) {
+    option (google.api.http) = {get: "/v3/comments/{id}"};
+  }
   rpc GetMessages(GetMessagesRequest) returns (CommentMessages) {}
 }
 
 service Log {
-  rpc GetEvents(LogEventsRequest) returns (LogEvents) {}
+  rpc GetEvents(LogEventsRequest) returns (LogEvents) {
+    option (google.api.http) = {get: "/v3/events"};
+  }
 }
 
 service Map {
   rpc GetPoints(MapGetPointsRequest) returns (MapPoints) {
     option (google.api.http) = {get: "/v3/map/objects"};
   }
-  rpc GetPicturePoints(MapGetPicturePointsRequest) returns (MapPicturePoints) {}
+  rpc GetPicturePoints(MapGetPicturePointsRequest) returns (MapPicturePoints) {
+    option (google.api.http) = {get: "/v3/map/pictures"};
+  }
 }
 
 service Pictures {
@@ -323,9 +361,13 @@ service Pictures {
   rpc ClearReplacePicture(PictureIDRequest) returns (google.protobuf.Empty) {}
   rpc AcceptReplacePicture(PictureIDRequest) returns (google.protobuf.Empty) {}
   rpc UpdatePicture(UpdatePictureRequest) returns (google.protobuf.Empty) {}
-  rpc GetInbox(InboxRequest) returns (Inbox) {}
+  rpc GetInbox(InboxRequest) returns (Inbox) {
+    option (google.api.http) = {get: "/v3/pictures/inbox"};
+  }
   rpc GetNewbox(NewboxRequest) returns (Newbox) {}
-  rpc GetCanonicalRoute(CanonicalRouteRequest) returns (CanonicalRoute) {}
+  rpc GetCanonicalRoute(CanonicalRouteRequest) returns (CanonicalRoute) {
+    option (google.api.http) = {get: "/v3/pictures/{identity}/canonical-route"};
+  }
   rpc GetGallery(GalleryRequest) returns (GalleryResponse) {}
   rpc GetPerspectives(google.protobuf.Empty) returns (PerspectivesItems) {
     option (google.api.http) = {get: "/v3/pictures/perspectives"};
@@ -379,7 +421,7 @@ service Donations {
 
 service Text {
   rpc GetText(GetTextRequest) returns (GetTextResponse) {
-    option (google.api.http) = {get: "/v3/text/{id}"};
+    option (google.api.http) = {get: "/v3/texts/{id}"};
   }
 }
 
@@ -400,22 +442,24 @@ service Attrs {
     option (google.api.http) = {get: "/v3/attrs/units"};
   }
   rpc GetZoneAttributes(AttrZoneAttributesRequest) returns (AttrZoneAttributesResponse) {
-    option (google.api.http) = {get: "/v3/attrs/zone-attributes"};
+    option (google.api.http) = {get: "/v3/attrs/zones/{zone_id}/attributes"};
   }
   rpc GetZones(google.protobuf.Empty) returns (AttrZonesResponse) {
     option (google.api.http) = {get: "/v3/attrs/zones"};
   }
-  rpc GetValues(AttrValuesRequest) returns (AttrValuesResponse) {}
+  rpc GetValues(AttrValuesRequest) returns (AttrValuesResponse) {
+    option (google.api.http) = {get: "/v3/attrs/values"};
+  }
   rpc GetUserValues(AttrUserValuesRequest) returns (AttrUserValuesResponse) {}
   rpc SetUserValues(AttrSetUserValuesRequest) returns (google.protobuf.Empty) {}
   rpc DeleteUserValues(DeleteAttrUserValuesRequest) returns (google.protobuf.Empty) {}
   rpc MoveUserValues(MoveAttrUserValuesRequest) returns (google.protobuf.Empty) {}
   rpc GetConflicts(AttrConflictsRequest) returns (AttrConflictsResponse) {}
   rpc GetSpecifications(GetSpecificationsRequest) returns (GetSpecificationsResponse) {
-    option (google.api.http) = {get: "/v3/attrs/specifications"};
+    option (google.api.http) = {get: "/v3/items/{item_id}/specifications"};
   }
   rpc GetChildSpecifications(GetSpecificationsRequest) returns (GetSpecificationsResponse) {
-    option (google.api.http) = {get: "/v3/attrs/child-specifications"};
+    option (google.api.http) = {get: "/v3/items/{item_id}/child-specifications"};
   }
   rpc GetChartParameters(google.protobuf.Empty) returns (ChartParameters) {
     option (google.api.http) = {get: "/v3/specification-charts"};
@@ -533,18 +577,18 @@ message ListAttributesRequest {
 }
 
 message ListAttributesResponse {
-  repeated AttrAttribute items = 1;
+  repeated AttrAttribute items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrAttribute {
-  int64 id = 1;
-  int64 parent_id = 2;
-  string name = 3;
-  string description = 4;
-  AttrAttributeType.ID type_id = 5;
-  int64 unit_id = 6;
-  bool is_multiple = 7;
-  int32 precision = 8;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 parent_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string description = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  AttrAttributeType.ID type_id = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 unit_id = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool is_multiple = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 precision = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrListOptionsRequest {
@@ -552,31 +596,31 @@ message AttrListOptionsRequest {
 }
 
 message AttrListOptionsResponse {
-  repeated AttrListOption items = 1;
+  repeated AttrListOption items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrListOption {
-  int64 id = 1;
-  string name = 2;
-  int64 attribute_id = 3;
-  int64 parent_id = 4;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 attribute_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 parent_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrZoneAttributesRequest {
-  int64 zone_id = 1;
+  int64 zone_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message AttrZoneAttributesResponse {
-  repeated AttrZoneAttribute items = 1;
+  repeated AttrZoneAttribute items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrZoneAttribute {
-  int64 zone_id = 1;
-  int64 attribute_id = 2;
+  int64 zone_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 attribute_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrAttributeTypesResponse {
-  repeated AttrAttributeType items = 1;
+  repeated AttrAttributeType items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrAttributeType {
@@ -591,8 +635,8 @@ message AttrAttributeType {
     TREE = 7;
   }
 
-  ID id = 1;
-  string name = 2;
+  ID id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrUnitsResponse {
@@ -606,12 +650,12 @@ message AttrUnit {
 }
 
 message AttrZonesResponse {
-  repeated AttrZone items = 1;
+  repeated AttrZone items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrZone {
-  int64 id = 1;
-  string name = 2;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MoveAttrUserValuesRequest {
@@ -673,12 +717,12 @@ message AttrConflictsResponse {
 }
 
 message GetSpecificationsRequest {
-  int64 item_id = 1;
-  string language = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string language = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetSpecificationsResponse {
-  string html = 1;
+  string html = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrUserValue {
@@ -695,13 +739,13 @@ message AttrUserValuesResponse {
 }
 
 message AttrValuesRequest {
-  int64 zone_id = 1;
-  int64 item_id = 2;
-  string language = 5;
+  int64 zone_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  int64 item_id = 2 [(google.api.field_behavior) = OPTIONAL];
+  string language = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message AttrValuesResponse {
-  repeated AttrValue items = 1;
+  repeated AttrValue items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrValueValue {
@@ -716,10 +760,10 @@ message AttrValueValue {
 }
 
 message AttrValue {
-  int64 attribute_id = 1;
-  int64 item_id = 2;
-  AttrValueValue value = 3;
-  string value_text = 4;
+  int64 attribute_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 item_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  AttrValueValue value = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string value_text = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PulseRequest {
@@ -765,7 +809,7 @@ message Perspective {
 }
 
 message PerspectivesItems {
-  repeated Perspective items = 1;
+  repeated Perspective items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PerspectiveGroup {
@@ -822,18 +866,18 @@ message ReCaptchaConfig {
 }
 
 message BrandIcons {
-  string image = 1 [(google.api.field_behavior) = REQUIRED];
-  string css = 2 [(google.api.field_behavior) = REQUIRED];
+  string image = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string css = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message VehicleType {
-  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
-  string name = 2 [(google.api.field_behavior) = REQUIRED];
-  repeated VehicleType childs = 4;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated VehicleType childs = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message VehicleTypeItems {
-  repeated VehicleType items = 1;
+  repeated VehicleType items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Timezones {
@@ -954,7 +998,7 @@ message CreateContactRequest {
 }
 
 message CommentVoteItems {
-  repeated CommentVote items = 1;
+  repeated CommentVote items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CommentVote {
@@ -963,8 +1007,8 @@ message CommentVote {
     POSITIVE = -1;
     NEGATIVE = 1;
   }
-  VoteValue value = 1;
-  User user = 2;
+  VoteValue value = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  User user = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message BanItem {
@@ -1472,42 +1516,42 @@ message UserFields {
 }
 
 message BrandSection {
-  string name = 1;
-  repeated string routerLink = 3;
-  int32 count = 4;
-  repeated BrandSection groups = 5;
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string routerLink = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated BrandSection groups = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message BrandSections {
-  repeated BrandSection sections = 1;
+  repeated BrandSection sections = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetBrandSectionsRequest {
-  int64 item_id = 1;
-  string language = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string language = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetTopBrandsListRequest {
-  string language = 1;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetBrandsRequest {
-  string language = 1;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message BrandsListItem {
-  int64 id = 1;
-  string catname = 2;
-  string name = 3;
-  int32 items_count = 4;
-  int32 new_items_count = 5;
-  int32 accepted_pictures_count = 6;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 items_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 new_items_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 accepted_pictures_count = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message BrandsListCharacter {
-  string character = 1;
-  string id = 2;
-  repeated BrandsListItem items = 3;
+  string character = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated BrandsListItem items = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message BrandsListLine {
@@ -1517,25 +1561,25 @@ message BrandsListLine {
     CYRILLIC = 2;
     LATIN = 3;
   }
-  Category category = 1;
-  repeated BrandsListCharacter characters = 2;
+  Category category = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated BrandsListCharacter characters = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message BrandsList {
-  repeated BrandsListLine lines = 1;
+  repeated BrandsListLine lines = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TopBrandsList {
-  repeated TopBrandsListItem brands = 1;
-  int32 total = 2;
+  repeated TopBrandsListItem brands = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 total = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TopBrandsListItem {
-  int64 id = 1;
-  string catname = 2;
-  string name = 3;
-  int32 items_count = 4;
-  int32 new_items_count = 5;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 items_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 new_items_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 enum PictureItemType {
@@ -1574,8 +1618,8 @@ enum PictureStatus {
 }
 
 message GetTopPersonsListRequest {
-  string language = 1;
-  PictureItemType picture_item_type = 2;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
+  PictureItemType picture_item_type = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GetTwinsBrandsListRequest {
@@ -1605,12 +1649,12 @@ message GetTopFactoriesListRequest {
 }
 
 message TopPersonsList {
-  repeated TopPersonsListItem items = 1;
+  repeated TopPersonsListItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TopPersonsListItem {
-  int64 id = 1;
-  string name = 3;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TwinsBrandsListItem {
@@ -2030,8 +2074,8 @@ message ItemListOptions {
 }
 
 message ItemsFirstCharsRequest {
-  ItemListOptions options = 1;
-  string language = 2;
+  ItemListOptions options = 1 [(google.api.field_behavior) = OPTIONAL];
+  string language = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ItemVehicleTypeListOptions {
@@ -2221,7 +2265,7 @@ message CommentsUnSubscribeRequest {
 }
 
 message GetCommentVotesRequest {
-  int64 comment_id = 1;
+  int64 comment_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CommentsViewRequest {
@@ -2247,31 +2291,31 @@ message CommentsVoteCommentResponse {
 }
 
 message LogEventsRequest {
-  int64 article_id = 1;
-  int64 item_id = 2;
-  int64 picture_id = 3;
-  int64 user_id = 4;
-  uint32 page = 5;
+  int64 article_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  int64 item_id = 2 [(google.api.field_behavior) = OPTIONAL];
+  int64 picture_id = 3 [(google.api.field_behavior) = OPTIONAL];
+  int64 user_id = 4 [(google.api.field_behavior) = OPTIONAL];
+  uint32 page = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message LogEvents {
-  repeated LogEvent items = 1;
-  Pages paginator = 2;
+  repeated LogEvent items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message LogEvent {
-  google.protobuf.Timestamp create_time = 1;
-  string description = 2;
-  int64 user_id = 3;
-  repeated int64 pictures = 4;
-  repeated int64 items = 5;
-  repeated LogArticle articles = 6;
+  google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string description = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 user_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated int64 pictures = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated int64 items = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated LogArticle articles = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message LogArticle {
-  int64 id = 1;
-  string name = 2;
-  string catname = 3;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MapGetPointsRequest {
@@ -2293,16 +2337,16 @@ message MapPoint {
 }
 
 message MapGetPicturePointsRequest {
-  string bounds = 1;
+  string bounds = 1 [(google.api.field_behavior) = REQUIRED];
   // Skips grid clustering entirely, returning every matching picture as an individual point (up
   // to a small server-side cap) instead. Intended for re-resolving a cluster that was clicked at
   // max zoom against a small, already-tight bounding box - clustering that same tiny box with the
   // usual grid can still produce multiple small sub-clusters instead of a flat, browsable list.
-  bool individual = 2;
+  bool individual = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message MapPicturePoints {
-  repeated MapPicturePoint points = 1;
+  repeated MapPicturePoint points = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MapPicturePoint {
@@ -2313,14 +2357,14 @@ message MapPicturePoint {
 }
 
 message MapSinglePicture {
-  string identity = 1;
-  google.type.LatLng location = 2;
-  Image thumb = 3;
+  string identity = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.type.LatLng location = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image thumb = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MapPictureCluster {
-  google.type.LatLng location = 1;
-  int32 count = 2;
+  google.type.LatLng location = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PicturesViewRequest {
@@ -2623,32 +2667,32 @@ message Newbox {
 }
 
 message InboxRequest {
-  int64 brand_id = 1;
-  google.type.Date date = 2;
-  string language = 3;
+  int64 brand_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  google.type.Date date = 2 [(google.api.field_behavior) = OPTIONAL];
+  string language = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message InboxBrand {
-  int64 id = 1;
-  string name = 2;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Inbox {
-  repeated InboxBrand brands = 1;
-  google.type.Date prev_date = 2;
-  int32 prev_count = 3;
-  google.type.Date current_date = 4;
-  int32 current_count = 5;
-  google.type.Date next_date = 6;
-  int32 next_count = 7;
+  repeated InboxBrand brands = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.type.Date prev_date = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 prev_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.type.Date current_date = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 current_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.type.Date next_date = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 next_count = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CanonicalRouteRequest {
-  string identity = 1;
+  string identity = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CanonicalRoute {
-  repeated string route = 1;
+  repeated string route = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GalleryRequest {
@@ -2823,24 +2867,24 @@ message DeleteUserPhotoRequest {
 }
 
 message UsersRatingUserBrand {
-  string name = 1;
-  repeated string route = 2;
-  int64 volume = 3;
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string route = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 volume = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UsersRatingUserFan {
-  int64 user_id = 1;
-  int64 volume = 2;
+  int64 user_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 volume = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UsersRatingUser {
-  int64 user_id = 1;
-  int64 volume = 2;
-  double weight = 3;
+  int64 user_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 volume = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  double weight = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UsersRatingResponse {
-  repeated UsersRatingUser users = 1;
+  repeated UsersRatingUser users = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UserRatingDetailsRequest {
@@ -2882,7 +2926,7 @@ message ArticleByCatnameRequest {
 }
 
 message ContentLanguages {
-  repeated string languages = 1;
+  repeated string languages = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ItemLinkRequest {
@@ -2970,13 +3014,13 @@ message ItemParentLanguage {
 }
 
 message StatsResponse {
-  repeated StatsValue values = 1;
+  repeated StatsValue values = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message StatsValue {
-  string name = 1;
-  int32 total = 2;
-  int32 value = 3;
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 total = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 value = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message NewItemsRequest {
@@ -3090,11 +3134,11 @@ message PathResponse {
 }
 
 message AlphaResponse {
-  repeated string numbers = 1;
-  repeated string latin = 2;
-  repeated string cyrillic = 3;
-  repeated string han = 4;
-  repeated string other = 5;
+  repeated string numbers = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string latin = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string cyrillic = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string han = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string other = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PathItem {
@@ -3104,29 +3148,29 @@ message PathItem {
 }
 
 message MostsMenuRequest {
-  int64 brand_id = 1;
+  int64 brand_id = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message YearsRange {
-  string name = 1;
-  string catname = 2;
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MostsRating {
-  string name = 1;
-  string catname = 2;
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MostsVehicleType {
-  string name_rp = 1;
-  string catname = 2;
-  repeated MostsVehicleType childs = 3;
+  string name_rp = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated MostsVehicleType childs = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MostsMenu {
-  repeated YearsRange years = 1;
-  repeated MostsRating ratings = 2;
-  repeated MostsVehicleType vehicle_types = 3;
+  repeated YearsRange years = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated MostsRating ratings = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated MostsVehicleType vehicle_types = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MostsItemsRequest {
@@ -3158,24 +3202,24 @@ message AddCommentRequest {
 }
 
 message GetMessagePageRequest {
-  int64 message_id = 1;
-  int32 per_page = 2;
+  int64 message_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int32 per_page = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CommentMessageFields {
-  bool preview = 1;
-  bool route = 2;
-  bool text = 3;
-  bool vote = 4;
-  bool user_vote = 5;
-  bool replies = 6;
-  bool status = 7;
-  bool is_new = 8;
+  bool preview = 1 [(google.api.field_behavior) = OPTIONAL];
+  bool route = 2 [(google.api.field_behavior) = OPTIONAL];
+  bool text = 3 [(google.api.field_behavior) = OPTIONAL];
+  bool vote = 4 [(google.api.field_behavior) = OPTIONAL];
+  bool user_vote = 5 [(google.api.field_behavior) = OPTIONAL];
+  bool replies = 6 [(google.api.field_behavior) = OPTIONAL];
+  bool status = 7 [(google.api.field_behavior) = OPTIONAL];
+  bool is_new = 8 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetMessageRequest {
-  int64 id = 1;
-  CommentMessageFields fields = 2;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
+  CommentMessageFields fields = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetMessagesRequest {
@@ -3205,9 +3249,9 @@ message GetMessagesRequest {
 }
 
 message CommentMessagePage {
-  CommentsType type_id = 1;
-  int64 item_id = 2;
-  int32 page = 3;
+  CommentsType type_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 item_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 page = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CommentMessages {
@@ -3222,27 +3266,30 @@ enum ModeratorAttention {
 }
 
 message CommentMessage {
-  int64 id = 1;
-  CommentsType type_id = 2;
-  int64 item_id = 3;
-  int64 parent_id = 4;
-  google.protobuf.Timestamp create_time = 5;
-  bool deleted = 6;
-  ModeratorAttention moderator_attention = 7;
-  bool is_new = 8;
-  int64 author_id = 9;
-  string ip_address = 10 [(google.api.field_info).format = IPV4_OR_IPV6];
-  string text = 11;
-  int32 vote = 12;
-  string preview = 13;
-  repeated string route = 14;
-  int32 userVote = 15;
-  repeated CommentMessage replies = 16;
-  PictureStatus picture_status = 17;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
+  CommentsType type_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 item_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 parent_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool deleted = 6 [(google.api.field_behavior) = OPTIONAL];
+  ModeratorAttention moderator_attention = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool is_new = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 author_id = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string ip_address = 10 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = IPV4_OR_IPV6
+  ];
+  string text = 11 [(google.api.field_behavior) = OPTIONAL];
+  int32 vote = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string preview = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string route = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 userVote = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated CommentMessage replies = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureStatus picture_status = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Set once the author edits after the silent grace period; absent otherwise.
-  google.protobuf.Timestamp update_time = 18;
-  bool has_more_replies = 19;
-  google.protobuf.Timestamp deleted_at = 20;
+  google.protobuf.Timestamp update_time = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool has_more_replies = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp deleted_at = 20 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UpdateCommentRequest {
@@ -3265,18 +3312,18 @@ message AddCommentResponse {
 }
 
 message GetTextRequest {
-  int64 id = 1;
-  int64 revision = 2;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 revision = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message TextRevision {
-  string text = 1;
-  int64 revision = 2;
-  int64 user_id = 3;
+  string text = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 revision = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 user_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetTextResponse {
-  TextRevision current = 1;
-  TextRevision prev = 2;
-  TextRevision next = 3;
+  TextRevision current = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  TextRevision prev = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  TextRevision next = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

@@ -1,11 +1,11 @@
 import type {OnInit} from '@angular/core';
+import type {StatsResponse} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
-import {Empty} from '@ngx-grpc/well-known-types';
+import {JsonApi} from '@services/json-api';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -17,13 +17,13 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerStat implements OnInit {
+  readonly #jsonApi = inject(JsonApi);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
 
   protected readonly statsResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
     id: 'moder-stat-page',
-    stream: () => this.#itemsClient.getStats(new Empty()),
+    stream: () => this.#jsonApi.get<StatsResponse.AsProtobufJSON>('catalogue/statistics'),
   });
 
   ngOnInit(): void {

@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {CommentMessages, Pages, User} from '@grpc/spec.pb';
+import type {CommentMessagePage, CommentMessages, Pages, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {ViewportScroller} from '@angular/common';
@@ -20,12 +20,11 @@ import {
   CommentMessageFields,
   CommentsType,
   CommentsViewRequest,
-  GetMessagePageRequest,
-  GetMessageRequest,
   GetMessagesRequest,
 } from '@grpc/spec.pb';
 import {CommentsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
+import {JsonApi} from '@services/json-api';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber, validID} from '@utils/route-param';
@@ -34,6 +33,7 @@ import {RemarkModule} from 'ngx-remark';
 import {catchError, EMPTY, map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
+import {commentFromJson} from '../comment-json';
 import {CommentsForm} from '../form/comments-form';
 import {CommentsList} from '../list/comments-list';
 interface Discussion {
@@ -52,6 +52,7 @@ interface Discussion {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Comments implements OnInit {
+  readonly #jsonApi = inject(JsonApi);
   readonly #users = inject(UserService);
   readonly #router = inject(Router);
   protected readonly auth = inject(AuthService);
@@ -206,11 +207,14 @@ export class Comments implements OnInit {
       return;
     }
     const account = this.auth.account();
-    this.#commentsGrpc
-      .getMessage(
-        new GetMessageRequest({id, fields: new CommentMessageFields({text: true, vote: true, userVote: true})}),
-      )
+    this.#jsonApi
+      .get<CommentMessage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {
+        'fields.text': true,
+        'fields.vote': true,
+        'fields.userVote': true,
+      })
       .pipe(
+        map(commentFromJson),
         takeUntilDestroyed(this.#destroyRef),
         catchError(() => of(null)),
       )
@@ -251,8 +255,8 @@ export class Comments implements OnInit {
     const account = this.auth.account();
     const itemID = this.itemID();
     const typeID = this.typeID();
-    this.#commentsGrpc
-      .getMessagePage(new GetMessagePageRequest({messageId: id, perPage: limit}))
+    this.#jsonApi
+      .getPublic<CommentMessagePage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}/page`, {perPage: limit})
       .pipe(
         takeUntilDestroyed(this.#destroyRef),
         catchError(() => of(undefined)),

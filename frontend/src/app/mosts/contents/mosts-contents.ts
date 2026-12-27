@@ -26,22 +26,22 @@ import {map} from 'rxjs';
 
 import {MostsService} from '../mosts.service';
 
-interface MostsVehicleTypeTranslated extends MostsVehicleType.AsObject {
+interface MostsVehicleTypeTranslated extends MostsVehicleType.AsProtobufJSON {
   nameTranslated?: string;
 }
 
 interface MostsMenuData {
-  ratings: MostsRating[] | undefined;
+  ratings: MostsRating.AsProtobufJSON[] | null;
   vehicleTypes: MostsVehicleTypeTranslated[];
-  years: undefined | YearsRange[];
+  years: null | YearsRange.AsProtobufJSON[];
 }
 
-function vehicleTypesToList(vehicleTypes: MostsVehicleType[]): MostsVehicleTypeTranslated[] {
+function vehicleTypesToList(vehicleTypes: MostsVehicleType.AsProtobufJSON[]): MostsVehicleTypeTranslated[] {
   const result: MostsVehicleTypeTranslated[] = [];
   for (const item of vehicleTypes) {
-    result.push({...item.toObject(), nameTranslated: getVehicleTypeRpTranslation(item.nameRp)});
+    result.push({...item, nameTranslated: getVehicleTypeRpTranslation(item.nameRp)});
     for (const child of item.childs ?? []) {
-      result.push({...child.toObject(), nameTranslated: getVehicleTypeRpTranslation(child.nameRp)});
+      result.push({...child, nameTranslated: getVehicleTypeRpTranslation(child.nameRp)});
     }
   }
 
@@ -121,13 +121,6 @@ export class MostsContents implements OnInit {
 
   ngOnInit(): void {
     this.menuResource = rxResource({
-      // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-      // vehicleTypesToList() (which calls .toObject()) runs here in the stream, on the real
-      // MostsVehicleType instances fresh off the wire, rather than in the vehicleTypes computed()
-      // below reading menuResource.value() lazily: a resource value seeded from TransferState on
-      // hydration is a plain JSON-shaped object, not a real MostsVehicleType class instance, so
-      // .toObject() doesn't exist on it even though the same public fields do.
-      //
       // `id` is suffixed with brandID: this component renders both the global /mosts page (no
       // brand) and the per-brand /:brand/mosts one, and their menus differ. A static id would let
       // a second instance - created by navigating between them before Angular's whenStable() ever

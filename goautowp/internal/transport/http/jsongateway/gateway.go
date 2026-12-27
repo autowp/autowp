@@ -15,6 +15,11 @@ import (
 const maxJSONBodyBytes = 4 << 20 // Match the native gRPC receive limit.
 
 type Services struct {
+	Text         pb.TextServer
+	Log          pb.LogServer
+	Comments     pb.CommentsServer
+	Mosts        pb.MostsServer
+	Rating       pb.RatingServer
 	Articles     pb.ArticlesServer
 	Attrs        pb.AttrsServer
 	Items        pb.ItemsServer
@@ -70,8 +75,48 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 		return fmt.Errorf("register votings: %w", err)
 	}
 
+	if err := pb.RegisterRatingHandlerServer(ctx, mux, services.Rating); err != nil {
+		return fmt.Errorf("register rating: %w", err)
+	}
+
+	if err := pb.RegisterMostsHandlerServer(ctx, mux, services.Mosts); err != nil {
+		return fmt.Errorf("register mosts: %w", err)
+	}
+
+	if err := pb.RegisterCommentsHandlerServer(ctx, mux, services.Comments); err != nil {
+		return fmt.Errorf("register comments: %w", err)
+	}
+
+	if err := pb.RegisterLogHandlerServer(ctx, mux, services.Log); err != nil {
+		return fmt.Errorf("register log: %w", err)
+	}
+
+	if err := pb.RegisterTextHandlerServer(ctx, mux, services.Text); err != nil {
+		return fmt.Errorf("register text: %w", err)
+	}
+
 	// Only mount methods migrated to the JSON API.
 	handle := gin.WrapH(http.StripPrefix("/api", mux))
+	router.GET("/api/v3/brands/top", handle)
+	router.GET("/api/v3/persons/top", handle)
+	router.GET("/api/v3/brands", handle)
+	router.GET("/api/v3/brands/:brand_id/sections", handle)
+	router.GET("/api/v3/brands/icons", handle)
+	router.GET("/api/v3/catalogue/languages", handle)
+	router.GET("/api/v3/ratings/users/details", handle)
+	router.GET("/api/v3/ratings/users/pictures", handle)
+	router.GET("/api/v3/ratings/users/comments", handle)
+	router.GET("/api/v3/ratings/users/picture-likes", handle)
+	router.GET("/api/v3/ratings/users/specifications", handle)
+	router.GET("/api/v3/vehicle-rankings/menu", handle)
+	router.GET("/api/v3/attrs/attribute-types", handle)
+	router.GET("/api/v3/attrs/zones/:id/attributes", handle)
+	router.GET("/api/v3/attrs/zones", handle)
+	router.GET("/api/v3/items/:id/specifications", handle)
+	router.GET("/api/v3/items/:id/child-specifications", handle)
+	router.GET("/api/v3/pictures/perspectives", handle)
+	router.GET("/api/v3/map/pictures", handle)
+	router.GET("/api/v3/comments/:id/page", handle)
 	router.GET("/api/v3/achievements/statistics", handle)
 	router.GET("/api/v3/users/:user_id/achievements", handle)
 	router.GET("/api/v3/specification-charts", handle)
@@ -93,6 +138,19 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.GET("/api/v3/articles/:catname", handle)
 	router.GET("/api/v3/autowp/recaptcha-config", handle)
 	withUser := authenticatedHandler(authentication, handle) //nolint:contextcheck // Gin supplies the request context.
+	router.GET("/api/v3/catalogue/initials", withUser)
+	router.GET("/api/v3/catalogue/vehicle-initials", withUser)
+	router.GET("/api/v3/items/vehicle-types", withUser)
+	router.GET("/api/v3/catalogue/statistics", withUser)
+	router.GET("/api/v3/attrs/attributes", withUser)
+	router.GET("/api/v3/attrs/list-options", withUser)
+	router.GET("/api/v3/attrs/values", withUser)
+	router.GET("/api/v3/pictures/:id/canonical-route", withUser)
+	router.GET("/api/v3/pictures/inbox", withUser)
+	router.GET("/api/v3/comments/:id/votes", withUser)
+	router.GET("/api/v3/comments/:id", withUser)
+	router.GET("/api/v3/events", withUser)
+	router.GET("/api/v3/texts/:id", withUser)
 	router.GET("/api/v3/votings/:id", withUser)
 	router.GET("/api/v3/voting-variants/:id/voters", handle)
 	router.POST("/api/v3/votings/:id/votes", jsonBody, withUser)

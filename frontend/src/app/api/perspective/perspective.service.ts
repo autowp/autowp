@@ -1,20 +1,22 @@
-import type {Perspective} from '@grpc/spec.pb';
+import type {PerspectivesItems} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
-import {PicturesClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
+import {Perspective} from '@grpc/spec.pb';
+import {JsonApi} from '@services/json-api';
 import {getPerspectiveTranslation} from '@utils/translations';
 import {map, shareReplay} from 'rxjs';
 
 @Service()
 export class APIPerspectiveService {
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #jsonApi = inject(JsonApi);
 
-  readonly #perspectives$: Observable<Perspective[]> = this.#picturesClient.getPerspectives(new Empty()).pipe(
-    map((response) => response.items ?? []),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
+  readonly #perspectives$: Observable<Perspective[]> = this.#jsonApi
+    .getPublic<PerspectivesItems.AsProtobufJSON>('pictures/perspectives')
+    .pipe(
+      map((response) => (response.items ?? []).map((item) => new Perspective(item))),
+      shareReplay({bufferSize: 1, refCount: false}),
+    );
 
   public readonly options$ = this.#perspectives$.pipe(
     map((perspectives) =>
