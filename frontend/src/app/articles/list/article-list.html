@@ -35,9 +35,9 @@
             </p>
             <p>
               @if (profiles?.users?.[article.authorId]; as author) {
-                <app-user [user]="author" />
+                <app-user [user]="author" />&ngsp;
               } @else if (article.authorId && article.authorId !== '0') {
-                #{{ article.authorId }}
+                #{{ article.authorId }}&ngsp;
               }
               @if (article.createdAt; as date) {
                 <span class="date" [ngbTooltip]="date | date: 'medium'">{{ date | timeAgo }}</span>
