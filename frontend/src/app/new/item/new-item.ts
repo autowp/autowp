@@ -5,8 +5,6 @@ import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angula
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
-  ItemFields,
-  ItemRequest,
   PictureFields,
   PictureItemListOptions,
   PictureItemType,
@@ -14,8 +12,8 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -38,7 +36,7 @@ export class NewItem {
   readonly #authenticated = inject(AuthService).authenticated;
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
@@ -61,16 +59,14 @@ export class NewItem {
     id: `new-item-detail-${this.#itemID()}`,
     params: () => this.#itemID(),
     stream: ({params: itemID}) =>
-      this.#itemsClient.item(
-        new ItemRequest({
-          fields: new ItemFields({
-            nameHtml: true,
-            nameText: true,
-          }),
-          id: itemID,
-          language: this.#languageService.language,
-        }),
-      ),
+      this.#itemsApi.item({
+        fields: {
+          nameHtml: true,
+          nameText: true,
+        },
+        id: itemID,
+        language: this.#languageService.language,
+      }),
   });
 
   protected readonly picturesResource = rxResource({

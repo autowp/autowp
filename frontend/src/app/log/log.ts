@@ -13,8 +13,8 @@ import {
   PictureListOptions,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
+import {ItemsApi} from '@services/items-api';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -45,7 +45,7 @@ export class Log implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #userService = inject(UserService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
@@ -96,7 +96,7 @@ export class Log implements OnInit {
   protected readonly itemsResource = rxResource({
     params: () => uniqueIds(this.response()?.items?.flatMap((event) => event.items)),
     stream: ({params: ids}) =>
-      this.#itemsClient
+      this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({nameHtml: true}),

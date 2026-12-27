@@ -12,8 +12,8 @@ import {
   ItemsRequest,
   ItemType,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {ItemParentsApi} from '@services/item-parents-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -35,7 +35,7 @@ export class ModerItemsItemSelectParentCatalogue {
   readonly #route = inject(ActivatedRoute);
   readonly #toastService = inject(ToastsService);
   readonly #parentsApi = inject(ItemParentsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   protected readonly doSearch = parentSearch();
 
@@ -58,7 +58,7 @@ export class ModerItemsItemSelectParentCatalogue {
     stream: ({params}) =>
       params === null
         ? of(undefined)
-        : this.#itemsClient
+        : this.#itemsApi
             .list(
               new ItemsRequest({
                 fields: new ItemFields({nameHtml: true}),

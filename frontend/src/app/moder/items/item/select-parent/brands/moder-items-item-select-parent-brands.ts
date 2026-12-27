@@ -4,7 +4,7 @@ import {ChangeDetectionStrategy, Component, inject, input, output} from '@angula
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {pageNumber} from '@utils/route-param';
 import {errorMessage} from 'app/grpc';
@@ -22,7 +22,7 @@ import {parentSearch} from '../parent-search';
 })
 export class ModerItemsItemSelectParentBrands {
   readonly #route = inject(ActivatedRoute);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   protected readonly doSearch = parentSearch();
 
@@ -45,7 +45,7 @@ export class ModerItemsItemSelectParentBrands {
     stream: ({params: {itemID, page, search}}) => {
       const trimmed = search?.trim() ?? '';
 
-      return this.#itemsClient
+      return this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({nameHtml: true}),

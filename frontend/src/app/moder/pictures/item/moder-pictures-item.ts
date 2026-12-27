@@ -17,7 +17,6 @@ import {
   ItemParentCacheFields,
   ItemParentCacheListOptions,
   ItemParentCacheRequest,
-  ItemRequest,
   ItemsRequest,
   ItemType,
   PictureFields,
@@ -30,7 +29,6 @@ import {
   PictureStatus,
   SetPictureItemItemIDRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {
   NgbDropdown,
   NgbDropdownMenu,
@@ -40,6 +38,7 @@ import {
   NgbTooltip,
 } from '@ng-bootstrap/ng-bootstrap';
 import {IpService} from '@services/ip';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -140,7 +139,7 @@ export class ModerPicturesItem {
   readonly #pageEnv = inject(PageEnvService);
   readonly #languageService = inject(LanguageService);
   readonly #ipService = inject(IpService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #userService = inject(UserService);
   readonly #pictureActions = inject(PictureActionsApi);
   readonly #picturesApi = inject(PicturesApi);
@@ -312,13 +311,11 @@ export class ModerPicturesItem {
   protected readonly lastItemResource = rxResource({
     params: this.#lastItemId,
     stream: ({params: id}) =>
-      this.#itemsClient.item(
-        new ItemRequest({
-          fields: new ItemFields({nameHtml: true}),
-          id,
-          language: this.#languageService.language,
-        }),
-      ),
+      this.#itemsApi.item({
+        fields: {nameHtml: true},
+        id,
+        language: this.#languageService.language,
+      }),
   });
   protected readonly lastItem = computed(() =>
     this.lastItemResource.hasValue() ? this.lastItemResource.value() : undefined,

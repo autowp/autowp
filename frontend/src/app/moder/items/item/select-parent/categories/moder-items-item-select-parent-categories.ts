@@ -2,7 +2,7 @@ import {ChangeDetectionStrategy, Component, inject, input, output} from '@angula
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemParentsRequest, ItemsRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {pageNumber} from '@utils/route-param';
 import {errorMessage} from 'app/grpc';
@@ -19,7 +19,7 @@ import {ModerItemsItemSelectParentTreeItem} from '../tree-item/moder-items-item-
 })
 export class ModerItemsItemSelectParentCategories {
   readonly #route = inject(ActivatedRoute);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly selected = output<string>();
@@ -37,7 +37,7 @@ export class ModerItemsItemSelectParentCategories {
     id: 'moder-select-parent-categories',
     params: () => ({page: this.#page(), type: this.itemTypeID(), id: this.itemID()}),
     stream: ({params: {page, type, id}}) =>
-      this.#itemsClient.list(
+      this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({childGroupsFor: type, childGroupsExclude: id, childsCount: true, nameHtml: true}),
           language: this.#languageService.language,

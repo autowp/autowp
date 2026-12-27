@@ -1,10 +1,10 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType, ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {CommentsType, ItemType} from '@grpc/spec.pb';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -30,7 +30,7 @@ export class Museum {
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
   readonly #details = inject(CatalogueDetailsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #pageEnv = inject(PageEnvService);
   readonly #languageService = inject(LanguageService);
 
@@ -45,19 +45,17 @@ export class Museum {
     id: `museum-item-${this.#itemID()}`,
     params: () => this.#itemID(),
     stream: ({params: id}) =>
-      this.#itemsClient
-        .item(
-          new ItemRequest({
-            fields: new ItemFields({
-              description: true,
-              location: true,
-              nameHtml: true,
-              nameText: true,
-            }),
-            id,
-            language: this.#languageService.language,
-          }),
-        )
+      this.#itemsApi
+        .item({
+          fields: {
+            description: true,
+            location: true,
+            nameHtml: true,
+            nameText: true,
+          },
+          id,
+          language: this.#languageService.language,
+        })
         .pipe(switchMap((item) => (item.itemTypeId === ItemType.ITEM_TYPE_MUSEUM ? of(item) : notFoundError()))),
   });
 

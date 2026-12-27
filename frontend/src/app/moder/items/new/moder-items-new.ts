@@ -14,7 +14,6 @@ import {
   ItemParentFields,
   ItemParentListOptions,
   ItemParentsRequest,
-  ItemRequest,
   ItemType,
   PictureFields,
   PictureItemFields,
@@ -23,10 +22,10 @@ import {
   PictureItemType,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {allowedItemTypeCombinations} from '@services/item';
 import {ItemParentsApi} from '@services/item-parents-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -69,7 +68,7 @@ export class ModerItemsNew {
   readonly #toastService = inject(ToastsService);
   readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #parentsApi = inject(ItemParentsApi);
-  readonly #items = inject(ItemsClient);
+  readonly #items = inject(ItemsApi);
   readonly #pictures = inject(PicturesApi);
   readonly #language = inject(LanguageService).language;
   readonly #notFound = inject(NotFoundService);
@@ -103,18 +102,16 @@ export class ModerItemsNew {
       const {parentId, type} = params;
       if (!parentId && this.mode !== Mode.MODE_UNSPECIFIED) return notFoundError();
       const parent$: Observable<Item | null> = parentId
-        ? this.#items.item(
-            new ItemRequest({
-              id: parentId,
-              language: this.#language,
-              fields: new ItemFields({
-                nameHtml: true,
-                ...(this.mode === Mode.MODE_UNSPECIFIED
-                  ? {}
-                  : {fullName: true, location: true, meta: true, nameDefault: true, nameText: true}),
-              }),
-            }),
-          )
+        ? this.#items.item({
+            id: parentId,
+            language: this.#language,
+            fields: {
+              nameHtml: true,
+              ...(this.mode === Mode.MODE_UNSPECIFIED
+                ? {}
+                : {fullName: true, location: true, meta: true, nameDefault: true, nameText: true}),
+            },
+          })
         : of(null);
       return forkJoin({
         parent: parent$.pipe(

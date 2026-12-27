@@ -2,7 +2,7 @@ import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {map, of} from 'rxjs';
@@ -13,7 +13,7 @@ import {map, of} from 'rxjs';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemVehicles {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly itemId = input.required<string>();
@@ -23,7 +23,7 @@ export class ModerItemsItemVehicles {
     stream: ({params: itemId}) =>
       itemId === null
         ? of(undefined)
-        : this.#itemsClient
+        : this.#itemsApi
             .list(
               new ItemsRequest({
                 fields: new ItemFields({nameHtml: true}),

@@ -3,14 +3,14 @@ import type {Observable} from 'rxjs';
 
 import {inject} from '@angular/core';
 import {ItemFields, ItemListOptions, ItemsRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {catchError, debounceTime, map, of, switchMap} from 'rxjs';
 
 import {ToastsService} from '../toasts/toasts.service';
 
 export function createItemTypeahead() {
-  const itemsClient = inject(ItemsClient);
+  const itemsApi = inject(ItemsApi);
   const languageService = inject(LanguageService);
   const toastService = inject(ToastsService);
   return (text$: Observable<string>): Observable<Item[]> =>
@@ -38,7 +38,7 @@ export function createItemTypeahead() {
         }
         params.options = options;
 
-        return itemsClient.list(params).pipe(
+        return itemsApi.list(params).pipe(
           map((response) => response.items ?? []),
           catchError((err: unknown) => {
             toastService.handleError(err);

@@ -15,8 +15,8 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -43,7 +43,7 @@ export class UsersUserPicturesBrand {
   readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
@@ -73,7 +73,7 @@ export class UsersUserPicturesBrand {
     id: `users-user-pictures-brand-${this.#catname()}`,
     params: () => this.#catname(),
     stream: ({params: catname}) =>
-      this.#itemsClient
+      this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({

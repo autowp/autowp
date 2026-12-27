@@ -20,7 +20,6 @@ import {form, FormField, validate} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
-  ItemRequest,
   ItemsRequest,
   PictureFields,
   PictureItemFields,
@@ -30,9 +29,9 @@ import {
   PictureListOptions,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -98,7 +97,7 @@ export class UploadIndex implements OnInit {
   readonly #keycloak = inject(Keycloak);
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #cdr = inject(ChangeDetectorRef);
   readonly #destroyRef = inject(DestroyRef);
   readonly #window = browserWindow();
@@ -147,14 +146,12 @@ export class UploadIndex implements OnInit {
           );
       }
       if (itemId) {
-        return this.#itemsClient
-          .item(
-            new ItemRequest({
-              fields: new ItemFields({nameHtml: true}),
-              id: itemId,
-              language: this.#languageService.language,
-            }),
-          )
+        return this.#itemsApi
+          .item({
+            fields: {nameHtml: true},
+            id: itemId,
+            language: this.#languageService.language,
+          })
           .pipe(
             map((item) => ({name: item.nameHtml, selected: true, replacement: false})),
             catchError((err: unknown) => this.selectionError(err)),

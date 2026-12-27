@@ -3,9 +3,9 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemType} from '@grpc/spec.pb';
 import {ItemParentsApi} from '@services/item-parents-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -43,7 +43,7 @@ export class ModerItemsItemSelectParent implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #parentsApi = inject(ItemParentsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #destroy = inject(DestroyRef);
@@ -58,13 +58,11 @@ export class ModerItemsItemSelectParent implements OnInit {
     stream: ({params: id}) =>
       !validID(id)
         ? notFoundError()
-        : this.#itemsClient.item(
-            new ItemRequest({
-              id,
-              language: this.#languageService.language,
-              fields: new ItemFields({nameHtml: true, nameText: true}),
-            }),
-          ),
+        : this.#itemsApi.item({
+            id,
+            language: this.#languageService.language,
+            fields: {nameHtml: true, nameText: true},
+          }),
   });
   protected readonly item = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
   protected readonly tabs = computed(() => {

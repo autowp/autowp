@@ -5,7 +5,7 @@ import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
 import {environment} from '@environment/environment';
-import {GrpcDataEvent, GrpcMetadata} from '@ngx-grpc/common';
+import {GrpcDataEvent} from '@ngx-grpc/common';
 import {ssrRequestLabel} from '@utils/ssr-request';
 import {StatusCode} from 'grpc-web-client/statuscode';
 import Keycloak from 'keycloak-js';
@@ -22,10 +22,6 @@ const MIN_TOKEN_VALIDITY_SECONDS = 20;
 
 // Mark requests that explicitly use the anonymous response, including during SSR hydration.
 export const SKIP_AUTH_HEADER = 'x-skip-auth';
-
-export function skipAuthMetadata(): GrpcMetadata {
-  return new GrpcMetadata({[SKIP_AUTH_HEADER]: '1'});
-}
 
 export function authInterceptor$(req: HttpRequest<unknown>, next: HttpHandlerFn): Observable<HttpEvent<unknown>> {
   const keycloak = inject(Keycloak);

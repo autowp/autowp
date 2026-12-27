@@ -30,8 +30,8 @@ import {
   PicturesRequest,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -99,7 +99,7 @@ export class ModerItems implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #destroyRef = inject(DestroyRef);
   readonly #cdr = inject(ChangeDetectorRef);
@@ -224,7 +224,7 @@ export class ModerItems implements OnInit {
         limit = 10;
       }
 
-      return this.#itemsClient
+      return this.#itemsApi
         .list(
           new ItemsRequest({
             fields,

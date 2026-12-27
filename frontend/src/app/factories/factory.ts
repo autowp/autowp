@@ -1,9 +1,9 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemType} from '@grpc/spec.pb';
 import {AuthService, Role} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -29,7 +29,7 @@ export class Factory {
   readonly #pageEnv = inject(PageEnvService);
   readonly #auth = inject(AuthService);
   readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
 
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
 
@@ -42,22 +42,20 @@ export class Factory {
     id: `factory-item-${this.#itemID()}`,
     params: () => this.#itemID(),
     stream: ({params: id}) =>
-      this.#itemsClient
-        .item(
-          new ItemRequest({
-            fields: new ItemFields({
-              description: true,
-              fullText: true,
-              location: true,
-              nameHtml: true,
-              nameText: true,
-              relatedGroupPictures: true,
-              relatedGroupPicturesLimit: 8,
-            }),
-            id,
-            language: this.#languageService.language,
-          }),
-        )
+      this.#itemsApi
+        .item({
+          fields: {
+            description: true,
+            fullText: true,
+            location: true,
+            nameHtml: true,
+            nameText: true,
+            relatedGroupPictures: true,
+            relatedGroupPicturesLimit: 8,
+          },
+          id,
+          language: this.#languageService.language,
+        })
         .pipe(
           switchMap((factory) => (factory.itemTypeId === ItemType.ITEM_TYPE_FACTORY ? of(factory) : notFoundError())),
         ),

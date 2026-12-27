@@ -12,7 +12,7 @@ import {
   ItemsRequest,
   ItemType,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {pageNumber} from '@utils/route-param';
 import {errorMessage} from 'app/grpc';
@@ -30,7 +30,7 @@ import {ModerItemsItemSelectParentTreeItem} from '../tree-item/moder-items-item-
 })
 export class ModerItemsItemSelectParentTwins {
   readonly #route = inject(ActivatedRoute);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly selected = output<string>();
@@ -60,7 +60,7 @@ export class ModerItemsItemSelectParentTwins {
       if (brandID) {
         return of(null);
       }
-      return this.#itemsClient
+      return this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({nameHtml: true}),
@@ -99,7 +99,7 @@ export class ModerItemsItemSelectParentTwins {
       if (!brandID) {
         return of(null);
       }
-      return this.#itemsClient.list(
+      return this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({nameHtml: true, childsCount: true, childGroupsFor: type, childGroupsExclude: id}),
           language: this.#languageService.language,

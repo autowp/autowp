@@ -29,8 +29,8 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbModal, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -149,7 +149,7 @@ export class ModerPictures implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #moderVoteTemplateService = inject(APIPictureModerVoteTemplateService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #userService = inject(UserService);
@@ -399,7 +399,7 @@ export class ModerPictures implements OnInit {
         }
         params.options = options;
 
-        return this.#itemsClient.list(params).pipe(
+        return this.#itemsApi.list(params).pipe(
           map((response) => response.items ?? []),
           catchError((err: unknown) => {
             this.#toastService.handleError(err);

@@ -19,8 +19,8 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {map, of} from 'rxjs';
@@ -50,7 +50,7 @@ export function createCatalogueList(
   pageNumber: Signal<number>,
   vehicleFilter?: VehicleFilter,
 ) {
-  const itemsClient = inject(ItemsClient);
+  const itemsApi = inject(ItemsApi);
   const languageService = inject(LanguageService);
   const authenticated = inject(AuthService).authenticated;
   const {brandData, catname} = brandState;
@@ -78,7 +78,7 @@ export function createCatalogueList(
         return of(undefined);
       }
 
-      return itemsClient
+      return itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({

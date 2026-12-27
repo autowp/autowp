@@ -4,10 +4,10 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemType} from '@grpc/spec.pb';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -43,7 +43,7 @@ export class CarsSpecificationsEditor {
   readonly #toastService = inject(ToastsService);
   readonly #auth = inject(AuthService);
   readonly #details = inject(CatalogueDetailsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly refreshing = signal(false);
@@ -63,14 +63,12 @@ export class CarsSpecificationsEditor {
   protected readonly dataResource = rxResource({
     params: () => this.itemId(),
     stream: ({params: id}) =>
-      this.#itemsClient
-        .item(
-          new ItemRequest({
-            fields: new ItemFields({attrZoneId: true, nameHtml: true, nameText: true}),
-            id,
-            language: this.#languageService.language,
-          }),
-        )
+      this.#itemsApi
+        .item({
+          fields: {attrZoneId: true, nameHtml: true, nameText: true},
+          id,
+          language: this.#languageService.language,
+        })
         .pipe(
           tap({
             next: (item) => {

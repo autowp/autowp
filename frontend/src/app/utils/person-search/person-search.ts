@@ -5,8 +5,8 @@ import type {Observable} from 'rxjs';
 import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
 import {form, FormField} from '@angular/forms/signals';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType, PictureItemListOptions} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {catchError, distinctUntilChanged, map, of, startWith, switchMap, timer} from 'rxjs';
@@ -24,7 +24,7 @@ export interface PersonSearchSelection {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PersonSearch {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
 
@@ -58,7 +58,7 @@ export class PersonSearch {
 
         return timer(200).pipe(
           switchMap(() =>
-            this.#itemsClient.list(
+            this.#itemsApi.list(
               new ItemsRequest({
                 fields: new ItemFields({nameHtml: true, nameText: true}),
                 language: this.#languageService.language,

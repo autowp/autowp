@@ -5,18 +5,16 @@ import {ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject,
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {
-  ItemFields,
   ItemParentCacheListOptions,
-  ItemRequest,
   ItemType,
   PictureFields,
   PictureItemListOptions,
   PictureListOptions,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -67,7 +65,7 @@ export class ModerItemsItem {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #details = inject(CatalogueDetailsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #cdr = inject(ChangeDetectorRef);
@@ -129,29 +127,27 @@ export class ModerItemsItem {
       defer(() =>
         !validID(id)
           ? notFoundError()
-          : this.#itemsClient.item(
-              new ItemRequest({
-                fields: new ItemFields({
-                  childsCount: true,
-                  engineVehiclesCount: true,
-                  exactPicturesCount: true,
-                  fullName: true,
-                  itemLanguageCount: true,
-                  linksCount: true,
-                  location: true,
-                  logo: true,
-                  meta: true,
-                  nameDefault: true,
-                  nameHtml: true,
-                  nameText: true,
-                  parentsCount: true,
-                  specificationsCount: true,
-                  subscription: true,
-                }),
-                id,
-                language: this.#languageService.language,
-              }),
-            ),
+          : this.#itemsApi.item({
+              fields: {
+                childsCount: true,
+                engineVehiclesCount: true,
+                exactPicturesCount: true,
+                fullName: true,
+                itemLanguageCount: true,
+                linksCount: true,
+                location: true,
+                logo: true,
+                meta: true,
+                nameDefault: true,
+                nameHtml: true,
+                nameText: true,
+                parentsCount: true,
+                specificationsCount: true,
+                subscription: true,
+              },
+              id,
+              language: this.#languageService.language,
+            }),
       ).pipe(
         catchError((err: unknown) => {
           if (isNotFoundError(err)) this.#notFound.report();

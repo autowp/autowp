@@ -18,8 +18,8 @@ import {
   PictureItemType,
   SetPictureItemItemIDRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {ItemParentsApi} from '@services/item-parents-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -85,7 +85,7 @@ export class ModerPicturesItemMove implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #parentsApi = inject(ItemParentsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #picturesApi = inject(PicturesApi);
   readonly #toastService = inject(ToastsService);
@@ -125,7 +125,7 @@ export class ModerPicturesItemMove implements OnInit {
   protected readonly conceptsResource = rxResource({
     params: this.#brand,
     stream: ({params: parentId}) =>
-      this.#itemsClient.list(
+      this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({nameHtml: true}),
           language: this.#languageService.language,
@@ -183,7 +183,7 @@ export class ModerPicturesItemMove implements OnInit {
       stream: ({params: {page, search}}) =>
         timer(searchParam ? 30 : 0).pipe(
           switchMap(() =>
-            this.#itemsClient.list(
+            this.#itemsApi.list(
               new ItemsRequest({
                 fields: new ItemFields({nameHtml: true}),
                 language: this.#languageService.language,

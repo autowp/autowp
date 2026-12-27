@@ -15,7 +15,6 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {environment} from '@environment/environment';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {
   NgbCollapse,
   NgbDropdown,
@@ -24,10 +23,10 @@ import {
   NgbModal,
   NgbTooltip,
 } from '@ng-bootstrap/ng-bootstrap';
-import {skipAuthMetadata} from '@services/api.service';
 import {AuthService} from '@services/auth-service';
 import {ConsentService} from '@services/consent';
 import {createPageTracker} from '@services/google-analytics';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {MessageService} from '@services/message';
 import {NotFoundService} from '@services/not-found';
@@ -82,7 +81,7 @@ export class App {
   readonly #modalService = inject(NgbModal);
   readonly #renderer = inject(Renderer2);
   readonly #keycloak = inject(Keycloak);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #document = inject(DOCUMENT);
   readonly #window = browserWindow();
   readonly #isPrerendering = isPrerendering();
@@ -115,7 +114,7 @@ export class App {
         return of(null);
       }
 
-      return this.#itemsClient.list(
+      return this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({
             descendantsCount: true,
@@ -129,10 +128,7 @@ export class App {
             typeId: ItemType.ITEM_TYPE_CATEGORY,
           }),
         }),
-        // Items/ArticleList can be personalized (e.g. canEditSpecs, moderator-only counts), but this
-        // call only requests descendantsCount/nameText, which are never gated by caller identity
-        // (goautowp/item-extractor.go). Skip auth so it stays cache-eligible for logged-in users.
-        skipAuthMetadata(),
+        {anonymous: true},
       );
     },
   });

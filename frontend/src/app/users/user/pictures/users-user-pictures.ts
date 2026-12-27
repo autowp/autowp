@@ -14,7 +14,7 @@ import {
   PictureListOptions,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -35,7 +35,7 @@ export class UsersUserPictures implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   protected readonly iconsData = brandIcons();
   readonly #identity = toSignal(this.#route.paramMap.pipe(map((params) => params.get('identity') ?? '')), {
@@ -71,7 +71,7 @@ export class UsersUserPictures implements OnInit {
     id: `users-user-pictures-brands-${this.#identity()}`,
     params: () => this.user()?.id,
     stream: ({params: userId}) =>
-      this.#itemsClient
+      this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({

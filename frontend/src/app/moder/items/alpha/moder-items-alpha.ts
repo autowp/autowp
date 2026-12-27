@@ -5,7 +5,7 @@ import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -26,7 +26,7 @@ export class ModerItemsAlpha implements OnInit {
   readonly #jsonApi = inject(JsonApi);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly groups = rxResource({
@@ -41,7 +41,7 @@ export class ModerItemsAlpha implements OnInit {
   protected readonly items = rxResource({
     params: () => (this.query().char ? this.query() : undefined),
     stream: ({params}) =>
-      this.#itemsClient.list(
+      this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({nameHtml: true}),
           language: this.#languageService.language,

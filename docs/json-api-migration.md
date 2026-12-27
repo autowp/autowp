@@ -6,9 +6,11 @@
 пропускаем. При равном числе потребителей начинаем с простых публичных запросов.
 После переноса проверяем, остались ли вызовы метода через gRPC-Web.
 
-Сервисы `Pictures` и `Mosts` целиком доступны через JSON. На экранах каталога
-единичное чтение `Items.Item` и поиск `Items.List` пока используют gRPC-Web. Общие компоненты используют
-одну модель фотографии и объекта для обоих источников.
+Объект каталога по ID читается через `GET /api/v3/items/{id}`. В query передаются язык
+и явно выбранные флаги, например `fields.nameHtml=true`. Поиск и списки всегда используют
+`POST /api/v3/items/search`. Вложенные фильтры, выбор полей и пагинация передаются
+в JSON-теле, поэтому их размер не влияет на длину URL. Оба метода учитывают права
+пользователя. Меню категорий явно запрашивает анонимный результат.
 
 В редакторах каталога список типов транспорта объекта загружается через
 `GET /api/v3/items/{item_id}/vehicle-types`, родительская связь удаляется через
@@ -46,7 +48,7 @@ PATCH связи принимает изменённые поля в `itemParent
 
 ## Что уже переведено
 
-| RPC | Экран | HTTP-запрос | Что ещё использует gRPC-Web |
+| RPC | Экран | HTTP-запрос | Что ещё использовало gRPC-Web на момент переноса |
 | --- | --- | --- | --- |
 | `Articles.GetList` | Список статей | `GET /api/v3/articles?page=1&limit=10` | — |
 | `Autowp.CreateFeedback`, `Autowp.GetReCaptchaConfig` | Обратная связь | `POST /api/v3/feedback?requestId=…`, `GET /api/v3/autowp/recaptcha-config` | — |
@@ -58,6 +60,7 @@ PATCH связи принимает изменённые поля в `itemParent
 | `Donations.GetVODData` | Календарь платного выбора автомобиля дня и проверка перед оплатой | `GET /api/v3/donations/vehicle-of-the-day` | Проверка автомобиля |
 | `Statistics.GetPulse` | Пульс | `GET /api/v3/statistics/pulse?period=MONTH` | — |
 | `Attrs.GetChartParameters`, `Attrs.GetChartData` | Графики характеристик | `GET /api/v3/specification-charts`, `GET /api/v3/specification-charts/{id}` | — |
+| `Items.Item`, `Items.List` | Карточки, выбор и поиск объектов каталога | `GET /api/v3/items/{id}`, `POST /api/v3/items/search` | — |
 | `Items.GetSpecs` | Справочник спецификаций | `GET /api/v3/items/specs` | — |
 | `Map.GetPoints` | Карта, режим «Объекты» | `GET /api/v3/map/objects?bounds=…&language=ru` | — |
 | `Autowp.GetTimezones` | Часовые пояса в профиле | `GET /api/v3/timezones` | — |

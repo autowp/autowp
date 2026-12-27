@@ -6,7 +6,6 @@ import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
   ItemListOptions,
-  ItemRequest,
   ItemsRequest,
   ItemType,
   PictureItemListOptions,
@@ -16,8 +15,8 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -41,7 +40,7 @@ export class FactoryItems {
   readonly #notFound = inject(NotFoundService);
   readonly #auth = inject(AuthService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
@@ -62,17 +61,15 @@ export class FactoryItems {
     id: `factory-items-factory-${this.#itemID()}`,
     params: () => this.#itemID(),
     stream: ({params: id}) =>
-      this.#itemsClient
-        .item(
-          new ItemRequest({
-            fields: new ItemFields({
-              nameHtml: true,
-              nameText: true,
-            }),
-            id,
-            language: this.#languageService.language,
-          }),
-        )
+      this.#itemsApi
+        .item({
+          fields: {
+            nameHtml: true,
+            nameText: true,
+          },
+          id,
+          language: this.#languageService.language,
+        })
         .pipe(
           switchMap((factory) => (factory.itemTypeId === ItemType.ITEM_TYPE_FACTORY ? of(factory) : notFoundError())),
         ),
@@ -94,7 +91,7 @@ export class FactoryItems {
       return factory ? {authenticated: this.#authenticated(), factoryID: factory.id, page: this.page()} : undefined;
     },
     stream: ({params: {factoryID, page}}) =>
-      this.#itemsClient.list(
+      this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({
             acceptedPicturesCount: true,

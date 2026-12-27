@@ -35,7 +35,6 @@ import {
   PictureStatus,
   PicturesVoteSummary,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {
   NgbDropdown,
   NgbDropdownMenu,
@@ -46,6 +45,7 @@ import {
 } from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PictureActionsApi} from '@services/picture-actions-api';
 import {PicturesApi} from '@services/pictures-api';
@@ -107,7 +107,7 @@ export class PictureDetails implements OnInit {
   readonly #pictureActions = inject(PictureActionsApi);
   readonly #picturesApi = inject(PicturesApi);
   readonly #details = inject(CatalogueDetailsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #cdr = inject(ChangeDetectorRef);
   readonly #injector = inject(Injector);
@@ -346,7 +346,7 @@ export class PictureDetails implements OnInit {
       injector: this.#injector,
       params: () => this.picture().id,
       stream: ({params: pictureId}) =>
-        this.#itemsClient
+        this.#itemsApi
           .list(
             new ItemsRequest({
               fields: new ItemFields({nameHtml: true}),
@@ -368,7 +368,7 @@ export class PictureDetails implements OnInit {
       injector: this.#injector,
       params: () => this.picture().id,
       stream: ({params: pictureId}) =>
-        this.#itemsClient
+        this.#itemsApi
           .list(
             new ItemsRequest({
               fields: new ItemFields({nameHtml: true}),
@@ -395,7 +395,7 @@ export class PictureDetails implements OnInit {
       injector: this.#injector,
       params: () => this.picture().id,
       stream: ({params: pictureId}) =>
-        this.#itemsClient
+        this.#itemsApi
           .list(
             new ItemsRequest({
               fields: new ItemFields({nameHtml: true}),
@@ -417,7 +417,7 @@ export class PictureDetails implements OnInit {
       injector: this.#injector,
       params: () => this.picture().id,
       stream: ({params: pictureId}): Observable<Item[]> =>
-        this.#itemsClient
+        this.#itemsApi
           .list(
             new ItemsRequest({
               fields: new ItemFields({nameHtml: true}),

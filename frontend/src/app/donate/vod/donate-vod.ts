@@ -7,11 +7,10 @@ import {HttpClient} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, signal} from '@angular/core';
 import {rxResource, toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {ItemFields, ItemRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {API_ORIGIN} from '@services/api-origin';
 import {SKIP_AUTH_HEADER} from '@services/api.service';
 import {AuthService} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -43,7 +42,7 @@ export class DonateVod implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   protected readonly locale = inject(LOCALE_ID);
   readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #toastService = inject(ToastsService);
   readonly #window = browserWindow();
 
@@ -200,19 +199,17 @@ export class DonateVod implements OnInit {
   }
 
   #loadItem(id: string): Observable<Item> {
-    return this.#itemsClient.item(
-      new ItemRequest({
-        fields: new ItemFields({
-          acceptedPicturesCount: true,
-          isCompilesItemOfDay: true,
-          itemOfDayPictures: true,
-          nameHtml: true,
-          route: true,
-        }),
-        id,
-        language: this.#languageService.language,
-      }),
-    );
+    return this.#itemsApi.item({
+      fields: {
+        acceptedPicturesCount: true,
+        isCompilesItemOfDay: true,
+        itemOfDayPictures: true,
+        nameHtml: true,
+        route: true,
+      },
+      id,
+      language: this.#languageService.language,
+    });
   }
 
   #available(vod: VODDataResponse.AsProtobufJSON, value: string): boolean {

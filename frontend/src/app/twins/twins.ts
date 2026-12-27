@@ -19,8 +19,8 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService, Role} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -49,7 +49,7 @@ export class Twins {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #auth = inject(AuthService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly canEdit = this.#auth.hasRole(Role.CARS_MODER);
@@ -68,7 +68,7 @@ export class Twins {
         return of(null);
       }
 
-      return this.#itemsClient
+      return this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({
@@ -101,7 +101,7 @@ export class Twins {
         : authenticatedParams(this.#auth.authenticated(), {brand, page: this.page()});
     },
     stream: ({params: {brand, page}}) =>
-      this.#itemsClient.list(
+      this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({
             acceptedPicturesCount: true,

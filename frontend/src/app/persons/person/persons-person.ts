@@ -1,9 +1,9 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink, RouterOutlet} from '@angular/router';
-import {ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemType} from '@grpc/spec.pb';
 import {AuthService, Role} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -22,7 +22,7 @@ export class PersonsPerson {
   readonly #route = inject(ActivatedRoute);
   readonly #auth = inject(AuthService);
   protected readonly pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
@@ -40,18 +40,16 @@ export class PersonsPerson {
     id: `persons-person-${this.#itemID()}`,
     params: () => this.#itemID(),
     stream: ({params: itemID}) =>
-      this.#itemsClient
-        .item(
-          new ItemRequest({
-            fields: new ItemFields({
-              description: true,
-              nameHtml: true,
-              nameText: true,
-            }),
-            id: itemID,
-            language: this.#languageService.language,
-          }),
-        )
+      this.#itemsApi
+        .item({
+          fields: {
+            description: true,
+            nameHtml: true,
+            nameText: true,
+          },
+          id: itemID,
+          language: this.#languageService.language,
+        })
         .pipe(switchMap((item) => (item.itemTypeId === ItemType.ITEM_TYPE_PERSON ? of(item) : notFoundError()))),
   });
 

@@ -13,8 +13,8 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -33,7 +33,7 @@ import {TwinsGroup} from '../twins-group';
 export class TwinsGroupItems {
   readonly #pageEnv = inject(PageEnvService);
   readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #auth = inject(AuthService);
 
   protected readonly groupData = inject(TwinsGroup).groupData;
@@ -49,7 +49,7 @@ export class TwinsGroupItems {
       return {authenticated: this.#authenticated(), groupId};
     },
     stream: ({params: {groupId}}) =>
-      this.#itemsClient.list(
+      this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({
             canEditSpecs: true,

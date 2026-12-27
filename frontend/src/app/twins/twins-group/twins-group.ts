@@ -1,8 +1,8 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
-import {ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemType} from '@grpc/spec.pb';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -21,7 +21,7 @@ export class TwinsGroup {
   readonly #route = inject(ActivatedRoute);
   protected readonly pageEnv = inject(PageEnvService);
   readonly #notFound = inject(NotFoundService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #groupID = toSignal(this.#route.paramMap.pipe(map((params) => params.get('group') ?? '')), {
@@ -40,21 +40,19 @@ export class TwinsGroup {
       if (!/^[1-9]\d{0,18}$/.test(groupID) || BigInt(groupID) > 9223372036854775807n) {
         return notFoundError();
       }
-      return this.#itemsClient
-        .item(
-          new ItemRequest({
-            fields: new ItemFields({
-              acceptedPicturesCount: true,
-              acceptedPicturesContentOnly: true,
-              description: true,
-              hasChildSpecs: true,
-              nameHtml: true,
-              nameText: true,
-            }),
-            id: groupID,
-            language: this.#languageService.language,
-          }),
-        )
+      return this.#itemsApi
+        .item({
+          fields: {
+            acceptedPicturesCount: true,
+            acceptedPicturesContentOnly: true,
+            description: true,
+            hasChildSpecs: true,
+            nameHtml: true,
+            nameText: true,
+          },
+          id: groupID,
+          language: this.#languageService.language,
+        })
         .pipe(switchMap((item) => (item.itemTypeId === ItemType.ITEM_TYPE_TWINS ? of(item) : notFoundError())));
     },
   });

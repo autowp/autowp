@@ -13,9 +13,9 @@ import {
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemParentListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -55,7 +55,7 @@ export class CategoriesCategory {
   readonly #destroyRef = inject(DestroyRef);
   readonly #auth = inject(AuthService);
   readonly #categoriesService = inject(CategoriesService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
 
@@ -110,7 +110,7 @@ export class CategoriesCategory {
   protected dropdownOpenChange(item: CategoryPathItem, open: boolean) {
     if (!open || item.loading() || item.children()) return;
     item.loading.set(true);
-    this.#itemsClient
+    this.#itemsApi
       .list(
         new ItemsRequest({
           fields: new ItemFields({

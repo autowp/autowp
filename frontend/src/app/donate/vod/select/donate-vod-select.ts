@@ -4,8 +4,8 @@ import {ChangeDetectionStrategy, Component, inject, linkedSignal} from '@angular
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {ItemParentsApi} from '@services/item-parents-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -29,7 +29,7 @@ export class DonateVodSelect implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #parentsApi = inject(ItemParentsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #language = inject(LanguageService).language;
 
   protected readonly brandID = toSignal(
@@ -45,7 +45,7 @@ export class DonateVodSelect implements OnInit {
     id: 'donate-vod-brands-' + this.#page().toString(),
     params: () => (this.brandID() ? undefined : this.#page()),
     stream: ({params: page}) =>
-      this.#itemsClient
+      this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({nameOnly: true}),

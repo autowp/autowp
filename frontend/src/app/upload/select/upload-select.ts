@@ -3,8 +3,8 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemRequest, ItemsRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -32,7 +32,7 @@ export class UploadSelect implements OnInit {
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
 
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #syncPage = syncPage();
@@ -44,8 +44,8 @@ export class UploadSelect implements OnInit {
     params: () => this.brandId() ?? undefined,
     stream: ({params: id}) =>
       validID(id)
-        ? this.#itemsClient
-            .item(new ItemRequest({id, language: this.#languageService.language}))
+        ? this.#itemsApi
+            .item({id, language: this.#languageService.language})
             .pipe(switchMap((item) => (item.itemTypeId === ItemType.ITEM_TYPE_BRAND ? of(item) : notFoundError())))
         : notFoundError(),
   });
@@ -88,7 +88,7 @@ export class UploadSelect implements OnInit {
   private brandsObservable$(page: number, search: string) {
     const trimmed = search.trim();
 
-    return this.#itemsClient
+    return this.#itemsApi
       .list(
         new ItemsRequest({
           fields: new ItemFields({

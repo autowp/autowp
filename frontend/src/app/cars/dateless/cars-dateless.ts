@@ -16,8 +16,8 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -34,7 +34,7 @@ import {Paginator} from '../../paginator/paginator/paginator';
 })
 export class CarsDateless implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #auth = inject(AuthService);
 
@@ -53,7 +53,7 @@ export class CarsDateless implements OnInit {
       return {authenticated: this.#authenticated(), page: this.page()};
     },
     stream: ({params: {page}}) =>
-      this.#itemsClient.list(
+      this.#itemsApi.list(
         new ItemsRequest({
           fields: new ItemFields({
             canEditSpecs: true,

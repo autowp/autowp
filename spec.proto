@@ -392,8 +392,15 @@ service Items {
       body: "item"
     };
   }
-  rpc Item(ItemRequest) returns (.goautowp.Item) {}
-  rpc List(ItemsRequest) returns (ItemList) {}
+  rpc Item(ItemRequest) returns (.goautowp.Item) {
+    option (google.api.http) = {get: "/v3/items/{id}"};
+  }
+  rpc List(ItemsRequest) returns (ItemList) {
+    option (google.api.http) = {
+      post: "/v3/items/search"
+      body: "*"
+    };
+  }
   rpc GetItemsFirstChars(ItemsFirstCharsRequest) returns (AlphaResponse) {
     option (google.api.http) = {get: "/v3/catalogue/initials"};
   }
@@ -2228,66 +2235,66 @@ message PreviewPicturesRequest {
 }
 
 message ItemFields {
-  bool name_only = 1;
-  bool name_default = 2;
-  bool name_html = 3;
-  bool name_text = 4;
-  bool description = 5;
-  bool full_text = 25;
-  bool has_text = 6;
-  PreviewPicturesRequest preview_pictures = 7;
-  bool descendants_count = 9;
-  bool descendant_pictures_count = 10;
-  bool childs_count = 11;
-  bool descendant_twins_groups_count = 12;
-  bool inbox_pictures_count = 13;
-  bool full_name = 14;
-  bool logo120 = 15;
-  bool mosts_active = 16;
-  bool comments_attentions_count = 17;
-  bool is_compiles_item_of_day = 18;
-  bool brandicon = 19;
-  bool attr_zone_id = 20;
-  bool location = 21;
-  bool accepted_pictures_count = 22;
-  bool has_child_specs = 23;
-  bool has_specs = 24;
-  bool other_names = 26;
-  bool design = 27;
-  bool specs_route = 28;
-  bool childs_counts = 29;
-  bool public_routes = 30;
-  PictureItemsRequest picture_items = 31;
-  bool alt_names = 32;
-  bool route = 33;
-  ItemLinksRequest links = 34;
-  ItemsRequest categories = 35;
-  ItemsRequest twins = 36;
-  bool can_edit_specs = 37;
-  ItemParentsRequest item_parent_childs = 38;
-  bool comments_count = 39;
-  ItemsRequest engine_vehicles = 40;
-  int64 route_brand_id = 41;
-  bool related_group_pictures = 42;
-  bool item_of_day_pictures = 43;
-  bool meta = 44;
-  bool engine_vehicles_count = 45;
-  bool item_language_count = 46;
-  bool links_count = 47;
-  bool logo = 48;
-  bool parents_count = 49;
-  bool exact_pictures_count = 50;
-  bool specifications_count = 51;
-  bool subscription = 52;
-  bool specs_contributors = 53;
-  uint32 related_group_pictures_limit = 54;
-  bool category_preview = 55;
+  bool name_only = 1 [(google.api.field_behavior) = OPTIONAL];
+  bool name_default = 2 [(google.api.field_behavior) = OPTIONAL];
+  bool name_html = 3 [(google.api.field_behavior) = OPTIONAL];
+  bool name_text = 4 [(google.api.field_behavior) = OPTIONAL];
+  bool description = 5 [(google.api.field_behavior) = OPTIONAL];
+  bool full_text = 25 [(google.api.field_behavior) = OPTIONAL];
+  bool has_text = 6 [(google.api.field_behavior) = OPTIONAL];
+  PreviewPicturesRequest preview_pictures = 7 [(google.api.field_behavior) = OPTIONAL];
+  bool descendants_count = 9 [(google.api.field_behavior) = OPTIONAL];
+  bool descendant_pictures_count = 10 [(google.api.field_behavior) = OPTIONAL];
+  bool childs_count = 11 [(google.api.field_behavior) = OPTIONAL];
+  bool descendant_twins_groups_count = 12 [(google.api.field_behavior) = OPTIONAL];
+  bool inbox_pictures_count = 13 [(google.api.field_behavior) = OPTIONAL];
+  bool full_name = 14 [(google.api.field_behavior) = OPTIONAL];
+  bool logo120 = 15 [(google.api.field_behavior) = OPTIONAL];
+  bool mosts_active = 16 [(google.api.field_behavior) = OPTIONAL];
+  bool comments_attentions_count = 17 [(google.api.field_behavior) = OPTIONAL];
+  bool is_compiles_item_of_day = 18 [(google.api.field_behavior) = OPTIONAL];
+  bool brandicon = 19 [(google.api.field_behavior) = OPTIONAL];
+  bool attr_zone_id = 20 [(google.api.field_behavior) = OPTIONAL];
+  bool location = 21 [(google.api.field_behavior) = OPTIONAL];
+  bool accepted_pictures_count = 22 [(google.api.field_behavior) = OPTIONAL];
+  bool has_child_specs = 23 [(google.api.field_behavior) = OPTIONAL];
+  bool has_specs = 24 [(google.api.field_behavior) = OPTIONAL];
+  bool other_names = 26 [(google.api.field_behavior) = OPTIONAL];
+  bool design = 27 [(google.api.field_behavior) = OPTIONAL];
+  bool specs_route = 28 [(google.api.field_behavior) = OPTIONAL];
+  bool childs_counts = 29 [(google.api.field_behavior) = OPTIONAL];
+  bool public_routes = 30 [(google.api.field_behavior) = OPTIONAL];
+  PictureItemsRequest picture_items = 31 [(google.api.field_behavior) = OPTIONAL];
+  bool alt_names = 32 [(google.api.field_behavior) = OPTIONAL];
+  bool route = 33 [(google.api.field_behavior) = OPTIONAL];
+  ItemLinksRequest links = 34 [(google.api.field_behavior) = OPTIONAL];
+  ItemsRequest categories = 35 [(google.api.field_behavior) = OPTIONAL];
+  ItemsRequest twins = 36 [(google.api.field_behavior) = OPTIONAL];
+  bool can_edit_specs = 37 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentsRequest item_parent_childs = 38 [(google.api.field_behavior) = OPTIONAL];
+  bool comments_count = 39 [(google.api.field_behavior) = OPTIONAL];
+  ItemsRequest engine_vehicles = 40 [(google.api.field_behavior) = OPTIONAL];
+  int64 route_brand_id = 41 [(google.api.field_behavior) = OPTIONAL];
+  bool related_group_pictures = 42 [(google.api.field_behavior) = OPTIONAL];
+  bool item_of_day_pictures = 43 [(google.api.field_behavior) = OPTIONAL];
+  bool meta = 44 [(google.api.field_behavior) = OPTIONAL];
+  bool engine_vehicles_count = 45 [(google.api.field_behavior) = OPTIONAL];
+  bool item_language_count = 46 [(google.api.field_behavior) = OPTIONAL];
+  bool links_count = 47 [(google.api.field_behavior) = OPTIONAL];
+  bool logo = 48 [(google.api.field_behavior) = OPTIONAL];
+  bool parents_count = 49 [(google.api.field_behavior) = OPTIONAL];
+  bool exact_pictures_count = 50 [(google.api.field_behavior) = OPTIONAL];
+  bool specifications_count = 51 [(google.api.field_behavior) = OPTIONAL];
+  bool subscription = 52 [(google.api.field_behavior) = OPTIONAL];
+  bool specs_contributors = 53 [(google.api.field_behavior) = OPTIONAL];
+  uint32 related_group_pictures_limit = 54 [(google.api.field_behavior) = OPTIONAL];
+  bool category_preview = 55 [(google.api.field_behavior) = OPTIONAL];
   // Restrict accepted_pictures_count to photos depicting the item or its descendants.
-  bool accepted_pictures_content_only = 56;
+  bool accepted_pictures_content_only = 56 [(google.api.field_behavior) = OPTIONAL];
   // Restrict childs_count to groups that can parent the selected item type.
-  ItemType child_groups_for = 57;
+  ItemType child_groups_for = 57 [(google.api.field_behavior) = OPTIONAL];
   // Exclude the item and its descendants from child group counts.
-  int64 child_groups_exclude = 58;
+  int64 child_groups_exclude = 58 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message AltName {
@@ -2351,9 +2358,9 @@ message UpdateItemRequest {
 }
 
 message ItemRequest {
-  string language = 1;
-  int64 id = 2;
-  ItemFields fields = 3;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
+  int64 id = 2 [(google.api.field_behavior) = REQUIRED];
+  ItemFields fields = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ItemsRequest {
@@ -2366,13 +2373,13 @@ message ItemsRequest {
     ID_DESC = 5;
     ID_ASC = 6;
   }
-  string language = 1;
-  ItemFields fields = 2;
-  ItemListOptions options = 3;
-  uint32 limit = 6;
-  Order order = 9;
-  uint32 page = 11;
-  bool skip_paginator = 12;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
+  ItemFields fields = 2 [(google.api.field_behavior) = OPTIONAL];
+  ItemListOptions options = 3 [(google.api.field_behavior) = OPTIONAL];
+  uint32 limit = 6 [(google.api.field_behavior) = OPTIONAL];
+  Order order = 9 [(google.api.field_behavior) = OPTIONAL];
+  uint32 page = 11 [(google.api.field_behavior) = OPTIONAL];
+  bool skip_paginator = 12 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message PictureItemListOptions {
@@ -2440,40 +2447,40 @@ message ItemParentCache {
 }
 
 message ItemListOptions {
-  ItemType type_id = 3;
-  PictureItemListOptions preview_pictures = 5;
-  bool no_parent = 7;
-  string catname = 8;
-  string name = 10;
-  int64 id = 12;
-  bool is_concept = 14;
-  bool is_not_concept = 24;
-  bool is_not_concept_inherited = 37;
-  ItemParentCacheListOptions descendant = 15;
-  ItemParentCacheListOptions ancestor = 13;
-  ItemParentListOptions parent = 16;
-  int64 engine_id = 17;
-  ItemParentListOptions child = 18;
-  ItemType parent_types_of = 19;
-  bool is_group = 20;
-  int64 exclude_self_and_childs = 21;
-  string autocomplete = 22;
-  int64 suggestions_to = 23;
-  repeated ItemType type_ids = 25;
-  PictureItemListOptions picture_items = 26;
-  bool dateless = 27;
-  bool dateful = 36;
-  int64 related_groups_of = 28;
-  string name_exclude = 29;
-  int64 spec_id = 30;
-  int32 begin_year = 31;
-  int32 end_year = 32;
-  string text = 33;
-  bool no_vehicle_type = 34;
-  ItemVehicleTypeListOptions item_vehicle_type = 35;
-  string name_first_char = 38;
-  bool name_first_char_any_language = 39;
-  repeated int64 ids = 40;
+  ItemType type_id = 3 [(google.api.field_behavior) = OPTIONAL];
+  PictureItemListOptions preview_pictures = 5 [(google.api.field_behavior) = OPTIONAL];
+  bool no_parent = 7 [(google.api.field_behavior) = OPTIONAL];
+  string catname = 8 [(google.api.field_behavior) = OPTIONAL];
+  string name = 10 [(google.api.field_behavior) = OPTIONAL];
+  int64 id = 12 [(google.api.field_behavior) = OPTIONAL];
+  bool is_concept = 14 [(google.api.field_behavior) = OPTIONAL];
+  bool is_not_concept = 24 [(google.api.field_behavior) = OPTIONAL];
+  bool is_not_concept_inherited = 37 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentCacheListOptions descendant = 15 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentCacheListOptions ancestor = 13 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentListOptions parent = 16 [(google.api.field_behavior) = OPTIONAL];
+  int64 engine_id = 17 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentListOptions child = 18 [(google.api.field_behavior) = OPTIONAL];
+  ItemType parent_types_of = 19 [(google.api.field_behavior) = OPTIONAL];
+  bool is_group = 20 [(google.api.field_behavior) = OPTIONAL];
+  int64 exclude_self_and_childs = 21 [(google.api.field_behavior) = OPTIONAL];
+  string autocomplete = 22 [(google.api.field_behavior) = OPTIONAL];
+  int64 suggestions_to = 23 [(google.api.field_behavior) = OPTIONAL];
+  repeated ItemType type_ids = 25 [(google.api.field_behavior) = OPTIONAL];
+  PictureItemListOptions picture_items = 26 [(google.api.field_behavior) = OPTIONAL];
+  bool dateless = 27 [(google.api.field_behavior) = OPTIONAL];
+  bool dateful = 36 [(google.api.field_behavior) = OPTIONAL];
+  int64 related_groups_of = 28 [(google.api.field_behavior) = OPTIONAL];
+  string name_exclude = 29 [(google.api.field_behavior) = OPTIONAL];
+  int64 spec_id = 30 [(google.api.field_behavior) = OPTIONAL];
+  int32 begin_year = 31 [(google.api.field_behavior) = OPTIONAL];
+  int32 end_year = 32 [(google.api.field_behavior) = OPTIONAL];
+  string text = 33 [(google.api.field_behavior) = OPTIONAL];
+  bool no_vehicle_type = 34 [(google.api.field_behavior) = OPTIONAL];
+  ItemVehicleTypeListOptions item_vehicle_type = 35 [(google.api.field_behavior) = OPTIONAL];
+  string name_first_char = 38 [(google.api.field_behavior) = OPTIONAL];
+  bool name_first_char_any_language = 39 [(google.api.field_behavior) = OPTIONAL];
+  repeated int64 ids = 40 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ItemsFirstCharsRequest {
@@ -2644,8 +2651,8 @@ message Design {
 }
 
 message ItemList {
-  repeated Item items = 1;
-  Pages paginator = 2;
+  repeated Item items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 enum CommentsType {

@@ -16,10 +16,10 @@ import {
   ItemsRequest,
   ItemType,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {ItemParentsApi} from '@services/item-parents-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -46,7 +46,7 @@ export class ModerItemsItemCatalogue {
   readonly #query = toSignal(inject(ActivatedRoute).queryParamMap, {requireSync: true});
   readonly #auth = inject(AuthService);
   readonly #parentsApi = inject(ItemParentsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
 
@@ -95,7 +95,7 @@ export class ModerItemsItemCatalogue {
               return of([]);
             }
 
-            return this.#itemsClient
+            return this.#itemsApi
               .list(
                 new ItemsRequest({
                   fields: new ItemFields({nameHtml: true, nameText: true}),
@@ -180,7 +180,7 @@ export class ModerItemsItemCatalogue {
     stream: ({params: item}) =>
       item === null
         ? of(undefined)
-        : this.#itemsClient
+        : this.#itemsApi
             .list(
               new ItemsRequest({
                 fields: new ItemFields({nameText: true}),

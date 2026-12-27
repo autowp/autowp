@@ -19,7 +19,7 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -41,7 +41,7 @@ export class Persons implements OnInit {
   readonly #jsonApi = inject(JsonApi);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
@@ -86,7 +86,7 @@ export class Persons implements OnInit {
     stream: ({params: {authors, char, page}}) => {
       const typeId = authors ? PictureItemType.PICTURE_ITEM_AUTHOR : PictureItemType.PICTURE_ITEM_CONTENT;
 
-      return this.#itemsClient
+      return this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({

@@ -5,7 +5,7 @@ import {computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {isNotFoundError, notFoundError} from 'app/grpc';
@@ -18,7 +18,7 @@ export function createCatalogueBrand(
 ) {
   const route = inject(ActivatedRoute);
   const notFound = inject(NotFoundService);
-  const itemsClient = inject(ItemsClient);
+  const itemsApi = inject(ItemsApi);
   const languageService = inject(LanguageService);
   const catname = toSignal(route.paramMap.pipe(map((params) => params.get('brand'))), {
     requireSync: true,
@@ -34,7 +34,7 @@ export function createCatalogueBrand(
       if (!name) {
         return notFoundError();
       }
-      return itemsClient
+      return itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({

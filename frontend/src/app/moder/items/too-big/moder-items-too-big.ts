@@ -4,7 +4,7 @@ import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {ItemFields, ItemsRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -19,12 +19,12 @@ import {map} from 'rxjs';
 })
 export class ModerItemsTooBig implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly items = rxResource({
     stream: () =>
-      this.#itemsClient
+      this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({childsCount: true, nameHtml: true}),

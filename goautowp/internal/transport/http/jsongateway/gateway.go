@@ -271,6 +271,8 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.GET("/api/v3/brands/:brand_id/new-items", withUser)
 	router.GET("/api/v3/items/:id/new-items", withUser)
 	router.POST("/api/v3/categories/paths/resolve", jsonBody, withUser)
+	router.GET("/api/v3/items/:id", withUser)
+	router.POST("/api/v3/items/search", jsonBody, withUser)
 	router.POST("/api/v3/items", jsonBody, withUser)
 	router.PATCH("/api/v3/items/:id", jsonBody, withUser)
 	router.GET(itemParentPath, withUser)

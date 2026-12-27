@@ -7,10 +7,10 @@ import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@a
 import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {GetMessagesRequest, ItemFields, ItemRequest, ModeratorAttention, PictureStatus} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {GetMessagesRequest, ModeratorAttention, PictureStatus} from '@grpc/spec.pb';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
+import {ItemsApi} from '@services/items-api';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -41,7 +41,7 @@ export class ModerComments implements OnInit {
   readonly #router = inject(Router);
 
   readonly #jsonApi = inject(JsonApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #usersApi = inject(UsersApi);
 
@@ -134,14 +134,12 @@ export class ModerComments implements OnInit {
         }),
         switchMap((itemID) =>
           itemID
-            ? this.#itemsClient
-                .item(
-                  new ItemRequest({
-                    fields: new ItemFields({nameText: true}),
-                    id: itemID,
-                    language: this.#languageService.language,
-                  }),
-                )
+            ? this.#itemsApi
+                .item({
+                  fields: {nameText: true},
+                  id: itemID,
+                  language: this.#languageService.language,
+                })
                 .pipe(catchError(() => EMPTY))
             : of(null),
         ),

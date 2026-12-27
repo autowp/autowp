@@ -3,10 +3,9 @@ import type {Item} from '@grpc/spec.pb';
 import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemFields, ItemRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {finalize, of} from 'rxjs';
@@ -21,7 +20,7 @@ import {ToastsService} from '../../../toasts/toasts.service';
 export class CarsSpecificationsEditorEngine {
   readonly #auth = inject(AuthService);
   readonly #catalogue = inject(CatalogueDetailsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #toastService = inject(ToastsService);
   readonly #languageService = inject(LanguageService);
 
@@ -35,13 +34,11 @@ export class CarsSpecificationsEditorEngine {
     stream: ({params}) =>
       !params || params === '0'
         ? of(null)
-        : this.#itemsClient.item(
-            new ItemRequest({
-              fields: new ItemFields({nameHtml: true}),
-              id: params,
-              language: this.#languageService.language,
-            }),
-          ),
+        : this.#itemsApi.item({
+            fields: {nameHtml: true},
+            id: params,
+            language: this.#languageService.language,
+          }),
   });
 
   private setEngineID(item: Item, value: string, inherited: boolean) {

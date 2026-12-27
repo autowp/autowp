@@ -4,17 +4,10 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {Router, RouterLink} from '@angular/router';
-import {
-  ItemFields,
-  ItemListOptions,
-  ItemParentCacheListOptions,
-  ItemRequest,
-  ItemsRequest,
-  ItemType,
-} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemFields, ItemListOptions, ItemParentCacheListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ItemChildren} from '@services/item-children';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -36,7 +29,7 @@ import {CarsSelectEngineTreeItem} from './tree-item/cars-select-engine-tree-item
 export class CarsEngineSelect {
   readonly #children = inject(ItemChildren);
   readonly #catalogue = inject(CatalogueDetailsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #destroyRef = inject(DestroyRef);
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
@@ -64,13 +57,11 @@ export class CarsEngineSelect {
     params: () => this.itemID() || null,
     stream: ({params: itemID}) => {
       if (!itemID) return of(undefined);
-      return this.#itemsClient.item(
-        new ItemRequest({
-          fields: new ItemFields({nameText: true}),
-          id: itemID,
-          language: this.#languageService.language,
-        }),
-      );
+      return this.#itemsApi.item({
+        fields: {nameText: true},
+        id: itemID,
+        language: this.#languageService.language,
+      });
     },
   });
   protected readonly item = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : undefined));
@@ -88,7 +79,7 @@ export class CarsEngineSelect {
       // A new search or selecting a brand cancels the timer before an obsolete request starts.
       return timer(50).pipe(
         switchMap(() =>
-          this.#itemsClient.list(
+          this.#itemsApi.list(
             new ItemsRequest({
               fields: new ItemFields({nameOnly: true}),
               language: this.#languageService.language,

@@ -18,7 +18,7 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {errorMessage} from 'app/grpc';
@@ -41,14 +41,14 @@ export class CutawayList {
 }
 
 export function cutawayItems(section: Section, currentPage: Signal<number>) {
-  const itemsClient = inject(ItemsClient);
+  const itemsApi = inject(ItemsApi);
   const languageService = inject(LanguageService);
   const authors = section === 'authors';
   const resource = rxResource({
     id: 'cutaway-' + section,
     params: () => currentPage(),
     stream: ({params: page}) =>
-      itemsClient
+      itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({

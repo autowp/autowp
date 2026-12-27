@@ -19,10 +19,10 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
+import {ItemsApi} from '@services/items-api';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -54,7 +54,7 @@ export class CatalogueIndex {
   readonly #auth = inject(AuthService);
   readonly #notFound = inject(NotFoundService);
   readonly #details = inject(CatalogueDetailsApi);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #picturesApi = inject(PicturesApi);
 
@@ -114,7 +114,7 @@ export class CatalogueIndex {
         fields.commentsAttentionsCount = true;
       }
 
-      return this.#itemsClient
+      return this.#itemsApi
         .list(
           new ItemsRequest({
             fields,
@@ -204,7 +204,7 @@ export class CatalogueIndex {
     id: `catalogue-brand-factories-${this.#catname() ?? ''}`,
     params: () => this.brandData(),
     stream: ({params: brand}) =>
-      this.#itemsClient
+      this.#itemsApi
         .list(
           new ItemsRequest({
             fields: new ItemFields({
