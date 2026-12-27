@@ -18,7 +18,7 @@ interface CommentTextElement {
   text?: string;
   type: 'a' | 'picture' | 'text' | 'user';
   url?: string;
-  user?: User;
+  user?: User.AsProtobufJSON;
 }
 
 interface CommentTextLine {

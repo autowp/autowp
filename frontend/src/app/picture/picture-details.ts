@@ -163,8 +163,8 @@ export class PictureDetails implements OnInit {
   // PicturePage) for a *different* picture - a static id would let that new instance
   // match a still-present TransferState entry from the previous picture (while Angular's
   // whenStable() hasn't resolved yet) and seed itself with the wrong picture's data.
-  protected ownerResource!: ResourceRef<null | undefined | User>;
-  protected moderVoteUsersResource!: ResourceRef<Record<string, User> | undefined>;
+  protected ownerResource!: ResourceRef<null | undefined | User.AsProtobufJSON>;
+  protected moderVoteUsersResource!: ResourceRef<Record<string, User.AsProtobufJSON> | undefined>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that. None of the resources on this component have an inline error slot in the
@@ -327,7 +327,7 @@ export class PictureDetails implements OnInit {
       // A plain object rather than a Map: TransferState round-trips resource values through
       // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
       // enumerable properties, no toJSON), losing all entries.
-      stream: ({params: userIds}): Observable<Record<string, User>> => {
+      stream: ({params: userIds}): Observable<Record<string, User.AsProtobufJSON>> => {
         if (userIds.length === 0) {
           return of({});
         }

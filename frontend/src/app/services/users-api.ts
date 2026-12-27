@@ -1,6 +1,7 @@
 import type {
   AccountsResponse,
   ContactItems,
+  User,
   UserFields,
   UserPreferencesResponse,
   UsersRequest,
@@ -9,34 +10,12 @@ import type {
 
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
-import {User, UserContactPlatform} from '@grpc/spec.pb';
-import {Timestamp} from '@ngx-grpc/well-known-types';
-import {map} from 'rxjs';
 
 import {API_ORIGIN} from './api-origin';
 import {JsonApi} from './json-api';
 
 type Fields = Partial<UserFields.AsProtobufJSON>;
 type Search = Partial<Omit<UsersRequest.AsProtobufJSON, 'fields'>> & {fields?: Fields};
-
-// Mixed catalogue screens still consume the same User model from embedded gRPC responses.
-function profile(value: User.AsProtobufJSON) {
-  const {avatar, img, photo, createTime, lastOnline, contacts, ...fields} = value;
-  return new User({
-    ...fields,
-    avatar: avatar ?? undefined,
-    img: img ?? undefined,
-    photo: photo ?? undefined,
-    createTime: createTime ? Timestamp.fromDate(new Date(createTime)) : undefined,
-    lastOnline: lastOnline ? Timestamp.fromDate(new Date(lastOnline)) : undefined,
-    contacts: (contacts ?? []).map(({platform, username}) => ({
-      username,
-      platform: Object.hasOwn(UserContactPlatform, platform)
-        ? UserContactPlatform[platform as keyof typeof UserContactPlatform]
-        : UserContactPlatform.USER_CONTACT_PLATFORM_UNSPECIFIED,
-    })),
-  });
-}
 
 @Service()
 export class UsersApi {
@@ -48,19 +27,18 @@ export class UsersApi {
   }
 
   me(fields?: Fields) {
-    return this.#api.get<User.AsProtobufJSON>('users/me', {fields}).pipe(map(profile));
+    return this.#api.get<User.AsProtobufJSON>('users/me', {fields});
   }
   lookup(query: {fields?: Fields | undefined; identity?: string; userId?: string | undefined}) {
     const {userId, ...params} = query;
     const path = userId ? 'users/' + encodeURIComponent(userId) : 'users/lookup';
-    return this.#api.get<User.AsProtobufJSON>(path, params).pipe(map(profile));
+    return this.#api.get<User.AsProtobufJSON>(path, params);
   }
-  users(params: Search, authenticated = true) {
-    const query = {...params};
-    const result = authenticated
-      ? this.#api.get<UsersResponse.AsProtobufJSON>('users', query)
-      : this.#api.getPublic<UsersResponse.AsProtobufJSON>('users', query);
-    return result.pipe(map(({items, paginator}) => ({items: (items ?? []).map(profile), paginator})));
+  users(params: Search) {
+    return this.#api.get<UsersResponse.AsProtobufJSON>('users', params);
+  }
+  publicUsers(params: Search) {
+    return this.#api.getPublic<UsersResponse.AsProtobufJSON>('users', params);
   }
   identities() {
     return this.#api.get<AccountsResponse.AsProtobufJSON>('account/identities');

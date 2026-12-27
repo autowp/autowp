@@ -74,7 +74,7 @@ export class DonateVod implements OnInit {
   });
   protected readonly selectedItem = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : null));
 
-  protected readonly itemOfDayUser$: Observable<null | User> = this.anonymous$.pipe(
+  protected readonly itemOfDayUser$: Observable<null | User.AsProtobufJSON> = this.anonymous$.pipe(
     switchMap((anonymous) => (anonymous ? of(null) : this.#user$)),
   );
 

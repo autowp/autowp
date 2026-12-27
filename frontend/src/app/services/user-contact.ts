@@ -222,8 +222,8 @@ export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = [
 
 const BY_ID = new Map<UserContactPlatform, SocialPlatform>(SOCIAL_PLATFORMS.map((p) => [p.id, p]));
 
-export function socialPlatform(id: UserContactPlatform): SocialPlatform | undefined {
-  return BY_ID.get(id);
+export function socialPlatform(name: string): SocialPlatform | undefined {
+  return SOCIAL_PLATFORMS.find(({id}) => UserContactPlatform[id] === name);
 }
 
 export function socialContactUrl(id: UserContactPlatform, username: string): string {

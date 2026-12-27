@@ -93,7 +93,7 @@ export class UsersRating implements OnInit {
     // A plain object rather than a Map: TransferState round-trips resource values through
     // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
     // enumerable properties, no toJSON), losing all entries.
-    stream: ({params: userIds}): Observable<Record<string, User>> => {
+    stream: ({params: userIds}): Observable<Record<string, User.AsProtobufJSON>> => {
       if (userIds.length === 0) {
         return of({});
       }
@@ -139,7 +139,7 @@ export class UsersRating implements OnInit {
         ),
       ];
     },
-    stream: ({params: userIds}): Observable<Record<string, User>> => {
+    stream: ({params: userIds}): Observable<Record<string, User.AsProtobufJSON>> => {
       if (userIds.length === 0) {
         return of({});
       }

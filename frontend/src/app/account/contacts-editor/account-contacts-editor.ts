@@ -1,11 +1,11 @@
-import type {User} from '@grpc/spec.pb';
+import type {User, UserContact} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {HttpErrorResponse} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal} from '@angular/core';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
-import {UserContact, UserContactPlatform} from '@grpc/spec.pb';
-import {detectContact, parseContact, SOCIAL_PLATFORMS} from '@services/user-contact';
+import {UserContactPlatform} from '@grpc/spec.pb';
+import {detectContact, parseContact, SOCIAL_PLATFORMS, socialPlatform} from '@services/user-contact';
 import {UsersApi} from '@services/users-api';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {jsonFieldViolations} from '@utils/json-field-violations';
@@ -26,7 +26,7 @@ export class AccountContactsEditor {
   readonly #usersApi = inject(UsersApi);
   readonly #toastService = inject(ToastsService);
 
-  readonly user = input.required<User>();
+  readonly user = input.required<User.AsProtobufJSON>();
 
   protected readonly platforms = SOCIAL_PLATFORMS;
   protected readonly UNSPECIFIED = UserContactPlatform.USER_CONTACT_PLATFORM_UNSPECIFIED;
@@ -48,9 +48,13 @@ export class AccountContactsEditor {
       const user = this.user();
       this.#revision = user.contactsRevision;
       this.#savedPublic = user.contactsPublic;
-      this.#savedContacts = this.signature(user.contacts ?? []);
+      const contacts = user.contacts ?? [];
+      this.#savedContacts = this.signature(contacts);
       this.#model.set({
-        rows: (user.contacts ?? []).map((contact) => ({platform: String(contact.platform), value: contact.username})),
+        rows: contacts.map((contact) => ({
+          platform: String(socialPlatform(contact.platform)?.id ?? this.UNSPECIFIED),
+          value: contact.username,
+        })),
         contactsPublic: user.contactsPublic,
       });
       this.rowErrors.set({});
@@ -58,9 +62,9 @@ export class AccountContactsEditor {
     });
   }
 
-  private signature(contacts: UserContact[]) {
+  private signature(contacts: UserContact.AsProtobufJSON[]) {
     return JSON.stringify(
-      contacts.map(({platform, username}) => [platform, username]).sort(([a], [b]) => Number(a) - Number(b)),
+      contacts.map(({platform, username}) => [platform, username] as const).sort(([a], [b]) => a.localeCompare(b)),
     );
   }
 
@@ -90,7 +94,7 @@ export class AccountContactsEditor {
     this.invalidParams.set({});
     const errors: Record<number, string> = {};
     const seen = new Set<UserContactPlatform>();
-    const contacts: UserContact[] = [];
+    const contacts: UserContact.AsProtobufJSON[] = [];
     const indices: number[] = [];
     for (const [index, row] of this.#model().rows.entries()) {
       if (!row.value.trim()) continue;
@@ -110,7 +114,7 @@ export class AccountContactsEditor {
       }
       seen.add(platform);
       indices.push(index);
-      contacts.push(new UserContact({platform, username: result.username}));
+      contacts.push({platform: UserContactPlatform[platform], username: result.username});
     }
     this.rowErrors.set(errors);
     return {contacts, indices};
@@ -134,7 +138,7 @@ export class AccountContactsEditor {
           this.#usersApi.update(
             user.id,
             {
-              ...(paths.includes('contacts') && {contacts: contacts.map((contact) => contact.toProtobufJSON())}),
+              ...(paths.includes('contacts') && {contacts}),
               ...(paths.includes('contacts_public') && {contactsPublic}),
             },
             this.#revision,

@@ -18,6 +18,7 @@ import {
 } from '@angular/core';
 import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
+import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {ContentReportEntityType, ModeratorAttention} from '@grpc/spec.pb';
 import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
@@ -25,9 +26,8 @@ import {JsonApi} from '@services/json-api';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {UserText} from '@utils/user-text/user-text';
-import {CommentsApi} from 'app/comments/comments-api';
 import {errorMessage} from 'app/api-error';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
+import {CommentsApi} from 'app/comments/comments-api';
 import {firstValueFrom} from 'rxjs';
 
 import {ReportButton} from '../../report/report-button';
@@ -59,7 +59,7 @@ export class CommentsList {
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
   readonly messages = input.required<CommentMessage.AsProtobufJSON[]>();
-  readonly users = input<Record<string, User>>();
+  readonly users = input<Record<string, User.AsProtobufJSON>>();
   readonly deep = input.required<number>();
 
   readonly sent = output<{deep: number; id: string; parentId: string}>();

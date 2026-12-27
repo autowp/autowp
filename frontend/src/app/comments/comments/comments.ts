@@ -21,8 +21,8 @@ import {JsonApi} from '@services/json-api';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber, validID} from '@utils/route-param';
-import {CommentsApi} from 'app/comments/comments-api';
 import {errorMessage} from 'app/api-error';
+import {CommentsApi} from 'app/comments/comments-api';
 import {RemarkModule} from 'ngx-remark';
 import {catchError, EMPTY, map, of, switchMap} from 'rxjs';
 
@@ -56,7 +56,7 @@ export class Comments implements OnInit {
   readonly #comments = inject(CommentsApi);
   readonly #injector = inject(Injector);
 
-  protected usersResource!: ResourceRef<Record<string, User> | undefined>;
+  protected usersResource!: ResourceRef<Record<string, User.AsProtobufJSON> | undefined>;
   readonly closed = input(false);
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();

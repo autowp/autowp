@@ -38,7 +38,7 @@ export class DonateLog implements OnInit {
     params: () => this.#userIds(),
     stream: ({params: ids}) => this.#userService.getUserMap$(ids).pipe(map((users) => Object.fromEntries(users))),
   });
-  protected readonly users = computed<Record<string, User>>(() =>
+  protected readonly users = computed<Record<string, User.AsProtobufJSON>>(() =>
     this.#usersResource.hasValue() ? this.#usersResource.value() : {},
   );
 

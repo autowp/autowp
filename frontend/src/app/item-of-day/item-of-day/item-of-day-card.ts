@@ -15,7 +15,7 @@ import {UserLink} from '../../user/user/user-link';
 })
 export class ItemOfDayCard {
   readonly item = input.required<Item | null>();
-  readonly user = input<null | User>(null);
+  readonly user = input<null | User.AsProtobufJSON>(null);
 
   protected readonly itemOfDayPictures = computed(() => {
     const item = this.item();

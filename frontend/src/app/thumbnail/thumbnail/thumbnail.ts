@@ -31,7 +31,7 @@ export class Thumbnail implements OnInit {
 
   readonly route = input.required<string[]>();
 
-  readonly owner = input<null | User>();
+  readonly owner = input<null | User.AsProtobufJSON>();
   readonly selectionDisabled = input(false);
   readonly selectable = input(false);
   readonly selected = output<boolean>();
@@ -52,7 +52,7 @@ export class Thumbnail implements OnInit {
   // Built in ngOnInit() (with an explicit injector) rather than as a field initializer, like
   // Comments's: its TransferState `id` has to be derived from `picture`, a *required*
   // input, which Angular's compiler forbids reading at field-initializer time.
-  protected ownerResource?: ResourceRef<null | undefined | User>;
+  protected ownerResource?: ResourceRef<null | undefined | User.AsProtobufJSON>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so a transient error here (this card has no inline slot for an error

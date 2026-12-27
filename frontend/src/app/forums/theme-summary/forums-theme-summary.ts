@@ -14,7 +14,7 @@ import {UserLink} from '../../user/user/user-link';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ForumsThemeSummary {
-  readonly author = input<User>();
+  readonly author = input<User.AsProtobufJSON>();
   readonly theme = input.required<Theme.AsProtobufJSON>();
 
   protected readonly lastTopicData = computed(() => this.theme().lastTopic);

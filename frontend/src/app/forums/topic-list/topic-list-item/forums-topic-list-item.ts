@@ -28,7 +28,7 @@ export class ForumsTopicListItem {
   readonly #comments = inject(CommentsApi);
   readonly #toastService = inject(ToastsService);
   readonly #forumsApi = inject(ForumsApi);
-  readonly authors = input<Map<string, User>>();
+  readonly authors = input<Map<string, User.AsProtobufJSON>>();
   readonly topic = input.required<Topic.AsProtobufJSON>();
   readonly refreshing = input(false);
   readonly showSubscribe = input(false);

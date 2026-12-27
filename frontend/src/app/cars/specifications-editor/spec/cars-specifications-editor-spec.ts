@@ -39,7 +39,7 @@ export interface APIAttrAttributeInSpecEditor extends AttrAttributeTreeItem {
 }
 
 interface AttrUserValueWithUser {
-  user$: Observable<null | User>;
+  user$: Observable<null | User.AsProtobufJSON>;
   userValue: AttrUserValue.AsProtobufJSON;
 }
 

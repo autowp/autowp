@@ -46,15 +46,13 @@
             }
           </td>
           <td>
-            @if (user.lastOnline) {
-              <span [ngbTooltip]="user.lastOnline.toDate() | date: 'medium'">{{
-                user.lastOnline.toDate() | timeAgo
-              }}</span>
+            @if (user.lastOnline; as date) {
+              <span [ngbTooltip]="date | date: 'medium'">{{ date | timeAgo }}</span>
             }
           </td>
           <td>
             @if (user.createTime; as date) {
-              <span [ngbTooltip]="date.toDate() | date: 'fullDate'">{{ date.toDate() | timeAgo }}</span>
+              <span [ngbTooltip]="date | date: 'fullDate'">{{ date | timeAgo }}</span>
             }
           </td>
         </tr>

@@ -44,7 +44,7 @@ export class CarsAttrsChangeLogRow implements OnInit {
   protected itemResource!: ResourceRef<Item | undefined>;
   protected pathResource!: ResourceRef<string[] | undefined>;
   protected unitAbbrResource!: ResourceRef<null | string | undefined>;
-  protected userResource!: ResourceRef<null | undefined | User>;
+  protected userResource!: ResourceRef<null | undefined | User.AsProtobufJSON>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so a transient error in any of these cells (none of them have an inline

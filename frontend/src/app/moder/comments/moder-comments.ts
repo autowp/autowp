@@ -192,14 +192,14 @@ export class ModerComments implements OnInit {
     });
   }
 
-  protected userFormatter(x: string | User) {
+  protected userFormatter(x: string | User.AsProtobufJSON) {
     return typeof x === 'string' ? x : x.name;
   }
 
   protected userOnSelect(e: NgbTypeaheadSelectItemEvent): void {
     // e.item is typed `any` by ng-bootstrap - usersDataSource above is the only source feeding
-    // this typeahead, and it resolves User[].
-    const selected = e.item as User;
+    // this typeahead, and it resolves User.AsProtobufJSON[].
+    const selected = e.item as User.AsProtobufJSON;
     e.preventDefault();
     this.userQuery().value.set(selected.name);
     void this.#router.navigate([], {

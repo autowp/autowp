@@ -27,7 +27,7 @@ interface AttrUserValueListItem {
   key: string;
   path: string[];
   unitAbbr: null | string | undefined;
-  user: null | User;
+  user: null | User.AsProtobufJSON;
   userValue: AttrUserValue.AsProtobufJSON;
 }
 

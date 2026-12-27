@@ -6,6 +6,7 @@ import {ChangeDetectionStrategy, Component, computed, inject, linkedSignal, sign
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, maxLength, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
+import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {Date as GrpcDate} from '@grpc/google/type/date.pb';
 import {
   CreatePictureItemRequest,
@@ -61,7 +62,6 @@ import {PictureModerVote} from 'app/picture-moder-vote/picture-moder-vote/pictur
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
 import {banPeriods, createBanForm} from 'app/users/ban-form';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {NgDatePipesModule, NgMathPipesModule} from 'ngx-pipes';
 import {RemarkModule} from 'ngx-remark';
 import {
@@ -392,7 +392,7 @@ export class ModerPicturesItem {
     }
   }
 
-  protected getUser$(id: string): Observable<null | User> {
+  protected getUser$(id: string): Observable<null | User.AsProtobufJSON> {
     return this.#userService.getUser$(id, {authenticated: true});
   }
 

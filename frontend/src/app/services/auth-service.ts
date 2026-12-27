@@ -1,10 +1,10 @@
 import type {Signal} from '@angular/core';
+import type {User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {isPlatformServer} from '@angular/common';
 import {computed, inject, Injector, linkedSignal, PLATFORM_ID, Service} from '@angular/core';
 import {rxResource, toObservable} from '@angular/core/rxjs-interop';
-import {User} from '@grpc/spec.pb';
 import {UsersApi} from '@services/users-api';
 import {browserWindow} from '@utils/browser-window';
 import {KEYCLOAK_EVENT_SIGNAL, KeycloakEventType} from 'keycloak-angular';
@@ -101,7 +101,7 @@ export class AuthService {
     shareReplay({bufferSize: 1, refCount: true}),
   );
   readonly user$ = toObservable(this.user).pipe(
-    filter((value): value is null | User => value !== undefined),
+    filter((value): value is null | User.AsProtobufJSON => value !== undefined),
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: true}),
   );
@@ -110,7 +110,7 @@ export class AuthService {
 
   markTermsAccepted(id: string) {
     const current = this.user();
-    if (current?.id === id) this.#userResource.set(new User({...current.toObject(), termsAcceptanceRequired: false}));
+    if (current?.id === id) this.#userResource.set({...current, termsAcceptanceRequired: false});
   }
 
   hasRole(role: Role): Signal<boolean | undefined> {

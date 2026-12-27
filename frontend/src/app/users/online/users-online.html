@@ -3,7 +3,7 @@
   <button type="button" class="btn-close" aria-label="Close" i18n-aria-label (click)="activeModal.dismiss()"></button>
 </div>
 <div class="modal-body d-flex flex-wrap gap-2">
-  <app-resource-status [resource]="usersResource" [empty]="result()?.items?.length === 0" />
+  <app-resource-status [resource]="usersResource" [empty]="!!result() && !result()?.items?.length" />
 
   @for (user of result()?.items; track user.id) {
     <app-user [user]="user" />

@@ -19,7 +19,7 @@ interface RenderedContact {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SocialContactList {
-  readonly contacts = input<UserContact[]>([]);
+  readonly contacts = input<UserContact.AsProtobufJSON[]>([]);
 
   protected readonly rendered = computed<RenderedContact[]>(() =>
     this.contacts()
@@ -30,7 +30,7 @@ export class SocialContactList {
         }
         return {
           name: platform.name,
-          url: socialContactUrl(contact.platform, contact.username),
+          url: socialContactUrl(platform.id, contact.username),
           bi: platform.bi,
           svg: platform.svg,
         };

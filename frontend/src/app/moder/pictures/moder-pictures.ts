@@ -693,7 +693,7 @@ export class ModerPictures implements OnInit {
     return typeof x === 'string' ? x : x.nameText;
   }
 
-  protected ownerFormatter(x: string | User) {
+  protected ownerFormatter(x: string | User.AsProtobufJSON) {
     return typeof x === 'string' ? x : x.name;
   }
 
@@ -751,8 +751,8 @@ export class ModerPictures implements OnInit {
 
   protected ownerOnSelect(e: NgbTypeaheadSelectItemEvent): void {
     // e.item is typed `any` by ng-bootstrap - ownersDataSource above is the only source feeding
-    // this typeahead, and it resolves User[].
-    const selected = e.item as User;
+    // this typeahead, and it resolves User.AsProtobufJSON[].
+    const selected = e.item as User.AsProtobufJSON;
     e.preventDefault();
     this.ownerID.set(selected.id);
     this.ownerQuery().value.set(selected.name);

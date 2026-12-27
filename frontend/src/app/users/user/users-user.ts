@@ -23,7 +23,6 @@ import {UsersApi} from '@services/users-api';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
-import {timestampToDate} from '@utils/timestamp';
 import {getAchievementDescriptionTranslation, getAchievementTranslation} from '@utils/translations';
 import {isNotFoundError, notFoundError} from 'app/api-error';
 import {banPeriods, createBanForm} from 'app/users/ban-form';
@@ -66,8 +65,6 @@ export class UsersUser {
   protected readonly canViewIp = this.#auth.hasRole(Role.MODER);
   protected readonly canBan = this.#auth.hasRole(Role.USERS_MODER);
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
-
-  protected readonly timestampToDate = timestampToDate;
 
   readonly #identity = toSignal(this.#route.paramMap.pipe(map((params) => params.get('identity') ?? '')), {
     requireSync: true,
@@ -272,7 +269,7 @@ export class UsersUser {
     });
   }
 
-  protected openMessageForm(user: User) {
+  protected openMessageForm(user: User.AsProtobufJSON) {
     if (this.authenticated()) {
       this.#messageDialogService.showDialog(user.id);
     } else if (this.#window) {
@@ -280,7 +277,7 @@ export class UsersUser {
     }
   }
 
-  protected setInContacts(user: User, value: boolean) {
+  protected setInContacts(user: User.AsProtobufJSON, value: boolean) {
     const call = value ? this.#usersApi.setContact(user.id, true) : this.#usersApi.setContact(user.id, false);
     void this.changePreference(
       user,
@@ -291,7 +288,7 @@ export class UsersUser {
     );
   }
 
-  protected setCommentNotificationsDisabled(user: User, value: boolean) {
+  protected setCommentNotificationsDisabled(user: User.AsProtobufJSON, value: boolean) {
     void this.changePreference(
       user,
       () => firstValueFrom(this.#usersApi.notifications(user.id, !value)),
@@ -301,7 +298,7 @@ export class UsersUser {
     );
   }
 
-  protected setBlacklisted(user: User, value: boolean) {
+  protected setBlacklisted(user: User.AsProtobufJSON, value: boolean) {
     void this.changePreference(
       user,
       () => firstValueFrom(this.#usersApi.block(user.id, value)),
@@ -318,7 +315,7 @@ export class UsersUser {
       this.userPreferencesResource.set({...this.userPreferencesResource.value(), ...patch});
   }
 
-  private async changePreference(user: User, send: () => Promise<unknown>, apply: () => void) {
+  private async changePreference(user: User.AsProtobufJSON, send: () => Promise<unknown>, apply: () => void) {
     if (this.changingPreference() || user !== this.userData()) return;
     const account = this.#auth.account();
     this.changingPreference.set(true);
@@ -332,13 +329,13 @@ export class UsersUser {
     }
   }
 
-  protected async deletePhoto(user: User) {
+  protected async deletePhoto(user: User.AsProtobufJSON) {
     await this.deleteResource(user, true);
   }
-  protected async deleteUser(user: User) {
+  protected async deleteUser(user: User.AsProtobufJSON) {
     await this.deleteResource(user, false);
   }
-  private async deleteResource(user: User, photo: boolean) {
+  private async deleteResource(user: User.AsProtobufJSON, photo: boolean) {
     if (this.deleting() || this.userResource.isLoading() || !this.#window?.confirm($localize`Confirm deletion`)) return;
     this.deleting.set(true);
     try {

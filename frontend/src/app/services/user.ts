@@ -13,7 +13,7 @@ const CACHE_LIMIT = 500;
 const CACHE_TTL = 60_000;
 interface CacheEntry {
   readonly expires: number;
-  readonly result: Observable<null | User>;
+  readonly result: Observable<null | User.AsProtobufJSON>;
 }
 
 export interface UserLookupOptions {
@@ -36,7 +36,7 @@ export interface UserLookupOptions {
 // Everything one lookup flavour needs: its own cache (the two flavours can resolve the same id
 // differently) and its own batch in flight.
 interface UserLookupLane {
-  batch$: null | Observable<Map<string, User>>;
+  batch$: null | Observable<Map<string, User.AsProtobufJSON>>;
   batchIds: string[];
   batchIdSet: Set<string>;
   cache: Map<string, CacheEntry>;
@@ -71,7 +71,7 @@ export class UserService {
    * pool). Resolves to null for an id the backend doesn't return, rather than erroring: a deleted
    * or stale author reference shouldn't take down the row that mentions it.
    */
-  public getUser$(id: string | undefined, options?: UserLookupOptions): Observable<null | User> {
+  public getUser$(id: string | undefined, options?: UserLookupOptions): Observable<null | User.AsProtobufJSON> {
     if (!id || id === '0') {
       return of(null);
     }
@@ -86,7 +86,7 @@ export class UserService {
     });
   }
 
-  #lookup(lane: UserLookupLane, id: string, authenticated: boolean): Observable<null | User> {
+  #lookup(lane: UserLookupLane, id: string, authenticated: boolean): Observable<null | User.AsProtobufJSON> {
     const cache = lane.cache;
     const cached = cache.get(id);
     cache.delete(id);
@@ -121,17 +121,17 @@ export class UserService {
    * map rather than an error - callers render "no user" for those (a comment thread with one
    * anonymous or deleted author still shows every other author).
    */
-  public getUserMap$(ids: string[], options?: UserLookupOptions): Observable<Map<string, User>> {
+  public getUserMap$(ids: string[], options?: UserLookupOptions): Observable<Map<string, User.AsProtobufJSON>> {
     const unique = [...new Set(ids)];
 
     if (unique.length === 0) {
-      return of(new Map<string, User>());
+      return of(new Map<string, User.AsProtobufJSON>());
     }
 
     // Each getUser$ enqueues into the same batch, so this is still one request.
     return forkJoin(unique.map((id) => this.getUser$(id, options))).pipe(
       map((users) => {
-        const result = new Map<string, User>();
+        const result = new Map<string, User.AsProtobufJSON>();
 
         users.forEach((user, index) => {
           const id = unique[index];
@@ -162,7 +162,7 @@ export class UserService {
     );
   }
 
-  public getByIdentity$(identity: string, fields: undefined | UserFields): Observable<null | User> {
+  public getByIdentity$(identity: string, fields: undefined | UserFields): Observable<null | User.AsProtobufJSON> {
     const result = /^user(\d+)$/.exec(identity);
 
     if (result?.[1]) {
@@ -172,7 +172,7 @@ export class UserService {
     return this.#usersApi.lookup({fields: fields?.toObject(), identity});
   }
 
-  #enqueue(lane: UserLookupLane, id: string, authenticated: boolean): Observable<Map<string, User>> {
+  #enqueue(lane: UserLookupLane, id: string, authenticated: boolean): Observable<Map<string, User.AsProtobufJSON>> {
     if (!lane.batchIdSet.has(id)) {
       lane.batchIdSet.add(id);
       lane.batchIds.push(id);
@@ -183,7 +183,7 @@ export class UserService {
     return lane.batch$;
   }
 
-  #scheduleBatch(lane: UserLookupLane, authenticated: boolean): Observable<Map<string, User>> {
+  #scheduleBatch(lane: UserLookupLane, authenticated: boolean): Observable<Map<string, User.AsProtobufJSON>> {
     // A microtask, deliberately not a timer: it coalesces everything a single change-detection
     // pass asks for, while still being tracked as pending work by SSR's whenStable() - a
     // setTimeout-based delay ahead of the first HTTP call is exactly what stops being tracked
@@ -203,32 +203,28 @@ export class UserService {
     );
   }
 
-  #fetch$(ids: string[], authenticated: boolean): Observable<Map<string, User>> {
+  #fetch$(ids: string[], authenticated: boolean): Observable<Map<string, User.AsProtobufJSON>> {
     const chunks: string[][] = [];
     for (let offset = 0; offset < ids.length; offset += MAX_IDS_PER_REQUEST) {
       chunks.push(ids.slice(offset, offset + MAX_IDS_PER_REQUEST));
     }
 
     if (chunks.length === 0) {
-      return of(new Map<string, User>());
+      return of(new Map<string, User.AsProtobufJSON>());
     }
 
     return from(chunks).pipe(
-      mergeMap(
-        (chunk) =>
-          this.#usersApi.users(
-            // IDs already bound the result. A limit would request a paginator and a COUNT.
-            {id: chunk},
-            authenticated,
-          ),
-        4,
-      ),
+      mergeMap((chunk) => {
+        // IDs bound the result. A limit would request a paginator and a COUNT.
+        const query = {id: chunk};
+        return authenticated ? this.#usersApi.users(query) : this.#usersApi.publicUsers(query);
+      }, 4),
       toArray(),
       map((responses) => {
-        const result = new Map<string, User>();
+        const result = new Map<string, User.AsProtobufJSON>();
 
         for (const response of responses) {
-          for (const user of response.items) {
+          for (const user of response.items ?? []) {
             result.set(user.id, user);
           }
         }

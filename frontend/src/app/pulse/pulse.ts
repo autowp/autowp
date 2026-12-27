@@ -66,7 +66,7 @@ export class Pulse implements OnInit {
     stream: ({params}) =>
       this.#usersService
         .getUserMap$((params.grid ?? []).map(({userId}) => userId).filter((id) => id !== '0'))
-        .pipe(map((users): Record<string, User> => Object.fromEntries(users))),
+        .pipe(map((users): Record<string, User.AsProtobufJSON> => Object.fromEntries(users))),
   });
 
   protected readonly series = computed(() => {

@@ -27,13 +27,13 @@
           <ng-container i18n>Known as:</ng-container>&ngsp;
           <strong>«{{ user.name }}»</strong>
         </p>
-        @if (timestampToDate(user.createTime); as date) {
+        @if (user.createTime; as date) {
           <p>
             <ng-container i18n>Registration date</ng-container>&ngsp;
             <strong [ngbTooltip]="date | date: 'fullDate'">{{ date | timeAgo }}</strong>
           </p>
         }
-        @if (timestampToDate(user.lastOnline); as lastOnline) {
+        @if (user.lastOnline; as lastOnline) {
           <p>
             <ng-container i18n>Last visited</ng-container>:
             <strong [ngbTooltip]="lastOnline | date: 'medium'">{{ lastOnline | timeAgo }}</strong>
