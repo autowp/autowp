@@ -15,12 +15,13 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -43,7 +44,7 @@ export class UsersUserPicturesBrand {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #itemsClient = inject(ItemsClient);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #identity = toSignal(this.#route.paramMap.pipe(map((params) => params.get('identity') ?? '')), {
@@ -114,7 +115,7 @@ export class UsersUserPicturesBrand {
         : undefined;
     },
     stream: ({params: {brandId, page, userId}}) =>
-      this.#picturesClient.getPictures(
+      this.#picturesApi.getPictures(
         new PicturesRequest({
           fields: new PictureFields({
             commentsCount: true,

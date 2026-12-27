@@ -2,6 +2,8 @@ package pictures
 
 import (
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"cloud.google.com/go/civil"
@@ -50,10 +52,10 @@ func parseTakenDate(value *date.Date) (takenDate, error) {
 	return takenDate{year: int16(year), month: int8(month), day: int8(day)}, nil
 }
 
-func pictureItemArea(values *pb.PictureItem) (pictures.PictureItemArea, error) {
-	left, top := values.GetCropLeft(), values.GetCropTop()
+func pictureItemArea(values *pb.PictureCrop) (pictures.PictureItemArea, error) {
+	left, top := values.GetLeft(), values.GetTop()
 
-	width, height := values.GetCropWidth(), values.GetCropHeight()
+	width, height := values.GetWidth(), values.GetHeight()
 	if left > math.MaxUint16 || top > math.MaxUint16 || width > math.MaxUint16 || height > math.MaxUint16 {
 		return pictures.PictureItemArea{}, status.Error(codes.InvalidArgument, "crop coordinates exceed uint16 range")
 	}
@@ -64,4 +66,53 @@ func pictureItemArea(values *pb.PictureItem) (pictures.PictureItemArea, error) {
 		Width:  uint16(width),
 		Height: uint16(height),
 	}, nil
+}
+
+// The gateway reports leaf paths for JSON objects. Crops, coordinates and dates
+// are written atomically, so a client must supply all components when using leaf paths.
+func pictureUpdatePaths(paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "empty update mask")
+	}
+
+	result := make([]string, 0, len(paths))
+	for _, path := range paths {
+		root, _, nested := strings.Cut(path, ".")
+		if nested {
+			if err := validatePictureLeaf(paths, root, path); err != nil {
+				return nil, err
+			}
+		}
+
+		if !slices.Contains(result, root) {
+			result = append(result, root)
+		}
+	}
+
+	return result, nil
+}
+
+func validatePictureLeaf(paths []string, root, path string) error {
+	var parts []string
+
+	switch root {
+	case pictureCropField:
+		parts = []string{"crop.left", "crop.top", "crop.width", "crop.height"}
+	case picturePointField:
+		parts = []string{"point.latitude", "point.longitude"}
+	case pictureTakenDateField:
+		parts = []string{"taken_date.year", "taken_date.month", "taken_date.day"}
+	}
+
+	if !slices.Contains(parts, path) {
+		return status.Errorf(codes.InvalidArgument, "unknown picture update path: %s", path)
+	}
+
+	for _, part := range parts {
+		if !slices.Contains(paths, part) {
+			return status.Errorf(codes.InvalidArgument, "missing %s in update mask", part)
+		}
+	}
+
+	return nil
 }

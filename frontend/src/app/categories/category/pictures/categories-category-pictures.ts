@@ -4,11 +4,11 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {pageNumber} from '@utils/route-param';
 import {chunkBy} from 'app/chunk';
 import {errorMessage} from 'app/grpc';
@@ -35,7 +35,7 @@ export class CategoriesCategoryPictures {
   readonly #pageEnv = inject(PageEnvService);
 
   readonly #categoriesService = inject(CategoriesService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
@@ -51,7 +51,7 @@ export class CategoriesCategoryPictures {
       }
       const {category, current, pathCatnames} = categoryData;
 
-      return this.#picturesClient
+      return this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

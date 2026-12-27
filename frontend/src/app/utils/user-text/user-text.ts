@@ -5,8 +5,8 @@ import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {PictureFields, PictureListOptions, PicturesRequest} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
 import {catchError, combineLatest, map, of, switchMap} from 'rxjs';
 import URLParse from 'url-parse';
@@ -33,7 +33,7 @@ interface CommentTextLine {
 })
 export class UserText {
   readonly #userService = inject(UserService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly text = input.required<string>();
@@ -205,7 +205,7 @@ export class UserText {
     });
 
     if (pictureId) {
-      return this.#picturesClient
+      return this.#picturesApi
         .getPicture(
           new PicturesRequest({
             fields,
@@ -227,7 +227,7 @@ export class UserText {
     }
 
     if (pictureIdentity) {
-      return this.#picturesClient
+      return this.#picturesApi
         .getPicture(
           new PicturesRequest({
             fields,

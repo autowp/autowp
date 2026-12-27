@@ -73,18 +73,18 @@ func TestPictureItemAreaRange(t *testing.T) {
 
 	const limit = math.MaxUint16
 
-	area, err := pictureItemArea(&pb.PictureItem{CropLeft: limit, CropTop: 2, CropWidth: 3, CropHeight: 4})
+	area, err := pictureItemArea(&pb.PictureCrop{Left: limit, Top: 2, Width: 3, Height: 4})
 	require.NoError(t, err)
 	require.Equal(t, pictures.PictureItemArea{Left: limit, Top: 2, Width: 3, Height: 4}, area)
-	area, err = pictureItemArea(&pb.PictureItem{})
+	area, err = pictureItemArea(&pb.PictureCrop{})
 	require.NoError(t, err)
 	require.Zero(t, area)
 
-	for _, value := range []*pb.PictureItem{
-		{CropLeft: limit + 1},
-		{CropTop: limit + 1},
-		{CropWidth: limit + 1},
-		{CropHeight: math.MaxUint32},
+	for _, value := range []*pb.PictureCrop{
+		{Left: limit + 1},
+		{Top: limit + 1},
+		{Width: limit + 1},
+		{Height: math.MaxUint32},
 	} {
 		_, err = pictureItemArea(value)
 		require.Equal(t, codes.InvalidArgument, status.Code(err))
@@ -104,7 +104,7 @@ func TestInvalidPictureNumbersBeforeMutation(t *testing.T) {
 	)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	_, err = server.UpdatePictureItem(ctx, &pb.UpdatePictureItemRequest{
-		PictureItem: &pb.PictureItem{PictureId: 1, CropLeft: math.MaxUint16 + 1},
+		PictureItem: &pb.PictureItem{PictureId: 1, Crop: &pb.PictureCrop{Left: math.MaxUint16 + 1}},
 		UpdateMask:  &fieldmaskpb.FieldMask{Paths: []string{"crop"}},
 	})
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
@@ -130,4 +130,30 @@ func TestModeratorVoteReasonLength(t *testing.T) {
 	problems, err = validateUpdateModerVoteRequest(req)
 	require.NoError(t, err)
 	require.Len(t, problems, 1)
+}
+
+func TestPictureUpdatePaths(t *testing.T) {
+	t.Parallel()
+
+	paths, err := pictureUpdatePaths(
+		[]string{
+			"crop.top",
+			"crop.left",
+			"crop.height",
+			"crop.width",
+			"point.latitude",
+			"point.longitude",
+			"taken_date.day",
+			"taken_date.month",
+			"taken_date.year",
+			"special_name",
+		},
+	)
+	require.NoError(t, err)
+	require.Equal(t, []string{"crop", "point", "taken_date", "special_name"}, paths)
+
+	for _, paths := range [][]string{nil, {"crop.width"}, {"point.longitude"}, {"taken_date.year"}, {"crop.invalid"}} {
+		_, err := pictureUpdatePaths(paths)
+		require.Equal(t, codes.InvalidArgument, status.Code(err), paths)
+	}
 }

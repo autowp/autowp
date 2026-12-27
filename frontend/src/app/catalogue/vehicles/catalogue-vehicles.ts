@@ -23,12 +23,13 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {ItemHeading} from '@utils/item-header/item-heading';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {pageNumber} from '@utils/route-param';
@@ -56,7 +57,7 @@ export class CatalogueVehicles {
   readonly #auth = inject(AuthService);
   readonly #catalogueService = inject(CatalogueService);
   readonly #notFound = inject(NotFoundService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #itemsClient = inject(ItemsClient);
 
@@ -289,7 +290,7 @@ export class CatalogueVehicles {
         return of(null);
       }
 
-      return this.#picturesClient
+      return this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

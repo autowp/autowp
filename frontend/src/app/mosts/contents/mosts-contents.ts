@@ -4,8 +4,6 @@ import type {MostsItem, MostsRating, MostsVehicleType, YearsRange} from '@grpc/s
 import {ChangeDetectionStrategy, Component, computed, effect, inject, Injector, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {MostsItemsRequest} from '@grpc/spec.pb';
-import {MostsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -58,7 +56,6 @@ function vehicleTypesToList(vehicleTypes: MostsVehicleType.AsProtobufJSON[]): Mo
 export class MostsContents implements OnInit {
   readonly #mostsService = inject(MostsService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #mostsClient = inject(MostsClient);
   readonly #languageService = inject(LanguageService);
   readonly #injector = inject(Injector);
   readonly #notFound = inject(NotFoundService);
@@ -75,7 +72,7 @@ export class MostsContents implements OnInit {
   // a *required* one there is forbidden by Angular's compiler outright, and an optional one would
   // silently read undefined. Same reasoning (and same shape) as Gallery.galleryResource.
   protected menuResource!: ResourceRef<MostsMenuData | undefined>;
-  protected itemsResource!: ResourceRef<MostsItem[] | undefined>;
+  protected itemsResource!: ResourceRef<MostsItem.AsProtobufJSON[] | undefined>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so the computeds below don't blow up when menuResource errors (the page
@@ -163,16 +160,14 @@ export class MostsContents implements OnInit {
             };
       },
       stream: ({params}) =>
-        this.#mostsClient
-          .getItems(
-            new MostsItemsRequest({
-              brandId: params.brandID,
-              language: this.#languageService.language,
-              ratingCatname: params.ratingCatname,
-              typeCatname: params.typeCatname,
-              yearsCatname: params.yearsCatname,
-            }),
-          )
+        this.#mostsService
+          .getItems({
+            brandId: params.brandID,
+            language: this.#languageService.language,
+            ratingCatname: params.ratingCatname,
+            typeCatname: params.typeCatname,
+            yearsCatname: params.yearsCatname,
+          })
           .pipe(map((response) => response.items ?? [])),
     });
   }

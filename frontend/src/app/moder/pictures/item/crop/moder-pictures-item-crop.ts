@@ -13,27 +13,14 @@ import {
 } from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, NavigationEnd, Router, RouterLink} from '@angular/router';
-import {
-  Picture,
-  PictureCrop,
-  PictureFields,
-  PictureItem,
-  PictureItemListOptions,
-  PictureItemsRequest,
-  PictureItemType,
-  PictureListOptions,
-  PicturesRequest,
-  UpdatePictureItemRequest,
-  UpdatePictureRequest,
-} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
-import {FieldMask} from '@ngx-grpc/well-known-types';
+import {PictureFields, PictureItemType, PictureListOptions, PicturesRequest} from '@grpc/spec.pb';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {hasGrpcStatus, isNotFoundError, notFoundError} from 'app/grpc';
+import {hasJsonStatus, isNotFoundError, notFoundError} from 'app/grpc';
 import {StatusCode} from 'grpc-web-client/statuscode';
 import {distinctUntilChanged, filter, firstValueFrom, forkJoin, map, of, startWith} from 'rxjs';
 
@@ -53,7 +40,7 @@ export class ModerPicturesItemCrop implements OnInit {
   readonly #router = inject(Router);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #toastService = inject(ToastsService);
   readonly #destroy = inject(DestroyRef);
   readonly #notFound = inject(NotFoundService);
@@ -88,29 +75,29 @@ export class ModerPicturesItemCrop implements OnInit {
     params: this.#target,
     stream: ({params: {id, itemId, type}}) => {
       if (!/^[1-9]\d*$/u.test(id) || (this.#area && (!/^[1-9]\d*$/u.test(itemId) || !type))) return notFoundError();
-      const picture = this.#picturesClient.getPicture(
+      const picture = this.#picturesApi.getPicture(
         new PicturesRequest({
           fields: new PictureFields({image: true}),
           options: new PictureListOptions({id}),
         }),
       );
-      const link = this.#area
-        ? this.#picturesClient.getPictureItem(
-            new PictureItemsRequest({
-              options: new PictureItemListOptions({pictureId: id, itemId, typeId: type}),
-            }),
-          )
-        : of(null);
+      const link = this.#area ? this.#picturesApi.getPictureItem(id, type, itemId) : of(null);
       return forkJoin({picture, link});
     },
   });
   protected readonly data = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
+  private readonly storedCrop = computed(() => {
+    const data = this.data();
+    if (data?.link) return data.link.crop;
+    const image = data?.picture.image;
+    return image && {left: image.cropLeft, top: image.cropTop, width: image.cropWidth, height: image.cropHeight};
+  });
   protected readonly initial = computed(() => {
     const data = this.data();
     if (!data) return undefined;
-    const source = data.link ?? data.picture.image;
-    if (source && source.cropWidth > 0 && source.cropHeight > 0) {
-      return {h: source.cropHeight, w: source.cropWidth, x: source.cropLeft, y: source.cropTop};
+    const source = this.storedCrop();
+    if (source && source.width > 0 && source.height > 0) {
+      return {h: source.height, w: source.width, x: source.left, y: source.top};
     }
     return {h: data.picture.height, w: data.picture.width, x: 0, y: 0};
   });
@@ -140,46 +127,20 @@ export class ModerPicturesItemCrop implements OnInit {
       return;
     }
     const {picture, link} = data;
-    const source = link ?? picture.image;
-    const expectedCrop = new PictureCrop({
-      left: source?.cropLeft,
-      top: source?.cropTop,
-      width: source?.cropWidth,
-      height: source?.cropHeight,
-    });
+    const expectedCrop = this.storedCrop() ?? {left: 0, top: 0, width: 0, height: 0};
     const left = Math.max(0, Math.round(crop.x));
     const top = Math.max(0, Math.round(crop.y));
     const width = Math.min(picture.width - left, Math.round(crop.w));
     const height = Math.min(picture.height - top, Math.round(crop.h));
     if (width <= 0 || height <= 0) return;
 
-    const updateMask = new FieldMask({paths: ['crop']});
+    const body = {crop: {left, top, width, height}};
     const navigation = this.#router.lastSuccessfulNavigation();
     this.saving.set(true);
     try {
       const request = link
-        ? this.#picturesClient.updatePictureItem(
-            new UpdatePictureItemRequest({
-              pictureItem: new PictureItem({
-                pictureId: picture.id,
-                itemId: link.itemId,
-                type: link.type,
-                cropLeft: left,
-                cropTop: top,
-                cropWidth: width,
-                cropHeight: height,
-              }),
-              expectedCrop,
-              updateMask,
-            }),
-          )
-        : this.#picturesClient.updatePicture(
-            new UpdatePictureRequest({
-              picture: new Picture({id: picture.id, crop: new PictureCrop({left, top, width, height})}),
-              expectedCrop,
-              updateMask,
-            }),
-          );
+        ? this.#picturesApi.updatePictureItem(link, body, {expectedCrop})
+        : this.#picturesApi.updatePicture(picture.id, body, expectedCrop);
       await firstValueFrom(request);
       if (
         !this.#destroy.destroyed &&
@@ -191,7 +152,7 @@ export class ModerPicturesItemCrop implements OnInit {
       }
     } catch (error: unknown) {
       this.#toastService.handleError(error);
-      if (hasGrpcStatus(error, StatusCode.ABORTED) && this.data() === data) this.resource.reload();
+      if (hasJsonStatus(error, StatusCode.ABORTED) && this.data() === data) this.resource.reload();
     } finally {
       this.saving.set(false);
     }

@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Item, User, VehicleType} from '@grpc/spec.pb';
+import type {Item, Picture, User, VehicleType} from '@grpc/spec.pb';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {Observable} from 'rxjs';
 
@@ -18,7 +18,6 @@ import {
   ItemsRequest,
   ItemType,
   ItemVehicleTypeListOptions,
-  Picture,
   PictureFields,
   PictureItemFields,
   PictureItemListOptions,
@@ -29,16 +28,15 @@ import {
   PictureModerVoteListOptions,
   PicturesRequest,
   PictureStatus,
-  UpdatePictureRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbModal, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {isPictureDate} from '@services/picture-date.guard';
 import {PictureModerVoteService} from '@services/picture-moder-vote';
+import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
 import {parseStringToGrpcDate} from '@services/utils';
 import {VehicleTypeService} from '@services/vehicle-type';
@@ -155,7 +153,7 @@ export class ModerPictures implements OnInit {
   readonly #languageService = inject(LanguageService);
 
   readonly #userService = inject(UserService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #modalService = inject(NgbModal);
 
   protected readonly hasSelectedItem = signal(false);
@@ -607,7 +605,7 @@ export class ModerPictures implements OnInit {
   protected readonly dataResource = rxResource({
     params: () => this.#request(),
     stream: ({params}) =>
-      this.#picturesClient.getPictures(params).pipe(
+      this.#picturesApi.getPictures(params).pipe(
         tap({
           error: (error: unknown) => {
             this.#toastService.handleError(error);
@@ -784,12 +782,7 @@ export class ModerPictures implements OnInit {
 
   protected acceptPictures(pictures: Picture[]) {
     this.moderatePictures(pictures, (picture) =>
-      this.#picturesClient.updatePicture(
-        new UpdatePictureRequest({
-          picture: new Picture({id: picture.id, status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
-          updateMask: new FieldMask({paths: ['status']}),
-        }),
-      ),
+      this.#picturesApi.updatePicture(picture.id, {status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
     );
   }
 

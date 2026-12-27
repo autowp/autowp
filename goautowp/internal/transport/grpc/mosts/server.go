@@ -58,7 +58,7 @@ func (s *Server) GetItems(
 	ctx context.Context,
 	in *pb.MostsItemsRequest,
 ) (*pb.MostsItems, error) {
-	if in.GetBrandId() < 0 {
+	if in.GetBrandId() < 0 || in.GetLanguage() == "" {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 

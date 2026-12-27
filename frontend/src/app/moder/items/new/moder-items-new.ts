@@ -23,13 +23,14 @@ import {
   PictureItemType,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {allowedItemTypeCombinations} from '@services/item';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {browserWindow} from '@utils/browser-window';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -65,7 +66,7 @@ export class ModerItemsNew {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #items = inject(ItemsClient);
-  readonly #pictures = inject(PicturesClient);
+  readonly #pictures = inject(PicturesApi);
   readonly #language = inject(LanguageService).language;
   readonly #notFound = inject(NotFoundService);
   readonly #destroy = inject(DestroyRef);

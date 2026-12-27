@@ -23,12 +23,13 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PictureActionsApi} from '@services/picture-actions-api';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {Paginator} from 'app/paginator/paginator/paginator';
@@ -64,7 +65,7 @@ export class ModerPicturesSimilar implements OnInit {
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
   readonly #pictureActions = inject(PictureActionsApi);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #toastService = inject(ToastsService);
 
@@ -138,7 +139,7 @@ export class ModerPicturesSimilar implements OnInit {
           : new DfDistanceFields({dstPicture: new PicturesRequest({fields: similarPictureFields()})}),
         limit: 5,
       });
-      return this.#picturesClient
+      return this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields,
@@ -177,7 +178,7 @@ export class ModerPicturesSimilar implements OnInit {
     }
     const missing = [...ids].filter((id) => !details.has(id));
     const extra = missing.length
-      ? this.#picturesClient
+      ? this.#picturesApi
           .getPictures(
             new PicturesRequest({
               options: new PictureListOptions({ids: missing, statuses: nonRemovingStatuses}),

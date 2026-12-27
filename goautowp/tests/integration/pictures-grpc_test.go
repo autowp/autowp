@@ -435,15 +435,12 @@ func TestPictureItemAreaAndPerspective(t *testing.T) {
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.UpdatePictureItemRequest{
 			PictureItem: &pb.PictureItem{
-				PictureId:  pictureID,
-				ItemId:     itemID,
-				Type:       pb.PictureItemType_PICTURE_ITEM_CONTENT,
-				CropLeft:   0,
-				CropTop:    0,
-				CropWidth:  10,
-				CropHeight: 10,
+				PictureId: pictureID,
+				ItemId:    itemID,
+				Type:      pb.PictureItemType_PICTURE_ITEM_CONTENT,
+				Crop:      &pb.PictureCrop{Width: 10, Height: 10},
 			},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"crop"}},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"crop.left", "crop.top", "crop.width", "crop.height"}},
 		},
 	)
 	require.NoError(t, err)
@@ -462,13 +459,10 @@ func TestPictureItemAreaAndPerspective(t *testing.T) {
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
 		&pb.UpdatePictureItemRequest{
 			PictureItem: &pb.PictureItem{
-				PictureId:  pictureID,
-				ItemId:     itemID,
-				Type:       pb.PictureItemType_PICTURE_ITEM_CONTENT,
-				CropLeft:   0,
-				CropTop:    0,
-				CropWidth:  0,
-				CropHeight: 10,
+				PictureId: pictureID,
+				ItemId:    itemID,
+				Type:      pb.PictureItemType_PICTURE_ITEM_CONTENT,
+				Crop:      &pb.PictureCrop{Width: 0, Height: 10},
 			},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"crop"}},
 		},
@@ -3264,7 +3258,7 @@ func checkPictureItemRollback(t *testing.T, client pb.PicturesClient, token stri
 	_, err = client.UpdatePictureItem(ctx, &pb.UpdatePictureItemRequest{
 		PictureItem: &pb.PictureItem{
 			PictureId: pictureID, ItemId: itemID, Type: pb.PictureItemType_PICTURE_ITEM_CONTENT,
-			CropWidth: 15, CropHeight: 15, PerspectiveId: 2147483647,
+			Crop: &pb.PictureCrop{Width: 15, Height: 15}, PerspectiveId: 2147483647,
 		},
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"crop", "perspective_id"}},
 	})

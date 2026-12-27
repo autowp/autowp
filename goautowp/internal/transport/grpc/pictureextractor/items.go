@@ -60,7 +60,7 @@ func (s *Extractor) preloadPictureItems(
 }
 
 func (s *Extractor) preloadPictureModerVotes(
-	ctx context.Context, ids []int64, request *pb.PictureModerVoteRequest,
+	ctx context.Context, ids []int64, options *pb.PictureModerVoteListOptions,
 ) (map[int64][]*pb.PictureModerVote, error) {
 	result := make(map[int64][]*pb.PictureModerVote, len(ids))
 	for _, id := range ids {
@@ -79,7 +79,7 @@ func (s *Extractor) preloadPictureModerVotes(
 	rows, err := repository.PictureModerVotesBatch(
 		ctx,
 		ids,
-		querymapper.PictureModerVoteListOptionsFromProto(request.GetOptions()),
+		querymapper.PictureModerVoteListOptionsFromProto(options),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("pictureextractor.preloadPictureModerVotes: PictureModerVotesBatch: %w", err)

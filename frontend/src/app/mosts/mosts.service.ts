@@ -1,4 +1,4 @@
-import type {MostsMenu} from '@grpc/spec.pb';
+import type {MostsItems, MostsItemsRequest, MostsMenu} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
@@ -10,6 +10,10 @@ export class MostsService {
   readonly #jsonApi = inject(JsonApi);
 
   readonly #menus$ = new Map<string, Observable<MostsMenu.AsProtobufJSON>>();
+
+  public getItems(query: Omit<MostsItemsRequest.AsProtobufJSON, 'brandId'> & {brandId: string | undefined}) {
+    return this.#jsonApi.get<MostsItems.AsProtobufJSON>('vehicle-rankings/items', query);
+  }
 
   public getMenu$(brandID: string | undefined): Observable<MostsMenu.AsProtobufJSON> {
     const key = brandID ?? '';

@@ -5,9 +5,9 @@ import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {CommentsType, PictureItemListOptions, PictureItemType, PicturesRequest} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 import {Comments} from 'app/comments/comments/comments';
 import {errorMessage, notFoundError} from 'app/grpc';
@@ -24,7 +24,7 @@ import type {BrandPerspectivePageData} from '../../catalogue.module';
 })
 export class CatalogueMixedPicture {
   readonly #route = inject(ActivatedRoute);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #auth = inject(AuthService);
 
@@ -66,7 +66,7 @@ export class CatalogueMixedPicture {
 
       const data = this.data();
 
-      return this.#picturesClient.getPicture(
+      return this.#picturesApi.getPicture(
         picturePageRequest(this.#languageService.language, identity, {
           order: PicturesRequest.Order.ORDER_RESOLUTION_DESC,
           pictureItem: new PictureItemListOptions({

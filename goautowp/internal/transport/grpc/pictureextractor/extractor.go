@@ -400,11 +400,15 @@ func (b *pictureBatch) queueRelations(preloadCtx context.Context, preloadGroup *
 		})
 	}
 
-	if request := b.fields.GetPictureModerVotes(); request != nil {
+	if b.fields.GetPictureModerVotes() {
 		preloadGroup.Go(func() error {
 			var preloadErr error
 
-			b.moderVoteItems, preloadErr = b.extractor.preloadPictureModerVotes(preloadCtx, pictureIDs, request)
+			b.moderVoteItems, preloadErr = b.extractor.preloadPictureModerVotes(
+				preloadCtx,
+				pictureIDs,
+				b.fields.GetPictureModerVoteOptions(),
+			)
 
 			return preloadErr
 		})
@@ -1206,8 +1210,7 @@ func (b *pictureBatch) setModerationFields(row *schema.PictureRow, resultRow *pb
 		resultRow.ModerVoted = b.moderVotes[row.ID].Voted
 	}
 
-	pictureModerVoteRequest := b.fields.GetPictureModerVotes()
-	if pictureModerVoteRequest != nil {
+	if b.fields.GetPictureModerVotes() {
 		resultRow.PictureModerVotes = &pb.PictureModerVotes{Items: b.moderVoteItems[row.ID]}
 	}
 

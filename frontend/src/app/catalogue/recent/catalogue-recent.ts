@@ -14,11 +14,11 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {pageNumber} from '@utils/route-param';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 import {errorMessage} from 'app/grpc';
@@ -52,7 +52,7 @@ export class CatalogueRecent {
   readonly #router = inject(Router);
   readonly #catalogue = inject(CatalogueService);
   readonly #languageService = inject(LanguageService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #response = inject(RESPONSE_INIT);
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
@@ -71,7 +71,7 @@ export class CatalogueRecent {
         return of(undefined);
       }
 
-      return this.#picturesClient
+      return this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

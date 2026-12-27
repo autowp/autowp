@@ -6,7 +6,6 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {GetMessagesRequest, PictureFields, PictureListOptions, PicturesRequest, UserFields} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {AppContactsService} from '@services/contacts';
@@ -16,6 +15,7 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {publicApiResource} from '@services/public-api-resource';
 import {TrafficApi} from '@services/traffic-api';
 import {UserService} from '@services/user';
@@ -55,7 +55,7 @@ export class UsersUser {
   readonly #usersApi = inject(UsersApi);
   readonly #trafficApi = inject(TrafficApi);
   readonly #jsonApi = inject(JsonApi);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #keycloak = inject(Keycloak);
   readonly #window = browserWindow();
@@ -112,7 +112,7 @@ export class UsersUser {
     id: `users-user-pictures-${this.#identity()}`,
     params: () => this.userData()?.id,
     stream: ({params: userId}) =>
-      this.#picturesClient
+      this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({nameHtml: true}),

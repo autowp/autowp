@@ -170,7 +170,7 @@
                   @if (item.type === PictureItemType.PICTURE_ITEM_CONTENT) {
                     <a
                       class="btn btn-secondary m-0"
-                      [class.btn-success]="item.cropWidth > 0 && item.cropHeight > 0"
+                      [class.btn-success]="(item.crop?.width ?? 0) > 0 && (item.crop?.height ?? 0) > 0"
                       [routerLink]="['/moder/pictures', picture.id, 'area']"
                       [queryParams]="{item_id: item.itemId, type: item.type}"
                     >

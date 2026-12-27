@@ -6,12 +6,12 @@ import {ChangeDetectionStrategy, Component, computed, effect, inject, input} fro
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {ItemHeading} from '@utils/item-header/item-heading';
 import {pageNumber} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
@@ -40,7 +40,7 @@ export class CatalogueVehiclesPictures {
   readonly #catalogueService = inject(CatalogueService);
   readonly #auth = inject(AuthService);
   readonly #notFound = inject(NotFoundService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly canAcceptPicture = this.#auth.hasRole(Role.PICTURES_MODER);
@@ -107,7 +107,7 @@ export class CatalogueVehiclesPictures {
         : undefined;
     },
     stream: ({params: {exact, item, page}}): Observable<{paginator: Pages | undefined; pictures: Picture[][]}> =>
-      this.#picturesClient
+      this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

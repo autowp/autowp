@@ -1,3 +1,5 @@
+import type {Picture} from '@grpc/spec.pb';
+
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -9,19 +11,11 @@ import {
   viewChild,
 } from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {
-  Picture,
-  PictureCrop,
-  PictureFields,
-  PictureListOptions,
-  PicturesRequest,
-  UpdatePictureRequest,
-} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
+import {PictureCrop, PictureFields, PictureListOptions, PicturesRequest} from '@grpc/spec.pb';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
-import {FieldMask} from '@ngx-grpc/well-known-types';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {hasGrpcStatus} from 'app/grpc';
+import {hasJsonStatus} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom} from 'rxjs';
@@ -40,7 +34,7 @@ export class UploadCrop {
   protected readonly activeModal = inject(NgbActiveModal);
   readonly #cdr = inject(ChangeDetectorRef);
 
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #toasts = inject(ToastsService);
   readonly saving = signal(false);
   readonly changed = output<PictureCrop>();
@@ -50,7 +44,7 @@ export class UploadCrop {
   protected readonly fullResource = rxResource({
     params: () => this.picture().id,
     stream: ({params: id}) =>
-      this.#picturesClient.getPicture(
+      this.#picturesApi.getPicture(
         new PicturesRequest({
           options: new PictureListOptions({id}),
           fields: new PictureFields({imageGalleryFull: true, image: true}),
@@ -113,19 +107,17 @@ export class UploadCrop {
     });
     try {
       await firstValueFrom(
-        this.#picturesClient.updatePicture(
-          new UpdatePictureRequest({
-            picture: new Picture({id: picture.id, crop}),
-            expectedCrop: new PictureCrop({left: initial.x, top: initial.y, width: initial.w, height: initial.h}),
-            updateMask: new FieldMask({paths: ['crop']}),
-          }),
+        this.#picturesApi.updatePicture(
+          picture.id,
+          {crop: crop.toObject()},
+          {left: initial.x, top: initial.y, width: initial.w, height: initial.h},
         ),
       );
       this.changed.emit(crop);
       this.activeModal.close();
     } catch (error: unknown) {
       this.#toasts.handleError(error);
-      if (hasGrpcStatus(error, StatusCode.ABORTED)) this.fullResource.reload();
+      if (hasJsonStatus(error, StatusCode.ABORTED)) this.fullResource.reload();
     } finally {
       this.saving.set(false);
     }

@@ -15,9 +15,10 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {RemarkModule} from 'ngx-remark';
@@ -36,7 +37,7 @@ import {CategoriesService, categoryItemFields} from '../../service';
 export class CategoriesCategoryItem {
   readonly #auth = inject(AuthService);
   readonly #categoriesService = inject(CategoriesService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #itemsClient = inject(ItemsClient);
 
@@ -118,7 +119,7 @@ export class CategoriesCategoryItem {
         : undefined;
     },
     stream: ({params: {category, current, pathCatnames}}) => {
-      return this.#picturesClient
+      return this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({nameText: true, thumbMedium: true}),

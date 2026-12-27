@@ -11,8 +11,8 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
 
@@ -32,7 +32,7 @@ interface PictureRoute {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueIndexPictures {
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #catalogue = inject(CatalogueService);
 
@@ -41,7 +41,7 @@ export class CatalogueIndexPictures {
   protected readonly picturesResource = rxResource({
     params: () => this.itemID(),
     stream: ({params: itemId}) =>
-      this.#picturesClient
+      this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

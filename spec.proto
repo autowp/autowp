@@ -487,7 +487,9 @@ service Items {
 }
 
 service Mosts {
-  rpc GetItems(MostsItemsRequest) returns (MostsItems) {}
+  rpc GetItems(MostsItemsRequest) returns (MostsItems) {
+    option (google.api.http) = {get: "/v3/vehicle-rankings/items"};
+  }
   rpc GetMenu(MostsMenuRequest) returns (MostsMenu) {
     option (google.api.http) = {get: "/v3/vehicle-rankings/menu"};
   }
@@ -608,35 +610,82 @@ service Pictures {
   rpc Repair(PictureIDRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {post: "/v3/pictures/{id}/repair"};
   }
-  rpc GetPicture(PicturesRequest) returns (Picture) {}
-  rpc GetPictures(PicturesRequest) returns (PicturesList) {}
+  rpc GetPicture(PicturesRequest) returns (Picture) {
+    option (google.api.http) = {
+      post: "/v3/pictures/lookup"
+      body: "*"
+      additional_bindings: {get: "/v3/pictures/{options.id}"}
+    };
+  }
+  rpc GetPictures(PicturesRequest) returns (PicturesList) {
+    option (google.api.http) = {
+      post: "/v3/pictures/search"
+      body: "*"
+    };
+  }
   rpc GetPicturesPaginator(PicturesRequest) returns (Pages) {
     option (google.api.http) = {
       post: "/v3/pictures/pagination"
       body: "*"
     };
   }
-  rpc GetPictureItem(PictureItemsRequest) returns (PictureItem) {}
-  rpc GetPictureItems(PictureItemsRequest) returns (PictureItems) {}
-  rpc UpdatePictureItem(UpdatePictureItemRequest) returns (google.protobuf.Empty) {}
-  rpc SetPictureItemItemID(SetPictureItemItemIDRequest) returns (google.protobuf.Empty) {}
-  rpc DeletePictureItem(DeletePictureItemRequest) returns (google.protobuf.Empty) {}
-  rpc CreatePictureItem(CreatePictureItemRequest) returns (google.protobuf.Empty) {}
+  rpc GetPictureItem(PictureItemsRequest) returns (PictureItem) {
+    option (google.api.http) = {get: "/v3/pictures/{options.picture_id}/items/{options.type_id}/{options.item_id}"};
+  }
+  rpc GetPictureItems(PictureItemsRequest) returns (PictureItems) {
+    option (google.api.http) = {
+      post: "/v3/picture-items/search"
+      body: "*"
+    };
+  }
+  rpc UpdatePictureItem(UpdatePictureItemRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/v3/pictures/{picture_item.picture_id}/items/{picture_item.type}/{picture_item.item_id}"
+      body: "picture_item"
+    };
+  }
+  rpc SetPictureItemItemID(SetPictureItemItemIDRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/pictures/{picture_id}/items/{type}/{item_id}/transfer"
+      body: "*"
+    };
+  }
+  rpc DeletePictureItem(DeletePictureItemRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/pictures/{picture_id}/items/{type}/{item_id}"};
+  }
+  rpc CreatePictureItem(CreatePictureItemRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/pictures/{picture_id}/items"
+      body: "*"
+    };
+  }
   rpc ClearReplacePicture(PictureIDRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {delete: "/v3/pictures/{id}/replacement"};
   }
   rpc AcceptReplacePicture(PictureIDRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {put: "/v3/pictures/{id}/replacement/acceptance"};
   }
-  rpc UpdatePicture(UpdatePictureRequest) returns (google.protobuf.Empty) {}
+  rpc UpdatePicture(UpdatePictureRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/v3/pictures/{picture.id}"
+      body: "picture"
+    };
+  }
   rpc GetInbox(InboxRequest) returns (Inbox) {
     option (google.api.http) = {get: "/v3/pictures/inbox"};
   }
-  rpc GetNewbox(NewboxRequest) returns (Newbox) {}
+  rpc GetNewbox(NewboxRequest) returns (Newbox) {
+    option (google.api.http) = {get: "/v3/pictures/newbox"};
+  }
   rpc GetCanonicalRoute(CanonicalRouteRequest) returns (CanonicalRoute) {
     option (google.api.http) = {get: "/v3/pictures/{identity}/canonical-route"};
   }
-  rpc GetGallery(GalleryRequest) returns (GalleryResponse) {}
+  rpc GetGallery(GalleryRequest) returns (GalleryResponse) {
+    option (google.api.http) = {
+      post: "/v3/pictures/gallery"
+      body: "*"
+    };
+  }
   rpc GetPerspectives(google.protobuf.Empty) returns (PerspectivesItems) {
     option (google.api.http) = {get: "/v3/pictures/perspectives"};
   }
@@ -2065,7 +2114,9 @@ message PictureFields {
   bool exif = 16;
   bool is_last = 17;
   bool moder_voted = 18;
-  PictureModerVoteRequest picture_moder_votes = 19;
+  reserved 19;
+  bool picture_moder_votes = 31 [(google.api.field_behavior) = OPTIONAL];
+  PictureModerVoteListOptions picture_moder_vote_options = 32 [(google.api.field_behavior) = OPTIONAL];
   PicturesRequest replaceable = 20;
   bool rights = 21;
   PicturesRequest siblings = 22;
@@ -2093,10 +2144,6 @@ message PictureModerVote {
 
 message PictureModerVotes {
   repeated PictureModerVote items = 1;
-}
-
-message PictureModerVoteRequest {
-  PictureModerVoteListOptions options = 1;
 }
 
 message DfDistanceFields {
@@ -2734,73 +2781,76 @@ message PicturesRequest {
     ORDER_FRONT_PERSPECTIVES = 17;
   }
 
-  PictureListOptions options = 1;
-  uint32 limit = 2;
-  uint32 page = 3;
-  bool paginator = 4;
-  PictureFields fields = 5;
-  string language = 6;
-  Order order = 7;
+  PictureListOptions options = 1 [(google.api.field_behavior) = OPTIONAL];
+  uint32 limit = 2 [(google.api.field_behavior) = OPTIONAL];
+  uint32 page = 3 [(google.api.field_behavior) = OPTIONAL];
+  bool paginator = 4 [(google.api.field_behavior) = OPTIONAL];
+  PictureFields fields = 5 [(google.api.field_behavior) = OPTIONAL];
+  string language = 6 [(google.api.field_behavior) = OPTIONAL];
+  Order order = 7 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message Picture {
-  int64 id = 1;
-  string identity = 8;
-  uint32 width = 2;
-  uint32 height = 3;
-  Image image = 4;
-  google.type.LatLng point = 5;
-  int32 copyrights_text_id = 6;
-  Image thumb_medium = 7;
-  Image thumb_large = 46;
-  string name_text = 9;
-  string name_html = 10;
-  int64 owner_id = 11;
-  PictureStatus status = 12;
-  bool cropped = 13;
-  string crop_resolution = 14;
-  string resolution = 15;
-  int32 views = 16;
-  PicturesVoteSummary votes = 17;
-  int32 comments_count_total = 18;
-  int32 comments_count_new = 19;
-  int32 moder_vote_vote = 20;
-  int32 moder_vote_count = 21;
-  repeated PathTreePictureItem path = 23;
-  PictureItems picture_items = 24;
-  Image image_gallery = 47;
-  Image image_gallery_full = 25;
-  DfDistances df_distances = 26;
-  int32 accepted_count = 27;
-  google.protobuf.Timestamp create_time = 28;
-  string copyrights = 29;
-  string exif = 30;
-  bool is_last = 31;
-  bool moder_voted = 32;
-  PictureModerVotes picture_moder_votes = 33;
-  Picture replaceable = 34;
-  PictureRights rights = 35;
-  PictureSiblings siblings = 36;
-  string special_name = 37;
-  google.type.Date taken_date = 38;
-  int64 change_status_user_id = 39;
-  string ip_address = 40 [(google.api.field_info).format = IPV4_OR_IPV6];
-  int32 dpi_x = 41;
-  int32 dpi_y = 42;
-  Image preview_large = 43;
-  bool subscribed = 44;
-  PicturesPages paginator = 45;
-  PictureCrop crop = 48;
-  repeated PictureAuthorSuggestion author_suggestions = 49;
-  PictureLicense license = 50;
-  string source_url = 51;
-  int64 change_source_url_user_id = 52;
-  google.protobuf.Timestamp change_source_url_date = 53;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
+  string identity = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  uint32 width = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  uint32 height = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image image = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.type.LatLng point = 5 [(google.api.field_behavior) = OPTIONAL];
+  int32 copyrights_text_id = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image thumb_medium = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image thumb_large = 46 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name_text = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name_html = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 owner_id = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureStatus status = 12 [(google.api.field_behavior) = OPTIONAL];
+  bool cropped = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string crop_resolution = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string resolution = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 views = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PicturesVoteSummary votes = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 comments_count_total = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 comments_count_new = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 moder_vote_vote = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 moder_vote_count = 21 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated PathTreePictureItem path = 23 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureItems picture_items = 24 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image image_gallery = 47 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image image_gallery_full = 25 [(google.api.field_behavior) = OUTPUT_ONLY];
+  DfDistances df_distances = 26 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 accepted_count = 27 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 28 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string copyrights = 29 [(google.api.field_behavior) = OPTIONAL];
+  string exif = 30 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool is_last = 31 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool moder_voted = 32 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureModerVotes picture_moder_votes = 33 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Picture replaceable = 34 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureRights rights = 35 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureSiblings siblings = 36 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string special_name = 37 [(google.api.field_behavior) = OPTIONAL];
+  google.type.Date taken_date = 38 [(google.api.field_behavior) = OPTIONAL];
+  int64 change_status_user_id = 39 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string ip_address = 40 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = IPV4_OR_IPV6
+  ];
+  int32 dpi_x = 41 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 dpi_y = 42 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image preview_large = 43 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool subscribed = 44 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PicturesPages paginator = 45 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureCrop crop = 48 [(google.api.field_behavior) = OPTIONAL];
+  repeated PictureAuthorSuggestion author_suggestions = 49 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureLicense license = 50 [(google.api.field_behavior) = OPTIONAL];
+  string source_url = 51 [(google.api.field_behavior) = OPTIONAL];
+  int64 change_source_url_user_id = 52 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp change_source_url_date = 53 [(google.api.field_behavior) = OUTPUT_ONLY];
   // True when this picture's author credit was removed under a GDPR objection/erasure request
   // (see the Items.SuppressAuthor RPC). Deliberately just a flag: which objection, and who the
   // author was, stay server-side/admin-only (gdpr_objection table) - this only tells a moderator
   // or the picture's owner *why* the author field is empty, so they do not re-add it.
-  bool author_withheld = 54;
+  bool author_withheld = 54 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PictureAuthorSuggestion {
@@ -2856,8 +2906,8 @@ message DfDistance {
 }
 
 message PicturesList {
-  repeated Picture items = 1;
-  Pages paginator = 2;
+  repeated Picture items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PictureItemsRequest {
@@ -2867,11 +2917,11 @@ message PictureItemsRequest {
     ORDER_LIKES = 2;
   }
 
-  PictureItemListOptions options = 1;
-  PictureItemFields fields = 2;
-  string language = 3;
-  uint32 limit = 4;
-  Order order = 5;
+  PictureItemListOptions options = 1 [(google.api.field_behavior) = OPTIONAL];
+  PictureItemFields fields = 2 [(google.api.field_behavior) = OPTIONAL];
+  string language = 3 [(google.api.field_behavior) = OPTIONAL];
+  uint32 limit = 4 [(google.api.field_behavior) = OPTIONAL];
+  Order order = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message PictureItemFields {
@@ -2881,84 +2931,83 @@ message PictureItemFields {
 }
 
 message PictureItems {
-  repeated PictureItem items = 1;
+  repeated PictureItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PictureItem {
-  int64 picture_id = 1;
-  int64 item_id = 2;
-  PictureItemType type = 3;
-  uint32 crop_left = 4;
-  uint32 crop_top = 5;
-  uint32 crop_width = 6;
-  uint32 crop_height = 7;
-  int32 perspective_id = 8;
-  Item item = 9;
-  ItemParentCaches item_parent_cache_ancestors = 10;
-  Picture picture = 11;
-  int64 add_user_id = 12;
-  google.protobuf.Timestamp create_time = 13;
-  int64 perspective_user_id = 14;
+  int64 picture_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 item_id = 2 [(google.api.field_behavior) = REQUIRED];
+  PictureItemType type = 3 [(google.api.field_behavior) = REQUIRED];
+  reserved 4 to 7;
+  reserved "crop_left", "crop_top", "crop_width", "crop_height";
+  PictureCrop crop = 15 [(google.api.field_behavior) = OPTIONAL];
+  int32 perspective_id = 8 [(google.api.field_behavior) = OPTIONAL];
+  Item item = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  ItemParentCaches item_parent_cache_ancestors = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Picture picture = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 add_user_id = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 perspective_user_id = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UpdatePictureItemRequest {
-  PictureItem picture_item = 1;
-  google.protobuf.FieldMask update_mask = 2;
-  PictureCrop expected_crop = 3;
-  int32 expected_perspective_id = 4;
+  PictureItem picture_item = 1 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+  PictureCrop expected_crop = 3 [(google.api.field_behavior) = OPTIONAL];
+  int32 expected_perspective_id = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message SetPictureItemItemIDRequest {
-  int64 picture_id = 1;
-  int64 item_id = 2;
-  PictureItemType type = 3;
-  int64 new_item_id = 4;
+  int64 picture_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 item_id = 2 [(google.api.field_behavior) = REQUIRED];
+  PictureItemType type = 3 [(google.api.field_behavior) = REQUIRED];
+  int64 new_item_id = 4 [(google.api.field_behavior) = REQUIRED];
   // Zero preserves the existing perspective.
-  int32 perspective_id = 5;
-  int32 expected_perspective_id = 6;
+  int32 perspective_id = 5 [(google.api.field_behavior) = OPTIONAL];
+  int32 expected_perspective_id = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message DeletePictureItemRequest {
-  int64 picture_id = 1;
-  int64 item_id = 2;
-  PictureItemType type = 3;
+  int64 picture_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 item_id = 2 [(google.api.field_behavior) = REQUIRED];
+  PictureItemType type = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CreatePictureItemRequest {
-  int64 picture_id = 1;
-  int64 item_id = 2;
-  PictureItemType type = 3;
-  int32 perspective_id = 4;
+  int64 picture_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 item_id = 2 [(google.api.field_behavior) = REQUIRED];
+  PictureItemType type = 3 [(google.api.field_behavior) = REQUIRED];
+  int32 perspective_id = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UpdatePictureRequest {
-  Picture picture = 1;
-  google.protobuf.FieldMask update_mask = 2;
-  PictureCrop expected_crop = 3;
+  Picture picture = 1 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+  PictureCrop expected_crop = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message NewboxRequest {
-  google.type.Date date = 1;
-  string language = 2;
-  uint32 page = 3;
+  google.type.Date date = 1 [(google.api.field_behavior) = OPTIONAL];
+  string language = 2 [(google.api.field_behavior) = OPTIONAL];
+  uint32 page = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message NewboxGroup {
-  Item item = 1;
-  repeated Picture pictures = 2;
-  int32 total_pictures = 3;
-  string type = 4;
+  Item item = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Picture pictures = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 total_pictures = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string type = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Newbox {
-  repeated NewboxGroup groups = 1;
-  google.type.Date prev_date = 2;
-  int32 prev_count = 3;
-  google.type.Date current_date = 4;
-  int32 current_count = 5;
-  google.type.Date next_date = 6;
-  int32 next_count = 7;
-  Pages paginator = 8;
+  repeated NewboxGroup groups = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.type.Date prev_date = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 prev_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.type.Date current_date = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 current_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.type.Date next_date = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 next_count = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message InboxRequest {
@@ -2991,16 +3040,16 @@ message CanonicalRoute {
 }
 
 message GalleryRequest {
-  PicturesRequest request = 1;
-  string picture_identity = 2;
+  PicturesRequest request = 1 [(google.api.field_behavior) = REQUIRED];
+  string picture_identity = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GalleryResponse {
-  int32 count = 1;
-  repeated Picture items = 2;
-  int32 page = 3;
-  int32 pages = 4;
-  PictureStatus status = 5;
+  int32 count = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Picture items = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 page = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 pages = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PictureStatus status = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Rectangle {
@@ -3469,21 +3518,21 @@ message MostsMenu {
 }
 
 message MostsItemsRequest {
-  string language = 1;
-  string years_catname = 2;
-  string type_catname = 3;
-  string rating_catname = 4;
-  int64 brand_id = 5;
+  string language = 1 [(google.api.field_behavior) = REQUIRED];
+  string years_catname = 2 [(google.api.field_behavior) = OPTIONAL];
+  string type_catname = 3 [(google.api.field_behavior) = OPTIONAL];
+  string rating_catname = 4 [(google.api.field_behavior) = REQUIRED];
+  int64 brand_id = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message MostsItem {
-  Item item = 1;
-  string value_html = 2;
-  int64 unit_id = 3;
+  Item item = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string value_html = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 unit_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MostsItems {
-  repeated MostsItem items = 1;
+  repeated MostsItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AddCommentRequest {

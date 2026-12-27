@@ -146,13 +146,15 @@ func (s *Extractor) ExtractRows(
 
 	for _, row := range rows {
 		resultRow := &pb.PictureItem{
-			PictureId:         row.PictureID,
-			ItemId:            row.ItemID,
-			Type:              picturemapper.ItemTypeToProto(row.Type),
-			CropLeft:          cropPixels(row.CropLeft),
-			CropTop:           cropPixels(row.CropTop),
-			CropWidth:         cropPixels(row.CropWidth),
-			CropHeight:        cropPixels(row.CropHeight),
+			PictureId: row.PictureID,
+			ItemId:    row.ItemID,
+			Type:      picturemapper.ItemTypeToProto(row.Type),
+			Crop: &pb.PictureCrop{
+				Left:   cropPixels(row.CropLeft),
+				Top:    cropPixels(row.CropTop),
+				Width:  cropPixels(row.CropWidth),
+				Height: cropPixels(row.CropHeight),
+			},
 			PerspectiveId:     util.NullInt32ToScalar(row.PerspectiveID),
 			AddUserId:         util.NullInt64ToScalar(row.AddUserID),
 			PerspectiveUserId: util.NullInt64ToScalar(row.PerspectiveUserID),

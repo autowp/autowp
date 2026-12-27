@@ -3,11 +3,11 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {itemContentPictures} from 'app/picture/picture-page-support';
@@ -25,7 +25,7 @@ import {TwinsGroup} from '../../twins-group';
 export class TwinsGroupPicturesList {
   readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly groupData = inject(TwinsGroup).groupData;
@@ -39,7 +39,7 @@ export class TwinsGroupPicturesList {
       return id ? authenticatedParams(this.#authenticated(), {id, page: this.page()}) : undefined;
     },
     stream: ({params: {id, page}}) =>
-      this.#picturesClient.getPictures(
+      this.#picturesApi.getPictures(
         new PicturesRequest({
           fields: new PictureFields({
             commentsCount: true,

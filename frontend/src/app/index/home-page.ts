@@ -6,6 +6,7 @@ import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {ItemOfDayRequest, PictureItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {skipAuthMetadata} from '@services/api.service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -68,7 +69,11 @@ export class HomePage implements OnInit {
 
   protected readonly itemOfDayResource = rxResource({
     id: 'index-item-of-day',
-    stream: () => this.#itemsClient.getItemOfDay(new ItemOfDayRequest({language: this.#languageService.language})),
+    stream: () =>
+      this.#itemsClient.getItemOfDay(
+        new ItemOfDayRequest({language: this.#languageService.language}),
+        skipAuthMetadata(),
+      ),
   });
 
   protected readonly itemOfDay = computed(() =>

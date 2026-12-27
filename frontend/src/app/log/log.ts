@@ -13,12 +13,13 @@ import {
   PictureListOptions,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -45,7 +46,7 @@ export class Log implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #userService = inject(UserService);
   readonly #itemsClient = inject(ItemsClient);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #articleId = toSignal(this.#route.queryParamMap.pipe(map((params) => params.get('article_id'))), {
@@ -111,7 +112,7 @@ export class Log implements OnInit {
   protected readonly picturesResource = rxResource({
     params: () => uniqueIds(this.response()?.items?.flatMap((event) => event.pictures)),
     stream: ({params: ids}) =>
-      this.#picturesClient
+      this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({nameHtml: true}),

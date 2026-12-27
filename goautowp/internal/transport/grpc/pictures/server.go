@@ -648,9 +648,13 @@ func (s *Server) UpdatePictureItem(
 	}
 
 	values := in.GetPictureItem()
-	maskPaths := in.GetUpdateMask().GetPaths()
 
-	if len(maskPaths) == 0 || values.GetItemId() <= 0 {
+	maskPaths, err := pictureUpdatePaths(in.GetUpdateMask().GetPaths())
+	if err != nil {
+		return nil, err
+	}
+
+	if values.GetItemId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
@@ -679,7 +683,7 @@ func (s *Server) UpdatePictureItem(
 			return nil, status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 		}
 
-		area, err = pictureItemArea(values)
+		area, err = pictureItemArea(values.GetCrop())
 		if err != nil {
 			return nil, err
 		}
@@ -971,7 +975,10 @@ func (s *Server) UpdatePicture(
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	maskPaths := in.GetUpdateMask().GetPaths()
+	maskPaths, err := pictureUpdatePaths(in.GetUpdateMask().GetPaths())
+	if err != nil {
+		return nil, err
+	}
 
 	for _, path := range maskPaths {
 		switch path {
@@ -1006,7 +1013,7 @@ func (s *Server) UpdatePicture(
 	}
 
 	return s.editPicture(ctx, pictureID, func(change *pictureEdit) error {
-		return change.update(ctx, in, inDate, userCtx)
+		return change.update(ctx, in, maskPaths, inDate, userCtx)
 	})
 }
 
@@ -3186,12 +3193,12 @@ func (s *Server) editItem(
 func (s *pictureEdit) update(
 	ctx context.Context,
 	request *pb.UpdatePictureRequest,
+	maskPaths []string,
 	inDate takenDate,
 	userCtx authn.User,
 ) error {
 	s.skipFlush = true
 	values := request.GetPicture()
-	maskPaths := request.GetUpdateMask().GetPaths()
 	pictureID := values.GetId()
 
 	success, err := s.edit.UpdatePicture(

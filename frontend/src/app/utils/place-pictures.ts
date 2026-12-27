@@ -5,14 +5,14 @@ import {inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {pageNumber} from '@utils/route-param';
 import {map} from 'rxjs';
 
 export function placePictures(kind: 'factory' | 'museum', routeID: Signal<string>, item: Signal<Item | undefined>) {
-  const client = inject(PicturesClient);
+  const client = inject(PicturesApi);
   const language = inject(LanguageService);
   const authenticated = inject(AuthService).authenticated;
   const page = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((params) => pageNumber(params.getAll('page')))), {

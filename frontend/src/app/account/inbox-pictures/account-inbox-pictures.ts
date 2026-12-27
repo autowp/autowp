@@ -17,11 +17,11 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {inboxCropTitle, InboxPicturesGrid, inboxSuggestionKey} from 'app/inbox-pictures-grid/inbox-pictures-grid';
@@ -44,7 +44,7 @@ interface InboxData {
 export class AccountInboxPictures implements OnInit {
   readonly #auth = inject(AuthService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #syncPage = syncPage();
@@ -61,7 +61,7 @@ export class AccountInboxPictures implements OnInit {
     stream: ({params}) => {
       if (!params) return of(undefined);
       const {userId, page} = params;
-      return this.#picturesClient
+      return this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

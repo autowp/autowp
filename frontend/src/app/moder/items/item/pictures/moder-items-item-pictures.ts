@@ -13,8 +13,8 @@ import {
   PictureListOptions,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {map} from 'rxjs';
 
@@ -27,7 +27,7 @@ import {Thumbnail} from '../../../../thumbnail/thumbnail/thumbnail';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemPictures {
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly item = input.required<Item>();
@@ -39,7 +39,7 @@ export class ModerItemsItemPictures {
   protected readonly picturesChunksResource = rxResource({
     params: () => this.item(),
     stream: ({params: item}) =>
-      this.#picturesClient
+      this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

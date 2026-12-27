@@ -11,7 +11,6 @@ import {
   PictureItemListOptions,
   PictureItemType,
   PictureListOptions,
-  PictureModerVoteRequest,
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
@@ -52,7 +51,7 @@ export function picturePageRequest(language: string, identity: string, scope?: P
             order: scope.order,
           })
         : undefined,
-      pictureModerVotes: new PictureModerVoteRequest(),
+      pictureModerVotes: true,
       previewLarge: true,
       replaceable: new PicturesRequest({fields: new PictureFields({nameHtml: true})}),
       rights: true,

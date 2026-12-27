@@ -2,10 +2,10 @@ import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/cor
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {CommentsType, PictureItemListOptions, PictureItemType, PicturesRequest} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {requireRouteParent} from '@utils/require-route-parent';
 import {errorMessage, notFoundError} from 'app/grpc';
 import {bindPicturePage, picturePageRequest} from 'app/picture/picture-page-support';
@@ -21,7 +21,7 @@ import {PictureDetails} from '../../../../picture/picture-details';
 })
 export class PersonsPersonAuthorPicture {
   readonly #route = inject(ActivatedRoute);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #auth = inject(AuthService);
 
@@ -62,7 +62,7 @@ export class PersonsPersonAuthorPicture {
         return notFoundError();
       }
 
-      return this.#picturesClient.getPicture(
+      return this.#picturesApi.getPicture(
         picturePageRequest(this.#languageService.language, identity, {
           order: PicturesRequest.Order.ORDER_LIKES,
           pictureItem: new PictureItemListOptions({

@@ -20,59 +20,7 @@ import {catchError, from, switchMap, tap} from 'rxjs';
 // the cached token is already valid for longer than this, so this costs nothing on the common path.
 const MIN_TOKEN_VALIDITY_SECONDS = 20;
 
-// gRPC method paths whose response never depends on the caller's identity (verified against the
-// backend handler — none of them read auth/user context or gate on role). Sending an Authorization
-// header on these defeats the SSR HttpTransferCache (Angular refuses to serve/populate the cache
-// for requests carrying auth headers), forcing a duplicate fetch on hydration for every logged-in
-// user even though the data is identical either way. Do not add a path here unless the backend
-// handler is confirmed to never branch on caller identity — most services mix public and
-// personalized/role-gated methods (e.g. items, pictures, comments, forums, users), so allowlist
-// individual methods rather than a whole service prefix unless every method in it is public.
-const PUBLIC_GRPC_PATH_PREFIXES = [
-  '/goautowp.Articles/',
-  '/goautowp.Statistics/GetAboutData',
-  '/goautowp.Statistics/GetPulse',
-  '/goautowp.Map/GetPoints',
-  '/goautowp.Attrs/GetSpecifications',
-  '/goautowp.Attrs/GetChildSpecifications',
-  '/goautowp.Attrs/GetChartParameters',
-  '/goautowp.Attrs/GetChartData',
-  '/goautowp.Attrs/GetAttributeTypes',
-  '/goautowp.Attrs/GetUnits',
-  '/goautowp.Attrs/GetZoneAttributes',
-  '/goautowp.Attrs/GetZones',
-  '/goautowp.Pictures/GetPerspectives',
-  '/goautowp.Pictures/GetCanonicalRoute',
-  '/goautowp.Map/GetPicturePoints',
-  '/goautowp.Mosts/GetMenu',
-  // The whole service, unlike the rule above: all eight Rating methods are ratings over public
-  // data, and not one of them calls auth.ValidateGRPC.
-  '/goautowp.Rating/',
-  // Items mixes public and moderator-gated methods (Item, ArticleList, GetItemParents and friends all
-  // branch on roles), so these are listed one by one - each of their handlers takes no user
-  // context at all.
-  '/goautowp.Items/GetItemOfDay',
-  '/goautowp.Items/GetItemLinks',
-  '/goautowp.Items/GetBrandIcons',
-  '/goautowp.Items/GetBrandSections',
-  '/goautowp.Items/GetBrands',
-  '/goautowp.Items/GetContentLanguages',
-  '/goautowp.Items/GetSpecs',
-  '/goautowp.Items/GetTopBrandsList',
-  '/goautowp.Items/GetTopPersonsList',
-];
-
-function isPublicGrpcPath(path: string): boolean {
-  return PUBLIC_GRPC_PATH_PREFIXES.some((prefix) => path.includes(prefix));
-}
-
-// Per-call opt-out for methods that CAN be personalized but where the caller wants the
-// cache-eligible anonymous response anyway (e.g. rendering a public preview of an endpoint that
-// would otherwise vary by caller identity). Pass to a generated gRPC client method's
-// requestMetadata parameter, e.g. `picturesClient.getPicture(request, skipAuthMetadata())`.
-// Unlike PUBLIC_GRPC_PATH_PREFIXES above (an always-safe default for methods that never vary by
-// identity), this is opt-in per call site: the caller is asserting that, at this particular call
-// site, an anonymous-equivalent response is acceptable even for a logged-in user.
+// Mark requests that explicitly use the anonymous response, including during SSR hydration.
 export const SKIP_AUTH_HEADER = 'x-skip-auth';
 
 export function skipAuthMetadata(): GrpcMetadata {
@@ -86,7 +34,7 @@ export function authInterceptor$(req: HttpRequest<unknown>, next: HttpHandlerFn)
     return next(req.clone({headers: req.headers.delete(SKIP_AUTH_HEADER)}));
   }
 
-  if (!keycloak.token || isPublicGrpcPath(req.url)) {
+  if (!keycloak.token) {
     return next(req);
   }
 

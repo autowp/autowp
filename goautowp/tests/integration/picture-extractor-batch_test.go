@@ -52,7 +52,8 @@ func TestPictureBatchExtractionWithNestedFields(t *testing.T) {
 		Language: "en", Options: &pb.PictureListOptions{Ids: ids},
 		Fields: &pb.PictureFields{
 			ModerVote: true, ModerVoted: true,
-			PictureModerVotes: &pb.PictureModerVoteRequest{Options: &pb.PictureModerVoteListOptions{VoteGtZero: true}},
+			PictureModerVotes:       true,
+			PictureModerVoteOptions: &pb.PictureModerVoteListOptions{VoteGtZero: true},
 			PictureItem: &pb.PictureItemsRequest{
 				Options: &pb.PictureItemListOptions{TypeId: pb.PictureItemType_PICTURE_ITEM_CONTENT},
 				Fields: &pb.PictureItemFields{

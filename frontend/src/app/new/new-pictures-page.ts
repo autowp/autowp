@@ -6,12 +6,12 @@ import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@ang
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {NewboxRequest} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PictureDayNavigation, picturePage} from '@services/picture-day';
+import {PicturesApi} from '@services/pictures-api';
 import {formatDate, formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {map, of} from 'rxjs';
@@ -53,7 +53,7 @@ export class NewPicturesPage implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #auth = inject(AuthService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #page = picturePage();
@@ -68,7 +68,7 @@ export class NewPicturesPage implements OnInit {
       const previous = PictureDayNavigation.take(this.#router, date);
       if (previous?.kind === 'new' && previous.page === page && previous.authenticated === authenticated)
         return of(previous.response);
-      return this.#picturesClient.getNewbox(
+      return this.#picturesApi.getNewbox(
         new NewboxRequest({
           date: date ? parseStringToGrpcDate(date) : undefined,
           language: this.#languageService.language,

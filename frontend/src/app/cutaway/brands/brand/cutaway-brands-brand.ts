@@ -12,11 +12,11 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
@@ -34,7 +34,7 @@ import {CutawayNav} from '../../cutaway-nav';
 export class CutawayBrandsBrand {
   readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #brand = createCatalogueBrand('cutaway');
@@ -51,7 +51,7 @@ export class CutawayBrandsBrand {
       return brand ? authenticatedParams(this.#authenticated(), {brandID: brand.id, page: this.page()}) : undefined;
     },
     stream: ({params}) =>
-      this.#picturesClient.getPictures(
+      this.#picturesApi.getPictures(
         new PicturesRequest({
           fields: new PictureFields({
             commentsCount: true,

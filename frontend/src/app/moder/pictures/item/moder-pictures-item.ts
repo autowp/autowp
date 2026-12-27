@@ -1,4 +1,4 @@
-import type {DfDistance, Item, PictureItem, User} from '@grpc/spec.pb';
+import type {DfDistance, Item, Picture, PictureItem, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, DatePipe} from '@angular/common';
@@ -6,6 +6,7 @@ import {ChangeDetectionStrategy, Component, computed, inject, linkedSignal, sign
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, maxLength, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
+import {Date as GrpcDate} from '@grpc/google/type/date.pb';
 import {
   CreatePictureItemRequest,
   DeletePictureItemRequest,
@@ -19,20 +20,17 @@ import {
   ItemRequest,
   ItemsRequest,
   ItemType,
-  Picture,
   PictureFields,
   PictureItemFields,
   PictureItemsRequest,
   PictureItemType,
   PictureLicense,
   PictureListOptions,
-  PictureModerVoteRequest,
   PicturesRequest,
   PictureStatus,
   SetPictureItemItemIDRequest,
-  UpdatePictureRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {
   NgbDropdown,
   NgbDropdownMenu,
@@ -41,13 +39,13 @@ import {
   NgbProgressbar,
   NgbTooltip,
 } from '@ng-bootstrap/ng-bootstrap';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {IpService} from '@services/ip';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PictureActionsApi} from '@services/picture-actions-api';
+import {PicturesApi} from '@services/pictures-api';
 import {TrafficApi} from '@services/traffic-api';
 import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
@@ -145,7 +143,7 @@ export class ModerPicturesItem {
   readonly #itemsClient = inject(ItemsClient);
   readonly #userService = inject(UserService);
   readonly #pictureActions = inject(PictureActionsApi);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #toastService = inject(ToastsService);
   readonly #trafficApi = inject(TrafficApi);
   readonly #modalService = inject(NgbModal);
@@ -210,7 +208,7 @@ export class ModerPicturesItem {
       defer(() =>
         !/^[1-9]\d*$/u.test(id)
           ? notFoundError()
-          : this.#picturesClient.getPicture(
+          : this.#picturesApi.getPicture(
               new PicturesRequest({
                 fields: new PictureFields({
                   acceptedCount: true,
@@ -241,7 +239,7 @@ export class ModerPicturesItem {
                       }),
                     }),
                   }),
-                  pictureModerVotes: new PictureModerVoteRequest(),
+                  pictureModerVotes: true,
                   replaceable: new PicturesRequest(),
                   rights: true,
                   siblings: new PicturesRequest({fields: new PictureFields({nameText: true})}),
@@ -339,7 +337,7 @@ export class ModerPicturesItem {
   protected readonly similarResource = rxResource({
     params: this.#hiddenMatch,
     stream: ({params: id}) =>
-      this.#picturesClient.getPicture(
+      this.#picturesApi.getPicture(
         new PicturesRequest({
           options: new PictureListOptions({id}),
           fields: new PictureFields({dfDistance: similarFields()}),
@@ -356,8 +354,7 @@ export class ModerPicturesItem {
 
   protected readonly historyResource = rxResource({
     params: this.#historyLookup,
-    stream: ({params: id}) =>
-      this.#picturesClient.getPicture(new PicturesRequest({options: new PictureListOptions({id})})),
+    stream: ({params: id}) => this.#picturesApi.getPictureById(id),
   });
   protected readonly historyId = computed(() => {
     const id = this.picture()?.copyrightsTextId;
@@ -461,7 +458,7 @@ export class ModerPicturesItem {
   protected addItem(id: string, item: Item, type: PictureItemType) {
     void this.changeLink(
       id,
-      this.#picturesClient.createPictureItem(
+      this.#picturesApi.createPictureItem(
         new CreatePictureItemRequest({
           itemId: item.id,
           pictureId: id,
@@ -475,7 +472,7 @@ export class ModerPicturesItem {
   protected moveItem(id: string, type: PictureItemType, srcItemId: string, dstItemId: string) {
     void this.changeLink(
       id,
-      this.#picturesClient.setPictureItemItemID(
+      this.#picturesApi.setPictureItemItemID(
         new SetPictureItemItemIDRequest({
           itemId: srcItemId,
           newItemId: dstItemId,
@@ -490,7 +487,7 @@ export class ModerPicturesItem {
   protected deletePictureItem(item: PictureItem) {
     void this.changeLink(
       item.pictureId,
-      this.#picturesClient.deletePictureItem(
+      this.#picturesApi.deletePictureItem(
         new DeletePictureItemRequest({
           itemId: item.itemId,
           pictureId: item.pictureId,
@@ -505,19 +502,15 @@ export class ModerPicturesItem {
     const model = this.#settingsModel();
     const takenDate = {year: Number(model.year), month: Number(model.month), day: Number(model.day)};
     const old = settings(picture);
-    const paths = [];
-    if (model.specialName !== old.specialName) paths.push('special_name');
-    if (model.year !== old.year || model.month !== old.month || model.day !== old.day) paths.push('taken_date');
-    if (!paths.length) return;
-    const patch = new Picture({id: picture.id, specialName: model.specialName, takenDate});
+    const dateChanged = model.year !== old.year || model.month !== old.month || model.day !== old.day;
+    const patch = {
+      ...(model.specialName !== old.specialName && {specialName: model.specialName}),
+      ...(dateChanged && {takenDate}),
+    };
+    if (!Object.keys(patch).length) return;
     this.specialNameLoading.set(true);
-    this.#picturesClient
-      .updatePicture(
-        new UpdatePictureRequest({
-          picture: patch,
-          updateMask: new FieldMask({paths}),
-        }),
-      )
+    this.#picturesApi
+      .updatePicture(picture.id, patch)
       .pipe(
         catchError((error: unknown) => {
           this.specialNameLoading.set(false);
@@ -527,8 +520,8 @@ export class ModerPicturesItem {
       )
       .subscribe({
         next: () => {
-          picture.specialName = patch.specialName;
-          picture.takenDate = patch.takenDate;
+          if (patch.specialName !== undefined) picture.specialName = patch.specialName;
+          if (patch.takenDate) picture.takenDate = new GrpcDate(patch.takenDate);
           this.specialNameLoading.set(false);
         },
       });
@@ -539,13 +532,8 @@ export class ModerPicturesItem {
     const copyrights = this.#copyrightsModel();
     this.copyrightsLoading.set(true);
 
-    this.#picturesClient
-      .updatePicture(
-        new UpdatePictureRequest({
-          picture: new Picture({copyrights, id: picture.id}),
-          updateMask: new FieldMask({paths: ['copyrights']}),
-        }),
-      )
+    this.#picturesApi
+      .updatePicture(picture.id, {copyrights})
       .pipe(
         catchError((error: unknown) => {
           this.copyrightsLoading.set(false);
@@ -582,19 +570,12 @@ export class ModerPicturesItem {
 
     const license = this.selectedLicense();
     const sourceUrl = this.#licenseModel().sourceUrl;
-    const paths = [];
-    if (license !== picture.license) paths.push('license');
-    if (sourceUrl !== picture.sourceUrl) paths.push('source_url');
-    if (!paths.length) return;
+    const patch = {...(license !== picture.license && {license}), ...(sourceUrl !== picture.sourceUrl && {sourceUrl})};
+    if (!Object.keys(patch).length) return;
     this.licenseLoading.set(true);
 
-    this.#picturesClient
-      .updatePicture(
-        new UpdatePictureRequest({
-          picture: new Picture({id: picture.id, license, sourceUrl}),
-          updateMask: new FieldMask({paths}),
-        }),
-      )
+    this.#picturesApi
+      .updatePicture(picture.id, patch)
       .pipe(
         catchError((error: unknown) => {
           this.licenseLoading.set(false);
@@ -614,10 +595,8 @@ export class ModerPicturesItem {
   private setPictureStatus(id: string, status: PictureStatus) {
     if (this.statusLoading() || this.pictureResource.isLoading()) return;
     this.statusLoading.set(true);
-    this.#picturesClient
-      .updatePicture(
-        new UpdatePictureRequest({picture: new Picture({id, status}), updateMask: new FieldMask({paths: ['status']})}),
-      )
+    this.#picturesApi
+      .updatePicture(id, {status})
       .pipe(
         catchError((err: unknown) => {
           this.#toastService.handleError(err);

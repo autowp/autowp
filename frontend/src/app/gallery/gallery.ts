@@ -19,9 +19,9 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {catchError, EMPTY, finalize, of, Subscription, switchMap, throwError} from 'rxjs';
@@ -153,7 +153,7 @@ function galleryPageNumberByIndex(index: number): number {
 export class Gallery implements OnInit {
   readonly #router = inject(Router);
   readonly #notFound = inject(NotFoundService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
   readonly #injector = inject(Injector);
@@ -244,7 +244,7 @@ export class Gallery implements OnInit {
           return of(this.#withCurrent(state, cachedIndex));
         }
 
-        return this.#picturesClient
+        return this.#picturesApi
           .getGallery(
             new GalleryRequest({
               pictureIdentity: identity,
@@ -319,7 +319,7 @@ export class Gallery implements OnInit {
     request.options!.status = state.status;
     request.page = page;
 
-    return this.#picturesClient.getGallery(new GalleryRequest({request})).pipe(
+    return this.#picturesApi.getGallery(new GalleryRequest({request})).pipe(
       catchError((response: unknown) => {
         if (isNotFoundError(response)) {
           this.#notFound.report();

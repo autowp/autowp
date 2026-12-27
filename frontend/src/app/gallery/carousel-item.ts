@@ -292,10 +292,10 @@ export class CarouselItem implements AfterViewInit {
       return {
         pictureItem: pictureItem,
         styles: boundsToStyle({
-          height: (pictureItem.cropHeight * areaBounds.height) / ih,
-          left: areaBounds.left + (pictureItem.cropLeft * areaBounds.width) / iw,
-          top: areaBounds.top + (pictureItem.cropTop * areaBounds.height) / ih,
-          width: (pictureItem.cropWidth * areaBounds.width) / iw,
+          height: ((pictureItem.crop?.height ?? 0) * areaBounds.height) / ih,
+          left: areaBounds.left + ((pictureItem.crop?.left ?? 0) * areaBounds.width) / iw,
+          top: areaBounds.top + ((pictureItem.crop?.top ?? 0) * areaBounds.height) / ih,
+          width: ((pictureItem.crop?.width ?? 0) * areaBounds.width) / iw,
         }),
       };
     });

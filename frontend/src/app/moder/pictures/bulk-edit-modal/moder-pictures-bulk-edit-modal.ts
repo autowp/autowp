@@ -6,7 +6,6 @@ import {ChangeDetectionStrategy, Component, computed, inject, input, output, sig
 import {disabled, form, FormField} from '@angular/forms/signals';
 import {
   CreatePictureItemRequest,
-  Picture,
   PictureFields,
   PictureItemListOptions,
   PictureItemsRequest,
@@ -15,12 +14,10 @@ import {
   PictureListOptions,
   PicturesRequest,
   SetPictureItemItemIDRequest,
-  UpdatePictureRequest,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {NgbActiveModal, NgbModal, NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
 import {maxCodePoints} from '@utils/max-code-points';
@@ -47,7 +44,7 @@ interface PictureSummary {
 })
 export class ModerPicturesBulkEditModal implements OnInit {
   protected readonly activeModal = inject(NgbActiveModal);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
   readonly #modalService = inject(NgbModal);
@@ -134,7 +131,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
   );
 
   ngOnInit(): void {
-    this.#picturesClient
+    this.#picturesApi
       .getPictures(
         new PicturesRequest({
           fields: new PictureFields({
@@ -223,28 +220,18 @@ export class ModerPicturesBulkEditModal implements OnInit {
     sourceUrl: string,
     author: null | PersonSearchSelection,
   ): Observable<unknown> {
-    const paths: string[] = [];
-    const patch = new Picture({id: picture.id});
-
-    if (license !== null && license !== picture.license) {
-      paths.push('license');
-      patch.license = license;
-    }
-    if (sourceUrl !== '' && sourceUrl !== picture.sourceUrl) {
-      paths.push('source_url');
-      patch.sourceUrl = sourceUrl;
-    }
-
+    const patch = {
+      ...(license !== null && license !== picture.license && {license}),
+      ...(sourceUrl !== '' && sourceUrl !== picture.sourceUrl && {sourceUrl}),
+    };
     const update$: Observable<unknown> =
-      paths.length > 0
-        ? this.#picturesClient
-            .updatePicture(new UpdatePictureRequest({picture: patch, updateMask: new FieldMask({paths})}))
-            .pipe(
-              tap(() => {
-                if (license !== null) picture.license = license;
-                if (sourceUrl !== '') picture.sourceUrl = sourceUrl;
-              }),
-            )
+      Object.keys(patch).length > 0
+        ? this.#picturesApi.updatePicture(picture.id, patch).pipe(
+            tap(() => {
+              if (license !== null) picture.license = license;
+              if (sourceUrl !== '') picture.sourceUrl = sourceUrl;
+            }),
+          )
         : of(null);
 
     if (!author || picture.authorId === author.id) {
@@ -256,7 +243,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
     return update$.pipe(
       switchMap(() =>
         previous
-          ? this.#picturesClient.setPictureItemItemID(
+          ? this.#picturesApi.setPictureItemItemID(
               new SetPictureItemItemIDRequest({
                 pictureId: picture.id,
                 itemId: previous,
@@ -264,7 +251,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
                 type,
               }),
             )
-          : this.#picturesClient.createPictureItem(
+          : this.#picturesApi.createPictureItem(
               new CreatePictureItemRequest({
                 pictureId: picture.id,
                 itemId: author.id,

@@ -16,6 +16,8 @@ const catalogueLinkPath = "/api/v3/catalogue/links/:id"
 
 const attributeUserValuesPath = "/api/v3/attrs/user-values"
 
+const pictureItemPath = "/api/v3/pictures/:id/items/:type/:item_id"
+
 const maxJSONBodyBytes = 4 << 20 // Match the native gRPC receive limit.
 
 type Services struct {
@@ -285,6 +287,19 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.POST("/api/v3/pictures/:id/filename-correction", withUser)
 	router.DELETE("/api/v3/pictures/:id/similar/:similar_id", withUser)
 	router.POST("/api/v3/pictures/:id/repair", withUser)
+	router.GET("/api/v3/vehicle-rankings/items", withUser)
+	router.POST("/api/v3/pictures/lookup", jsonBody, withUser)
+	router.POST("/api/v3/pictures/search", jsonBody, withUser)
+	router.POST("/api/v3/pictures/gallery", jsonBody, withUser)
+	router.GET("/api/v3/pictures/newbox", withUser)
+	router.POST("/api/v3/picture-items/search", jsonBody, withUser)
+	router.GET(pictureItemPath, withUser)
+	router.POST("/api/v3/pictures/:id/items", jsonBody, withUser)
+	router.DELETE(pictureItemPath, withUser)
+	router.POST("/api/v3/pictures/:id/items/:type/:item_id/transfer", jsonBody, withUser)
+	router.PATCH(pictureItemPath, jsonBody, withUser)
+	router.PATCH("/api/v3/pictures/:id", jsonBody, withUser)
+	router.GET("/api/v3/pictures/:id", withUser)
 	router.POST("/api/v3/pictures/pagination", jsonBody, withUser)
 	router.DELETE("/api/v3/pictures/:id/replacement", withUser)
 	router.PUT("/api/v3/pictures/:id/replacement/acceptance", withUser)

@@ -4,9 +4,9 @@ import {ChangeDetectionStrategy, Component, inject, linkedSignal} from '@angular
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {PicturesWebSocketService} from '@services/pictures-ws.service';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {Thumbnail} from 'app/thumbnail/thumbnail/thumbnail';
@@ -24,7 +24,7 @@ const RELOAD_THROTTLE_MS = 15000;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexPictures {
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #auth = inject(AuthService);
   readonly #picturesWs = inject(PicturesWebSocketService);
@@ -42,7 +42,7 @@ export class IndexPictures {
     id: 'index-pictures' + (this.#auth.authenticated() ? '-auth' : ''),
     params: () => authenticatedParams(this.#auth.authenticated(), {revision: this.#revision()}),
     stream: () =>
-      this.#picturesClient
+      this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

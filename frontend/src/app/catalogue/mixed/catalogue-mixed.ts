@@ -13,10 +13,10 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
+import {PicturesApi} from '@services/pictures-api';
 import {pageNumber} from '@utils/route-param';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 import {errorMessage} from 'app/grpc';
@@ -38,7 +38,7 @@ export class CatalogueMixed {
   readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   // Static per-route config (mixed/other/logotypes each declare their own `data`), not a resolver
@@ -63,7 +63,7 @@ export class CatalogueMixed {
 
       const data = this.data();
 
-      return this.#picturesClient
+      return this.#picturesApi
         .getPictures(
           new PicturesRequest({
             fields: new PictureFields({

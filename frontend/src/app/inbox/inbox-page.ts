@@ -14,13 +14,13 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PictureDayNavigation, picturePage} from '@services/picture-day';
+import {PicturesApi} from '@services/pictures-api';
 import {formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -46,7 +46,7 @@ export class InboxPage implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #keycloak = inject(Keycloak);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #window = browserWindow();
 
   readonly #params = toSignal(this.#route.paramMap, {requireSync: true});
@@ -98,7 +98,7 @@ export class InboxPage implements OnInit {
       });
     },
     stream: ({params: {currentDate, brandID, page}}) =>
-      this.#picturesClient.getPictures(
+      this.#picturesApi.getPictures(
         new PicturesRequest({
           fields: new PictureFields({
             commentsCount: true,

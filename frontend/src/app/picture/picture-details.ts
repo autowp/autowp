@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {Item, ItemLink, PictureItem, User} from '@grpc/spec.pb';
+import type {Item, ItemLink, Picture, PictureItem, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {DatePipe, DecimalPipe} from '@angular/common';
@@ -27,7 +27,6 @@ import {
   ItemParentListOptions,
   ItemsRequest,
   ItemType,
-  Picture,
   PictureItemFields,
   PictureItemListOptions,
   PictureItemsRequest,
@@ -35,9 +34,8 @@ import {
   PictureLicense,
   PictureStatus,
   PicturesVoteSummary,
-  UpdatePictureRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {
   NgbDropdown,
   NgbDropdownMenu,
@@ -46,11 +44,11 @@ import {
   NgbProgressbar,
   NgbTooltip,
 } from '@ng-bootstrap/ng-bootstrap';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {PictureActionsApi} from '@services/picture-actions-api';
+import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
 import {LicenseBadge, pictureLicenseOptions} from '@utils/license-badge/license-badge';
@@ -107,7 +105,7 @@ export class PictureDetails implements OnInit {
   readonly #userService = inject(UserService);
   readonly #toastService = inject(ToastsService);
   readonly #pictureActions = inject(PictureActionsApi);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #details = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
@@ -441,7 +439,7 @@ export class PictureDetails implements OnInit {
       injector: this.#injector,
       params: () => this.picture().id,
       stream: ({params: pictureId}): Observable<PictureItem[]> =>
-        this.#picturesClient
+        this.#picturesApi
           .getPictureItems(
             new PictureItemsRequest({
               fields: new PictureItemFields({
@@ -537,13 +535,8 @@ export class PictureDetails implements OnInit {
   private setPictureStatus(picture: Picture, status: PictureStatus) {
     if (this.statusLoading()) return;
     this.statusLoading.set(true);
-    this.#picturesClient
-      .updatePicture(
-        new UpdatePictureRequest({
-          picture: new Picture({id: picture.id, status}),
-          updateMask: new FieldMask({paths: ['status']}),
-        }),
-      )
+    this.#picturesApi
+      .updatePicture(picture.id, {status})
       .pipe(
         catchError((err: unknown) => {
           this.#toastService.handleError(err);
@@ -591,14 +584,7 @@ export class PictureDetails implements OnInit {
     void submit(this.fillForm, async () => {
       try {
         await firstValueFrom(
-          this.#picturesClient.updatePicture(
-            new UpdatePictureRequest({
-              picture: new Picture({id: picture.id, license, sourceUrl}),
-              updateMask: new FieldMask({
-                paths: sourceUrl === picture.sourceUrl ? ['license'] : ['license', 'source_url'],
-              }),
-            }),
-          ),
+          this.#picturesApi.updatePicture(picture.id, {license, ...(sourceUrl !== picture.sourceUrl && {sourceUrl})}),
         );
         picture.license = license;
         picture.sourceUrl = sourceUrl;
@@ -614,14 +600,7 @@ export class PictureDetails implements OnInit {
 
     void submit(this.fillForm, async () => {
       try {
-        await firstValueFrom(
-          this.#picturesClient.updatePicture(
-            new UpdatePictureRequest({
-              picture: new Picture({id: picture.id, sourceUrl}),
-              updateMask: new FieldMask({paths: ['source_url']}),
-            }),
-          ),
-        );
+        await firstValueFrom(this.#picturesApi.updatePicture(picture.id, {sourceUrl}));
         picture.sourceUrl = sourceUrl;
         this.#cdr.markForCheck();
       } catch (error: unknown) {

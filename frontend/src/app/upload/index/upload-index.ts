@@ -30,13 +30,14 @@ import {
   PictureListOptions,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {browserWindow} from '@utils/browser-window';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -95,7 +96,7 @@ export class UploadIndex implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #keycloak = inject(Keycloak);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #cdr = inject(ChangeDetectorRef);
@@ -132,7 +133,7 @@ export class UploadIndex implements OnInit {
       }
       const {replace, itemId} = target;
       if (replace) {
-        return this.#picturesClient
+        return this.#picturesApi
           .getPicture(
             new PicturesRequest({
               fields: new PictureFields({nameHtml: true}),
@@ -355,7 +356,7 @@ export class UploadIndex implements OnInit {
   }
 
   private loadCard$(card: UploadedCard): Observable<unknown> {
-    return this.#picturesClient
+    return this.#picturesApi
       .getPicture(
         new PicturesRequest({
           fields: new PictureFields({

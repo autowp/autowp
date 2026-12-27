@@ -10,10 +10,10 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {RemarkModule} from 'ngx-remark';
@@ -33,7 +33,7 @@ export class PersonsPersonInfo {
   readonly #details = inject(CatalogueDetailsApi);
 
   readonly #auth = inject(AuthService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   protected readonly itemData = inject(PersonsPerson).itemData;
@@ -72,7 +72,7 @@ export class PersonsPersonInfo {
         return itemID ? authenticatedParams(this.#auth.authenticated(), {itemID, page: currentPage()}) : undefined;
       },
       stream: ({params: {itemID, page}}) =>
-        this.#picturesClient.getPictures(
+        this.#picturesApi.getPictures(
           new PicturesRequest({
             fields: new PictureFields({
               commentsCount: true,

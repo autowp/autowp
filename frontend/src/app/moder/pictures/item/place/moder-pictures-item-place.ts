@@ -1,5 +1,6 @@
 import type {OnInit} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
+import type {Picture} from '@grpc/spec.pb';
 import type {LatLng, LeafletMouseEvent, Map, Marker} from 'leaflet';
 
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal} from '@angular/core';
@@ -7,13 +8,10 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, maxLength, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {LeafletModule} from '@bluehalo/ngx-leaflet';
-import {LatLng as grpcLatLng} from '@grpc/google/type/latlng.pb';
-import {Picture, PictureListOptions, PicturesRequest, UpdatePictureRequest} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {isNotFoundError, notFoundError} from 'app/grpc';
 import {icon, latLng, marker, tileLayer} from 'leaflet';
@@ -58,17 +56,14 @@ export class ModerPicturesItemPlace implements OnInit {
   readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #toastService = inject(ToastsService);
 
   readonly #destroy = inject(DestroyRef);
   readonly #id = toSignal(this.#route.paramMap.pipe(map((params) => params.get('id') ?? '')), {requireSync: true});
   protected readonly resource = rxResource({
     params: this.#id,
-    stream: ({params: id}) =>
-      /^[1-9]\d*$/u.test(id)
-        ? this.#picturesClient.getPicture(new PicturesRequest({options: new PictureListOptions({id})}))
-        : notFoundError(),
+    stream: ({params: id}) => (/^[1-9]\d*$/u.test(id) ? this.#picturesApi.getPictureById(id) : notFoundError()),
   });
   protected readonly picture = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
   readonly #pointModel = linkedSignal(() => {
@@ -155,20 +150,9 @@ export class ModerPicturesItemPlace implements OnInit {
       const value = field().value();
       try {
         await firstValueFrom(
-          this.#picturesClient.updatePicture(
-            new UpdatePictureRequest({
-              picture: new Picture({
-                id: picture.id,
-                point: value.lat.trim()
-                  ? new grpcLatLng({
-                      latitude: Number(value.lat),
-                      longitude: Number(value.lng),
-                    })
-                  : undefined,
-              }),
-              updateMask: new FieldMask({paths: ['point']}),
-            }),
-          ),
+          this.#picturesApi.updatePicture(picture.id, {
+            point: value.lat.trim() ? {latitude: Number(value.lat), longitude: Number(value.lng)} : null,
+          }),
         );
         if (
           this.#destroy.destroyed ||

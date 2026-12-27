@@ -35,6 +35,9 @@ func TestMostsInvalidFilters(t *testing.T) {
 	_, err := client.GetMenu(ctx, &pb.MostsMenuRequest{BrandId: -1})
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
 
+	_, err = client.GetItems(ctx, &pb.MostsItemsRequest{RatingCatname: "mighty"})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
 	_, err = client.GetItems(ctx, &pb.MostsItemsRequest{Language: "en", RatingCatname: "mighty", BrandId: -1})
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
 

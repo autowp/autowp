@@ -14,13 +14,14 @@ import {
   PictureListOptions,
   PicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {validID} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
@@ -67,7 +68,7 @@ export class ModerItemsItem {
   readonly #toastService = inject(ToastsService);
   readonly #details = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #cdr = inject(ChangeDetectorRef);
 
@@ -239,7 +240,7 @@ export class ModerItemsItem {
   protected readonly randomPictureResource = rxResource({
     params: () => this.item()?.id,
     stream: ({params: id}) =>
-      this.#picturesClient
+      this.#picturesApi
         .getPicture(
           new PicturesRequest({
             fields: new PictureFields({thumbMedium: true}),

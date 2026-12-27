@@ -27,12 +27,10 @@ import {
   PictureListOptions,
   PicturesRequest,
   SetPictureItemItemIDRequest,
-  UpdatePictureRequest,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {LicenseBadge, pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
 import {maxCodePoints} from '@utils/max-code-points';
@@ -93,7 +91,7 @@ const cascadeStickyThreshold = 20;
 })
 export class InboxPicturesGrid implements DoCheck {
   readonly #modalService = inject(NgbModal);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
   readonly #cdr = inject(ChangeDetectorRef);
@@ -180,7 +178,7 @@ export class InboxPicturesGrid implements DoCheck {
   }
 
   #linkAuthor$(pictureId: string, itemId: string): Observable<unknown> {
-    return this.#picturesClient.createPictureItem(
+    return this.#picturesApi.createPictureItem(
       new CreatePictureItemRequest({
         itemId,
         pictureId,
@@ -190,7 +188,7 @@ export class InboxPicturesGrid implements DoCheck {
   }
 
   #unlinkAuthor$(pictureId: string, itemId: string): Observable<unknown> {
-    return this.#picturesClient
+    return this.#picturesApi
       .deletePictureItem(new DeletePictureItemRequest({itemId, pictureId, type: PictureItemType.PICTURE_ITEM_AUTHOR}))
       .pipe(
         catchError((response: unknown) => {
@@ -266,7 +264,7 @@ export class InboxPicturesGrid implements DoCheck {
     if (previous?.id === selection.id) return;
     this.#changeAuthor(upload, () =>
       (previous
-        ? this.#picturesClient.setPictureItemItemID(
+        ? this.#picturesApi.setPictureItemItemID(
             new SetPictureItemItemIDRequest({
               pictureId: upload.picture.id,
               itemId: previous.id,
@@ -344,16 +342,12 @@ export class InboxPicturesGrid implements DoCheck {
   }
 
   #updateLicense$(picture: Picture, license: PictureLicense, sourceUrl?: string): Observable<unknown> {
-    const paths: string[] = [];
-    if (license !== picture.license) paths.push('license');
-    if (sourceUrl !== undefined && sourceUrl !== picture.sourceUrl) paths.push('source_url');
-    if (!paths.length) return of(undefined);
-    return this.#picturesClient.updatePicture(
-      new UpdatePictureRequest({
-        picture: new Picture({id: picture.id, license, sourceUrl}),
-        updateMask: new FieldMask({paths}),
-      }),
-    );
+    const patch = {
+      ...(license !== picture.license && {license}),
+      ...(sourceUrl !== undefined && sourceUrl !== picture.sourceUrl && {sourceUrl}),
+    };
+    if (!Object.keys(patch).length) return of(undefined);
+    return this.#picturesApi.updatePicture(picture.id, patch);
   }
 
   protected rowLicenseNeedsSource(field: FieldTree<{license: string; sourceUrl: string}>): boolean {
@@ -455,7 +449,7 @@ export class InboxPicturesGrid implements DoCheck {
         upload.cropTitle = inboxCropTitle(image);
         this.#cdr.markForCheck();
       }
-      this.#picturesClient
+      this.#picturesApi
         .getPicture(
           new PicturesRequest({
             fields: new PictureFields({image: true, thumbMedium: true}),

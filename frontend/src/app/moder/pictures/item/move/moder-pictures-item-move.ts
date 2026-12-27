@@ -18,11 +18,12 @@ import {
   PictureItemType,
   SetPictureItemItemIDRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PicturesApi} from '@services/pictures-api';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -84,7 +85,7 @@ export class ModerPicturesItemMove implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #toastService = inject(ToastsService);
   readonly #notFound = inject(NotFoundService);
   readonly #window = browserWindow();
@@ -230,7 +231,7 @@ export class ModerPicturesItemMove implements OnInit {
     try {
       const request =
         srcItemID && srcType
-          ? this.#picturesClient.setPictureItemItemID(
+          ? this.#picturesApi.setPictureItemItemID(
               new SetPictureItemItemIDRequest({
                 pictureId: id,
                 itemId: srcItemID,
@@ -240,7 +241,7 @@ export class ModerPicturesItemMove implements OnInit {
                 perspectiveId,
               }),
             )
-          : this.#picturesClient.createPictureItem(
+          : this.#picturesApi.createPictureItem(
               new CreatePictureItemRequest({
                 pictureId: id,
                 itemId: selection.itemId,

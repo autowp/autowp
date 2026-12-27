@@ -1,19 +1,18 @@
+import type {PictureItem} from '@grpc/spec.pb';
+
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField} from '@angular/forms/signals';
 import {
   PictureFields,
-  PictureItem,
   PictureItemListOptions,
   PictureItemsRequest,
   PictureListOptions,
   PicturesRequest,
-  UpdatePictureItemRequest,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
-import {FieldMask} from '@ngx-grpc/well-known-types';
+import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {hasGrpcStatus, notFoundError} from 'app/grpc';
+import {hasJsonStatus, notFoundError} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom, of, switchMap} from 'rxjs';
@@ -30,7 +29,7 @@ import {APIPerspectiveService} from '../../../api/perspective/perspective.servic
 export class ModerPicturesPerspectivePicker {
   readonly #perspectiveService = inject(APIPerspectiveService);
 
-  readonly #client = inject(PicturesClient);
+  readonly #client = inject(PicturesApi);
   readonly #toasts = inject(ToastsService);
 
   protected readonly perspectives = rxResource({stream: () => this.#perspectiveService.options$});
@@ -86,22 +85,11 @@ export class ModerPicturesPerspectivePicker {
     this.saving.set(true);
     try {
       await firstValueFrom(
-        this.#client.updatePictureItem(
-          new UpdatePictureItemRequest({
-            expectedPerspectiveId: item.perspectiveId,
-            pictureItem: new PictureItem({
-              itemId: item.itemId,
-              pictureId: item.pictureId,
-              type: item.type,
-              perspectiveId,
-            }),
-            updateMask: new FieldMask({paths: ['perspective_id']}),
-          }),
-        ),
+        this.#client.updatePictureItem(item, {perspectiveId}, {expectedPerspectiveId: item.perspectiveId}),
       );
       item.perspectiveId = perspectiveId;
     } catch (error: unknown) {
-      if (hasGrpcStatus(error, StatusCode.ABORTED) && this.item() === item) this.#conflicted.set(item);
+      if (hasJsonStatus(error, StatusCode.ABORTED) && this.item() === item) this.#conflicted.set(item);
       this.#selection.set(String(this.item().perspectiveId));
       this.#toasts.handleError(error);
     } finally {

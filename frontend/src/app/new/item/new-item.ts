@@ -14,12 +14,13 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {picturePage} from '@services/picture-day';
+import {PicturesApi} from '@services/pictures-api';
 import {parseStringToGrpcDate} from '@services/utils';
 import {errorMessage} from 'app/grpc';
 import {map} from 'rxjs';
@@ -38,7 +39,7 @@ export class NewItem {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #itemsClient = inject(ItemsClient);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
 
   readonly #itemID = toSignal(this.#route.paramMap.pipe(map((params) => params.get('item_id') ?? '')), {
@@ -77,7 +78,7 @@ export class NewItem {
     params: () =>
       authenticatedParams(this.#authenticated(), {date: this.date(), itemID: this.#itemID(), page: this.#page()}),
     stream: ({params: {date, itemID, page}}) =>
-      this.#picturesClient.getPictures(
+      this.#picturesApi.getPictures(
         new PicturesRequest({
           fields: new PictureFields({
             commentsCount: true,

@@ -5,9 +5,9 @@ import {effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
+import {PicturesApi} from '@services/pictures-api';
 import {pageNumber} from '@utils/route-param';
 
 import {syncPage} from '../paginator/sync-page';
@@ -19,7 +19,7 @@ export function perspectivePictures(
   const auth = inject(AuthService);
   const route = inject(ActivatedRoute);
   const sync = syncPage();
-  const picturesClient = inject(PicturesClient);
+  const picturesClient = inject(PicturesApi);
   const languageService = inject(LanguageService);
   const resource = rxResource({
     id: `${id}-${pageNumber(route.snapshot.queryParamMap.getAll('page'))}-${auth.authenticated() === undefined ? 'pending' : (auth.account() ?? 'guest')}-${auth.roles()?.join('-') ?? ''}`,
