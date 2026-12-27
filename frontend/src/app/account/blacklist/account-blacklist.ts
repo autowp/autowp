@@ -4,14 +4,12 @@ import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {UserPreferencesRequest} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
-import {Empty} from '@ngx-grpc/well-known-types';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {UsersApi} from '@services/users-api';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
@@ -30,7 +28,7 @@ export class AccountBlacklist implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #auth = inject(AuthService);
-  readonly #usersClient = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
   readonly #languageService = inject(LanguageService);
   readonly #keycloak = inject(Keycloak);
   readonly #window = browserWindow();
@@ -40,7 +38,7 @@ export class AccountBlacklist implements OnInit {
     params: () => this.#auth.account(),
     stream: ({params}) =>
       params
-        ? this.#usersClient.getBlacklistedUsers(new Empty()).pipe(
+        ? this.#usersApi.blacklist().pipe(
             tap({
               error: (error: unknown) => {
                 this.#toastService.handleError(error);
@@ -70,8 +68,8 @@ export class AccountBlacklist implements OnInit {
     if (this.removing()) return;
     const account = this.#auth.account();
     this.removing.set(userId);
-    this.#usersClient
-      .removeUserFromBlacklist(new UserPreferencesRequest({userId}))
+    this.#usersApi
+      .block(userId, false)
       .pipe(
         finalize(() => {
           this.removing.set(undefined);

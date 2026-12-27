@@ -70,7 +70,7 @@ func MonitoringStreamInterceptor(recorder requestRecorder, auth monitoringAuth) 
 
 func MonitoringGinMiddleware(recorder requestRecorder, auth monitoringAuth) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		if ctx.Request.Method != http.MethodOptions {
+		if ctx.Request.Method != http.MethodOptions && !ownIPRequest(ctx) {
 			user, err := auth.ValidateREST(ctx)
 			if err == nil && user.UserID > 0 {
 				ctx.Request = ctx.Request.WithContext(

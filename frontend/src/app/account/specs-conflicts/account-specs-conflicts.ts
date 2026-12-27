@@ -4,7 +4,7 @@ import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/cor
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {AttrConflictsRequest} from '@grpc/spec.pb';
-import {AttrsClient} from '@grpc/spec.pbsc';
+import {AttributeValuesApi} from '@services/attribute-values-api';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -46,7 +46,8 @@ export class AccountSpecsConflicts implements OnInit {
   protected readonly auth = inject(AuthService);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #attrsClient = inject(AttrsClient);
+  readonly #valuesApi = inject(AttributeValuesApi);
+
   readonly #attrsService = inject(APIAttrsService);
 
   protected readonly query = toSignal(
@@ -69,14 +70,7 @@ export class AccountSpecsConflicts implements OnInit {
       const account = this.auth.account();
       return account ? {account, ...this.query()} : undefined;
     },
-    stream: ({params: {page, filter}}) =>
-      this.#attrsClient.getConflicts(
-        new AttrConflictsRequest({
-          filter,
-          language: this.#languageService.language,
-          page,
-        }),
-      ),
+    stream: ({params: {page, filter}}) => this.#valuesApi.conflicts(filter, this.#languageService.language, page),
   });
 
   readonly #response = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));

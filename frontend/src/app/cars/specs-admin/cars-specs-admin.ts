@@ -7,20 +7,13 @@ import {ChangeDetectionStrategy, Component, inject, linkedSignal, signal} from '
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute} from '@angular/router';
-import {
-  AttrUserValuesFields,
-  AttrUserValuesRequest,
-  DeleteAttrUserValuesRequest,
-  MoveAttrUserValuesRequest,
-} from '@grpc/spec.pb';
-import {AttrsClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
+import {AttributeValuesApi} from '@services/attribute-values-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
-import {timestampToDate} from '@utils/timestamp';
 import {getUnitAbbrTranslation} from '@utils/translations';
 import {errorMessage} from 'app/grpc';
 import {finalize, firstValueFrom, forkJoin, map, of, switchMap} from 'rxjs';
@@ -35,7 +28,7 @@ interface AttrUserValueListItem {
   path: string[];
   unitAbbr: null | string | undefined;
   user: null | User;
-  userValue: AttrUserValue;
+  userValue: AttrUserValue.AsProtobufJSON;
 }
 
 @Component({
@@ -50,7 +43,8 @@ export class CarsSpecsAdmin implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #userService = inject(UserService);
-  readonly #attrsClient = inject(AttrsClient);
+  readonly #valuesApi = inject(AttributeValuesApi);
+
   readonly #languageService = inject(LanguageService);
   readonly #attrsService = inject(APIAttrsService);
 
@@ -83,14 +77,12 @@ export class CarsSpecsAdmin implements OnInit {
     id: `cars-specs-admin-${this.itemID()}`,
     params: () => this.itemID(),
     stream: ({params: itemId}) =>
-      this.#attrsClient
-        .getUserValues(
-          new AttrUserValuesRequest({
-            fields: new AttrUserValuesFields({valueText: true}),
-            itemId,
-            language: this.#languageService.language,
-          }),
-        )
+      this.#valuesApi
+        .userValues({
+          fields: {valueText: true},
+          itemId,
+          language: this.#languageService.language,
+        })
         .pipe(
           switchMap((response) => {
             const rows = response.items ?? [];
@@ -104,7 +96,7 @@ export class CarsSpecsAdmin implements OnInit {
 
   protected readonly errorMessage = errorMessage;
 
-  #mapUserValue(userValue: AttrUserValue): Observable<AttrUserValueListItem> {
+  #mapUserValue(userValue: AttrUserValue.AsProtobufJSON): Observable<AttrUserValueListItem> {
     const attr$ = this.#attrsService.getAttribute$(userValue.attributeId);
     return forkJoin([
       this.#attrsService.getPath$(userValue.attributeId),
@@ -113,7 +105,7 @@ export class CarsSpecsAdmin implements OnInit {
     ]).pipe(
       map(([path, unitAbbr, user]) => ({
         key: `${userValue.itemId}/${userValue.attributeId}/${userValue.userId}`,
-        createdAt: timestampToDate(userValue.updateTime),
+        createdAt: userValue.updateTime ? new Date(userValue.updateTime) : undefined,
         path,
         unitAbbr,
         user,
@@ -129,14 +121,12 @@ export class CarsSpecsAdmin implements OnInit {
   protected deleteValue(value: AttrUserValueListItem) {
     if (this.deleting().has(value.key)) return;
     this.deleting.update((keys) => new Set(keys).add(value.key));
-    this.#attrsClient
-      .deleteUserValues(
-        new DeleteAttrUserValuesRequest({
-          attributeId: value.userValue.attributeId,
-          itemId: value.userValue.itemId,
-          userId: value.userValue.userId,
-        }),
-      )
+    this.#valuesApi
+      .remove({
+        attributeId: value.userValue.attributeId,
+        itemId: value.userValue.itemId,
+        userId: value.userValue.userId,
+      })
       .pipe(
         finalize(() => {
           this.deleting.update((keys) => {
@@ -160,12 +150,10 @@ export class CarsSpecsAdmin implements OnInit {
     void submit(this.moveForm, async () => {
       try {
         await firstValueFrom(
-          this.#attrsClient.moveUserValues(
-            new MoveAttrUserValuesRequest({
-              destItemId: this.#moveModel().itemId,
-              srcItemId: itemID,
-            }),
-          ),
+          this.#valuesApi.move({
+            destItemId: this.#moveModel().itemId,
+            srcItemId: itemID,
+          }),
         );
         this.dataResource.reload();
       } catch (error: unknown) {

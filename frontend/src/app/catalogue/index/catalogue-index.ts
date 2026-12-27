@@ -7,8 +7,6 @@ import {Meta} from '@angular/platform-browser';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
-  ItemLinkListOptions,
-  ItemLinksRequest,
   ItemListOptions,
   ItemParentCacheListOptions,
   ItemsRequest,
@@ -24,6 +22,7 @@ import {
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -53,6 +52,7 @@ export class CatalogueIndex {
   readonly #route = inject(ActivatedRoute);
   readonly #auth = inject(AuthService);
   readonly #notFound = inject(NotFoundService);
+  readonly #details = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #picturesClient = inject(PicturesClient);
@@ -176,11 +176,11 @@ export class CatalogueIndex {
     id: `catalogue-brand-links-${this.#catname() ?? ''}`,
     params: () => this.brandData(),
     stream: ({params: brand}) =>
-      this.#itemsClient.getItemLinks(new ItemLinksRequest({options: new ItemLinkListOptions({itemId: brand.id})})).pipe(
+      this.#details.links({itemId: brand.id}).pipe(
         map((response) => {
-          const official: ItemLink[] = [];
-          const club: ItemLink[] = [];
-          const other: ItemLink[] = [];
+          const official: ItemLink.AsProtobufJSON[] = [];
+          const club: ItemLink.AsProtobufJSON[] = [];
+          const other: ItemLink.AsProtobufJSON[] = [];
           (response.items ?? []).forEach((item) => {
             switch (item.type) {
               case 'club':

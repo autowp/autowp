@@ -2,13 +2,13 @@ import type {IP} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
-import {GetIPRequest} from '@grpc/spec.pb';
-import {AutowpClient} from '@grpc/spec.pbsc';
 import {map} from 'rxjs';
+
+import {JsonApi} from './json-api';
 
 @Service()
 export class IpService {
-  readonly #autowp = inject(AutowpClient);
+  readonly #api = inject(JsonApi);
 
   readonly #hostnames = new Map<string, Observable<string>>();
 
@@ -25,7 +25,7 @@ export class IpService {
     return o$;
   }
 
-  public getIp$(ip: string, fields: string[]): Observable<IP> {
-    return this.#autowp.getIP(new GetIPRequest({ipAddress: ip, fields}));
+  public getIp$(ip: string, fields: string[]): Observable<IP.AsProtobufJSON> {
+    return this.#api.get<IP.AsProtobufJSON>('traffic/ip', {ipAddress: ip || undefined, fields});
   }
 }

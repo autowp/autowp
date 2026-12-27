@@ -32,14 +32,13 @@ import {authInterceptor$, GrpcLogInterceptor} from '@services/api.service';
 import {AuthService} from '@services/auth-service';
 import {AppContactsService} from '@services/contacts';
 import {ContentLanguageService} from '@services/content-language';
-import {GrpcBannedInterceptor} from '@services/grpc-banned.interceptor';
+import {GrpcBannedInterceptor, jsonBannedInterceptor} from '@services/grpc-banned.interceptor';
 import {IpService} from '@services/ip';
 import {LanguageService} from '@services/language';
 import {MessageService} from '@services/message';
 import {PageService} from '@services/page';
 import {PageEnvService} from '@services/page-env.service';
 import {PictureModerVoteService} from '@services/picture-moder-vote';
-import {ReCaptchaService} from '@services/recaptcha';
 import {SpecService} from '@services/spec';
 import {TimezoneService} from '@services/timezone';
 import {UserService} from '@services/user';
@@ -160,7 +159,6 @@ export const appConfig: ApplicationConfig = {
     AutoRefreshTokenService,
     UserActivityService,
     AuthService,
-    ReCaptchaService,
     MessageService,
     PageService,
     UserService,
@@ -181,7 +179,7 @@ export const appConfig: ApplicationConfig = {
         scrollPositionRestoration: 'enabled',
       }),
     ),
-    provideHttpClient(withInterceptors([authInterceptor$])),
+    provideHttpClient(withInterceptors([jsonBannedInterceptor, authInterceptor$])),
     provideClientHydration(
       withI18nSupport(),
       withHttpTransferCacheOptions({

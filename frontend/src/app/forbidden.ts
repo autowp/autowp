@@ -3,9 +3,7 @@ import type {OnInit} from '@angular/core';
 import {DatePipe, isPlatformBrowser} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, PLATFORM_ID, RESPONSE_INIT} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
-import {GetIPRequest} from '@grpc/spec.pb';
-import {AutowpClient} from '@grpc/spec.pbsc';
-import {timestampToDate} from '@utils/timestamp';
+import {IpService} from '@services/ip';
 import {catchError, map, of} from 'rxjs';
 
 @Component({
@@ -17,20 +15,20 @@ import {catchError, map, of} from 'rxjs';
 export class Forbidden implements OnInit {
   readonly #response = inject(RESPONSE_INIT);
   readonly #isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-  readonly #autowp = inject(AutowpClient);
+  readonly #ip = inject(IpService);
 
   // Fetch ban details in the browser, so IP-specific information never enters the shared
   // HTML cache. An empty ipAddress means "my own IP"; GetIP remains reachable while banned.
   protected readonly ban = this.#isBrowser
     ? toSignal(
-        this.#autowp.getIP(new GetIPRequest({fields: ['blacklist'], ipAddress: ''})).pipe(
+        this.#ip.getIp$('', ['blacklist']).pipe(
           map((ip) => ip.blacklist),
           catchError(() => of(undefined)),
         ),
       )
     : toSignal(of(undefined));
 
-  protected readonly until = computed(() => timestampToDate(this.ban()?.until));
+  protected readonly until = computed(() => this.ban()?.until);
 
   ngOnInit(): void {
     if (this.#response) {

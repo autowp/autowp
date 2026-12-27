@@ -3,18 +3,17 @@ import type {Theme} from '@grpc/spec.pb';
 import {computed, effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {Router} from '@angular/router';
-import {ListThemesRequest} from '@grpc/spec.pb';
-import {ForumsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
 import {getForumsThemeTranslation} from '@utils/translations';
+import {ForumsApi} from 'app/forums/forums-api';
 import {map} from 'rxjs';
 
 interface Destination {
   label: string;
-  theme: Theme;
+  theme: Theme.AsProtobufJSON;
 }
 
-function destinations(themes: Theme[], prefix = ''): Destination[] {
+function destinations(themes: Theme.AsProtobufJSON[], prefix = ''): Destination[] {
   return themes.flatMap((theme) => {
     const label = prefix + getForumsThemeTranslation(theme.name);
     return [{theme, label}, ...destinations(theme.subthemes ?? [], label + ' / ')];
@@ -32,14 +31,11 @@ export function moveSession() {
 }
 
 export function moveThemes(enabled: () => boolean) {
-  const client = inject(ForumsClient);
+  const client = inject(ForumsApi);
   const auth = inject(AuthService);
   return rxResource({
     params: () => (enabled() ? auth.account() : undefined),
-    stream: () =>
-      client
-        .listThemes(new ListThemesRequest({recursive: true}))
-        .pipe(map((response) => destinations(response.items ?? []))),
+    stream: () => client.themes({recursive: true}).pipe(map((response) => destinations(response.items ?? []))),
   });
 }
 

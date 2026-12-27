@@ -5,9 +5,9 @@ import {ChangeDetectionStrategy, Component, computed, effect, inject, input, sig
 import {rxResource} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
-import {AttrUserValuesFields, AttrUserValuesRequest, User} from '@grpc/spec.pb';
-import {AttrsClient} from '@grpc/spec.pbsc';
+import {User} from '@grpc/spec.pb';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
+import {AttributeValuesApi} from '@services/attribute-values-api';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -34,7 +34,8 @@ export class CarsAttrsChangeLog {
   readonly #pageEnv = inject(PageEnvService);
 
   readonly #userService = inject(UserService);
-  readonly #attrsClient = inject(AttrsClient);
+  readonly #valuesApi = inject(AttributeValuesApi);
+
   readonly #languageService = inject(LanguageService);
 
   protected readonly authenticated = inject(AuthService).authenticated;
@@ -54,15 +55,13 @@ export class CarsAttrsChangeLog {
   protected readonly itemsResource = rxResource({
     params: () => (this.authenticated() ? {itemID: this.itemId(), userID: this.userId()} : undefined),
     stream: ({params: {itemID, userID}}) =>
-      this.#attrsClient
-        .getUserValues(
-          new AttrUserValuesRequest({
-            fields: new AttrUserValuesFields({valueText: true}),
-            itemId: itemID,
-            language: this.#languageService.language,
-            userId: userID || undefined,
-          }),
-        )
+      this.#valuesApi
+        .userValues({
+          fields: {valueText: true},
+          itemId: itemID,
+          language: this.#languageService.language,
+          userId: userID || undefined,
+        })
         .pipe(map((response) => response.items ?? [])),
   });
 

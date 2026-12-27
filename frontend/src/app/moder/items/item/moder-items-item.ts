@@ -5,7 +5,6 @@ import {ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject,
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {
-  GetTreeRequest,
   ItemFields,
   ItemParentCacheListOptions,
   ItemRequest,
@@ -14,10 +13,10 @@ import {
   PictureItemListOptions,
   PictureListOptions,
   PicturesRequest,
-  SetUserItemSubscriptionRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -66,6 +65,7 @@ export class ModerItemsItem {
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
+  readonly #details = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
@@ -231,9 +231,7 @@ export class ModerItemsItem {
         ? of(undefined)
         : defer(() => {
             const item = params;
-            return defer(() =>
-              this.#itemsClient.getTree(new GetTreeRequest({id: item.id, language: this.#languageService.language})),
-            );
+            return defer(() => this.#details.tree(item.id, this.#languageService.language));
           }),
   });
   protected readonly tree = computed(() => (this.treeResource.hasValue() ? this.treeResource.value() : undefined));
@@ -265,9 +263,7 @@ export class ModerItemsItem {
     this.subscribing.set(true);
     const subscribed = !item.subscription;
     try {
-      await firstValueFrom(
-        this.#itemsClient.setUserItemSubscription(new SetUserItemSubscriptionRequest({itemId: item.id, subscribed})),
-      );
+      await firstValueFrom(this.#details.subscribe(item.id, subscribed));
       const current = this.item();
       if (current?.id === item.id) {
         current.subscription = subscribed;

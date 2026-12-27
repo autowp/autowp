@@ -3,11 +3,10 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {environment} from '@environment/environment';
-import {MeRequest, UserFields} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {UsersApi} from '@services/users-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {map} from 'rxjs';
 
@@ -20,13 +19,10 @@ import {map} from 'rxjs';
 export class AccountEmail implements OnInit {
   readonly #auth = inject(AuthService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #usersClient = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
   protected readonly emailResource = rxResource({
     params: () => this.#auth.account() ?? undefined,
-    stream: () =>
-      this.#usersClient
-        .me(new MeRequest({fields: new UserFields({email: true})}))
-        .pipe(map((response) => response.email)),
+    stream: () => this.#usersApi.me({email: true}).pipe(map((response) => response.email)),
   });
 
   protected readonly changeEmailUrl =

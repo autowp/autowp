@@ -1,15 +1,14 @@
 import type {OnInit} from '@angular/core';
 
 import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
-import {DeleteUserRequest} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {UsersApi} from '@services/users-api';
 import {browserWindow} from '@utils/browser-window';
-import {hasGrpcStatus} from 'app/grpc';
+import {hasJsonStatus} from 'app/grpc';
 import {StatusCode} from 'grpc-web-client/statuscode';
 import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
@@ -30,7 +29,7 @@ export class AccountDelete implements OnInit {
   readonly #language = inject(LanguageService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
-  readonly #usersGrpc = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
   readonly #window = browserWindow();
   protected readonly user = this.#auth.user;
   protected readonly pending = signal(false);
@@ -68,9 +67,9 @@ export class AccountDelete implements OnInit {
     if (this.confirmedUser() !== user.id) return;
     this.pending.set(true);
     try {
-      await firstValueFrom(this.#usersGrpc.deleteUser(new DeleteUserRequest({userId: user.id})));
+      await firstValueFrom(this.#usersApi.removeUser(user.id));
     } catch (error: unknown) {
-      if (hasGrpcStatus(error, StatusCode.FAILED_PRECONDITION)) this.confirmedUser.set(null);
+      if (hasJsonStatus(error, StatusCode.FAILED_PRECONDITION)) this.confirmedUser.set(null);
       this.#toastService.handleError(error);
       this.pending.set(false);
       return;

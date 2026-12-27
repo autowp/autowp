@@ -9,7 +9,6 @@ import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {UserService} from '@services/user';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
-import {timestampToDate} from '@utils/timestamp';
 import {getUnitAbbrTranslation} from '@utils/translations';
 import {map} from 'rxjs';
 
@@ -37,10 +36,10 @@ export class CarsAttrsChangeLogRow implements OnInit {
 
   // A required input isn't readable at construction time, so (like Comments) these
   // resources are built in ngOnInit() with an explicit injector rather than as field initializers.
-  readonly userValue = input.required<AttrUserValue>();
+  readonly userValue = input.required<AttrUserValue.AsProtobufJSON>();
 
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
-  protected readonly date = computed(() => timestampToDate(this.userValue().updateTime));
+  protected readonly date = computed(() => this.userValue().updateTime);
 
   protected itemResource!: ResourceRef<Item | undefined>;
   protected pathResource!: ResourceRef<string[] | undefined>;

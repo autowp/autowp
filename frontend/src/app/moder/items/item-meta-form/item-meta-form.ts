@@ -143,7 +143,7 @@ function localizeInherited(parentIsConcept: null | ParentIsConcept) {
   return parentIsConcept.isConcept ? $localize`inherited (yes)` : $localize`inherited (no)`;
 }
 
-function specsToPlain(options: Spec[], deep: number): ItemMetaFormAPISpec[] {
+function specsToPlain(options: Spec.AsProtobufJSON[], deep: number): ItemMetaFormAPISpec[] {
   const result: ItemMetaFormAPISpec[] = [];
   for (const item of options) {
     result.push({

@@ -1,21 +1,21 @@
-import type {MessageSummary} from '@grpc/spec.pb';
+import type {Message, MessageNewCount, MessageSummary, MessagingGetMessagesResponse} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
+import {HttpClient} from '@angular/common/http';
 import {computed, inject, Service, signal} from '@angular/core';
 import {rxResource, toObservable, toSignal} from '@angular/core/rxjs-interop';
 import {PRIMARY_OUTLET, Router} from '@angular/router';
-import {CreateMessageRequest, Message, MessagingClearFolder, MessagingDeleteMessage} from '@grpc/spec.pb';
-import {MessagingClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
 import {auditTime, finalize, map, scan} from 'rxjs';
 
+import {API_ORIGIN} from './api-origin';
 import {AuthService} from './auth-service';
 import {MessagingWebSocketService} from './messaging-ws.service';
 
 @Service()
 export class MessageService {
   readonly #auth = inject(AuthService);
-  readonly #messagingClient = inject(MessagingClient);
+  readonly #http = inject(HttpClient);
+  readonly #base = inject(API_ORIGIN) + '/api/v3/messaging';
   readonly #ws = inject(MessagingWebSocketService);
 
   readonly #router = inject(Router);
@@ -51,19 +51,28 @@ export class MessageService {
       const full = this.#inAccount();
       return account && full !== undefined ? {account, full, changed: this.#countsRevision()} : undefined;
     },
-    stream: ({params}): Observable<{count: number; summary: MessageSummary | undefined}> =>
+    stream: ({params}): Observable<{count: number; summary: MessageSummary.AsProtobufJSON | undefined}> =>
       params.full
-        ? this.#messagingClient
-            .getMessagesSummary(new Empty())
+        ? this.#http
+            .get<MessageSummary.AsProtobufJSON>(this.#base + '/messages-summary', {transferCache: false})
             .pipe(map((summary) => ({summary, count: summary.inboxNewCount + summary.systemNewCount})))
-        : this.#messagingClient.getMessagesNewCount(new Empty()).pipe(map(({count}) => ({summary: undefined, count}))),
+        : this.#http
+            .get<MessageNewCount.AsProtobufJSON>(this.#base + '/messages-new-count', {transferCache: false})
+            .pipe(map(({count}) => ({summary: undefined, count}))),
   });
 
   public changed(folder: string) {
     return this.#local() + (folder === 'system' ? this.#system() : this.#personal());
   }
 
-  public seen(messages: Message[]) {
+  public messages$(folder: string, page: number, userId?: string) {
+    return this.#http.get<MessagingGetMessagesResponse.AsProtobufJSON>(this.#base + '/messages', {
+      params: {folder, page, clientId: this.clientId, ...(userId && {userId})},
+      transferCache: false,
+    });
+  }
+
+  public seen(messages: Message.AsProtobufJSON[]) {
     if (messages.some((message) => message.isNew)) this.#read.update((value) => value + 1);
   }
 
@@ -75,29 +84,20 @@ export class MessageService {
   }
 
   public clearFolder$(folder: string): Observable<object> {
-    return this.#messagingClient
-      .clearFolder(new MessagingClearFolder({folder, clientId: this.clientId}))
+    return this.#http
+      .delete(this.#base + '/folders/' + encodeURIComponent(folder) + '/messages', {params: {clientId: this.clientId}})
       .pipe(finalize(this.changedLocally()));
   }
 
   public deleteMessage$(messageId: string): Observable<object> {
-    return this.#messagingClient
-      .deleteMessage(new MessagingDeleteMessage({messageId, clientId: this.clientId}))
+    return this.#http
+      .delete(this.#base + '/messages/' + encodeURIComponent(messageId), {params: {clientId: this.clientId}})
       .pipe(finalize(this.changedLocally()));
   }
 
   public send$(userId: string, text: string, requestId: string): Observable<object> {
-    return this.#messagingClient
-      .createMessage(
-        new CreateMessageRequest({
-          requestId,
-          clientId: this.clientId,
-          message: new Message({
-            text: text,
-            toUserId: userId,
-          }),
-        }),
-      )
+    return this.#http
+      .post(this.#base + '/messages', {requestId, clientId: this.clientId, message: {text, toUserId: userId}})
       .pipe(finalize(this.changedLocally()));
   }
 }

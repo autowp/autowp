@@ -6,28 +6,30 @@
 пропускаем. При равном числе потребителей начинаем с простых публичных запросов.
 После переноса проверяем, остались ли вызовы метода через gRPC-Web.
 
-Angular может получить статью по HTTP,
-профиль автора и комментарии — через gRPC-Web. У широко используемого метода вроде
-`GetUser` могут одновременно быть клиенты обоих видов. Серверный контракт и реализация
-метода остаются общими.
+Один экран может использовать оба транспорта. Например, карточка фотографии получает саму
+фотографию через gRPC-Web, а ссылки и результат голосования через JSON.
+
+В текущую очередь миграции входят методы, в запросах и ответах которых нет объектов
+`Item`, `Picture`, `PictureItem`, `ItemParent` и `ItemVehicleType`, в том числе во вложенных
+сообщениях. Операции над тремя видами связей также отложены, даже если принимают только ID.
 
 ## Что уже переведено
 
 | RPC | Экран | HTTP-запрос | Что ещё использует gRPC-Web |
 | --- | --- | --- | --- |
-| `Articles.GetList` | Список статей | `GET /api/v3/articles?page=1&limit=10` | Профили авторов |
+| `Articles.GetList` | Список статей | `GET /api/v3/articles?page=1&limit=10` | — |
 | `Autowp.CreateFeedback`, `Autowp.GetReCaptchaConfig` | Обратная связь | `POST /api/v3/feedback?requestId=…`, `GET /api/v3/autowp/recaptcha-config` | — |
-| `Articles.GetItemByCatname` | Карточка статьи | `GET /api/v3/articles/{catname}` | Профили авторов |
+| `Articles.GetItemByCatname` | Карточка статьи | `GET /api/v3/articles/{catname}` | — |
 | `Achievements.GetAchievementStats` | Каталог достижений | `GET /api/v3/achievements/statistics` | — |
-| `Achievements.GetUserAchievements` | Награды и прогресс в профиле | `GET /api/v3/users/{user_id}/achievements` | Данные профиля |
-| `Statistics.GetAboutData` | О проекте | `GET /api/v3/project` | Профили участников |
-| `Donations.GetTransactions` | Журнал пожертвований и блок на главной | `GET /api/v3/donations/transactions` | Профили жертвователей |
+| `Achievements.GetUserAchievements` | Награды и прогресс в профиле | `GET /api/v3/users/{user_id}/achievements` | — |
+| `Statistics.GetAboutData` | О проекте | `GET /api/v3/project` | — |
+| `Donations.GetTransactions` | Журнал пожертвований и блок на главной | `GET /api/v3/donations/transactions` | — |
 | `Donations.GetVODData` | Календарь платного выбора автомобиля дня и проверка перед оплатой | `GET /api/v3/donations/vehicle-of-the-day` | Проверка автомобиля |
-| `Statistics.GetPulse` | Пульс | `GET /api/v3/statistics/pulse?period=MONTH` | Профили участников |
+| `Statistics.GetPulse` | Пульс | `GET /api/v3/statistics/pulse?period=MONTH` | — |
 | `Attrs.GetChartParameters`, `Attrs.GetChartData` | Графики характеристик | `GET /api/v3/specification-charts`, `GET /api/v3/specification-charts/{id}` | — |
-| `Items.GetSpecs` | Справочник спецификаций | `GET /api/v3/items/specs` | `SpecService` ещё вызывает этот RPC для двух форм модерации |
+| `Items.GetSpecs` | Справочник спецификаций | `GET /api/v3/items/specs` | — |
 | `Map.GetPoints` | Карта, режим «Объекты» | `GET /api/v3/map/objects?bounds=…&language=ru` | — |
-| `Autowp.GetTimezones` | Часовые пояса в профиле | `GET /api/v3/timezones` | Остальные настройки профиля |
+| `Autowp.GetTimezones` | Часовые пояса в профиле | `GET /api/v3/timezones` | — |
 | `Pictures.GetPerspectivePages` | Справочник ракурсов модератора | `GET /api/v3/pictures/perspective-pages` | — |
 | `Items.GetBrandVehicleTypes` | Фильтр хронологического списка бренда | `GET /api/v3/brands/{brand_id}/vehicle-types` | Поиск бренда и список автомобилей |
 | `Items.GetTopCategoriesList` | Категории на главной | `GET /api/v3/categories/top?language=ru` | Новинки во всплывающем списке |
@@ -36,7 +38,26 @@ Angular может получить статью по HTTP,
 | `Items.GetTopTwinsBrandsList` | Блок «Близнецы» на главной | `GET /api/v3/twins/brands/top?language=ru` | — |
 | `Votings.GetVoting` | Страница опроса | `GET /api/v3/votings/{id}` | — |
 | `Votings.Vote` | Отправка голоса | `POST /api/v3/votings/{id}/votes` | — |
-| `Votings.GetVotingVariantVotes` | Кто голосовал | `GET /api/v3/voting-variants/{id}/voters?afterUserId=…` | Профили участников |
+| `Votings.GetVotingVariantVotes` | Кто голосовал | `GET /api/v3/voting-variants/{id}/voters?afterUserId=…` | — |
+
+## Личный кабинет, форум и модерация
+
+| Область | Что получает или меняет фронтенд через JSON |
+| --- | --- |
+| Пользователи и контакты | Профиль, поиск и пакетная загрузка имён, настройки, аватар, привязанные аккаунты, контакты, блокировки и согласия |
+| Личные сообщения | Папки и счётчики, отправка с ключом повтора, удаление письма и очистка папки |
+| Форум | Темы, разделы, создание, перенос и смена статуса темы |
+| Модерация | Сводка меню, данные IP, источники трафика, списки разрешённых адресов и блокировок |
+| Характеристики и каталог | Пользовательские значения и конфликты, дерево, внешние ссылки, переводы, подписка и пересчёт наследования |
+| Фотографии | Учёт просмотров, голосование и шаблоны, операции над файлом, решение по замене и совпадению, счётчики кабинета |
+| SSR | Перенаправление с короткой ссылки на снимок запрашивает канонический маршрут через JSON с прежним двухсекундным тайм-аутом |
+
+В PATCH темы исходные раздел и статус идут в query, а новое значение — в теле.
+Для контактов аналогично передаём `expectedContactsRevision`. Во всех трёх редакторах
+(тема, профиль, источник трафика) шлюз выводит маску из JSON-тела PATCH.
+Личные письма, почту и сводки модератора запрещено помещать в общий HTTP-кэш.
+Для компонентов, которые также получают встроенные профили по gRPC-Web, преобразование
+профиля из JSON в общую модель сосредоточено в `UsersApi`.
 
 ## Обсуждения
 
@@ -144,8 +165,8 @@ Angular может получить статью по HTTP,
   доступа нужно проверить передачу личности, полномочий и остальных обязательных проверок.
 - Для чтения JSON в Angular используем `httpResource` со сгенерированным типом
   `AsProtobufJSON`. Общая функция `publicApiResource` задаёт адрес и режим авторизации
-  публичного GET. Производные данные вычисляем через `computed`. У зависимого запроса
-  профилей через gRPC-Web остаётся свой `rxResource`; отправка формы использует
+  публичного GET. Производные данные вычисляем через `computed`. Для чтений, которым нужны отмена, пакетирование или обработка нескольких ответов,
+  сохраняем RxJS. Отправка формы использует
   `HttpClient.post` по действию пользователя.
   Имена полей — camelCase, идентификаторы int64 приходят строками, время — строкой RFC 3339.
   Список и карточка публичны, поэтому запросы обходятся без обновления токена Keycloak.

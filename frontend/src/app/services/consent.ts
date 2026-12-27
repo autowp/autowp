@@ -1,6 +1,8 @@
+import type {RecordConsentRequest} from '@grpc/spec.pb';
+
+import {HttpClient} from '@angular/common/http';
 import {computed, DestroyRef, inject, Service, signal} from '@angular/core';
-import {RecordConsentRequest} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
+import {API_ORIGIN} from '@services/api-origin';
 import {browserWindow} from '@utils/browser-window';
 import Keycloak from 'keycloak-js';
 
@@ -34,7 +36,8 @@ export class ConsentService {
   static readonly STORAGE_KEY = 'cookie-consent';
 
   readonly #keycloak = inject(Keycloak);
-  readonly #usersClient = inject(UsersClient);
+  readonly #http = inject(HttpClient);
+  readonly #base = inject(API_ORIGIN) + '/api/v3';
 
   readonly #window = browserWindow();
   readonly #decision = signal<ConsentDecision | null>(this.#read());
@@ -122,8 +125,11 @@ export class ConsentService {
       return;
     }
 
-    this.#usersClient
-      .recordConsent(new RecordConsentRequest({analytics: decision.analytics, policyVersion: decision.version}))
+    this.#http
+      .post(this.#base + '/account/consents', {
+        analytics: decision.analytics,
+        policyVersion: decision.version,
+      } satisfies RecordConsentRequest.AsProtobufJSON)
       .subscribe({
         error: () => {
           // Best-effort accountability copy; the localStorage record is what actually gates GA.

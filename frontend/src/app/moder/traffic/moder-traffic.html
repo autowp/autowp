@@ -74,7 +74,7 @@
                   <code>{{ blocked.network }}</code>
                   @if (blocked.ban; as ban) {
                     @if (ban.until; as until) {
-                      <div><ng-container i18n>until</ng-container>&ngsp;{{ until.toDate() | date: 'medium' }}</div>
+                      <div><ng-container i18n>until</ng-container>&ngsp;{{ until | date: 'medium' }}</div>
                     }
                     <div>{{ ban.reason }}</div>
                   }
@@ -138,7 +138,7 @@
                   <code>{{ blocked.network }}</code>
                   @if (blocked.ban; as ban) {
                     @if (ban.until; as until) {
-                      <div><ng-container i18n>until</ng-container>&ngsp;{{ until.toDate() | date: 'medium' }}</div>
+                      <div><ng-container i18n>until</ng-container>&ngsp;{{ until | date: 'medium' }}</div>
                     }
                     <div>{{ ban.reason }}</div>
                   }
@@ -178,7 +178,7 @@
           <code>{{ blocked.network }}</code>
           @if (blocked.ban; as ban) {
             @if (ban.until; as until) {
-              <div><ng-container i18n>until</ng-container>&ngsp;{{ until.toDate() | date: 'medium' }}</div>
+              <div><ng-container i18n>until</ng-container>&ngsp;{{ until | date: 'medium' }}</div>
             }
             <div>{{ ban.reason }}</div>
           }
@@ -231,7 +231,7 @@
           @if (item.item.ban) {
             <div>
               @if (item.item.ban.until; as date) {
-                <ng-container i18n>until</ng-container>&ngsp;{{ date.toDate() | date: 'medium' }}
+                <ng-container i18n>until</ng-container>&ngsp;{{ date | date: 'medium' }}
               }
               @if (item.item.ban.byUser) {
                 <span>

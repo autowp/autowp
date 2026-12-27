@@ -18,7 +18,9 @@ import "google/type/latlng.proto";
 option go_package = "github.com/autowp/goautowp/api/pb";
 
 service Autowp {
-  rpc GetModerationSummary(GetModerationSummaryRequest) returns (GetModerationSummaryResponse) {}
+  rpc GetModerationSummary(GetModerationSummaryRequest) returns (GetModerationSummaryResponse) {
+    option (google.api.http) = {get: "/v3/moderation/summary"};
+  }
   rpc CreateFeedback(CreateFeedbackRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {
       post: "/v3/feedback"
@@ -26,7 +28,7 @@ service Autowp {
     };
   }
   rpc GetIP(GetIPRequest) returns (IP) {
-    option (google.api.http) = {get: "/v3/autowp/ip/{ip_address}"};
+    option (google.api.http) = {get: "/v3/traffic/ip"};
   }
   rpc GetReCaptchaConfig(google.protobuf.Empty) returns (ReCaptchaConfig) {
     option (google.api.http) = {get: "/v3/autowp/recaptcha-config"};
@@ -101,15 +103,39 @@ service Autowp {
 }
 
 service Forums {
-  rpc GetUserSummary(google.protobuf.Empty) returns (ForumsUserSummary) {}
-  rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse) {}
-  rpc UpdateTopic(UpdateTopicRequest) returns (google.protobuf.Empty) {}
-  rpc GetTheme(GetThemeRequest) returns (Theme) {}
-  rpc ListThemes(ListThemesRequest) returns (ListThemesResponse) {}
-  rpc GetTopic(GetTopicRequest) returns (Topic) {}
-  rpc GetLastTopic(GetThemeRequest) returns (Topic) {}
-  rpc GetLastMessage(GetTopicRequest) returns (CommentMessage) {}
-  rpc ListTopics(ListTopicsRequest) returns (ListTopicsResponse) {}
+  rpc GetUserSummary(google.protobuf.Empty) returns (ForumsUserSummary) {
+    option (google.api.http) = {get: "/v3/forums/me/summary"};
+  }
+  rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse) {
+    option (google.api.http) = {
+      post: "/v3/forums/topics"
+      body: "*"
+    };
+  }
+  rpc UpdateTopic(UpdateTopicRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/v3/forums/topics/{topic.id}"
+      body: "topic"
+    };
+  }
+  rpc GetTheme(GetThemeRequest) returns (Theme) {
+    option (google.api.http) = {get: "/v3/forums/sections/{id}"};
+  }
+  rpc ListThemes(ListThemesRequest) returns (ListThemesResponse) {
+    option (google.api.http) = {get: "/v3/forums/sections"};
+  }
+  rpc GetTopic(GetTopicRequest) returns (Topic) {
+    option (google.api.http) = {get: "/v3/forums/topics/{id}"};
+  }
+  rpc GetLastTopic(GetThemeRequest) returns (Topic) {
+    option (google.api.http) = {get: "/v3/forums/sections/{id}/last-topic"};
+  }
+  rpc GetLastMessage(GetTopicRequest) returns (CommentMessage) {
+    option (google.api.http) = {get: "/v3/forums/topics/{id}/last-message"};
+  }
+  rpc ListTopics(ListTopicsRequest) returns (ListTopicsResponse) {
+    option (google.api.http) = {get: "/v3/forums/topics"};
+  }
 }
 
 service Articles {
@@ -143,15 +169,42 @@ service Traffic {
   rpc GetTrafficTop(google.protobuf.Empty) returns (TrafficTopResponse) {
     option (google.api.http) = {get: "/v3/traffic/top"};
   }
-  rpc GetTrafficNetworks(google.protobuf.Empty) returns (TrafficNetworksResponse) {}
-  rpc GetTrafficNetworkIPs(GetTrafficNetworkIPsRequest) returns (TrafficTopResponse) {}
-  rpc CreateTrafficNetworkBan(CreateTrafficNetworkBanRequest) returns (google.protobuf.Empty) {}
-  rpc DeleteTrafficNetworkBan(DeleteTrafficNetworkBanRequest) returns (google.protobuf.Empty) {}
-  rpc CreateTrafficSource(CreateTrafficSourceRequest) returns (google.protobuf.Empty) {}
-  rpc UpdateTrafficSource(UpdateTrafficSourceRequest) returns (google.protobuf.Empty) {}
-  rpc DeleteTrafficSource(DeleteTrafficSourceRequest) returns (google.protobuf.Empty) {}
-  rpc GetTrafficSources(google.protobuf.Empty) returns (TrafficSourcesResponse) {}
-  rpc GetTrafficSourceIPs(GetTrafficSourceIPsRequest) returns (TrafficTopResponse) {}
+  rpc GetTrafficNetworks(google.protobuf.Empty) returns (TrafficNetworksResponse) {
+    option (google.api.http) = {get: "/v3/traffic/networks"};
+  }
+  rpc GetTrafficNetworkIPs(GetTrafficNetworkIPsRequest) returns (TrafficTopResponse) {
+    option (google.api.http) = {get: "/v3/traffic/network-addresses"};
+  }
+  rpc CreateTrafficNetworkBan(CreateTrafficNetworkBanRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/traffic/network-bans"
+      body: "*"
+    };
+  }
+  rpc DeleteTrafficNetworkBan(DeleteTrafficNetworkBanRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/traffic/network-bans"};
+  }
+  rpc CreateTrafficSource(CreateTrafficSourceRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/traffic/sources"
+      body: "source"
+    };
+  }
+  rpc UpdateTrafficSource(UpdateTrafficSourceRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/v3/traffic/sources/{source.id}"
+      body: "source"
+    };
+  }
+  rpc DeleteTrafficSource(DeleteTrafficSourceRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/traffic/sources/{id}"};
+  }
+  rpc GetTrafficSources(google.protobuf.Empty) returns (TrafficSourcesResponse) {
+    option (google.api.http) = {get: "/v3/traffic/sources"};
+  }
+  rpc GetTrafficSourceIPs(GetTrafficSourceIPsRequest) returns (TrafficTopResponse) {
+    option (google.api.http) = {get: "/v3/traffic/sources/{source_id}/addresses"};
+  }
   rpc GetTrafficWhitelistItems(GetTrafficWhitelistItemsRequest) returns (TrafficWhitelistItems) {
     option (google.api.http) = {get: "/v3/traffic/whitelist"};
   }
@@ -176,24 +229,69 @@ service Contacts {
 }
 
 service Users {
-  rpc DeleteUser(DeleteUserRequest) returns (google.protobuf.Empty) {}
-  rpc GetUser(GetUserRequest) returns (User) {
-    option (google.api.http) = {get: "/v3/users/{user_id}"};
+  rpc DeleteUser(DeleteUserRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/users/{user_id}/deletion"
+      body: "*"
+    };
   }
-  rpc Me(MeRequest) returns (User) {}
-  rpc UpdateUser(UpdateUserRequest) returns (google.protobuf.Empty) {}
-  rpc GetUserPreferences(UserPreferencesRequest) returns (UserPreferencesResponse) {}
-  rpc DisableUserCommentsNotifications(UserPreferencesRequest) returns (google.protobuf.Empty) {}
-  rpc EnableUserCommentsNotifications(UserPreferencesRequest) returns (google.protobuf.Empty) {}
-  rpc AddUserToBlacklist(UserPreferencesRequest) returns (google.protobuf.Empty) {}
-  rpc RemoveUserFromBlacklist(UserPreferencesRequest) returns (google.protobuf.Empty) {}
-  rpc GetBlacklistedUsers(google.protobuf.Empty) returns (UsersResponse) {}
-  rpc GetUsers(UsersRequest) returns (UsersResponse) {}
-  rpc GetAccounts(google.protobuf.Empty) returns (AccountsResponse) {}
-  rpc DeleteUserAccount(DeleteUserAccountRequest) returns (google.protobuf.Empty) {}
-  rpc DeleteUserPhoto(DeleteUserPhotoRequest) returns (google.protobuf.Empty) {}
-  rpc RecordConsent(RecordConsentRequest) returns (google.protobuf.Empty) {}
-  rpc AcceptTerms(AcceptTermsRequest) returns (google.protobuf.Empty) {}
+  rpc GetUser(GetUserRequest) returns (User) {
+    option (google.api.http) = {
+      get: "/v3/users/{user_id}"
+      additional_bindings: {get: "/v3/users/lookup"}
+    };
+  }
+  rpc Me(MeRequest) returns (User) {
+    option (google.api.http) = {get: "/v3/users/me"};
+  }
+  rpc UpdateUser(UpdateUserRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      patch: "/v3/users/{user.id}"
+      body: "user"
+    };
+  }
+  rpc GetUserPreferences(UserPreferencesRequest) returns (UserPreferencesResponse) {
+    option (google.api.http) = {get: "/v3/users/{user_id}/preferences"};
+  }
+  rpc DisableUserCommentsNotifications(UserPreferencesRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/users/{user_id}/comment-notifications"};
+  }
+  rpc EnableUserCommentsNotifications(UserPreferencesRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {put: "/v3/users/{user_id}/comment-notifications"};
+  }
+  rpc AddUserToBlacklist(UserPreferencesRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {put: "/v3/account/blacklist/{user_id}"};
+  }
+  rpc RemoveUserFromBlacklist(UserPreferencesRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/account/blacklist/{user_id}"};
+  }
+  rpc GetBlacklistedUsers(google.protobuf.Empty) returns (UsersResponse) {
+    option (google.api.http) = {get: "/v3/account/blacklist"};
+  }
+  rpc GetUsers(UsersRequest) returns (UsersResponse) {
+    option (google.api.http) = {get: "/v3/users"};
+  }
+  rpc GetAccounts(google.protobuf.Empty) returns (AccountsResponse) {
+    option (google.api.http) = {get: "/v3/account/identities"};
+  }
+  rpc DeleteUserAccount(DeleteUserAccountRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/account/identities/{id}"};
+  }
+  rpc DeleteUserPhoto(DeleteUserPhotoRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/users/{id}/avatar"};
+  }
+  rpc RecordConsent(RecordConsentRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/account/consents"
+      body: "*"
+    };
+  }
+  rpc AcceptTerms(AcceptTermsRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/account/terms-acceptance"
+      body: "*"
+    };
+  }
 }
 
 enum UserRatingKind {
@@ -228,19 +326,27 @@ service Rating {
   rpc GetUserPicturesRating(google.protobuf.Empty) returns (UsersRatingResponse) {
     option (google.api.http) = {get: "/v3/ratings/users/pictures"};
   }
-  rpc GetUserPicturesRatingBrands(UserRatingDetailsRequest) returns (UserRatingBrandsResponse) {}
+  rpc GetUserPicturesRatingBrands(UserRatingDetailsRequest) returns (UserRatingBrandsResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/{user_id}/picture-brands"};
+  }
   rpc GetUserCommentsRating(google.protobuf.Empty) returns (UsersRatingResponse) {
     option (google.api.http) = {get: "/v3/ratings/users/comments"};
   }
-  rpc GetUserCommentsRatingFans(UserRatingDetailsRequest) returns (GetUserRatingFansResponse) {}
+  rpc GetUserCommentsRatingFans(UserRatingDetailsRequest) returns (GetUserRatingFansResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/{user_id}/comment-fans"};
+  }
   rpc GetUserPictureLikesRating(google.protobuf.Empty) returns (UsersRatingResponse) {
     option (google.api.http) = {get: "/v3/ratings/users/picture-likes"};
   }
-  rpc GetUserPictureLikesRatingFans(UserRatingDetailsRequest) returns (GetUserRatingFansResponse) {}
+  rpc GetUserPictureLikesRatingFans(UserRatingDetailsRequest) returns (GetUserRatingFansResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/{user_id}/picture-fans"};
+  }
   rpc GetUserSpecsRating(google.protobuf.Empty) returns (UsersRatingResponse) {
     option (google.api.http) = {get: "/v3/ratings/users/specifications"};
   }
-  rpc GetUserSpecsRatingBrands(UserRatingDetailsRequest) returns (UserRatingBrandsResponse) {}
+  rpc GetUserSpecsRatingBrands(UserRatingDetailsRequest) returns (UserRatingBrandsResponse) {
+    option (google.api.http) = {get: "/v3/ratings/users/{user_id}/specification-brands"};
+  }
 }
 
 service Items {
@@ -277,23 +383,58 @@ service Items {
   rpc GetItemsFirstChars(ItemsFirstCharsRequest) returns (AlphaResponse) {
     option (google.api.http) = {get: "/v3/catalogue/initials"};
   }
-  rpc GetTree(GetTreeRequest) returns (TreeItem) {}
+  rpc GetTree(GetTreeRequest) returns (TreeItem) {
+    option (google.api.http) = {get: "/v3/items/{id}/tree"};
+  }
   rpc GetContentLanguages(google.protobuf.Empty) returns (ContentLanguages) {
     option (google.api.http) = {get: "/v3/catalogue/languages"};
   }
-  rpc GetItemLink(ItemLinksRequest) returns (ItemLink) {}
-  rpc GetItemLinks(ItemLinksRequest) returns (ItemLinks) {}
-  rpc DeleteItemLink(ItemLinkRequest) returns (google.protobuf.Empty) {}
-  rpc CreateItemLink(ItemLink) returns (CreateItemLinkResponse) {}
-  rpc UpdateItemLink(ItemLink) returns (google.protobuf.Empty) {}
+  rpc GetItemLink(ItemLinksRequest) returns (ItemLink) {
+    option (google.api.http) = {get: "/v3/catalogue/links/{options.id}"};
+  }
+  rpc GetItemLinks(ItemLinksRequest) returns (ItemLinks) {
+    option (google.api.http) = {get: "/v3/catalogue/links"};
+  }
+  rpc DeleteItemLink(ItemLinkRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/catalogue/links/{id}"};
+  }
+  rpc CreateItemLink(ItemLink) returns (CreateItemLinkResponse) {
+    option (google.api.http) = {
+      post: "/v3/catalogue/links"
+      body: "*"
+    };
+  }
+  rpc UpdateItemLink(ItemLink) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/catalogue/links/{id}"
+      body: "*"
+    };
+  }
   rpc GetItemVehicleTypes(GetItemVehicleTypesRequest) returns (GetItemVehicleTypesResponse) {}
   rpc GetItemVehicleType(ItemVehicleTypeRequest) returns (ItemVehicleType) {}
   rpc CreateItemVehicleType(ItemVehicleType) returns (google.protobuf.Empty) {}
   rpc DeleteItemVehicleType(ItemVehicleTypeRequest) returns (google.protobuf.Empty) {}
-  rpc GetItemLanguages(GetItemLanguagesRequest) returns (ItemLanguages) {}
-  rpc SaveItemLanguages(SaveItemLanguagesRequest) returns (SaveItemLanguagesResponse) {}
-  rpc SaveItemLinks(SaveItemLinksRequest) returns (SaveItemLinksResponse) {}
-  rpc UpdateItemLanguage(ItemLanguage) returns (google.protobuf.Empty) {}
+  rpc GetItemLanguages(GetItemLanguagesRequest) returns (ItemLanguages) {
+    option (google.api.http) = {get: "/v3/items/{item_id}/translations"};
+  }
+  rpc SaveItemLanguages(SaveItemLanguagesRequest) returns (SaveItemLanguagesResponse) {
+    option (google.api.http) = {
+      patch: "/v3/items/{item_id}/translations"
+      body: "*"
+    };
+  }
+  rpc SaveItemLinks(SaveItemLinksRequest) returns (SaveItemLinksResponse) {
+    option (google.api.http) = {
+      patch: "/v3/items/{item_id}/links"
+      body: "*"
+    };
+  }
+  rpc UpdateItemLanguage(ItemLanguage) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/items/{item_id}/translations/{language}"
+      body: "*"
+    };
+  }
   rpc GetItemParentLanguages(GetItemParentLanguagesRequest) returns (ItemParentLanguages) {}
   rpc SetItemParentLanguage(ItemParentLanguage) returns (google.protobuf.Empty) {}
   rpc GetStats(google.protobuf.Empty) returns (StatsResponse) {
@@ -307,8 +448,15 @@ service Items {
   rpc UpdateItemParent(UpdateItemParentRequest) returns (UpdateItemParentResponse) {}
   rpc DeleteItemParent(DeleteItemParentRequest) returns (google.protobuf.Empty) {}
   rpc MoveItemParent(MoveItemParentRequest) returns (google.protobuf.Empty) {}
-  rpc RefreshInheritance(RefreshInheritanceRequest) returns (google.protobuf.Empty) {}
-  rpc SetUserItemSubscription(SetUserItemSubscriptionRequest) returns (google.protobuf.Empty) {}
+  rpc RefreshInheritance(RefreshInheritanceRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {post: "/v3/items/{item_id}/inheritance-refresh"};
+  }
+  rpc SetUserItemSubscription(SetUserItemSubscriptionRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/items/{item_id}/subscription"
+      body: "*"
+    };
+  }
   rpc GetCataloguePath(GetCataloguePathRequest) returns (GetCataloguePathResponse) {}
   rpc GetPath(PathRequest) returns (PathResponse) {}
   rpc GetAlpha(google.protobuf.Empty) returns (AlphaResponse) {
@@ -412,32 +560,74 @@ service Map {
 }
 
 service Pictures {
-  rpc View(PicturesViewRequest) returns (google.protobuf.Empty) {}
-  rpc Vote(PicturesVoteRequest) returns (PicturesVoteSummary) {}
-  rpc CreateModerVoteTemplate(ModerVoteTemplate) returns (ModerVoteTemplate) {}
-  rpc DeleteModerVoteTemplate(DeleteModerVoteTemplateRequest) returns (google.protobuf.Empty) {}
-  rpc GetModerVoteTemplates(google.protobuf.Empty) returns (ModerVoteTemplates) {}
-  rpc DeleteModerVote(DeleteModerVoteRequest) returns (google.protobuf.Empty) {}
-  rpc UpdateModerVote(UpdateModerVoteRequest) returns (UpdateModerVoteResponse) {}
-  rpc GetUserSummary(google.protobuf.Empty) returns (PicturesUserSummary) {}
-  rpc Normalize(PictureIDRequest) returns (google.protobuf.Empty) {}
-  rpc Flop(PictureIDRequest) returns (google.protobuf.Empty) {}
-  rpc CorrectFileNames(PictureIDRequest) returns (google.protobuf.Empty) {}
+  rpc View(PicturesViewRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {post: "/v3/pictures/{picture_id}/views"};
+  }
+  rpc Vote(PicturesVoteRequest) returns (PicturesVoteSummary) {
+    option (google.api.http) = {
+      put: "/v3/pictures/{picture_id}/votes/me"
+      body: "*"
+    };
+  }
+  rpc CreateModerVoteTemplate(ModerVoteTemplate) returns (ModerVoteTemplate) {
+    option (google.api.http) = {
+      post: "/v3/moderation/vote-templates"
+      body: "*"
+    };
+  }
+  rpc DeleteModerVoteTemplate(DeleteModerVoteTemplateRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/moderation/vote-templates/{id}"};
+  }
+  rpc GetModerVoteTemplates(google.protobuf.Empty) returns (ModerVoteTemplates) {
+    option (google.api.http) = {get: "/v3/moderation/vote-templates"};
+  }
+  rpc DeleteModerVote(DeleteModerVoteRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/pictures/{picture_id}/moderator-votes/me"};
+  }
+  rpc UpdateModerVote(UpdateModerVoteRequest) returns (UpdateModerVoteResponse) {
+    option (google.api.http) = {
+      put: "/v3/pictures/{picture_id}/moderator-votes/me"
+      body: "*"
+    };
+  }
+  rpc GetUserSummary(google.protobuf.Empty) returns (PicturesUserSummary) {
+    option (google.api.http) = {get: "/v3/account/picture-summary"};
+  }
+  rpc Normalize(PictureIDRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {post: "/v3/pictures/{id}/normalization"};
+  }
+  rpc Flop(PictureIDRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {post: "/v3/pictures/{id}/horizontal-flip"};
+  }
+  rpc CorrectFileNames(PictureIDRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {post: "/v3/pictures/{id}/filename-correction"};
+  }
   rpc DeleteSimilar(DeleteSimilarRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {delete: "/v3/pictures/{id}/similar/{similar_picture_id}"};
   }
-  rpc Repair(PictureIDRequest) returns (google.protobuf.Empty) {}
+  rpc Repair(PictureIDRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {post: "/v3/pictures/{id}/repair"};
+  }
   rpc GetPicture(PicturesRequest) returns (Picture) {}
   rpc GetPictures(PicturesRequest) returns (PicturesList) {}
-  rpc GetPicturesPaginator(PicturesRequest) returns (Pages) {}
+  rpc GetPicturesPaginator(PicturesRequest) returns (Pages) {
+    option (google.api.http) = {
+      post: "/v3/pictures/pagination"
+      body: "*"
+    };
+  }
   rpc GetPictureItem(PictureItemsRequest) returns (PictureItem) {}
   rpc GetPictureItems(PictureItemsRequest) returns (PictureItems) {}
   rpc UpdatePictureItem(UpdatePictureItemRequest) returns (google.protobuf.Empty) {}
   rpc SetPictureItemItemID(SetPictureItemItemIDRequest) returns (google.protobuf.Empty) {}
   rpc DeletePictureItem(DeletePictureItemRequest) returns (google.protobuf.Empty) {}
   rpc CreatePictureItem(CreatePictureItemRequest) returns (google.protobuf.Empty) {}
-  rpc ClearReplacePicture(PictureIDRequest) returns (google.protobuf.Empty) {}
-  rpc AcceptReplacePicture(PictureIDRequest) returns (google.protobuf.Empty) {}
+  rpc ClearReplacePicture(PictureIDRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/pictures/{id}/replacement"};
+  }
+  rpc AcceptReplacePicture(PictureIDRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {put: "/v3/pictures/{id}/replacement/acceptance"};
+  }
   rpc UpdatePicture(UpdatePictureRequest) returns (google.protobuf.Empty) {}
   rpc GetInbox(InboxRequest) returns (Inbox) {
     option (google.api.http) = {get: "/v3/pictures/inbox"};
@@ -466,12 +656,12 @@ service Messaging {
     option (google.api.http) = {delete: "/v3/messaging/messages/{message_id}"};
   }
   rpc ClearFolder(MessagingClearFolder) returns (google.protobuf.Empty) {
-    option (google.api.http) = {delete: "/v3/messaging/clear-folder"};
+    option (google.api.http) = {delete: "/v3/messaging/folders/{folder}/messages"};
   }
   rpc CreateMessage(CreateMessageRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {
       post: "/v3/messaging/messages"
-      body: "message"
+      body: "*"
     };
   }
   rpc GetMessages(MessagingGetMessagesRequest) returns (MessagingGetMessagesResponse) {
@@ -528,11 +718,27 @@ service Attrs {
   rpc GetValues(AttrValuesRequest) returns (AttrValuesResponse) {
     option (google.api.http) = {get: "/v3/attrs/values"};
   }
-  rpc GetUserValues(AttrUserValuesRequest) returns (AttrUserValuesResponse) {}
-  rpc SetUserValues(AttrSetUserValuesRequest) returns (google.protobuf.Empty) {}
-  rpc DeleteUserValues(DeleteAttrUserValuesRequest) returns (google.protobuf.Empty) {}
-  rpc MoveUserValues(MoveAttrUserValuesRequest) returns (google.protobuf.Empty) {}
-  rpc GetConflicts(AttrConflictsRequest) returns (AttrConflictsResponse) {}
+  rpc GetUserValues(AttrUserValuesRequest) returns (AttrUserValuesResponse) {
+    option (google.api.http) = {get: "/v3/attrs/user-values"};
+  }
+  rpc SetUserValues(AttrSetUserValuesRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/attrs/user-values"
+      body: "*"
+    };
+  }
+  rpc DeleteUserValues(DeleteAttrUserValuesRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/attrs/user-values"};
+  }
+  rpc MoveUserValues(MoveAttrUserValuesRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/attrs/user-value-transfers"
+      body: "*"
+    };
+  }
+  rpc GetConflicts(AttrConflictsRequest) returns (AttrConflictsResponse) {
+    option (google.api.http) = {get: "/v3/attrs/conflicts"};
+  }
   rpc GetSpecifications(GetSpecificationsRequest) returns (GetSpecificationsResponse) {
     option (google.api.http) = {get: "/v3/items/{item_id}/specifications"};
   }
@@ -646,7 +852,7 @@ message ErrorDetails {
 }
 
 message GetAttributeRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ListAttributesRequest {
@@ -718,7 +924,7 @@ message AttrAttributeType {
 }
 
 message AttrUnitsResponse {
-  repeated AttrUnit items = 1;
+  repeated AttrUnit items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrUnit {
@@ -737,14 +943,14 @@ message AttrZone {
 }
 
 message MoveAttrUserValuesRequest {
-  int64 src_item_id = 1;
-  int64 dest_item_id = 2;
+  int64 src_item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 dest_item_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message DeleteAttrUserValuesRequest {
-  int64 attribute_id = 1;
-  int64 item_id = 2;
-  int64 user_id = 3;
+  int64 attribute_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 item_id = 2 [(google.api.field_behavior) = REQUIRED];
+  int64 user_id = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
 message AttrUserValuesFields {
@@ -752,16 +958,16 @@ message AttrUserValuesFields {
 }
 
 message AttrUserValuesRequest {
-  int64 zone_id = 1;
-  int64 user_id = 2;
-  int64 exclude_user_id = 3;
-  int64 item_id = 4;
-  string language = 5;
-  AttrUserValuesFields fields = 6;
+  int64 zone_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  int64 user_id = 2 [(google.api.field_behavior) = OPTIONAL];
+  int64 exclude_user_id = 3 [(google.api.field_behavior) = OPTIONAL];
+  int64 item_id = 4 [(google.api.field_behavior) = REQUIRED];
+  string language = 5 [(google.api.field_behavior) = OPTIONAL];
+  AttrUserValuesFields fields = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message AttrSetUserValuesRequest {
-  repeated AttrUserValue items = 1;
+  repeated AttrUserValue items = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message AttrConflictsRequest {
@@ -771,9 +977,9 @@ message AttrConflictsRequest {
     I_DISAGREE = 2;
     MINUS_WEIGHT = 3;
   }
-  Filter filter = 1;
-  int32 page = 2;
-  string language = 3;
+  Filter filter = 1 [(google.api.field_behavior) = OPTIONAL];
+  int32 page = 2 [(google.api.field_behavior) = OPTIONAL];
+  string language = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message AttrConflictValue {
@@ -790,8 +996,8 @@ message AttrConflict {
 }
 
 message AttrConflictsResponse {
-  repeated AttrConflict items = 1;
-  Pages paginator = 2;
+  repeated AttrConflict items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetSpecificationsRequest {
@@ -813,7 +1019,7 @@ message AttrUserValue {
 }
 
 message AttrUserValuesResponse {
-  repeated AttrUserValue items = 1;
+  repeated AttrUserValue items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AttrValuesRequest {
@@ -978,11 +1184,11 @@ message BrandVehicleType {
 }
 
 message DeleteContactRequest {
-  int64 user_id = 1;
+  int64 user_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GetContactRequest {
-  int64 user_id = 1;
+  int64 user_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message Image {
@@ -1068,11 +1274,11 @@ message Contact {
 }
 
 message ContactItems {
-  repeated Contact items = 1;
+  repeated Contact items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CreateContactRequest {
-  Contact contact = 1;
+  Contact contact = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CommentVoteItems {
@@ -1106,11 +1312,11 @@ message TrafficTopItem {
 }
 
 message TrafficTopResponse {
-  repeated TrafficTopItem items = 1;
+  repeated TrafficTopItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetTrafficNetworkIPsRequest {
-  string network = 1;
+  string network = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message TrafficNetworkItem {
@@ -1127,33 +1333,33 @@ message TrafficRangeBan {
 }
 
 message CreateTrafficNetworkBanRequest {
-  string network = 1;
-  int32 period_hours = 2;
+  string network = 1 [(google.api.field_behavior) = REQUIRED];
+  int32 period_hours = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message DeleteTrafficNetworkBanRequest {
-  string network = 1;
+  string network = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message TrafficNetworksResponse {
-  repeated TrafficNetworkItem items = 1;
+  repeated TrafficNetworkItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CreateTrafficSourceRequest {
-  TrafficSourceItem source = 1;
+  TrafficSourceItem source = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message UpdateTrafficSourceRequest {
-  TrafficSourceItem source = 1;
-  google.protobuf.FieldMask update_mask = 2;
+  TrafficSourceItem source = 1 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message DeleteTrafficSourceRequest {
-  string id = 1;
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GetTrafficSourceIPsRequest {
-  string source_id = 1;
+  string source_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message TrafficSourceItem {
@@ -1169,12 +1375,15 @@ message TrafficSourceItem {
 }
 
 message TrafficSourcesResponse {
-  repeated TrafficSourceItem items = 1;
+  repeated TrafficSourceItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetIPRequest {
-  string ip_address = 1 [(google.api.field_info).format = IPV4_OR_IPV6];
-  repeated string fields = 2;
+  string ip_address = 1 [
+    (google.api.field_info).format = IPV4_OR_IPV6,
+    (google.api.field_behavior) = OPTIONAL
+  ];
+  repeated string fields = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message IPRights {
@@ -1183,10 +1392,10 @@ message IPRights {
 }
 
 message IP {
-  string address = 1;
-  string hostname = 2;
-  BanItem blacklist = 3;
-  IPRights rights = 4;
+  string address = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string hostname = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  BanItem blacklist = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  IPRights rights = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CreateFeedbackRequest {
@@ -1335,11 +1544,11 @@ message GdprObjectionSourceText {
 message GetModerationSummaryRequest {}
 
 message GetModerationSummaryResponse {
-  int32 inbox = 1;
-  int32 similar = 2;
-  int32 attention = 3;
-  int32 reports = 4;
-  int32 objections = 5;
+  int32 inbox = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 similar = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 attention = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 reports = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 objections = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetGdprObjectionsRequest {
@@ -1417,19 +1626,25 @@ message AddGdprObjectionCleanupCandidateRequest {
 }
 
 message DeleteTrafficWhitelistItemRequest {
-  string ip_address = 1 [(google.api.field_info).format = IPV4_OR_IPV6];
+  string ip_address = 1 [
+    (google.api.field_info).format = IPV4_OR_IPV6,
+    (google.api.field_behavior) = REQUIRED
+  ];
 }
 
 message DeleteTrafficBlacklistItemRequest {
-  string ip_address = 1 [(google.api.field_info).format = IPV4_OR_IPV6];
+  string ip_address = 1 [
+    (google.api.field_info).format = IPV4_OR_IPV6,
+    (google.api.field_behavior) = REQUIRED
+  ];
 }
 
 message CreateTrafficBlacklistItemRequest {
-  TrafficBlacklistItem item = 1;
+  TrafficBlacklistItem item = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CreateTrafficWhitelistItemRequest {
-  TrafficWhitelistItem item = 1;
+  TrafficWhitelistItem item = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message TrafficWhitelistItem {
@@ -1449,50 +1664,50 @@ message GetTrafficWhitelistItemsRequest {
 }
 
 message TrafficWhitelistItems {
-  repeated TrafficWhitelistItem items = 1;
-  Pages paginator = 2;
+  repeated TrafficWhitelistItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ForumsUserSummary {
-  int32 subscriptionsCount = 1;
+  int32 subscriptionsCount = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetThemeRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ListTopicsRequest {
   int64 theme_id = 1 [(google.api.field_behavior) = OPTIONAL];
   int32 page = 2 [(google.api.field_behavior) = OPTIONAL];
   bool subscription = 3 [(google.api.field_behavior) = OPTIONAL];
-  bool brief = 4;
-  bool include_last_message = 5;
-  bool open_only = 6;
+  bool brief = 4 [(google.api.field_behavior) = OPTIONAL];
+  bool include_last_message = 5 [(google.api.field_behavior) = OPTIONAL];
+  bool open_only = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetTopicRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ListThemesRequest {
   int64 theme_id = 1 [(google.api.field_behavior) = OPTIONAL];
-  bool include_summary = 2;
-  bool recursive = 3;
+  bool include_summary = 2 [(google.api.field_behavior) = OPTIONAL];
+  bool recursive = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message Theme {
-  int64 id = 1;
-  string name = 2;
-  int32 topics_count = 3;
-  int32 messages_count = 4;
-  bool disable_topics = 5;
-  string description = 6;
-  repeated Theme subthemes = 7;
-  Topic last_topic = 8;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 topics_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 messages_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool disable_topics = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string description = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Theme subthemes = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Topic last_topic = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ListThemesResponse {
-  repeated Theme items = 1;
+  repeated Theme items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Topic {
@@ -1509,64 +1724,66 @@ message Topic {
 }
 
 message ListTopicsResponse {
-  repeated Topic items = 1;
-  Pages paginator = 2;
+  repeated Topic items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CreateTopicRequest {
-  string request_id = 4;
-  Topic topic = 1;
-  string message = 2;
-  bool moderator_attention = 3;
+  string request_id = 4 [(google.api.field_behavior) = OPTIONAL];
+  Topic topic = 1 [(google.api.field_behavior) = REQUIRED];
+  string message = 2 [(google.api.field_behavior) = REQUIRED];
+  bool moderator_attention = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message CreateTopicResponse {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UpdateTopicRequest {
-  int64 expected_theme_id = 3;
-  string expected_status = 4;
+  int64 expected_theme_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string expected_status = 4 [(google.api.field_behavior) = REQUIRED];
   Topic topic = 1 [(google.api.field_behavior) = REQUIRED];
-  google.protobuf.FieldMask update_mask = 2;
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message MessageNewCount {
-  int32 count = 1;
+  int32 count = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MessageSummary {
-  int32 inbox_count = 1;
-  int32 inbox_new_count = 2;
-  int32 sent_count = 3;
-  int32 system_count = 4;
-  int32 system_new_count = 5;
+  int32 inbox_count = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 inbox_new_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 sent_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 system_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 system_new_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message DeleteUserRequest {
-  int64 user_id = 1;
-  string password = 2;
+  int64 user_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string password = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message RecordConsentRequest {
-  bool analytics = 1;
-  int32 policy_version = 2;
+  bool analytics = 1 [(google.api.field_behavior) = OPTIONAL];
+  int32 policy_version = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 // The authenticated account must match the one shown the bundled terms.
 message AcceptTermsRequest {
-  int32 version = 1;
-  int64 user_id = 2;
+  int32 version = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 user_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message UpdateUserRequest {
-  User user = 1;
+  User user = 1 [(google.api.field_behavior) = REQUIRED];
 
-  google.protobuf.FieldMask update_mask = 2;
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+  // Original revision when editing contacts or their visibility.
+  optional int64 expected_contacts_revision = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message MeRequest {
-  UserFields fields = 1;
+  UserFields fields = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetUserRequest {
@@ -1992,7 +2209,7 @@ message SuppressAuthorResponse {
 }
 
 message SaveItemLanguagesResponse {
-  repeated ItemLanguage items = 1;
+  repeated ItemLanguage items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message SaveItemLanguagesRequest {
@@ -2000,12 +2217,12 @@ message SaveItemLanguagesRequest {
     ItemLanguage previous = 1;
     ItemLanguage value = 2;
   }
-  int64 item_id = 1;
-  repeated Change changes = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  repeated Change changes = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message SaveItemLinksResponse {
-  repeated ItemLink items = 1;
+  repeated ItemLink items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message SaveItemLinksRequest {
@@ -2014,8 +2231,8 @@ message SaveItemLinksRequest {
     ItemLink previous = 1;
     ItemLink value = 2;
   }
-  int64 item_id = 1;
-  repeated Change changes = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  repeated Change changes = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UpdateItemRequest {
@@ -2161,15 +2378,15 @@ message ItemVehicleTypeListOptions {
 }
 
 message GetTreeRequest {
-  int64 id = 1;
-  string language = 2;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
+  string language = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message TreeItem {
-  int64 id = 1;
-  string name_html = 2;
-  repeated TreeItem childs = 3;
-  ItemParentType type = 4;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name_html = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated TreeItem childs = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  ItemParentType type = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CreateItemRequest {
@@ -2446,18 +2663,18 @@ message MapPictureCluster {
 }
 
 message PicturesViewRequest {
-  int64 picture_id = 1;
+  int64 picture_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message PicturesVoteRequest {
-  int64 picture_id = 1;
-  int32 value = 2;
+  int64 picture_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int32 value = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message PicturesVoteSummary {
-  int32 value = 1;
-  int32 positive = 2;
-  int32 negative = 3;
+  int32 value = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 positive = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 negative = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ModerVoteTemplate {
@@ -2468,31 +2685,31 @@ message ModerVoteTemplate {
 }
 
 message ModerVoteTemplates {
-  repeated ModerVoteTemplate items = 1;
+  repeated ModerVoteTemplate items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message DeleteModerVoteTemplateRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message UpdateModerVoteRequest {
-  int64 picture_id = 1;
-  string reason = 2;
-  int32 vote = 3;
-  bool save = 4;
+  int64 picture_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string reason = 2 [(google.api.field_behavior) = OPTIONAL];
+  int32 vote = 3 [(google.api.field_behavior) = OPTIONAL];
+  bool save = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UpdateModerVoteResponse {
-  ModerVoteTemplate template = 1;
+  ModerVoteTemplate template = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PicturesUserSummary {
-  int32 inbox_count = 1;
-  int32 accepted_count = 2;
+  int32 inbox_count = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 accepted_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PictureIDRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message PicturesRequest {
@@ -2794,24 +3011,24 @@ message Rectangle {
 }
 
 message DeleteSimilarRequest {
-  int64 id = 1;
-  int64 similar_picture_id = 2;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 similar_picture_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message DeleteModerVoteRequest {
-  int64 picture_id = 1;
+  int64 picture_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message MessagingDeleteMessage {
-  int64 message_id = 1;
+  int64 message_id = 1 [(google.api.field_behavior) = REQUIRED];
   // Optional per-tab UUID for suppressing local WebSocket echoes.
-  string client_id = 2;
+  string client_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message MessagingClearFolder {
-  string folder = 1;
+  string folder = 1 [(google.api.field_behavior) = REQUIRED];
   // Optional per-tab UUID for suppressing local WebSocket echoes.
-  string client_id = 2;
+  string client_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message Message {
@@ -2829,11 +3046,11 @@ message Message {
 }
 
 message CreateMessageRequest {
-  Message message = 1;
+  Message message = 1 [(google.api.field_behavior) = REQUIRED];
   // Reuse this UUID when retrying the same submission. Deduplication is guaranteed for seven days.
   string request_id = 2 [(google.api.field_behavior) = OPTIONAL];
   // Optional per-tab UUID for suppressing local WebSocket echoes.
-  string client_id = 3;
+  string client_id = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message MessagingGetMessagesRequest {
@@ -2841,15 +3058,15 @@ message MessagingGetMessagesRequest {
   string folder = 2 [(google.api.field_behavior) = OPTIONAL];
   int32 page = 3 [(google.api.field_behavior) = OPTIONAL];
   // Optional per-tab UUID for suppressing local WebSocket echoes.
-  string client_id = 4;
+  string client_id = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message MessagingGetMessagesResponse {
-  repeated Message items = 1;
-  Pages paginator = 2;
+  repeated Message items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Set on the "dialog" folder only: the other party has blacklisted the requester, so the
   // requester cannot send them messages. The client hides the reply affordances.
-  bool sending_blocked = 3;
+  bool sending_blocked = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Pages {
@@ -2896,36 +3113,36 @@ message AboutDataResponse {
 }
 
 message UserPreferencesRequest {
-  int64 user_id = 1;
+  int64 user_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message UserPreferencesResponse {
-  bool disable_comments_notifications = 1;
+  bool disable_comments_notifications = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The requester has added user_id to their blacklist.
-  bool blacklist = 2;
+  bool blacklist = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // user_id has added the requester to their blacklist (the requester cannot message them).
-  bool blocked_by_target = 3;
+  bool blocked_by_target = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UsersRequest {
-  bool is_online = 2;
-  uint32 limit = 3;
-  uint32 page = 4;
-  UserFields fields = 5;
-  string search = 6;
-  repeated int64 id = 7;
-  bool skip_paginator = 8;
+  bool is_online = 2 [(google.api.field_behavior) = OPTIONAL];
+  uint32 limit = 3 [(google.api.field_behavior) = OPTIONAL];
+  uint32 page = 4 [(google.api.field_behavior) = OPTIONAL];
+  UserFields fields = 5 [(google.api.field_behavior) = OPTIONAL];
+  string search = 6 [(google.api.field_behavior) = OPTIONAL];
+  repeated int64 id = 7 [(google.api.field_behavior) = OPTIONAL];
+  bool skip_paginator = 8 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UsersResponse {
-  repeated User items = 1;
-  Pages paginator = 2;
+  repeated User items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AccountsResponse {
-  repeated AccountsAccount items = 1;
+  repeated AccountsAccount items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Whether another sign-in method remains after removing the last visible account.
-  bool can_remove_last = 2;
+  bool can_remove_last = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AccountsAccount {
@@ -2937,11 +3154,11 @@ message AccountsAccount {
 }
 
 message DeleteUserAccountRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message DeleteUserPhotoRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message UsersRatingUserBrand {
@@ -2966,16 +3183,16 @@ message UsersRatingResponse {
 }
 
 message UserRatingDetailsRequest {
-  int64 user_id = 1;
-  string language = 2;
+  int64 user_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string language = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UserRatingBrandsResponse {
-  repeated UsersRatingUserBrand brands = 1;
+  repeated UsersRatingUserBrand brands = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetUserRatingFansResponse {
-  repeated UsersRatingUserFan fans = 1;
+  repeated UsersRatingUserFan fans = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ArticlesRequest {
@@ -3008,7 +3225,7 @@ message ContentLanguages {
 }
 
 message ItemLinkRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ItemLinkListOptions {
@@ -3019,11 +3236,11 @@ message ItemLinkListOptions {
 }
 
 message ItemLinksRequest {
-  ItemLinkListOptions options = 1;
+  ItemLinkListOptions options = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ItemLinks {
-  repeated ItemLink items = 1;
+  repeated ItemLink items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ItemLink {
@@ -3035,7 +3252,7 @@ message ItemLink {
 }
 
 message CreateItemLinkResponse {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetItemVehicleTypesRequest {
@@ -3058,11 +3275,11 @@ message ItemVehicleTypeRequest {
 }
 
 message GetItemLanguagesRequest {
-  int64 item_id = 1;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ItemLanguages {
-  repeated ItemLanguage items = 1;
+  repeated ItemLanguage items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ItemLanguage {
@@ -3177,12 +3394,12 @@ message MoveItemParentRequest {
 }
 
 message RefreshInheritanceRequest {
-  int64 item_id = 1;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message SetUserItemSubscriptionRequest {
-  int64 item_id = 1;
-  bool subscribed = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  bool subscribed = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetCataloguePathRequest {

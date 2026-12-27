@@ -7,15 +7,8 @@ import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@a
 import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {
-  GetMessagesRequest,
-  GetUserRequest,
-  ItemFields,
-  ItemRequest,
-  ModeratorAttention,
-  PictureStatus,
-} from '@grpc/spec.pb';
-import {ItemsClient, UsersClient} from '@grpc/spec.pbsc';
+import {GetMessagesRequest, ItemFields, ItemRequest, ModeratorAttention, PictureStatus} from '@grpc/spec.pb';
+import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
@@ -23,6 +16,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {UsersApi} from '@services/users-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {createUserTypeahead} from 'app/users/user-typeahead';
@@ -49,7 +43,7 @@ export class ModerComments implements OnInit {
   readonly #jsonApi = inject(JsonApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
-  readonly #usersClient = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
 
   protected readonly moderatorAttention = form(signal(String(ModeratorAttention.NONE)));
 
@@ -125,9 +119,7 @@ export class ModerComments implements OnInit {
           this.userQuery().value.set(id ? `#${id}` : '');
         }),
         switchMap((userID) =>
-          userID
-            ? this.#usersClient.getUser(new GetUserRequest({userId: userID})).pipe(catchError(() => EMPTY))
-            : of(null),
+          userID ? this.#usersApi.lookup({userId: userID}).pipe(catchError(() => EMPTY)) : of(null),
         ),
         takeUntilDestroyed(this.#destroyRef),
       )

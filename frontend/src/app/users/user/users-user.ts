@@ -1,26 +1,12 @@
-import type {CommentMessages, User, UserAchievementsList} from '@grpc/spec.pb';
+import type {CommentMessages, User, UserAchievementsList, UserPreferencesResponse} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {
-  CreateContactRequest,
-  CreateTrafficBlacklistItemRequest,
-  DeleteContactRequest,
-  DeleteTrafficBlacklistItemRequest,
-  DeleteUserPhotoRequest,
-  DeleteUserRequest,
-  GetMessagesRequest,
-  PictureFields,
-  PictureListOptions,
-  PicturesRequest,
-  UserFields,
-  UserPreferencesRequest,
-  UserPreferencesResponse,
-} from '@grpc/spec.pb';
-import {ContactsClient, PicturesClient, TrafficClient, UsersClient} from '@grpc/spec.pbsc';
+import {GetMessagesRequest, PictureFields, PictureListOptions, PicturesRequest, UserFields} from '@grpc/spec.pb';
+import {PicturesClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {AppContactsService} from '@services/contacts';
@@ -31,7 +17,9 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {publicApiResource} from '@services/public-api-resource';
+import {TrafficApi} from '@services/traffic-api';
 import {UserService} from '@services/user';
+import {UsersApi} from '@services/users-api';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
@@ -64,9 +52,8 @@ export class UsersUser {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #ipService = inject(IpService);
-  readonly #contactsClient = inject(ContactsClient);
-  readonly #usersGrpc = inject(UsersClient);
-  readonly #trafficClient = inject(TrafficClient);
+  readonly #usersApi = inject(UsersApi);
+  readonly #trafficApi = inject(TrafficApi);
   readonly #jsonApi = inject(JsonApi);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
@@ -242,10 +229,10 @@ export class UsersUser {
     },
     stream: ({params: {authenticated, isNotMe, userId}}) => {
       if (!authenticated || !isNotMe) {
-        return of(new UserPreferencesResponse());
+        return of({blacklist: false, blockedByTarget: false, disableCommentsNotifications: false});
       }
 
-      return this.#usersGrpc.getUserPreferences(new UserPreferencesRequest({userId}));
+      return this.#usersApi.preferences(userId);
     },
   });
 
@@ -294,9 +281,7 @@ export class UsersUser {
   }
 
   protected setInContacts(user: User, value: boolean) {
-    const call = value
-      ? this.#contactsClient.createContact(new CreateContactRequest({contact: {contactUserId: user.id}}))
-      : this.#contactsClient.deleteContact(new DeleteContactRequest({userId: user.id}));
+    const call = value ? this.#usersApi.setContact(user.id, true) : this.#usersApi.setContact(user.id, false);
     void this.changePreference(
       user,
       () => firstValueFrom(call),
@@ -307,15 +292,9 @@ export class UsersUser {
   }
 
   protected setCommentNotificationsDisabled(user: User, value: boolean) {
-    const req = new UserPreferencesRequest({userId: user.id});
     void this.changePreference(
       user,
-      () =>
-        firstValueFrom(
-          value
-            ? this.#usersGrpc.disableUserCommentsNotifications(req)
-            : this.#usersGrpc.enableUserCommentsNotifications(req),
-        ),
+      () => firstValueFrom(this.#usersApi.notifications(user.id, !value)),
       () => {
         this.updatePreferences({disableCommentsNotifications: value});
       },
@@ -323,11 +302,9 @@ export class UsersUser {
   }
 
   protected setBlacklisted(user: User, value: boolean) {
-    const req = new UserPreferencesRequest({userId: user.id});
     void this.changePreference(
       user,
-      () =>
-        firstValueFrom(value ? this.#usersGrpc.addUserToBlacklist(req) : this.#usersGrpc.removeUserFromBlacklist(req)),
+      () => firstValueFrom(this.#usersApi.block(user.id, value)),
       () => {
         this.updatePreferences({blacklist: value});
       },
@@ -338,9 +315,7 @@ export class UsersUser {
     patch: Partial<Pick<UserPreferencesResponse, 'blacklist' | 'disableCommentsNotifications'>>,
   ) {
     if (this.userPreferencesResource.hasValue())
-      this.userPreferencesResource.set(
-        new UserPreferencesResponse({...this.userPreferencesResource.value().toObject(), ...patch}),
-      );
+      this.userPreferencesResource.set({...this.userPreferencesResource.value(), ...patch});
   }
 
   private async changePreference(user: User, send: () => Promise<unknown>, apply: () => void) {
@@ -367,9 +342,7 @@ export class UsersUser {
     if (this.deleting() || this.userResource.isLoading() || !this.#window?.confirm($localize`Confirm deletion`)) return;
     this.deleting.set(true);
     try {
-      const request = photo
-        ? this.#usersGrpc.deleteUserPhoto(new DeleteUserPhotoRequest({id: user.id}))
-        : this.#usersGrpc.deleteUser(new DeleteUserRequest({userId: user.id}));
+      const request = photo ? this.#usersApi.removePhoto(user.id) : this.#usersApi.removeUser(user.id);
       await firstValueFrom(request);
       this.#userService.invalidate(user.id);
       if (this.userData() === user) this.userResource.reload();
@@ -381,7 +354,7 @@ export class UsersUser {
   }
 
   protected removeFromBlacklist(ip: string) {
-    this.#trafficClient.deleteTrafficBlacklistItem(new DeleteTrafficBlacklistItemRequest({ipAddress: ip})).subscribe({
+    this.#trafficApi.unban(ip).subscribe({
       error: (response: unknown) => {
         this.#toastService.handleError(response);
       },
@@ -395,15 +368,11 @@ export class UsersUser {
     void submit(this.banForm, async () => {
       try {
         await firstValueFrom(
-          this.#trafficClient.createTrafficBlacklistItem(
-            new CreateTrafficBlacklistItemRequest({
-              item: {
-                ipAddress: ip,
-                period: Number(this.banForm().value().period),
-                reason: this.banForm().value().reason,
-              },
-            }),
-          ),
+          this.#trafficApi.ban({
+            ipAddress: ip,
+            period: Number(this.banForm().value().period),
+            reason: this.banForm().value().reason,
+          }),
         );
         this.ipResource.reload();
       } catch (error: unknown) {

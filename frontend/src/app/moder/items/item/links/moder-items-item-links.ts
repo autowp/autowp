@@ -1,13 +1,13 @@
 import type {OnInit, ResourceRef} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
-import type {Item} from '@grpc/spec.pb';
+import type {Item, ItemLinks} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject, Injector, input, linkedSignal, output} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
-import {ItemLink, ItemLinkListOptions, ItemLinks, ItemLinksRequest, SaveItemLinksRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemLink, SaveItemLinksRequest} from '@grpc/spec.pb';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {errorMessage} from 'app/grpc';
 import {firstValueFrom} from 'rxjs';
 
@@ -25,7 +25,8 @@ interface LinksFormValue {
 })
 export class ModerItemsItemLinks implements OnInit {
   readonly #auth = inject(AuthService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #details = inject(CatalogueDetailsApi);
+
   readonly #toastService = inject(ToastsService);
   readonly #injector = inject(Injector);
 
@@ -39,7 +40,7 @@ export class ModerItemsItemLinks implements OnInit {
   // Constructed in ngOnInit() (with an explicit injector) rather than as a field initializer:
   // `item` is a *required* input, unreadable until Angular has bound it, which happens after
   // construction but before ngOnInit.
-  protected linksResource!: ResourceRef<ItemLinks | undefined>;
+  protected linksResource!: ResourceRef<ItemLinks.AsProtobufJSON | undefined>;
 
   protected readonly errorMessage = errorMessage;
 
@@ -53,8 +54,7 @@ export class ModerItemsItemLinks implements OnInit {
       id: `moder-items-item-links-${this.item().id}`,
       injector: this.#injector,
       params: () => this.item().id,
-      stream: ({params: itemId}) =>
-        this.#itemsClient.getItemLinks(new ItemLinksRequest({options: new ItemLinkListOptions({itemId})})),
+      stream: ({params: itemId}) => this.#details.links({itemId}),
     });
     const model = linkedSignal<LinksFormValue>(() => ({
       links: this.linksResource.hasValue()
@@ -94,10 +94,13 @@ export class ModerItemsItemLinks implements OnInit {
       if (!changes.length) return;
       try {
         const result = await firstValueFrom(
-          this.#itemsClient.saveItemLinks(new SaveItemLinksRequest({itemId, changes})),
+          this.#details.saveLinks(
+            itemId,
+            changes.map((change) => change.toProtobufJSON()),
+          ),
         );
         if (this.item().id !== itemId) return;
-        this.linksResource.set(new ItemLinks({items: result.items ?? []}));
+        this.linksResource.set(result);
         this.saved.emit(result.items?.length ?? 0);
       } catch (error: unknown) {
         this.#toastService.handleError(error);

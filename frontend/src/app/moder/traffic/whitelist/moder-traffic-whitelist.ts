@@ -4,11 +4,10 @@ import type {TrafficWhitelistItem} from '@grpc/spec.pb';
 import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {DeleteTrafficWhitelistItemRequest, GetTrafficWhitelistItemsRequest} from '@grpc/spec.pb';
-import {TrafficClient} from '@grpc/spec.pbsc';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {TrafficApi} from '@services/traffic-api';
 import {pageNumber} from '@utils/route-param';
 import {errorMessage, isNotFoundError} from 'app/grpc';
 import {Paginator} from 'app/paginator/paginator/paginator';
@@ -21,7 +20,7 @@ import {map} from 'rxjs';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerTrafficWhitelist implements OnInit {
-  readonly #trafficClient = inject(TrafficClient);
+  readonly #trafficApi = inject(TrafficApi);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
@@ -34,8 +33,7 @@ export class ModerTrafficWhitelist implements OnInit {
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
     id: `moder-traffic-whitelist-${this.#page()}`,
     params: () => this.#page(),
-    stream: ({params: page}) =>
-      this.#trafficClient.getTrafficWhitelistItems(new GetTrafficWhitelistItemsRequest({page})),
+    stream: ({params: page}) => this.#trafficApi.whitelistPage(page),
   });
 
   protected readonly errorMessage = errorMessage;
@@ -48,12 +46,10 @@ export class ModerTrafficWhitelist implements OnInit {
     });
   }
 
-  protected deleteItem(item: TrafficWhitelistItem) {
-    this.#trafficClient
-      .deleteTrafficWhitelistItem(new DeleteTrafficWhitelistItemRequest({ipAddress: item.ipAddress}))
-      .subscribe(() => {
-        this.itemsResource.reload();
-      });
+  protected deleteItem(item: TrafficWhitelistItem.AsProtobufJSON) {
+    this.#trafficApi.removeWhitelist(item.ipAddress).subscribe(() => {
+      this.itemsResource.reload();
+    });
   }
 
   ngOnInit(): void {

@@ -9,7 +9,6 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
-  DeleteSimilarRequest,
   DfDistanceFields,
   DfDistanceListOptions,
   DfDistanceRequest,
@@ -29,6 +28,7 @@ import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PictureActionsApi} from '@services/picture-actions-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {Paginator} from 'app/paginator/paginator/paginator';
@@ -63,6 +63,7 @@ export class ModerPicturesSimilar implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
+  readonly #pictureActions = inject(PictureActionsApi);
   readonly #picturesClient = inject(PicturesClient);
   readonly #itemsClient = inject(ItemsClient);
   readonly #toastService = inject(ToastsService);
@@ -255,11 +256,7 @@ export class ModerPicturesSimilar implements OnInit {
     if (this.#pending().has(key)) return;
     this.#pending.update((keys) => new Set(keys).add(key));
     try {
-      await firstValueFrom(
-        this.#picturesClient.deleteSimilar(
-          new DeleteSimilarRequest({id: picture.id, similarPictureId: match.dstPictureId}),
-        ),
-      );
+      await firstValueFrom(this.#pictureActions.deleteSimilar(picture.id, match.dstPictureId));
       this.#refreshNeeded = true;
       const data = this.data();
       if (data) {

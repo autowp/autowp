@@ -6,9 +6,9 @@ import {ChangeDetectionStrategy, Component, inject, Injector, input, output, sig
 import {rxResource} from '@angular/core/rxjs-interop';
 import {applyEach, disabled, form, FormField, submit} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {GetItemLanguagesRequest, ItemLanguage, SaveItemLanguagesRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemLanguage, SaveItemLanguagesRequest} from '@grpc/spec.pb';
 import {NgbNav, NgbNavContent, NgbNavItem, NgbNavLink, NgbNavLinkBase, NgbNavOutlet} from '@ng-bootstrap/ng-bootstrap';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ContentLanguageService} from '@services/content-language';
 import {maxCodePoints} from '@utils/max-code-points';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -42,7 +42,7 @@ export class ModerItemsItemName {
   readonly #injector = inject(Injector);
   readonly #toasts = inject(ToastsService);
   readonly #contentLanguage = inject(ContentLanguageService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #details = inject(CatalogueDetailsApi);
 
   readonly saved = output<number>();
   readonly item = input.required<Item>();
@@ -72,18 +72,14 @@ export class ModerItemsItemName {
   protected readonly editFormResource = rxResource({
     params: () => this.item().id,
     stream: ({params: id}) =>
-      combineLatest([
-        of(id),
-        this.#itemsClient.getItemLanguages(new GetItemLanguagesRequest({itemId: id})),
-        this.languages$,
-      ]).pipe(
+      combineLatest([of(id), this.#details.translations(id), this.languages$]).pipe(
         map(([itemId, {items}, languages]) => {
           languages.forEach((language) => {
             language.itemId = itemId;
           });
 
           for (const value of items ?? []) {
-            languages.set(value.language, value);
+            languages.set(value.language, new ItemLanguage(value));
           }
 
           const original = Array.from(languages.values()).map(
@@ -134,7 +130,10 @@ export class ModerItemsItemName {
       if (!changes.length) return;
       try {
         const result = await firstValueFrom(
-          this.#itemsClient.saveItemLanguages(new SaveItemLanguagesRequest({itemId: data.itemId, changes})),
+          this.#details.saveTranslations(
+            data.itemId,
+            changes.map((change) => change.toProtobufJSON()),
+          ),
         );
         if (!this.editFormResource.hasValue() || this.editFormResource.value() !== data) return;
         const rows = new Map((result.items ?? []).map((row) => [row.language, row]));

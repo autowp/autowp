@@ -48,7 +48,7 @@ import {convertChildsCounts} from '../../catalogue/catalogue-service';
 import {Paginator} from '../../paginator/paginator/paginator';
 import {createItemTypeahead} from '../item-typeahead';
 
-interface APISpecInItems extends Spec {
+interface APISpecInItems extends Spec.AsProtobufJSON {
   deep?: number;
 }
 

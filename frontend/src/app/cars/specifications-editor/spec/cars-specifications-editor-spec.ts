@@ -6,17 +6,9 @@ import {AsyncPipe, DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject, Injector, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {applyEach, disabled, form, FormField, submit, validate} from '@angular/forms/signals';
-import {
-  AttrAttributeType,
-  AttrSetUserValuesRequest,
-  AttrUserValue,
-  AttrUserValuesFields,
-  AttrUserValuesRequest,
-  AttrValue,
-  AttrValueValue,
-} from '@grpc/spec.pb';
-import {AttrsClient} from '@grpc/spec.pbsc';
+import {AttrAttributeType, AttrUserValue, AttrValue, AttrValueValue} from '@grpc/spec.pb';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
+import {AttributeValuesApi} from '@services/attribute-values-api';
 import {AuthService} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
@@ -48,7 +40,7 @@ export interface APIAttrAttributeInSpecEditor extends AttrAttributeTreeItem {
 
 interface AttrUserValueWithUser {
   user$: Observable<null | User>;
-  userValue: AttrUserValue;
+  userValue: AttrUserValue.AsProtobufJSON;
 }
 
 interface ListOption {
@@ -103,7 +95,8 @@ export class CarsSpecificationsEditorSpec {
   readonly #auth = inject(AuthService);
   readonly #toastService = inject(ToastsService);
   readonly #userService = inject(UserService);
-  readonly #attrsClient = inject(AttrsClient);
+  readonly #valuesApi = inject(AttributeValuesApi);
+
   readonly #languageService = inject(LanguageService);
 
   readonly item = input.required<Item>();
@@ -128,15 +121,13 @@ export class CarsSpecificationsEditorSpec {
         .pipe(
           map((attributes) => this.toPlain(attributes, 0)),
           switchMap((attributes) =>
-            this.#attrsClient
-              .getUserValues(
-                new AttrUserValuesRequest({
-                  itemId: item.id,
-                  language: this.#languageService.language,
-                  userId: user.id,
-                  zoneId: item.attrZoneId,
-                }),
-              )
+            this.#valuesApi
+              .userValues({
+                itemId: item.id,
+                language: this.#languageService.language,
+                userId: user.id,
+                zoneId: item.attrZoneId,
+              })
               .pipe(map((response) => ({attributes, itemId: item.id, response}))),
           ),
           tap({
@@ -250,15 +241,13 @@ export class CarsSpecificationsEditorSpec {
     stream: ({params: item}) =>
       item === null
         ? of(undefined)
-        : this.#attrsClient
-            .getUserValues(
-              new AttrUserValuesRequest({
-                fields: new AttrUserValuesFields({valueText: true}),
-                itemId: item.id,
-                language: this.#languageService.language,
-                zoneId: item.attrZoneId,
-              }),
-            )
+        : this.#valuesApi
+            .userValues({
+              fields: {valueText: true},
+              itemId: item.id,
+              language: this.#languageService.language,
+              zoneId: item.attrZoneId,
+            })
             .pipe(
               map((response) => {
                 const uv = new Map<string, AttrUserValueWithUser[]>();
@@ -298,7 +287,7 @@ export class CarsSpecificationsEditorSpec {
       ),
   });
 
-  private applyUserValues(userValues: Map<string, AttrUserValueWithUser[]>, items: AttrUserValue[]) {
+  private applyUserValues(userValues: Map<string, AttrUserValueWithUser[]>, items: AttrUserValue.AsProtobufJSON[]) {
     for (const userValue of items) {
       const v: AttrUserValueWithUser = {user$: this.#userService.getUser$(userValue.userId), userValue};
       const values = userValues.get(userValue.attributeId);
@@ -360,7 +349,7 @@ export class CarsSpecificationsEditorSpec {
         return new AttrUserValue({attributeId: row.id, itemId: model.itemId, value});
       });
       try {
-        await firstValueFrom(this.#attrsClient.setUserValues(new AttrSetUserValuesRequest({items})));
+        await firstValueFrom(this.#valuesApi.save(items.map((item) => item.toProtobufJSON())));
         if (this.item().id === model.itemId) {
           this.formResource.reload();
           this.valuesResource.reload();

@@ -2,12 +2,9 @@ import type {User, UserFields} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {inject, linkedSignal, Service, untracked} from '@angular/core';
-import {GetUserRequest, UsersRequest} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
+import {UsersApi} from '@services/users-api';
 import {catchError, defer, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray} from 'rxjs';
-
-import {skipAuthMetadata} from './api.service';
 
 // Ids per GetUsers call. Batches larger than this are split, so one page full of comments can't
 // turn into a single request with an unbounded id list behind it.
@@ -51,7 +48,7 @@ function createLane(): UserLookupLane {
 
 @Service()
 export class UserService {
-  readonly #usersClient = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
 
   readonly #auth = inject(AuthService);
   readonly #anonymous = createLane();
@@ -169,10 +166,10 @@ export class UserService {
     const result = /^user(\d+)$/.exec(identity);
 
     if (result?.[1]) {
-      return this.#usersClient.getUser(new GetUserRequest({fields, userId: result[1]}));
+      return this.#usersApi.lookup({fields: fields?.toObject(), userId: result[1]});
     }
 
-    return this.#usersClient.getUser(new GetUserRequest({fields, identity}));
+    return this.#usersApi.lookup({fields: fields?.toObject(), identity});
   }
 
   #enqueue(lane: UserLookupLane, id: string, authenticated: boolean): Observable<Map<string, User>> {
@@ -219,10 +216,10 @@ export class UserService {
     return from(chunks).pipe(
       mergeMap(
         (chunk) =>
-          this.#usersClient.getUsers(
+          this.#usersApi.users(
             // IDs already bound the result. A limit would request a paginator and a COUNT.
-            new UsersRequest({id: chunk}),
-            authenticated ? undefined : skipAuthMetadata(),
+            {id: chunk},
+            authenticated,
           ),
         4,
       ),
@@ -231,7 +228,7 @@ export class UserService {
         const result = new Map<string, User>();
 
         for (const response of responses) {
-          for (const user of response.items ?? []) {
+          for (const user of response.items) {
             result.set(user.id, user);
           }
         }

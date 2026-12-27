@@ -14,12 +14,11 @@ import {
   PictureModerVoteRequest,
   PicturesRequest,
   PictureStatus,
-  PicturesViewRequest,
 } from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
+import {PictureActionsApi} from '@services/picture-actions-api';
 import {isNotFoundError} from 'app/grpc';
 
 interface PictureScope {
@@ -76,7 +75,7 @@ export function bindPicturePage(
   const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   const authenticated = inject(AuthService).authenticated;
 
-  const pictures = inject(PicturesClient);
+  const pictures = inject(PictureActionsApi);
   let lastViewedId: string | undefined;
 
   effect(() => {
@@ -93,7 +92,7 @@ export function bindPicturePage(
     }
     if (isBrowser && picture.id !== lastViewedId) {
       lastViewedId = picture.id;
-      pictures.view(new PicturesViewRequest({pictureId: picture.id})).subscribe();
+      pictures.view(picture.id).subscribe();
     }
     meta.updateTag({property: 'og:title', content: picture.nameText});
     if (picture.previewLarge) {

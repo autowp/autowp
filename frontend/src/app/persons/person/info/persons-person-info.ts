@@ -3,8 +3,6 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {
-  ItemLinkListOptions,
-  ItemLinksRequest,
   PictureFields,
   PictureItemListOptions,
   PictureItemType,
@@ -12,8 +10,9 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {PicturesClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -31,7 +30,8 @@ import {PersonsPerson} from '../persons-person';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PersonsPersonInfo {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #details = inject(CatalogueDetailsApi);
+
   readonly #auth = inject(AuthService);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
@@ -45,10 +45,7 @@ export class PersonsPersonInfo {
   protected readonly linksResource = rxResource({
     id: `persons-person-info-links-${this.#itemID() ?? ''}`,
     params: () => this.#itemID(),
-    stream: ({params: itemID}) =>
-      this.#itemsClient
-        .getItemLinks(new ItemLinksRequest({options: new ItemLinkListOptions({itemId: itemID})}))
-        .pipe(map((response) => response.items ?? [])),
+    stream: ({params: itemID}) => this.#details.links({itemId: itemID}).pipe(map((response) => response.items ?? [])),
   });
 
   protected readonly sections = [

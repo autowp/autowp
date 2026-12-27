@@ -8,10 +8,7 @@ import {disabled, form, FormField, maxLength, submit, validate} from '@angular/f
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   CreatePictureItemRequest,
-  CreateTrafficBlacklistItemRequest,
   DeletePictureItemRequest,
-  DeleteSimilarRequest,
-  DeleteTrafficBlacklistItemRequest,
   DfDistanceFields,
   DfDistanceRequest,
   ItemFields,
@@ -24,7 +21,6 @@ import {
   ItemType,
   Picture,
   PictureFields,
-  PictureIDRequest,
   PictureItemFields,
   PictureItemsRequest,
   PictureItemType,
@@ -36,7 +32,7 @@ import {
   SetPictureItemItemIDRequest,
   UpdatePictureRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient, PicturesClient, TrafficClient} from '@grpc/spec.pbsc';
+import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {
   NgbDropdown,
   NgbDropdownMenu,
@@ -51,6 +47,8 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PictureActionsApi} from '@services/picture-actions-api';
+import {TrafficApi} from '@services/traffic-api';
 import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
 import {pictureLicenseOptions} from '@utils/license-badge/license-badge';
@@ -60,7 +58,7 @@ import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
-import {hasGrpcStatus, isNotFoundError, notFoundError} from 'app/grpc';
+import {hasJsonStatus, isNotFoundError, notFoundError} from 'app/grpc';
 import {MarkdownEdit} from 'app/markdown-edit/markdown-edit/markdown-edit';
 import {PictureModerVote} from 'app/picture-moder-vote/picture-moder-vote/picture-moder-vote';
 import {ToastsService} from 'app/toasts/toasts.service';
@@ -146,9 +144,10 @@ export class ModerPicturesItem {
   readonly #ipService = inject(IpService);
   readonly #itemsClient = inject(ItemsClient);
   readonly #userService = inject(UserService);
+  readonly #pictureActions = inject(PictureActionsApi);
   readonly #picturesClient = inject(PicturesClient);
   readonly #toastService = inject(ToastsService);
-  readonly #trafficClient = inject(TrafficClient);
+  readonly #trafficApi = inject(TrafficApi);
   readonly #modalService = inject(NgbModal);
   readonly #window = browserWindow();
 
@@ -653,8 +652,8 @@ export class ModerPicturesItem {
 
   protected normalizePicture(id: string) {
     this.repairLoading.set(true);
-    this.#picturesClient
-      .normalize(new PictureIDRequest({id}))
+    this.#pictureActions
+      .normalize(id)
       .pipe(
         catchError((error: unknown) => {
           this.repairLoading.set(false);
@@ -672,8 +671,8 @@ export class ModerPicturesItem {
 
   protected flopPicture(id: string) {
     this.repairLoading.set(true);
-    this.#picturesClient
-      .flop(new PictureIDRequest({id}))
+    this.#pictureActions
+      .flop(id)
       .pipe(
         catchError((error: unknown) => {
           this.repairLoading.set(false);
@@ -691,8 +690,8 @@ export class ModerPicturesItem {
 
   protected repairPicture(id: string) {
     this.repairLoading.set(true);
-    this.#picturesClient
-      .repair(new PictureIDRequest({id}))
+    this.#pictureActions
+      .repair(id)
       .pipe(
         catchError((error: unknown) => {
           this.repairLoading.set(false);
@@ -710,8 +709,8 @@ export class ModerPicturesItem {
 
   protected correctFileNames(id: string) {
     this.repairLoading.set(true);
-    this.#picturesClient
-      .correctFileNames(new PictureIDRequest({id}))
+    this.#pictureActions
+      .correctFileNames(id)
       .pipe(
         catchError((error: unknown) => {
           this.repairLoading.set(false);
@@ -730,8 +729,8 @@ export class ModerPicturesItem {
   protected cancelSimilar(dfDistance: DfDistance) {
     if (this.similarLoading() || this.similarResource.isLoading() || this.pictureResource.isLoading()) return;
     this.similarLoading.set(true);
-    this.#picturesClient
-      .deleteSimilar(new DeleteSimilarRequest({id: dfDistance.srcPictureId, similarPictureId: dfDistance.dstPictureId}))
+    this.#pictureActions
+      .deleteSimilar(dfDistance.srcPictureId, dfDistance.dstPictureId)
       .pipe(
         catchError((error: unknown) => {
           this.similarLoading.set(false);
@@ -754,13 +753,12 @@ export class ModerPicturesItem {
     if (this.replaceLoading() || this.pictureResource.isLoading() || id !== this.id()) return;
     this.replaceLoading.set(true);
     try {
-      const request = new PictureIDRequest({id});
       await firstValueFrom(
-        accept ? this.#picturesClient.acceptReplacePicture(request) : this.#picturesClient.clearReplacePicture(request),
+        accept ? this.#pictureActions.acceptReplacement(id) : this.#pictureActions.clearReplacement(id),
       );
       if (id === this.id()) this.pictureResource.reload();
     } catch (error: unknown) {
-      if (id === this.id() && hasGrpcStatus(error, StatusCode.FAILED_PRECONDITION, StatusCode.NOT_FOUND)) {
+      if (id === this.id() && hasJsonStatus(error, StatusCode.FAILED_PRECONDITION, StatusCode.NOT_FOUND)) {
         this.pictureResource.reload();
       }
       this.#toastService.handleError(error);
@@ -770,8 +768,8 @@ export class ModerPicturesItem {
   }
 
   protected removeFromBlacklist(ip: string) {
-    this.#trafficClient
-      .deleteTrafficBlacklistItem(new DeleteTrafficBlacklistItemRequest({ipAddress: ip}))
+    this.#trafficApi
+      .unban(ip)
       .pipe(
         catchError((error: unknown) => {
           this.#toastService.handleError(error);
@@ -789,15 +787,11 @@ export class ModerPicturesItem {
     void submit(this.banForm, async () => {
       try {
         await firstValueFrom(
-          this.#trafficClient.createTrafficBlacklistItem(
-            new CreateTrafficBlacklistItemRequest({
-              item: {
-                ipAddress: ip,
-                period: Number(this.banForm().value().period),
-                reason: this.banForm().value().reason,
-              },
-            }),
-          ),
+          this.#trafficApi.ban({
+            ipAddress: ip,
+            period: Number(this.banForm().value().period),
+            reason: this.banForm().value().reason,
+          }),
         );
         this.ipResource.reload();
       } catch (error: unknown) {

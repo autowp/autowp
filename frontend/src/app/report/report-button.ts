@@ -1,12 +1,12 @@
+import type {ReCaptchaConfig} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked, viewChild} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
 import {ContentReportEntityType, ContentReportReason} from '@grpc/spec.pb';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
-import {ReCaptchaService} from '@services/recaptcha';
+import {publicApiResource} from '@services/public-api-resource';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
@@ -31,7 +31,6 @@ import {reportAlreadyHandled, reportFieldErrors, reportMessageLimit} from './rep
 export class ReportButton {
   readonly #reports = inject(ContentReportsApi);
   readonly #auth = inject(AuthService);
-  readonly #reCaptcha = inject(ReCaptchaService);
   readonly #toasts = inject(ToastsService);
 
   public readonly entityType = input.required<ContentReportEntityType>();
@@ -59,15 +58,9 @@ export class ReportButton {
 
   // Only fetched once the form is open for an anonymous visitor - authenticated reports need no
   // captcha, and this keeps the site key off every picture/comment view.
-  protected readonly recaptchaKeyResource = rxResource({
-    // eslint-disable-next-line local-angular/resource-auth-id -- Auth only gates the request for a shared public site key.
-    id: 'report-recaptcha-key',
-    params: () => {
-      if (this.authenticated() === undefined) return undefined;
-      return this.open() && !this.authenticated() ? true : undefined;
-    },
-    stream: () => this.#reCaptcha.get$(),
-  });
+  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig.AsProtobufJSON>(() =>
+    this.open() && this.authenticated() === false ? {url: 'autowp/recaptcha-config'} : undefined,
+  );
 
   readonly #empty = {
     captcha: '',

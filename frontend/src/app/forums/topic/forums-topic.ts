@@ -1,10 +1,10 @@
+import type {Topic} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType, GetThemeRequest, GetTopicRequest, Topic} from '@grpc/spec.pb';
-import {ForumsClient} from '@grpc/spec.pbsc';
+import {CommentsType} from '@grpc/spec.pb';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -13,6 +13,7 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
 import {CommentsApi} from 'app/comments/comments-api';
+import {ForumsApi} from 'app/forums/forums-api';
 import {isNotFoundError, notFoundError} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
@@ -33,7 +34,7 @@ export class ForumsTopic {
   protected readonly auth = inject(AuthService);
   readonly #toastService = inject(ToastsService);
   readonly #comments = inject(CommentsApi);
-  readonly #grpc = inject(ForumsClient);
+  readonly #forumsApi = inject(ForumsApi);
 
   protected readonly pending = signal(false);
   protected readonly limit = MESSAGES_PER_PAGE;
@@ -56,8 +57,7 @@ export class ForumsTopic {
     // PersonsPerson.itemResource in app/persons/person/persons-person.ts.
     id: `forums-topic-${this.#topicID()}${this.auth.account() ?? ''}-${this.auth.roles()?.join('-') ?? ''}`,
     params: () => this.#session() && {session: this.#session(), topicID: this.#topicID()},
-    stream: ({params: {topicID}}) =>
-      forumId(topicID) ? this.#grpc.getTopic(new GetTopicRequest({id: topicID})) : notFoundError(),
+    stream: ({params: {topicID}}) => (forumId(topicID) ? this.#forumsApi.topic(topicID) : notFoundError()),
   });
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
@@ -70,8 +70,11 @@ export class ForumsTopic {
   readonly #themeId = computed(() => this.topicData()?.themeId);
   protected readonly themeResource = rxResource({
     id: `forums-topic-theme-${this.#topicID()}${this.auth.account() ?? ''}-${this.auth.roles()?.join('-') ?? ''}`,
-    params: () => (this.#themeId() ? {themeId: this.#themeId(), session: this.#session()} : undefined),
-    stream: ({params: {themeId}}) => this.#grpc.getTheme(new GetThemeRequest({id: themeId})),
+    params: () => {
+      const themeId = this.#themeId();
+      return themeId ? {themeId, session: this.#session()} : undefined;
+    },
+    stream: ({params: {themeId}}) => this.#forumsApi.theme(themeId),
   });
 
   // Same reasoning as topicData above - this is used unguarded in the breadcrumb, which has no
@@ -97,13 +100,12 @@ export class ForumsTopic {
     });
   }
 
-  protected async toggleSubscription(topic: Topic) {
+  protected async toggleSubscription(topic: Topic.AsProtobufJSON) {
     if (this.pending() || this.topicResource.isLoading()) return;
     this.pending.set(true);
     try {
       await firstValueFrom(this.#comments.setSubscription(CommentsType.FORUMS_TYPE_ID, topic.id, !topic.subscription));
-      if (this.topicData() === topic)
-        this.topicResource.set(Object.assign(new Topic(), topic, {subscription: !topic.subscription}));
+      if (this.topicData() === topic) this.topicResource.set({...topic, subscription: !topic.subscription});
     } catch (error) {
       this.#toastService.handleError(error);
     } finally {

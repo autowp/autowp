@@ -4,13 +4,12 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router} from '@angular/router';
-import {ListTopicsRequest} from '@grpc/spec.pb';
-import {ForumsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
+import {ForumsApi} from 'app/forums/forums-api';
 import {tap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
@@ -28,7 +27,7 @@ export class ForumsSubscriptions implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #auth = inject(AuthService);
-  readonly #grpc = inject(ForumsClient);
+  readonly #forumsApi = inject(ForumsApi);
 
   readonly #syncPage = syncPage();
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
@@ -37,7 +36,7 @@ export class ForumsSubscriptions implements OnInit {
     params: () =>
       this.#auth.account() ? {page: this.page(), account: this.#auth.account(), roles: this.#auth.roles()} : undefined,
     stream: ({params: {page}}) =>
-      this.#grpc.listTopics(new ListTopicsRequest({page, subscription: true, includeLastMessage: true})).pipe(
+      this.#forumsApi.topics({page, subscription: true, includeLastMessage: true}).pipe(
         tap((response) => {
           this.#syncPage(page, response.paginator?.current);
         }),

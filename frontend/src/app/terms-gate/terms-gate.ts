@@ -1,5 +1,7 @@
 import type {ElementRef} from '@angular/core';
+import type {AcceptTermsRequest} from '@grpc/spec.pb';
 
+import {HttpClient} from '@angular/common/http';
 import {
   afterRenderEffect,
   ChangeDetectionStrategy,
@@ -12,8 +14,7 @@ import {
 } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {AcceptTermsRequest} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
+import {API_ORIGIN} from '@services/api-origin';
 import {AuthService} from '@services/auth-service';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {errorMessage} from 'app/grpc';
@@ -29,7 +30,8 @@ const TERMS_VERSION = 1;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TermsGate {
-  readonly #usersClient = inject(UsersClient);
+  readonly #http = inject(HttpClient);
+  readonly #base = inject(API_ORIGIN) + '/api/v3';
   readonly #destroy = inject(DestroyRef);
   protected readonly auth = inject(AuthService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -50,8 +52,11 @@ export class TermsGate {
     if (this.submitting() || this.auth.user()?.id !== userId) return;
     this.submitting.set(true);
     this.failure.set('');
-    this.#usersClient
-      .acceptTerms(new AcceptTermsRequest({userId, version: TERMS_VERSION}))
+    this.#http
+      .put(this.#base + '/account/terms-acceptance', {
+        userId,
+        version: TERMS_VERSION,
+      } satisfies AcceptTermsRequest.AsProtobufJSON)
       .pipe(takeUntilDestroyed(this.#destroy))
       .subscribe({
         error: (err: unknown) => {

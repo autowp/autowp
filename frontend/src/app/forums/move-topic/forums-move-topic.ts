@@ -1,21 +1,22 @@
 import type {OnInit} from '@angular/core';
+import type {Topic} from '@grpc/spec.pb';
 
+import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {GetTopicRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
-import {ForumsClient} from '@grpc/spec.pbsc';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {hasGrpcStatus, isNotFoundError, notFoundError} from 'app/grpc';
-import {StatusCode} from 'grpc-web-client/statuscode';
+import {ForumsApi} from 'app/forums/forums-api';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
 import {forumId, moveSession, moveThemes} from '../move-themes';
+
+const httpConflict: number = HttpStatusCode.Conflict;
 
 @Component({
   selector: 'app-forums-move-topic',
@@ -30,7 +31,7 @@ export class ForumsMoveTopic implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
-  readonly #grpc = inject(ForumsClient);
+  readonly #forumsApi = inject(ForumsApi);
 
   readonly #topicID = toSignal(this.#route.queryParamMap.pipe(map((params) => forumId(params.get('topic_id')))), {
     requireSync: true,
@@ -39,7 +40,7 @@ export class ForumsMoveTopic implements OnInit {
   protected readonly pending = signal(false);
   protected readonly topicResource = rxResource({
     params: () => (this.session() ? {id: this.#topicID(), account: this.session()} : undefined),
-    stream: ({params: {id}}) => (id ? this.#grpc.getTopic(new GetTopicRequest({id})) : notFoundError()),
+    stream: ({params: {id}}) => (id ? this.#forumsApi.topic(id) : notFoundError()),
   });
   protected readonly topicData = computed(() =>
     this.topicResource.hasValue() ? this.topicResource.value() : undefined,
@@ -61,25 +62,17 @@ export class ForumsMoveTopic implements OnInit {
     this.#pageEnv.set({pageId: PageId.FORUM_MOVE});
   }
 
-  protected async selectTheme(topic: Topic, themeId: string) {
+  protected async selectTheme(topic: Topic.AsProtobufJSON, themeId: string) {
     const account = this.session();
     if (!account || this.pending() || this.topicResource.isLoading() || topic.themeId === themeId) return;
     this.pending.set(true);
     try {
-      await firstValueFrom(
-        this.#grpc.updateTopic(
-          new UpdateTopicRequest({
-            expectedThemeId: topic.themeId,
-            expectedStatus: topic.status,
-            updateMask: new FieldMask({paths: ['theme_id']}),
-            topic: new Topic({id: topic.id, themeId}),
-          }),
-        ),
-      );
+      await firstValueFrom(this.#forumsApi.updateTopic(topic, {themeId}));
     } catch (error) {
       this.#toastService.handleError(error);
       if (
-        hasGrpcStatus(error, StatusCode.ABORTED) &&
+        error instanceof HttpErrorResponse &&
+        error.status === httpConflict &&
         account === this.session() &&
         !this.#destroyRef.destroyed &&
         this.#topicID() === topic.id

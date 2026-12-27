@@ -497,6 +497,10 @@ func (s *Server) UpdateUser(
 		ID:               userCtx.UserID,
 	}
 
+	if in.ExpectedContactsRevision != nil {
+		set.ContactsRevision = in.GetExpectedContactsRevision()
+	}
+
 	if util.Contains(maskPaths, languageField) {
 		set.Language = values.GetLanguage()
 	}

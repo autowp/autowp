@@ -5,11 +5,10 @@ import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {UserFields, UsersRequest} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {UsersApi} from '@services/users-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
@@ -26,7 +25,7 @@ import {UserLink} from '../../user/user/user-link';
 })
 export class ModerUsers implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #usersClient = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
   protected readonly usersResource = rxResource({
@@ -34,19 +33,17 @@ export class ModerUsers implements OnInit {
     id: 'moder-users-page',
     params: () => this.page(),
     stream: ({params: page}) =>
-      this.#usersClient.getUsers(
-        new UsersRequest({
-          fields: new UserFields({
-            email: true,
-            lastOnline: true,
-            login: true,
-            photo: true,
-            regDate: true,
-          }),
-          limit: 30,
-          page,
-        }),
-      ),
+      this.#usersApi.users({
+        fields: {
+          email: true,
+          lastOnline: true,
+          login: true,
+          photo: true,
+          regDate: true,
+        },
+        limit: 30,
+        page,
+      }),
   });
 
   ngOnInit(): void {

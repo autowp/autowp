@@ -6,24 +6,21 @@ import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSign
 import {rxResource} from '@angular/core/rxjs-interop';
 import {form, FormField, submit} from '@angular/forms/signals';
 import {environment} from '@environment/environment';
-import {DeleteUserPhotoRequest, MeRequest, UpdateUserRequest, User, UserFields} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
-import {FieldMask} from '@ngx-grpc/well-known-types';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {TimezoneService} from '@services/timezone';
 import {UserService} from '@services/user';
+import {UsersApi} from '@services/users-api';
 import {browserWindow} from '@utils/browser-window';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {jsonFieldViolations} from '@utils/json-field-violations';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom, map, of, tap} from 'rxjs';
 
-import {extractFieldViolations, fieldViolations2InvalidParams} from '../../grpc';
 import {ToastsService} from '../../toasts/toasts.service';
 import {AccountContactsEditor} from '../contacts-editor/account-contacts-editor';
 @Component({
@@ -40,7 +37,7 @@ export class AccountProfile implements OnInit {
   readonly #profiles = inject(UserService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
-  readonly #usersClient = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
   protected readonly timezoneResource = inject(TimezoneService).timezones;
   readonly #window = browserWindow();
 
@@ -62,19 +59,15 @@ export class AccountProfile implements OnInit {
     params: () => this.#authUser(),
     stream: ({params}) =>
       params
-        ? this.#usersClient
-            .me(
-              new MeRequest({
-                fields: new UserFields({
-                  contacts: true,
-                  img: true,
-                  language: true,
-                  timezone: true,
-                  votesLeft: true,
-                  votesPerDay: true,
-                }),
-              }),
-            )
+        ? this.#usersApi
+            .me({
+              contacts: true,
+              img: true,
+              language: true,
+              timezone: true,
+              votesLeft: true,
+              votesPerDay: true,
+            })
             .pipe(
               tap({
                 error: (error: unknown) => {
@@ -96,11 +89,7 @@ export class AccountProfile implements OnInit {
       return change?.id === user?.id ? change : undefined;
     },
     stream: ({params}) =>
-      params.removed
-        ? of(null)
-        : this.#usersClient
-            .me(new MeRequest({fields: new UserFields({img: true})}))
-            .pipe(map((user) => user.img ?? null)),
+      params.removed ? of(null) : this.#usersApi.me({img: true}).pipe(map((user) => user.img ?? null)),
   });
   protected readonly photo = computed(() => {
     if (this.#changedPhoto()?.id !== this.user()?.id) return this.user()?.img;
@@ -142,26 +131,15 @@ export class AccountProfile implements OnInit {
       if (!paths.length) return;
 
       try {
-        await firstValueFrom(
-          this.#usersClient.updateUser(
-            new UpdateUserRequest({
-              updateMask: new FieldMask({paths}),
-              user: new User({
-                id,
-                language: this.#model().language || undefined,
-                timezone: this.#model().timezone || undefined,
-              }),
-            }),
-          ),
-        );
+        await firstValueFrom(this.#usersApi.update(id, Object.fromEntries(paths.map((key) => [key, settings[key]]))));
         if (this.user()?.id === id) this.#savedSettings.set(settings);
         this.#profiles.invalidate(id);
         this.showSavedMessage();
       } catch (error: unknown) {
-        if (error instanceof GrpcStatusEvent) {
-          const fieldViolations = extractFieldViolations(error);
-          this.settingsInvalidParams.set(fieldViolations2InvalidParams(fieldViolations));
-          if (fieldViolations.length === 0) {
+        if (error instanceof HttpErrorResponse) {
+          const fieldViolations = jsonFieldViolations(error.error);
+          this.settingsInvalidParams.set(fieldViolations);
+          if (Object.keys(fieldViolations).length === 0) {
             this.#toastService.handleError(error);
           }
         } else {
@@ -182,7 +160,7 @@ export class AccountProfile implements OnInit {
         body.append('photo', file);
         await firstValueFrom(this.#http.post('/api/user/' + id + '/photo', body));
       } else {
-        await firstValueFrom(this.#usersClient.deleteUserPhoto(new DeleteUserPhotoRequest({id})));
+        await firstValueFrom(this.#usersApi.removePhoto(id));
       }
       this.#profiles.invalidate(id);
       this.#changedPhoto.set({id, removed: !file});

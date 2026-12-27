@@ -14,9 +14,9 @@ import {
 } from '@angular/core';
 import {DomSanitizer} from '@angular/platform-browser';
 import {RouterLink} from '@angular/router';
-import {PicturesVoteRequest} from '@grpc/spec.pb';
-import {PicturesClient} from '@grpc/spec.pbsc';
+import {PicturesVoteSummary} from '@grpc/spec.pb';
 import {AuthService} from '@services/auth-service';
+import {PictureActionsApi} from '@services/picture-actions-api';
 import {NgMathPipesModule} from 'ngx-pipes';
 import {catchError, EMPTY, finalize} from 'rxjs';
 
@@ -99,7 +99,8 @@ function maxBounds(bounds: Dimension, max: Dimension): Dimension {
 export class CarouselItem implements AfterViewInit {
   readonly #el = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #sanitizer = inject(DomSanitizer);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #pictureActions = inject(PictureActionsApi);
+
   readonly #auth = inject(AuthService);
   readonly #toastService = inject(ToastsService);
   readonly #cdr = inject(ChangeDetectorRef);
@@ -322,8 +323,8 @@ export class CarouselItem implements AfterViewInit {
 
     const picture = this.item();
     this.voting.set(true);
-    this.#picturesClient
-      .vote(new PicturesVoteRequest({pictureId: picture.id, value}))
+    this.#pictureActions
+      .vote(picture.id, value)
       .pipe(
         finalize(() => {
           this.voting.set(false);
@@ -334,7 +335,7 @@ export class CarouselItem implements AfterViewInit {
         }),
       )
       .subscribe((votes) => {
-        picture.votes = votes;
+        picture.votes = new PicturesVoteSummary(votes);
         this.#cdr.markForCheck();
       });
   }

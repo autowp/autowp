@@ -1,9 +1,10 @@
+import type {GetModerationSummaryResponse} from '@grpc/spec.pb';
+
+import {httpResource} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {GetModerationSummaryRequest} from '@grpc/spec.pb';
-import {AutowpClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle} from '@ng-bootstrap/ng-bootstrap';
+import {API_ORIGIN} from '@services/api-origin';
 import {AuthService, Role} from '@services/auth-service';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 
@@ -25,13 +26,12 @@ interface MenuItem {
 })
 export class ModerMenu {
   protected readonly auth = inject(AuthService);
-  readonly #client = inject(AutowpClient);
+  readonly #url = inject(API_ORIGIN) + '/api/v3/moderation/summary';
   readonly #isModer = this.auth.hasRole(Role.MODER);
   protected readonly open = signal(false);
-  protected readonly summary = rxResource({
-    params: () => (this.open() && this.#isModer() ? (this.auth.account() ?? undefined) : undefined),
-    stream: () => this.#client.getModerationSummary(new GetModerationSummaryRequest()),
-  });
+  protected readonly summary = httpResource<GetModerationSummaryResponse.AsProtobufJSON>(() =>
+    this.open() && this.#isModer() && this.auth.account() ? {url: this.#url, transferCache: false} : undefined,
+  );
 
   protected readonly items = computed<MenuItem[] | null>(() => {
     if (!this.#isModer()) return null;

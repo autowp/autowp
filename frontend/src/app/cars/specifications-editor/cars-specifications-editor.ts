@@ -4,9 +4,10 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemFields, ItemRequest, ItemType, RefreshInheritanceRequest} from '@grpc/spec.pb';
+import {ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -41,6 +42,7 @@ export class CarsSpecificationsEditor {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #auth = inject(AuthService);
+  readonly #details = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
@@ -109,8 +111,8 @@ export class CarsSpecificationsEditor {
   protected refreshInheritance(item: Item) {
     if (this.refreshing()) return;
     this.refreshing.set(true);
-    this.#itemsClient
-      .refreshInheritance(new RefreshInheritanceRequest({itemId: item.id}))
+    this.#details
+      .refreshInheritance(item.id)
       .pipe(
         finalize(() => {
           this.refreshing.set(false);

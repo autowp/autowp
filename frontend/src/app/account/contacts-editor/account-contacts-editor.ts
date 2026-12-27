@@ -1,17 +1,17 @@
+import type {User} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
+import {HttpErrorResponse} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal} from '@angular/core';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
-import {UpdateUserRequest, User, UserContact, UserContactPlatform} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
-import {FieldMask} from '@ngx-grpc/well-known-types';
+import {UserContact, UserContactPlatform} from '@grpc/spec.pb';
 import {detectContact, parseContact, SOCIAL_PLATFORMS} from '@services/user-contact';
+import {UsersApi} from '@services/users-api';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {jsonFieldViolations} from '@utils/json-field-violations';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {firstValueFrom} from 'rxjs';
 
-import {extractFieldViolations} from '../../grpc';
 import {ToastsService} from '../../toasts/toasts.service';
 
 type ContactError = 'bad-format' | 'not-a-profile' | 'wrong-platform';
@@ -23,7 +23,7 @@ type ContactError = 'bad-format' | 'not-a-profile' | 'wrong-platform';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountContactsEditor {
-  readonly #usersClient = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
   readonly #toastService = inject(ToastsService);
 
   readonly user = input.required<User>();
@@ -131,11 +131,13 @@ export class AccountContactsEditor {
     void submit(this.contactsForm, async () => {
       try {
         await firstValueFrom(
-          this.#usersClient.updateUser(
-            new UpdateUserRequest({
-              updateMask: new FieldMask({paths}),
-              user: new User({id: user.id, contactsRevision: this.#revision, contacts, contactsPublic}),
-            }),
+          this.#usersApi.update(
+            user.id,
+            {
+              ...(paths.includes('contacts') && {contacts: contacts.map((contact) => contact.toProtobufJSON())}),
+              ...(paths.includes('contacts_public') && {contactsPublic}),
+            },
+            this.#revision,
           ),
         );
         if (this.user() !== user) return;
@@ -162,7 +164,12 @@ export class AccountContactsEditor {
   }
 
   private showErrors(error: unknown, indices: number[]) {
-    const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
+    const violations =
+      error instanceof HttpErrorResponse
+        ? Object.entries(jsonFieldViolations(error.error)).flatMap(([field, entries]) =>
+            Object.keys(entries).map((description) => ({field, description})),
+          )
+        : [];
     const errors: InvalidParams = {};
     for (const violation of violations) {
       const match = /^contacts\[(\d+)\]$/u.exec(violation.field);

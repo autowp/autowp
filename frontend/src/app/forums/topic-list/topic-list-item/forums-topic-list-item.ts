@@ -1,20 +1,19 @@
-import type {User} from '@grpc/spec.pb';
+import type {Topic, User} from '@grpc/spec.pb';
 
+import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {CommentsType, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
-import {ForumsClient} from '@grpc/spec.pbsc';
-import {FieldMask} from '@ngx-grpc/well-known-types';
+import {CommentsType} from '@grpc/spec.pb';
 import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator';
-import {timestampToDate} from '@utils/timestamp';
 import {CommentsApi} from 'app/comments/comments-api';
-import {hasGrpcStatus} from 'app/grpc';
+import {ForumsApi} from 'app/forums/forums-api';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
-import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom} from 'rxjs';
 
 import type {TopicChange} from '../../topic-change';
+
+const httpConflict: number = HttpStatusCode.Conflict;
 
 @Component({
   // Attribute selector on tr, not an element selector - see the identical note on
@@ -28,22 +27,22 @@ import type {TopicChange} from '../../topic-change';
 export class ForumsTopicListItem {
   readonly #comments = inject(CommentsApi);
   readonly #toastService = inject(ToastsService);
-  readonly #grpc = inject(ForumsClient);
+  readonly #forumsApi = inject(ForumsApi);
   readonly authors = input<Map<string, User>>();
-  readonly topic = input.required<Topic>();
+  readonly topic = input.required<Topic.AsProtobufJSON>();
   readonly refreshing = input(false);
   readonly showSubscribe = input(false);
   readonly forumAdmin = input(false);
 
   protected readonly pending = signal(false);
   readonly stale = output();
-  readonly #conflicted = signal<Topic | undefined>(undefined);
+  readonly #conflicted = signal<Topic.AsProtobufJSON | undefined>(undefined);
   protected readonly busy = computed(() => this.pending() || this.refreshing() || this.#conflicted() === this.topic());
   readonly changed = output<TopicChange>();
-  protected readonly createdAt = computed(() => timestampToDate(this.topic().createTime));
+  protected readonly createdAt = computed(() => this.topic().createTime);
 
   protected readonly lastMessageData = computed(() => this.topic().lastMessage);
-  protected readonly lastMessageDate = computed(() => timestampToDate(this.lastMessageData()?.createTime));
+  protected readonly lastMessageDate = computed(() => this.lastMessageData()?.createTime);
   protected async change(action: 'closed' | 'deleted' | 'normal' | 'unsubscribe') {
     if (this.busy()) return;
     this.pending.set(true);
@@ -53,18 +52,11 @@ export class ForumsTopicListItem {
       const request =
         action === 'unsubscribe'
           ? this.#comments.setSubscription(CommentsType.FORUMS_TYPE_ID, id, false)
-          : this.#grpc.updateTopic(
-              new UpdateTopicRequest({
-                expectedThemeId: topic.themeId,
-                expectedStatus: topic.status,
-                topic: new Topic({id, status: action}),
-                updateMask: new FieldMask({paths: ['status']}),
-              }),
-            );
+          : this.#forumsApi.updateTopic(topic, {status: action});
       await firstValueFrom<unknown>(request);
       if (this.topic() === topic) this.changed.emit({topic, action});
     } catch (error) {
-      if (hasGrpcStatus(error, StatusCode.ABORTED) && topic === this.topic()) {
+      if (error instanceof HttpErrorResponse && error.status === httpConflict && topic === this.topic()) {
         this.#conflicted.set(topic);
         this.stale.emit();
       }

@@ -721,7 +721,7 @@
                       <app-user [user]="ip.blacklist.byUser" />
                     }
                     @if (ip.blacklist.until; as date) {
-                      <ng-container i18n>until</ng-container> {{ date.toDate() | date }}
+                      <ng-container i18n>until</ng-container> {{ date | date }}
                     }
                     @if (ip.blacklist.reason) {
                       <span>{{ ip.blacklist.reason }}</span>

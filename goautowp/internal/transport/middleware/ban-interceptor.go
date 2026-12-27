@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -203,14 +204,37 @@ func BanStreamServerInterceptor(banChecker *BanChecker) grpc.StreamServerInterce
 	}
 }
 
+// Only the visitor's own ban details are available on the access-denied page.
+func ownIPRequest(ctx *gin.Context) bool {
+	if ctx.Request.Method != http.MethodGet || ctx.Request.URL.Path != "/api/v3/traffic/ip" {
+		return false
+	}
+
+	for field := range ctx.Request.URL.Query() {
+		if field != "fields" {
+			return false
+		}
+	}
+
+	return true
+}
+
 // BanGinMiddleware rejects REST requests coming from a banned IP address.
 // It must be registered after ginEngine.SetTrustedProxies so ClientIP() is trusted-proxy-aware.
 func BanGinMiddleware(banChecker *BanChecker) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		ip := net.ParseIP(ctx.ClientIP())
 
-		if banChecker.IsBanned(ctx.Request.Context(), ip) {
-			ctx.AbortWithStatus(http.StatusForbidden)
+		if !ownIPRequest(ctx) && banChecker.IsBanned(ctx.Request.Context(), ip) {
+			if strings.HasPrefix(ctx.Request.URL.Path, "/api/v3/") {
+				ctx.Header("Cache-Control", "private, no-store")
+				ctx.AbortWithStatusJSON(
+					http.StatusForbidden,
+					gin.H{"code": int(codes.PermissionDenied), "message": errBannedMessage},
+				)
+			} else {
+				ctx.AbortWithStatus(http.StatusForbidden)
+			}
 
 			return
 		}

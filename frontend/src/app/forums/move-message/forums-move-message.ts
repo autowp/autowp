@@ -4,14 +4,14 @@ import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {CommentsType, ListTopicsRequest} from '@grpc/spec.pb';
-import {ForumsClient} from '@grpc/spec.pbsc';
+import {CommentsType} from '@grpc/spec.pb';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {CommentsApi} from 'app/comments/comments-api';
+import {ForumsApi} from 'app/forums/forums-api';
 import {errorMessage} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
@@ -34,7 +34,7 @@ export class ForumsMoveMessage implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
-  readonly #grpc = inject(ForumsClient);
+  readonly #forumsApi = inject(ForumsApi);
 
   readonly #notFound = inject(NotFoundService);
   protected readonly session = moveSession();
@@ -59,8 +59,7 @@ export class ForumsMoveMessage implements OnInit {
       const {themeId, page} = this.selection();
       return this.session() && themeId ? {themeId, page, account: this.session()} : undefined;
     },
-    stream: ({params: {themeId, page}}) =>
-      this.#grpc.listTopics(new ListTopicsRequest({themeId, page, brief: true, openOnly: true})),
+    stream: ({params: {themeId, page}}) => this.#forumsApi.topics({themeId, page, brief: true, openOnly: true}),
   });
   constructor() {
     effect(() => {

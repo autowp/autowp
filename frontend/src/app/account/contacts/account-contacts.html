@@ -38,7 +38,7 @@
             </h4>
             @if (contact.user.lastOnline; as date) {
               <p>
-                <span [ngbTooltip]="date.toDate() | date: 'medium'">{{ date.toDate() | timeAgo }}</span>
+                <span [ngbTooltip]="date | date: 'medium'">{{ date | timeAgo }}</span>
               </p>
             }
           </div>

@@ -22,8 +22,6 @@ import {
   CommentsType,
   ContentReportEntityType,
   ItemFields,
-  ItemLinkListOptions,
-  ItemLinksRequest,
   ItemListOptions,
   ItemParentCacheListOptions,
   ItemParentListOptions,
@@ -36,7 +34,7 @@ import {
   PictureItemType,
   PictureLicense,
   PictureStatus,
-  PicturesVoteRequest,
+  PicturesVoteSummary,
   UpdatePictureRequest,
 } from '@grpc/spec.pb';
 import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
@@ -50,7 +48,9 @@ import {
 } from '@ng-bootstrap/ng-bootstrap';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
+import {PictureActionsApi} from '@services/picture-actions-api';
 import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
 import {LicenseBadge, pictureLicenseOptions} from '@utils/license-badge/license-badge';
@@ -106,7 +106,9 @@ export class PictureDetails implements OnInit {
   readonly #comments = inject(CommentsApi);
   readonly #userService = inject(UserService);
   readonly #toastService = inject(ToastsService);
+  readonly #pictureActions = inject(PictureActionsApi);
   readonly #picturesClient = inject(PicturesClient);
+  readonly #details = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #cdr = inject(ChangeDetectorRef);
@@ -264,7 +266,7 @@ export class PictureDetails implements OnInit {
     (this.pictureItemsData() ?? []).some((item) => item.type === PictureItemType.PICTURE_ITEM_AUTHOR),
   );
 
-  protected linksResource!: ResourceRef<ItemLink[] | undefined>;
+  protected linksResource!: ResourceRef<ItemLink.AsProtobufJSON[] | undefined>;
 
   // Same reasoning as ownerData above.
   protected readonly linksData = computed(() =>
@@ -467,18 +469,9 @@ export class PictureDetails implements OnInit {
       id: `picture-links-${pictureId}`,
       injector: this.#injector,
       params: () => this.picture().id,
-      stream: ({params: pictureId}): Observable<ItemLink[]> =>
-        this.#itemsClient
-          .getItemLinks(
-            new ItemLinksRequest({
-              options: new ItemLinkListOptions({
-                itemParentCacheDescendant: new ItemParentCacheListOptions({
-                  pictureItemsByItemId: new PictureItemListOptions({pictureId}),
-                }),
-                type: 'official',
-              }),
-            }),
-          )
+      stream: ({params: pictureId}): Observable<ItemLink.AsProtobufJSON[]> =>
+        this.#details
+          .links({itemParentCacheDescendant: {pictureItemsByItemId: {pictureId}}, type: 'official'})
           .pipe(map((response) => response.items ?? [])),
     });
   }
@@ -510,13 +503,8 @@ export class PictureDetails implements OnInit {
   protected vote(picture: Picture, value: number) {
     if (this.voting()) return;
     this.voting.set(true);
-    this.#picturesClient
-      .vote(
-        new PicturesVoteRequest({
-          pictureId: picture.id,
-          value,
-        }),
-      )
+    this.#pictureActions
+      .vote(picture.id, value)
       .pipe(
         catchError((error: unknown) => {
           this.#toastService.handleError(error);
@@ -527,7 +515,7 @@ export class PictureDetails implements OnInit {
         }),
       )
       .subscribe((votes) => {
-        picture.votes = votes;
+        picture.votes = new PicturesVoteSummary(votes);
         this.#cdr.markForCheck();
       });
   }

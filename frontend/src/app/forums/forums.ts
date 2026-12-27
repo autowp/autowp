@@ -4,8 +4,6 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {GetThemeRequest, ListThemesRequest, ListTopicsRequest} from '@grpc/spec.pb';
-import {ForumsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -13,6 +11,7 @@ import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
+import {ForumsApi} from 'app/forums/forums-api';
 import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, tap} from 'rxjs';
 
@@ -36,7 +35,7 @@ export class Forums {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #auth = inject(AuthService);
-  readonly #grpc = inject(ForumsClient);
+  readonly #forumsApi = inject(ForumsApi);
   readonly #syncPage = syncPage();
 
   readonly #session = computed(() => {
@@ -54,9 +53,9 @@ export class Forums {
     id: `forums-data-${this.#themeID() ?? ''}${this.#auth.account() ?? ''}-${this.#auth.roles()?.join('-') ?? ''}`,
     params: () => this.#session() && {session: this.#session(), themeID: this.#themeID()},
     stream: ({params: {themeID}}) => {
-      if (themeID === null) return of<{theme: null | Theme}>({theme: null});
+      if (themeID === null) return of<{theme: null | Theme.AsProtobufJSON}>({theme: null});
       if (!forumId(themeID)) return notFoundError();
-      return this.#grpc.getTheme(new GetThemeRequest({id: themeID})).pipe(map((theme) => ({theme})));
+      return this.#forumsApi.theme(themeID).pipe(map((theme) => ({theme})));
     },
   });
 
@@ -67,8 +66,7 @@ export class Forums {
       if (themeID !== null && !forumId(themeID)) return undefined;
       return this.#session() && {session: this.#session(), themeID: themeID ?? '0'};
     },
-    stream: ({params: {themeID}}) =>
-      this.#grpc.listThemes(new ListThemesRequest({includeSummary: true, themeId: themeID})),
+    stream: ({params: {themeID}}) => this.#forumsApi.themes({includeSummary: true, themeId: themeID}),
   });
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
@@ -86,7 +84,7 @@ export class Forums {
         : undefined;
     },
     stream: ({params: {page, themeID}}) =>
-      this.#grpc.listTopics(new ListTopicsRequest({page, themeId: themeID, includeLastMessage: true})).pipe(
+      this.#forumsApi.topics({page, themeId: themeID, includeLastMessage: true}).pipe(
         tap((response) => {
           this.#syncPage(page, response.paginator?.current);
         }),

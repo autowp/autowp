@@ -42,7 +42,7 @@ export class ModerPictureVoteTemplates implements OnInit {
     });
   }
 
-  protected async deleteTemplate(template: ModerVoteTemplate) {
+  protected async deleteTemplate(template: ModerVoteTemplate.AsProtobufJSON) {
     if (this.deleting() || this.form().submitting()) return;
     this.deleting.set(true);
     try {

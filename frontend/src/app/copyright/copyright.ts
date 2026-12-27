@@ -1,4 +1,5 @@
 import type {OnInit} from '@angular/core';
+import type {ReCaptchaConfig} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {
@@ -11,14 +12,13 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, email, form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
 import {ContentReportEntityType} from '@grpc/spec.pb';
 import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {ReCaptchaService} from '@services/recaptcha';
+import {publicApiResource} from '@services/public-api-resource';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
@@ -89,7 +89,6 @@ type Mode = 'appeal' | 'report';
 export class Copyright implements OnInit {
   readonly #auth = inject(AuthService);
   readonly #reports = inject(ContentReportsApi);
-  readonly #reCaptchaService = inject(ReCaptchaService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
 
@@ -104,11 +103,9 @@ export class Copyright implements OnInit {
 
   readonly #retry = signal('');
   protected readonly captchaRequired = signal(false);
-  protected readonly recaptchaKeyResource = rxResource({
-    id: 'copyright-recaptcha-key',
-    params: () => (this.captchaRequired() ? true : undefined),
-    stream: () => this.#reCaptchaService.get$(),
-  });
+  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig.AsProtobufJSON>(() =>
+    this.captchaRequired() ? {url: 'autowp/recaptcha-config'} : undefined,
+  );
 
   protected readonly reasons = [
     {label: $localize`Copyright infringement`, value: 'copyright'},

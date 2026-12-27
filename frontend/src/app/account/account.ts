@@ -1,13 +1,13 @@
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink, RouterOutlet} from '@angular/router';
-import {ForumsClient, PicturesClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
 import {AuthService} from '@services/auth-service';
 import {MessageService} from '@services/message';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {PictureActionsApi} from '@services/picture-actions-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {ForumsApi} from 'app/forums/forums-api';
 import {of} from 'rxjs';
 
 interface SidebarItem {
@@ -31,19 +31,19 @@ interface SidebarItem {
 export class Account {
   readonly #messageService = inject(MessageService);
   readonly #auth = inject(AuthService);
-  readonly #picturesClient = inject(PicturesClient);
+  readonly #pictureActions = inject(PictureActionsApi);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #forumsClient = inject(ForumsClient);
+  readonly #forumsApi = inject(ForumsApi);
   protected readonly userStatus = this.#auth.userStatus;
 
   protected readonly forumSummaryResource = rxResource({
     params: () => this.#auth.account(),
-    stream: ({params}) => (params ? this.#forumsClient.getUserSummary(new Empty()) : of(null)),
+    stream: ({params}) => (params ? this.#forumsApi.summary() : of(null)),
   });
   protected readonly messageSummaryResource = this.#messageService.counts;
   protected readonly pictureSummaryResource = rxResource({
     params: () => this.#auth.account() ?? undefined,
-    stream: () => this.#picturesClient.getUserSummary(new Empty()),
+    stream: () => this.#pictureActions.summary(),
   });
 
   readonly #items = computed(() => {

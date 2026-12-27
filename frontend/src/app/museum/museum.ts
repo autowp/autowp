@@ -1,9 +1,10 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType, ItemFields, ItemLinkListOptions, ItemLinksRequest, ItemRequest, ItemType} from '@grpc/spec.pb';
+import {CommentsType, ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -28,6 +29,7 @@ export class Museum {
   readonly #auth = inject(AuthService);
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
+  readonly #details = inject(CatalogueDetailsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #pageEnv = inject(PageEnvService);
   readonly #languageService = inject(LanguageService);
@@ -67,8 +69,7 @@ export class Museum {
   protected readonly linksResource = rxResource({
     id: `museum-links-${this.#itemID()}`,
     params: () => this.itemData()?.id,
-    stream: ({params: itemId}) =>
-      this.#itemsClient.getItemLinks(new ItemLinksRequest({options: new ItemLinkListOptions({itemId})})),
+    stream: ({params: itemId}) => this.#details.links({itemId}),
   });
 
   protected readonly picturesResource = placePictures('museum', this.#itemID, this.itemData);

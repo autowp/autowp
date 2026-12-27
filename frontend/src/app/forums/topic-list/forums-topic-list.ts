@@ -16,7 +16,7 @@ import {ForumsTopicListItem} from './topic-list-item/forums-topic-list-item';
 export class ForumsTopicList {
   readonly #auth = inject(AuthService);
 
-  readonly topics = input.required<Topic[]>();
+  readonly topics = input.required<Topic.AsProtobufJSON[]>();
 
   readonly refreshing = input(false);
   readonly showSubscribe = input(false);

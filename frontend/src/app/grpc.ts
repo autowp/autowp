@@ -29,6 +29,12 @@ export function hasGrpcStatus(error: unknown, ...codes: StatusCode[]): error is 
   return error instanceof GrpcStatusEvent && codes.some((code: number) => code === error.statusCode);
 }
 
+export function hasJsonStatus(error: unknown, ...codes: StatusCode[]): boolean {
+  if (!(error instanceof HttpErrorResponse)) return false;
+  const body: unknown = error.error;
+  return !!body && typeof body === 'object' && 'code' in body && codes.some((code) => code === body.code);
+}
+
 /**
  * Detects a NOT_FOUND gRPC status, whether it's the raw event caught by a plain `catchError`
  * or wrapped in an `Error.cause` by rxResource's `encapsulateResourceError`.

@@ -3,8 +3,6 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {MessagingGetMessagesRequest} from '@grpc/spec.pb';
-import {MessagingClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {MessageService} from '@services/message';
 import {PageEnvService} from '@services/page-env.service';
@@ -32,7 +30,6 @@ export class AccountMessages {
   readonly #messageDialogService = inject(MessageDialogService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
-  readonly #messagingClient = inject(MessagingClient);
   readonly #userService = inject(UserService);
 
   readonly #auth = inject(AuthService);
@@ -82,16 +79,7 @@ export class AccountMessages {
       if (params.folder === 'dialog' && !validID(params.userId ?? '')) return notFoundError();
       // Resource cancellation also cancels the timer, before an obsolete RPC can start.
       return timer(50).pipe(
-        switchMap(() =>
-          this.#messagingClient.getMessages(
-            new MessagingGetMessagesRequest({
-              userId: params.userId,
-              clientId: this.#messageService.clientId,
-              folder: params.folder,
-              page: params.page,
-            }),
-          ),
-        ),
+        switchMap(() => this.#messageService.messages$(params.folder, params.page, params.userId)),
         tap((response) => {
           this.#messageService.seen(response.items ?? []);
         }),

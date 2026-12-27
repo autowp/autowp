@@ -4,8 +4,8 @@ import type {Observable} from 'rxjs';
 import {isPlatformServer} from '@angular/common';
 import {computed, inject, Injector, linkedSignal, PLATFORM_ID, Service} from '@angular/core';
 import {rxResource, toObservable} from '@angular/core/rxjs-interop';
-import {MeRequest, User} from '@grpc/spec.pb';
-import {UsersClient} from '@grpc/spec.pbsc';
+import {User} from '@grpc/spec.pb';
+import {UsersApi} from '@services/users-api';
 import {browserWindow} from '@utils/browser-window';
 import {KEYCLOAK_EVENT_SIGNAL, KeycloakEventType} from 'keycloak-angular';
 import Keycloak from 'keycloak-js';
@@ -29,7 +29,7 @@ interface AuthSession {
 @Service()
 export class AuthService {
   readonly #keycloak = inject(Keycloak);
-  readonly #usersClient = inject(UsersClient);
+  readonly #usersApi = inject(UsersApi);
   readonly #keycloakSignal = inject(KEYCLOAK_EVENT_SIGNAL);
   readonly #injector = inject(Injector);
   readonly #isServer = isPlatformServer(inject(PLATFORM_ID));
@@ -79,7 +79,7 @@ export class AuthService {
 
   readonly #userResource = rxResource({
     params: () => this.#session(),
-    stream: ({params}) => (params === null ? of(null) : this.#usersClient.me(new MeRequest({}))),
+    stream: ({params}) => (params === null ? of(null) : this.#usersApi.me()),
   });
   readonly userStatus = {
     error: this.#userResource.error,

@@ -3,6 +3,7 @@ import type {Theme} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {RouteParam} from '@utils/route-param';
 
+import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -17,29 +18,24 @@ import {
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
-import {CreateTopicRequest, GetThemeRequest, Topic} from '@grpc/spec.pb';
-import {ForumsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {jsonFieldViolations} from '@utils/json-field-violations';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getForumsThemeTranslation} from '@utils/translations';
 import {submissionKey} from 'app/comments/submission';
-import {
-  extractFieldViolations,
-  fieldViolations2InvalidParams,
-  hasGrpcStatus,
-  isNotFoundError,
-  notFoundError,
-} from 'app/grpc';
+import {ForumsApi} from 'app/forums/forums-api';
+import {isNotFoundError, notFoundError} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {StatusCode} from 'grpc-web-client/statuscode';
 import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
 
 import {forumId} from '../move-themes';
+const httpBadRequest: number = HttpStatusCode.BadRequest;
+
 @Component({
   selector: 'app-forums-new-topic',
   imports: [ResourceStatus, RouterLink, FormField, InvalidParamsPipe, RemarkModule],
@@ -53,7 +49,7 @@ export class ForumsNewTopic implements OnInit {
   protected readonly auth = inject(AuthService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
-  readonly #forums = inject(ForumsClient);
+  readonly #forumsApi = inject(ForumsApi);
 
   #key = submissionKey();
   readonly #model = signal({
@@ -81,7 +77,7 @@ export class ForumsNewTopic implements OnInit {
       if (!themeID) {
         return notFoundError();
       }
-      return this.#forums.getTheme(new GetThemeRequest({id: themeID}));
+      return this.#forumsApi.theme(themeID);
     },
   });
 
@@ -116,33 +112,30 @@ export class ForumsNewTopic implements OnInit {
     this.#pageEnv.set({pageId: PageId.FORUM_NEW_TOPIC});
   }
 
-  protected submit(theme: Theme) {
+  protected submit(theme: Theme.AsProtobufJSON) {
     if (theme.disableTopics) return;
     void submit(this.form, async () => {
       this.invalidParams.set({});
 
       try {
         const response = await firstValueFrom(
-          this.#forums.createTopic(
-            new CreateTopicRequest({
-              requestId: this.#key({theme: theme.id, ...this.#model()}),
-              message: this.#model().message,
-              moderatorAttention: this.#model().moderator_attention,
-              topic: new Topic({
-                name: this.#model().name,
-                subscription: this.#model().subscription,
-                themeId: theme.id,
-              }),
-            }),
-          ),
+          this.#forumsApi.createTopic({
+            requestId: this.#key({theme: theme.id, ...this.#model()}),
+            message: this.#model().message,
+            moderatorAttention: this.#model().moderator_attention,
+            topic: {
+              name: this.#model().name,
+              subscription: this.#model().subscription,
+              themeId: theme.id,
+            },
+          }),
         );
         if (this.#destroyRef.destroyed || this.themeData() !== theme) return;
         void this.#router.navigate(['/forums/topic', response.id]);
       } catch (error: unknown) {
         if (this.#destroyRef.destroyed || this.themeData() !== theme) return;
-        if (hasGrpcStatus(error, StatusCode.INVALID_ARGUMENT)) {
-          const fieldViolations = extractFieldViolations(error);
-          this.invalidParams.set(fieldViolations2InvalidParams(fieldViolations));
+        if (error instanceof HttpErrorResponse && error.status === httpBadRequest) {
+          this.invalidParams.set(jsonFieldViolations(error.error));
         } else {
           this.#toastService.handleError(error);
         }
