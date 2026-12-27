@@ -59,7 +59,7 @@ export function galleryResponse(value: GalleryResponse.AsProtobufJSON): GalleryR
   };
 }
 
-function item(value: Item.AsProtobufJSON): Item.AsObject {
+export function item(value: Item.AsProtobufJSON): Item.AsObject {
   return {
     ...value,
     itemTypeId: ItemType[value.itemTypeId as keyof typeof ItemType],
@@ -94,7 +94,7 @@ function itemOfDayPicture(value: ItemOfDayPicture.AsProtobufJSON): ItemOfDayPict
   };
 }
 
-function itemParent(value: ItemParent.AsProtobufJSON): ItemParent.AsObject {
+export function itemParent(value: ItemParent.AsProtobufJSON): ItemParent.AsObject {
   return {
     ...value,
     type: ItemParentType[value.type as keyof typeof ItemParentType],
@@ -121,7 +121,7 @@ function itemParentCaches(value: ItemParentCaches.AsProtobufJSON): ItemParentCac
   };
 }
 
-function itemParents(value: ItemParents.AsProtobufJSON): ItemParents.AsObject {
+export function itemParents(value: ItemParents.AsProtobufJSON): ItemParents.AsObject {
   return {
     ...value,
     items: (value.items ?? []).map(itemParent),

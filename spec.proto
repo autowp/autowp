@@ -437,21 +437,50 @@ service Items {
       body: "*"
     };
   }
-  rpc GetItemParentLanguages(GetItemParentLanguagesRequest) returns (ItemParentLanguages) {}
-  rpc SetItemParentLanguage(ItemParentLanguage) returns (google.protobuf.Empty) {}
+  rpc GetItemParentLanguages(GetItemParentLanguagesRequest) returns (ItemParentLanguages) {
+    option (google.api.http) = {get: "/v3/items/{item_id}/parents/{parent_id}/translations"};
+  }
+  rpc SetItemParentLanguage(ItemParentLanguage) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/items/{item_id}/parents/{parent_id}/translations/{language}"
+      body: "*"
+    };
+  }
   rpc GetStats(google.protobuf.Empty) returns (StatsResponse) {
     option (google.api.http) = {get: "/v3/catalogue/statistics"};
   }
   rpc GetBrandNewItems(NewItemsRequest) returns (NewItemsResponse) {}
   rpc GetNewItems(NewItemsRequest) returns (NewItemsResponse) {}
-  rpc GetItemParent(ItemParentsRequest) returns (ItemParent) {}
-  rpc GetItemParents(ItemParentsRequest) returns (ItemParents) {}
-  rpc CreateItemParent(ItemParent) returns (google.protobuf.Empty) {}
-  rpc UpdateItemParent(UpdateItemParentRequest) returns (UpdateItemParentResponse) {}
+  rpc GetItemParent(ItemParentsRequest) returns (ItemParent) {
+    option (google.api.http) = {get: "/v3/items/{options.item_id}/parents/{options.parent_id}"};
+  }
+  rpc GetItemParents(ItemParentsRequest) returns (ItemParents) {
+    option (google.api.http) = {
+      post: "/v3/item-parents/search"
+      body: "*"
+    };
+  }
+  rpc CreateItemParent(ItemParent) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/items/{item_id}/parents"
+      body: "*"
+    };
+  }
+  rpc UpdateItemParent(UpdateItemParentRequest) returns (UpdateItemParentResponse) {
+    option (google.api.http) = {
+      patch: "/v3/items/{item_parent.item_id}/parents/{item_parent.parent_id}"
+      body: "*"
+    };
+  }
   rpc DeleteItemParent(DeleteItemParentRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {delete: "/v3/items/{item_id}/parents/{parent_id}"};
   }
-  rpc MoveItemParent(MoveItemParentRequest) returns (google.protobuf.Empty) {}
+  rpc MoveItemParent(MoveItemParentRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v3/items/{item_id}/parents/{parent_id}/transfer"
+      body: "*"
+    };
+  }
   rpc RefreshInheritance(RefreshInheritanceRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {post: "/v3/items/{item_id}/inheritance-refresh"};
   }
@@ -461,7 +490,12 @@ service Items {
       body: "*"
     };
   }
-  rpc GetCataloguePath(GetCataloguePathRequest) returns (GetCataloguePathResponse) {}
+  rpc GetCataloguePath(GetCataloguePathRequest) returns (GetCataloguePathResponse) {
+    option (google.api.http) = {
+      post: "/v3/catalogue/paths/resolve"
+      body: "*"
+    };
+  }
   rpc GetPath(PathRequest) returns (PathResponse) {}
   rpc GetAlpha(google.protobuf.Empty) returns (AlphaResponse) {
     option (google.api.http) = {get: "/v3/catalogue/vehicle-initials"};
@@ -2339,15 +2373,15 @@ message CommentTopicListOptions {
 }
 
 message ItemParentListOptions {
-  int64 parent_id = 1;
-  ItemListOptions parent = 2;
-  ItemParentListOptions item_parent_parent_by_child = 3;
-  int64 item_id = 4;
-  ItemParentType type = 5;
-  bool strict_type = 9;
-  ItemListOptions item = 6;
-  ItemParentCacheListOptions item_parent_cache_item_by_child = 7;
-  string catname = 8;
+  int64 parent_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  ItemListOptions parent = 2 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentListOptions item_parent_parent_by_child = 3 [(google.api.field_behavior) = OPTIONAL];
+  int64 item_id = 4 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentType type = 5 [(google.api.field_behavior) = OPTIONAL];
+  bool strict_type = 9 [(google.api.field_behavior) = OPTIONAL];
+  ItemListOptions item = 6 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentCacheListOptions item_parent_cache_item_by_child = 7 [(google.api.field_behavior) = OPTIONAL];
+  string catname = 8 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ItemParentCacheListOptions {
@@ -3347,19 +3381,19 @@ message ItemLanguage {
 }
 
 message GetItemParentLanguagesRequest {
-  int64 item_id = 1;
-  int64 parent_id = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 parent_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ItemParentLanguages {
-  repeated ItemParentLanguage items = 1;
+  repeated ItemParentLanguage items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ItemParentLanguage {
-  int64 item_id = 1;
-  int64 parent_id = 2;
-  string name = 3;
-  string language = 4;
+  int64 item_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  int64 parent_id = 2 [(google.api.field_behavior) = OPTIONAL];
+  string name = 3 [(google.api.field_behavior) = OPTIONAL];
+  string language = 4 [(google.api.field_behavior) = REQUIRED];
 }
 
 message StatsResponse {
@@ -3383,11 +3417,11 @@ message NewItemsResponse {
 }
 
 message ItemParentFields {
-  ItemFields item = 1;
-  ItemFields parent = 2;
-  ItemFields duplicate_parent = 3;
-  ItemFields duplicate_child = 4;
-  PicturesRequest child_descendant_pictures = 5;
+  ItemFields item = 1 [(google.api.field_behavior) = OPTIONAL];
+  ItemFields parent = 2 [(google.api.field_behavior) = OPTIONAL];
+  ItemFields duplicate_parent = 3 [(google.api.field_behavior) = OPTIONAL];
+  ItemFields duplicate_child = 4 [(google.api.field_behavior) = OPTIONAL];
+  PicturesRequest child_descendant_pictures = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ItemParentsRequest {
@@ -3398,42 +3432,42 @@ message ItemParentsRequest {
     NAME = 3;
   }
 
-  ItemParentListOptions options = 1;
-  Order order = 2;
-  uint32 limit = 3;
-  uint32 page = 4;
-  ItemParentFields fields = 5;
-  string language = 6;
+  ItemParentListOptions options = 1 [(google.api.field_behavior) = OPTIONAL];
+  Order order = 2 [(google.api.field_behavior) = OPTIONAL];
+  uint32 limit = 3 [(google.api.field_behavior) = OPTIONAL];
+  uint32 page = 4 [(google.api.field_behavior) = OPTIONAL];
+  ItemParentFields fields = 5 [(google.api.field_behavior) = OPTIONAL];
+  string language = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ItemParents {
-  repeated ItemParent items = 1;
-  Pages paginator = 2;
+  repeated ItemParent items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ItemParent {
-  int64 item_id = 1;
-  int64 parent_id = 2;
-  ItemParentType type = 3;
-  string catname = 4;
-  Item item = 5;
-  Item parent = 8;
-  Item duplicate_parent = 6;
-  Item duplicate_child = 7;
-  PicturesList child_descendant_pictures = 9;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 parent_id = 2 [(google.api.field_behavior) = REQUIRED];
+  ItemParentType type = 3 [(google.api.field_behavior) = OPTIONAL];
+  string catname = 4 [(google.api.field_behavior) = OPTIONAL];
+  Item item = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Item parent = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Item duplicate_parent = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Item duplicate_child = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  PicturesList child_descendant_pictures = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
   // GetItemParent returns all names. Updates carry only edited languages.
-  repeated ItemParentLanguage translations = 10;
+  repeated ItemParentLanguage translations = 10 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UpdateItemParentRequest {
-  ItemParent item_parent = 1;
-  google.protobuf.FieldMask update_mask = 2;
+  ItemParent item_parent = 1 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
   // Compare only masked fields and languages under the relation lock.
-  ItemParent previous = 3;
+  ItemParent previous = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
 message UpdateItemParentResponse {
-  ItemParent item_parent = 1;
+  ItemParent item_parent = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message DeleteItemParentRequest {
@@ -3442,9 +3476,9 @@ message DeleteItemParentRequest {
 }
 
 message MoveItemParentRequest {
-  int64 item_id = 1;
-  int64 parent_id = 2;
-  int64 dest_parent_id = 3;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 parent_id = 2 [(google.api.field_behavior) = REQUIRED];
+  int64 dest_parent_id = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
 message RefreshInheritanceRequest {
@@ -3457,17 +3491,17 @@ message SetUserItemSubscriptionRequest {
 }
 
 message GetCataloguePathRequest {
-  string brand = 1;
-  string path = 2;
-  string language = 3;
-  ItemFields fields = 4;
+  string brand = 1 [(google.api.field_behavior) = REQUIRED];
+  string path = 2 [(google.api.field_behavior) = REQUIRED];
+  string language = 3 [(google.api.field_behavior) = OPTIONAL];
+  ItemFields fields = 4 [(google.api.field_behavior) = OPTIONAL];
   // Overrides fields for a final item that is not a group.
-  ItemFields leaf_fields = 5;
+  ItemFields leaf_fields = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetCataloguePathResponse {
-  Item brand = 1;
-  repeated ItemParent path = 2;
+  Item brand = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated ItemParent path = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PathRequest {

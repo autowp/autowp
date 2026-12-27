@@ -1,39 +1,31 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {Item} from '@grpc/spec.pb';
+import type {Item, ItemParent} from '@grpc/spec.pb';
+import type {ParentChanges} from '@services/item-parents-api';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {UpperCasePipe} from '@angular/common';
+import {HttpErrorResponse} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, Injector, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {applyEach, disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {
-  ItemFields,
-  ItemParent,
-  ItemParentFields,
-  ItemParentLanguage,
-  ItemParentListOptions,
-  ItemParentsRequest,
-  ItemParentType,
-  UpdateItemParentRequest,
-} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
-import {FieldMask} from '@ngx-grpc/well-known-types';
+import {ItemParentType} from '@grpc/spec.pb';
 import {AuthService, Role} from '@services/auth-service';
 import {ContentLanguageService} from '@services/content-language';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
+import {jsonFieldViolations} from '@utils/json-field-violations';
 import {maxCodePoints} from '@utils/max-code-points';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {validID} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
 import {combineLatest, firstValueFrom, map, tap} from 'rxjs';
 
-import {extractFieldViolations, fieldViolations2InvalidParams, isNotFoundError, notFoundError} from '../../grpc';
+import {isNotFoundError, notFoundError} from '../../grpc';
 import {ToastsService} from '../../toasts/toasts.service';
 interface ParentFormValue {
   catname: string;
@@ -70,29 +62,23 @@ function parentType(value: string): ItemParentType {
 }
 
 function changes(original: ParentFormValue, value: ParentFormValue) {
-  const paths: string[] = [];
-  const previous = new ItemParent({itemId: value.itemId, parentId: value.parentId});
-  const itemParent = new ItemParent({itemId: value.itemId, parentId: value.parentId});
+  const previous: ParentChanges = {};
+  const itemParent: ParentChanges = {};
   if (original.type !== value.type) {
-    paths.push('type');
-    previous.type = parentType(original.type);
-    itemParent.type = parentType(value.type);
+    previous.type = ItemParentType[parentType(original.type)];
+    itemParent.type = ItemParentType[parentType(value.type)];
   }
   if (original.catname !== value.catname) {
-    paths.push('catname');
     previous.catname = original.catname;
     itemParent.catname = value.catname;
   }
   const names = new Map(original.languages.map((row) => [row.language, row.name]));
   const edited = value.languages.filter((row) => names.get(row.language) !== row.name);
   if (edited.length) {
-    paths.push('translations');
-    previous.translations = edited.map(
-      ({language}) => new ItemParentLanguage({language, name: names.get(language) ?? ''}),
-    );
-    itemParent.translations = edited.map((row) => new ItemParentLanguage(row));
+    previous.translations = edited.map(({language}) => ({language, name: names.get(language) ?? ''}));
+    itemParent.translations = edited;
   }
-  return paths.length ? new UpdateItemParentRequest({itemParent, previous, updateMask: new FieldMask({paths})}) : null;
+  return Object.keys(itemParent).length ? {itemParent, previous} : null;
 }
 
 @Component({
@@ -108,7 +94,7 @@ export class ModerItemParent {
   readonly #contentLanguage = inject(ContentLanguageService);
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
 
@@ -141,16 +127,9 @@ export class ModerItemParent {
       const itemId = params.get('item_id') ?? '';
       const parentId = params.get('parent_id') ?? '';
       if (!validID(itemId) || !validID(parentId) || itemId === parentId) return notFoundError();
-      const fields = new ItemFields({nameHtml: true, nameText: true});
       return combineLatest([
         this.#contentLanguage.languages$,
-        this.#itemsClient.getItemParent(
-          new ItemParentsRequest({
-            options: new ItemParentListOptions({itemId, parentId}),
-            fields: new ItemParentFields({item: fields, parent: fields}),
-            language: this.#languageService.language,
-          }),
-        ),
+        this.#parentsApi.getItemParent(itemId, parentId, this.#languageService.language),
       ]).pipe(
         map(([languages, row]): ParentEditor => {
           if (!row.item || !row.parent) throw new Error('Missing item in parent relation');
@@ -203,11 +182,17 @@ export class ModerItemParent {
       try {
         const request = changes(editor.original, editor.form().value());
         if (!request) return;
-        const result = await firstValueFrom(this.#itemsClient.updateItemParent(request));
+        const result = await firstValueFrom(
+          this.#parentsApi.updateItemParent(
+            editor.original.itemId,
+            editor.original.parentId,
+            request.itemParent,
+            request.previous,
+          ),
+        );
         if (this.editor() !== editor) return;
-        if (!result.itemParent) throw new Error('Missing saved parent relation');
         editor.original = formValue(
-          result.itemParent,
+          result,
           editor.original.languages.map((row) => row.language),
         );
         editor.form().reset(editor.original);
@@ -217,12 +202,10 @@ export class ModerItemParent {
           this.#notFound.report();
           return;
         }
-        const issues = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
-        this.errors.set(fieldViolations2InvalidParams(issues));
-        if (
-          !issues.length ||
-          issues.some((issue) => issue.field !== 'catname' && !issue.field.startsWith('translations.'))
-        )
+        const issues = error instanceof HttpErrorResponse ? jsonFieldViolations(error.error) : {};
+        this.errors.set(issues);
+        const fields = Object.keys(issues);
+        if (!fields.length || fields.some((field) => field !== 'catname' && !field.startsWith('translations.')))
           this.#toastService.handleError(error);
       }
     });

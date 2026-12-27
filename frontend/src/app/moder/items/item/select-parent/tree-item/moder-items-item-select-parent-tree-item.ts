@@ -10,8 +10,8 @@ import {
   ItemParentsRequest,
   ItemParentType,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbPagination} from '@ng-bootstrap/ng-bootstrap';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 
@@ -22,7 +22,7 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemSelectParentTreeItem {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly itemTypeID = input.required<ItemType>();
@@ -50,7 +50,7 @@ export class ModerItemsItemSelectParentTreeItem {
             order: this.order(),
           },
     stream: ({params}) =>
-      this.#itemsClient.getItemParents(
+      this.#parentsApi.getItemParents(
         new ItemParentsRequest({
           fields: new ItemParentFields({
             item: new ItemFields({

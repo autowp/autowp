@@ -4,7 +4,7 @@ import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angula
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {ItemParentType, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 
@@ -18,7 +18,7 @@ import {loadVehicles} from '../vehicles';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DonateVodSelectItem {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly itemParent = input.required<ItemParent>();
@@ -27,7 +27,7 @@ export class DonateVodSelectItem {
   protected readonly childsResource = rxResource({
     params: () => (this.expanded() ? this.itemParent().itemId : undefined),
     stream: ({params}) =>
-      loadVehicles(this.#itemsClient, this.#languageService.language, params, ItemType.ITEM_TYPE_VEHICLE),
+      loadVehicles(this.#parentsApi, this.#languageService.language, params, ItemType.ITEM_TYPE_VEHICLE),
   });
 
   protected readonly ItemParentType = ItemParentType;

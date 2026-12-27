@@ -4,8 +4,8 @@ import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
 import {GetCataloguePathRequest, ItemFields, ItemParentType, ItemType} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {type APIItemChildsCounts} from '@services/item';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {perspectiveIDLogotype, perspectiveIDMixed} from '@services/picture';
 import {notFoundError} from 'app/grpc';
@@ -24,7 +24,7 @@ export interface CatalogueData {
 
 @Service()
 export class CatalogueService {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #languageService = inject(LanguageService);
 
   public static pathToBreadcrumbs(brand: Item, path: ItemParent[]): Breadcrumbs[] {
@@ -56,7 +56,7 @@ export class CatalogueService {
       distinctUntilChanged((a, b) => a.brand === b.brand && a.path === b.path && a.type === b.type),
       switchMap(({brand, path, type}) => {
         if (!brand || !path) return notFoundError();
-        return this.#itemsClient
+        return this.#parentsApi
           .getCataloguePath(
             new GetCataloguePathRequest({
               brand,

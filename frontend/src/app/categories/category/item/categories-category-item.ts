@@ -15,8 +15,8 @@ import {
   PicturesRequest,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -39,7 +39,7 @@ export class CategoriesCategoryItem {
   readonly #categoriesService = inject(CategoriesService);
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #parentsApi = inject(ItemParentsApi);
 
   // The edit permission depends on authentication, including after anonymous SSR.
   readonly #authenticated = this.#auth.authenticated;
@@ -67,7 +67,7 @@ export class CategoriesCategoryItem {
         : undefined;
     },
     stream: ({params: {category, current, page, pathCatnames}}) =>
-      this.#itemsClient
+      this.#parentsApi
         .getItemParents(
           new ItemParentsRequest({
             fields: new ItemParentFields({

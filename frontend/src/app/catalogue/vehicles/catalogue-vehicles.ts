@@ -23,8 +23,8 @@ import {
   PictureStatus,
   PreviewPicturesRequest,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -59,7 +59,7 @@ export class CatalogueVehicles {
   readonly #notFound = inject(NotFoundService);
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #parentsApi = inject(ItemParentsApi);
 
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
   protected readonly canAddItem = this.#auth.hasRole(Role.CARS_MODER);
@@ -172,7 +172,7 @@ export class CatalogueVehicles {
         });
       }
 
-      return this.#itemsClient
+      return this.#parentsApi
         .getItemParents(
           new ItemParentsRequest({
             fields: new ItemParentFields({

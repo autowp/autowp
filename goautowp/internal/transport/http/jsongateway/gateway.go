@@ -16,6 +16,8 @@ const catalogueLinkPath = "/api/v3/catalogue/links/:id"
 
 const attributeUserValuesPath = "/api/v3/attrs/user-values"
 
+const itemParentPath = "/api/v3/items/:id/parents/:parent_id"
+
 const pictureItemPath = "/api/v3/pictures/:id/items/:type/:item_id"
 
 const maxJSONBodyBytes = 4 << 20 // Match the native gRPC receive limit.
@@ -264,7 +266,15 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.GET("/api/v3/ratings/users/:id/specification-brands", handle)
 	router.GET("/api/v3/items/:id/tree", withUser)
 	router.GET("/api/v3/items/:id/vehicle-types", withUser)
-	router.DELETE("/api/v3/items/:id/parents/:parent_id", withUser)
+	router.GET(itemParentPath, withUser)
+	router.POST("/api/v3/item-parents/search", jsonBody, withUser)
+	router.POST("/api/v3/items/:id/parents", jsonBody, withUser)
+	router.PATCH(itemParentPath, jsonBody, withUser)
+	router.DELETE(itemParentPath, withUser)
+	router.POST(itemParentPath+"/transfer", jsonBody, withUser)
+	router.GET(itemParentPath+"/translations", withUser)
+	router.PUT(itemParentPath+"/translations/:language", jsonBody, withUser)
+	router.POST("/api/v3/catalogue/paths/resolve", jsonBody, withUser)
 	router.GET(catalogueLinkPath, withUser)
 	router.GET("/api/v3/catalogue/links", handle)
 	router.DELETE(catalogueLinkPath, withUser)

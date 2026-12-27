@@ -14,8 +14,8 @@ import {
   ItemsRequest,
   ItemType,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {authenticatedParams, AuthService} from '@services/auth-service';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -37,7 +37,7 @@ import {convertChildsCounts} from '../catalogue-service';
 export class CatalogueEngines {
   readonly #authenticated = inject(AuthService).authenticated;
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
@@ -61,7 +61,7 @@ export class CatalogueEngines {
         return of(undefined);
       }
 
-      return this.#itemsClient
+      return this.#parentsApi
         .getItemParents(
           new ItemParentsRequest({
             fields: new ItemParentFields({

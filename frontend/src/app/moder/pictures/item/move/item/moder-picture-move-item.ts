@@ -10,7 +10,7 @@ import {
   ItemParentType,
   PictureItemType,
 } from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {map, of} from 'rxjs';
@@ -33,7 +33,7 @@ interface ListItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPictureMoveItem {
-  readonly #itemsClient = inject(ItemsClient);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #languageService = inject(LanguageService);
 
   readonly item = input.required<ItemParent>();
@@ -46,7 +46,7 @@ export class ModerPictureMoveItem {
     stream: ({params: item}) =>
       item === null
         ? of(undefined)
-        : this.#itemsClient
+        : this.#parentsApi
             .getItemParents(
               new ItemParentsRequest({
                 fields: new ItemParentFields({

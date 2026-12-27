@@ -34,9 +34,6 @@ export class CatalogueDetailsApi {
       return id ? {url: this.vehicleTypesUrl(id), transferCache: false} : undefined;
     });
   }
-  deleteParent(itemId: string, parentId: string) {
-    return this.#http.delete(this.#base + encodeURIComponent(itemId) + '/parents/' + encodeURIComponent(parentId));
-  }
   links(options: JsonQuery) {
     return this.#api.getPublic<ItemLinks.AsProtobufJSON>('catalogue/links', {options});
   }

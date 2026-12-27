@@ -3,8 +3,9 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {ItemFields, ItemParent, ItemRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -41,6 +42,7 @@ export class ModerItemsItemSelectParent implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
@@ -106,7 +108,7 @@ export class ModerItemsItemSelectParent implements OnInit {
     this.busy.set(true);
     const url = this.#router.url;
     try {
-      await firstValueFrom(this.#itemsClient.createItemParent(new ItemParent({itemId: itemID, parentId})));
+      await firstValueFrom(this.#parentsApi.createItemParent(itemID, parentId));
       if (!this.#destroy.destroyed && this.#router.url === url && this.#id() === itemID) {
         void this.#router.navigate(['/moder/items/item', itemID], {queryParams: {tab: 'catalogue'}});
       }

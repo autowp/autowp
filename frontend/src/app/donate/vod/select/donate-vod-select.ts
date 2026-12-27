@@ -5,6 +5,7 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
 import {ItemsClient} from '@grpc/spec.pbsc';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -27,6 +28,7 @@ import {loadVehicles} from './vehicles';
 export class DonateVodSelect implements OnInit {
   readonly #route = inject(ActivatedRoute);
   readonly #pageEnv = inject(PageEnvService);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #language = inject(LanguageService).language;
 
@@ -60,7 +62,7 @@ export class DonateVodSelect implements OnInit {
     id: 'donate-vod-vehicles-' + (this.brandID() ?? ''),
     params: () => this.brandID(),
     stream: ({params}) =>
-      loadVehicles(this.#itemsClient, this.#language, params, ItemType.ITEM_TYPE_BRAND).pipe(
+      loadVehicles(this.#parentsApi, this.#language, params, ItemType.ITEM_TYPE_BRAND).pipe(
         map((items) => ({
           vehicles: items.filter((row) => !row.item?.isConcept),
           concepts: items.filter((row) => row.item?.isConcept),

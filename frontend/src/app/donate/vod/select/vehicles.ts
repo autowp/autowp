@@ -1,4 +1,4 @@
-import type {ItemsClient} from '@grpc/spec.pbsc';
+import type {ItemParentsApi} from '@services/item-parents-api';
 
 import {
   ItemFields,
@@ -10,7 +10,7 @@ import {
 } from '@grpc/spec.pb';
 import {map} from 'rxjs';
 
-export function loadVehicles(client: ItemsClient, language: string, parentId: string, parentType: ItemType) {
+export function loadVehicles(client: ItemParentsApi, language: string, parentId: string, parentType: ItemType) {
   return client
     .getItemParents(
       new ItemParentsRequest({

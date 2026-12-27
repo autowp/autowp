@@ -26,6 +26,7 @@ import {ItemsClient} from '@grpc/spec.pbsc';
 import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {allowedItemTypeCombinations} from '@services/item';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -66,6 +67,7 @@ export class ModerItemsNew {
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
   readonly #catalogue = inject(CatalogueDetailsApi);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #items = inject(ItemsClient);
   readonly #pictures = inject(PicturesApi);
   readonly #language = inject(LanguageService).language;
@@ -175,7 +177,7 @@ export class ModerItemsNew {
   private children(parentId: string, type: ItemType) {
     const typeIds = allowedItemTypeCombinations[type];
     if (!typeIds.length) return of([] as Item[]);
-    return this.#items
+    return this.#parentsApi
       .getItemParents(
         new ItemParentsRequest({
           language: this.#language,

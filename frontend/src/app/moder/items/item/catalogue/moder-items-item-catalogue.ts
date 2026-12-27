@@ -9,7 +9,6 @@ import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
   ItemFields,
   ItemListOptions,
-  ItemParent,
   ItemParentFields,
   ItemParentListOptions,
   ItemParentsRequest,
@@ -20,7 +19,7 @@ import {
 import {ItemsClient} from '@grpc/spec.pbsc';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
-import {CatalogueDetailsApi} from '@services/catalogue-details-api';
+import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -46,7 +45,7 @@ import {catchError, debounceTime, distinctUntilChanged, firstValueFrom, map, of,
 export class ModerItemsItemCatalogue {
   readonly #query = toSignal(inject(ActivatedRoute).queryParamMap, {requireSync: true});
   readonly #auth = inject(AuthService);
-  readonly #catalogue = inject(CatalogueDetailsApi);
+  readonly #parentsApi = inject(ItemParentsApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #toastService = inject(ToastsService);
@@ -131,7 +130,7 @@ export class ModerItemsItemCatalogue {
     stream: ({params: item}) =>
       item === null
         ? of(undefined)
-        : this.#itemsClient.getItemParents(
+        : this.#parentsApi.getItemParents(
             new ItemParentsRequest({
               language: this.#languageService.language,
               fields: new ItemParentFields({
@@ -156,7 +155,7 @@ export class ModerItemsItemCatalogue {
     stream: ({params: item}) =>
       item === null
         ? of(undefined)
-        : this.#itemsClient.getItemParents(
+        : this.#parentsApi.getItemParents(
             new ItemParentsRequest({
               language: this.#languageService.language,
               fields: new ItemParentFields({
@@ -214,7 +213,7 @@ export class ModerItemsItemCatalogue {
 
   protected addParent(item: Item, parentId: string) {
     if (this.busy()) return;
-    void this.mutate(this.#itemsClient.createItemParent(new ItemParent({itemId: item.id, parentId})));
+    void this.mutate(this.#parentsApi.createItemParent(item.id, parentId));
   }
 
   private async mutate(request: Observable<unknown>) {
@@ -232,6 +231,6 @@ export class ModerItemsItemCatalogue {
 
   protected deleteRelation(itemId: string, parentId: string) {
     if (this.busy()) return;
-    void this.mutate(this.#catalogue.deleteParent(itemId, parentId));
+    void this.mutate(this.#parentsApi.deleteParent(itemId, parentId));
   }
 }
