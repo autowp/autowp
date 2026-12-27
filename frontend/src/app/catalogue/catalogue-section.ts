@@ -5,7 +5,7 @@ import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 
 import {Paginator} from '../paginator/paginator/paginator';
 

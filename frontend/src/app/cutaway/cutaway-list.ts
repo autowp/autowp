@@ -21,7 +21,7 @@ import {
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {map} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';

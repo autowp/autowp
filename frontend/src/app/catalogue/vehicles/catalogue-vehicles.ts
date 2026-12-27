@@ -34,8 +34,8 @@ import {ItemHeading} from '@utils/item-header/item-heading';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {pageNumber} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
+import {errorMessage, isNotFoundError} from 'app/api-error';
 import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
-import {errorMessage, isNotFoundError} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {map, of} from 'rxjs';
 

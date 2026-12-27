@@ -12,7 +12,7 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../../paginator/paginator/paginator';

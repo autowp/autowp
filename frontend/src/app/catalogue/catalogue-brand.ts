@@ -8,7 +8,7 @@ import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {map, of, switchMap} from 'rxjs';
 
 export function createCatalogueBrand(

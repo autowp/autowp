@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, NavigationEnd, Router, RouterLink} from '@angular/router';
+import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {PictureFields, PictureItemType, PictureListOptions, PicturesRequest} from '@grpc/spec.pb';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -20,8 +21,7 @@ import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {hasJsonStatus, isNotFoundError, notFoundError} from 'app/grpc';
-import {StatusCode} from 'grpc-web-client/statuscode';
+import {hasJsonStatus, isNotFoundError, notFoundError} from 'app/api-error';
 import {distinctUntilChanged, filter, firstValueFrom, forkJoin, map, of, startWith} from 'rxjs';
 
 import type {JcropCrop} from '../../../../jcrop/jcrop.js';

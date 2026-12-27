@@ -26,8 +26,8 @@ import {getModalComponentRef} from '@utils/modal-component-ref';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {UserText} from '@utils/user-text/user-text';
 import {CommentsApi} from 'app/comments/comments-api';
-import {errorMessage} from 'app/grpc';
-import {StatusCode} from 'grpc-web-client/statuscode';
+import {errorMessage} from 'app/api-error';
+import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {firstValueFrom} from 'rxjs';
 
 import {ReportButton} from '../../report/report-button';

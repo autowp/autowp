@@ -22,7 +22,7 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {pageNumber} from '@utils/route-param';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 
 import {ItemCard} from '../../item/item/item-card';
 import {Paginator} from '../../paginator/paginator/paginator';

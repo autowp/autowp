@@ -7,7 +7,7 @@ import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
 import {requireRouteParent} from '@utils/require-route-parent';
-import {errorMessage, notFoundError} from 'app/grpc';
+import {errorMessage, notFoundError} from 'app/api-error';
 import {bindPicturePage, itemContentPictures, picturePageRequest} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 

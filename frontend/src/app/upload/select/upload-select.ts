@@ -12,7 +12,7 @@ import {PageId} from '@services/page-id';
 import {perspectiveIDLogotype, perspectiveIDMixed} from '@services/picture';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber, validID} from '@utils/route-param';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {of, switchMap, tap, timer} from 'rxjs';
 
 import {chunk} from '../../chunk';

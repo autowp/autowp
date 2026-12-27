@@ -18,7 +18,7 @@ import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PictureActionsApi} from '@services/picture-actions-api';
-import {isNotFoundError} from 'app/grpc';
+import {isNotFoundError} from 'app/api-error';
 
 interface PictureScope {
   order: PicturesRequest.Order;

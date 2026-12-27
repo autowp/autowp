@@ -3,6 +3,7 @@ import type {PictureItem} from '@grpc/spec.pb';
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField} from '@angular/forms/signals';
+import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {
   PictureFields,
   PictureItemListOptions,
@@ -12,9 +13,8 @@ import {
 } from '@grpc/spec.pb';
 import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {hasJsonStatus, notFoundError} from 'app/grpc';
+import {hasJsonStatus, notFoundError} from 'app/api-error';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom, of, switchMap} from 'rxjs';
 
 import {APIPerspectiveService} from '../../../api/perspective/perspective.service';

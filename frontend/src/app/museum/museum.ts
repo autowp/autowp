@@ -11,7 +11,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {placePictures} from '@utils/place-pictures';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {errorMessage, isNotFoundError, notFoundError} from 'app/api-error';
 import {RemarkModule} from 'ngx-remark';
 import {map, of, switchMap} from 'rxjs';
 

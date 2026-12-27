@@ -15,8 +15,8 @@ import {PicturesApi} from '@services/pictures-api';
 import {ItemHeading} from '@utils/item-header/item-heading';
 import {pageNumber} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
+import {errorMessage, isNotFoundError} from 'app/api-error';
 import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
-import {errorMessage, isNotFoundError} from 'app/grpc';
 import {itemContentPictures} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 

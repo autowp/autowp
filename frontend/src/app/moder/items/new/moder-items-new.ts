@@ -36,7 +36,7 @@ import {jsonFieldViolations} from '@utils/json-field-violations';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getItemTypeTranslation} from '@utils/translations';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {RemarkModule} from 'ngx-remark';
 import {distinctUntilChanged, filter, firstValueFrom, forkJoin, map, of, startWith, switchMap} from 'rxjs';

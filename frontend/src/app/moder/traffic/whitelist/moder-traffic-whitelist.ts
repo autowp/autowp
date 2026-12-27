@@ -9,7 +9,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {TrafficApi} from '@services/traffic-api';
 import {pageNumber} from '@utils/route-param';
-import {errorMessage, isNotFoundError} from 'app/grpc';
+import {errorMessage, isNotFoundError} from 'app/api-error';
 import {Paginator} from 'app/paginator/paginator/paginator';
 import {map} from 'rxjs';
 

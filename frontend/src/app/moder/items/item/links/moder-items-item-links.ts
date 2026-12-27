@@ -8,7 +8,7 @@ import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ItemLink, SaveItemLinksRequest} from '@grpc/spec.pb';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {firstValueFrom} from 'rxjs';
 
 import {ToastsService} from '../../../../toasts/toasts.service';

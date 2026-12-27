@@ -5,7 +5,7 @@ import {ItemFields, ItemListOptions, ItemParentsRequest, ItemsRequest, ItemType}
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {pageNumber} from '@utils/route-param';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {map} from 'rxjs';
 
 import {Paginator} from '../../../../../paginator/paginator/paginator';

@@ -12,7 +12,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {DiffEditorComponent} from 'ngx-monaco-editor-v2';
 import {distinctUntilChanged, filter, map, startWith} from 'rxjs';
 

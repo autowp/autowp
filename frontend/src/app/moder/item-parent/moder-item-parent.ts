@@ -25,7 +25,7 @@ import {validID} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
 import {combineLatest, firstValueFrom, map, tap} from 'rxjs';
 
-import {isNotFoundError, notFoundError} from '../../grpc';
+import {isNotFoundError, notFoundError} from '../../api-error';
 import {ToastsService} from '../../toasts/toasts.service';
 interface ParentFormValue {
   catname: string;

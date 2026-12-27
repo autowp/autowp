@@ -11,8 +11,8 @@ import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {ForumsApi} from 'app/forums/forums-api';
-import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, tap} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';

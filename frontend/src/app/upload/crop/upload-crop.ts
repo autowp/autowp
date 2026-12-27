@@ -11,13 +11,13 @@ import {
   viewChild,
 } from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
+import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {PictureCrop, PictureFields, PictureListOptions, PicturesRequest} from '@grpc/spec.pb';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
 import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {hasJsonStatus} from 'app/grpc';
+import {hasJsonStatus} from 'app/api-error';
 import {ToastsService} from 'app/toasts/toasts.service';
-import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom} from 'rxjs';
 
 import type {JcropCrop} from '../../jcrop/jcrop';

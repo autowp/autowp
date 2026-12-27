@@ -4,8 +4,8 @@ import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angula
 import {RouterLink} from '@angular/router';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {errorMessage} from 'app/api-error';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
-import {errorMessage} from 'app/grpc';
 import {MostsContents} from 'app/mosts/contents/mosts-contents';
 
 @Component({

@@ -20,8 +20,8 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
 import {pageNumber} from '@utils/route-param';
+import {errorMessage} from 'app/api-error';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
-import {errorMessage} from 'app/grpc';
 import {map, of} from 'rxjs';
 
 import {chunkBy} from '../../chunk';

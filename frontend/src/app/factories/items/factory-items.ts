@@ -24,7 +24,7 @@ import {PageId} from '@services/page-id';
 import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {map, of, switchMap} from 'rxjs';
 
 import {catalogueListItem} from '../../catalogue/catalogue-list';

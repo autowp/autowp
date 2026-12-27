@@ -7,8 +7,8 @@ import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
 import {PictureItemType, PicturesRequest} from '@grpc/spec.pb';
 import {PageEnvService} from '@services/page-env.service';
+import {errorMessage} from 'app/api-error';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
-import {errorMessage} from 'app/grpc';
 
 import type {BrandPerspectivePageData} from '../../catalogue.module';
 

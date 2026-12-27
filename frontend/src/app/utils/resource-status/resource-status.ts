@@ -1,7 +1,7 @@
 import type {ResourceRef} from '@angular/core';
 
 import {ChangeDetectionStrategy, Component, input} from '@angular/core';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 
 @Component({
   selector: 'app-resource-status',

@@ -7,7 +7,7 @@ import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {pageNumber} from '@utils/route-param';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {map} from 'rxjs';
 
 import {chunk} from '../../../../../chunk';

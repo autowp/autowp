@@ -6,7 +6,7 @@ import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {bindPicturePage, picturePageRequest} from 'app/picture/picture-page-support';
 import {map, of} from 'rxjs';
 

@@ -55,13 +55,13 @@ import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
-import {hasJsonStatus, isNotFoundError, notFoundError} from 'app/grpc';
+import {hasJsonStatus, isNotFoundError, notFoundError} from 'app/api-error';
 import {MarkdownEdit} from 'app/markdown-edit/markdown-edit/markdown-edit';
 import {PictureModerVote} from 'app/picture-moder-vote/picture-moder-vote/picture-moder-vote';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
 import {banPeriods, createBanForm} from 'app/users/ban-form';
-import {StatusCode} from 'grpc-web-client/statuscode';
+import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {NgDatePipesModule, NgMathPipesModule} from 'ngx-pipes';
 import {RemarkModule} from 'ngx-remark';
 import {

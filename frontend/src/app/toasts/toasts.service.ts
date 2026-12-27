@@ -3,7 +3,6 @@ import type {HttpResponseBase} from '@angular/common/http';
 import {isPlatformBrowser} from '@angular/common';
 import {HttpErrorResponse} from '@angular/common/http';
 import {inject, PLATFORM_ID, Service, signal} from '@angular/core';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
 import {ssrRequestLabel} from '@utils/ssr-request';
 
 export interface Toast {
@@ -31,11 +30,6 @@ export class ToastsService {
         return;
       }
 
-      if (error instanceof GrpcStatusEvent) {
-        this.grpcErrorResponse(error);
-        return;
-      }
-
       if (error instanceof Error) {
         this.error(error.message);
         return;
@@ -50,7 +44,7 @@ export class ToastsService {
     // Nothing shows a toast during server-side rendering - nobody is there to see it, and the
     // rendered markup is thrown away on hydration anyway - but rendering one is far from free:
     // NgbToast's autohide timer (5s, see toasts/container/toast-container.html) is a zone
-    // macrotask, and @angular/ssr only flushes the HTML once the zone is stable. One failing gRPC
+    // macrotask, and @angular/ssr only flushes the HTML once the zone is stable. One failing API
     // call was therefore enough to turn a 0.25s render into a 5.3s one, with the whole component
     // tree and its responses pinned in the heap for those five seconds.
     //
@@ -88,13 +82,6 @@ export class ToastsService {
   public errorResponse(response: HttpErrorResponse) {
     // eslint-disable-next-line sonarjs/deprecation, @typescript-eslint/no-deprecated -- Keep the HTTP reason phrase in the existing error toast.
     this.error(response.status + ': ' + response.statusText);
-  }
-
-  public grpcErrorResponse(event: GrpcStatusEvent) {
-    // Not every backend error carries a message - a bare status code arrives with an empty one,
-    // and `this.error('')` is a blank red toast for the visitor and a blank log line for us. The
-    // fallback is deliberately untranslated: it is a wire-protocol code, not prose.
-    this.error(event.statusMessage || `gRPC error ${event.statusCode}`);
   }
 
   public remove(toast: Toast) {

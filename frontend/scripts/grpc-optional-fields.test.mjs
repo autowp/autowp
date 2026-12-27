@@ -50,14 +50,19 @@ test('fresh Go and Angular stubs match the build and need no further processing'
   mkdirSync(join(work, 'frontend/src/grpc'), {recursive: true});
   mkdirSync(join(work, 'frontend/scripts'));
   symlinkSync(join(root, 'frontend/node_modules'), join(work, 'frontend/node_modules'), 'dir');
-  for (const name of ['spec.proto', 'frontend/scripts/grpc-optional-fields.mjs']) {
+  for (const name of [
+    'spec.proto',
+    'frontend/scripts/grpc-optional-fields.mjs',
+    'frontend/scripts/protoc-gen-ng.json',
+  ]) {
     copyFileSync(join(root, name), join(work, name));
   }
   const grpc = join(work, 'frontend/src/grpc');
   writeFileSync(join(grpc, '.keep'), 'keep');
   copyFileSync(join(root, 'frontend/src/grpc/spec.pb.ts'), join(grpc, 'obsolete.pb.ts'));
   execFileSync(join(root, 'protoc.sh'), {cwd: work});
-  assert.match(readFileSync(join(grpc, 'google/rpc/status.pb.ts'), 'utf8'), /export class Status\b/);
+  assert.match(readFileSync(join(grpc, 'google/rpc/code.pb.ts'), 'utf8'), /export enum Code\b/);
+  assert.ok(readdirSync(grpc).every((name) => !/\.pb(?:sc|conf)\.ts$/.test(name)));
   assert.equal(readFileSync(join(grpc, '.keep'), 'utf8'), 'keep');
 
   for (const [directory, suffix] of [

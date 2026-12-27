@@ -23,9 +23,8 @@ export function createEnvironment(production: boolean) {
   return {
     apiUrl: '',
     gaTrackingId: production ? 'G-611KDM03DX' : '',
-    grpcHost: '',
-    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- SSR uses the internal gRPC service on the cluster network.
-    ssrGrpcHost: production ? 'http://localhost:8080' : 'http://goautowp-serve:8080',
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- SSR uses the internal HTTP service on the cluster network.
+    ssrApiOrigin: production ? 'http://localhost:8080' : 'http://goautowp-serve:8080',
     keycloak: {
       clientId: 'frontend',
       realm: 'autowp',

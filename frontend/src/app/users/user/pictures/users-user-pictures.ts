@@ -20,8 +20,8 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
+import {errorMessage, isNotFoundError, notFoundError} from 'app/api-error';
 import {brandIcons} from 'app/brands/brand-icons';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {map, of, switchMap} from 'rxjs';
 
 @Component({

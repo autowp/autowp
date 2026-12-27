@@ -8,9 +8,9 @@ import {CommentsType, PictureItemListOptions, PictureItemType, PicturesRequest} 
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
+import {errorMessage, notFoundError} from 'app/api-error';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
 import {Comments} from 'app/comments/comments/comments';
-import {errorMessage, notFoundError} from 'app/grpc';
 import {PictureDetails} from 'app/picture/picture-details';
 import {bindPicturePage, picturePageRequest} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';

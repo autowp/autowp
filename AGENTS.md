@@ -24,7 +24,7 @@ components that share a single gRPC contract:
 
 - `goautowp/` — Go backend: gRPC services, a public HTTP/REST gateway, background workers (AMQP
   consumers, schedulers), CLI tooling, and PostgreSQL access.
-- `frontend/` — Angular SPA with SSR (Express server), consuming the backend over grpc-web.
+- `frontend/` — Angular SPA with SSR (Express server), consuming the backend through its HTTP/JSON gateway.
 
 The gRPC API surface (services + messages) is defined once in `spec.proto` at the repo root and
 code-generated into both sides — do not hand-edit generated files.
@@ -32,7 +32,7 @@ code-generated into both sides — do not hand-edit generated files.
 ## Code generation
 
 `spec.proto` is the single source of truth for the API. After changing it, regenerate both the Go
-server stubs and the Angular client:
+server stubs and the TypeScript message models:
 
 ```sh
 ./protoc.sh

@@ -10,9 +10,9 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
+import {errorMessage} from 'app/api-error';
 import {CommentsApi} from 'app/comments/comments-api';
 import {ForumsApi} from 'app/forums/forums-api';
-import {errorMessage} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';

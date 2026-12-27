@@ -27,12 +27,11 @@ import {
   NgbToastConfig,
   NgbTooltipModule,
 } from '@ng-bootstrap/ng-bootstrap';
-import {GRPC_INTERCEPTORS, GrpcCoreModule} from '@ngx-grpc/core';
-import {authInterceptor$, GrpcLogInterceptor} from '@services/api.service';
+import {authInterceptor$} from '@services/api.service';
 import {AuthService} from '@services/auth-service';
+import {jsonBannedInterceptor} from '@services/banned.interceptor';
 import {AppContactsService} from '@services/contacts';
 import {ContentLanguageService} from '@services/content-language';
-import {GrpcBannedInterceptor, jsonBannedInterceptor} from '@services/grpc-banned.interceptor';
 import {IpService} from '@services/ip';
 import {LanguageService} from '@services/language';
 import {MessageService} from '@services/message';
@@ -43,13 +42,6 @@ import {SpecService} from '@services/spec';
 import {TimezoneService} from '@services/timezone';
 import {UserService} from '@services/user';
 import {VehicleTypeService} from '@services/vehicle-type';
-import {
-  CONTENT_TYPE_HEADER,
-  GRPC_MESSAGE_HEADER,
-  GRPC_STATUS_DETAILS_BIN_HEADER,
-  GRPC_STATUS_HEADER,
-  provideGrpcWebClient,
-} from 'grpc-web-client/grpc-web-client';
 import {
   AutoRefreshTokenService,
   createKeycloakSignal,
@@ -128,14 +120,8 @@ export const appConfig: ApplicationConfig = {
       NgbTooltipModule,
       NgbCollapseModule,
       NgbDropdownModule,
-      GrpcCoreModule.forRoot(),
       NgbModule,
     ),
-    provideGrpcWebClient({
-      settings: {host: environment.grpcHost},
-    }),
-    {multi: true, provide: GRPC_INTERCEPTORS, useClass: GrpcLogInterceptor},
-    {multi: true, provide: GRPC_INTERCEPTORS, useClass: GrpcBannedInterceptor},
     // Was written but never registered, so nothing ever reached it: chunk-load failures went
     // unhandled in the browser, and render failures were logged by Angular's default handler with
     // no clue which page they came from.
@@ -183,7 +169,7 @@ export const appConfig: ApplicationConfig = {
     provideClientHydration(
       withI18nSupport(),
       withHttpTransferCacheOptions({
-        includeHeaders: [CONTENT_TYPE_HEADER, GRPC_STATUS_HEADER, GRPC_MESSAGE_HEADER, GRPC_STATUS_DETAILS_BIN_HEADER],
+        includeHeaders: ['content-type'],
         includePostRequests: true,
         includeRequestsWithAuthHeaders: false,
       }),

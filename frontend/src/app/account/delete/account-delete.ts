@@ -1,6 +1,7 @@
 import type {OnInit} from '@angular/core';
 
 import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
+import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -8,8 +9,7 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {UsersApi} from '@services/users-api';
 import {browserWindow} from '@utils/browser-window';
-import {hasJsonStatus} from 'app/grpc';
-import {StatusCode} from 'grpc-web-client/statuscode';
+import {hasJsonStatus} from 'app/api-error';
 import Keycloak from 'keycloak-js';
 import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';

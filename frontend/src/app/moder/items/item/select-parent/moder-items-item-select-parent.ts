@@ -12,7 +12,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {validID} from '@utils/route-param';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {firstValueFrom, map} from 'rxjs';
 
 import {ToastsService} from '../../../../toasts/toasts.service';

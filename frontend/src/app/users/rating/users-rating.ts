@@ -13,7 +13,7 @@ import {PageId} from '@services/page-id';
 import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {map, of} from 'rxjs';
 
 import {UserLink} from '../../user/user/user-link';

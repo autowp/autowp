@@ -22,7 +22,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getItemTypeTranslation} from '@utils/translations';
-import {isNotFoundError} from 'app/grpc';
+import {isNotFoundError} from 'app/api-error';
 
 import {ToastsService} from '../../toasts/toasts.service';
 import {CategoriesService} from '../service';

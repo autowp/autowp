@@ -21,7 +21,7 @@ import {jsonFieldViolations} from '@utils/json-field-violations';
 import {CommentsApi} from 'app/comments/comments-api';
 import {firstValueFrom} from 'rxjs';
 
-import {errorMessage} from '../../grpc';
+import {errorMessage} from '../../api-error';
 import {ToastsService} from '../../toasts/toasts.service';
 import {submissionKey} from '../submission';
 import {validateComment} from '../validate-comment';

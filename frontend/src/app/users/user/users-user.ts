@@ -25,7 +25,7 @@ import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {getAchievementDescriptionTranslation, getAchievementTranslation} from '@utils/translations';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {banPeriods, createBanForm} from 'app/users/ban-form';
 import Keycloak from 'keycloak-js';
 import {firstValueFrom, map, of, switchMap} from 'rxjs';

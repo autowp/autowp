@@ -13,7 +13,7 @@ import {
 } from '@grpc/spec.pb';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {map} from 'rxjs';
 
 import {chunkBy} from '../../../chunk';

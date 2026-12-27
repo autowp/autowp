@@ -23,7 +23,7 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {errorMessage, isNotFoundError, notFoundError} from 'app/api-error';
 import {catchError, EMPTY, finalize, of, Subscription, switchMap, throwError} from 'rxjs';
 
 import {ToastsService} from '../toasts/toasts.service';

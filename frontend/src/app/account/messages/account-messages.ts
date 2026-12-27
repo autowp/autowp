@@ -12,7 +12,7 @@ import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator'
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber, validID} from '@utils/route-param';
 import {UserText} from '@utils/user-text/user-text';
-import {notFoundError} from 'app/grpc';
+import {notFoundError} from 'app/api-error';
 import {MessageDialogService} from 'app/message-dialog/message-dialog.service';
 import {Paginator} from 'app/paginator/paginator/paginator';
 import {ToastsService} from 'app/toasts/toasts.service';

@@ -15,7 +15,7 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {getUnitAbbrTranslation} from '@utils/translations';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {finalize, firstValueFrom, forkJoin, map, of, switchMap} from 'rxjs';
 
 import {APIAttrsService} from '../../api/attrs/attrs.service';

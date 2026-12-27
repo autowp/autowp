@@ -13,6 +13,7 @@ case "$*" in
     trap 'rm -rf -- "$generated"' EXIT
     frontend_options=(
       --plugin=protoc-gen-ng=frontend/node_modules/.bin/protoc-gen-ng
+      --ng_opt=config=frontend/scripts/protoc-gen-ng.json
       --ng_out="$generated"
     )
     ;;
@@ -46,7 +47,7 @@ if [[ "$*" != --frontend-only ]]; then
 fi
 
 if ((${#frontend_options[@]})); then
-  # The Angular gRPC client decodes Status from error trailers outside the service contract.
-  protoc "${common_options[@]}" "${frontend_options[@]}" spec.proto google/rpc/status.proto
+  # The JSON gateway uses google.rpc.Code in error response bodies.
+  protoc "${common_options[@]}" "${frontend_options[@]}" spec.proto google/rpc/code.proto
   node frontend/scripts/grpc-optional-fields.mjs "$generated"
 fi

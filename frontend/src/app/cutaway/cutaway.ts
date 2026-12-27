@@ -7,7 +7,7 @@ import {PictureItemType} from '@grpc/spec.pb';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {pageNumber} from '@utils/route-param';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 
 import {Paginator} from '../paginator/paginator/paginator';
 import {perspectivePictures} from '../picture/perspective-pictures';

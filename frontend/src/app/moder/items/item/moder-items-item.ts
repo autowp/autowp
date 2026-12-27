@@ -23,7 +23,7 @@ import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {validID} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {catchError, defer, firstValueFrom, of, tap, throwError} from 'rxjs';
 

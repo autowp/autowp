@@ -18,8 +18,8 @@ import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PicturesApi} from '@services/pictures-api';
 import {pageNumber} from '@utils/route-param';
+import {errorMessage} from 'app/api-error';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';
-import {errorMessage} from 'app/grpc';
 import {map, of} from 'rxjs';
 
 import type {BrandPerspectivePageData} from '../catalogue.module';

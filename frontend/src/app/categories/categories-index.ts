@@ -8,7 +8,7 @@ import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {map} from 'rxjs';
 
 import {chunkBy} from '../chunk';

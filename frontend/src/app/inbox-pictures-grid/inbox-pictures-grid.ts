@@ -38,7 +38,7 @@ import {getModalComponentRef} from '@utils/modal-component-ref';
 import {numericEnumValue} from '@utils/numeric-enum-value';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
-import {isNotFoundError} from 'app/grpc';
+import {isNotFoundError} from 'app/api-error';
 import {Thumbnail} from 'app/thumbnail/thumbnail/thumbnail';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {catchError, defer, EMPTY, finalize, firstValueFrom, mergeMap, of, Subject, tap} from 'rxjs';

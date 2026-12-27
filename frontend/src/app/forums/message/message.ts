@@ -7,7 +7,7 @@ import {CommentsType} from '@grpc/spec.pb';
 import {JsonApi} from '@services/json-api';
 import {NotFoundService} from '@services/not-found';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {isNotFoundError, notFoundError} from 'app/grpc';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {map} from 'rxjs';
 
 import {MESSAGES_PER_PAGE} from '../forums.module';

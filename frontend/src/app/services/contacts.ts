@@ -4,7 +4,7 @@ import type {Observable} from 'rxjs';
 import {inject, Service} from '@angular/core';
 import {catchError, map, of, throwError} from 'rxjs';
 
-import {isNotFoundError} from '../grpc';
+import {isNotFoundError} from '../api-error';
 import {JsonApi} from './json-api';
 
 @Service()

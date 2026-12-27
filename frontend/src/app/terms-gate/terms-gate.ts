@@ -17,7 +17,7 @@ import {RouterLink} from '@angular/router';
 import {API_ORIGIN} from '@services/api-origin';
 import {AuthService} from '@services/auth-service';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 
 // This is the revision bundled in tos/terms.ts, checked against users.TermsVersion.
 const TERMS_VERSION = 1;

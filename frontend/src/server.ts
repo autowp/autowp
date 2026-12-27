@@ -101,7 +101,7 @@ const app = express();
 // has to be turned off on whichever app ends up handling the request.
 app.disable('x-powered-by');
 const angularApp = new AngularNodeAppEngine();
-const pictureRedirect = createPictureRedirect(environment.ssrGrpcHost);
+const pictureRedirect = createPictureRedirect(environment.ssrApiOrigin);
 
 // Shared by every locale's vhost app - entries are keyed by host, so they can't bleed across.
 // The budget is per worker, so the configured one is split between them: each has its own copy of
@@ -198,7 +198,7 @@ for (const lang of environment.languages) {
   vhostApp.use((req, res, next) => {
     req.headers['accept-language'] = lang.locale;
 
-    // Read back inside the render through the REQUEST token (see @utils/ssr-request), so a gRPC
+    // Read back inside the render through the REQUEST token (see @utils/ssr-request), so an API
     // failure logged mid-render can be matched to the line reporting the page it broke.
     const requestId = nextRequestId();
     req.headers[SSR_REQUEST_ID_HEADER] = requestId;

@@ -8,8 +8,8 @@ import {ActivatedRoute} from '@angular/router';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {errorMessage, isNotFoundError} from 'app/api-error';
 import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
-import {errorMessage, isNotFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
 import type {APIGalleryFilter} from '../../../gallery/gallery';

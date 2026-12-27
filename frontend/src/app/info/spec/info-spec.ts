@@ -6,7 +6,7 @@ import {RouterLink} from '@angular/router';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {publicApiResource} from '@services/public-api-resource';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 
 import {InfoSpecRow} from './row/info-spec-row';
 

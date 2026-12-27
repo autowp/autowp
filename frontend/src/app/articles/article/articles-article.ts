@@ -10,7 +10,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {publicApiResource} from '@services/public-api-resource';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {isNotFoundError} from 'app/grpc';
+import {isNotFoundError} from 'app/api-error';
 import {map} from 'rxjs';
 
 import {Comments} from '../../comments/comments/comments';

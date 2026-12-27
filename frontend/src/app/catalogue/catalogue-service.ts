@@ -8,7 +8,7 @@ import {type APIItemChildsCounts} from '@services/item';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {perspectiveIDLogotype, perspectiveIDMixed} from '@services/picture';
-import {notFoundError} from 'app/grpc';
+import {notFoundError} from 'app/api-error';
 import {distinctUntilChanged, map, of, switchMap} from 'rxjs';
 
 export interface Breadcrumbs {

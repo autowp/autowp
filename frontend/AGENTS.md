@@ -45,7 +45,7 @@ in `angular.json`) — don't assume Karma/Jest is set up.
 - Angular 22 standalone app with SSR: `main.ts` (browser bootstrap), `main.server.ts` +
   `server.ts` (Express SSR entry), `app.config.ts` / `app.config.server.ts` split
   client/server providers, `app.routes.ts` / `app.routes.server.ts` split client/server routing.
-- **`src/grpc/`** — generated grpc-web client from `spec.proto` (via `@ngx-grpc`); treat as
+- **`src/grpc/`** — generated protobuf message models from `spec.proto` (via `@ngx-grpc`); treat as
   read-only/regenerate-only, mirrors the Go server definitions. Run `npm run proto:generate`
   from the frontend directory or `./protoc.sh` from the root. Both run
   `scripts/grpc-optional-fields.mjs` to align generated types with protobuf defaults
@@ -54,8 +54,8 @@ in `angular.json`) — don't assume Karma/Jest is set up.
   Version 5 generates `BinaryReader.readPackableInt64StringInto` calls that the installed
   `google-protobuf` 3.x runtime lacks. This breaks decoding of packed `int64` lists in
   `Attrs.GetValues` and `Attrs.GetUserValues` in the specifications editor.
-- **`src/app/grpc.ts`** and **`src/app/grpc-web-client/`** — hand-written glue around the
-  generated client (error/status decoding, field-violation extraction for form validation, etc.).
+- **`src/app/api-error.ts`** handles HTTP/JSON gateway errors, including errors wrapped by Angular resources.
+  Form validation reads JSON field violations using `src/app/utils/json-field-violations.ts`.
 - **`src/app/<domain>/`** — one directory per feature area (cars, items, pictures, forums,
   comments, users, moder, catalogue, ...), each roughly mirroring a backend gRPC service.
 - Path aliases (see `tsconfig.json`): `@grpc/*` → `src/grpc/*`, `@services/*` →
@@ -122,7 +122,7 @@ in `angular.json`) — don't assume Karma/Jest is set up.
   non-localized/default-language rendering (e.g. an unlocalized "pr." instead of "н.в." in a
   title). Copy an existing sibling call in the same file rather than constructing the request
   from scratch.
-- **int64 proto fields arrive as strings** — grpc-web via `ngx-grpc` renders proto `int64` as a TS
+- **int64 proto fields arrive as strings** — the JSON gateway renders proto `int64` as a TS
   `string`, so an "unset" id is the literal string `"0"`, which is truthy in JS. Guard with an
   explicit `!== '0'` check, not a bare truthiness check, when treating such a field as
   present/selected.

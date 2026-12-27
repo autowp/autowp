@@ -12,9 +12,9 @@ import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
+import {isNotFoundError, notFoundError} from 'app/api-error';
 import {CommentsApi} from 'app/comments/comments-api';
 import {ForumsApi} from 'app/forums/forums-api';
-import {isNotFoundError, notFoundError} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Comments} from '../../comments/comments/comments';

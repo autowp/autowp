@@ -22,7 +22,7 @@ import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber, validID} from '@utils/route-param';
 import {CommentsApi} from 'app/comments/comments-api';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {RemarkModule} from 'ngx-remark';
 import {catchError, EMPTY, map, of, switchMap} from 'rxjs';
 

@@ -12,7 +12,7 @@ import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {getVehicleTypeTranslation} from '@utils/translations';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';

@@ -18,7 +18,7 @@ import {
   getUnitNameTranslation,
   getVehicleTypeRpTranslation,
 } from '@utils/translations';
-import {isNotFoundError} from 'app/grpc';
+import {isNotFoundError} from 'app/api-error';
 import {RemarkModule} from 'ngx-remark';
 import {map} from 'rxjs';
 

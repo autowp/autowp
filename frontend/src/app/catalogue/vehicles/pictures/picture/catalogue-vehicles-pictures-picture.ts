@@ -9,8 +9,8 @@ import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
+import {errorMessage} from 'app/api-error';
 import {vehicleLink, vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
-import {errorMessage} from 'app/grpc';
 import {bindPicturePage, itemContentPictures, picturePageRequest} from 'app/picture/picture-page-support';
 import {map} from 'rxjs';
 

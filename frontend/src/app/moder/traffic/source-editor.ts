@@ -5,7 +5,7 @@ import {form, FormField, maxLength, pattern, readonly as readonlyField, required
 import {TrafficApi} from '@services/traffic-api';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
-import {errorMessage} from 'app/grpc';
+import {errorMessage} from 'app/api-error';
 import {firstValueFrom} from 'rxjs';
 
 @Component({

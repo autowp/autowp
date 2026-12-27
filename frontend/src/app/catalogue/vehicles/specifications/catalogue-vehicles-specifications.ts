@@ -13,8 +13,8 @@ import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {errorMessage, isNotFoundError, notFoundError} from 'app/api-error';
 import {vehicleRoute} from 'app/catalogue/vehicles/vehicle-route';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
 import type {CatalogueData} from '../../catalogue-service';

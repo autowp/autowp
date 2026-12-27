@@ -31,7 +31,7 @@ import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getCatalogueSectionsTranslation} from '@utils/translations';
-import {errorMessage, isNotFoundError, notFoundError} from 'app/grpc';
+import {errorMessage, isNotFoundError, notFoundError} from 'app/api-error';
 import {RemarkModule} from 'ngx-remark';
 import {map, of, switchMap} from 'rxjs';
 
