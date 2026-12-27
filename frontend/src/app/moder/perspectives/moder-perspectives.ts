@@ -1,12 +1,11 @@
 import type {OnInit} from '@angular/core';
+import type {PerspectivePagesItems} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {PicturesClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getPerspectiveTranslation} from '@utils/translations';
 
@@ -17,14 +16,11 @@ import {getPerspectiveTranslation} from '@utils/translations';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerPerspectives implements OnInit {
-  readonly #picturesClient = inject(PicturesClient);
   readonly #pageEnv = inject(PageEnvService);
 
-  protected readonly pagesResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'moder-perspectives',
-    stream: () => this.#picturesClient.getPerspectivePages(new Empty()),
-  });
+  protected readonly pagesResource = publicApiResource<PerspectivePagesItems.AsProtobufJSON>(() => ({
+    url: 'pictures/perspective-pages',
+  }));
 
   ngOnInit(): void {
     this.#pageEnv.set({

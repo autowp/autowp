@@ -19,6 +19,7 @@ type Services struct {
 	Attrs        pb.AttrsServer
 	Items        pb.ItemsServer
 	Map          pb.MapServer
+	Pictures     pb.PicturesServer
 	Common       pb.AutowpServer
 	Achievements pb.AchievementsServer
 	Donations    pb.DonationsServer
@@ -44,6 +45,10 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 		return fmt.Errorf("register map objects: %w", err)
 	}
 
+	if err := pb.RegisterPicturesHandlerServer(ctx, mux, services.Pictures); err != nil {
+		return fmt.Errorf("register perspective pages: %w", err)
+	}
+
 	if err := pb.RegisterAutowpHandlerServer(ctx, mux, services.Common); err != nil {
 		return fmt.Errorf("register feedback: %w", err)
 	}
@@ -67,6 +72,7 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.GET("/api/v3/specification-charts/:id", handle)
 	router.GET("/api/v3/items/specs", handle)
 	router.GET("/api/v3/map/objects", handle)
+	router.GET("/api/v3/pictures/perspective-pages", handle)
 	router.GET("/api/v3/timezones", handle)
 	router.GET("/api/v3/project", handle)
 	router.GET("/api/v3/statistics/pulse", handle)

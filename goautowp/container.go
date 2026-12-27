@@ -1398,6 +1398,7 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 		Attrs:        s.attrsGRPCServer,
 		Items:        s.itemsGrpcServer,
 		Map:          s.mapGrpcServer,
+		Pictures:     s.picturesGrpcServer,
 		Common:       s.grpcServer,
 		Achievements: s.achievementsGrpcServer,
 		Donations:    s.donationsGrpcServer,

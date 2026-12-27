@@ -46,7 +46,6 @@ const PUBLIC_GRPC_PATH_PREFIXES = [
   '/goautowp.Achievements/GetUserAchievements',
   '/goautowp.Achievements/GetAchievementStats',
   '/goautowp.Pictures/GetPerspectives',
-  '/goautowp.Pictures/GetPerspectivePages',
   '/goautowp.Pictures/GetCanonicalRoute',
   '/goautowp.Map/GetPicturePoints',
   '/goautowp.Mosts/GetMenu',

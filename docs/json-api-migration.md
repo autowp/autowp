@@ -26,6 +26,7 @@ Angular может получить статью по HTTP,
 | `Items.GetSpecs` | Справочник спецификаций | `GET /api/v3/items/specs` | `SpecService` ещё вызывает этот RPC для двух форм модерации |
 | `Map.GetPoints` | Карта, режим «Объекты» | `GET /api/v3/map/objects?bounds=…&language=ru` | Фотографии и раскрытие кластеров |
 | `Autowp.GetTimezones` | Часовые пояса в профиле | `GET /api/v3/timezones` | Остальные настройки профиля |
+| `Pictures.GetPerspectivePages` | Справочник ракурсов модератора | `GET /api/v3/pictures/perspective-pages` | — |
 
 ## Стиль HTTP API
 

@@ -750,8 +750,8 @@ message SpecsItems {
 }
 
 message Perspective {
-  int32 id = 1;
-  string name = 2;
+  int32 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PerspectivesItems {
@@ -759,19 +759,19 @@ message PerspectivesItems {
 }
 
 message PerspectiveGroup {
-  int32 id = 1;
-  string name = 2;
-  repeated Perspective perspectives = 3;
+  int32 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Perspective perspectives = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PerspectivePage {
-  int32 id = 1;
-  string name = 2;
-  repeated PerspectiveGroup groups = 3;
+  int32 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated PerspectiveGroup groups = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PerspectivePagesItems {
-  repeated PerspectivePage items = 1;
+  repeated PerspectivePage items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetUserAchievementsRequest {

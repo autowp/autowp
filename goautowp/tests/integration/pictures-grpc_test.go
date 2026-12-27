@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"path"
 	"strconv"
 	"testing"
@@ -27,6 +28,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -3102,7 +3105,7 @@ func TestGetPerspectivePages(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, testerToken)
 
-	_, err = grpcClient.GetPerspectivePages(
+	pages, err := grpcClient.GetPerspectivePages(
 		metadata.AppendToOutgoingContext(
 			ctx,
 			authn.AuthorizationHeader,
@@ -3111,6 +3114,21 @@ func TestGetPerspectivePages(t *testing.T) {
 		&emptypb.Empty{},
 	)
 	require.NoError(t, err)
+	require.NotEmpty(t, pages.GetItems())
+
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	res := httptest.NewRecorder()
+	router.ServeHTTP(
+		res,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v3/pictures/perspective-pages", nil),
+	)
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var tree pb.PerspectivePagesItems
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &tree))
+	require.True(t, proto.Equal(pages, &tree))
 }
 
 func TestGetPersonPictures(t *testing.T) {
