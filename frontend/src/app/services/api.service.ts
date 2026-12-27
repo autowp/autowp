@@ -85,7 +85,7 @@ function isPublicGrpcPath(path: string): boolean {
 // Unlike PUBLIC_GRPC_PATH_PREFIXES above (an always-safe default for methods that never vary by
 // identity), this is opt-in per call site: the caller is asserting that, at this particular call
 // site, an anonymous-equivalent response is acceptable even for a logged-in user.
-const SKIP_AUTH_HEADER = 'x-skip-auth';
+export const SKIP_AUTH_HEADER = 'x-skip-auth';
 
 export function skipAuthMetadata(): GrpcMetadata {
   return new GrpcMetadata({[SKIP_AUTH_HEADER]: '1'});

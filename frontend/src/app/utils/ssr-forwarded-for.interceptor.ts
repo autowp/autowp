@@ -7,7 +7,8 @@ export function ssrForwardedForInterceptor(grpcHost: string): HttpInterceptorFn 
   return (request, next) => {
     // REQUEST belongs to this render; a worker serves several visitors concurrently.
     const forwardedFor = inject(REQUEST)?.headers.get('x-forwarded-for');
-    if (!forwardedFor || !request.url.startsWith(grpcHost + '/goautowp.')) {
+    const apiRequest = request.url.startsWith(grpcHost + '/goautowp.') || request.url.startsWith(grpcHost + '/api/v3/');
+    if (!forwardedFor || !apiRequest) {
       return next(request);
     }
 

@@ -23,6 +23,10 @@ In CI the script selects the merge request base or the previous push revision.
 Run `go mod tidy -diff` in `goautowp/` to check the module files without rewriting
 them. See [frontend checks](frontend/AGENTS.md) for the Angular and translation checks.
 
+## API migration
+
+[Поэтапный переход веб-интерфейса на JSON API](docs/json-api-migration.md)
+
 ## Credits
 
 - [Dmitry P.](https://github.com/autowp)

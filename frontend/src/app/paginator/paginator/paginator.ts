@@ -81,7 +81,7 @@ function computeWindow(pageCount: number, current: number): PageWindow {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Paginator {
-  readonly data = input.required<Pages>();
+  readonly data = input.required<Pick<Pages, 'current' | 'pageCount'>>();
   readonly pageParam = input('page');
 
   protected readonly window = computed(() => computeWindow(this.data().pageCount, this.data().current));

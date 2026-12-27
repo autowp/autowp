@@ -2,8 +2,7 @@ import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core'
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {Meta} from '@angular/platform-browser';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {ArticleByCatnameRequest, CommentsType} from '@grpc/spec.pb';
-import {ArticlesClient} from '@grpc/spec.pbsc';
+import {CommentsType} from '@grpc/spec.pb';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -12,6 +11,7 @@ import {isNotFoundError, notFoundError} from 'app/grpc';
 import {map} from 'rxjs';
 
 import {Comments} from '../../comments/comments/comments';
+import {ArticlesApi} from '../articles-api';
 
 @Component({
   selector: 'app-articles-article',
@@ -22,7 +22,7 @@ import {Comments} from '../../comments/comments/comments';
 export class ArticlesArticle {
   readonly #notFound = inject(NotFoundService);
   readonly #route = inject(ActivatedRoute);
-  readonly #articlesClient = inject(ArticlesClient);
+  readonly #articlesApi = inject(ArticlesApi);
   readonly #pageEnv = inject(PageEnvService);
   readonly #meta = inject(Meta);
 
@@ -42,7 +42,7 @@ export class ArticlesArticle {
       if (!catname) {
         return notFoundError();
       }
-      return this.#articlesClient.getItemByCatname(new ArticleByCatnameRequest({catname}));
+      return this.#articlesApi.getItemByCatname(catname);
     },
   });
 

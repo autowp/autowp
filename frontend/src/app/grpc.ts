@@ -1,6 +1,7 @@
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {Observable} from 'rxjs';
 
+import {HttpErrorResponse} from '@angular/common/http';
 import {BadRequest} from '@grpc/google/rpc/error-details.pb';
 import {Status} from '@grpc/google/rpc/status.pb';
 import {ErrorDetails} from '@grpc/spec.pb';
@@ -33,6 +34,8 @@ export function hasGrpcStatus(error: unknown, ...codes: StatusCode[]): error is 
  * or wrapped in an `Error.cause` by rxResource's `encapsulateResourceError`.
  */
 export const isNotFoundError = (error: unknown): boolean =>
+  (error instanceof HttpErrorResponse && error.status === 404) ||
+  (error instanceof Error && error.cause instanceof HttpErrorResponse && error.cause.status === 404) ||
   hasGrpcStatus(error, StatusCode.NOT_FOUND) ||
   (error instanceof Error && hasGrpcStatus(error.cause, StatusCode.NOT_FOUND));
 

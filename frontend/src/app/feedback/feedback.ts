@@ -1,6 +1,8 @@
 import type {OnInit} from '@angular/core';
+import type {Feedback as FeedbackBody, ReCaptchaConfig} from '@grpc/spec.pb';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
+import {HttpClient, HttpErrorResponse} from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -14,13 +16,11 @@ import {
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, email, form, FormField, required, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
-import {CreateFeedbackRequest} from '@grpc/spec.pb';
-import {AutowpClient} from '@grpc/spec.pbsc';
-import {GrpcStatusEvent} from '@ngx-grpc/common';
+import {API_ORIGIN} from '@services/api-origin';
+import {SKIP_AUTH_HEADER} from '@services/api.service';
 import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {ReCaptchaService} from '@services/recaptcha';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {maxCodePoints} from '@utils/max-code-points';
 import {requiredText} from '@utils/required-text';
@@ -30,8 +30,8 @@ import {RemarkModule} from 'ngx-remark';
 import {firstValueFrom} from 'rxjs';
 
 import {submissionKey} from '../comments/submission';
-import {extractFieldViolations, fieldViolations2InvalidParams} from '../grpc';
 import {ToastsService} from '../toasts/toasts.service';
+import {jsonFieldViolations} from '../utils/json-field-violations';
 
 @Component({
   selector: 'app-feedback',
@@ -42,9 +42,9 @@ import {ToastsService} from '../toasts/toasts.service';
 export class Feedback implements OnInit {
   readonly #auth = inject(AuthService);
   readonly #destroyRef = inject(DestroyRef);
-  readonly #autowpClient = inject(AutowpClient);
+  readonly #http = inject(HttpClient);
   readonly #router = inject(Router);
-  readonly #reCaptchaService = inject(ReCaptchaService);
+  readonly #api = inject(API_ORIGIN);
   readonly #pageEnv = inject(PageEnvService);
   readonly #toastService = inject(ToastsService);
 
@@ -56,7 +56,10 @@ export class Feedback implements OnInit {
   protected readonly recaptchaKeyResource = rxResource({
     id: 'feedback-recaptcha-key',
     params: () => (this.captchaRequired() ? true : undefined),
-    stream: () => this.#reCaptchaService.get$(),
+    stream: () =>
+      this.#http.get<ReCaptchaConfig.AsProtobufJSON>(this.#api + '/api/v3/autowp/recaptcha-config', {
+        headers: {[SKIP_AUTH_HEADER]: '1'},
+      }),
   });
   protected readonly invalidParams = signal<InvalidParams>({});
 
@@ -111,18 +114,17 @@ export class Feedback implements OnInit {
       const active = () => !this.#destroyRef.destroyed && key === this.#key && account === this.#auth.account();
 
       try {
+        const feedback: FeedbackBody.AsProtobufJSON = {
+          captcha: this.captchaRequired() ? value.captcha : '',
+          email: value.email,
+          message: value.message,
+          name: value.name,
+        };
         await firstValueFrom(
-          this.#autowpClient.createFeedback(
-            new CreateFeedbackRequest({
-              requestId: this.#key({payload}),
-              feedback: {
-                captcha: this.captchaRequired() ? value.captcha : '',
-                email: value.email,
-                message: value.message,
-                name: value.name,
-              },
-            }),
-          ),
+          this.#http.post(this.#api + '/api/v3/feedback', feedback, {
+            params: {requestId: key({payload})},
+            transferCache: false,
+          }),
         );
         if (active() && !this.#router.currentNavigation()) {
           void this.#router.navigate(['/feedback/sent']);
@@ -136,10 +138,11 @@ export class Feedback implements OnInit {
   private handleSubmissionError(error: unknown, payload: string): void {
     this.captcha()?.reset();
     this.form.captcha().value.set('');
-    const violations = error instanceof GrpcStatusEvent ? extractFieldViolations(error) : [];
-    this.#retry.set(violations.length ? '' : payload);
-    if (violations.length > 0) {
-      this.invalidParams.set(fieldViolations2InvalidParams(violations));
+    const violations = error instanceof HttpErrorResponse ? jsonFieldViolations(error.error) : {};
+    const invalid = Object.keys(violations).length > 0;
+    this.#retry.set(invalid ? '' : payload);
+    if (invalid) {
+      this.invalidParams.set(violations);
       if (Object.hasOwn(this.invalidParams(), 'captcha')) this.captchaRequired.set(true);
     } else {
       this.#toastService.handleError(error);

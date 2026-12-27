@@ -6,8 +6,6 @@ import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ArticlesRequest} from '@grpc/spec.pb';
-import {ArticlesClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -15,15 +13,15 @@ import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
-import {timestampToDate} from '@utils/timestamp';
 import {map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {UserLink} from '../../user/user/user-link';
+import {ArticlesApi} from '../articles-api';
 
 interface ArticleListItem {
   authorId: string;
-  createdAt: Date | undefined;
+  createdAt: null | string;
   description: string;
   id: string;
   name: string;
@@ -40,7 +38,7 @@ interface ArticleListItem {
 })
 export class ArticleList implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #articlesClient = inject(ArticlesClient);
+  readonly #articlesApi = inject(ArticlesApi);
   readonly #userService = inject(UserService);
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
@@ -52,7 +50,7 @@ export class ArticleList implements OnInit {
     id: 'articles-list',
     params: () => this.page(),
     stream: ({params: page}) =>
-      this.#articlesClient.getList(new ArticlesRequest({limit: 10, page})).pipe(
+      this.#articlesApi.getList(page, 10).pipe(
         map((response) => ({
           articles: (response.items ?? []).map((article) => this.#mapArticle(article)),
           paginator: response.paginator,
@@ -88,10 +86,10 @@ export class ArticleList implements OnInit {
     this.#pageEnv.set({pageId: PageId.ARTICLES});
   }
 
-  #mapArticle(article: Article): ArticleListItem {
+  #mapArticle(article: Article.AsProtobufJSON): ArticleListItem {
     return {
       authorId: article.authorId,
-      createdAt: timestampToDate(article.createTime),
+      createdAt: article.createTime,
       description: article.description,
       id: article.id,
       name: article.name,

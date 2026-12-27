@@ -4,6 +4,7 @@ import {HTTP_TRANSFER_CACHE_ORIGIN_MAP, provideHttpClient, withInterceptors} fro
 import {inject, mergeApplicationConfig, REQUEST} from '@angular/core';
 import {provideServerRendering, withRoutes} from '@angular/ssr';
 import {environment} from '@environment/environment';
+import {API_ORIGIN} from '@services/api-origin';
 import {ssrForwardedForInterceptor} from '@utils/ssr-forwarded-for.interceptor';
 import {provideGrpcWebClient} from 'grpc-web-client/grpc-web-client';
 
@@ -12,6 +13,7 @@ import {serverRoutes} from './app.routes.server';
 
 const serverConfig: ApplicationConfig = {
   providers: [
+    {provide: API_ORIGIN, useValue: environment.ssrGrpcHost},
     provideServerRendering(withRoutes(serverRoutes)),
     provideHttpClient(withInterceptors([ssrForwardedForInterceptor(environment.ssrGrpcHost)])),
     provideGrpcWebClient({

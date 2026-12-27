@@ -37,6 +37,7 @@ if [[ "$*" != --frontend-only ]]; then
   mkdir -p goautowp/api/pb
   protoc "${common_options[@]}" \
     --go_out=goautowp/api/pb --go_opt=paths=source_relative \
+    --grpc-gateway_out=goautowp/api/pb --grpc-gateway_opt=paths=source_relative \
     --go-grpc_out=goautowp/api/pb --go-grpc_opt=paths=source_relative \
     spec.proto
 

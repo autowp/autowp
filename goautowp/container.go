@@ -78,6 +78,7 @@ import (
 	usersgrpc "github.com/autowp/goautowp/internal/transport/grpc/users"
 	votingsgrpc "github.com/autowp/goautowp/internal/transport/grpc/votings"
 	itemshttp "github.com/autowp/goautowp/internal/transport/http/items"
+	"github.com/autowp/goautowp/internal/transport/http/jsongateway"
 	pictureshttp "github.com/autowp/goautowp/internal/transport/http/pictures"
 	usershttp "github.com/autowp/goautowp/internal/transport/http/users"
 	yoomoneyhttp "github.com/autowp/goautowp/internal/transport/http/yoomoney"
@@ -1390,6 +1391,20 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 
 	//nolint:contextcheck // Gin owns the context.
 	ginEngine.Use(middleware.MonitoringGinMiddleware(s.trafficRecorder, monitoringAuth))
+
+	articlesServer, err := s.articlesGRPCServerLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	commonServer, err := s.grpcServerLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := jsongateway.Register(ctx, ginEngine, articlesServer, commonServer, monitoringAuth); err != nil {
+		return nil, fmt.Errorf("register JSON gateway: %w", err)
+	}
 
 	yoomoney.SetupRouter(ctx, ginEngine)
 
