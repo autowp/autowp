@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +26,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -5508,7 +5511,7 @@ func TestGetSpecs(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, testerToken)
 
-	_, err = grpcClient.GetSpecs(
+	specs, err := grpcClient.GetSpecs(
 		metadata.AppendToOutgoingContext(
 			ctx,
 			authn.AuthorizationHeader,
@@ -5517,6 +5520,17 @@ func TestGetSpecs(t *testing.T) {
 		&emptypb.Empty{},
 	)
 	require.NoError(t, err)
+
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v3/items/specs", nil))
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var tree pb.SpecsItems
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &tree))
+	require.True(t, proto.Equal(specs, &tree))
 }
 
 func TestGetVehicleTypes(t *testing.T) {

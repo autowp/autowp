@@ -10,5 +10,5 @@ import {RouterLink} from '@angular/router';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MapPopup {
-  readonly item = input.required<MapPoint>();
+  readonly item = input.required<MapPoint.AsProtobufJSON>();
 }

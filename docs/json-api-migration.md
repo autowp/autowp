@@ -1,22 +1,31 @@
 # Переход веб-интерфейса на JSON API
 
-Единица миграции — вызов API на конкретном экране. Angular может получить статью по HTTP,
+Единица миграции — RPC. Сначала берём методы с наименьшим числом потребителей
+во фронтенде. Считаем прямые вызовы и прослеживаем общие сервисы до компонентов:
+один вызов в сервисе может обслуживать несколько экранов. Методы без потребителей
+пропускаем. При равном числе потребителей начинаем с простых публичных запросов.
+После переноса проверяем, остались ли вызовы метода через gRPC-Web.
+
+Angular может получить статью по HTTP,
 профиль автора и комментарии — через gRPC-Web. У широко используемого метода вроде
 `GetUser` могут одновременно быть клиенты обоих видов. Серверный контракт и реализация
 метода остаются общими.
 
 ## Что уже переведено
 
-| Экран | HTTP-запрос | Что ещё использует gRPC-Web |
-| --- | --- | --- |
-| Список статей | `GET /api/v3/articles?page=1&limit=10` | Профили авторов |
-| Обратная связь | `POST /api/v3/feedback?requestId=…`, `GET /api/v3/autowp/recaptcha-config` | — |
-| Карточка статьи | `GET /api/v3/articles/{catname}` | Чтение и отправка комментариев |
-| Каталог достижений | `GET /api/v3/achievements/statistics` | — |
-| О проекте | `GET /api/v3/project` | Профили участников |
-| Журнал пожертвований | `GET /api/v3/donations/transactions` | Профили жертвователей |
-| Пульс | `GET /api/v3/statistics/pulse?period=MONTH` | Профили участников |
-| Графики характеристик | `GET /api/v3/specification-charts`, `GET /api/v3/specification-charts/{id}` | — |
+| RPC | Экран | HTTP-запрос | Что ещё использует gRPC-Web |
+| --- | --- | --- | --- |
+| `Articles.GetList` | Список статей | `GET /api/v3/articles?page=1&limit=10` | Профили авторов |
+| `Autowp.CreateFeedback`, `Autowp.GetReCaptchaConfig` | Обратная связь | `POST /api/v3/feedback?requestId=…`, `GET /api/v3/autowp/recaptcha-config` | — |
+| `Articles.GetItemByCatname` | Карточка статьи | `GET /api/v3/articles/{catname}` | Чтение и отправка комментариев |
+| `Achievements.GetAchievementStats` | Каталог достижений | `GET /api/v3/achievements/statistics` | — |
+| `Statistics.GetAboutData` | О проекте | `GET /api/v3/project` | Профили участников |
+| `Donations.GetTransactions` | Журнал пожертвований | `GET /api/v3/donations/transactions` | Профили жертвователей |
+| `Statistics.GetPulse` | Пульс | `GET /api/v3/statistics/pulse?period=MONTH` | Профили участников |
+| `Attrs.GetChartParameters`, `Attrs.GetChartData` | Графики характеристик | `GET /api/v3/specification-charts`, `GET /api/v3/specification-charts/{id}` | — |
+| `Items.GetSpecs` | Справочник спецификаций | `GET /api/v3/items/specs` | `SpecService` ещё вызывает этот RPC для двух форм модерации |
+| `Map.GetPoints` | Карта, режим «Объекты» | `GET /api/v3/map/objects?bounds=…&language=ru` | Фотографии и раскрытие кластеров |
+| `Autowp.GetTimezones` | Часовые пояса в профиле | `GET /api/v3/timezones` | Остальные настройки профиля |
 
 ## Стиль HTTP API
 
@@ -77,6 +86,12 @@
 В карте значений по годам `protoc-gen-ng` указывает тип protobuf-сообщения даже внутри
 `AsProtobufJSON`. Для значений этой карты используем `AttrValueValue.AsProtobufJSON`.
 Поле `type` приходит строкой (`INTEGER` или `FLOAT`), ключи годов в JSON тоже строковые.
+
+## Карта
+
+Leaflet передаёт границы в порядке запад, юг, восток, север. В режиме объектов
+`HttpClient.get` включён в существующий поток событий карты: `switchMap` отменяет запрос
+при смене режима или области просмотра. Язык берём из текущей версии сайта.
 
 ## Проверка SSR статей
 

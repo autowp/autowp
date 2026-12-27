@@ -11,6 +11,7 @@ import type {LatLng, LatLngBounds, Map, MapOptions, Marker} from 'leaflet';
 import type {Observable, Subscription} from 'rxjs';
 
 import {DOCUMENT} from '@angular/common';
+import {HttpClient} from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -23,8 +24,10 @@ import {
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {LeafletModule} from '@bluehalo/ngx-leaflet';
-import {MapGetPicturePointsRequest, MapGetPointsRequest} from '@grpc/spec.pb';
+import {MapGetPicturePointsRequest} from '@grpc/spec.pb';
 import {MapClient} from '@grpc/spec.pbsc';
+import {API_ORIGIN} from '@services/api-origin';
+import {SKIP_AUTH_HEADER} from '@services/api.service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -134,6 +137,8 @@ export class MapPage implements OnDestroy, OnInit {
   readonly #viewContainerRef = inject(ViewContainerRef);
   readonly #toastService = inject(ToastsService);
   readonly #languageService = inject(LanguageService);
+  readonly #http = inject(HttpClient);
+  readonly #apiOrigin = inject(API_ORIGIN);
   readonly #mapClient = inject(MapClient);
   readonly #cdr = inject(ChangeDetectorRef);
   readonly #document = inject(DOCUMENT);
@@ -248,7 +253,7 @@ export class MapPage implements OnDestroy, OnInit {
       .subscribe();
   }
 
-  private loadMarkers(mode: MapMode, viewport: LatLngBounds): Observable<MapPicturePoints | MapPoints> {
+  private loadMarkers(mode: MapMode, viewport: LatLngBounds): Observable<MapPicturePoints | MapPoints.AsProtobufJSON> {
     const bounds = viewport.toBBoxString();
     if (mode === 'pictures') {
       return this.#mapClient.getPicturePoints(new MapGetPicturePointsRequest({bounds})).pipe(
@@ -258,8 +263,11 @@ export class MapPage implements OnDestroy, OnInit {
       );
     }
 
-    return this.#mapClient
-      .getPoints(new MapGetPointsRequest({bounds, language: this.#languageService.language, pointsOnly: false}))
+    return this.#http
+      .get<MapPoints.AsProtobufJSON>(this.#apiOrigin + '/api/v3/map/objects', {
+        headers: {[SKIP_AUTH_HEADER]: '1'},
+        params: {bounds, language: this.#languageService.language},
+      })
       .pipe(
         tap((response) => {
           this.renderData(response.points ?? [], viewport);
@@ -313,7 +321,7 @@ export class MapPage implements OnDestroy, OnInit {
     this.markers = [];
   }
 
-  private renderData(data: MapPoint[], bounds: LatLngBounds) {
+  private renderData(data: MapPoint.AsProtobufJSON[], bounds: LatLngBounds) {
     this.clearMarkers();
 
     for (const item of data) {

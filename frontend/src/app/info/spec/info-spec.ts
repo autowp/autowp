@@ -1,12 +1,11 @@
 import type {OnInit} from '@angular/core';
+import type {SpecsItems} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemsClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {errorMessage} from 'app/grpc';
 
 import {InfoSpecRow} from './row/info-spec-row';
@@ -19,13 +18,7 @@ import {InfoSpecRow} from './row/info-spec-row';
 })
 export class InfoSpec implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #itemsClient = inject(ItemsClient);
-
-  protected readonly specsResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'info-spec-page',
-    stream: () => this.#itemsClient.getSpecs(new Empty()),
-  });
+  protected readonly specsResource = publicApiResource<SpecsItems.AsProtobufJSON>(() => ({url: 'items/specs'}));
 
   protected readonly errorMessage = errorMessage;
 

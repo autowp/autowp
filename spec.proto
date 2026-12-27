@@ -32,7 +32,7 @@ service Autowp {
     option (google.api.http) = {get: "/v3/autowp/recaptcha-config"};
   }
   rpc GetTimezones(google.protobuf.Empty) returns (Timezones) {
-    option (google.api.http) = {get: "/v3/autowp/timezones"};
+    option (google.api.http) = {get: "/v3/timezones"};
   }
   rpc CreateContentReport(CreateContentReportRequest) returns (google.protobuf.Empty) {}
   rpc GetContentReports(ContentReportsRequest) returns (ContentReportsResponse) {}
@@ -281,7 +281,9 @@ service Log {
 }
 
 service Map {
-  rpc GetPoints(MapGetPointsRequest) returns (MapPoints) {}
+  rpc GetPoints(MapGetPointsRequest) returns (MapPoints) {
+    option (google.api.http) = {get: "/v3/map/objects"};
+  }
   rpc GetPicturePoints(MapGetPicturePointsRequest) returns (MapPicturePoints) {}
 }
 
@@ -737,14 +739,14 @@ message PulseResponse {
 }
 
 message Spec {
-  int32 id = 1;
-  string name = 2;
-  string short_name = 3;
-  repeated Spec childs = 4;
+  int32 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string short_name = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated Spec childs = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message SpecsItems {
-  repeated Spec items = 1;
+  repeated Spec items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Perspective {
@@ -825,7 +827,7 @@ message VehicleTypeItems {
 }
 
 message Timezones {
-  repeated string timezones = 1 [(google.api.field_behavior) = REQUIRED];
+  repeated string timezones = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetBrandVehicleTypesRequest {
@@ -2261,21 +2263,21 @@ message LogArticle {
 }
 
 message MapGetPointsRequest {
-  bool PointsOnly = 1;
-  string bounds = 2;
-  string language = 3;
+  bool points_only = 1 [(google.api.field_behavior) = OPTIONAL];
+  string bounds = 2 [(google.api.field_behavior) = REQUIRED];
+  string language = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message MapPoints {
-  repeated MapPoint points = 1;
+  repeated MapPoint points = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MapPoint {
-  google.type.LatLng location = 1;
-  string id = 2;
-  string name = 3;
-  repeated string url = 4;
-  Image image = 5;
+  google.type.LatLng location = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string url = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Image image = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message MapGetPicturePointsRequest {

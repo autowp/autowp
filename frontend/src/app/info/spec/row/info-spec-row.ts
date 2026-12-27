@@ -8,6 +8,6 @@ import {ChangeDetectionStrategy, Component, input} from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InfoSpecRow {
-  readonly row = input.required<Spec>();
+  readonly row = input.required<Spec.AsProtobufJSON>();
   readonly deep = input.required<number>();
 }

@@ -39,9 +39,9 @@ export class AccountProfile implements OnInit {
   readonly #auth = inject(AuthService);
   readonly #profiles = inject(UserService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #timezone = inject(TimezoneService);
   readonly #toastService = inject(ToastsService);
   readonly #usersClient = inject(UsersClient);
+  protected readonly timezoneResource = inject(TimezoneService).timezones;
   readonly #window = browserWindow();
 
   protected readonly settingsInvalidParams = signal<InvalidParams>({});
@@ -51,8 +51,6 @@ export class AccountProfile implements OnInit {
 
   protected readonly changeProfileUrl =
     environment.keycloak.url.replace(/\/$/, '') + '/realms/' + environment.keycloak.realm + '/account/#/personal-info';
-
-  protected readonly timezoneResource = rxResource({stream: () => this.#timezone.timezones$});
 
   protected readonly languages: {name: string; value: string}[] = environment.languages.map((language) => ({
     name: language.name,

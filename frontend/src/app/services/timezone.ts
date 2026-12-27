@@ -1,16 +1,10 @@
-import type {Observable} from 'rxjs';
+import type {Timezones} from '@grpc/spec.pb';
 
-import {inject, Service} from '@angular/core';
-import {AutowpClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
-import {map, shareReplay} from 'rxjs';
+import {Service} from '@angular/core';
+
+import {publicApiResource} from './public-api-resource';
 
 @Service()
 export class TimezoneService {
-  readonly #autowp = inject(AutowpClient);
-
-  public readonly timezones$: Observable<string[]> = this.#autowp.getTimezones(new Empty()).pipe(
-    map((response) => response.timezones),
-    shareReplay({bufferSize: 1, refCount: false}),
-  );
+  public readonly timezones = publicApiResource<Timezones.AsProtobufJSON>(() => ({url: 'timezones'}));
 }

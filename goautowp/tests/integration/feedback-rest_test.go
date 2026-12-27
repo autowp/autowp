@@ -79,6 +79,9 @@ func TestFeedbackJSON(t *testing.T) {
 	require.Contains(t, config.Body.String(), "publicKey")
 
 	unpublished := httptest.NewRecorder()
-	router.ServeHTTP(unpublished, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v3/autowp/timezones", nil))
+	router.ServeHTTP(
+		unpublished,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v3/autowp/ip/127.0.0.1", nil),
+	)
 	require.Equal(t, http.StatusNotFound, unpublished.Code)
 }

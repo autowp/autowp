@@ -1,6 +1,8 @@
 package integration
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
@@ -12,6 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -22,7 +25,21 @@ func TestTimezones(t *testing.T) {
 
 	res, err := grpcClient.GetTimezones(t.Context(), &emptypb.Empty{})
 	require.NoError(t, err)
-	require.NotEmpty(t, res)
+	require.NotEmpty(t, res.GetTimezones())
+
+	router, err := cnt.PublicRouter(t.Context())
+	require.NoError(t, err)
+
+	httpResponse := httptest.NewRecorder()
+	router.ServeHTTP(
+		httpResponse,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v3/timezones", nil),
+	)
+	require.Equal(t, http.StatusOK, httpResponse.Code)
+
+	var zones pb.Timezones
+	require.NoError(t, protojson.Unmarshal(httpResponse.Body.Bytes(), &zones))
+	require.Equal(t, res.GetTimezones(), zones.GetTimezones())
 }
 
 func TestFeedbackValidation(t *testing.T) {

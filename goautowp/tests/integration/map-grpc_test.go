@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/twpayne/go-geom"
 	"google.golang.org/genproto/googleapis/type/latlng"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func createItemWithPoint(t *testing.T) {
@@ -54,6 +58,38 @@ func TestGetPoints(t *testing.T) {
 		},
 	)
 	require.NoError(t, err)
+}
+
+func TestMapObjectsJSON(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	id := createItemWithPointAt(t, 51, 35)
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	const path = "/api/v3/map/objects"
+
+	res := httptest.NewRecorder()
+	router.ServeHTTP(
+		res,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, path+"?bounds=34,50,36,52&language=ru", nil),
+	)
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var points pb.MapPoints
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &points))
+
+	index := slices.IndexFunc(points.GetPoints(), func(point *pb.MapPoint) bool {
+		return point.GetId() == fmt.Sprintf("factory%d", id)
+	})
+	require.NotEqual(t, -1, index)
+	require.NotEmpty(t, points.GetPoints()[index].GetName())
+	require.NotEmpty(t, points.GetPoints()[index].GetUrl())
+
+	res = httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+	require.Equal(t, http.StatusBadRequest, res.Code)
 }
 
 func TestGetPointsOnly(t *testing.T) {

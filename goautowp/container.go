@@ -1396,6 +1396,8 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 	services := jsongateway.Services{
 		Articles:     s.articlesGRPCServer,
 		Attrs:        s.attrsGRPCServer,
+		Items:        s.itemsGrpcServer,
+		Map:          s.mapGrpcServer,
 		Common:       s.grpcServer,
 		Achievements: s.achievementsGrpcServer,
 		Donations:    s.donationsGrpcServer,

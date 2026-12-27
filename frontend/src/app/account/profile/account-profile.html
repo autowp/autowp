@@ -93,7 +93,7 @@
               [formField]="form.timezone"
               [class.is-invalid]="settingsInvalidParams()['timezone']"
             >
-              @for (timezone of timezoneResource.value(); track timezone) {
+              @for (timezone of timezoneResource.value().timezones; track timezone) {
                 <option [value]="timezone">{{ timezone }}</option>
               }
             </select>
