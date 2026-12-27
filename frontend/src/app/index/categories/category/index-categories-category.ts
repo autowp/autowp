@@ -19,7 +19,7 @@ export class IndexCategoriesCategory {
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly category = input.required<TopCategoriesListItem>();
+  readonly category = input.required<TopCategoriesListItem.AsProtobufJSON>();
   protected readonly popoverOpen = signal(false);
 
   // A null request emits an empty result, cancelling any in-flight request on close.

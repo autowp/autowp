@@ -60,8 +60,6 @@ const PUBLIC_GRPC_PATH_PREFIXES = [
   '/goautowp.Items/GetContentLanguages',
   '/goautowp.Items/GetSpecs',
   '/goautowp.Items/GetTopBrandsList',
-  '/goautowp.Items/GetTopCategoriesList',
-  '/goautowp.Items/GetTopFactoriesList',
   '/goautowp.Items/GetTopPersonsList',
 ];
 

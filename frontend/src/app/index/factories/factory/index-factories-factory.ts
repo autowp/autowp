@@ -19,7 +19,7 @@ export class IndexFactoriesFactory {
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  readonly factory = input.required<TopFactoriesListItem>();
+  readonly factory = input.required<TopFactoriesListItem.AsProtobufJSON>();
   protected readonly popoverOpen = signal(false);
 
   // A null request emits an empty result, cancelling any in-flight request on close.

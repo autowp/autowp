@@ -1,9 +1,9 @@
+import type {TopCategoriesList} from '@grpc/spec.pb';
+
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {GetTopCategoriesListRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {publicApiResource} from '@services/public-api-resource';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {RemarkModule} from 'ngx-remark';
 
@@ -16,16 +16,10 @@ import {IndexCategoriesCategory} from './category/index-categories-category';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexCategories {
-  readonly #items = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  protected readonly resultResource = rxResource({
-    id: 'index-categories',
-    stream: () =>
-      this.#items.getTopCategoriesList(
-        new GetTopCategoriesListRequest({
-          language: this.#languageService.language,
-        }),
-      ),
-  });
+  protected readonly resultResource = publicApiResource<TopCategoriesList.AsProtobufJSON>(() => ({
+    url: 'categories/top',
+    params: {language: this.#languageService.language},
+  }));
 }

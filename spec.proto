@@ -197,8 +197,12 @@ service Items {
   rpc GetBrandSections(GetBrandSectionsRequest) returns (BrandSections) {}
   rpc GetTopBrandsList(GetTopBrandsListRequest) returns (TopBrandsList) {}
   rpc GetTopPersonsList(GetTopPersonsListRequest) returns (TopPersonsList) {}
-  rpc GetTopFactoriesList(GetTopFactoriesListRequest) returns (TopFactoriesList) {}
-  rpc GetTopCategoriesList(GetTopCategoriesListRequest) returns (TopCategoriesList) {}
+  rpc GetTopFactoriesList(GetTopFactoriesListRequest) returns (TopFactoriesList) {
+    option (google.api.http) = {get: "/v3/factories/top"};
+  }
+  rpc GetTopCategoriesList(GetTopCategoriesListRequest) returns (TopCategoriesList) {
+    option (google.api.http) = {get: "/v3/categories/top"};
+  }
   rpc GetTwinsBrandsList(GetTwinsBrandsListRequest) returns (TwinsBrandsList) {
     option (google.api.http) = {get: "/v3/twins/brands"};
   }
@@ -1591,11 +1595,13 @@ message TopSpecsContributions {
 }
 
 message GetTopCategoriesListRequest {
-  string language = 1;
+  // Defaults to the English cache.
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetTopFactoriesListRequest {
-  string language = 1;
+  // Defaults to the English cache.
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message TopPersonsList {
@@ -1625,26 +1631,26 @@ message TopTwinsBrandsList {
 }
 
 message TopCategoriesList {
-  repeated TopCategoriesListItem items = 1;
+  repeated TopCategoriesListItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TopCategoriesListItem {
-  int64 id = 1;
-  string name = 2;
-  string catname = 3;
-  int32 count = 4;
-  int32 new_count = 5;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 new_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TopFactoriesList {
-  repeated TopFactoriesListItem items = 1;
+  repeated TopFactoriesListItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TopFactoriesListItem {
-  int64 id = 1;
-  string name = 2;
-  int32 count = 3;
-  int32 new_count = 4;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 new_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PictureListOptions {

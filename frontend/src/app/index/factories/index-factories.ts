@@ -1,9 +1,9 @@
+import type {TopFactoriesList} from '@grpc/spec.pb';
+
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {GetTopFactoriesListRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {publicApiResource} from '@services/public-api-resource';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 
 import {IndexFactoriesFactory} from './factory/index-factories-factory';
@@ -15,16 +15,10 @@ import {IndexFactoriesFactory} from './factory/index-factories-factory';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexFactories {
-  readonly #items = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  protected readonly factoriesResource = rxResource({
-    id: 'index-factories',
-    stream: () =>
-      this.#items.getTopFactoriesList(
-        new GetTopFactoriesListRequest({
-          language: this.#languageService.language,
-        }),
-      ),
-  });
+  protected readonly factoriesResource = publicApiResource<TopFactoriesList.AsProtobufJSON>(() => ({
+    url: 'factories/top',
+    params: {language: this.#languageService.language},
+  }));
 }

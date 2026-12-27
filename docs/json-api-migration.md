@@ -30,6 +30,8 @@ Angular может получить статью по HTTP,
 | `Autowp.GetTimezones` | Часовые пояса в профиле | `GET /api/v3/timezones` | Остальные настройки профиля |
 | `Pictures.GetPerspectivePages` | Справочник ракурсов модератора | `GET /api/v3/pictures/perspective-pages` | — |
 | `Items.GetBrandVehicleTypes` | Фильтр хронологического списка бренда | `GET /api/v3/brands/{brand_id}/vehicle-types` | Поиск бренда и список автомобилей |
+| `Items.GetTopCategoriesList` | Категории на главной | `GET /api/v3/categories/top?language=ru` | Новинки во всплывающем списке |
+| `Items.GetTopFactoriesList` | Заводы на главной | `GET /api/v3/factories/top?language=ru` | Новинки во всплывающем списке |
 | `Items.GetTwinsBrandsList` | Все бренды раздела «Близнецы» | `GET /api/v3/twins/brands?language=ru` | Иконки брендов |
 | `Items.GetTopTwinsBrandsList` | Блок «Близнецы» на главной | `GET /api/v3/twins/brands/top?language=ru` | — |
 | `Votings.GetVoting` | Страница опроса | `GET /api/v3/votings/{id}` | Комментарии |

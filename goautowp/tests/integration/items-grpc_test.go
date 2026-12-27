@@ -321,6 +321,20 @@ func TestDatelessItemBatch(t *testing.T) {
 	require.Equal(t, vehicle, result.GetItems()[0].GetId())
 }
 
+func checkTopListJSON(t *testing.T, path string, want, got proto.Message) {
+	t.Helper()
+
+	ctx := t.Context()
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequestWithContext(ctx, http.MethodGet, path+"?language=ru", nil))
+	require.Equal(t, http.StatusOK, res.Code)
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), got))
+	require.True(t, proto.Equal(want, got))
+}
+
 func TestTopCategoriesList(t *testing.T) {
 	t.Parallel()
 
@@ -331,10 +345,11 @@ func TestTopCategoriesList(t *testing.T) {
 	require.NoError(t, cacheErr)
 	require.NoError(t, idx.GenerateCategoriesCache(ctx, schema.RussianLanguageCode))
 
-	_, err := client.GetTopCategoriesList(ctx, &pb.GetTopCategoriesListRequest{
+	r, err := client.GetTopCategoriesList(ctx, &pb.GetTopCategoriesListRequest{
 		Language: schema.RussianLanguageCode,
 	})
 	require.NoError(t, err)
+	checkTopListJSON(t, "/api/v3/categories/top", r, &pb.TopCategoriesList{})
 }
 
 func TestGetTwinsBrandsList(t *testing.T) {
@@ -566,6 +581,7 @@ func TestTopFactoriesList(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotEmpty(t, r)
+	checkTopListJSON(t, "/api/v3/factories/top", r, &pb.TopFactoriesList{})
 }
 
 func TestContentLanguages(t *testing.T) {
