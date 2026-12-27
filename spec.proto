@@ -405,8 +405,12 @@ service Attrs {
   rpc GetChildSpecifications(GetSpecificationsRequest) returns (GetSpecificationsResponse) {
     option (google.api.http) = {get: "/v3/attrs/child-specifications"};
   }
-  rpc GetChartParameters(google.protobuf.Empty) returns (ChartParameters) {}
-  rpc GetChartData(ChartDataRequest) returns (ChartData) {}
+  rpc GetChartParameters(google.protobuf.Empty) returns (ChartParameters) {
+    option (google.api.http) = {get: "/v3/specification-charts"};
+  }
+  rpc GetChartData(ChartDataRequest) returns (ChartData) {
+    option (google.api.http) = {get: "/v3/specification-charts/{id}"};
+  }
 }
 
 service Votings {
@@ -434,25 +438,25 @@ service Achievements {
 }
 
 message ChartDataRequest {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ChartDataDataset {
-  string name = 1;
-  map<int32, AttrValueValue> values = 3;
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  map<int32, AttrValueValue> values = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ChartData {
-  repeated ChartDataDataset datasets = 1;
+  repeated ChartDataDataset datasets = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ChartParameter {
-  int64 id = 1;
-  string name = 2;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ChartParameters {
-  repeated ChartParameter parameters = 1;
+  repeated ChartParameter parameters = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message CreateVoteRequest {
@@ -712,24 +716,24 @@ message PulseRequest {
     YEAR = 1;
     MONTH = 2;
   }
-  Period period = 1;
+  Period period = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message PulseGrid {
-  repeated float line = 1;
-  string color = 2;
-  int64 user_id = 3;
+  repeated float line = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string color = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 user_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PulseLegend {
-  int64 user_id = 1;
-  string color = 2;
+  int64 user_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string color = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message PulseResponse {
-  repeated PulseGrid grid = 1;
-  repeated PulseLegend legend = 2;
-  repeated string labels = 3;
+  repeated PulseGrid grid = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated PulseLegend legend = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string labels = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Spec {
@@ -792,17 +796,17 @@ message UserAchievementsList {
 }
 
 message AchievementStat {
-  string code = 1;
-  int64 users_count = 2;
+  string code = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 users_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AchievementStatsList {
-  repeated AchievementStat items = 1;
+  repeated AchievementStat items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ReCaptchaConfig {
-  string public_key = 1 [(google.api.field_behavior) = REQUIRED];
-  bool enabled = 2;
+  string public_key = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool enabled = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message BrandIcons {
@@ -1052,15 +1056,16 @@ message IP {
 }
 
 message CreateFeedbackRequest {
-  Feedback feedback = 1;
-  string request_id = 2;
+  Feedback feedback = 1 [(google.api.field_behavior) = REQUIRED];
+  string request_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message Feedback {
-  string name = 1;
-  string email = 2;
-  string message = 3;
-  string captcha = 4;
+  string name = 1 [(google.api.field_behavior) = REQUIRED];
+  string email = 2 [(google.api.field_behavior) = REQUIRED];
+  string message = 3 [(google.api.field_behavior) = REQUIRED];
+  // Required when the server challenges this submission.
+  string captcha = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 enum PictureLicense {
@@ -2712,22 +2717,22 @@ message MessagingGetMessagesResponse {
 }
 
 message Pages {
-  int32 pageCount = 1;
-  int32 current = 3;
-  int32 totalItemCount = 10;
+  int32 pageCount = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 current = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 totalItemCount = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message DonationsTransaction {
-  int32 sum = 1 [(google.api.field_behavior) = REQUIRED];
-  string currency = 2 [(google.api.field_behavior) = REQUIRED];
-  google.protobuf.Timestamp create_time = 3;
-  string contributor = 4 [(google.api.field_behavior) = REQUIRED];
-  string purpose = 5 [(google.api.field_behavior) = REQUIRED];
-  int64 user_id = 6 [(google.api.field_behavior) = REQUIRED];
+  int32 sum = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string currency = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string contributor = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string purpose = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 user_id = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message DonationsTransactionsResponse {
-  repeated DonationsTransaction items = 1;
+  repeated DonationsTransaction items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message VODDataResponse {
@@ -2741,17 +2746,17 @@ message VODDataDate {
 }
 
 message AboutDataResponse {
-  string developer = 1;
-  string fr_translator = 2;
-  string zh_translator = 3;
-  string be_translator = 4;
-  string pt_br_translator = 5;
-  repeated string contributors = 6;
-  int32 total_pictures = 7;
-  int32 pictures_size = 8;
-  int32 total_users = 9;
-  int32 total_items = 10;
-  int32 total_comments = 11;
+  string developer = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string fr_translator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string zh_translator = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string be_translator = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string pt_br_translator = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated string contributors = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 total_pictures = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 pictures_size = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 total_users = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 total_items = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 total_comments = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UserPreferencesRequest {
@@ -2838,28 +2843,28 @@ message GetUserRatingFansResponse {
 }
 
 message ArticlesRequest {
-  int32 limit = 1;
-  int32 page = 2;
+  int32 limit = 1 [(google.api.field_behavior) = OPTIONAL];
+  int32 page = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message ArticlesResponse {
-  repeated Article items = 1;
-  Pages paginator = 2;
+  repeated Article items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message Article {
-  int64 id = 1;
-  string name = 2;
-  int64 author_id = 3;
-  string catname = 4;
-  google.protobuf.Timestamp create_time = 5;
-  string html = 6;
-  string preview_url = 7;
-  string description = 8;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 author_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string html = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string preview_url = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string description = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ArticleByCatnameRequest {
-  string catname = 1;
+  string catname = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message ContentLanguages {

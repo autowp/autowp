@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"sync"
@@ -18,6 +20,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
@@ -2683,6 +2686,40 @@ func TestChart(t *testing.T) {
 		_, err = client.GetChartData(ctx, &pb.ChartDataRequest{Id: id})
 		require.Equal(t, codes.InvalidArgument, status.Code(err))
 	}
+}
+
+func TestSpecificationChartsJSON(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	const collection = "/api/v3/specification-charts"
+
+	get := func(path string) *httptest.ResponseRecorder {
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+
+		return res
+	}
+
+	res := get(collection)
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var charts pb.ChartParameters
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &charts))
+	require.True(t, slices.ContainsFunc(charts.GetParameters(), func(p *pb.ChartParameter) bool {
+		return p.GetId() == schema.LengthAttr
+	}))
+
+	res = get(collection + "/" + strconv.FormatInt(schema.LengthAttr, 10))
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var chart pb.ChartData
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &chart))
+	require.Equal(t, http.StatusBadRequest, get(collection+"/invalid").Code)
+	require.Equal(t, http.StatusBadRequest, get(collection+"/0").Code)
 }
 
 func TestMoveValuesInvalidIDs(t *testing.T) {

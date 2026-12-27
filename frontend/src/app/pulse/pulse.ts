@@ -1,14 +1,14 @@
 import type {OnInit} from '@angular/core';
-import type {User} from '@grpc/spec.pb';
+import type {PulseResponse, User} from '@grpc/spec.pb';
 import type {ChartConfiguration} from 'chart.js';
 
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
 import {PulseRequest} from '@grpc/spec.pb';
-import {StatisticsClient} from '@grpc/spec.pbsc';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {BaseChartDirective, provideCharts, withDefaultRegisterables} from 'ng2-charts';
@@ -30,7 +30,6 @@ interface Period {
 })
 export class Pulse implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #statisticsClient = inject(StatisticsClient);
   readonly #usersService = inject(UserService);
 
   protected readonly periods: Period[] = [
@@ -53,12 +52,10 @@ export class Pulse implements OnInit {
     },
   };
 
-  protected readonly dataResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'pulse-page',
-    params: () => this.period(),
-    stream: ({params: period}) => this.#statisticsClient.getPulse(new PulseRequest({period})),
-  });
+  protected readonly dataResource = publicApiResource<PulseResponse.AsProtobufJSON>(() => ({
+    url: 'statistics/pulse',
+    params: {period: PulseRequest.Period[this.period()]},
+  }));
 
   // Guard reads of a resource that may be in an error state.
   protected readonly dataData = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));

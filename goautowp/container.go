@@ -1395,6 +1395,7 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 	// Reuse the handlers initialized by grpcServerWithServicesLocked above.
 	services := jsongateway.Services{
 		Articles:     s.articlesGRPCServer,
+		Attrs:        s.attrsGRPCServer,
 		Common:       s.grpcServer,
 		Achievements: s.achievementsGrpcServer,
 		Donations:    s.donationsGrpcServer,

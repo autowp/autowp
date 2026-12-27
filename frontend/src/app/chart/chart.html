@@ -13,11 +13,11 @@
 <div>
   <app-resource-status
     [resource]="parametersResource"
-    [empty]="parametersResource.hasValue() && !parametersResource.value().length"
+    [empty]="parametersResource.hasValue() && !parameters().length"
   />
   @if (parametersResource.hasValue()) {
     <div class="nav nav-pills">
-      @for (param of parametersResource.value(); track param.id) {
+      @for (param of parameters(); track param.id) {
         <button
           type="button"
           class="nav-link"
@@ -30,19 +30,15 @@
       }
     </div>
   }
-  <app-resource-status
-    [resource]="chartResource"
-    [empty]="chartResource.hasValue() && !chartResource.value().labels.length"
-  />
-  @if (chartResource.hasValue() && chartResource.value().labels.length) {
-    @let chart = chartResource.value();
+  <app-resource-status [resource]="chartResource" [empty]="chartResource.hasValue() && !chart().labels.length" />
+  @if (chartResource.hasValue() && chart().labels.length) {
     <canvas
       baseChart
       width="400"
       height="250"
       type="line"
-      [datasets]="chart.data"
-      [labels]="chart.labels"
+      [datasets]="chart().data"
+      [labels]="chart().labels"
       [options]="chartOptions"
       [legend]="true"
     ></canvas>

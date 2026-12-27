@@ -1,18 +1,25 @@
 import type {OnInit} from '@angular/core';
+import type {AttrValueValue, ChartData, ChartDataDataset, ChartParameters} from '@grpc/spec.pb';
 import type {ChartOptions} from 'chart.js';
 
-import {ChangeDetectionStrategy, Component, inject, linkedSignal} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
+import {ChangeDetectionStrategy, Component, computed, inject, linkedSignal} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {AttrAttributeType, ChartDataRequest} from '@grpc/spec.pb';
-import {AttrsClient} from '@grpc/spec.pbsc';
-import {Empty} from '@ngx-grpc/well-known-types';
+import {AttrAttributeType} from '@grpc/spec.pb';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {getAttrsTranslation} from '@utils/translations';
 import {BaseChartDirective, provideCharts, withDefaultRegisterables} from 'ng2-charts';
-import {map} from 'rxjs';
+
+// protoc-gen-ng types message-valued map entries as message instances even in AsProtobufJSON.
+type ChartDatasetJSON = Omit<ChartDataDataset.AsProtobufJSON, 'values'> & {
+  values: Record<number, AttrValueValue.AsProtobufJSON>;
+};
+type ChartJSON = Omit<ChartData.AsProtobufJSON, 'datasets'> & {datasets: ChartDatasetJSON[] | null};
+
+const floatType = AttrAttributeType.Id[AttrAttributeType.Id.FLOAT];
+const integerType = AttrAttributeType.Id[AttrAttributeType.Id.INTEGER];
 
 @Component({
   selector: 'app-chart',
@@ -23,46 +30,37 @@ import {map} from 'rxjs';
 })
 export class Chart implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  readonly #attrsClient = inject(AttrsClient);
 
-  protected readonly parametersResource = rxResource({
-    // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
-    id: 'chart-parameters',
-    stream: () =>
-      this.#attrsClient
-        .getChartParameters(new Empty())
-        .pipe(
-          map((response) => (response.parameters ?? []).map(({id, name}) => ({id, name: getAttrsTranslation(name)}))),
-        ),
-  });
-  protected readonly activeParameter = linkedSignal(() =>
-    this.parametersResource.hasValue() ? this.parametersResource.value()[0]?.id : undefined,
+  protected readonly parametersResource = publicApiResource<ChartParameters.AsProtobufJSON>(() => ({
+    url: 'specification-charts',
+  }));
+  protected readonly parameters = computed(() =>
+    this.parametersResource.hasValue()
+      ? (this.parametersResource.value().parameters ?? []).map(({id, name}) => ({id, name: getAttrsTranslation(name)}))
+      : [],
   );
+  protected readonly activeParameter = linkedSignal(() => this.parameters()[0]?.id);
   protected readonly chartOptions: ChartOptions<'line'> = {
     responsive: true,
   };
 
-  protected readonly chartResource = rxResource({
-    params: () => this.activeParameter(),
-    stream: ({params: id}) =>
-      this.#attrsClient.getChartData(new ChartDataRequest({id})).pipe(
-        map((response) => {
-          const datasets = response.datasets ?? [];
-          const labels = [...new Set(datasets.flatMap((dataset) => Object.keys(dataset.values).map(Number)))].sort(
-            (a, b) => a - b,
-          );
-          const data = datasets.map((dataset) => ({
-            label: dataset.name,
-            data: labels.map((year) => {
-              const value = dataset.values[year];
-              if (value?.type === AttrAttributeType.Id.FLOAT) return value.floatValue;
-              if (value?.type === AttrAttributeType.Id.INTEGER) return value.intValue;
-              return null;
-            }),
-          }));
-          return {labels, data};
-        }),
-      ),
+  protected readonly chartResource = publicApiResource<ChartJSON>(() => {
+    const id = this.activeParameter();
+    return id ? {url: 'specification-charts/' + id} : undefined;
+  });
+  protected readonly chart = computed(() => {
+    const datasets = this.chartResource.hasValue() ? (this.chartResource.value().datasets ?? []) : [];
+    const labels = [...new Set(datasets.flatMap(({values}) => Object.keys(values).map(Number)))].sort((a, b) => a - b);
+    const data = datasets.map(({name, values}) => ({
+      label: name,
+      data: labels.map((year) => {
+        const value = values[year];
+        if (value?.type === floatType) return value.floatValue;
+        if (value?.type === integerType) return value.intValue;
+        return null;
+      }),
+    }));
+    return {labels, data};
   });
 
   ngOnInit(): void {

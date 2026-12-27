@@ -103,6 +103,25 @@ func TestStatisticsPulse(t *testing.T) {
 	require.NoError(t, assertGridNotEmpty(r1.GetGrid()))
 }
 
+func TestPulseJSON(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	for period, points := range map[string]int{"DEFAULT": 24, "MONTH": 30, "YEAR": 12} {
+		res := httptest.NewRecorder()
+		url := "/api/v3/statistics/pulse?period=" + period
+		router.ServeHTTP(res, httptest.NewRequestWithContext(ctx, http.MethodGet, url, nil))
+		require.Equal(t, http.StatusOK, res.Code, period)
+
+		var pulse pb.PulseResponse
+		require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &pulse))
+		require.Len(t, pulse.GetLabels(), points, period)
+	}
+}
+
 func TestAboutData(t *testing.T) {
 	t.Parallel()
 

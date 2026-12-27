@@ -16,6 +16,7 @@ const maxFeedbackBodyBytes = 4 << 20 // Match the native gRPC receive limit.
 
 type Services struct {
 	Articles     pb.ArticlesServer
+	Attrs        pb.AttrsServer
 	Common       pb.AutowpServer
 	Achievements pb.AchievementsServer
 	Donations    pb.DonationsServer
@@ -27,6 +28,10 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	mux := runtime.NewServeMux()
 	if err := pb.RegisterArticlesHandlerServer(ctx, mux, services.Articles); err != nil {
 		return fmt.Errorf("register articles: %w", err)
+	}
+
+	if err := pb.RegisterAttrsHandlerServer(ctx, mux, services.Attrs); err != nil {
+		return fmt.Errorf("register specification charts: %w", err)
 	}
 
 	if err := pb.RegisterAutowpHandlerServer(ctx, mux, services.Common); err != nil {
@@ -48,7 +53,10 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	// Only mount methods migrated to the JSON API.
 	handle := gin.WrapH(http.StripPrefix("/api", mux))
 	router.GET("/api/v3/achievements/statistics", handle)
+	router.GET("/api/v3/specification-charts", handle)
+	router.GET("/api/v3/specification-charts/:id", handle)
 	router.GET("/api/v3/project", handle)
+	router.GET("/api/v3/statistics/pulse", handle)
 	router.GET("/api/v3/donations/transactions", handle)
 	router.GET("/api/v3/articles", handle)
 	router.GET("/api/v3/articles/:catname", handle)
