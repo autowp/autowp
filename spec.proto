@@ -239,7 +239,7 @@ service Items {
   rpc GetPath(PathRequest) returns (PathResponse) {}
   rpc GetAlpha(google.protobuf.Empty) returns (AlphaResponse) {}
   rpc GetBrandVehicleTypes(GetBrandVehicleTypesRequest) returns (BrandVehicleTypeItems) {
-    option (google.api.http) = {get: "/v3/items/brand-vehicle-types"};
+    option (google.api.http) = {get: "/v3/brands/{brand_id}/vehicle-types"};
   }
   rpc GetVehicleTypes(google.protobuf.Empty) returns (VehicleTypeItems) {
     option (google.api.http) = {get: "/v3/items/vehicle-types"};
@@ -831,18 +831,18 @@ message Timezones {
 }
 
 message GetBrandVehicleTypesRequest {
-  int32 brand_id = 1;
+  int32 brand_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message BrandVehicleTypeItems {
-  repeated BrandVehicleType items = 1;
+  repeated BrandVehicleType items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message BrandVehicleType {
-  int32 id = 1;
-  string name = 2;
-  string catname = 3;
-  string items_count = 4;
+  int32 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string items_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message DeleteContactRequest {

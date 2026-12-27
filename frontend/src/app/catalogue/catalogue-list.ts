@@ -42,7 +42,7 @@ export function cataloguePreviewRequest(): PreviewPicturesRequest {
 
 interface VehicleFilter {
   catname: Signal<null | string>;
-  current: Signal<BrandVehicleType | undefined>;
+  current: Signal<Pick<BrandVehicleType.AsProtobufJSON, 'id'> | undefined>;
 }
 
 export function createCatalogueList(

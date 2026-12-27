@@ -71,6 +71,7 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.GET("/api/v3/specification-charts", handle)
 	router.GET("/api/v3/specification-charts/:id", handle)
 	router.GET("/api/v3/items/specs", handle)
+	router.GET("/api/v3/brands/:brand_id/vehicle-types", handle)
 	router.GET("/api/v3/map/objects", handle)
 	router.GET("/api/v3/pictures/perspective-pages", handle)
 	router.GET("/api/v3/timezones", handle)

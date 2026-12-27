@@ -20,6 +20,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	pictureshttp "github.com/autowp/goautowp/internal/transport/http/pictures"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/type/latlng"
@@ -5457,35 +5458,55 @@ func TestGetBrandVehicleTypes(t *testing.T) {
 
 	ctx := t.Context()
 
-	grpcClient := pb.NewItemsClient(conn)
-
-	cfg := cnt.Config()
-
-	kc := cnt.Keycloak()
-
-	// tester
-	testerToken, err := kc.Login(
-		ctx,
-		keycloakClientID,
-		"",
-		cfg.Keycloak.Realm,
-		testUsername,
-		testPassword,
-	)
-	require.NoError(t, err)
-	require.NotNil(t, testerToken)
-
-	_, err = grpcClient.GetBrandVehicleTypes(
-		metadata.AppendToOutgoingContext(
-			ctx,
-			authn.AuthorizationHeader,
-			bearerPrefix+testerToken.AccessToken,
-		),
-		&pb.GetBrandVehicleTypesRequest{
-			BrandId: 1,
+	client := pb.NewItemsClient(conn)
+	admin := hierarchyAdmin(t)
+	brandID := testutil.CreateItem(
+		admin,
+		t,
+		client,
+		&pb.Item{
+			Name:       "Vehicle type filter",
+			Catname:    fmt.Sprintf("vehicle-types-%d", newFixtureRand().Int()),
+			ItemTypeId: pb.ItemType_ITEM_TYPE_BRAND,
 		},
 	)
+	router, err := cnt.PublicRouter(ctx)
 	require.NoError(t, err)
+
+	get := func(id string) *httptest.ResponseRecorder {
+		res := httptest.NewRecorder()
+		path := "/api/v3/brands/" + id + "/vehicle-types"
+		router.ServeHTTP(res, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+
+		return res
+	}
+
+	id := strconv.FormatInt(brandID, 10)
+	res := get(id)
+	require.Equal(t, http.StatusOK, res.Code)
+
+	var list pb.BrandVehicleTypeItems
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &list))
+	require.Empty(t, list.GetItems())
+
+	_, err = client.CreateItem(admin, &pb.CreateItemRequest{
+		Item:     &pb.Item{Name: "Vehicle", ItemTypeId: pb.ItemType_ITEM_TYPE_VEHICLE, BeginYear: 2001},
+		ParentId: brandID, VehicleTypeIds: []int64{19},
+	})
+	require.NoError(t, err)
+
+	requestID, err := util.Count32(brandID)
+	require.NoError(t, err)
+
+	types, err := client.GetBrandVehicleTypes(ctx, &pb.GetBrandVehicleTypesRequest{BrandId: requestID})
+	require.NoError(t, err)
+	require.Len(t, types.GetItems(), 1)
+
+	res = get(id)
+	require.Equal(t, http.StatusOK, res.Code)
+	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &list))
+	require.True(t, proto.Equal(types, &list))
+	require.Equal(t, http.StatusBadRequest, get("0").Code)
 }
 
 func TestGetSpecs(t *testing.T) {

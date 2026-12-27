@@ -1,15 +1,13 @@
-import type {BrandVehicleType} from '@grpc/spec.pb';
+import type {BrandVehicleTypeItems} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
-import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
+import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {GetBrandVehicleTypesRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {CatalogueItemCard} from '@utils/list-item/catalogue-item-card';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
@@ -31,7 +29,6 @@ export class CatalogueCars {
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
-  readonly #itemsClient = inject(ItemsClient);
   readonly #brand = createCatalogueBrand('cars');
   protected readonly brandResource = this.#brand.brandResource;
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
@@ -39,17 +36,12 @@ export class CatalogueCars {
     this.#route.paramMap.pipe(map((params) => params.get('vehicle_type'))),
     {requireSync: true},
   );
-  protected readonly vehicleTypesResource = rxResource({
-    id: `catalogue-cars-vehicle-types-${this.#brand.catname() ?? ''}`,
-    params: () => this.#brand.brandData(),
-    stream: ({params: brand}): Observable<BrandVehicleType[]> =>
-      this.#itemsClient
-        .getBrandVehicleTypes(new GetBrandVehicleTypesRequest({brandId: +brand.id}))
-        .pipe(map((response) => response.items ?? [])),
+  protected readonly vehicleTypesResource = publicApiResource<BrandVehicleTypeItems.AsProtobufJSON>(() => {
+    const brand = this.#brand.brandData();
+    return brand ? {url: 'brands/' + brand.id + '/vehicle-types'} : undefined;
   });
-
   protected readonly vehicleTypesData = computed(() =>
-    this.vehicleTypesResource.hasValue() ? this.vehicleTypesResource.value() : undefined,
+    this.vehicleTypesResource.hasValue() ? (this.vehicleTypesResource.value().items ?? []) : undefined,
   );
 
   protected readonly currentVehicleType = computed(() =>
