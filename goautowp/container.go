@@ -1365,7 +1365,7 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 	ginEngine := gin.New()
 	ginEngine.Use(gin.Recovery())
 
-	err = ginEngine.SetTrustedProxies([]string{s.Config().TrustedNetwork})
+	err = ginEngine.SetTrustedProxies(middleware.TrustedProxyNetworks(s.Config().TrustedNetwork))
 	if err != nil {
 		return nil, fmt.Errorf("SetTrustedProxies(): %w", err)
 	}

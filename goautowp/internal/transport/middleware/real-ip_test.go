@@ -3,8 +3,11 @@ package middleware
 import (
 	"context"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/realip"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -33,6 +36,21 @@ func TestSSRForwardedClientIP(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+
+			router := gin.New()
+			require.NoError(t, router.SetTrustedProxies(TrustedProxyNetworks("10.244.0.0/16")))
+			router.GET("/", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			req.RemoteAddr = net.JoinHostPort(tc.peer, "1000")
+
+			if tc.forwarded != "" {
+				req.Header.Set("X-Forwarded-For", tc.forwarded)
+			}
+
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			require.Equal(t, tc.want, rec.Body.String())
 
 			for _, banned := range []bool{false, true} {
 				repository := &fakeBanRepository{banned: banned}
