@@ -63,8 +63,6 @@ const PUBLIC_GRPC_PATH_PREFIXES = [
   '/goautowp.Items/GetTopCategoriesList',
   '/goautowp.Items/GetTopFactoriesList',
   '/goautowp.Items/GetTopPersonsList',
-  '/goautowp.Items/GetTopTwinsBrandsList',
-  '/goautowp.Items/GetTwinsBrandsList',
 ];
 
 function isPublicGrpcPath(path: string): boolean {

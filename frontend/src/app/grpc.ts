@@ -48,13 +48,19 @@ export const isNotFoundError = (error: unknown): boolean =>
  * shape and the unhelpful literal text "[object Object]" for the wrapped one.
  */
 export const errorMessage = (error: unknown): string => {
-  if (error instanceof GrpcStatusEvent) {
-    return error.statusMessage;
+  const cause = error instanceof Error ? error.cause : undefined;
+  const status = cause instanceof GrpcStatusEvent ? cause : error;
+  if (status instanceof GrpcStatusEvent) {
+    return status.statusMessage;
+  }
+  const httpError = cause instanceof HttpErrorResponse ? cause : error;
+  if (httpError instanceof HttpErrorResponse) {
+    const body: unknown = httpError.error;
+    if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
+      return body.message;
+    }
   }
   if (error instanceof Error) {
-    if (error.cause instanceof GrpcStatusEvent) {
-      return error.cause.statusMessage;
-    }
     return error.message;
   }
   return typeof error === 'string' ? error : $localize`Unknown error`;

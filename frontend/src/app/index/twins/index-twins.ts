@@ -1,9 +1,9 @@
+import type {TopTwinsBrandsList} from '@grpc/spec.pb';
+
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
-import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {GetTopTwinsBrandsListRequest} from '@grpc/spec.pb';
-import {ItemsClient} from '@grpc/spec.pbsc';
 import {LanguageService} from '@services/language';
+import {publicApiResource} from '@services/public-api-resource';
 import {NameCount} from '@utils/name-count/name-count';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {RemarkModule} from 'ngx-remark';
@@ -15,12 +15,10 @@ import {RemarkModule} from 'ngx-remark';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexTwins {
-  readonly #items = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
 
-  protected readonly itemsResource = rxResource({
-    id: 'index-twins',
-    stream: () =>
-      this.#items.getTopTwinsBrandsList(new GetTopTwinsBrandsListRequest({language: this.#languageService.language})),
-  });
+  protected readonly itemsResource = publicApiResource<TopTwinsBrandsList.AsProtobufJSON>(() => ({
+    url: 'twins/brands/top',
+    params: {language: this.#languageService.language},
+  }));
 }

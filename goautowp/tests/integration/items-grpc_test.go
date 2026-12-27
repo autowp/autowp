@@ -456,6 +456,42 @@ func TestGetTwinsBrandsList(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, r6)
 	require.NotEmpty(t, r6.GetItems())
+
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	getJSON := func(path string, target proto.Message) {
+		t.Helper()
+
+		recorder := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, path+"?language=ru", nil)
+		router.ServeHTTP(recorder, req)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		require.NoError(t, protojson.Unmarshal(recorder.Body.Bytes(), target))
+	}
+
+	var top pb.TopTwinsBrandsList
+	getJSON("/api/v3/twins/brands/top", &top)
+	require.True(t, proto.Equal(res, &top))
+
+	var all pb.TwinsBrandsList
+	getJSON("/api/v3/twins/brands", &all)
+
+	// Other tests can add brands concurrently. Compare the two fixture brands in response order.
+	fixtureBrands := func(list *pb.TwinsBrandsList) *pb.TwinsBrandsList {
+		result := new(pb.TwinsBrandsList)
+
+		for _, brand := range list.GetItems() {
+			if brand.GetId() == brand1 || brand.GetId() == brand2 {
+				result.Items = append(result.Items, brand)
+			}
+		}
+
+		return result
+	}
+	got := fixtureBrands(&all)
+	require.Len(t, got.GetItems(), 2)
+	require.True(t, proto.Equal(fixtureBrands(r6), got))
 }
 
 func TestTopBrandsList(t *testing.T) {

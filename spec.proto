@@ -199,8 +199,12 @@ service Items {
   rpc GetTopPersonsList(GetTopPersonsListRequest) returns (TopPersonsList) {}
   rpc GetTopFactoriesList(GetTopFactoriesListRequest) returns (TopFactoriesList) {}
   rpc GetTopCategoriesList(GetTopCategoriesListRequest) returns (TopCategoriesList) {}
-  rpc GetTwinsBrandsList(GetTwinsBrandsListRequest) returns (TwinsBrandsList) {}
-  rpc GetTopTwinsBrandsList(GetTopTwinsBrandsListRequest) returns (TopTwinsBrandsList) {}
+  rpc GetTwinsBrandsList(GetTwinsBrandsListRequest) returns (TwinsBrandsList) {
+    option (google.api.http) = {get: "/v3/twins/brands"};
+  }
+  rpc GetTopTwinsBrandsList(GetTopTwinsBrandsListRequest) returns (TopTwinsBrandsList) {
+    option (google.api.http) = {get: "/v3/twins/brands/top"};
+  }
   rpc GetTopSpecsContributions(TopSpecsContributionsRequest) returns (TopSpecsContributions) {}
   rpc CreateItem(CreateItemRequest) returns (ItemID) {}
   rpc UpdateItem(UpdateItemRequest) returns (google.protobuf.Empty) {}
@@ -1571,11 +1575,11 @@ message GetTopPersonsListRequest {
 }
 
 message GetTwinsBrandsListRequest {
-  string language = 1;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetTopTwinsBrandsListRequest {
-  string language = 1;
+  string language = 1 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message TopSpecsContributionsRequest {
@@ -1604,20 +1608,20 @@ message TopPersonsListItem {
 }
 
 message TwinsBrandsListItem {
-  int64 id = 1;
-  string name = 2;
-  string catname = 3;
-  int32 count = 4;
-  int32 new_count = 5;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string catname = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 new_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TwinsBrandsList {
-  repeated TwinsBrandsListItem items = 1;
+  repeated TwinsBrandsListItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TopTwinsBrandsList {
-  repeated TwinsBrandsListItem items = 1;
-  int32 count = 2;
+  repeated TwinsBrandsListItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message TopCategoriesList {
