@@ -1,13 +1,13 @@
 <a [routerLink]="routerLink()">{{ name() }}</a
 >&ngsp;
-<span class="count"
-  >({{ count() }}
+<span class="count">
+  <ng-container>({{ count() }}</ng-container>
   @if (newCount() > 0) {
     @if (popover(); as content) {
       <button
         #details="ngbPopover"
         type="button"
-        class="has-popover border-0 bg-transparent p-0 text-reset"
+        class="has-popover border-0 bg-transparent p-0"
         autoClose="inside"
         triggers="mouseenter:mouseleave focusin:focusout"
         container="body"
@@ -18,13 +18,12 @@
         (shown)="popoverShown.emit()"
         (hidden)="popoverHidden.emit()"
       >
-        <span class="visually-hidden">{{ name() }}&ngsp;<ng-container i18n>new</ng-container>&ngsp;</span>+{{
-          newCount()
-        }}
+        <span class="visually-hidden">{{ name() }}&ngsp;<ng-container i18n>new</ng-container>&ngsp;</span>
+        <span>+{{ newCount() }}</span>
       </button>
     } @else {
-      +{{ newCount() }}
+      <span>+{{ newCount() }}</span>
     }
   }
-  )</span
->
+  <ng-container>)</ng-container>
+</span>
