@@ -369,6 +369,20 @@ func (s *Repository) UserAchievements(ctx context.Context, userID int64) (*UserA
 		return nil, err
 	}
 
+	if len(earned) == 0 && len(progress) == 0 {
+		var id int64
+
+		found, err := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
+			Where(schema.UserTableIDCol.Eq(userID)).ScanValContext(ctx, &id)
+		if err != nil {
+			return nil, fmt.Errorf("check achievement owner: %w", err)
+		}
+
+		if !found {
+			return nil, sql.ErrNoRows
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("finish achievement snapshot: %w", err)
 	}

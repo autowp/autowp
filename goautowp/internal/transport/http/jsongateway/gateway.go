@@ -73,6 +73,7 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	// Only mount methods migrated to the JSON API.
 	handle := gin.WrapH(http.StripPrefix("/api", mux))
 	router.GET("/api/v3/achievements/statistics", handle)
+	router.GET("/api/v3/users/:user_id/achievements", handle)
 	router.GET("/api/v3/specification-charts", handle)
 	router.GET("/api/v3/specification-charts/:id", handle)
 	router.GET("/api/v3/items/specs", handle)

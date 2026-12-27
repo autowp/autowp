@@ -30,10 +30,7 @@ export const serverRoutes: ServerRoute[] = [
 
   {path: 'account/**', renderMode: RenderMode.Client}, // Keycloak never runs server-side
 
-  // Not prerendered, though it looks as static as policy or telegram: Achievements calls
-  // AchievementsClient.getAchievementStats() for live per-achievement user counts, so prerendering
-  // would both freeze those counts until the next deploy and require the backend to be reachable
-  // during `ng build` in CI, which it isn't.
+  // Render live achievement counts per request. The API is unavailable during the CI build.
   {path: 'achievements/**', renderMode: RenderMode.Server},
 
   {path: 'articles/**', renderMode: RenderMode.Server},

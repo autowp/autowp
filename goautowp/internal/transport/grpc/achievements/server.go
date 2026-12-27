@@ -2,6 +2,8 @@ package achievements
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/achievements"
@@ -33,6 +35,10 @@ func (s *Server) GetUserAchievements(
 	}
 
 	result, err := s.repository.UserAchievements(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, "user not found")
+	}
+
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

@@ -43,8 +43,6 @@ const PUBLIC_GRPC_PATH_PREFIXES = [
   '/goautowp.Attrs/GetUnits',
   '/goautowp.Attrs/GetZoneAttributes',
   '/goautowp.Attrs/GetZones',
-  '/goautowp.Achievements/GetUserAchievements',
-  '/goautowp.Achievements/GetAchievementStats',
   '/goautowp.Pictures/GetPerspectives',
   '/goautowp.Pictures/GetCanonicalRoute',
   '/goautowp.Map/GetPicturePoints',

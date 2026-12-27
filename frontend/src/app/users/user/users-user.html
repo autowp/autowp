@@ -89,10 +89,10 @@
         </div>
         <app-resource-status [resource]="achievementsResource" />
         @if (achievementsResource.hasValue() && achievementsResource.value(); as achievementsResponse) {
-          @if (achievementsResponse.items.length || achievementsResponse.progress.length) {
+          @if (achievementsResponse.items?.length || achievementsResponse.progress?.length) {
             <div id="achievements">
               <h2 i18n>Achievements</h2>
-              @if (achievementsResponse.items.length) {
+              @if (achievementsResponse.items?.length) {
                 <div class="row">
                   @for (achievement of achievementsResponse.items; track achievement.code) {
                     <div class="col-md-6">
@@ -113,7 +113,7 @@
                   }
                 </div>
               }
-              @if (achievementsResponse.progress.length) {
+              @if (achievementsResponse.progress?.length) {
                 <h3 class="h6" i18n>Not yet earned</h3>
                 <div class="card card-body mb-4">
                   <ul class="list-inline mb-0">

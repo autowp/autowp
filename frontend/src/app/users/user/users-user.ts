@@ -1,4 +1,4 @@
-import type {User} from '@grpc/spec.pb';
+import type {User, UserAchievementsList} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
@@ -14,7 +14,6 @@ import {
   DeleteUserPhotoRequest,
   DeleteUserRequest,
   GetMessagesRequest,
-  GetUserAchievementsRequest,
   PictureFields,
   PictureListOptions,
   PicturesRequest,
@@ -22,14 +21,7 @@ import {
   UserPreferencesRequest,
   UserPreferencesResponse,
 } from '@grpc/spec.pb';
-import {
-  AchievementsClient,
-  CommentsClient,
-  ContactsClient,
-  PicturesClient,
-  TrafficClient,
-  UsersClient,
-} from '@grpc/spec.pbsc';
+import {CommentsClient, ContactsClient, PicturesClient, TrafficClient, UsersClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {AppContactsService} from '@services/contacts';
@@ -38,6 +30,7 @@ import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
+import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -77,7 +70,6 @@ export class UsersUser {
   readonly #commentsClient = inject(CommentsClient);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
-  readonly #achievementsClient = inject(AchievementsClient);
   readonly #keycloak = inject(Keycloak);
   readonly #window = browserWindow();
 
@@ -177,13 +169,9 @@ export class UsersUser {
     },
   });
 
-  protected readonly achievementsResource = rxResource({
-    id: `users-user-achievements-${this.#identity()}`,
-    params: () => this.userData()?.id,
-    stream: ({params: userId}) =>
-      this.#achievementsClient
-        .getUserAchievements(new GetUserAchievementsRequest({userId}))
-        .pipe(map((response) => ({items: response.items ?? [], progress: response.progress ?? []}))),
+  protected readonly achievementsResource = publicApiResource<UserAchievementsList.AsProtobufJSON>(() => {
+    const id = this.userData()?.id;
+    return id ? {url: `users/${id}/achievements`} : undefined;
   });
 
   readonly #currentUser = this.#auth.user;

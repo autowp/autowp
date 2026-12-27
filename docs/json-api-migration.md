@@ -19,6 +19,7 @@ Angular может получить статью по HTTP,
 | `Autowp.CreateFeedback`, `Autowp.GetReCaptchaConfig` | Обратная связь | `POST /api/v3/feedback?requestId=…`, `GET /api/v3/autowp/recaptcha-config` | — |
 | `Articles.GetItemByCatname` | Карточка статьи | `GET /api/v3/articles/{catname}` | Чтение и отправка комментариев |
 | `Achievements.GetAchievementStats` | Каталог достижений | `GET /api/v3/achievements/statistics` | — |
+| `Achievements.GetUserAchievements` | Награды и прогресс в профиле | `GET /api/v3/users/{user_id}/achievements` | Данные профиля |
 | `Statistics.GetAboutData` | О проекте | `GET /api/v3/project` | Профили участников |
 | `Donations.GetTransactions` | Журнал пожертвований | `GET /api/v3/donations/transactions` | Профили жертвователей |
 | `Statistics.GetPulse` | Пульс | `GET /api/v3/statistics/pulse?period=MONTH` | Профили участников |

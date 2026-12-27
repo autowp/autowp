@@ -432,7 +432,7 @@ service Votings {
 
 service Achievements {
   rpc GetUserAchievements(GetUserAchievementsRequest) returns (UserAchievementsList) {
-    option (google.api.http) = {get: "/v3/achievements/user/{user_id}"};
+    option (google.api.http) = {get: "/v3/users/{user_id}/achievements"};
   }
   rpc GetAchievementStats(google.protobuf.Empty) returns (AchievementStatsList) {
     option (google.api.http) = {get: "/v3/achievements/statistics"};
@@ -775,26 +775,26 @@ message PerspectivePagesItems {
 }
 
 message GetUserAchievementsRequest {
-  int64 user_id = 1;
+  int64 user_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message UserAchievementItem {
-  string code = 1;
-  google.protobuf.Timestamp create_time = 2;
+  string code = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Reports progress toward the next tier not yet earned in one of the four tiered series
 // (Inspector, Picture Buster, Spec Master, Commentator). code is that next tier's
 // achievement code.
 message UserAchievementProgress {
-  string code = 1;
-  int64 current = 2;
-  int64 threshold = 3;
+  string code = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 current = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 threshold = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UserAchievementsList {
-  repeated UserAchievementItem items = 1;
-  repeated UserAchievementProgress progress = 2;
+  repeated UserAchievementItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated UserAchievementProgress progress = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AchievementStat {
