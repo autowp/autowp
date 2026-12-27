@@ -386,8 +386,9 @@ func TestVoteComment(t *testing.T) {
 	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+userToken),
 		&pb.UpdateCommentRequest{
-			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false, DeletedAt: deletion.GetDeletedAt()},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
+			Comment:           &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false},
+			ExpectedDeletedAt: deletion.GetDeletedAt(),
+			UpdateMask:        &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
 		},
 	)
 	require.ErrorContains(t, err, "PermissionDenied")
@@ -395,8 +396,9 @@ func TestVoteComment(t *testing.T) {
 	_, err = client.UpdateComment(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+adminToken),
 		&pb.UpdateCommentRequest{
-			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false, DeletedAt: deletion.GetDeletedAt()},
-			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
+			Comment:           &pb.CommentMessage{Id: commentItem.GetId(), Deleted: false},
+			ExpectedDeletedAt: deletion.GetDeletedAt(),
+			UpdateMask:        &fieldmaskpb.FieldMask{Paths: []string{"deleted"}},
 		},
 	)
 	require.NoError(t, err)

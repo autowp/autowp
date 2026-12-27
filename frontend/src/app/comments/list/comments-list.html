@@ -1,6 +1,9 @@
 @for (row of rows(); track row.message.id) {
   @let canReply = !closed() && authenticated() && deep() < 21 && !row.message.deleted;
-  @let canResolve = !row.message.deleted && row.message.moderatorAttention === ModeratorAttention.REQUIRED && isModer();
+  @let canResolve =
+    !row.message.deleted &&
+    row.message.moderatorAttention === ModeratorAttention[ModeratorAttention.REQUIRED] &&
+    isModer();
   <div
     class="message"
     [id]="`msg${row.message.id}`"
@@ -236,7 +239,7 @@
         @if (row.message.ipAddress) {
           <span class="float-end ip-address">{{ row.message.ipAddress }}</span>
         }
-        @if (row.message.moderatorAttention === ModeratorAttention.REQUIRED) {
+        @if (row.message.moderatorAttention === ModeratorAttention[ModeratorAttention.REQUIRED]) {
           <div class="moderator-attention-sign">
             <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>
             <ng-container i18n>It requires attention of moderators</ng-container>

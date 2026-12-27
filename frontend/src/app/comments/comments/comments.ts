@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {CommentMessagePage, CommentMessages, Pages, User} from '@grpc/spec.pb';
+import type {CommentMessage, CommentMessagePage, CommentMessages, Pages, User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {ViewportScroller} from '@angular/common';
@@ -15,34 +15,27 @@ import {
 } from '@angular/core';
 import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {
-  CommentMessage,
-  CommentMessageFields,
-  CommentsType,
-  CommentsViewRequest,
-  GetMessagesRequest,
-} from '@grpc/spec.pb';
-import {CommentsClient} from '@grpc/spec.pbsc';
+import {CommentsType, GetMessagesRequest} from '@grpc/spec.pb';
 import {AuthService} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber, validID} from '@utils/route-param';
+import {CommentsApi} from 'app/comments/comments-api';
 import {errorMessage} from 'app/grpc';
 import {RemarkModule} from 'ngx-remark';
 import {catchError, EMPTY, map, of, switchMap} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
-import {commentFromJson} from '../comment-json';
 import {CommentsForm} from '../form/comments-form';
 import {CommentsList} from '../list/comments-list';
 interface Discussion {
   anchorError?: string;
   authors: string;
   focused: boolean;
-  latestTime: CommentMessage['createTime'];
-  messages: CommentMessage[];
-  paginator?: Pages | undefined;
+  latestTime: CommentMessage.AsProtobufJSON['createTime'] | undefined;
+  messages: CommentMessage.AsProtobufJSON[];
+  paginator?: null | Pages.AsProtobufJSON;
   throughMessageId: string | undefined;
 }
 @Component({
@@ -60,7 +53,7 @@ export class Comments implements OnInit {
   readonly #query = toSignal(inject(ActivatedRoute).queryParamMap, {requireSync: true});
   readonly #fragment = toSignal(inject(ActivatedRoute).fragment);
   readonly #scroller = inject(ViewportScroller);
-  readonly #commentsGrpc = inject(CommentsClient);
+  readonly #comments = inject(CommentsApi);
   readonly #injector = inject(Injector);
 
   protected usersResource!: ResourceRef<Record<string, User> | undefined>;
@@ -176,8 +169,8 @@ export class Comments implements OnInit {
           typeId = this.typeID();
         const {throughMessageId} = this.dataResource.value();
         if (!throughMessageId) return;
-        const subscription = this.#commentsGrpc
-          .view(new CommentsViewRequest({itemId, typeId, throughMessageId}))
+        const subscription = this.#comments
+          .markRead(typeId, itemId, throughMessageId)
           .pipe(catchError(() => EMPTY))
           .subscribe();
         onCleanup(() => {
@@ -209,12 +202,9 @@ export class Comments implements OnInit {
     const account = this.auth.account();
     this.#jsonApi
       .get<CommentMessage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {
-        'fields.text': true,
-        'fields.vote': true,
-        'fields.userVote': true,
+        fields: {text: true, vote: true, userVote: true},
       })
       .pipe(
-        map(commentFromJson),
         takeUntilDestroyed(this.#destroyRef),
         catchError(() => of(null)),
       )
@@ -225,7 +215,12 @@ export class Comments implements OnInit {
           this.dataResource.reload();
           return;
         }
-        if (reply.parentId !== parentId || reply.itemId !== this.itemID() || reply.typeId !== this.typeID()) return;
+        if (
+          reply.parentId !== parentId ||
+          reply.itemId !== this.itemID() ||
+          reply.typeId !== CommentsType[this.typeID()]
+        )
+          return;
         const messages = insertReply(data.messages, reply);
         if (messages === data.messages) return;
         const authors = new Set(data.authors.split(',').filter(Boolean));
@@ -293,33 +288,26 @@ export class Comments implements OnInit {
     page: number,
     parentId?: string,
     anchor?: string,
-  ): Observable<CommentMessages> {
-    return this.#commentsGrpc.getMessages(
-      new GetMessagesRequest({
-        fields: new CommentMessageFields({
-          replies: true,
-          text: true,
-          userVote: true,
-          vote: true,
-        }),
-        itemId: itemID,
-        limit,
-        noParents: !parentId && !anchor,
-        parentId,
-        ids: anchor ? [anchor] : undefined,
-        order: parentId ? GetMessagesRequest.Order.DATE_DESC : GetMessagesRequest.Order.DATE_ASC,
-        page,
-        typeId: typeID,
-      }),
-    );
+  ): Observable<CommentMessages.AsProtobufJSON> {
+    return this.#jsonApi.get<CommentMessages.AsProtobufJSON>('comments', {
+      fields: {replies: true, text: true, userVote: true, vote: true},
+      itemId: itemID,
+      limit,
+      noParents: !parentId && !anchor,
+      parentId,
+      ids: anchor ? [anchor] : undefined,
+      order: parentId ? GetMessagesRequest.Order.DATE_DESC : GetMessagesRequest.Order.DATE_ASC,
+      page,
+      typeId: typeID,
+    });
   }
 }
 
-function threadSummary(messages: CommentMessage[], anchor?: string) {
+function threadSummary(messages: CommentMessage.AsProtobufJSON[], anchor?: string) {
   const authors = new Set<string>();
   const pending = [...messages];
   let containsAnchor = false;
-  let newest: CommentMessage | undefined;
+  let newest: CommentMessage.AsProtobufJSON | undefined;
   for (const message of pending) {
     if (message.id === anchor) containsAnchor = true;
     if (message.authorId && message.authorId !== '0') authors.add(message.authorId);
@@ -334,19 +322,22 @@ function threadSummary(messages: CommentMessage[], anchor?: string) {
   };
 }
 
-function isLater(time: CommentMessage['createTime'], previous: CommentMessage['createTime']) {
-  return (
-    time &&
-    (!previous ||
-      Number(time.seconds) > Number(previous.seconds) ||
-      (time.seconds === previous.seconds && time.nanos > previous.nanos))
-  );
+function isLater(
+  time: CommentMessage.AsProtobufJSON['createTime'] | undefined,
+  previous: CommentMessage.AsProtobufJSON['createTime'] | undefined,
+) {
+  // ProtoJSON emits UTC timestamps with 0, 3, 6 or 9 fractional digits.
+  // Removing the final Z preserves chronological order even within the same millisecond.
+  return time && (!previous || time.slice(0, -1) > previous.slice(0, -1));
 }
 
-function insertReply(messages: CommentMessage[], reply: CommentMessage): CommentMessage[] {
+function insertReply(
+  messages: CommentMessage.AsProtobufJSON[],
+  reply: CommentMessage.AsProtobufJSON,
+): CommentMessage.AsProtobufJSON[] {
   for (const [index, message] of messages.entries()) {
     const children = message.replies ?? [];
-    let replies: CommentMessage[];
+    let replies: CommentMessage.AsProtobufJSON[];
     if (message.id === reply.parentId) {
       if (children.some((child) => child.id === reply.id)) return messages;
       replies = [reply, ...children];
@@ -356,7 +347,7 @@ function insertReply(messages: CommentMessage[], reply: CommentMessage): Comment
       if (replies === children) continue;
     }
     const result = [...messages];
-    result[index] = Object.assign(new CommentMessage(), message, {replies});
+    result[index] = {...message, replies};
     return result;
   }
   return messages;

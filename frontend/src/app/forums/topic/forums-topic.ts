@@ -3,15 +3,8 @@ import type {RouteParam} from '@utils/route-param';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {
-  CommentsSubscribeRequest,
-  CommentsType,
-  CommentsUnSubscribeRequest,
-  GetThemeRequest,
-  GetTopicRequest,
-  Topic,
-} from '@grpc/spec.pb';
-import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
+import {CommentsType, GetThemeRequest, GetTopicRequest, Topic} from '@grpc/spec.pb';
+import {ForumsClient} from '@grpc/spec.pbsc';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -19,6 +12,7 @@ import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
 import {getForumsThemeTranslation} from '@utils/translations';
+import {CommentsApi} from 'app/comments/comments-api';
 import {isNotFoundError, notFoundError} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
@@ -38,7 +32,7 @@ export class ForumsTopic {
   readonly #pageEnv = inject(PageEnvService);
   protected readonly auth = inject(AuthService);
   readonly #toastService = inject(ToastsService);
-  readonly #comments = inject(CommentsClient);
+  readonly #comments = inject(CommentsApi);
   readonly #grpc = inject(ForumsClient);
 
   protected readonly pending = signal(false);
@@ -106,12 +100,8 @@ export class ForumsTopic {
   protected async toggleSubscription(topic: Topic) {
     if (this.pending() || this.topicResource.isLoading()) return;
     this.pending.set(true);
-    const params = {itemId: topic.id, typeId: CommentsType.FORUMS_TYPE_ID};
     try {
-      const request = topic.subscription
-        ? this.#comments.unSubscribe(new CommentsUnSubscribeRequest(params))
-        : this.#comments.subscribe(new CommentsSubscribeRequest(params));
-      await firstValueFrom(request);
+      await firstValueFrom(this.#comments.setSubscription(CommentsType.FORUMS_TYPE_ID, topic.id, !topic.subscription));
       if (this.topicData() === topic)
         this.topicResource.set(Object.assign(new Topic(), topic, {subscription: !topic.subscription}));
     } catch (error) {

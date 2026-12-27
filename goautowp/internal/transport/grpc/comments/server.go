@@ -695,7 +695,7 @@ func (s *Server) updateDeletion(
 
 		var expected time.Time
 
-		if at := comment.GetDeletedAt(); at != nil {
+		if at := in.GetExpectedDeletedAt(); at != nil {
 			if !at.IsValid() {
 				return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 			}

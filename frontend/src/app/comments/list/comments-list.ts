@@ -1,7 +1,8 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {CommentsType, User} from '@grpc/spec.pb';
+import type {CommentMessage, CommentsType, UpdateCommentResponse, User} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
+import {HttpErrorResponse} from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -17,30 +18,21 @@ import {
 } from '@angular/core';
 import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {
-  CommentMessage,
-  CommentsVoteCommentRequest,
-  ContentReportEntityType,
-  ModeratorAttention,
-  UpdateCommentRequest,
-} from '@grpc/spec.pb';
-import {CommentsClient} from '@grpc/spec.pbsc';
+import {ContentReportEntityType, ModeratorAttention} from '@grpc/spec.pb';
 import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
-import {FieldMask, Timestamp} from '@ngx-grpc/well-known-types';
 import {AuthService, Role} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
-import {timestampToDate} from '@utils/timestamp';
 import {UserText} from '@utils/user-text/user-text';
-import {hasGrpcStatus} from 'app/grpc';
+import {CommentsApi} from 'app/comments/comments-api';
+import {errorMessage} from 'app/grpc';
 import {StatusCode} from 'grpc-web-client/statuscode';
-import {firstValueFrom, map} from 'rxjs';
+import {firstValueFrom} from 'rxjs';
 
 import {ReportButton} from '../../report/report-button';
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
-import {commentFromJson} from '../comment-json';
 import {CommentsForm} from '../form/comments-form';
 import {validateComment} from '../validate-comment';
 import {CommentsVotes} from '../votes/comments-votes';
@@ -57,7 +49,7 @@ export class CommentsList {
   protected readonly auth = inject(AuthService);
   readonly #modalService = inject(NgbModal);
   readonly #toastService = inject(ToastsService);
-  readonly #commentsGrpc = inject(CommentsClient);
+  readonly #comments = inject(CommentsApi);
 
   readonly #injector = inject(Injector);
   readonly #destroy = inject(DestroyRef);
@@ -66,7 +58,7 @@ export class CommentsList {
   readonly closed = input(false);
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
-  readonly messages = input.required<CommentMessage[]>();
+  readonly messages = input.required<CommentMessage.AsProtobufJSON[]>();
   readonly users = input<Record<string, User>>();
   readonly deep = input.required<number>();
 
@@ -97,17 +89,13 @@ export class CommentsList {
         canManageOwn:
           currentUser?.id === message.authorId &&
           !message.deleted &&
-          message.moderatorAttention !== ModeratorAttention.REQUIRED,
+          message.moderatorAttention !== ModeratorAttention[ModeratorAttention.REQUIRED],
         canVote: !!(currentUser && currentUser.id !== message.authorId),
-        // Computed here (from seconds/nanos) rather than via message.createTime.toDate() in the
-        // template: after this component is recreated from a TransferState-seeded resource on
-        // hydration, `message` is a plain JSON-shaped object, not a real CommentMessage class
-        // instance, so createTime has no .toDate() method even though it still has seconds/nanos.
-        createdDate: timestampToDate(message.createTime),
+        createdDate: message.createTime,
         editForm: message.deleted ? undefined : editForms.get(message.id)?.field,
         resolve: replies.get(message.id),
         message,
-        updatedDate: timestampToDate(message.updateTime),
+        updatedDate: message.updateTime,
         user: usersById[message.authorId] ?? null,
       }));
   });
@@ -133,21 +121,19 @@ export class CommentsList {
     });
   }
 
-  protected async vote(message: CommentMessage, value: -1 | 1) {
+  protected async vote(message: CommentMessage.AsProtobufJSON, value: -1 | 1) {
     const id = message.id;
     if (this.voting().has(id) || message.deleted || message.userVote === value) return;
     this.voting.update((ids) => new Set(ids).add(id));
     try {
-      const result = await firstValueFrom(
-        this.#commentsGrpc.voteComment(new CommentsVoteCommentRequest({commentId: id, vote: value})),
-      );
+      const result = await firstValueFrom(this.#comments.vote(id, value));
       const current = this.messages().find((m) => m.id === id);
       if (current) {
         current.userVote = value;
         current.vote = result.votes;
       }
     } catch (error: unknown) {
-      this.#toastService.handleError(error);
+      this.#toastService.error(errorMessage(error));
     } finally {
       this.voting.update((ids) => {
         const next = new Set(ids);
@@ -156,23 +142,18 @@ export class CommentsList {
       });
     }
   }
-  protected async setIsDeleted(message: CommentMessage, value: boolean) {
+  protected async setIsDeleted(message: CommentMessage.AsProtobufJSON, value: boolean) {
     const id = message.id;
     const account = this.auth.account();
     if (this.changing().has(id) || message.deleted === value || this.editForms().get(id)?.field().submitting()) return;
     this.changing.update((ids) => new Set(ids).add(id));
     try {
       const result = await firstValueFrom(
-        this.#commentsGrpc.updateComment(
-          new UpdateCommentRequest({
-            comment: new CommentMessage({
-              id,
-              deleted: value,
-              deletedAt: message.deletedAt ? new Timestamp(message.deletedAt) : undefined,
-            }),
-            updateMask: new FieldMask({paths: ['deleted']}),
-          }),
-        ),
+        this.#jsonApi.patch<UpdateCommentResponse.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {
+          comment: {deleted: value},
+          expectedDeletedAt: value ? undefined : message.deletedAt,
+          updateMask: 'deleted',
+        }),
       );
       if (this.#destroy.destroyed || account !== this.auth.account()) return;
       const current = this.messages().find((item) => item.id === id);
@@ -190,7 +171,7 @@ export class CommentsList {
         }
       }
     } catch (error: unknown) {
-      this.#toastService.handleError(error);
+      this.#toastService.error(errorMessage(error));
     } finally {
       this.changing.update((ids) => {
         const next = new Set(ids);
@@ -200,11 +181,11 @@ export class CommentsList {
     }
   }
 
-  protected reply(message: CommentMessage, resolve: boolean) {
+  protected reply(message: CommentMessage.AsProtobufJSON, resolve: boolean) {
     this.#replies.update((forms) => new Map(forms).set(message.id, resolve));
   }
 
-  protected startEdit(message: CommentMessage): void {
+  protected startEdit(message: CommentMessage.AsProtobufJSON): void {
     if (message.deleted || this.changing().has(message.id) || this.editForms().has(message.id)) {
       return;
     }
@@ -219,7 +200,7 @@ export class CommentsList {
     this.editForms.update((forms) => new Map(forms).set(message.id, {field: editForm, original: message.text}));
   }
 
-  protected cancelEdit(message: CommentMessage): void {
+  protected cancelEdit(message: CommentMessage.AsProtobufJSON): void {
     if (this.editForms().get(message.id)?.field().submitting()) {
       return;
     }
@@ -230,12 +211,12 @@ export class CommentsList {
     });
   }
 
-  protected acceptRevision(message: CommentMessage) {
+  protected acceptRevision(message: CommentMessage.AsProtobufJSON) {
     const edit = this.editForms().get(message.id);
     if (edit) this.editForms.update((forms) => new Map(forms).set(message.id, {...edit, original: message.text}));
   }
 
-  protected saveEdit(message: CommentMessage): void {
+  protected saveEdit(message: CommentMessage.AsProtobufJSON): void {
     const edit = this.editForms().get(message.id);
     const editForm = edit?.field;
     if (
@@ -250,13 +231,11 @@ export class CommentsList {
     void submit(editForm, async () => {
       try {
         const response = await firstValueFrom(
-          this.#commentsGrpc.updateComment(
-            new UpdateCommentRequest({
-              expectedText: edit.original,
-              comment: new CommentMessage({id: message.id, text: editForm().value().trim()}),
-              updateMask: new FieldMask({paths: ['text']}),
-            }),
-          ),
+          this.#jsonApi.patch<UpdateCommentResponse.AsProtobufJSON>(`comments/${encodeURIComponent(message.id)}`, {
+            comment: {text: editForm().value().trim()},
+            expectedText: edit.original,
+            updateMask: 'text',
+          }),
         );
         const currentMessage = this.messages().find((row) => row.id === message.id);
         if (currentMessage) {
@@ -270,14 +249,20 @@ export class CommentsList {
         });
         this.#cdr.markForCheck();
       } catch (error: unknown) {
-        this.#toastService.handleError(error);
-        if (hasGrpcStatus(error, StatusCode.ABORTED, StatusCode.FAILED_PRECONDITION))
+        this.#toastService.error(errorMessage(error));
+        const body: unknown = error instanceof HttpErrorResponse ? error.error : undefined;
+        if (
+          body &&
+          typeof body === 'object' &&
+          'code' in body &&
+          (body.code === StatusCode.ABORTED || body.code === StatusCode.FAILED_PRECONDITION)
+        )
           await this.refreshEdit(message.id);
       }
     });
   }
 
-  protected showVotes(message: CommentMessage) {
+  protected showVotes(message: CommentMessage.AsProtobufJSON) {
     const modalRef = this.#modalService.open(CommentsVotes, {
       centered: true,
       size: 'lg',
@@ -292,9 +277,7 @@ export class CommentsList {
     this.editForms.update((forms) => new Map(forms).set(id, {...edit, needsRefresh: true}));
     try {
       const latest = await firstValueFrom(
-        this.#jsonApi
-          .get<CommentMessage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {'fields.text': true})
-          .pipe(map(commentFromJson)),
+        this.#jsonApi.get<CommentMessage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {fields: {text: true}}),
       );
       const current = this.messages().find((row) => row.id === id);
       if (!current || this.#destroy.destroyed) return;
@@ -309,17 +292,17 @@ export class CommentsList {
         return next;
       });
     } catch (error) {
-      this.#toastService.handleError(error);
+      this.#toastService.error(errorMessage(error));
     }
   }
 
-  protected onSent(id: string, message: CommentMessage, resolve: boolean) {
-    if (resolve) message.moderatorAttention = ModeratorAttention.COMPLETE;
+  protected onSent(id: string, message: CommentMessage.AsProtobufJSON, resolve: boolean) {
+    if (resolve) message.moderatorAttention = ModeratorAttention[ModeratorAttention.COMPLETE];
     this.onCancel(message);
     this.sent.emit({id, parentId: message.id, deep: this.deep()});
   }
 
-  protected onCancel(message: CommentMessage) {
+  protected onCancel(message: CommentMessage.AsProtobufJSON) {
     this.#replies.update((forms) => {
       const next = new Map(forms);
       next.delete(message.id);

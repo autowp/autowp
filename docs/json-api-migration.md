@@ -17,7 +17,7 @@ Angular может получить статью по HTTP,
 | --- | --- | --- | --- |
 | `Articles.GetList` | Список статей | `GET /api/v3/articles?page=1&limit=10` | Профили авторов |
 | `Autowp.CreateFeedback`, `Autowp.GetReCaptchaConfig` | Обратная связь | `POST /api/v3/feedback?requestId=…`, `GET /api/v3/autowp/recaptcha-config` | — |
-| `Articles.GetItemByCatname` | Карточка статьи | `GET /api/v3/articles/{catname}` | Чтение и отправка комментариев |
+| `Articles.GetItemByCatname` | Карточка статьи | `GET /api/v3/articles/{catname}` | Профили авторов |
 | `Achievements.GetAchievementStats` | Каталог достижений | `GET /api/v3/achievements/statistics` | — |
 | `Achievements.GetUserAchievements` | Награды и прогресс в профиле | `GET /api/v3/users/{user_id}/achievements` | Данные профиля |
 | `Statistics.GetAboutData` | О проекте | `GET /api/v3/project` | Профили участников |
@@ -34,9 +34,28 @@ Angular может получить статью по HTTP,
 | `Items.GetTopFactoriesList` | Заводы на главной | `GET /api/v3/factories/top?language=ru` | Новинки во всплывающем списке |
 | `Items.GetTwinsBrandsList` | Все бренды раздела «Близнецы» | `GET /api/v3/twins/brands?language=ru` | — |
 | `Items.GetTopTwinsBrandsList` | Блок «Близнецы» на главной | `GET /api/v3/twins/brands/top?language=ru` | — |
-| `Votings.GetVoting` | Страница опроса | `GET /api/v3/votings/{id}` | Комментарии |
+| `Votings.GetVoting` | Страница опроса | `GET /api/v3/votings/{id}` | — |
 | `Votings.Vote` | Отправка голоса | `POST /api/v3/votings/{id}/votes` | — |
 | `Votings.GetVotingVariantVotes` | Кто голосовал | `GET /api/v3/voting-variants/{id}/voters?afterUserId=…` | Профили участников |
+
+## Обсуждения
+
+| RPC | HTTP-запрос | Где используется |
+| --- | --- | --- |
+| `Comments.GetMessages` | `GET /api/v3/comments` | Обсуждения и ответы, профиль, журнал модерации, жалобы и обращения GDPR |
+| `Comments.UpdateComment` | `PATCH /api/v3/comments/{id}` | Редактирование, удаление и восстановление комментария |
+| `Comments.Add` | `POST /api/v3/comments` | Сообщения и ответы, в том числе с решением обращения |
+| `Comments.VoteComment` | `PUT /api/v3/comments/{comment_id}/votes/me` | Голос текущего пользователя |
+| `Comments.MoveComment` | `PUT /api/v3/comments/{comment_id}/discussion` | Перенос сообщения с проверкой исходной темы |
+| `Comments.Subscribe`, `Comments.UnSubscribe` | `PUT` и `DELETE /api/v3/discussions/{type_id}/{item_id}/subscription` | Подписка на тему форума или фотографию |
+| `Comments.View` | `PUT /api/v3/discussions/{type_id}/{item_id}/read-position` | Отметка о прочтении до показанного сообщения |
+
+Список и отдельный комментарий возвращают один тип `CommentMessage.AsProtobufJSON`,
+включая вложенные ответы. Для правки текста клиент передаёт `updateMask: "text"` и
+`expectedText` в теле PATCH. Для восстановления передаёт `updateMask: "deleted"`
+и исходную строку `deletedAt` в отдельном поле `expectedDeletedAt`. Сервер сверяет эту метку с датой удаления
+в базе, чтобы восстановление из старой вкладки не отменило более позднее удаление.
+При повторе отправки того же текста форма использует прежний `requestId`. Все 11 методов сервиса `Comments` доступны через REST.
 
 ## Пакет методов чтения без объектов Item и Picture
 
@@ -82,7 +101,7 @@ Angular может получить статью по HTTP,
 | `Text.GetText` | `/api/v3/texts/{id}` | С учётом пользователя |
 
 Повторяющийся параметр передаём отдельными значениями одного ключа
-(`userIds=7&userIds=9`). Для вложенного сообщения используем путь к полю
+(`userIds=7&userIds=9`). Во фронтенде пишем вложенные объекты, например `fields: {preview: true}`. Общий сериализатор формирует в URL путь к полю
 (`fields.userVote=true`, `date.year=2026`). При совмещении JSON и gRPC-Web
 в редакторе комментария сохраняем наносекунды метки удаления: сервер сравнивает
 её при восстановлении. Закрытые GET используют обычный токен, ответ шлюза
@@ -96,6 +115,13 @@ Angular может получить статью по HTTP,
 удаление — через `DELETE`. Идентификатор ресурса помещаем в путь, фильтры и пагинацию —
 в параметры запроса. Для статистики достижений используем подресурс
 `/achievements/statistics`: он содержит числа пользователей по кодам достижений.
+
+Для обычного `PATCH` указываем в `body` поле ресурса. Тогда grpc-gateway сам строит
+`FieldMask` по присланным полям, в том числе при передаче `false` или нуля.
+У `UpdateComment` используется `body: "*"`: исходный текст для проверки конфликта
+и ожидаемая дата удаления передаются рядом с ресурсом как `expectedText` и
+`expectedDeletedAt`. Объект `comment` содержит только изменяемые поля.
+В этом режиме клиент задаёт маску явно.
 
 При переносе каждого метода указываем в `spec.proto` поведение его полей через
 `google.api.field_behavior`: `REQUIRED` для обязательных входных полей, `OPTIONAL`

@@ -19,9 +19,7 @@ import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {
-  CommentsSubscribeRequest,
   CommentsType,
-  CommentsUnSubscribeRequest,
   ContentReportEntityType,
   ItemFields,
   ItemLinkListOptions,
@@ -41,7 +39,7 @@ import {
   PicturesVoteRequest,
   UpdatePictureRequest,
 } from '@grpc/spec.pb';
-import {CommentsClient, ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
+import {ItemsClient, PicturesClient} from '@grpc/spec.pbsc';
 import {
   NgbDropdown,
   NgbDropdownMenu,
@@ -62,6 +60,7 @@ import {numericEnumValue} from '@utils/numeric-enum-value';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
+import {CommentsApi} from 'app/comments/comments-api';
 import {NgDatePipesModule, NgMathPipesModule} from 'ngx-pipes';
 import {RemarkModule} from 'ngx-remark';
 import {catchError, EMPTY, finalize, firstValueFrom, map, of} from 'rxjs';
@@ -104,7 +103,7 @@ import {PicturePaginator} from './picture-paginator';
 export class PictureDetails implements OnInit {
   readonly #auth = inject(AuthService);
   readonly #router = inject(Router);
-  readonly #commentsGrpc = inject(CommentsClient);
+  readonly #comments = inject(CommentsApi);
   readonly #userService = inject(UserService);
   readonly #toastService = inject(ToastsService);
   readonly #picturesClient = inject(PicturesClient);
@@ -494,20 +493,8 @@ export class PictureDetails implements OnInit {
   }
 
   protected setSubscribed(picture: Picture, value: boolean) {
-    (value
-      ? this.#commentsGrpc.subscribe(
-          new CommentsSubscribeRequest({
-            itemId: picture.id,
-            typeId: CommentsType.PICTURES_TYPE_ID,
-          }),
-        )
-      : this.#commentsGrpc.unSubscribe(
-          new CommentsUnSubscribeRequest({
-            itemId: picture.id,
-            typeId: CommentsType.PICTURES_TYPE_ID,
-          }),
-        )
-    )
+    this.#comments
+      .setSubscription(CommentsType.PICTURES_TYPE_ID, picture.id, value)
       .pipe(
         catchError((error: unknown) => {
           this.#toastService.handleError(error);

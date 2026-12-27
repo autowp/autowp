@@ -302,20 +302,51 @@ service Comments {
   rpc GetCommentVotes(GetCommentVotesRequest) returns (CommentVoteItems) {
     option (google.api.http) = {get: "/v3/comments/{comment_id}/votes"};
   }
-  rpc Subscribe(CommentsSubscribeRequest) returns (google.protobuf.Empty) {}
-  rpc UnSubscribe(CommentsUnSubscribeRequest) returns (google.protobuf.Empty) {}
-  rpc View(CommentsViewRequest) returns (google.protobuf.Empty) {}
-  rpc UpdateComment(UpdateCommentRequest) returns (UpdateCommentResponse) {}
-  rpc MoveComment(CommentsMoveCommentRequest) returns (google.protobuf.Empty) {}
-  rpc VoteComment(CommentsVoteCommentRequest) returns (CommentsVoteCommentResponse) {}
-  rpc Add(AddCommentRequest) returns (AddCommentResponse) {}
+  rpc Subscribe(CommentsSubscribeRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {put: "/v3/discussions/{type_id}/{item_id}/subscription"};
+  }
+  rpc UnSubscribe(CommentsUnSubscribeRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v3/discussions/{type_id}/{item_id}/subscription"};
+  }
+  rpc View(CommentsViewRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/discussions/{type_id}/{item_id}/read-position"
+      body: "*"
+    };
+  }
+  rpc UpdateComment(UpdateCommentRequest) returns (UpdateCommentResponse) {
+    option (google.api.http) = {
+      patch: "/v3/comments/{comment.id}"
+      body: "*"
+    };
+  }
+  rpc MoveComment(CommentsMoveCommentRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      put: "/v3/comments/{comment_id}/discussion"
+      body: "*"
+    };
+  }
+  rpc VoteComment(CommentsVoteCommentRequest) returns (CommentsVoteCommentResponse) {
+    option (google.api.http) = {
+      put: "/v3/comments/{comment_id}/votes/me"
+      body: "*"
+    };
+  }
+  rpc Add(AddCommentRequest) returns (AddCommentResponse) {
+    option (google.api.http) = {
+      post: "/v3/comments"
+      body: "*"
+    };
+  }
   rpc GetMessagePage(GetMessagePageRequest) returns (CommentMessagePage) {
     option (google.api.http) = {get: "/v3/comments/{message_id}/page"};
   }
   rpc GetMessage(GetMessageRequest) returns (CommentMessage) {
     option (google.api.http) = {get: "/v3/comments/{id}"};
   }
-  rpc GetMessages(GetMessagesRequest) returns (CommentMessages) {}
+  rpc GetMessages(GetMessagesRequest) returns (CommentMessages) {
+    option (google.api.http) = {get: "/v3/comments"};
+  }
 }
 
 service Log {
@@ -2255,13 +2286,13 @@ enum CommentsType {
 }
 
 message CommentsSubscribeRequest {
-  int64 item_id = 1;
-  CommentsType type_id = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  CommentsType type_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CommentsUnSubscribeRequest {
-  int64 item_id = 1;
-  CommentsType type_id = 2;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  CommentsType type_id = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message GetCommentVotesRequest {
@@ -2269,25 +2300,25 @@ message GetCommentVotesRequest {
 }
 
 message CommentsViewRequest {
-  int64 item_id = 1;
-  CommentsType type_id = 2;
-  int64 through_message_id = 3;
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  CommentsType type_id = 2 [(google.api.field_behavior) = REQUIRED];
+  int64 through_message_id = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CommentsMoveCommentRequest {
-  int64 comment_id = 1;
-  int64 item_id = 2;
-  CommentsType type_id = 3;
-  int64 expected_topic_id = 4;
+  int64 comment_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 item_id = 2 [(google.api.field_behavior) = REQUIRED];
+  CommentsType type_id = 3 [(google.api.field_behavior) = REQUIRED];
+  int64 expected_topic_id = 4 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CommentsVoteCommentRequest {
-  int64 comment_id = 1;
-  int32 vote = 2;
+  int64 comment_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int32 vote = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message CommentsVoteCommentResponse {
-  int32 votes = 1;
+  int32 votes = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message LogEventsRequest {
@@ -3192,13 +3223,13 @@ message MostsItems {
 }
 
 message AddCommentRequest {
-  string request_id = 7;
-  int64 item_id = 1;
-  CommentsType type_id = 2;
-  string message = 3;
-  bool moderator_attention = 4;
-  int64 parent_id = 5;
-  bool resolve = 6;
+  string request_id = 7 [(google.api.field_behavior) = OPTIONAL];
+  int64 item_id = 1 [(google.api.field_behavior) = REQUIRED];
+  CommentsType type_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string message = 3 [(google.api.field_behavior) = REQUIRED];
+  bool moderator_attention = 4 [(google.api.field_behavior) = OPTIONAL];
+  int64 parent_id = 5 [(google.api.field_behavior) = OPTIONAL];
+  bool resolve = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message GetMessagePageRequest {
@@ -3231,21 +3262,21 @@ message GetMessagesRequest {
     DATE_ASC = 4;
   }
 
-  CommentMessageFields fields = 1;
-  int64 item_id = 2;
-  CommentsType type_id = 3;
-  int64 parent_id = 4;
-  bool no_parents = 5;
-  int64 user_id = 6;
-  Order order = 7;
-  string user_identity = 8;
-  ModeratorAttention moderator_attention = 9;
-  int64 pictures_of_item_id = 10;
-  int32 limit = 11;
-  int32 page = 12;
-  repeated int64 ids = 13;
-  bool skip_paginator = 14;
-  bool exclude_deleted = 15;
+  CommentMessageFields fields = 1 [(google.api.field_behavior) = OPTIONAL];
+  int64 item_id = 2 [(google.api.field_behavior) = OPTIONAL];
+  CommentsType type_id = 3 [(google.api.field_behavior) = OPTIONAL];
+  int64 parent_id = 4 [(google.api.field_behavior) = OPTIONAL];
+  bool no_parents = 5 [(google.api.field_behavior) = OPTIONAL];
+  int64 user_id = 6 [(google.api.field_behavior) = OPTIONAL];
+  Order order = 7 [(google.api.field_behavior) = OPTIONAL];
+  string user_identity = 8 [(google.api.field_behavior) = OPTIONAL];
+  ModeratorAttention moderator_attention = 9 [(google.api.field_behavior) = OPTIONAL];
+  int64 pictures_of_item_id = 10 [(google.api.field_behavior) = OPTIONAL];
+  int32 limit = 11 [(google.api.field_behavior) = OPTIONAL];
+  int32 page = 12 [(google.api.field_behavior) = OPTIONAL];
+  repeated int64 ids = 13 [(google.api.field_behavior) = OPTIONAL];
+  bool skip_paginator = 14 [(google.api.field_behavior) = OPTIONAL];
+  bool exclude_deleted = 15 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message CommentMessagePage {
@@ -3255,8 +3286,8 @@ message CommentMessagePage {
 }
 
 message CommentMessages {
-  repeated CommentMessage items = 1;
-  Pages paginator = 2;
+  repeated CommentMessage items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  Pages paginator = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 enum ModeratorAttention {
@@ -3289,26 +3320,27 @@ message CommentMessage {
   // Set once the author edits after the silent grace period; absent otherwise.
   google.protobuf.Timestamp update_time = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
   bool has_more_replies = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
-  google.protobuf.Timestamp deleted_at = 20 [(google.api.field_behavior) = OPTIONAL];
+  google.protobuf.Timestamp deleted_at = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message UpdateCommentRequest {
-  CommentMessage comment = 1;
-  google.protobuf.FieldMask update_mask = 2;
-  string expected_text = 3;
-  string delete_reason = 4;
+  CommentMessage comment = 1 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+  string expected_text = 3 [(google.api.field_behavior) = OPTIONAL];
+  string delete_reason = 4 [(google.api.field_behavior) = OPTIONAL];
+  google.protobuf.Timestamp expected_deleted_at = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UpdateCommentResponse {
-  string text = 1;
-  google.protobuf.Timestamp update_time = 2;
-  bool removed = 3;
-  bool topic_deleted = 4;
-  google.protobuf.Timestamp deleted_at = 5;
+  string text = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp update_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool removed = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool topic_deleted = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp deleted_at = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message AddCommentResponse {
-  int64 id = 1;
+  int64 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message GetTextRequest {

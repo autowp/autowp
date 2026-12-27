@@ -1,10 +1,11 @@
+import type {CommentMessages} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentMessageFields, GetMessagesRequest} from '@grpc/spec.pb';
-import {CommentsClient} from '@grpc/spec.pbsc';
+import {GetMessagesRequest} from '@grpc/spec.pb';
+import {JsonApi} from '@services/json-api';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -33,7 +34,7 @@ export class UsersUserComments {
   readonly #route = inject(ActivatedRoute);
   readonly #notFound = inject(NotFoundService);
   readonly #pageEnv = inject(PageEnvService);
-  readonly #commentsClient = inject(CommentsClient);
+  readonly #jsonApi = inject(JsonApi);
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
   readonly order = input<string, RouteParam>('date_desc', {
@@ -69,20 +70,14 @@ export class UsersUserComments {
       return user ? {order: this.order(), page: this.page(), userId: user.id} : undefined;
     },
     stream: ({params: {order, page, userId}}) =>
-      this.#commentsClient.getMessages(
-        new GetMessagesRequest({
-          excludeDeleted: true,
-          fields: new CommentMessageFields({
-            preview: true,
-            route: true,
-            vote: true,
-          }),
-          limit: 30,
-          order: this.getOrderApiValue(order),
-          page: page,
-          userId,
-        }),
-      ),
+      this.#jsonApi.get<CommentMessages.AsProtobufJSON>('comments', {
+        excludeDeleted: true,
+        fields: {preview: true, route: true, vote: true},
+        limit: 30,
+        order: this.getOrderApiValue(order),
+        page,
+        userId,
+      }),
   });
 
   protected readonly orders: Order[] = [

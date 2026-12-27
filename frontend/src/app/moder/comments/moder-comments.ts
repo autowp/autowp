@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Item, User} from '@grpc/spec.pb';
+import type {CommentMessages, Item, User} from '@grpc/spec.pb';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 
 import {AsyncPipe} from '@angular/common';
@@ -8,7 +8,6 @@ import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-inter
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
-  CommentMessageFields,
   GetMessagesRequest,
   GetUserRequest,
   ItemFields,
@@ -16,9 +15,10 @@ import {
   ModeratorAttention,
   PictureStatus,
 } from '@grpc/spec.pb';
-import {CommentsClient, ItemsClient, UsersClient} from '@grpc/spec.pbsc';
+import {ItemsClient, UsersClient} from '@grpc/spec.pbsc';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -46,7 +46,7 @@ export class ModerComments implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #router = inject(Router);
 
-  readonly #commentsClient = inject(CommentsClient);
+  readonly #jsonApi = inject(JsonApi);
   readonly #itemsClient = inject(ItemsClient);
   readonly #languageService = inject(LanguageService);
   readonly #usersClient = inject(UsersClient);
@@ -88,22 +88,15 @@ export class ModerComments implements OnInit {
       this.moderatorAttention().value.set(String(moderatorAttention));
       this.itemID.set(picturesOfItemID);
 
-      return this.#commentsClient.getMessages(
-        new GetMessagesRequest({
-          fields: new CommentMessageFields({
-            isNew: true,
-            preview: true,
-            route: true,
-            status: true,
-          }),
-          limit: 30,
-          moderatorAttention,
-          order: GetMessagesRequest.Order.DATE_DESC,
-          page,
-          picturesOfItemId: picturesOfItemID ?? undefined,
-          userId: userID ?? undefined,
-        }),
-      );
+      return this.#jsonApi.get<CommentMessages.AsProtobufJSON>('comments', {
+        fields: {isNew: true, preview: true, route: true, status: true},
+        limit: 30,
+        moderatorAttention,
+        order: GetMessagesRequest.Order.DATE_DESC,
+        page,
+        picturesOfItemId: picturesOfItemID ?? undefined,
+        userId: userID ?? undefined,
+      });
     },
   });
   protected readonly authors = rxResource({

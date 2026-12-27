@@ -2,11 +2,12 @@ import type {User} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {CommentsType, CommentsUnSubscribeRequest, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
-import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
+import {CommentsType, Topic, UpdateTopicRequest} from '@grpc/spec.pb';
+import {ForumsClient} from '@grpc/spec.pbsc';
 import {FieldMask} from '@ngx-grpc/well-known-types';
 import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator';
 import {timestampToDate} from '@utils/timestamp';
+import {CommentsApi} from 'app/comments/comments-api';
 import {hasGrpcStatus} from 'app/grpc';
 import {ToastsService} from 'app/toasts/toasts.service';
 import {UserLink} from 'app/user/user/user-link';
@@ -25,7 +26,7 @@ import type {TopicChange} from '../../topic-change';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ForumsTopicListItem {
-  readonly #comments = inject(CommentsClient);
+  readonly #comments = inject(CommentsApi);
   readonly #toastService = inject(ToastsService);
   readonly #grpc = inject(ForumsClient);
   readonly authors = input<Map<string, User>>();
@@ -51,9 +52,7 @@ export class ForumsTopicListItem {
     try {
       const request =
         action === 'unsubscribe'
-          ? this.#comments.unSubscribe(
-              new CommentsUnSubscribeRequest({itemId: id, typeId: CommentsType.FORUMS_TYPE_ID}),
-            )
+          ? this.#comments.setSubscription(CommentsType.FORUMS_TYPE_ID, id, false)
           : this.#grpc.updateTopic(
               new UpdateTopicRequest({
                 expectedThemeId: topic.themeId,
@@ -62,7 +61,7 @@ export class ForumsTopicListItem {
                 updateMask: new FieldMask({paths: ['status']}),
               }),
             );
-      await firstValueFrom(request);
+      await firstValueFrom<unknown>(request);
       if (this.topic() === topic) this.changed.emit({topic, action});
     } catch (error) {
       if (hasGrpcStatus(error, StatusCode.ABORTED) && topic === this.topic()) {

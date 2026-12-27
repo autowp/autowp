@@ -71,9 +71,10 @@ export class Persons implements OnInit {
 
       return this.#jsonApi.get<AlphaResponse.AsProtobufJSON>('catalogue/initials', {
         language: this.#languageService.language,
-        'options.typeId': ItemType.ITEM_TYPE_PERSON,
-        'options.descendant.pictureItemsByItemId.typeId': typeId,
-        'options.descendant.pictureItemsByItemId.pictures.status': PictureStatus.PICTURE_STATUS_ACCEPTED,
+        options: {
+          typeId: ItemType.ITEM_TYPE_PERSON,
+          descendant: {pictureItemsByItemId: {typeId, pictures: {status: PictureStatus.PICTURE_STATUS_ACCEPTED}}},
+        },
       });
     },
   });

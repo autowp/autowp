@@ -67,9 +67,7 @@ export class InboxPage implements OnInit {
       return this.#jsonApi
         .get<Inbox.AsProtobufJSON>('pictures/inbox', {
           brandId: brand === ALL_BRANDS ? undefined : brand,
-          'date.year': day?.year,
-          'date.month': day?.month,
-          'date.day': day?.day,
+          date: day && {year: day.year, month: day.month, day: day.day},
           language: this.#languageService.language,
         })
         .pipe(

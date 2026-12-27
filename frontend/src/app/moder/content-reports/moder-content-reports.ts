@@ -1,6 +1,6 @@
 import type {OnInit} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
-import type {ContentReport} from '@grpc/spec.pb';
+import type {CommentMessages, ContentReport} from '@grpc/spec.pb';
 import type {RouteParam} from '@utils/route-param';
 
 import {DatePipe} from '@angular/common';
@@ -9,15 +9,14 @@ import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
 import {
-  CommentMessageFields,
   ContentReportEntityType,
   ContentReportReason,
   ContentReportsRequest,
   ContentReportStatus,
-  GetMessagesRequest,
   ResolveContentReportRequest,
 } from '@grpc/spec.pb';
-import {AutowpClient, CommentsClient} from '@grpc/spec.pbsc';
+import {AutowpClient} from '@grpc/spec.pbsc';
+import {JsonApi} from '@services/json-api';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
@@ -50,7 +49,7 @@ export class ModerContentReports implements OnInit {
   readonly #router = inject(Router);
   readonly #pageEnv = inject(PageEnvService);
   readonly #autowpClient = inject(AutowpClient);
-  readonly #commentsClient = inject(CommentsClient);
+  readonly #jsonApi = inject(JsonApi);
   readonly #userService = inject(UserService);
   readonly #toasts = inject(ToastsService);
   readonly #syncPage = syncPage();
@@ -144,14 +143,12 @@ export class ModerContentReports implements OnInit {
       return ids.size ? [...ids] : undefined;
     },
     stream: ({params: ids}) =>
-      this.#commentsClient
-        .getMessages(
-          new GetMessagesRequest({
-            ids,
-            limit: ids.length,
-            fields: new CommentMessageFields({preview: true, route: true}),
-          }),
-        )
+      this.#jsonApi
+        .get<CommentMessages.AsProtobufJSON>('comments', {
+          ids,
+          limit: ids.length,
+          fields: {preview: true, route: true},
+        })
         .pipe(map((response) => new Map(response.items?.map((message) => [message.id, message])))),
   });
   protected readonly users = computed(() => (this.usersResource.hasValue() ? this.usersResource.value() : undefined));

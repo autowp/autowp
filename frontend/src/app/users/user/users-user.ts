@@ -1,4 +1,4 @@
-import type {User, UserAchievementsList} from '@grpc/spec.pb';
+import type {CommentMessages, User, UserAchievementsList} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
@@ -6,7 +6,6 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {
-  CommentMessageFields,
   CreateContactRequest,
   CreateTrafficBlacklistItemRequest,
   DeleteContactRequest,
@@ -21,11 +20,12 @@ import {
   UserPreferencesRequest,
   UserPreferencesResponse,
 } from '@grpc/spec.pb';
-import {CommentsClient, ContactsClient, PicturesClient, TrafficClient, UsersClient} from '@grpc/spec.pbsc';
+import {ContactsClient, PicturesClient, TrafficClient, UsersClient} from '@grpc/spec.pbsc';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {AppContactsService} from '@services/contacts';
 import {IpService} from '@services/ip';
+import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -67,7 +67,7 @@ export class UsersUser {
   readonly #contactsClient = inject(ContactsClient);
   readonly #usersGrpc = inject(UsersClient);
   readonly #trafficClient = inject(TrafficClient);
-  readonly #commentsClient = inject(CommentsClient);
+  readonly #jsonApi = inject(JsonApi);
   readonly #picturesClient = inject(PicturesClient);
   readonly #languageService = inject(LanguageService);
   readonly #keycloak = inject(Keycloak);
@@ -151,20 +151,15 @@ export class UsersUser {
         return of([]);
       }
 
-      return this.#commentsClient
-        .getMessages(
-          new GetMessagesRequest({
-            excludeDeleted: true,
-            fields: new CommentMessageFields({
-              preview: true,
-              route: true,
-            }),
-            limit: 15,
-            skipPaginator: true,
-            order: GetMessagesRequest.Order.DATE_DESC,
-            userId,
-          }),
-        )
+      return this.#jsonApi
+        .get<CommentMessages.AsProtobufJSON>('comments', {
+          excludeDeleted: true,
+          fields: {preview: true, route: true},
+          limit: 15,
+          skipPaginator: true,
+          order: GetMessagesRequest.Order.DATE_DESC,
+          userId,
+        })
         .pipe(map((response) => response.items ?? []));
     },
   });

@@ -1,5 +1,5 @@
 import type {WritableSignal} from '@angular/core';
-import type {GdprObjectionCleanupCandidate} from '@grpc/spec.pb';
+import type {CommentMessages, GdprObjectionCleanupCandidate} from '@grpc/spec.pb';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -7,14 +7,13 @@ import {disabled, form, FormField, required, submit, validate} from '@angular/fo
 import {RouterLink} from '@angular/router';
 import {
   AddGdprObjectionCleanupCandidateRequest,
-  CommentMessageFields,
   GdprObjectionCleanupCandidateEntityType,
   GetGdprObjectionCleanupCandidatesRequest,
-  GetMessagesRequest,
   ResolveGdprObjectionCleanupCandidateRequest,
 } from '@grpc/spec.pb';
-import {AutowpClient, CommentsClient} from '@grpc/spec.pbsc';
+import {AutowpClient} from '@grpc/spec.pbsc';
 import {AuthService, Role} from '@services/auth-service';
+import {JsonApi} from '@services/json-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {validID} from '@utils/route-param';
 import {firstValueFrom, map} from 'rxjs';
@@ -36,7 +35,7 @@ interface Candidate {
 })
 export class CleanupCandidates {
   readonly #client = inject(AutowpClient);
-  readonly #commentsClient = inject(CommentsClient);
+  readonly #jsonApi = inject(JsonApi);
   readonly #toasts = inject(ToastsService);
   protected readonly isModer = inject(AuthService).hasRole(Role.MODER);
   readonly objectionId = input.required<string>();
@@ -76,15 +75,13 @@ export class CleanupCandidates {
       return ids.size ? [...ids] : undefined;
     },
     stream: ({params: ids}) =>
-      this.#commentsClient
-        .getMessages(
-          new GetMessagesRequest({
-            ids,
-            limit: ids.length,
-            skipPaginator: true,
-            fields: new CommentMessageFields({preview: true, route: true}),
-          }),
-        )
+      this.#jsonApi
+        .get<CommentMessages.AsProtobufJSON>('comments', {
+          ids,
+          limit: ids.length,
+          skipPaginator: true,
+          fields: {preview: true, route: true},
+        })
         .pipe(map((response) => new Map(response.items?.map((message) => [message.id, message])))),
   });
   protected readonly comments = computed(() =>

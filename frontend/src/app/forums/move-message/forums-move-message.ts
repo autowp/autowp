@@ -1,22 +1,25 @@
 import type {OnInit} from '@angular/core';
 
+import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {CommentsMoveCommentRequest, CommentsType, ListTopicsRequest} from '@grpc/spec.pb';
-import {CommentsClient, ForumsClient} from '@grpc/spec.pbsc';
+import {CommentsType, ListTopicsRequest} from '@grpc/spec.pb';
+import {ForumsClient} from '@grpc/spec.pbsc';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {pageNumber} from '@utils/route-param';
-import {hasGrpcStatus} from 'app/grpc';
-import {StatusCode} from 'grpc-web-client/statuscode';
+import {CommentsApi} from 'app/comments/comments-api';
+import {errorMessage} from 'app/grpc';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
 import {ToastsService} from '../../toasts/toasts.service';
 import {forumId, moveSession, moveThemes} from '../move-themes';
+
+const conflictStatus: number = HttpStatusCode.Conflict;
 
 @Component({
   selector: 'app-forums-move-message',
@@ -25,7 +28,7 @@ import {forumId, moveSession, moveThemes} from '../move-themes';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ForumsMoveMessage implements OnInit {
-  readonly #commentsClient = inject(CommentsClient);
+  readonly #comments = inject(CommentsApi);
   readonly #destroyRef = inject(DestroyRef);
   readonly #router = inject(Router);
   readonly #route = inject(ActivatedRoute);
@@ -77,19 +80,10 @@ export class ForumsMoveMessage implements OnInit {
     if (!selection.source) return;
     this.pending.set(true);
     try {
-      await firstValueFrom(
-        this.#commentsClient.moveComment(
-          new CommentsMoveCommentRequest({
-            expectedTopicId: selection.source,
-            commentId: messageId,
-            itemId,
-            typeId: CommentsType.FORUMS_TYPE_ID,
-          }),
-        ),
-      );
+      await firstValueFrom(this.#comments.move(messageId, CommentsType.FORUMS_TYPE_ID, itemId, selection.source));
     } catch (error) {
-      this.#toastService.handleError(error);
-      if (!hasGrpcStatus(error, StatusCode.ABORTED)) {
+      this.#toastService.error(errorMessage(error));
+      if (!(error instanceof HttpErrorResponse && error.status === conflictStatus)) {
         this.pending.set(false);
         return;
       }
