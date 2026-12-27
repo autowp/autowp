@@ -50,7 +50,6 @@ const PUBLIC_GRPC_PATH_PREFIXES = [
   '/goautowp.Map/GetPicturePoints',
   '/goautowp.Mosts/GetMenu',
   '/goautowp.Comments/GetMessagePage',
-  '/goautowp.Votings/GetVotingVariantVotes',
   // The whole service, unlike the rule above: all eight Rating methods are ratings over public
   // data, and not one of them calls auth.ValidateGRPC.
   '/goautowp.Rating/',

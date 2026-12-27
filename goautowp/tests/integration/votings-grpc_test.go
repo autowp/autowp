@@ -2,7 +2,11 @@ package integration
 
 import (
 	"database/sql"
+	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +18,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestVotingsServiceRegistration(t *testing.T) {
@@ -141,4 +146,56 @@ func TestConcurrentPollBallots(t *testing.T) {
 	require.False(t, poll.GetCanVote())
 	require.Len(t, poll.GetVariants(), 2)
 	require.EqualValues(t, 1, poll.GetVariants()[0].GetVotes()+poll.GetVariants()[1].GetVotes())
+
+	checkVotingJSON(t, token.AccessToken, poll)
+}
+
+func checkVotingJSON(t *testing.T, token string, poll *pb.Voting) {
+	t.Helper()
+
+	router, err := cnt.PublicRouter(t.Context())
+	require.NoError(t, err)
+
+	call := func(method, path, body, accessToken string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+
+		if accessToken != "" {
+			req.Header.Set("Authorization", bearerPrefix+accessToken)
+		}
+
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+
+		return res
+	}
+
+	path := fmt.Sprintf("/api/v3/votings/%d", poll.GetId())
+	read := call(http.MethodGet, path, "", token)
+	require.Equal(t, http.StatusOK, read.Code)
+	require.Equal(t, "private, no-store", read.Header().Get("Cache-Control"))
+	require.Contains(t, read.Body.String(), "Choose one option")
+
+	for _, variant := range poll.GetVariants() {
+		if variant.GetVotes() == 0 {
+			continue
+		}
+
+		body := fmt.Sprintf(`{"votingVariantVoteIds":[%d]}`, variant.GetId())
+		require.Equal(t, http.StatusForbidden, call(http.MethodPost, path+"/votes", body, "").Code)
+		require.Equal(t, http.StatusOK, call(http.MethodPost, path+"/votes", body, token).Code)
+
+		voters := fmt.Sprintf("/api/v3/voting-variants/%d/voters", variant.GetId())
+		response := call(http.MethodGet, voters, "", "")
+		require.Equal(t, http.StatusOK, response.Code)
+
+		var votes pb.VotingVariantVotes
+		require.NoError(t, protojson.Unmarshal(response.Body.Bytes(), &votes))
+		require.Len(t, votes.GetUserIds(), 1)
+
+		response = call(http.MethodGet, fmt.Sprintf("%s?afterUserId=%d", voters, votes.GetUserIds()[0]), "", "")
+		require.Equal(t, http.StatusOK, response.Code)
+		require.NoError(t, protojson.Unmarshal(response.Body.Bytes(), &votes))
+		require.Empty(t, votes.GetUserIds())
+	}
 }

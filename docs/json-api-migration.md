@@ -28,6 +28,9 @@ Angular может получить статью по HTTP,
 | `Autowp.GetTimezones` | Часовые пояса в профиле | `GET /api/v3/timezones` | Остальные настройки профиля |
 | `Pictures.GetPerspectivePages` | Справочник ракурсов модератора | `GET /api/v3/pictures/perspective-pages` | — |
 | `Items.GetBrandVehicleTypes` | Фильтр хронологического списка бренда | `GET /api/v3/brands/{brand_id}/vehicle-types` | Поиск бренда и список автомобилей |
+| `Votings.GetVoting` | Страница опроса | `GET /api/v3/votings/{id}` | Комментарии |
+| `Votings.Vote` | Отправка голоса | `POST /api/v3/votings/{id}/votes` | — |
+| `Votings.GetVotingVariantVotes` | Кто голосовал | `GET /api/v3/voting-variants/{id}/voters?afterUserId=…` | Профили участников |
 
 ## Стиль HTTP API
 
@@ -94,6 +97,13 @@ Angular может получить статью по HTTP,
 Leaflet передаёт границы в порядке запад, юг, восток, север. В режиме объектов
 `HttpClient.get` включён в существующий поток событий карты: `switchMap` отменяет запрос
 при смене режима или области просмотра. Язык берём из текущей версии сайта.
+
+## Голосования
+
+Поле `canVote` зависит от аккаунта. При смене аккаунта страница заново запрашивает опрос.
+Персональный ответ исключён из общего HTTP-кэша и Angular TransferCache. Список проголосовавших
+публичен, курсор `nextAfterUserId` передаётся строкой в `afterUserId` следующей страницы.
+При потере ответа клиент может один раз повторить тот же бюллетень. Сервер распознаёт повтор.
 
 ## Проверка SSR статей
 

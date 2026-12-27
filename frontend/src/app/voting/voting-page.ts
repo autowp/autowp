@@ -1,13 +1,14 @@
 import type {Voting, VotingVariant} from '@grpc/spec.pb';
 
 import {DatePipe} from '@angular/common';
+import {HttpClient, HttpErrorResponse, httpResource, HttpStatusCode} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, NgZone} from '@angular/core';
-import {rxResource, toSignal} from '@angular/core/rxjs-interop';
+import {toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType, CreateVoteRequest, VotingRequest} from '@grpc/spec.pb';
-import {VotingsClient} from '@grpc/spec.pbsc';
+import {CommentsType} from '@grpc/spec.pb';
 import {NgbModal, NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
+import {API_ORIGIN} from '@services/api-origin';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -15,14 +16,21 @@ import {PageId} from '@services/page-id';
 import {browserWindow} from '@utils/browser-window';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {timestampToDate} from '@utils/timestamp';
-import {hasGrpcStatus, isNotFoundError, notFoundError} from 'app/grpc';
-import {StatusCode} from 'grpc-web-client/statuscode';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Comments} from '../comments/comments/comments';
 import {ToastsService} from '../toasts/toasts.service';
 import {VotingVotes} from './votes/voting-votes';
+
+const NETWORK_ERROR_STATUS = 0;
+const RETRYABLE_VOTE_STATUSES = new Set<number>([
+  HttpStatusCode.BadGateway,
+  HttpStatusCode.GatewayTimeout,
+  HttpStatusCode.InternalServerError,
+  HttpStatusCode.RequestTimeout,
+  HttpStatusCode.ServiceUnavailable,
+  NETWORK_ERROR_STATUS,
+]);
 
 @Component({
   selector: 'app-voting',
@@ -39,7 +47,8 @@ export class VotingPage {
   readonly #pageEnv = inject(PageEnvService);
   readonly #modalService = inject(NgbModal);
   readonly #toastService = inject(ToastsService);
-  readonly #votingClient = inject(VotingsClient);
+  readonly #http = inject(HttpClient);
+  readonly #api = inject(API_ORIGIN);
   readonly #window = browserWindow();
 
   readonly #votingID = toSignal(
@@ -56,16 +65,15 @@ export class VotingPage {
     authenticatedParams(this.#auth.authenticated(), {id: this.#votingID(), account: this.#auth.account()}),
   );
 
-  protected readonly votingResource = rxResource({
-    id: `voting-${this.#votingID()}${this.#auth.account() ?? 'guest'}`,
-    params: () => this.#request(),
-    stream: ({params: {id}}) => (id ? this.#votingClient.getVoting(new VotingRequest({id})) : notFoundError()),
+  protected readonly votingResource = httpResource<Voting.AsProtobufJSON>(() => {
+    const request = this.#request();
+    return request?.id ? {url: this.#api + '/api/v3/votings/' + request.id, transferCache: false} : undefined;
   });
 
   // Keep the last server snapshot if refreshing the results fails after a confirmed vote.
   protected readonly submitted = linkedSignal({
     source: this.#request,
-    computation: (): undefined | Voting => undefined,
+    computation: (): undefined | Voting.AsProtobufJSON => undefined,
   });
   protected readonly poll = computed(() =>
     this.votingResource.hasValue() ? this.votingResource.value() : this.submitted(),
@@ -113,7 +121,7 @@ export class VotingPage {
     });
 
     effect(() => {
-      if (isNotFoundError(this.votingResource.error())) {
+      if (!this.#votingID() || this.votingResource.statusCode() === HttpStatusCode.NotFound) {
         this.#notFound.report();
         return;
       }
@@ -133,7 +141,7 @@ export class VotingPage {
     });
   }
 
-  protected vote(voting: Voting): void {
+  protected vote(voting: Voting.AsProtobufJSON): void {
     const request = this.#request();
     if (!request?.authenticated || this.submitted() || !this.isVariantSelected(voting)) return;
     void submit(this.voteForm, async () => {
@@ -142,17 +150,19 @@ export class VotingPage {
         ? model.variants.filter((variant) => variant.selected).map((variant) => variant.id)
         : [Number(model.selected)];
       try {
-        const ballot = new CreateVoteRequest({vote: {id: voting.id, votingVariantVoteIds: ids}});
+        const ballot = this.#http.post(this.#api + '/api/v3/votings/' + voting.id + '/votes', {
+          votingVariantVoteIds: ids,
+        });
         try {
-          await firstValueFrom(this.#votingClient.vote(ballot));
+          await firstValueFrom(ballot);
         } catch (error) {
           // A timeout or disconnect can arrive after the server committed this ballot.
           if (
             request !== this.#request() ||
-            !hasGrpcStatus(error, StatusCode.UNKNOWN, StatusCode.DEADLINE_EXCEEDED, StatusCode.UNAVAILABLE)
+            !(error instanceof HttpErrorResponse && RETRYABLE_VOTE_STATUSES.has(error.status))
           )
             throw error;
-          await firstValueFrom(this.#votingClient.vote(ballot));
+          await firstValueFrom(ballot);
         }
         if (request === this.#request()) {
           this.submitted.set(voting);
@@ -167,25 +177,20 @@ export class VotingPage {
     });
   }
 
-  // Use timestampToDate() rather than voting.beginDate/endDate.toDate() directly in the template:
-  // getVoting()'s response is served from TransferState on hydration (see
-  // HTTP_TRANSFER_CACHE_ORIGIN_MAP in app.config.server.ts), so it's a plain JSON-shaped object at
-  // that point, not a real Voting class instance - the Timestamp fields have no .toDate() method
-  // even though seconds/nanos are still present.
-  protected beginDate(voting: Voting): Date | undefined {
-    return timestampToDate(voting.beginDate);
+  protected beginDate(voting: Voting.AsProtobufJSON): Date | undefined {
+    return voting.beginDate ? new Date(voting.beginDate) : undefined;
   }
 
-  protected endDate(voting: Voting): Date | undefined {
-    return timestampToDate(voting.endDate);
+  protected endDate(voting: Voting.AsProtobufJSON): Date | undefined {
+    return voting.endDate ? new Date(voting.endDate) : undefined;
   }
 
-  protected isVariantSelected(voting: Voting): boolean {
+  protected isVariantSelected(voting: Voting.AsProtobufJSON): boolean {
     const model = this.#voteModel();
     return voting.multivariant ? model.variants.some((variant) => variant.selected) : Number(model.selected) > 0;
   }
 
-  protected showWhoVoted(variant: VotingVariant): void {
+  protected showWhoVoted(variant: VotingVariant.AsProtobufJSON): void {
     const modalRef = this.#modalService.open(VotingVotes, {
       centered: true,
       size: 'lg',

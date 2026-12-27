@@ -1,8 +1,9 @@
+import type {VotingVariantVotes} from '@grpc/spec.pb';
+
 import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {VotingRequest} from '@grpc/spec.pb';
-import {VotingsClient} from '@grpc/spec.pbsc';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
+import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 
@@ -17,15 +18,16 @@ import {UserLink} from '../../user/user/user-link';
 export class VotingVotes {
   protected readonly activeModal = inject(NgbActiveModal);
 
-  readonly #votingClient = inject(VotingsClient);
   readonly #userService = inject(UserService);
 
   protected readonly cursors = signal(['0']);
-  readonly variantID = input.required<number>();
+  readonly variantID = input<number>();
 
-  protected readonly votesResource = rxResource({
-    params: () => ({id: this.variantID(), afterUserId: this.cursors().at(-1) ?? '0'}),
-    stream: ({params}) => this.#votingClient.getVotingVariantVotes(new VotingRequest(params)),
+  protected readonly votesResource = publicApiResource<VotingVariantVotes.AsProtobufJSON>(() => {
+    const id = this.variantID();
+    return id
+      ? {url: 'voting-variants/' + id + '/voters', params: {afterUserId: this.cursors().at(-1) ?? '0'}}
+      : undefined;
   });
   protected readonly profilesResource = rxResource({
     params: () => {

@@ -1403,6 +1403,7 @@ func (s *Container) publicRouterLocked(ctx context.Context) (http.HandlerFunc, e
 		Achievements: s.achievementsGrpcServer,
 		Donations:    s.donationsGrpcServer,
 		Statistics:   s.statisticsGrpcServer,
+		Votings:      s.votingsGrpcServer,
 	}
 	if err := jsongateway.Register(ctx, ginEngine, services, monitoringAuth); err != nil {
 		return nil, fmt.Errorf("register JSON gateway: %w", err)

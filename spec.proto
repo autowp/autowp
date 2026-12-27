@@ -420,11 +420,11 @@ service Votings {
     option (google.api.http) = {get: "/v3/votings/{id}"};
   }
   rpc GetVotingVariantVotes(VotingRequest) returns (VotingVariantVotes) {
-    option (google.api.http) = {get: "/v3/votings/{id}/variant-votes"};
+    option (google.api.http) = {get: "/v3/voting-variants/{id}/voters"};
   }
   rpc Vote(CreateVoteRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {
-      post: "/v3/votings/vote"
+      post: "/v3/votings/{vote.id}/votes"
       body: "vote"
     };
   }
@@ -462,44 +462,44 @@ message ChartParameters {
 }
 
 message CreateVoteRequest {
-  Vote vote = 1;
+  Vote vote = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 message Vote {
-  int32 id = 1;
-  repeated int32 voting_variant_vote_ids = 2;
+  int32 id = 1 [(google.api.field_behavior) = REQUIRED];
+  repeated int32 voting_variant_vote_ids = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 message VotingRequest {
-  int32 id = 1;
+  int32 id = 1 [(google.api.field_behavior) = REQUIRED];
   // Pagination cursor for GetVotingVariantVotes.
-  int64 after_user_id = 2;
+  int64 after_user_id = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message Voting {
-  int32 id = 1;
-  google.protobuf.Timestamp begin_date = 2;
-  google.protobuf.Timestamp end_date = 3;
-  bool can_vote = 4;
-  bool multivariant = 5;
-  string name = 6;
-  string text = 7;
-  repeated VotingVariant variants = 8;
+  int32 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp begin_date = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp end_date = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool can_vote = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool multivariant = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string text = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated VotingVariant variants = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message VotingVariant {
-  int32 id = 1;
-  bool is_max = 2;
-  bool is_min = 3;
-  string name = 4;
-  float percent = 5;
-  string text = 6;
-  int32 votes = 7;
+  int32 id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool is_max = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool is_min = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string name = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  float percent = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string text = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 votes = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message VotingVariantVotes {
-  repeated int64 user_ids = 1;
-  int64 next_after_user_id = 2;
+  repeated int64 user_ids = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 next_after_user_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ErrorDetails {
