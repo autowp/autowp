@@ -89,6 +89,7 @@ func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*p
 			previous.GetParentId() != value.GetParentId() {
 			return nil, invalid
 		}
+
 		original = map[string]string{
 			typeField:          util.TextRevision(previous.GetType().String()),
 			parentCatnameField: util.TextRevision(previous.GetCatname()),
@@ -98,6 +99,7 @@ func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*p
 			if _, duplicate := original[key]; duplicate {
 				return nil, invalid
 			}
+
 			original[key] = util.TextRevision(name.GetName())
 		}
 	}
@@ -120,6 +122,7 @@ func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*p
 		if patch.kind && original[typeField] == "" || patch.catname && original[parentCatnameField] == "" {
 			return nil, invalid
 		}
+
 		if err := patch.validateMetadata(roles); err != nil {
 			return nil, err
 		}

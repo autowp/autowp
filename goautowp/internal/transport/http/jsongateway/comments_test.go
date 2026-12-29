@@ -15,6 +15,7 @@ import (
 
 type commentUpdateRecorder struct {
 	pb.UnimplementedCommentsServer
+
 	request *pb.UpdateCommentRequest
 }
 
@@ -23,11 +24,13 @@ func (s *commentUpdateRecorder) UpdateComment(
 	req *pb.UpdateCommentRequest,
 ) (*pb.UpdateCommentResponse, error) {
 	s.request = req
+
 	return &pb.UpdateCommentResponse{}, nil
 }
 
 func TestCommentJSONPatch(t *testing.T) {
 	t.Parallel()
+
 	mux := runtime.NewServeMux()
 	server := &commentUpdateRecorder{}
 	require.NoError(t, pb.RegisterCommentsHandlerServer(t.Context(), mux, server))
@@ -41,6 +44,7 @@ func TestCommentJSONPatch(t *testing.T) {
 			strings.NewReader(body),
 		)
 		req.Header.Set("Content-Type", "application/json")
+
 		response := httptest.NewRecorder()
 		mux.ServeHTTP(response, req)
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())

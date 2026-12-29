@@ -23,11 +23,11 @@ func TestGetVODData(t *testing.T) {
 
 	client := pb.NewDonationsClient(conn)
 
-	r, err := client.GetVODData(ctx, &emptypb.Empty{})
+	response, err := client.GetVODData(ctx, &emptypb.Empty{})
 	require.NoError(t, err)
-	require.NotEmpty(t, r)
-	require.NotEmpty(t, r.GetDates())
-	require.NotEmpty(t, r.GetSum())
+	require.NotEmpty(t, response)
+	require.NotEmpty(t, response.GetDates())
+	require.NotEmpty(t, response.GetSum())
 
 	router, err := cnt.PublicRouter(ctx)
 	require.NoError(t, err)
@@ -39,8 +39,8 @@ func TestGetVODData(t *testing.T) {
 
 	var calendar pb.VODDataResponse
 	require.NoError(t, protojson.Unmarshal(res.Body.Bytes(), &calendar))
-	require.Equal(t, r.GetSum(), calendar.GetSum())
-	require.Len(t, calendar.GetDates(), len(r.GetDates()))
+	require.Equal(t, response.GetSum(), calendar.GetSum())
+	require.Len(t, calendar.GetDates(), len(response.GetDates()))
 
 	for _, day := range calendar.GetDates() {
 		require.NotNil(t, day.GetDate())

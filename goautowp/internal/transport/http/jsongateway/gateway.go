@@ -48,84 +48,8 @@ type Services struct {
 // Register exposes the opted-in public methods behind the normal HTTP middleware.
 func Register(ctx context.Context, router *gin.Engine, services Services, authentication *auth.Service) error {
 	mux := runtime.NewServeMux()
-	if err := pb.RegisterArticlesHandlerServer(ctx, mux, services.Articles); err != nil {
-		return fmt.Errorf("register articles: %w", err)
-	}
-
-	if err := pb.RegisterAttrsHandlerServer(ctx, mux, services.Attrs); err != nil {
-		return fmt.Errorf("register specification charts: %w", err)
-	}
-
-	if err := pb.RegisterItemsHandlerServer(ctx, mux, services.Items); err != nil {
-		return fmt.Errorf("register catalogue specifications: %w", err)
-	}
-
-	if err := pb.RegisterMapHandlerServer(ctx, mux, services.Map); err != nil {
-		return fmt.Errorf("register map objects: %w", err)
-	}
-
-	if err := pb.RegisterPicturesHandlerServer(ctx, mux, services.Pictures); err != nil {
-		return fmt.Errorf("register perspective pages: %w", err)
-	}
-
-	if err := pb.RegisterAutowpHandlerServer(ctx, mux, services.Common); err != nil {
-		return fmt.Errorf("register feedback: %w", err)
-	}
-
-	if err := pb.RegisterAchievementsHandlerServer(ctx, mux, services.Achievements); err != nil {
-		return fmt.Errorf("register achievements: %w", err)
-	}
-
-	if err := pb.RegisterDonationsHandlerServer(ctx, mux, services.Donations); err != nil {
-		return fmt.Errorf("register donations: %w", err)
-	}
-
-	if err := pb.RegisterStatisticsHandlerServer(ctx, mux, services.Statistics); err != nil {
-		return fmt.Errorf("register project statistics: %w", err)
-	}
-
-	if err := pb.RegisterVotingsHandlerServer(ctx, mux, services.Votings); err != nil {
-		return fmt.Errorf("register votings: %w", err)
-	}
-
-	if err := pb.RegisterRatingHandlerServer(ctx, mux, services.Rating); err != nil {
-		return fmt.Errorf("register rating: %w", err)
-	}
-
-	if err := pb.RegisterMostsHandlerServer(ctx, mux, services.Mosts); err != nil {
-		return fmt.Errorf("register mosts: %w", err)
-	}
-
-	if err := pb.RegisterCommentsHandlerServer(ctx, mux, services.Comments); err != nil {
-		return fmt.Errorf("register comments: %w", err)
-	}
-
-	if err := pb.RegisterLogHandlerServer(ctx, mux, services.Log); err != nil {
-		return fmt.Errorf("register log: %w", err)
-	}
-
-	if err := pb.RegisterTextHandlerServer(ctx, mux, services.Text); err != nil {
-		return fmt.Errorf("register text: %w", err)
-	}
-
-	if err := pb.RegisterForumsHandlerServer(ctx, mux, services.Forums); err != nil {
-		return fmt.Errorf("register forums: %w", err)
-	}
-
-	if err := pb.RegisterContactsHandlerServer(ctx, mux, services.Contacts); err != nil {
-		return fmt.Errorf("register contacts: %w", err)
-	}
-
-	if err := pb.RegisterUsersHandlerServer(ctx, mux, services.Users); err != nil {
-		return fmt.Errorf("register users: %w", err)
-	}
-
-	if err := pb.RegisterTrafficHandlerServer(ctx, mux, services.Traffic); err != nil {
-		return fmt.Errorf("register traffic: %w", err)
-	}
-
-	if err := pb.RegisterMessagingHandlerServer(ctx, mux, services.Messaging); err != nil {
-		return fmt.Errorf("register messaging: %w", err)
+	if err := services.registerHandlers(ctx, mux); err != nil {
+		return err
 	}
 
 	// Only mount methods migrated to the JSON API.
@@ -337,6 +261,90 @@ func Register(ctx context.Context, router *gin.Engine, services Services, authen
 	router.DELETE(attributeUserValuesPath, withUser)
 	router.POST("/api/v3/attrs/user-value-transfers", jsonBody, withUser)
 	router.GET("/api/v3/attrs/conflicts", withUser)
+
+	return nil
+}
+
+func (services Services) registerHandlers(ctx context.Context, mux *runtime.ServeMux) error {
+	if err := pb.RegisterArticlesHandlerServer(ctx, mux, services.Articles); err != nil {
+		return fmt.Errorf("register articles: %w", err)
+	}
+
+	if err := pb.RegisterAttrsHandlerServer(ctx, mux, services.Attrs); err != nil {
+		return fmt.Errorf("register specification charts: %w", err)
+	}
+
+	if err := pb.RegisterItemsHandlerServer(ctx, mux, services.Items); err != nil {
+		return fmt.Errorf("register catalogue specifications: %w", err)
+	}
+
+	if err := pb.RegisterMapHandlerServer(ctx, mux, services.Map); err != nil {
+		return fmt.Errorf("register map objects: %w", err)
+	}
+
+	if err := pb.RegisterPicturesHandlerServer(ctx, mux, services.Pictures); err != nil {
+		return fmt.Errorf("register perspective pages: %w", err)
+	}
+
+	if err := pb.RegisterAutowpHandlerServer(ctx, mux, services.Common); err != nil {
+		return fmt.Errorf("register feedback: %w", err)
+	}
+
+	if err := pb.RegisterAchievementsHandlerServer(ctx, mux, services.Achievements); err != nil {
+		return fmt.Errorf("register achievements: %w", err)
+	}
+
+	if err := pb.RegisterDonationsHandlerServer(ctx, mux, services.Donations); err != nil {
+		return fmt.Errorf("register donations: %w", err)
+	}
+
+	if err := pb.RegisterStatisticsHandlerServer(ctx, mux, services.Statistics); err != nil {
+		return fmt.Errorf("register project statistics: %w", err)
+	}
+
+	if err := pb.RegisterVotingsHandlerServer(ctx, mux, services.Votings); err != nil {
+		return fmt.Errorf("register votings: %w", err)
+	}
+
+	if err := pb.RegisterRatingHandlerServer(ctx, mux, services.Rating); err != nil {
+		return fmt.Errorf("register rating: %w", err)
+	}
+
+	if err := pb.RegisterMostsHandlerServer(ctx, mux, services.Mosts); err != nil {
+		return fmt.Errorf("register mosts: %w", err)
+	}
+
+	if err := pb.RegisterCommentsHandlerServer(ctx, mux, services.Comments); err != nil {
+		return fmt.Errorf("register comments: %w", err)
+	}
+
+	if err := pb.RegisterLogHandlerServer(ctx, mux, services.Log); err != nil {
+		return fmt.Errorf("register log: %w", err)
+	}
+
+	if err := pb.RegisterTextHandlerServer(ctx, mux, services.Text); err != nil {
+		return fmt.Errorf("register text: %w", err)
+	}
+
+	if err := pb.RegisterForumsHandlerServer(ctx, mux, services.Forums); err != nil {
+		return fmt.Errorf("register forums: %w", err)
+	}
+
+	if err := pb.RegisterContactsHandlerServer(ctx, mux, services.Contacts); err != nil {
+		return fmt.Errorf("register contacts: %w", err)
+	}
+
+	if err := pb.RegisterUsersHandlerServer(ctx, mux, services.Users); err != nil {
+		return fmt.Errorf("register users: %w", err)
+	}
+
+	if err := pb.RegisterTrafficHandlerServer(ctx, mux, services.Traffic); err != nil {
+		return fmt.Errorf("register traffic: %w", err)
+	}
+
+	if err := pb.RegisterMessagingHandlerServer(ctx, mux, services.Messaging); err != nil {
+		return fmt.Errorf("register messaging: %w", err)
+	}
 
 	return nil
 }
