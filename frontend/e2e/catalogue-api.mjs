@@ -1,0 +1,112 @@
+const brand = {id: '41', catname: 'lancia', nameText: 'Lancia', nameOnly: 'Lancia'};
+const delta = {id: '42', nameHtml: 'Lancia Delta', route: ['/lancia', 'delta']};
+const saab = {id: '43', nameHtml: 'Saab 600', route: ['/saab', '600']};
+const picture = {
+  id: '9007199254740997',
+  identity: 'tx7abc',
+  nameHtml: 'Lancia Delta at Turin',
+  nameText: 'Lancia Delta at Turin',
+  status: 'PICTURE_STATUS_ACCEPTED',
+  license: 'PICTURE_LICENSE_ALL_RIGHTS_RESERVED',
+  sourceUrl: '',
+  ownerId: '0',
+  width: 1600,
+  height: 900,
+  previewLarge: {src: '/favicons/favicon-32x32.png', width: 32, height: 32},
+};
+const emptyList = {items: [], paginator: null};
+
+function searchItems(request) {
+  const {options, fields, language} = request ?? {};
+  if (language !== 'en' || !options) return;
+  if (options.typeId === 'ITEM_TYPE_BRAND' && options.catname === brand.catname) {
+    return {items: [brand], paginator: null};
+  }
+  if (options.typeId === 'ITEM_TYPE_CATEGORY' && options.noParent && fields?.descendantsCount) {
+    return {
+      items: [{id: '51', catname: 'hatchbacks', nameHtml: 'European hatchbacks', descendantsCount: 2}],
+      paginator: null,
+    };
+  }
+  if (options.typeId === 'ITEM_TYPE_TWINS' && fields?.itemParentChilds) {
+    return {
+      items: [
+        {
+          id: '52',
+          nameHtml: 'Delta and 600',
+          itemParentChilds: {items: [delta, saab].map((item) => ({itemId: item.id, item}))},
+          hasChildSpecs: true,
+        },
+      ],
+      paginator: null,
+    };
+  }
+  if (options.descendant || options.child) return emptyList;
+}
+
+export function catalogueResponse(method, url, body) {
+  switch (method + ' ' + url.pathname) {
+    case 'GET /api/v3/brands':
+      if (url.searchParams.get('language') === 'en') {
+        return {
+          lines: [
+            {
+              category: 'LATIN',
+              characters: [
+                {
+                  id: 'L',
+                  character: 'L',
+                  items: [
+                    {
+                      id: brand.id,
+                      catname: brand.catname,
+                      name: brand.nameText,
+                      itemsCount: 2,
+                      newItemsCount: 0,
+                      acceptedPicturesCount: 7,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+      }
+      break;
+    case 'GET /api/v3/brands/41/sections':
+      return {sections: []};
+    case 'POST /api/v3/items/search':
+      return searchItems(body);
+    case 'POST /api/v3/pictures/search':
+      if (body?.options?.pictureItem?.itemParentCacheAncestor?.parentId === brand.id) {
+        return {items: [], paginator: {totalItemCount: 7}};
+      }
+      break;
+    case 'GET /api/v3/pictures/tx7abc/canonical-route':
+      return {route: []};
+    case 'POST /api/v3/pictures/lookup':
+      if (body?.options?.identity === picture.identity && body.fields?.previewLarge) return picture;
+      break;
+    case 'POST /api/v3/pictures/9007199254740997/views':
+      return {};
+    case 'POST /api/v3/picture-items/search':
+      if (body?.options?.pictureId === picture.id) return {items: []};
+      break;
+    case 'GET /api/v3/catalogue/links':
+      return {items: []};
+    case 'GET /api/v3/vehicle-rankings/menu':
+      return {
+        ratings: ['fastest', 'slowest'].map((catname) => ({catname, name: 'most/' + catname})),
+        vehicleTypes: [],
+        years: [],
+      };
+    case 'GET /api/v3/vehicle-rankings/items':
+      if (url.searchParams.get('language') !== 'en') break;
+      switch (url.searchParams.get('ratingCatname')) {
+        case 'fastest':
+          return {items: [{item: delta, valueHtml: '215', unitId: '0'}]};
+        case 'slowest':
+          return {items: [{item: saab, valueHtml: '155', unitId: '0'}]};
+      }
+  }
+}

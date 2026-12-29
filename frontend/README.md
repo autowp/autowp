@@ -14,13 +14,13 @@ Run `ng build` to build the project. The build artifacts will be stored in the `
 
 Run `./node_modules/.bin/ng extract-i18n --output-path src/locale` to extract translations
 
-## Running unit tests
+## Browser tests and coverage
 
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
+From `frontend/`, run `npm run build:ui` once, then start the disposable login realm with `docker compose -f e2e/compose.yaml up -d`. Once `http://127.0.0.1:8180/auth/realms/autowp/.well-known/openid-configuration` responds, run `npm run test:ui`. Stop the realm with `docker compose -f e2e/compose.yaml down`. Rebuild after changing application code. The tests use the installed Google Chrome, a single browser worker and port 8080 on loopback. The GitLab runner image supplies Chrome.
 
-## Running end-to-end tests
+Playwright runs the built Angular application with server rendering. A local HTTP server supplies fixed JSON responses to SSR and to the browser. The suite covers brand catalogue navigation, picture previews, twins groups, category counts, switching vehicle rankings, opening an article, recovering from a failed request and submitting feedback. The account test opens a protected email page as a guest, signs in through the real Keycloak form and checks that the original page displays the signed-in user’s email. Its JSON profile fixture calls Keycloak UserInfo to validate the access token. The public scenarios can run independently with `npm run test:ui -- --grep-invert Keycloak`. Go gateway tests cover protobuf/JSON conversion separately.
 
-Run `ng e2e` to execute the end-to-end tests via [Protractor](http://www.protractortest.org/).
+GitLab publishes JUnit results, screenshots on failure and Cobertura annotations. The frontend Sonar analysis imports `coverage/ui/lcov.info`. The line percentage measures browser execution of TypeScript in `src/app` included in the English build. Unvisited lazy chunks count as uncovered. Templates, generated models, third-party packages and server execution are outside this metric. Source maps for this check are generated in `tmp/ui-build`.
 
 ## Further help
 

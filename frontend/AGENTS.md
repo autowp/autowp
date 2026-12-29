@@ -37,8 +37,22 @@ the total memory used by the build.
 Run frontend builds and lint sequentially. Never run `ng build` / `npm run build` and
 `ng lint` / `npm run lint` at the same time.
 
-There is no unit test suite configured for the frontend (no `*.spec.ts` files, no `test` builder
-in `angular.json`) — don't assume Karma/Jest is set up.
+## Browser tests and coverage
+
+- For changes to a user journey or fixes to a browser regression, extend the closest Playwright
+  scenario in `e2e/` when it can catch the regression. Assert the result a user sees after the
+  action. For an SSR regression, also check the initial HTTP response. Use the existing Node
+  tests in `scripts/` for isolated logic such as JSON conversion.
+- Import `test` from `e2e/browser.mjs` so the scenario uses the isolated network and contributes
+  browser coverage. Put JSON responses needed during SSR in the local test server. For sign-in,
+  use the disposable Keycloak realm and verify the return to the requested private page.
+- Run the affected scenario against the current UI build. On a memory-constrained machine, leave
+  the build and browser run to CI if needed. Report test discovery (`--list`) separately from a
+  passing run. See [Browser tests and coverage](README.md#browser-tests-and-coverage) for commands.
+- Use the full CI run to compare coverage between changes. GitLab receives JUnit and Cobertura;
+  Sonar imports LCOV. The line percentage measures browser execution of `src/app` TypeScript
+  in the English build, including unvisited lazy chunks in the denominator. Use uncovered paths
+  to find important missing scenarios. SSR output and template behaviour need explicit assertions.
 
 ## Architecture
 

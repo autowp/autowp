@@ -1,0 +1,14 @@
+name: autowp-ui
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command:
+      - start-dev
+      - --import-realm
+      - --hostname=https://auth.wheelsage.org/auth
+      - --http-relative-path=/auth
+      - --proxy-headers=xforwarded
+    ports:
+      - "${UI_KEYCLOAK_BIND:-127.0.0.1}:8180:8080"
+    volumes:
+      - ./keycloak-realm.json:/opt/keycloak/data/import/autowp-realm.json:ro

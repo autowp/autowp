@@ -1,0 +1,27 @@
+{
+  "realm": "autowp",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "frontend",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["https://en.wheelsage.org/*"],
+      "webOrigins": ["https://en.wheelsage.org"],
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins"],
+      "attributes": {"pkce.code.challenge.method": "S256"}
+    }
+  ],
+  "users": [
+    {
+      "username": "ui-reader",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "ui-reader@example.test",
+      "firstName": "UI",
+      "lastName": "Reader",
+      "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
+    }
+  ]
+}

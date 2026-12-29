@@ -108,6 +108,10 @@ test-root:
 
 test-frontend:
   stage: test
+  services: *docker-service
+  variables:
+    UI_KEYCLOAK_BIND: "0.0.0.0"
+    UI_KEYCLOAK_ORIGIN: "http://docker:8180"
   cache:
     - key:
         files:
@@ -131,12 +135,27 @@ test-frontend:
     - npm run lint:root
     - npm run knip
     - npm run lint:i18n
-    - *sonar-version
-    - *sonar-scan
     - hadolint Dockerfile
     - npx ng lint
     - npx stylelint "src/**/*.scss"
     - ./node_modules/.bin/ng build --configuration production --no-progress --base-href=/
+    - npm run build:ui
+    - docker compose -f e2e/compose.yaml up -d
+    - dockerize -wait "$UI_KEYCLOAK_ORIGIN/auth/realms/autowp/.well-known/openid-configuration" -timeout 120s
+    - npm run test:ui
+    - *sonar-version
+    - *sonar-scan
+  coverage: '/UI line coverage: (\d+(?:\.\d+)?)%/'
+  artifacts:
+    when: always
+    reports:
+      junit: frontend/tmp/ui-junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: frontend/coverage/ui/cobertura.xml
+    paths:
+      - frontend/coverage/ui/lcov.info
+      - frontend/tmp/ui-results/**/*.png
   rules:
     - if: $CI_COMMIT_TAG !~ /^v\d.*/
 

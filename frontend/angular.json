@@ -166,6 +166,12 @@
                 }
               ]
             },
+            "ui-coverage": {
+              "outputPath": "tmp/ui-build",
+              "localize": ["en-GB"],
+              "optimization": false,
+              "sourceMap": { "scripts": true, "styles": false, "vendor": false, "hidden": true }
+            },
             "production": {
               "optimization": {
                 "scripts": true,

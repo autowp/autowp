@@ -1,6 +1,6 @@
 {
   "compileOnSave": false,
-  "exclude": ["dist", "node_modules"],
+  "exclude": ["dist", "node_modules", "tmp"],
   "compilerOptions": {
     "outDir": "./dist/out-tsc",
     "noImplicitOverride": true,
