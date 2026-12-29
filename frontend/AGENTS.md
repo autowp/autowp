@@ -39,8 +39,8 @@ Run frontend builds and lint sequentially. Never run `ng build` / `npm run build
 
 ## Browser tests and coverage
 
-- For changes to a user journey or fixes to a browser regression, extend the closest Playwright
-  scenario in `e2e/` when it can catch the regression. Assert the result a user sees after the
+- Cover changed screen behaviour with a Playwright scenario in `e2e/`. Reuse or extend the closest
+  scenario, or add one for a new journey. Assert the result a user sees after the
   action. For an SSR regression, also check the initial HTTP response. Use the existing Node
   tests in `scripts/` for isolated logic such as JSON conversion.
 - Import `test` from `e2e/browser.mjs` so the scenario uses the isolated network and contributes

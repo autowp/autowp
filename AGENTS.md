@@ -58,6 +58,14 @@ before building either side, so a proto change without regenerating output will 
   `NotFound` for a missing parent, and a successful empty list for an existing parent with no
   entries. Apply the same ID validation to adjacent read and write RPCs for that resource.
 
+## Test coverage for changes
+
+Cover each change to user-visible behaviour with a Playwright scenario for the affected screen,
+and each change to backend behaviour with a Go test at the relevant layer. When a change spans
+both, cover both sides in the same change. Reuse an existing test if its assertions already cover
+the new behaviour, or extend it to do so. For a bug fix, include the condition that triggered the
+bug and assert the corrected result.
+
 ## Cross-cutting notes
 
 - **Cancellation during mutations** — an HTTP/gRPC client can disconnect or cancel its request at

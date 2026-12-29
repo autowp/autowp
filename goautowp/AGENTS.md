@@ -2,6 +2,11 @@
 
 ## Build and test
 
+Cover changed backend behaviour with Go tests. Use a package test for local logic, a transport
+test for the public API contract, or an integration test when correctness depends on services
+working together. For a JSON API change, exercise the HTTP request and assert the response or
+persistent effect that the client relies on.
+
 Run these commands from `goautowp/`.
 
 ```sh
