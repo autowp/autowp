@@ -69,7 +69,7 @@ export class ModerItemsItemSelectParentCatalogue {
                     item: ItemListOptions.create({
                       isGroup: true,
                       excludeSelfAndChilds: params.id,
-                      typeId: params.itemTypeID || undefined,
+                      typeId: params.itemTypeID,
                     }),
                   }),
                   name: params.search ? '%' + params.search + '%' : undefined,
@@ -120,7 +120,7 @@ export class ModerItemsItemSelectParentCatalogue {
                 item: ItemListOptions.create({
                   isGroup: true,
                   excludeSelfAndChilds: params.id,
-                  typeId: params.itemTypeID || undefined,
+                  typeId: params.itemTypeID,
                 }),
                 parentId: params.brandID,
               }),

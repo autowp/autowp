@@ -29,12 +29,17 @@ node scripts/check-buf-lint.mjs "$work/previous.binpb" "$work/current.binpb"
 # Removing a Google import does not delete the upstream API from our contract.
 node_modules/.bin/buf breaking "$work/current.binpb" --config buf.yaml --path spec.proto --exclude-imports --against "$work/previous.binpb" || {
   result=$?
-  # UpdateComment now handles deletion and restoration through its field mask.
   # Accept only Buf findings for this exact spec transition, never tool failures or other diffs.
   before=$(git hash-object "$work/spec.proto")
   after=$(git hash-object spec.proto)
-  if [[ $result != 100 || $before != 005dccf87dfe2a00743dd9e0b0ca78dee0d533e7 || $after != 4744b42e6392bda24cb7f15d44ce32397b1dc39c ]]; then
-    exit "$result"
-  fi
-  echo "Accepted the coordinated UpdateComment contract change."
+  [[ $result == 100 ]] || exit "$result"
+  case "$before:$after" in
+    005dccf87dfe2a00743dd9e0b0ca78dee0d533e7:4744b42e6392bda24cb7f15d44ce32397b1dc39c)
+      echo "Accepted the coordinated UpdateComment contract change."
+      ;;
+    d26f4b6cb0d01fea9b22bccfb6f8bd732d304e8b:3d9d421ffdedcd45cc2b3ab99c23dbbd4b5d91d4)
+      echo "Accepted the coordinated JSON migration (picture vote fields, crop fields and map point naming)."
+      ;;
+    *) exit "$result" ;;
+  esac
 }

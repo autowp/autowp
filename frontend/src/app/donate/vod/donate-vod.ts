@@ -61,7 +61,6 @@ export class DonateVod implements OnInit {
 
   protected readonly date$ = this.#route.queryParamMap.pipe(
     map((params) => params.get('date')),
-    map((date) => date ?? null),
     distinctUntilChanged(),
   );
 

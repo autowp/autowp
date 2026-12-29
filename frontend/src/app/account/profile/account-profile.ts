@@ -88,8 +88,7 @@ export class AccountProfile implements OnInit {
       const change = this.#changedPhoto();
       return change?.id === user?.id ? change : undefined;
     },
-    stream: ({params}) =>
-      params.removed ? of(null) : this.#usersApi.me({img: true}).pipe(map((user) => user.img ?? null)),
+    stream: ({params}) => (params.removed ? of(null) : this.#usersApi.me({img: true}).pipe(map((user) => user.img))),
   });
   protected readonly photo = computed(() => {
     if (this.#changedPhoto()?.id !== this.user()?.id) return this.user()?.img;

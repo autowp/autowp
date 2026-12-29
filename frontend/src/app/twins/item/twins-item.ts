@@ -17,9 +17,9 @@ export class TwinsItem {
   readonly groupId = input.required<string>();
   readonly item = input.required<Item>();
 
+  protected readonly canHavePhoto = computed(() => canHavePhoto(this.item().itemTypeId));
+
   protected havePhoto(item: Item) {
     return item.previewPictures?.pictures.some((slot) => !!slot.picture?.thumbMedium) ?? false;
   }
-
-  protected readonly canHavePhoto = computed(() => canHavePhoto(this.item().itemTypeId));
 }

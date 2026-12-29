@@ -1,7 +1,7 @@
 import type {OnInit} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
 import type {Picture} from '@grpc/models';
-import type {LatLng, LeafletMouseEvent, Map, Marker} from 'leaflet';
+import type {LeafletMouseEvent, Map, Marker} from 'leaflet';
 
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
@@ -133,7 +133,7 @@ export class ModerPicturesItemPlace implements OnInit {
   protected onMapReady(lmap: Map) {
     lmap.on('click', (event: LeafletMouseEvent) => {
       if (this.form().submitting()) return;
-      const ll: LatLng = event.latlng;
+      const ll = event.latlng;
       const lat = normalizeLat(ll.lat);
       const lng = normalizeLng(ll.lng);
       this.#pointModel.set({

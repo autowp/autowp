@@ -77,7 +77,7 @@ export class CatalogueMixed {
             limit: 12,
             options: PictureListOptions.create({
               pictureItem: PictureItemListOptions.create({
-                excludePerspectiveId: data.perspective_exclude_id ?? undefined,
+                excludePerspectiveId: data.perspective_exclude_id,
                 itemId: brand.id,
                 typeId: PictureItemType.PICTURE_ITEM_CONTENT,
                 perspectiveId: data.perspective_id,

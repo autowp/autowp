@@ -246,7 +246,7 @@ export class UploadIndex implements OnInit {
     }
 
     const {itemId, replace, perspective} = target;
-    const formData: FormData = new FormData();
+    const formData = new FormData();
     formData.append('file', file);
     formData.append('request_id', crypto.randomUUID());
     if (this.#note()) {

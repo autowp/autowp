@@ -52,7 +52,7 @@ export class ModerItemsItemLogo {
     };
 
     this.progress = progress;
-    const formData: FormData = new FormData();
+    const formData = new FormData();
     formData.append('file', file);
 
     this.#cdr.markForCheck();

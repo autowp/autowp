@@ -416,7 +416,7 @@ export class ItemMetaForm {
     const componentRef = getModalComponentRef<VehicleTypesModal>(modalRef);
     componentRef.setInput('ids', vehicleTypeIDs().value());
 
-    componentRef.instance.changed.subscribe((value: string[]) => {
+    componentRef.instance.changed.subscribe((value) => {
       if (this.sending()) return;
       vehicleTypeIDs().value.set([...value]);
       this.#cdr.markForCheck();

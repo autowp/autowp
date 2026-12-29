@@ -23,11 +23,11 @@ export class ItemCard {
 
   protected readonly ItemType = ItemType;
 
+  protected readonly canHavePhoto = computed(() => canHavePhoto(this.item().itemTypeId));
+
   protected havePhoto(item: Item) {
     return item.previewPictures?.pictures.some(({picture}) => !!(picture?.thumbMedium ?? picture?.thumbLarge)) ?? false;
   }
-
-  protected readonly canHavePhoto = computed(() => canHavePhoto(this.item().itemTypeId));
 
   protected thumbnailColClass() {
     if ((this.item().previewPictures?.pictures ?? []).length === 3) {
