@@ -10,7 +10,14 @@ export const notFoundError = (): Observable<never> =>
 export function hasJsonStatus(error: unknown, ...codes: Code[]): boolean {
   if (!(error instanceof HttpErrorResponse)) return false;
   const body: unknown = error.error;
-  return !!body && typeof body === 'object' && 'code' in body && codes.some((code) => code === body.code);
+  const statusCodes: readonly number[] = codes;
+  return (
+    !!body &&
+    typeof body === 'object' &&
+    'code' in body &&
+    typeof body.code === 'number' &&
+    statusCodes.includes(body.code)
+  );
 }
 
 // rxResource can wrap the original HTTP failure in Error.cause.
