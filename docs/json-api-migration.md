@@ -39,7 +39,7 @@ query содержит `expectedRevisions[type]`, `expectedRevisions[catname]` �
 Исходные типы транспорта передаются повторяющимся параметром `previousVehicleTypeIds`.
 Координаты обновляются парой, включая нули, или удаляются через `"location": null`.
 
-### Фотографии и рейтинги автомобилей
+## Фотографии и рейтинги автомобилей
 
 - Поиск фотографий всегда использует POST с protobuf JSON в теле. Для списка служит
   `/api/v3/pictures/search`, для одного снимка по фильтрам — `/api/v3/pictures/lookup`,
