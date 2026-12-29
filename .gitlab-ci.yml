@@ -37,7 +37,7 @@ test-chart:
       paths:
         - cache/go/mod/
         - cache/go/build/
-    - key: security-scanners
+    - key: trivy-config
       paths:
         - cache/trivy/
       when: always
@@ -76,11 +76,16 @@ test-chart:
 test-root:
   stage: test
   cache:
-    key: security-scanners
-    paths:
-      - cache/trivy/
-      - cache/grype/
-    when: always
+    - &trivy-cache
+      key: trivy-db
+      paths:
+        - cache/trivy/
+      when: always
+    - &grype-cache
+      key: grype-db
+      paths:
+        - cache/grype/
+      when: always
   script:
     - HUSKY=0 npm ci --include=dev
     - node_modules/.bin/buf format --diff --exit-code spec.proto
@@ -265,11 +270,10 @@ publish-frontend:
       paths:
         - cache/npm/
         - frontend/.angular/cache/
-    - key: security-scanners
-      paths:
-        - cache/trivy/
-        - cache/grype/
-      when: always
+    - <<: *trivy-cache
+      policy: pull
+    - <<: *grype-cache
+      policy: pull
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | buildah login "$CI_REGISTRY" -u="$CI_REGISTRY_USER" --password-stdin
     - echo "$DOCKER_PASSWORD" | buildah login -u="$DOCKER_USERNAME" --password-stdin docker.io
@@ -300,11 +304,10 @@ publish-goautowp:
     - paths:
         - cache/go/mod/
         - cache/go/build/
-    - key: security-scanners
-      paths:
-        - cache/trivy/
-        - cache/grype/
-      when: always
+    - <<: *trivy-cache
+      policy: pull
+    - <<: *grype-cache
+      policy: pull
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | buildah login "$CI_REGISTRY" -u="$CI_REGISTRY_USER" --password-stdin
     - echo "$DOCKER_PASSWORD" | buildah login -u="$DOCKER_USERNAME" --password-stdin docker.io
