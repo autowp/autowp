@@ -210,11 +210,16 @@ test-goautowp:
     - go test -run TestPostgresMigrations
     - docker exec -t goautowp_postgres_test sh -c "psql --username=traffic traffic < /dump.sql"
     # All packages share one Postgres: bound package and in-package test concurrency.
-    - gotestsum --junitfile report.xml --format testname -- -race -p 2 -parallel 4 -coverpkg=./... -coverprofile=cov.out -covermode atomic ./... -timeout=40m
+    # Keep both goroutine stacks even when gotestsum attributes the race to other parallel tests.
+    - mkdir -p "$CI_PROJECT_DIR/goautowp/race-reports"
+    - GORACE="log_path=$CI_PROJECT_DIR/goautowp/race-reports/race" gotestsum --junitfile report.xml --format testname -- -race -p 2 -parallel 4 -coverpkg=./... -coverprofile=cov.out -covermode atomic ./... -timeout=40m
     - gocover-cobertura < cov.out > coverage.xml
     - *sonar-version
     - *sonar-scan
   artifacts:
+    when: on_failure
+    paths:
+      - goautowp/race-reports/
     reports:
       coverage_report:
         coverage_format: cobertura

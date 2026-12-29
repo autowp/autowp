@@ -1,12 +1,16 @@
 package auth_test
 
 import (
+	"context"
+	"encoding/base64"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Nerzal/gocloak/v14"
 	"github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
@@ -76,4 +80,24 @@ func TestServiceMissingCredentials(t *testing.T) {
 	user, err = service.ValidateREST(rest)
 	require.NoError(t, err)
 	require.Empty(t, user)
+}
+
+func TestValidateRESTPropagatesRequestCancellation(t *testing.T) {
+	t.Parallel()
+
+	issuer := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(issuer.Close)
+
+	service := auth.New(gocloak.NewClient(issuer.URL), config.KeycloakConfig{Realm: "test"}, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	rest, _ := gin.CreateTestContext(httptest.NewRecorder())
+	rest.Request = httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","kid":"test"}`))
+	rest.Request.Header.Set(auth.AuthorizationHeader, "Bearer "+header+".e30.")
+
+	_, err := service.ValidateREST(rest)
+	require.ErrorIs(t, err, auth.ErrInvalidToken)
+	require.ErrorContains(t, err, context.Canceled.Error())
 }

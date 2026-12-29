@@ -46,7 +46,8 @@ func New(
 }
 
 func (s *Service) ValidateREST(ctx *gin.Context) (User, error) {
-	if user, ok := FromContext(ctx.Request.Context()); ok {
+	requestCtx := ctx.Request.Context()
+	if user, ok := FromContext(requestCtx); ok {
 		return user, nil
 	}
 
@@ -65,7 +66,7 @@ func (s *Service) ValidateREST(ctx *gin.Context) (User, error) {
 
 	ip := net.ParseIP(remoteAddr)
 
-	return s.ValidateToken(ctx, tokenString, ip)
+	return s.ValidateToken(requestCtx, tokenString, ip)
 }
 
 func (s *Service) ValidateGRPC(ctx context.Context) (User, error) {
