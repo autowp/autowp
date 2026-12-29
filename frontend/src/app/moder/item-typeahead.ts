@@ -1,8 +1,8 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject} from '@angular/core';
-import {ItemFields, ItemListOptions, ItemsRequest} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {catchError, debounceTime, map, of, switchMap} from 'rxjs';
@@ -22,13 +22,13 @@ export function createItemTypeahead() {
           return of([] as Item[]);
         }
 
-        const params = new ItemsRequest({
-          fields: new ItemFields({nameHtml: true, nameText: true}),
+        const params = ItemsRequest.create({
+          fields: ItemFields.create({nameHtml: true, nameText: true}),
           language: languageService.language,
           limit: 10,
           skipPaginator: true,
         });
-        const options = new ItemListOptions();
+        const options = ItemListOptions.create();
         if (trimmed.startsWith('#')) {
           const id = trimmed.slice(1);
           if (!/^[1-9]\d{0,18}$/u.test(id) || BigInt(id) > 9223372036854775807n) return of([]);
@@ -39,7 +39,7 @@ export function createItemTypeahead() {
         params.options = options;
 
         return itemsApi.list(params).pipe(
-          map((response) => response.items ?? []),
+          map((response) => response.items),
           catchError((err: unknown) => {
             toastService.handleError(err);
             return of([]);

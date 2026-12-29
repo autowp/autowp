@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {Observable} from 'rxjs';
 
@@ -15,7 +15,7 @@ import {
   ItemParentType,
   ItemsRequest,
   ItemType,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {ItemParentsApi} from '@services/item-parents-api';
@@ -71,16 +71,18 @@ export class ModerItemsItemCatalogue {
   });
 
   protected readonly canHaveParentBrand = computed(() =>
-    [ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(this.item().itemTypeId),
+    ([ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(this.item().itemTypeId),
   );
 
   protected readonly canHaveParents = computed(() =>
-    [
-      ItemType.ITEM_TYPE_BRAND,
-      ItemType.ITEM_TYPE_CATEGORY,
-      ItemType.ITEM_TYPE_ENGINE,
-      ItemType.ITEM_TYPE_VEHICLE,
-    ].includes(this.item().itemTypeId),
+    (
+      [
+        ItemType.ITEM_TYPE_BRAND,
+        ItemType.ITEM_TYPE_CATEGORY,
+        ItemType.ITEM_TYPE_ENGINE,
+        ItemType.ITEM_TYPE_VEHICLE,
+      ] as ItemType[]
+    ).includes(this.item().itemTypeId),
   );
 
   protected readonly itemsDataSource: (text$: Observable<string>) => Observable<Item[]> = (text$: Observable<string>) =>
@@ -97,12 +99,12 @@ export class ModerItemsItemCatalogue {
 
             return this.#itemsApi
               .list(
-                new ItemsRequest({
-                  fields: new ItemFields({nameHtml: true, nameText: true}),
+                ItemsRequest.create({
+                  fields: ItemFields.create({nameHtml: true, nameText: true}),
                   language: this.#languageService.language,
                   limit: 10,
                   skipPaginator: true,
-                  options: new ItemListOptions({
+                  options: ItemListOptions.create({
                     autocomplete: query,
                     excludeSelfAndChilds: item.id,
                     isGroup: true,
@@ -111,7 +113,7 @@ export class ModerItemsItemCatalogue {
                 }),
               )
               .pipe(
-                map((response) => response.items ?? []),
+                map((response) => response.items),
                 catchError((error: unknown) => {
                   this.#toastService.handleError(error);
                   return of([]);
@@ -131,15 +133,15 @@ export class ModerItemsItemCatalogue {
       item === null
         ? of(undefined)
         : this.#parentsApi.getItemParents(
-            new ItemParentsRequest({
+            ItemParentsRequest.create({
               language: this.#languageService.language,
-              fields: new ItemParentFields({
-                duplicateChild: new ItemFields({nameHtml: true}),
-                item: new ItemFields({nameHtml: true, publicRoutes: true}),
+              fields: ItemParentFields.create({
+                duplicateChild: ItemFields.create({nameHtml: true}),
+                item: ItemFields.create({nameHtml: true, publicRoutes: true}),
               }),
               limit: 10,
               page: item.page,
-              options: new ItemParentListOptions({
+              options: ItemParentListOptions.create({
                 parentId: item.id,
               }),
               order: ItemParentsRequest.Order.AUTO,
@@ -156,15 +158,15 @@ export class ModerItemsItemCatalogue {
       item === null
         ? of(undefined)
         : this.#parentsApi.getItemParents(
-            new ItemParentsRequest({
+            ItemParentsRequest.create({
               language: this.#languageService.language,
-              fields: new ItemParentFields({
-                duplicateParent: new ItemFields({nameHtml: true}),
-                parent: new ItemFields({nameHtml: true, publicRoutes: true}),
+              fields: ItemParentFields.create({
+                duplicateParent: ItemFields.create({nameHtml: true}),
+                parent: ItemFields.create({nameHtml: true, publicRoutes: true}),
               }),
               limit: 10,
               page: item.page,
-              options: new ItemParentListOptions({
+              options: ItemParentListOptions.create({
                 itemId: item.id,
               }),
               order: ItemParentsRequest.Order.AUTO,
@@ -182,17 +184,17 @@ export class ModerItemsItemCatalogue {
         ? of(undefined)
         : this.#itemsApi
             .list(
-              new ItemsRequest({
-                fields: new ItemFields({nameText: true}),
+              ItemsRequest.create({
+                fields: ItemFields.create({nameText: true}),
                 language: this.#languageService.language,
                 limit: 3,
                 skipPaginator: true,
-                options: new ItemListOptions({
+                options: ItemListOptions.create({
                   suggestionsTo: item.id,
                 }),
               }),
             )
-            .pipe(map((response) => response.items ?? [])),
+            .pipe(map((response) => response.items)),
   });
 
   protected readonly ItemParentType = ItemParentType;

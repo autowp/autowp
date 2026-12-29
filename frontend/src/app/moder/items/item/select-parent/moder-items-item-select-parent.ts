@@ -3,7 +3,7 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -67,12 +67,14 @@ export class ModerItemsItemSelectParent implements OnInit {
   protected readonly item = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
   protected readonly tabs = computed(() => {
     const type = this.item()?.itemTypeId ?? ItemType.ITEM_TYPE_UNKNOWN;
-    const factory = [ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(type);
+    const factory = ([ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(type);
     const catalogue = factory || type === ItemType.ITEM_TYPE_BRAND;
     return {
       catalogue,
       brands: catalogue,
-      categories: [ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_CATEGORY, ItemType.ITEM_TYPE_VEHICLE].includes(type),
+      categories: (
+        [ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_CATEGORY, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]
+      ).includes(type),
       twins: type === ItemType.ITEM_TYPE_VEHICLE,
       factories: factory,
     };

@@ -1,4 +1,4 @@
-import type {Item, ItemType} from '@grpc/spec.pb';
+import type {Item, ItemType} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -9,7 +9,7 @@ import {
   ItemParentListOptions,
   ItemParentsRequest,
   ItemParentType,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbPagination} from '@ng-bootstrap/ng-bootstrap';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
@@ -51,9 +51,9 @@ export class ModerItemsItemSelectParentTreeItem {
           },
     stream: ({params}) =>
       this.#parentsApi.getItemParents(
-        new ItemParentsRequest({
-          fields: new ItemParentFields({
-            item: new ItemFields({
+        ItemParentsRequest.create({
+          fields: ItemParentFields.create({
+            item: ItemFields.create({
               childsCount: true,
               nameHtml: true,
               childGroupsFor: params.type,
@@ -61,8 +61,8 @@ export class ModerItemsItemSelectParentTreeItem {
             }),
           }),
           language: this.#languageService.language,
-          options: new ItemParentListOptions({
-            item: new ItemListOptions({
+          options: ItemParentListOptions.create({
+            item: ItemListOptions.create({
               isGroup: true,
               parentTypesOf: params.type,
               excludeSelfAndChilds: params.exclude,

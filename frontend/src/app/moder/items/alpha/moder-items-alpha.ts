@@ -1,10 +1,10 @@
 import type {OnInit} from '@angular/core';
-import type {AlphaResponse} from '@grpc/spec.pb';
+import type {AlphaResponse} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
@@ -30,7 +30,7 @@ export class ModerItemsAlpha implements OnInit {
   readonly #languageService = inject(LanguageService);
 
   protected readonly groups = rxResource({
-    stream: () => this.#jsonApi.get<AlphaResponse.AsProtobufJSON>('catalogue/vehicle-initials'),
+    stream: () => this.#jsonApi.get<AlphaResponse>('catalogue/vehicle-initials'),
   });
   protected readonly query = toSignal(
     this.#route.queryParamMap.pipe(
@@ -42,11 +42,11 @@ export class ModerItemsAlpha implements OnInit {
     params: () => (this.query().char ? this.query() : undefined),
     stream: ({params}) =>
       this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({nameHtml: true}),
+        ItemsRequest.create({
+          fields: ItemFields.create({nameHtml: true}),
           language: this.#languageService.language,
           limit: 40,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             typeId: ItemType.ITEM_TYPE_VEHICLE,
             nameFirstChar: params.char ?? '',
             nameFirstCharAnyLanguage: true,

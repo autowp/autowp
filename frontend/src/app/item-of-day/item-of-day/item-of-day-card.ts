@@ -1,8 +1,8 @@
-import type {Item, User} from '@grpc/spec.pb';
+import type {Item, User} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 
 import {UserLink} from '../../user/user/user-link';
 
@@ -15,14 +15,14 @@ import {UserLink} from '../../user/user/user-link';
 })
 export class ItemOfDayCard {
   readonly item = input.required<Item | null>();
-  readonly user = input<null | User.AsProtobufJSON>(null);
+  readonly user = input<null | User>(null);
 
   protected readonly itemOfDayPictures = computed(() => {
     const item = this.item();
     if (!item) {
       return null;
     }
-    const pictures = (item.itemOfDayPictures ?? []).filter((picture) => picture.thumb).slice(0, 5);
+    const pictures = item.itemOfDayPictures.filter((picture) => picture.thumb).slice(0, 5);
     return {
       first: pictures.slice(0, 1),
       others: pictures.slice(1),

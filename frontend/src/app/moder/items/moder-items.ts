@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Item, Spec, VehicleType} from '@grpc/spec.pb';
+import type {Item, Spec, VehicleType} from '@grpc/models';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {Observable} from 'rxjs';
@@ -29,7 +29,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -38,9 +38,8 @@ import {PageId} from '@services/page-id';
 import {SpecService} from '@services/spec';
 import {VehicleTypeService} from '@services/vehicle-type';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {pageNumber} from '@utils/route-param';
+import {enumParam, pageNumber} from '@utils/route-param';
 import {getVehicleTypeTranslation} from '@utils/translations';
 import {debounceTime, distinctUntilChanged, map, shareReplay, Subject, tap} from 'rxjs';
 
@@ -48,7 +47,7 @@ import {convertChildsCounts} from '../../catalogue/catalogue-service';
 import {Paginator} from '../../paginator/paginator/paginator';
 import {createItemTypeahead} from '../item-typeahead';
 
-interface APISpecInItems extends Spec.AsProtobufJSON {
+interface APISpecInItems extends Spec {
   deep?: number;
 }
 
@@ -63,7 +62,7 @@ function toPlainSpec(options: APISpecInItems[], deep: number): APISpecInItems[] 
   for (const item of options) {
     item.deep = deep;
     result.push(item);
-    for (const subitem of toPlainSpec(item.childs ?? [], deep + 1)) {
+    for (const subitem of toPlainSpec(item.childs, deep + 1)) {
       result.push(subitem);
     }
   }
@@ -78,7 +77,7 @@ function toPlainVehicleType(options: VehicleType[], deep: number): APIVehicleTyp
       id: item.id,
       name: getVehicleTypeTranslation(item.name),
     });
-    for (const subitem of toPlainVehicleType(item.childs ?? [], deep + 1)) {
+    for (const subitem of toPlainVehicleType(item.childs, deep + 1)) {
       result.push(subitem);
     }
   }
@@ -86,6 +85,21 @@ function toPlainVehicleType(options: VehicleType[], deep: number): APIVehicleTyp
 }
 
 const defaultOrder = ItemsRequest.Order.ID_DESC;
+
+interface ItemFilters {
+  ancestorQuery: string;
+  fromYear: string;
+  itemTypeID: ItemType;
+  name: string;
+  nameExclude: string;
+  noParent: boolean;
+  order: ItemsRequest.Order;
+  specID: string;
+  text: string;
+  toYear: string;
+  vehicleChildsTypeID: string;
+  vehicleTypeID: string;
+}
 
 @Component({
   selector: 'app-items',
@@ -104,10 +118,10 @@ export class ModerItems implements OnInit {
   readonly #destroyRef = inject(DestroyRef);
   readonly #cdr = inject(ChangeDetectorRef);
 
-  readonly #filterModel = signal({
+  readonly #filterModel = signal<ItemFilters>({
     name: '',
     nameExclude: '',
-    itemTypeID: '0',
+    itemTypeID: ItemType.ITEM_TYPE_UNKNOWN,
     vehicleTypeID: '',
     vehicleChildsTypeID: '',
     specID: '',
@@ -115,7 +129,7 @@ export class ModerItems implements OnInit {
     text: '',
     fromYear: '',
     toYear: '',
-    order: String(defaultOrder),
+    order: defaultOrder,
     ancestorQuery: '',
   });
   protected readonly filterForm = form(this.#filterModel, (path) => {
@@ -141,16 +155,12 @@ export class ModerItems implements OnInit {
       map((params) => ({
         ancestorID: params.get('ancestor_id') ?? '',
         fromYear: Number.parseInt(params.get('from_year') ?? '', 10) || null,
-        itemTypeID: numericEnumValue(
-          ItemType,
-          Number.parseInt(params.get('item_type_id') ?? '', 10),
-          ItemType.ITEM_TYPE_UNKNOWN,
-        ),
+        itemTypeID: enumParam(ItemType, params.get('item_type_id'), ItemType.ITEM_TYPE_UNKNOWN),
         listMode: !!params.get('list'),
         name: (params.get('name') ?? '').trim(),
         nameExclude: (params.get('name_exclude') ?? '').trim(),
         noParent: !!params.get('no_parent'),
-        order: numericEnumValue(ItemsRequest.Order, Number(params.get('order') ?? defaultOrder), defaultOrder),
+        order: enumParam(ItemsRequest.Order, params.get('order'), defaultOrder),
         page: pageNumber(params.getAll('page')),
         specID: Number.parseInt(params.get('spec_id') ?? '', 10) || null,
         text: params.get('text') ?? '',
@@ -170,7 +180,7 @@ export class ModerItems implements OnInit {
           ancestorQuery: params.ancestorID === this.ancestorID ? current.ancestorQuery : ancestorLabel,
           name: params.name,
           nameExclude: params.nameExclude,
-          itemTypeID: String(params.itemTypeID),
+          itemTypeID: params.itemTypeID,
           vehicleTypeID: String(params.vehicleTypeID ?? ''),
           vehicleChildsTypeID: String(params.vehicleChildsTypeID ?? ''),
           specID: String(params.specID ?? ''),
@@ -178,7 +188,7 @@ export class ModerItems implements OnInit {
           text: params.text,
           fromYear: String(params.fromYear ?? ''),
           toYear: String(params.toYear ?? ''),
-          order: String(params.order),
+          order: params.order,
         }));
         this.ancestorID = params.ancestorID;
         this.#cdr.markForCheck();
@@ -189,56 +199,56 @@ export class ModerItems implements OnInit {
   protected readonly resource = rxResource({
     params: () => this.#params(),
     stream: ({params}) => {
-      let fields = new ItemFields({
+      let fields = ItemFields.create({
         nameHtml: true,
       });
       let limit = 500;
       if (!params.listMode) {
-        fields = new ItemFields({
+        fields = ItemFields.create({
           acceptedPicturesCount: true,
           canEditSpecs: true,
-          categories: new ItemsRequest({
-            fields: new ItemFields({nameHtml: true}),
+          categories: ItemsRequest.create({
+            fields: ItemFields.create({nameHtml: true}),
           }),
           childsCount: true,
           childsCounts: true,
           description: true,
           design: true,
-          engineVehicles: new ItemsRequest({
-            fields: new ItemFields({nameHtml: true, route: true}),
+          engineVehicles: ItemsRequest.create({
+            fields: ItemFields.create({nameHtml: true, route: true}),
           }),
           hasText: true,
           nameDefault: true,
           nameHtml: true,
-          previewPictures: new PreviewPicturesRequest({
-            pictures: new PicturesRequest({
-              options: new PictureListOptions({
-                pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+          previewPictures: PreviewPicturesRequest.create({
+            pictures: PicturesRequest.create({
+              options: PictureListOptions.create({
+                pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
               }),
             }),
           }),
           route: true,
           specsRoute: true,
-          twins: new ItemsRequest(),
+          twins: ItemsRequest.create(),
         });
         limit = 10;
       }
 
       return this.#itemsApi
         .list(
-          new ItemsRequest({
+          ItemsRequest.create({
             fields,
             language: this.#languageService.language,
             limit,
-            options: new ItemListOptions({
+            options: ItemListOptions.create({
               ancestor: params.ancestorID
-                ? new ItemParentCacheListOptions({parentId: params.ancestorID, excludeSelf: true})
+                ? ItemParentCacheListOptions.create({parentId: params.ancestorID, excludeSelf: true})
                 : undefined,
               beginYear: params.fromYear ?? undefined,
               descendant: params.vehicleChildsTypeID
-                ? new ItemParentCacheListOptions({
+                ? ItemParentCacheListOptions.create({
                     excludeSelf: true,
-                    itemVehicleTypeByItemId: new ItemVehicleTypeListOptions({
+                    itemVehicleTypeByItemId: ItemVehicleTypeListOptions.create({
                       vehicleTypeId: String(params.vehicleChildsTypeID),
                     }),
                   })
@@ -246,7 +256,7 @@ export class ModerItems implements OnInit {
               endYear: params.toYear ?? undefined,
               itemVehicleType:
                 params.vehicleTypeID && params.vehicleTypeID !== 'empty'
-                  ? new ItemVehicleTypeListOptions({vehicleTypeId: '' + params.vehicleTypeID})
+                  ? ItemVehicleTypeListOptions.create({vehicleTypeId: '' + params.vehicleTypeID})
                   : undefined,
               name: params.name ? params.name + '%' : undefined,
               nameExclude: params.nameExclude ? params.nameExclude + '%' : undefined,
@@ -254,7 +264,7 @@ export class ModerItems implements OnInit {
               noVehicleType: params.vehicleTypeID === 'empty',
               specId: params.specID ? '' + params.specID : undefined,
               text: params.text || undefined,
-              typeId: params.itemTypeID || undefined,
+              typeId: params.itemTypeID === ItemType.ITEM_TYPE_UNKNOWN ? undefined : params.itemTypeID,
             }),
             order: params.order,
             page: params.page,
@@ -262,12 +272,12 @@ export class ModerItems implements OnInit {
         )
         .pipe(
           map((response) => {
-            const items: CatalogueListItem[] = (response.items ?? []).map((item) => {
+            const items: CatalogueListItem[] = response.items.map((item) => {
               return {
                 acceptedPicturesCount: item.acceptedPicturesCount,
                 canEditSpecs: item.canEditSpecs,
                 categories: item.categories,
-                childsCounts: item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
+                childsCounts: convertChildsCounts(item.childsCounts),
                 description: item.description,
                 design: item.design,
                 details: {
@@ -282,7 +292,7 @@ export class ModerItems implements OnInit {
                 nameHtml: item.nameHtml,
                 picturesRouterLink: item.route.length ? item.route.concat(['pictures']) : null,
                 previewPictures: cataloguePreviews(item.previewPictures),
-                produced: item.produced?.value,
+                produced: item.produced,
                 producedExactly: item.producedExactly,
                 specsRouterLink: item.specsRoute.length ? item.specsRoute : null,
                 twinsGroups: item.twins,
@@ -355,7 +365,10 @@ export class ModerItems implements OnInit {
   }
 
   protected onItemTypeChanged() {
-    this.applyFilters({item_type_id: Number(this.#filterModel().itemTypeID) ? this.#filterModel().itemTypeID : null});
+    this.applyFilters({
+      item_type_id:
+        this.#filterModel().itemTypeID !== ItemType.ITEM_TYPE_UNKNOWN ? this.#filterModel().itemTypeID : null,
+    });
   }
 
   protected onVehicleTypeChanged() {
@@ -375,6 +388,6 @@ export class ModerItems implements OnInit {
   }
 
   protected onOrderChanged() {
-    this.applyFilters({order: this.#filterModel().order || null});
+    this.applyFilters({order: this.#filterModel().order});
   }
 }

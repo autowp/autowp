@@ -13,8 +13,8 @@ export class LicenseHelpModal {
   protected readonly activeModal = inject(NgbActiveModal);
 
   protected readonly licenses = pictureLicenseOptions.map((value) => ({
-    description: getPictureLicenseDescriptionTranslation(value.toString()),
-    label: getPictureLicenseTranslation(value.toString()),
+    description: getPictureLicenseDescriptionTranslation(value),
+    label: getPictureLicenseTranslation(value),
     value,
   }));
 }

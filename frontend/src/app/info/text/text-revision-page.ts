@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {GetTextResponse} from '@grpc/spec.pb';
+import type {GetTextResponse} from '@grpc/models';
 import type {DiffEditorModel} from 'ngx-monaco-editor-v2';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
@@ -68,7 +68,7 @@ export class TextRevisionPage implements OnInit {
     },
     stream: ({params: {id, revision}}) => {
       if (!validId(id) || (revision !== '0' && !validId(revision))) return notFoundError();
-      return this.#jsonApi.get<GetTextResponse.AsProtobufJSON>(`texts/${encodeURIComponent(id)}`, {revision});
+      return this.#jsonApi.get<GetTextResponse>(`texts/${encodeURIComponent(id)}`, {revision});
     },
   });
 

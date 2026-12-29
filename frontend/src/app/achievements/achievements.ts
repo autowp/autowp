@@ -1,4 +1,4 @@
-import type {AchievementStatsList} from '@grpc/spec.pb';
+import type {AchievementStatsList} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed} from '@angular/core';
 import {publicApiResource} from '@services/public-api-resource';
@@ -40,12 +40,12 @@ function buildGroups(codes: string[]): AchievementGroup[] {
 })
 export class Achievements {
   protected readonly groups: AchievementGroup[] = buildGroups(ACHIEVEMENT_CODES);
-  protected readonly countsResource = publicApiResource<AchievementStatsList.AsProtobufJSON>(() => ({
+  protected readonly countsResource = publicApiResource<AchievementStatsList>(() => ({
     url: 'achievements/statistics',
   }));
   protected readonly counts = computed(() =>
     this.countsResource.hasValue()
-      ? Object.fromEntries((this.countsResource.value().items ?? []).map((item) => [item.code, item.usersCount]))
+      ? Object.fromEntries(this.countsResource.value().items.map((item) => [item.code, item.usersCount]))
       : undefined,
   );
 

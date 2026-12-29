@@ -1,6 +1,6 @@
 import type {OnInit, WritableSignal} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
-import type {CommentMessages, ContentReport} from '@grpc/spec.pb';
+import type {CommentMessages, ContentReport} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {DatePipe} from '@angular/common';
@@ -19,15 +19,14 @@ import {
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {Router, RouterLink} from '@angular/router';
-import {ContentReportEntityType, ContentReportReason, ContentReportStatus} from '@grpc/spec.pb';
+import {ContentReportEntityType, ContentReportReason, ContentReportStatus} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {pageNumber} from '@utils/route-param';
+import {enumParam, pageNumber} from '@utils/route-param';
 import {firstValueFrom, map} from 'rxjs';
 
 import {Paginator} from '../../paginator/paginator/paginator';
@@ -37,7 +36,7 @@ import {reportAlreadyHandled, reportMessageLimit} from '../../report/report-vali
 import {ToastsService} from '../../toasts/toasts.service';
 import {UserLink} from '../../user/user/user-link';
 interface ContentReportInList {
-  readonly report: ContentReport.AsProtobufJSON;
+  readonly report: ContentReport;
   readonly resolution: FieldTree<string>;
   readonly resolved: WritableSignal<boolean>;
 }
@@ -62,25 +61,29 @@ export class ModerContentReports implements OnInit {
 
   readonly status = input(ContentReportStatus.CONTENT_REPORT_STATUS_OPEN, {
     transform: (value: RouteParam) =>
-      numericEnumValue(ContentReportStatus, value, ContentReportStatus.CONTENT_REPORT_STATUS_OPEN),
+      enumParam<ContentReportStatus>(ContentReportStatus, value, ContentReportStatus.CONTENT_REPORT_STATUS_OPEN),
   });
 
   readonly entityType = input(ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED, {
     // eslint-disable-next-line @angular-eslint/no-input-rename -- Preserve the public query parameter name.
     alias: 'entity_type',
     transform: (value: RouteParam) =>
-      numericEnumValue(ContentReportEntityType, value, ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED),
+      enumParam<ContentReportEntityType>(
+        ContentReportEntityType,
+        value,
+        ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED,
+      ),
   });
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
-  readonly #filterModel = linkedSignal(() => ({status: String(this.status()), entityType: String(this.entityType())}));
+  readonly #filterModel = linkedSignal(() => ({status: this.status(), entityType: this.entityType()}));
   protected readonly filterForm = form(this.#filterModel);
   protected readonly dataResource = this.#reports.list(() =>
     this.#isModer() && this.#auth.account()
       ? {
-          status: ContentReportStatus[this.status()],
-          entityType: ContentReportEntityType[this.entityType()],
+          status: this.status(),
+          entityType: this.entityType(),
           page: this.page(),
         }
       : undefined,
@@ -96,7 +99,7 @@ export class ModerContentReports implements OnInit {
     const forms = this.#rowForms();
     const previous = new Map(forms);
     forms.clear();
-    const reports = (response.items ?? []).map((report): ContentReportInList => {
+    const reports = response.items.map((report): ContentReportInList => {
       const state = previous.get(report.id) ?? {
         resolved: signal(false),
         resolution: untracked(() =>
@@ -131,8 +134,7 @@ export class ModerContentReports implements OnInit {
       const ids = new Set(
         this.data()
           ?.reports.filter(
-            ({report}) =>
-              report.entityType === ContentReportEntityType[ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_COMMENT],
+            ({report}) => report.entityType === ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_COMMENT,
           )
           .map(({report}) => report.entityId),
       );
@@ -140,12 +142,12 @@ export class ModerContentReports implements OnInit {
     },
     stream: ({params: ids}) =>
       this.#jsonApi
-        .get<CommentMessages.AsProtobufJSON>('comments', {
+        .get<CommentMessages>('comments', {
           ids,
           limit: ids.length,
           fields: {preview: true, route: true},
         })
-        .pipe(map((response) => new Map(response.items?.map((message) => [message.id, message])))),
+        .pipe(map((response) => new Map(response.items.map((message) => [message.id, message])))),
   });
   protected readonly users = computed(() => (this.usersResource.hasValue() ? this.usersResource.value() : undefined));
   protected readonly comments = computed(() =>
@@ -156,12 +158,11 @@ export class ModerContentReports implements OnInit {
   protected readonly ContentReportStatus = ContentReportStatus;
 
   protected readonly reasons: Record<string, string> = {
-    [ContentReportReason[ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT]]: $localize`Copyright infringement`,
-    [ContentReportReason[ContentReportReason.CONTENT_REPORT_REASON_ILLEGAL]]: $localize`Illegal or prohibited content`,
-    [ContentReportReason[ContentReportReason.CONTENT_REPORT_REASON_SPAM]]: $localize`Spam or advertising`,
-    [ContentReportReason[ContentReportReason.CONTENT_REPORT_REASON_PRIVACY]]:
-      $localize`Disclosure of private information`,
-    [ContentReportReason[ContentReportReason.CONTENT_REPORT_REASON_OTHER]]: $localize`Other`,
+    [ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT]: $localize`Copyright infringement`,
+    [ContentReportReason.CONTENT_REPORT_REASON_ILLEGAL]: $localize`Illegal or prohibited content`,
+    [ContentReportReason.CONTENT_REPORT_REASON_SPAM]: $localize`Spam or advertising`,
+    [ContentReportReason.CONTENT_REPORT_REASON_PRIVACY]: $localize`Disclosure of private information`,
+    [ContentReportReason.CONTENT_REPORT_REASON_OTHER]: $localize`Other`,
   };
 
   constructor() {
@@ -184,9 +185,12 @@ export class ModerContentReports implements OnInit {
   protected setFilter(): void {
     void this.#router.navigate([], {
       queryParams: {
-        entity_type: Number(this.#filterModel().entityType) || null,
+        entity_type:
+          this.#filterModel().entityType === ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_UNSPECIFIED
+            ? null
+            : this.#filterModel().entityType,
         page: null,
-        status: Number(this.#filterModel().status),
+        status: this.#filterModel().status,
       },
       queryParamsHandling: 'merge',
     });

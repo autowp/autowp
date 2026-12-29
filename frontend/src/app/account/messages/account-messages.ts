@@ -81,10 +81,10 @@ export class AccountMessages {
       return timer(50).pipe(
         switchMap(() => this.#messageService.messages$(params.folder, params.page, params.userId)),
         tap((response) => {
-          this.#messageService.seen(response.items ?? []);
+          this.#messageService.seen(response.items);
         }),
         map((response) => ({
-          items: (response.items ?? []).map((message) => ({
+          items: response.items.map((message) => ({
             message,
             profileId: params.folder === 'sent' ? message.toUserId : message.authorId,
           })),

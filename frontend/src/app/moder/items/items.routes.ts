@@ -1,6 +1,6 @@
 import type {Routes} from '@angular/router';
 
-import {CreateItemRequest} from '@grpc/spec.pb';
+import {CreateItemRequest} from '@grpc/models';
 
 import {carsModerGuard, moderGuard} from '../../moder.guard';
 

@@ -1,4 +1,4 @@
-import type {Spec, SpecsItems} from '@grpc/spec.pb';
+import type {Spec, SpecsItems} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
@@ -10,10 +10,8 @@ import {JsonApi} from './json-api';
 export class SpecService {
   readonly #api = inject(JsonApi);
 
-  public readonly specs$: Observable<Spec.AsProtobufJSON[]> = this.#api
-    .getPublic<SpecsItems.AsProtobufJSON>('items/specs')
-    .pipe(
-      map((response) => response.items ?? []),
-      shareReplay({bufferSize: 1, refCount: false}),
-    );
+  public readonly specs$: Observable<Spec[]> = this.#api.getPublic<SpecsItems>('items/specs').pipe(
+    map((response) => response.items),
+    shareReplay({bufferSize: 1, refCount: false}),
+  );
 }

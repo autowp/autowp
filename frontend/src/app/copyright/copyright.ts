@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {ReCaptchaConfig} from '@grpc/spec.pb';
+import type {ReCaptchaConfig} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {
@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import {disabled, email, form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {ContentReportEntityType} from '@grpc/spec.pb';
+import {ContentReportEntityType} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -103,7 +103,7 @@ export class Copyright implements OnInit {
 
   readonly #retry = signal('');
   protected readonly captchaRequired = signal(false);
-  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig.AsProtobufJSON>(() =>
+  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig>(() =>
     this.captchaRequired() ? {url: 'autowp/recaptcha-config'} : undefined,
   );
 
@@ -279,7 +279,7 @@ export class Copyright implements OnInit {
           this.#reports.create({
             captcha: activeForm.captcha().value(),
             entityId: '0',
-            entityType: ContentReportEntityType[ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER],
+            entityType: ContentReportEntityType.CONTENT_REPORT_ENTITY_TYPE_OTHER,
             notice,
             requestId: this.#keys[this.mode()]({payload}),
           }),

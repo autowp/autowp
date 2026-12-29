@@ -1,8 +1,8 @@
-import type {ItemParent} from '@grpc/spec.pb';
+import type {ItemParent} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, linkedSignal, output} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {ItemListOptions, ItemParentType, ItemType} from '@grpc/spec.pb';
+import {ItemListOptions, ItemParentType, ItemType} from '@grpc/models';
 import {ItemChildren} from '@services/item-children';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 
@@ -25,7 +25,7 @@ export class CarsSelectEngineTreeItem {
   });
   protected readonly childsResource = rxResource({
     params: () => (this.open() !== undefined && this.item().item?.childsCount ? this.item().itemId : undefined),
-    stream: ({params: id}) => this.#children.list(id, new ItemListOptions({typeId: ItemType.ITEM_TYPE_ENGINE})),
+    stream: ({params: id}) => this.#children.list(id, ItemListOptions.create({typeId: ItemType.ITEM_TYPE_ENGINE})),
   });
 
   protected readonly ItemParentType = ItemParentType;

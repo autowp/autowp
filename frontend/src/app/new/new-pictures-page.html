@@ -60,28 +60,26 @@
     </div>
   </div>
   @for (group of data.groups; track group) {
-    @if (group) {
-      <div>
-        @if (group.type === 'item' && group.item && group.pictures) {
-          <app-new-list-item
-            [item]="group.item"
-            [pictures]="group.pictures"
-            [totalPictures]="group.totalPictures || 0"
-            [date]="date()"
-          />
-        } @else {
-          @for (chunk of group.chunks; track chunk) {
-            <div class="row">
-              @for (picture of chunk; track picture) {
-                <div class="col-6 col-md-4 col-lg-3 col-xl-2">
-                  <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" />
-                </div>
-              }
-            </div>
-          }
+    <div>
+      @if (group.type === 'item' && group.item) {
+        <app-new-list-item
+          [item]="group.item"
+          [pictures]="group.pictures"
+          [totalPictures]="group.totalPictures"
+          [date]="date()"
+        />
+      } @else if (group.type === 'pictures') {
+        @for (chunk of group.chunks; track chunk) {
+          <div class="row">
+            @for (picture of chunk; track picture) {
+              <div class="col-6 col-md-4 col-lg-3 col-xl-2">
+                <app-thumbnail [picture]="picture" [route]="['/picture', picture.identity]" />
+              </div>
+            }
+          </div>
         }
-      </div>
-    }
+      }
+    </div>
   }
   @if (data.paginator) {
     <app-paginator [data]="data.paginator" />

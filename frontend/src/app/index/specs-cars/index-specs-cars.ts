@@ -1,13 +1,11 @@
-import type {TopSpecsContributions, User} from '@grpc/spec.pb';
+import type {TopSpecsContributions, User} from '@grpc/models';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {Item} from '@grpc/spec.pb';
 import {LanguageService} from '@services/language';
-import {item as itemFromJson} from '@services/picture-json';
 import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
@@ -29,21 +27,20 @@ export class IndexSpecsCars {
   readonly #languageService = inject(LanguageService);
   readonly #userService = inject(UserService);
 
-  protected readonly rawItemsResource = publicApiResource<TopSpecsContributions.AsProtobufJSON>(() => ({
+  protected readonly rawItemsResource = publicApiResource<TopSpecsContributions>(() => ({
     url: 'catalogue/top-specification-contributions',
     params: {language: this.#languageService.language},
   }));
 
   readonly #rawItemsData = computed(() => {
     if (!this.rawItemsResource.hasValue()) return undefined;
-    return (this.rawItemsResource.value().items ?? []).map((entry): RawSpecsCarItem => {
-      const item = new Item(itemFromJson(entry));
+    return this.rawItemsResource.value().items.map((item): RawSpecsCarItem => {
       return {
         acceptedPicturesCount: item.acceptedPicturesCount,
         canEditSpecs: item.canEditSpecs,
         categories: item.categories,
-        childsCounts: item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
-        contributorIds: (item.specsContributors ?? []).map((contributor) => contributor.userId),
+        childsCounts: convertChildsCounts(item.childsCounts),
+        contributorIds: item.specsContributors.map((contributor) => contributor.userId),
         description: item.description,
         design: item.design,
         details: {
@@ -61,7 +58,7 @@ export class IndexSpecsCars {
           ...cataloguePreviews(item.previewPictures, [...item.route, 'pictures']),
           largeFormat: false,
         },
-        produced: item.produced?.value,
+        produced: item.produced,
         producedExactly: item.producedExactly,
         specsRouterLink: item.specsRoute,
         twinsGroups: item.twins,
@@ -81,7 +78,7 @@ export class IndexSpecsCars {
     // A plain object rather than a Map: TransferState round-trips resource values through
     // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
     // enumerable properties, no toJSON), losing all entries.
-    stream: ({params: userIds}): Observable<Record<string, User.AsProtobufJSON>> => {
+    stream: ({params: userIds}): Observable<Record<string, User>> => {
       if (userIds.length === 0) {
         return of({});
       }

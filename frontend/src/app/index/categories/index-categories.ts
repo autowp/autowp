@@ -1,4 +1,4 @@
-import type {TopCategoriesList} from '@grpc/spec.pb';
+import type {TopCategoriesList} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -18,7 +18,7 @@ import {IndexCategoriesCategory} from './category/index-categories-category';
 export class IndexCategories {
   readonly #languageService = inject(LanguageService);
 
-  protected readonly resultResource = publicApiResource<TopCategoriesList.AsProtobufJSON>(() => ({
+  protected readonly resultResource = publicApiResource<TopCategoriesList>(() => ({
     url: 'categories/top',
     params: {language: this.#languageService.language},
   }));

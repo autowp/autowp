@@ -44,7 +44,7 @@ export class AccountBlacklist implements OnInit {
                 this.#toastService.handleError(error);
               },
             }),
-            map((response) => response.items ?? []),
+            map((response) => response.items),
           )
         : of(undefined),
   });

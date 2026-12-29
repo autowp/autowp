@@ -1,3 +1,4 @@
+import type {CommentsType} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {HttpErrorResponse} from '@angular/common/http';
@@ -14,7 +15,6 @@ import {
   untracked,
 } from '@angular/core';
 import {form, FormField, submit, validate} from '@angular/forms/signals';
-import {CommentsType} from '@grpc/spec.pb';
 import {AuthService} from '@services/auth-service';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {jsonFieldViolations} from '@utils/json-field-violations';
@@ -103,7 +103,7 @@ export class CommentsForm {
         const response = await firstValueFrom(
           this.#comments.add({
             ...payload,
-            typeId: CommentsType[owner.typeId],
+            typeId: owner.typeId,
             parentId: owner.parentId ?? '0',
             requestId: this.#key(payload),
           }),

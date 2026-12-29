@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/autowp/goautowp/api/pb"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/stretchr/testify/require"
 )
@@ -26,19 +27,17 @@ func (s *parentUpdateRecorder) UpdateItemParent(
 	return &pb.UpdateItemParentResponse{ItemParent: request.GetItemParent()}, nil
 }
 
-func TestItemParentJSONPatchBindsIDsAndPreservesOriginalTranslation(t *testing.T) {
+func TestItemParentJSONPatchBindsIDsAndTranslationRevision(t *testing.T) {
 	t.Parallel()
 
 	mux := runtime.NewServeMux()
 	server := &parentUpdateRecorder{}
 	require.NoError(t, pb.RegisterItemsHandlerServer(t.Context(), mux, server))
 
+	revision := util.TextRevision("Прежнее")
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPatch,
-		"/v3/items/17/parents/29", strings.NewReader(`{
-			"itemParent":{"translations":[{"language":"ru","name":""}]},
-			"previous":{"itemId":"17","parentId":"29","translations":[{"language":"ru","name":"Прежнее"}]},
-			"updateMask":"translations"
-		}`))
+		"/v3/items/17/parents/29?expectedRevisions%5Btranslations.ru%5D="+revision,
+		strings.NewReader(`{"translations":[{"language":"ru","name":""}]}`))
 	req.Header.Set("Content-Type", "application/json")
 
 	response := httptest.NewRecorder()
@@ -49,6 +48,6 @@ func TestItemParentJSONPatchBindsIDsAndPreservesOriginalTranslation(t *testing.T
 	require.Equal(t, []string{"translations"}, server.request.GetUpdateMask().GetPaths())
 	require.Len(t, server.request.GetItemParent().GetTranslations(), 1)
 	require.Empty(t, server.request.GetItemParent().GetTranslations()[0].GetName())
-	require.Len(t, server.request.GetPrevious().GetTranslations(), 1)
-	require.Equal(t, "Прежнее", server.request.GetPrevious().GetTranslations()[0].GetName())
+	require.Nil(t, server.request.GetPrevious())
+	require.Equal(t, map[string]string{"translations.ru": revision}, server.request.GetExpectedRevisions())
 }

@@ -3,7 +3,7 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -31,8 +31,8 @@ export class CategoriesIndex implements OnInit {
     stream: () =>
       this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               categoryPreview: true,
               descendantsCount: true,
               nameText: true,
@@ -40,13 +40,13 @@ export class CategoriesIndex implements OnInit {
             }),
             language: this.#languageService.language,
             order: ItemsRequest.Order.NAME,
-            options: new ItemListOptions({
+            options: ItemListOptions.create({
               noParent: true,
               typeId: ItemType.ITEM_TYPE_CATEGORY,
             }),
           }),
         )
-        .pipe(map((response) => response.items ?? [])),
+        .pipe(map((response) => response.items)),
   });
 
   protected readonly chunks = computed(() => {

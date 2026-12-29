@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Feedback as FeedbackBody, ReCaptchaConfig} from '@grpc/spec.pb';
+import type {Feedback as FeedbackBody, ReCaptchaConfig} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {HttpClient, HttpErrorResponse} from '@angular/common/http';
@@ -52,7 +52,7 @@ export class Feedback implements OnInit {
   // idle, so the site key isn't fetched on every page view, including the SSR pass that could
   // never render <re-captcha> anyway.
   protected readonly captchaRequired = signal(false);
-  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig.AsProtobufJSON>(() =>
+  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig>(() =>
     this.captchaRequired() ? {url: 'autowp/recaptcha-config'} : undefined,
   );
   protected readonly invalidParams = signal<InvalidParams>({});
@@ -108,7 +108,7 @@ export class Feedback implements OnInit {
       const active = () => !this.#destroyRef.destroyed && key === this.#key && account === this.#auth.account();
 
       try {
-        const feedback: FeedbackBody.AsProtobufJSON = {
+        const feedback: FeedbackBody = {
           captcha: this.captchaRequired() ? value.captcha : '',
           email: value.email,
           message: value.message,

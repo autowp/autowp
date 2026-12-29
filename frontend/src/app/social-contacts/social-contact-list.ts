@@ -1,4 +1,4 @@
-import type {UserContact} from '@grpc/spec.pb';
+import type {UserContact} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
@@ -19,7 +19,7 @@ interface RenderedContact {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SocialContactList {
-  readonly contacts = input<UserContact.AsProtobufJSON[]>([]);
+  readonly contacts = input<UserContact[]>([]);
 
   protected readonly rendered = computed<RenderedContact[]>(() =>
     this.contacts()

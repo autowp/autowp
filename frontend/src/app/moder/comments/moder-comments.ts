@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {CommentMessages, Item, User} from '@grpc/spec.pb';
+import type {CommentMessages, Item, User} from '@grpc/models';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 
 import {AsyncPipe} from '@angular/common';
@@ -7,7 +7,7 @@ import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@a
 import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {GetMessagesRequest, ModeratorAttention, PictureStatus} from '@grpc/spec.pb';
+import {GetMessagesRequest, ModeratorAttention, PictureStatus} from '@grpc/models';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
@@ -45,7 +45,7 @@ export class ModerComments implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #usersApi = inject(UsersApi);
 
-  protected readonly moderatorAttention = form(signal(String(ModeratorAttention.NONE)));
+  protected readonly moderatorAttention = form(signal<ModeratorAttention>(ModeratorAttention.NONE));
 
   protected readonly itemID = signal<null | string>(null);
   protected readonly itemQuery = form(signal(''));
@@ -77,12 +77,12 @@ export class ModerComments implements OnInit {
       const page = pageNumber(params.getAll('page'));
       const moderatorAttention =
         [ModeratorAttention.REQUIRED, ModeratorAttention.COMPLETE].find(
-          (value) => String(value) === params.get('moderator_attention'),
+          (value) => value === params.get('moderator_attention'),
         ) ?? ModeratorAttention.NONE;
-      this.moderatorAttention().value.set(String(moderatorAttention));
+      this.moderatorAttention().value.set(moderatorAttention);
       this.itemID.set(picturesOfItemID);
 
-      return this.#jsonApi.get<CommentMessages.AsProtobufJSON>('comments', {
+      return this.#jsonApi.get<CommentMessages>('comments', {
         fields: {isNew: true, preview: true, route: true, status: true},
         limit: 30,
         moderatorAttention,
@@ -98,7 +98,7 @@ export class ModerComments implements OnInit {
       this.journal.hasValue()
         ? this.journal
             .value()
-            .items?.map((comment) => comment.authorId)
+            .items.map((comment) => comment.authorId)
             .filter((id) => id !== '0')
         : undefined,
     stream: ({params}) => this.#userService.getUserMap$(params, {authenticated: true}),
@@ -192,14 +192,14 @@ export class ModerComments implements OnInit {
     });
   }
 
-  protected userFormatter(x: string | User.AsProtobufJSON) {
+  protected userFormatter(x: string | User) {
     return typeof x === 'string' ? x : x.name;
   }
 
   protected userOnSelect(e: NgbTypeaheadSelectItemEvent): void {
     // e.item is typed `any` by ng-bootstrap - usersDataSource above is the only source feeding
-    // this typeahead, and it resolves User.AsProtobufJSON[].
-    const selected = e.item as User.AsProtobufJSON;
+    // this typeahead, and it resolves User[].
+    const selected = e.item as User;
     e.preventDefault();
     this.userQuery().value.set(selected.name);
     void this.#router.navigate([], {

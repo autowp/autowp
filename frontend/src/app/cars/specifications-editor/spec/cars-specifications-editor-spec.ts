@@ -1,12 +1,12 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {AttrValuesResponse, Item, User} from '@grpc/spec.pb';
+import type {AttrValuesResponse, Item, User} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject, Injector, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {applyEach, disabled, form, FormField, submit, validate} from '@angular/forms/signals';
-import {AttrAttributeType, AttrUserValue, AttrValue, AttrValueValue} from '@grpc/spec.pb';
+import {AttrAttributeType, AttrUserValue, AttrValueValue} from '@grpc/models';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AttributeValuesApi} from '@services/attribute-values-api';
 import {AuthService} from '@services/auth-service';
@@ -39,8 +39,8 @@ export interface APIAttrAttributeInSpecEditor extends AttrAttributeTreeItem {
 }
 
 interface AttrUserValueWithUser {
-  user$: Observable<null | User.AsProtobufJSON>;
-  userValue: AttrUserValue.AsProtobufJSON;
+  user$: Observable<null | User>;
+  userValue: AttrUserValue;
 }
 
 interface ListOption {
@@ -138,7 +138,7 @@ export class CarsSpecificationsEditorSpec {
         )
         .pipe(
           map(({attributes, itemId, response}) => {
-            const currentUserValues = new Map((response.items ?? []).map((value) => [value.attributeId, value]));
+            const currentUserValues = new Map(response.items.map((value) => [value.attributeId, value]));
             return {attributes, itemId, currentUserValues};
           }),
           map(({attributes, currentUserValues, itemId}): SpecEditor => {
@@ -209,31 +209,12 @@ export class CarsSpecificationsEditorSpec {
       item === null
         ? of(undefined)
         : this.#jsonApi
-            .get<AttrValuesResponse.AsProtobufJSON>('attrs/values', {
+            .get<AttrValuesResponse>('attrs/values', {
               itemId: item.id,
               language: this.#languageService.language,
               zoneId: item.attrZoneId,
             })
-            .pipe(
-              map((response) => {
-                const values = new Map<string, AttrValue>();
-                for (const value of response.items ?? []) {
-                  values.set(
-                    value.attributeId,
-                    new AttrValue({
-                      ...value,
-                      value: value.value
-                        ? {
-                            ...value.value,
-                            type: AttrAttributeType.Id[value.value.type as keyof typeof AttrAttributeType.Id],
-                          }
-                        : undefined,
-                    }),
-                  );
-                }
-                return values;
-              }),
-            ),
+            .pipe(map((response) => new Map(response.items.map((value) => [value.attributeId, value])))),
   });
 
   protected readonly userValuesResource = rxResource({
@@ -251,7 +232,7 @@ export class CarsSpecificationsEditorSpec {
             .pipe(
               map((response) => {
                 const uv = new Map<string, AttrUserValueWithUser[]>();
-                this.applyUserValues(uv, response.items ?? []);
+                this.applyUserValues(uv, response.items);
                 return uv;
               }),
             ),
@@ -270,7 +251,7 @@ export class CarsSpecificationsEditorSpec {
       this.#attrsService.getListOptions$(undefined).pipe(
         map((response) => {
           const options = new Map<string, ListOption[]>();
-          for (const [attributeId, items] of groupBy(response.items ?? [], (item) => item.attributeId)) {
+          for (const [attributeId, items] of groupBy(response.items, (item) => item.attributeId)) {
             const children = groupBy(items, (item) => item.parentId);
             const flat: ListOption[] = [{id: '', name: '—'}];
             const append = (parentId: string, prefix: string): void => {
@@ -287,7 +268,7 @@ export class CarsSpecificationsEditorSpec {
       ),
   });
 
-  private applyUserValues(userValues: Map<string, AttrUserValueWithUser[]>, items: AttrUserValue.AsProtobufJSON[]) {
+  private applyUserValues(userValues: Map<string, AttrUserValueWithUser[]>, items: AttrUserValue[]) {
     for (const userValue of items) {
       const v: AttrUserValueWithUser = {user$: this.#userService.getUser$(userValue.userId), userValue};
       const values = userValues.get(userValue.attributeId);
@@ -317,10 +298,10 @@ export class CarsSpecificationsEditorSpec {
       });
       if (!changes.length) return;
       const items = changes.map((row) => {
-        const value = new AttrValueValue({type: row.type, isEmpty: row.notApplicable});
+        const value = AttrValueValue.create({type: row.type, isEmpty: row.notApplicable});
         if (row.notApplicable) {
           value.valid = true;
-          return new AttrUserValue({attributeId: row.id, itemId: model.itemId, value});
+          return AttrUserValue.create({attributeId: row.id, itemId: model.itemId, value});
         }
         switch (row.type) {
           case AttrAttributeType.Id.BOOLEAN:
@@ -346,10 +327,10 @@ export class CarsSpecificationsEditorSpec {
             value.valid = row.value !== '';
             break;
         }
-        return new AttrUserValue({attributeId: row.id, itemId: model.itemId, value});
+        return AttrUserValue.create({attributeId: row.id, itemId: model.itemId, value});
       });
       try {
-        await firstValueFrom(this.#valuesApi.save(items.map((item) => item.toProtobufJSON())));
+        await firstValueFrom(this.#valuesApi.save(items));
         if (this.item().id === model.itemId) {
           this.formResource.reload();
           this.valuesResource.reload();

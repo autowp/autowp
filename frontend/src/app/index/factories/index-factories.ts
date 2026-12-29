@@ -1,4 +1,4 @@
-import type {TopFactoriesList} from '@grpc/spec.pb';
+import type {TopFactoriesList} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -17,7 +17,7 @@ import {IndexFactoriesFactory} from './factory/index-factories-factory';
 export class IndexFactories {
   readonly #languageService = inject(LanguageService);
 
-  protected readonly factoriesResource = publicApiResource<TopFactoriesList.AsProtobufJSON>(() => ({
+  protected readonly factoriesResource = publicApiResource<TopFactoriesList>(() => ({
     url: 'factories/top',
     params: {language: this.#languageService.language},
   }));

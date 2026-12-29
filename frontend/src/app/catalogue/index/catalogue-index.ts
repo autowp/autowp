@@ -1,4 +1,4 @@
-import type {BrandSections, Item, ItemLink} from '@grpc/spec.pb';
+import type {BrandSections, Item, ItemLink} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
@@ -11,6 +11,7 @@ import {
   ItemParentCacheListOptions,
   ItemsRequest,
   ItemType,
+  ModeratorAttention,
   PictureFields,
   PictureItemFields,
   PictureItemListOptions,
@@ -18,7 +19,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
@@ -57,6 +58,7 @@ export class CatalogueIndex {
   readonly #itemsApi = inject(ItemsApi);
   readonly #languageService = inject(LanguageService);
   readonly #picturesApi = inject(PicturesApi);
+  protected readonly ModeratorAttention = ModeratorAttention;
 
   protected readonly ItemType = ItemType;
 
@@ -98,7 +100,7 @@ export class CatalogueIndex {
         return notFoundError();
       }
 
-      const fields = new ItemFields({
+      const fields = ItemFields.create({
         descendantTwinsGroupsCount: true,
         description: true,
         fullName: true,
@@ -116,12 +118,12 @@ export class CatalogueIndex {
 
       return this.#itemsApi
         .list(
-          new ItemsRequest({
+          ItemsRequest.create({
             fields,
             language: this.#languageService.language,
             limit: 1,
             skipPaginator: true,
-            options: new ItemListOptions({
+            options: ItemListOptions.create({
               catname,
               typeId: ItemType.ITEM_TYPE_BRAND,
             }),
@@ -129,7 +131,7 @@ export class CatalogueIndex {
         )
         .pipe(
           switchMap((response) => {
-            const first = response.items?.[0];
+            const first = response.items[0];
             if (!first) {
               return notFoundError();
             }
@@ -157,13 +159,13 @@ export class CatalogueIndex {
     stream: ({params: brand}) =>
       this.#picturesApi
         .getPictures(
-          new PicturesRequest({
+          PicturesRequest.create({
             language: this.#languageService.language,
             limit: 1,
-            options: new PictureListOptions({
+            options: PictureListOptions.create({
               acceptedInDays: RECENT_PICTURES_ACCEPTED_IN_DAYS,
-              pictureItem: new PictureItemListOptions({
-                itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: brand.id}),
+              pictureItem: PictureItemListOptions.create({
+                itemParentCacheAncestor: ItemParentCacheListOptions.create({parentId: brand.id}),
               }),
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
@@ -179,10 +181,10 @@ export class CatalogueIndex {
     stream: ({params: brand}) =>
       this.#details.links({itemId: brand.id}).pipe(
         map((response) => {
-          const official: ItemLink.AsProtobufJSON[] = [];
-          const club: ItemLink.AsProtobufJSON[] = [];
-          const other: ItemLink.AsProtobufJSON[] = [];
-          (response.items ?? []).forEach((item) => {
+          const official: ItemLink[] = [];
+          const club: ItemLink[] = [];
+          const other: ItemLink[] = [];
+          response.items.forEach((item) => {
             switch (item.type) {
               case 'club':
                 club.push(item);
@@ -206,34 +208,34 @@ export class CatalogueIndex {
     stream: ({params: brand}) =>
       this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               nameHtml: true,
               nameText: true,
-              pictureItems: new PictureItemsRequest({
-                fields: new PictureItemFields({
-                  picture: new PicturesRequest({
-                    fields: new PictureFields({thumbMedium: true}),
-                    options: new PictureListOptions({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
+              pictureItems: PictureItemsRequest.create({
+                fields: PictureItemFields.create({
+                  picture: PicturesRequest.create({
+                    fields: PictureFields.create({thumbMedium: true}),
+                    options: PictureListOptions.create({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
                   }),
                 }),
                 limit: 1,
-                options: new PictureItemListOptions({
-                  pictures: new PictureListOptions({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
+                options: PictureItemListOptions.create({
+                  pictures: PictureListOptions.create({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
                 }),
                 order: PictureItemsRequest.Order.ORDER_LIKES,
               }),
             }),
             language: this.#languageService.language,
             limit: 4,
-            options: new ItemListOptions({
-              descendant: new ItemParentCacheListOptions({
-                itemParentCacheAncestorByItemId: new ItemParentCacheListOptions({
-                  itemsByParentId: new ItemListOptions({id: brand.id}),
+            options: ItemListOptions.create({
+              descendant: ItemParentCacheListOptions.create({
+                itemParentCacheAncestorByItemId: ItemParentCacheListOptions.create({
+                  itemsByParentId: ItemListOptions.create({id: brand.id}),
                 }),
               }),
-              pictureItems: new PictureItemListOptions({
-                pictures: new PictureListOptions({
+              pictureItems: PictureItemListOptions.create({
+                pictures: PictureListOptions.create({
                   status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                 }),
               }),
@@ -241,11 +243,7 @@ export class CatalogueIndex {
             }),
           }),
         )
-        .pipe(
-          map((response) =>
-            (response.items ?? []).map((item) => ({item, picture: item.pictureItems?.items?.[0]?.picture})),
-          ),
-        ),
+        .pipe(map((response) => response.items.map((item) => ({item, picture: item.pictureItems?.items[0]?.picture})))),
   });
 
   protected readonly sectionsResource = rxResource({
@@ -253,13 +251,13 @@ export class CatalogueIndex {
     params: () => this.brandData(),
     stream: ({params: brand}) =>
       this.#jsonApi
-        .getPublic<BrandSections.AsProtobufJSON>(`brands/${encodeURIComponent(brand.id)}/sections`, {
+        .getPublic<BrandSections>(`brands/${encodeURIComponent(brand.id)}/sections`, {
           language: this.#languageService.language,
         })
         .pipe(
           map((response) =>
-            (response.sections ?? []).map((section) => ({
-              halfChunks: chunk(section.groups ?? [], 2).map((halfChunk) => chunk(halfChunk, 2)),
+            response.sections.map((section) => ({
+              halfChunks: chunk(section.groups, 2).map((halfChunk) => chunk(halfChunk, 2)),
               name: getCatalogueSectionsTranslation(section.name),
               routerLink: section.routerLink,
             })),

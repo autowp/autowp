@@ -1,4 +1,4 @@
-import type {DonationsTransactionsResponse} from '@grpc/spec.pb';
+import type {DonationsTransactionsResponse} from '@grpc/models';
 
 import {CurrencyPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
@@ -29,12 +29,12 @@ export class IndexDonate {
   protected readonly goal = 2500;
   readonly #monthlyCharge = 161.88;
 
-  protected readonly transactions = publicApiResource<DonationsTransactionsResponse.AsProtobufJSON>(() => ({
+  protected readonly transactions = publicApiResource<DonationsTransactionsResponse>(() => ({
     url: 'donations/transactions',
   }));
   protected readonly state = computed(() => {
     if (!this.transactions.hasValue()) return undefined;
-    const operations = (this.transactions.value().items ?? []).flatMap((operation) => {
+    const operations = this.transactions.value().items.flatMap((operation) => {
       const rate = rates[operation.currency];
       return rate === undefined ? [] : [{operation, normalizedSum: (rate * operation.sum) / 100}];
     });

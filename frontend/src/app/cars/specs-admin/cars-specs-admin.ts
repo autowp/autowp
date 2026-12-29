@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {AttrUserValue, User} from '@grpc/spec.pb';
+import type {AttrUserValue, User} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {DatePipe} from '@angular/common';
@@ -27,8 +27,8 @@ interface AttrUserValueListItem {
   key: string;
   path: string[];
   unitAbbr: null | string | undefined;
-  user: null | User.AsProtobufJSON;
-  userValue: AttrUserValue.AsProtobufJSON;
+  user: null | User;
+  userValue: AttrUserValue;
 }
 
 @Component({
@@ -85,7 +85,7 @@ export class CarsSpecsAdmin implements OnInit {
         })
         .pipe(
           switchMap((response) => {
-            const rows = response.items ?? [];
+            const rows = response.items;
             if (rows.length === 0) {
               return of({items: [] as AttrUserValueListItem[]});
             }
@@ -96,7 +96,7 @@ export class CarsSpecsAdmin implements OnInit {
 
   protected readonly errorMessage = errorMessage;
 
-  #mapUserValue(userValue: AttrUserValue.AsProtobufJSON): Observable<AttrUserValueListItem> {
+  #mapUserValue(userValue: AttrUserValue): Observable<AttrUserValueListItem> {
     const attr$ = this.#attrsService.getAttribute$(userValue.attributeId);
     return forkJoin([
       this.#attrsService.getPath$(userValue.attributeId),

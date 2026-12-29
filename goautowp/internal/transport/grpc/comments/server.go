@@ -174,7 +174,14 @@ func (s *Server) UpdateComment(ctx context.Context, in *pb.UpdateCommentRequest)
 		return nil, grpcerrors.FieldViolations(fvs)
 	}
 
-	updated, err := s.repository.UpdateMessage(ctx, comment.GetId(), userCtx.UserID, message, in.GetExpectedText())
+	revision := in.GetExpectedTextRevision()
+	if revision == "" {
+		revision = util.TextRevision(in.GetExpectedText())
+	} else if in.GetExpectedText() != "" {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	updated, err := s.repository.UpdateMessage(ctx, comment.GetId(), userCtx.UserID, message, revision)
 	if err != nil {
 		return nil, commentWriteError(err)
 	}

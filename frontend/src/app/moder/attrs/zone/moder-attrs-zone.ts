@@ -1,4 +1,4 @@
-import type {AttrZone, AttrZoneAttributesResponse} from '@grpc/spec.pb';
+import type {AttrZone, AttrZoneAttributesResponse} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
@@ -58,11 +58,9 @@ export class ModerAttrsZone {
   protected readonly zoneAttributes$ = this.#zoneID$.pipe(
     switchMap((zoneID) =>
       zoneID
-        ? this.#jsonApi.getPublic<AttrZoneAttributesResponse.AsProtobufJSON>(
-            `attrs/zones/${encodeURIComponent(zoneID)}/attributes`,
-          )
+        ? this.#jsonApi.getPublic<AttrZoneAttributesResponse>(`attrs/zones/${encodeURIComponent(zoneID)}/attributes`)
         : EMPTY,
     ),
-    map((response) => new Map((response.items ?? []).map((item, index) => [item.attributeId, index]))),
+    map((response) => new Map(response.items.map((item, index) => [item.attributeId, index]))),
   );
 }

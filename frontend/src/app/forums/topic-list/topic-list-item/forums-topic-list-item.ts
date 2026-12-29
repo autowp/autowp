@@ -1,9 +1,9 @@
-import type {Topic, User} from '@grpc/spec.pb';
+import type {Topic, User} from '@grpc/models';
 
 import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {CommentsType} from '@grpc/spec.pb';
+import {CommentsType} from '@grpc/models';
 import {PastTimeIndicator} from '@utils/past-time-indicator/past-time-indicator';
 import {CommentsApi} from 'app/comments/comments-api';
 import {ForumsApi} from 'app/forums/forums-api';
@@ -28,15 +28,15 @@ export class ForumsTopicListItem {
   readonly #comments = inject(CommentsApi);
   readonly #toastService = inject(ToastsService);
   readonly #forumsApi = inject(ForumsApi);
-  readonly authors = input<Map<string, User.AsProtobufJSON>>();
-  readonly topic = input.required<Topic.AsProtobufJSON>();
+  readonly authors = input<Map<string, User>>();
+  readonly topic = input.required<Topic>();
   readonly refreshing = input(false);
   readonly showSubscribe = input(false);
   readonly forumAdmin = input(false);
 
   protected readonly pending = signal(false);
   readonly stale = output();
-  readonly #conflicted = signal<Topic.AsProtobufJSON | undefined>(undefined);
+  readonly #conflicted = signal<Topic | undefined>(undefined);
   protected readonly busy = computed(() => this.pending() || this.refreshing() || this.#conflicted() === this.topic());
   readonly changed = output<TopicChange>();
   protected readonly createdAt = computed(() => this.topic().createTime);

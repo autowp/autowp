@@ -15,6 +15,7 @@ import (
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
 	pictureshttp "github.com/autowp/goautowp/internal/transport/http/pictures"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -677,7 +678,8 @@ func TestParentEditAtomic(t *testing.T) {
 	require.Equal(t, "custom", result.GetItemParent().GetCatname())
 	require.Equal(t, fr.GetName(), parentName(result.GetItemParent(), "fr"))
 
-	req.Previous = initial
+	req.Previous = nil
+	req.ExpectedRevisions = map[string]string{"translations.de": util.TextRevision(parentName(initial, "de"))}
 	req.UpdateMask.Paths = []string{"translations"}
 	req.ItemParent.Translations = []*pb.ItemParentLanguage{{Language: "de", Name: "Das Auto"}}
 	result, err = client.UpdateItemParent(ctx, req)
@@ -685,6 +687,10 @@ func TestParentEditAtomic(t *testing.T) {
 	require.Equal(t, "custom", result.GetItemParent().GetCatname())
 	require.Equal(t, fr.GetName(), parentName(result.GetItemParent(), "fr"))
 
+	req.ExpectedRevisions = map[string]string{
+		"type":            util.TextRevision(initial.GetType().String()),
+		"translations.fr": util.TextRevision(parentName(initial, "fr")),
+	}
 	req.ItemParent.Translations = []*pb.ItemParentLanguage{{Language: "fr", Name: "Stale"}}
 	req.ItemParent.Type = pb.ItemParentType_ITEM_TYPE_SPORT
 	req.UpdateMask.Paths = []string{"type", "translations"}

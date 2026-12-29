@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {AboutDataResponse, User} from '@grpc/spec.pb';
+import type {AboutDataResponse, User} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {DecimalPipe, NgTemplateOutlet} from '@angular/common';
@@ -99,7 +99,7 @@ export class About implements OnInit {
   protected readonly version = versionJson;
   protected readonly aboutText = aboutText;
 
-  protected readonly aboutResource = publicApiResource<AboutDataResponse.AsProtobufJSON>(() => ({url: 'project'}));
+  protected readonly aboutResource = publicApiResource<AboutDataResponse>(() => ({url: 'project'}));
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so usersResource's params() below doesn't blow up on a non-NOT_FOUND
@@ -116,7 +116,7 @@ export class About implements OnInit {
     // A plain object rather than a Map: TransferState round-trips resource values through
     // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
     // enumerable properties, no toJSON), losing all entries.
-    stream: ({params: about}): Observable<Record<string, User.AsProtobufJSON>> => {
+    stream: ({params: about}): Observable<Record<string, User>> => {
       // Fetched into a fresh array rather than pushing onto about.contributors directly - that
       // would mutate the resource's own value and leak the developer/translators into the
       // contributors list below, which already shows them separately.
@@ -133,7 +133,7 @@ export class About implements OnInit {
     },
   });
 
-  protected readonly users = computed<Record<string, User.AsProtobufJSON>>(() =>
+  protected readonly users = computed<Record<string, User>>(() =>
     this.usersResource.hasValue() ? this.usersResource.value() : {},
   );
 

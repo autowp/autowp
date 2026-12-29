@@ -1,4 +1,4 @@
-import type {DfDistance, Item, Picture, PictureItem, User} from '@grpc/spec.pb';
+import type {DfDistance, Item, Picture, PictureItem, User} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, DatePipe} from '@angular/common';
@@ -6,13 +6,12 @@ import {ChangeDetectionStrategy, Component, computed, inject, linkedSignal, sign
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, maxLength, submit, validate} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
-import {Date as GrpcDate} from '@grpc/google/type/date.pb';
 import {
   CreatePictureItemRequest,
   DeletePictureItemRequest,
   DfDistanceFields,
   DfDistanceRequest,
+  CalendarDate,
   ItemFields,
   ItemListOptions,
   ItemParentCacheFields,
@@ -29,7 +28,8 @@ import {
   PicturesRequest,
   PictureStatus,
   SetPictureItemItemIDRequest,
-} from '@grpc/spec.pb';
+  Code as StatusCode,
+} from '@grpc/models';
 import {
   NgbDropdown,
   NgbDropdownMenu,
@@ -52,9 +52,9 @@ import {browserWindow} from '@utils/browser-window';
 import {pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
 import {maxCodePoints} from '@utils/max-code-points';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
+import {timestampToDate} from '@utils/timestamp';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
 import {hasJsonStatus, isNotFoundError, notFoundError} from 'app/api-error';
 import {MarkdownEdit} from 'app/markdown-edit/markdown-edit/markdown-edit';
@@ -99,9 +99,9 @@ function validDay(year: number, month: number, day: number): boolean {
 }
 
 function similarFields() {
-  return new DfDistanceRequest({
-    fields: new DfDistanceFields({
-      dstPicture: new PicturesRequest({fields: new PictureFields({thumbMedium: true})}),
+  return DfDistanceRequest.create({
+    fields: DfDistanceFields.create({
+      dstPicture: PicturesRequest.create({fields: PictureFields.create({thumbMedium: true})}),
     }),
     limit: 1,
   });
@@ -148,6 +148,7 @@ export class ModerPicturesItem {
   readonly #modalService = inject(NgbModal);
   readonly #window = browserWindow();
 
+  protected readonly timestampToDate = timestampToDate;
   protected readonly replaceLoading = signal(false);
   protected readonly pictureItemLoading = signal(false);
   protected readonly similarLoading = signal(false);
@@ -186,14 +187,15 @@ export class ModerPicturesItem {
     );
     disabled(path, {when: () => this.specialNameLoading()});
   });
-  readonly #licenseModel = signal({license: '0', sourceUrl: ''});
+  readonly #licenseModel = signal<{license: PictureLicense; sourceUrl: string}>({
+    license: PictureLicense.PICTURE_LICENSE_UNKNOWN,
+    sourceUrl: '',
+  });
   protected readonly licenseForm = form(this.#licenseModel, (path) => {
     maxCodePoints(path.sourceUrl, 500);
     disabled(path, {when: () => this.licenseLoading()});
   });
-  protected readonly selectedLicense = computed(() =>
-    numericEnumValue(PictureLicense, Number(this.#licenseModel().license), PictureLicense.PICTURE_LICENSE_UNKNOWN),
-  );
+  protected readonly selectedLicense = computed(() => this.#licenseModel().license);
 
   readonly #copyrightsModel = signal('');
   protected readonly copyrightsForm = form(this.#copyrightsModel, (path) => {
@@ -208,8 +210,8 @@ export class ModerPicturesItem {
         !/^[1-9]\d*$/u.test(id)
           ? notFoundError()
           : this.#picturesApi.getPicture(
-              new PicturesRequest({
-                fields: new PictureFields({
+              PicturesRequest.create({
+                fields: PictureFields.create({
                   acceptedCount: true,
                   copyrights: true,
                   dfDistance: similarFields(),
@@ -217,21 +219,21 @@ export class ModerPicturesItem {
                   image: true,
                   isLast: true,
                   moderVoted: true,
-                  pictureItem: new PictureItemsRequest({
-                    fields: new PictureItemFields({
-                      item: new ItemsRequest({
-                        fields: new ItemFields({
+                  pictureItem: PictureItemsRequest.create({
+                    fields: PictureItemFields.create({
+                      item: ItemsRequest.create({
+                        fields: ItemFields.create({
                           nameHtml: true,
                         }),
                       }),
-                      itemParentCacheAncestor: new ItemParentCacheRequest({
-                        fields: new ItemParentCacheFields({
-                          parentItem: new ItemsRequest({
-                            fields: new ItemFields({nameHtml: true}),
+                      itemParentCacheAncestor: ItemParentCacheRequest.create({
+                        fields: ItemParentCacheFields.create({
+                          parentItem: ItemsRequest.create({
+                            fields: ItemFields.create({nameHtml: true}),
                           }),
                         }),
-                        options: new ItemParentCacheListOptions({
-                          itemsByParentId: new ItemListOptions({
+                        options: ItemParentCacheListOptions.create({
+                          itemsByParentId: ItemListOptions.create({
                             typeId: ItemType.ITEM_TYPE_BRAND,
                           }),
                         }),
@@ -239,15 +241,15 @@ export class ModerPicturesItem {
                     }),
                   }),
                   pictureModerVotes: true,
-                  replaceable: new PicturesRequest(),
+                  replaceable: PicturesRequest.create(),
                   rights: true,
-                  siblings: new PicturesRequest({fields: new PictureFields({nameText: true})}),
+                  siblings: PicturesRequest.create({fields: PictureFields.create({nameText: true})}),
                   specialName: true,
                   thumbMedium: true,
                   views: true,
                 }),
                 language: this.#languageService.language,
-                options: new PictureListOptions({id}),
+                options: PictureListOptions.create({id}),
               }),
             ),
       ).pipe(
@@ -335,9 +337,9 @@ export class ModerPicturesItem {
     params: this.#hiddenMatch,
     stream: ({params: id}) =>
       this.#picturesApi.getPicture(
-        new PicturesRequest({
-          options: new PictureListOptions({id}),
-          fields: new PictureFields({dfDistance: similarFields()}),
+        PicturesRequest.create({
+          options: PictureListOptions.create({id}),
+          fields: PictureFields.create({dfDistance: similarFields()}),
         }),
       ),
   });
@@ -363,7 +365,7 @@ export class ModerPicturesItem {
   protected readonly banForm = createBanForm();
 
   protected readonly licenseOptions: {label: string; value: PictureLicense}[] = pictureLicenseOptions.map((value) => ({
-    label: getPictureLicenseTranslation(value.toString()),
+    label: getPictureLicenseTranslation(value),
     value,
   }));
 
@@ -392,7 +394,7 @@ export class ModerPicturesItem {
     }
   }
 
-  protected getUser$(id: string): Observable<null | User.AsProtobufJSON> {
+  protected getUser$(id: string): Observable<null | User> {
     return this.#userService.getUser$(id, {authenticated: true});
   }
 
@@ -417,7 +419,7 @@ export class ModerPicturesItem {
     if (!previous || previous.copyrights === this.#copyrightsModel()) this.#copyrightsModel.set(picture.copyrights);
     const draft = this.#licenseModel();
     this.#licenseModel.set({
-      license: previous && String(previous.license) !== draft.license ? draft.license : String(picture.license),
+      license: previous && previous.license !== draft.license ? draft.license : picture.license,
       sourceUrl: previous && previous.sourceUrl !== draft.sourceUrl ? draft.sourceUrl : picture.sourceUrl,
     });
     this.#loaded = picture;
@@ -425,7 +427,7 @@ export class ModerPicturesItem {
 
   private hasItem(type: PictureItemType): boolean {
     const id = this.lastItem()?.id;
-    return !!this.picture()?.pictureItems?.items?.some((item) => item.itemId === id && item.type === type);
+    return !!this.picture()?.pictureItems?.items.some((item) => item.itemId === id && item.type === type);
   }
 
   private rememberItem(id: string) {
@@ -456,7 +458,7 @@ export class ModerPicturesItem {
     void this.changeLink(
       id,
       this.#picturesApi.createPictureItem(
-        new CreatePictureItemRequest({
+        CreatePictureItemRequest.create({
           itemId: item.id,
           pictureId: id,
           type,
@@ -470,7 +472,7 @@ export class ModerPicturesItem {
     void this.changeLink(
       id,
       this.#picturesApi.setPictureItemItemID(
-        new SetPictureItemItemIDRequest({
+        SetPictureItemItemIDRequest.create({
           itemId: srcItemId,
           newItemId: dstItemId,
           pictureId: id,
@@ -485,7 +487,7 @@ export class ModerPicturesItem {
     void this.changeLink(
       item.pictureId,
       this.#picturesApi.deletePictureItem(
-        new DeletePictureItemRequest({
+        DeletePictureItemRequest.create({
           itemId: item.itemId,
           pictureId: item.pictureId,
           type: item.type,
@@ -518,7 +520,7 @@ export class ModerPicturesItem {
       .subscribe({
         next: () => {
           if (patch.specialName !== undefined) picture.specialName = patch.specialName;
-          if (patch.takenDate) picture.takenDate = new GrpcDate(patch.takenDate);
+          if (patch.takenDate) picture.takenDate = CalendarDate.create(patch.takenDate);
           this.specialNameLoading.set(false);
         },
       });
@@ -549,7 +551,7 @@ export class ModerPicturesItem {
   }
 
   protected licenseNeedsSource(license: PictureLicense, sourceUrl: string): boolean {
-    return pictureLicenseRequiresSourceUrl(license.toString()) && sourceUrl.trim() === '';
+    return pictureLicenseRequiresSourceUrl(license) && sourceUrl.trim() === '';
   }
 
   protected showLicenseHelp(): void {

@@ -10,6 +10,6 @@
     "@angular/language-service",
     "@crowdin/cli",
     // ../protoc.sh selects the pinned generator by its executable path.
-    "@ngx-grpc/protoc-gen-ng"
+    "@bufbuild/protoc-gen-es"
   ]
 }

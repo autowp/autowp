@@ -14,7 +14,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
@@ -69,13 +69,13 @@ export class CategoriesCategoryItem {
     stream: ({params: {category, current, page, pathCatnames}}) =>
       this.#parentsApi
         .getItemParents(
-          new ItemParentsRequest({
-            fields: new ItemParentFields({
+          ItemParentsRequest.create({
+            fields: ItemParentFields.create({
               item: categoryItemFields(),
             }),
             language: this.#languageService.language,
             limit: 10,
-            options: new ItemParentListOptions({
+            options: ItemParentListOptions.create({
               parentId: current.id,
             }),
             order: ItemParentsRequest.Order.CATEGORIES_FIRST,
@@ -84,7 +84,7 @@ export class CategoriesCategoryItem {
         )
         .pipe(
           map((response) => ({
-            items: (response.items ?? []).map((itemParent) => ({
+            items: response.items.map((itemParent) => ({
               item: itemParent,
               parentRouterLink: [
                 '/category',
@@ -121,12 +121,12 @@ export class CategoriesCategoryItem {
     stream: ({params: {category, current, pathCatnames}}) => {
       return this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({nameText: true, thumbMedium: true}),
+          PicturesRequest.create({
+            fields: PictureFields.create({nameText: true, thumbMedium: true}),
             language: this.#languageService.language,
             limit: 4,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
+            options: PictureListOptions.create({
+              pictureItem: PictureItemListOptions.create({
                 itemId: current.id,
                 typeId: PictureItemType.PICTURE_ITEM_CONTENT,
               }),
@@ -136,7 +136,7 @@ export class CategoriesCategoryItem {
         )
         .pipe(
           map((response) =>
-            (response.items ?? []).map((picture) => ({
+            response.items.map((picture) => ({
               picture,
               route: ['/category', category.catname, ...pathCatnames, 'pictures', picture.identity],
             })),

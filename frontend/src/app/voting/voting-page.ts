@@ -1,4 +1,4 @@
-import type {Voting, VotingVariant} from '@grpc/spec.pb';
+import type {Voting, VotingVariant} from '@grpc/models';
 
 import {DatePipe} from '@angular/common';
 import {HttpClient, HttpErrorResponse, httpResource, HttpStatusCode} from '@angular/common/http';
@@ -6,7 +6,7 @@ import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSign
 import {toSignal} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType} from '@grpc/spec.pb';
+import {CommentsType} from '@grpc/models';
 import {NgbModal, NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {API_ORIGIN} from '@services/api-origin';
 import {authenticatedParams, AuthService} from '@services/auth-service';
@@ -65,7 +65,7 @@ export class VotingPage {
     authenticatedParams(this.#auth.authenticated(), {id: this.#votingID(), account: this.#auth.account()}),
   );
 
-  protected readonly votingResource = httpResource<Voting.AsProtobufJSON>(() => {
+  protected readonly votingResource = httpResource<Voting>(() => {
     const request = this.#request();
     return request?.id ? {url: this.#api + '/api/v3/votings/' + request.id, transferCache: false} : undefined;
   });
@@ -73,17 +73,20 @@ export class VotingPage {
   // Keep the last server snapshot if refreshing the results fails after a confirmed vote.
   protected readonly submitted = linkedSignal({
     source: this.#request,
-    computation: (): undefined | Voting.AsProtobufJSON => undefined,
+    computation: (): undefined | Voting => undefined,
   });
-  protected readonly poll = computed(() =>
-    this.votingResource.hasValue() ? this.votingResource.value() : this.submitted(),
-  );
+  protected readonly poll = computed(() => {
+    const poll = this.votingResource.hasValue() ? this.votingResource.value() : this.submitted();
+    return (
+      poll && {...poll, variants: poll.variants.map((variant) => ({...variant, percent: Number(variant.percent)}))}
+    );
+  });
 
   readonly #voteModel = linkedSignal(() => ({
     account: this.#auth.account(),
     id: this.#votingID(),
     selected: '',
-    variants: (this.votingResource.hasValue() ? (this.votingResource.value().variants ?? []) : []).map((variant) => ({
+    variants: (this.votingResource.hasValue() ? this.votingResource.value().variants : []).map((variant) => ({
       id: variant.id,
       selected: false,
     })),
@@ -141,7 +144,7 @@ export class VotingPage {
     });
   }
 
-  protected vote(voting: Voting.AsProtobufJSON): void {
+  protected vote(voting: Voting): void {
     const request = this.#request();
     if (!request?.authenticated || this.submitted() || !this.isVariantSelected(voting)) return;
     void submit(this.voteForm, async () => {
@@ -177,20 +180,20 @@ export class VotingPage {
     });
   }
 
-  protected beginDate(voting: Voting.AsProtobufJSON): Date | undefined {
+  protected beginDate(voting: Voting): Date | undefined {
     return voting.beginDate ? new Date(voting.beginDate) : undefined;
   }
 
-  protected endDate(voting: Voting.AsProtobufJSON): Date | undefined {
+  protected endDate(voting: Voting): Date | undefined {
     return voting.endDate ? new Date(voting.endDate) : undefined;
   }
 
-  protected isVariantSelected(voting: Voting.AsProtobufJSON): boolean {
+  protected isVariantSelected(voting: Voting): boolean {
     const model = this.#voteModel();
     return voting.multivariant ? model.variants.some((variant) => variant.selected) : Number(model.selected) > 0;
   }
 
-  protected showWhoVoted(variant: VotingVariant.AsProtobufJSON): void {
+  protected showWhoVoted(variant: VotingVariant): void {
     const modalRef = this.#modalService.open(VotingVotes, {
       centered: true,
       size: 'lg',

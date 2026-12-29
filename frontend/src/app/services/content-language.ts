@@ -1,4 +1,4 @@
-import type {ContentLanguages} from '@grpc/spec.pb';
+import type {ContentLanguages} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
@@ -10,7 +10,7 @@ export class ContentLanguageService {
   readonly #jsonApi = inject(JsonApi);
 
   public readonly languages$: Observable<string[]> = this.#jsonApi
-    .getPublic<ContentLanguages.AsProtobufJSON>('catalogue/languages')
+    .getPublic<ContentLanguages>('catalogue/languages')
     .pipe(
       map((response) => response.languages),
       shareReplay({bufferSize: 1, refCount: false}),

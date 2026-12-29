@@ -9,6 +9,7 @@ import (
 
 	"github.com/autowp/goautowp/api/pb"
 	authn "github.com/autowp/goautowp/internal/auth"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
@@ -31,7 +32,11 @@ func TestCommentJSONEdit(t *testing.T) {
 	router, err := cnt.PublicRouter(ctx)
 	require.NoError(t, err)
 
-	path := fmt.Sprintf("/api/v3/comments/%d", comment.GetId())
+	path := fmt.Sprintf(
+		"/api/v3/comments/%d?expectedTextRevision=%s",
+		comment.GetId(),
+		util.TextRevision("original text"),
+	)
 	patch := func(text, token string) int {
 		req := httptest.NewRequestWithContext(ctx, http.MethodPatch, path, strings.NewReader(text))
 		req.Header.Set("Content-Type", "application/json")
@@ -46,11 +51,11 @@ func TestCommentJSONEdit(t *testing.T) {
 		return rec.Code
 	}
 
-	const edit = `{"comment":{"text":"edited text"},"expectedText":"original text","updateMask":"text"}`
+	const edit = `{"text":"edited text"}`
 	require.Equal(t, http.StatusForbidden, patch(edit, ""))
 	require.Equal(t, http.StatusOK, patch(edit, token.AccessToken))
 	require.Equal(t, http.StatusConflict, patch(
-		`{"comment":{"text":"late edit"},"expectedText":"original text","updateMask":"text"}`, token.AccessToken,
+		`{"text":"late edit"}`, token.AccessToken,
 	))
 
 	rec := httptest.NewRecorder()

@@ -1,13 +1,13 @@
 import type {SafeHtml} from '@angular/platform-browser';
-import type {GetSpecificationsResponse, Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {DomSanitizer} from '@angular/platform-browser';
 import {ActivatedRoute} from '@angular/router';
-import {ItemFields} from '@grpc/spec.pb';
-import {JsonApi} from '@services/json-api';
+import {ItemFields} from '@grpc/models';
+import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -29,7 +29,7 @@ import {VehicleBreadcrumbs} from '../vehicle-breadcrumbs';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogueVehiclesSpecifications {
-  readonly #jsonApi = inject(JsonApi);
+  readonly #api = inject(CatalogueDetailsApi);
   readonly #pageEnv = inject(PageEnvService);
   readonly #route = inject(ActivatedRoute);
   readonly #catalogueService = inject(CatalogueService);
@@ -50,7 +50,7 @@ export class CatalogueVehiclesSpecifications {
     stream: (): Observable<CatalogueData> =>
       this.#catalogueService.resolveCatalogue$(
         this.#route,
-        new ItemFields({
+        ItemFields.create({
           hasChildSpecs: true,
           hasSpecs: true,
         }),
@@ -78,13 +78,8 @@ export class CatalogueVehiclesSpecifications {
     stream: ({params: item}): Observable<SafeHtml> => {
       if (item.hasChildSpecs) {
         return (
-          this.#jsonApi
-            .getPublic<GetSpecificationsResponse.AsProtobufJSON>(
-              `items/${encodeURIComponent(item.id)}/child-specifications`,
-              {
-                language: this.#languageService.language,
-              },
-            )
+          this.#api
+            .childSpecifications(item.id, this.#languageService.language)
             // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the specification table markup rendered by the backend.
             .pipe(map((response) => this.#sanitizer.bypassSecurityTrustHtml(response.html)))
         );
@@ -92,11 +87,8 @@ export class CatalogueVehiclesSpecifications {
 
       if (item.hasSpecs) {
         return (
-          this.#jsonApi
-            .getPublic<GetSpecificationsResponse.AsProtobufJSON>(
-              `items/${encodeURIComponent(item.id)}/specifications`,
-              {language: this.#languageService.language},
-            )
+          this.#api
+            .specifications(item.id, this.#languageService.language)
             // eslint-disable-next-line sonarjs/no-angular-bypass-sanitization -- Preserve the specification table markup rendered by the backend.
             .pipe(map((response) => this.#sanitizer.bypassSecurityTrustHtml(response.html)))
         );

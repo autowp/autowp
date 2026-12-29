@@ -28,7 +28,7 @@ import {
   PictureItemType,
   PictureListOptions,
   PicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
@@ -134,10 +134,10 @@ export class UploadIndex implements OnInit {
       if (replace) {
         return this.#picturesApi
           .getPicture(
-            new PicturesRequest({
-              fields: new PictureFields({nameHtml: true}),
+            PicturesRequest.create({
+              fields: PictureFields.create({nameHtml: true}),
               language: this.#languageService.language,
-              options: new PictureListOptions({id: replace}),
+              options: PictureListOptions.create({id: replace}),
             }),
           )
           .pipe(
@@ -355,24 +355,26 @@ export class UploadIndex implements OnInit {
   private loadCard$(card: UploadedCard): Observable<unknown> {
     return this.#picturesApi
       .getPicture(
-        new PicturesRequest({
-          fields: new PictureFields({
+        PicturesRequest.create({
+          fields: PictureFields.create({
             authorSuggestions: true,
             commentsCount: true,
             image: true,
             moderVote: true,
             nameHtml: true,
             nameText: true,
-            pictureItem: new PictureItemsRequest({
-              fields: new PictureItemFields({item: new ItemsRequest({fields: new ItemFields({nameHtml: true})})}),
-              options: new PictureItemListOptions(),
+            pictureItem: PictureItemsRequest.create({
+              fields: PictureItemFields.create({
+                item: ItemsRequest.create({fields: ItemFields.create({nameHtml: true})}),
+              }),
+              options: PictureItemListOptions.create(),
             }),
             thumbMedium: true,
             views: true,
             votes: true,
           }),
           language: this.#languageService.language,
-          options: new PictureListOptions({id: card.id}),
+          options: PictureListOptions.create({id: card.id}),
         }),
       )
       .pipe(
@@ -386,7 +388,7 @@ export class UploadIndex implements OnInit {
           const contentItem = pictureItems.find(
             (pictureItem) => pictureItem.type === PictureItemType.PICTURE_ITEM_CONTENT,
           );
-          const suggestions = picture.authorSuggestions ?? [];
+          const suggestions = picture.authorSuggestions;
 
           this.pictures.push({
             author: authorItem?.item ? {id: authorItem.itemId, nameHtml: authorItem.item.nameHtml} : null,

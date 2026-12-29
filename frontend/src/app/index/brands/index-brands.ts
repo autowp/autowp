@@ -1,4 +1,4 @@
-import type {TopBrandsList} from '@grpc/spec.pb';
+import type {TopBrandsList} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -23,13 +23,13 @@ export class IndexBrands {
   // mismatch the @for block's per-item tracking in the template.
   protected readonly placeholderItems = Array.from({length: 60}, (_, i) => ({width: 3 + (i % 6)}));
 
-  protected readonly resultResource = publicApiResource<TopBrandsList.AsProtobufJSON>(() => ({
+  protected readonly resultResource = publicApiResource<TopBrandsList>(() => ({
     url: 'brands/top',
     params: {language: this.#languageService.language},
   }));
   protected readonly result = computed(() => {
     if (!this.resultResource.hasValue()) return undefined;
     const {brands, total} = this.resultResource.value();
-    return {brands, more: brands ? total - brands.length : 0};
+    return {brands, more: total - brands.length};
   });
 }

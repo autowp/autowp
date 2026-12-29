@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {PerspectivePagesItems} from '@grpc/spec.pb';
+import type {PerspectivePagesItems} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -18,7 +18,7 @@ import {getPerspectiveTranslation} from '@utils/translations';
 export class ModerPerspectives implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
 
-  protected readonly pagesResource = publicApiResource<PerspectivePagesItems.AsProtobufJSON>(() => ({
+  protected readonly pagesResource = publicApiResource<PerspectivePagesItems>(() => ({
     url: 'pictures/perspective-pages',
   }));
 

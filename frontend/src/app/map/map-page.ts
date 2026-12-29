@@ -6,7 +6,7 @@ import type {
   MapPoint,
   MapPoints,
   MapSinglePicture,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import type {LatLng, LatLngBounds, Map, MapOptions, Marker} from 'leaflet';
 import type {Observable, Subscription} from 'rxjs';
 
@@ -68,12 +68,15 @@ function parseQueryParamNumber(value: null | string, fallback: number, min = -In
 }
 
 // Leaflet repeats tiles horizontally, but positions markers at their literal longitude.
-function visiblePositions(bounds: LatLngBounds, location: {latitude: number; longitude: number}): LatLng[] {
-  const first = Math.ceil((bounds.getWest() - location.longitude) / 360);
-  const last = Math.floor((bounds.getEast() - location.longitude) / 360);
+function visiblePositions(bounds: LatLngBounds, location: NonNullable<MapPoint['location']>): LatLng[] {
+  const latitude = Number(location.latitude);
+  const longitude = Number(location.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
+  const first = Math.ceil((bounds.getWest() - longitude) / 360);
+  const last = Math.floor((bounds.getEast() - longitude) / 360);
   const positions: LatLng[] = [];
   for (let copy = first; copy <= last; copy++) {
-    positions.push(latLng(location.latitude, location.longitude + copy * 360));
+    positions.push(latLng(latitude, longitude + copy * 360));
   }
   return positions;
 }
@@ -101,7 +104,7 @@ function clusterSize(count: number): number {
   return 30;
 }
 
-function createClusterMarker(cluster: MapPictureCluster.AsProtobufJSON, position: LatLng, onClick: () => void): Marker {
+function createClusterMarker(cluster: MapPictureCluster, position: LatLng, onClick: () => void): Marker {
   const size = clusterSize(cluster.count);
 
   const m = marker(position, {
@@ -247,26 +250,21 @@ export class MapPage implements OnDestroy, OnInit {
       .subscribe();
   }
 
-  private loadMarkers(
-    mode: MapMode,
-    viewport: LatLngBounds,
-  ): Observable<MapPicturePoints.AsProtobufJSON | MapPoints.AsProtobufJSON> {
+  private loadMarkers(mode: MapMode, viewport: LatLngBounds): Observable<MapPicturePoints | MapPoints> {
     const bounds = viewport.toBBoxString();
     if (mode === 'pictures') {
-      return this.#jsonApi.getPublic<MapPicturePoints.AsProtobufJSON>('map/pictures', {bounds}).pipe(
+      return this.#jsonApi.getPublic<MapPicturePoints>('map/pictures', {bounds}).pipe(
         tap((response) => {
-          this.renderPictureData(response.points ?? [], viewport);
+          this.renderPictureData(response.points, viewport);
         }),
       );
     }
 
-    return this.#jsonApi
-      .getPublic<MapPoints.AsProtobufJSON>('map/objects', {bounds, language: this.#languageService.language})
-      .pipe(
-        tap((response) => {
-          this.renderData(response.points ?? [], viewport);
-        }),
-      );
+    return this.#jsonApi.getPublic<MapPoints>('map/objects', {bounds, language: this.#languageService.language}).pipe(
+      tap((response) => {
+        this.renderData(response.points, viewport);
+      }),
+    );
   }
 
   protected retryMarkers(): void {
@@ -315,7 +313,7 @@ export class MapPage implements OnDestroy, OnInit {
     this.markers = [];
   }
 
-  private renderData(data: MapPoint.AsProtobufJSON[], bounds: LatLngBounds) {
+  private renderData(data: MapPoint[], bounds: LatLngBounds) {
     this.clearMarkers();
 
     for (const item of data) {
@@ -351,7 +349,7 @@ export class MapPage implements OnDestroy, OnInit {
     this.#cdr.markForCheck();
   }
 
-  private renderPictureData(points: MapPicturePoint.AsProtobufJSON[], bounds: LatLngBounds) {
+  private renderPictureData(points: MapPicturePoint[], bounds: LatLngBounds) {
     this.clearMarkers();
 
     for (const {picture, cluster} of points) {
@@ -404,18 +402,18 @@ export class MapPage implements OnDestroy, OnInit {
     this.#clusterRequest?.unsubscribe();
     this.#map?.closePopup();
     this.#clusterRequest = this.#jsonApi
-      .getPublic<MapPicturePoints.AsProtobufJSON>('map/pictures', {bounds, individual: true})
+      .getPublic<MapPicturePoints>('map/pictures', {bounds, individual: true})
       .subscribe({
         error: (response: unknown) => {
           this.#toastService.handleError(response);
         },
         next: (response) => {
-          this.showClusterResolutionPopup(position, response.points ?? []);
+          this.showClusterResolutionPopup(position, response.points);
         },
       });
   }
 
-  private showClusterResolutionPopup(position: LatLng, points: MapPicturePoint.AsProtobufJSON[]): void {
+  private showClusterResolutionPopup(position: LatLng, points: MapPicturePoint[]): void {
     if (!this.#map) {
       return;
     }
@@ -467,7 +465,7 @@ export class MapPage implements OnDestroy, OnInit {
     });
   }
 
-  private createPictureMarker(picture: MapSinglePicture.AsProtobufJSON, position: LatLng): Marker {
+  private createPictureMarker(picture: MapSinglePicture, position: LatLng): Marker {
     const thumb = picture.thumb;
 
     const link = this.#document.createElement('a');

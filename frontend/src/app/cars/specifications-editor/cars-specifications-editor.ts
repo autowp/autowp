@@ -1,10 +1,10 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ItemsApi} from '@services/items-api';

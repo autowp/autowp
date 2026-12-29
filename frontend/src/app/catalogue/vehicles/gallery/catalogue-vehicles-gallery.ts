@@ -1,4 +1,4 @@
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 

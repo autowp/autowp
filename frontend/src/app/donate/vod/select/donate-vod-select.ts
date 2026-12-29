@@ -3,7 +3,7 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, inject, linkedSignal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -47,15 +47,15 @@ export class DonateVodSelect implements OnInit {
     stream: ({params: page}) =>
       this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({nameOnly: true}),
+          ItemsRequest.create({
+            fields: ItemFields.create({nameOnly: true}),
             language: this.#language,
             limit: 500,
-            options: new ItemListOptions({typeId: ItemType.ITEM_TYPE_BRAND}),
+            options: ItemListOptions.create({typeId: ItemType.ITEM_TYPE_BRAND}),
             page,
           }),
         )
-        .pipe(map((response) => ({columns: chunk(response.items ?? [], 6), paginator: response.paginator}))),
+        .pipe(map((response) => ({columns: chunk(response.items, 6), paginator: response.paginator}))),
   });
 
   protected readonly vehiclesResource = rxResource({

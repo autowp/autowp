@@ -6,7 +6,7 @@ import type {
   GetGdprObjectionCleanupCandidatesResponse,
   SuppressAuthorRequest,
   SuppressAuthorResponse,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 
 import {HttpClient, httpResource} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
@@ -19,14 +19,14 @@ export class GdprApi {
   readonly #objections = this.#base + '/objections';
 
   public objections(params: () => undefined | {hitsOnly: boolean; page: number}) {
-    return httpResource<GdprObjectionsResponse.AsProtobufJSON>(() => {
+    return httpResource<GdprObjectionsResponse>(() => {
       const query = params();
       return query && {url: this.#objections, params: query, transferCache: false};
     });
   }
 
   public candidates(params: () => undefined | {beforeId: string; objectionId: string}) {
-    return httpResource<GetGdprObjectionCleanupCandidatesResponse.AsProtobufJSON>(() => {
+    return httpResource<GetGdprObjectionCleanupCandidatesResponse>(() => {
       const query = params();
       return (
         query && {
@@ -38,7 +38,7 @@ export class GdprApi {
     });
   }
 
-  public create(body: CreateGdprObjectionRequest.AsProtobufJSON) {
+  public create(body: CreateGdprObjectionRequest) {
     return this.#http.post(this.#objections, body);
   }
 
@@ -51,16 +51,15 @@ export class GdprApi {
   }
 
   public sourceText(id: string) {
-    return this.#http.get<GdprObjectionSourceText.AsProtobufJSON>(this.objection(id) + '/source-text', {
+    return this.#http.get<GdprObjectionSourceText>(this.objection(id) + '/source-text', {
       transferCache: false,
     });
   }
 
   public affectedPictures(id: string) {
-    return this.#http.get<GetGdprObjectionAffectedPicturesResponse.AsProtobufJSON>(
-      this.objection(id) + '/affected-pictures',
-      {transferCache: false},
-    );
+    return this.#http.get<GetGdprObjectionAffectedPicturesResponse>(this.objection(id) + '/affected-pictures', {
+      transferCache: false,
+    });
   }
 
   public addCandidate(objectionId: string, pictureId: string) {
@@ -71,8 +70,8 @@ export class GdprApi {
     return this.#http.put(this.#base + '/cleanup-candidates/' + encodeURIComponent(id) + '/resolution', {foundTime});
   }
 
-  public suppressAuthor({itemId, ...body}: SuppressAuthorRequest.AsProtobufJSON) {
-    return this.#http.post<SuppressAuthorResponse.AsProtobufJSON>(
+  public suppressAuthor({itemId, ...body}: SuppressAuthorRequest) {
+    return this.#http.post<SuppressAuthorResponse>(
       this.#base + '/authors/' + encodeURIComponent(itemId) + '/suppression',
       body,
     );

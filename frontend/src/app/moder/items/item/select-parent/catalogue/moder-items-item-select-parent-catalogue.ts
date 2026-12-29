@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
@@ -11,7 +11,7 @@ import {
   ItemParentsRequest,
   ItemsRequest,
   ItemType,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -60,13 +60,13 @@ export class ModerItemsItemSelectParentCatalogue {
         ? of(undefined)
         : this.#itemsApi
             .list(
-              new ItemsRequest({
-                fields: new ItemFields({nameHtml: true}),
+              ItemsRequest.create({
+                fields: ItemFields.create({nameHtml: true}),
                 language: this.#languageService.language,
                 limit: 500,
-                options: new ItemListOptions({
-                  child: new ItemParentListOptions({
-                    item: new ItemListOptions({
+                options: ItemListOptions.create({
+                  child: ItemParentListOptions.create({
+                    item: ItemListOptions.create({
                       isGroup: true,
                       excludeSelfAndChilds: params.id,
                       typeId: params.itemTypeID || undefined,
@@ -85,7 +85,7 @@ export class ModerItemsItemSelectParentCatalogue {
                   this.#toastService.handleError(error);
                 },
               }),
-              map((response) => ({brands: chunk<Item>(response.items ?? [], 6), paginator: response.paginator})),
+              map((response) => ({brands: chunk<Item>(response.items, 6), paginator: response.paginator})),
             ),
   });
 
@@ -105,9 +105,9 @@ export class ModerItemsItemSelectParentCatalogue {
       params === null
         ? of(undefined)
         : this.#parentsApi.getItemParents(
-            new ItemParentsRequest({
-              fields: new ItemParentFields({
-                item: new ItemFields({
+            ItemParentsRequest.create({
+              fields: ItemParentFields.create({
+                item: ItemFields.create({
                   childsCount: true,
                   childGroupsFor: params.itemTypeID,
                   childGroupsExclude: params.id,
@@ -116,8 +116,8 @@ export class ModerItemsItemSelectParentCatalogue {
               }),
               language: this.#languageService.language,
               limit: 100,
-              options: new ItemParentListOptions({
-                item: new ItemListOptions({
+              options: ItemParentListOptions.create({
+                item: ItemListOptions.create({
                   isGroup: true,
                   excludeSelfAndChilds: params.id,
                   typeId: params.itemTypeID || undefined,

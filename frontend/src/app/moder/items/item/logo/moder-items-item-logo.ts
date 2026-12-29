@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {HttpClient, HttpErrorResponse} from '@angular/common/http';

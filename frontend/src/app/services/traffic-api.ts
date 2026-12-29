@@ -6,14 +6,14 @@ import type {
   TrafficTopResponse,
   TrafficWhitelistItem,
   TrafficWhitelistItems,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
 
 import {API_ORIGIN} from './api-origin';
 
-type Source = Pick<TrafficSourceItem.AsProtobufJSON, 'dnsSuffixes' | 'id' | 'name' | 'networks' | 'references'>;
+type Source = Pick<TrafficSourceItem, 'dnsSuffixes' | 'id' | 'name' | 'networks' | 'references'>;
 
 @Service()
 export class TrafficApi {
@@ -21,23 +21,22 @@ export class TrafficApi {
   readonly #base = inject(API_ORIGIN) + '/api/v3/traffic';
 
   sources() {
-    return this.#http.get<TrafficSourcesResponse.AsProtobufJSON>(this.#base + '/sources', {transferCache: false});
+    return this.#http.get<TrafficSourcesResponse>(this.#base + '/sources', {transferCache: false});
   }
   networks() {
-    return this.#http.get<TrafficNetworksResponse.AsProtobufJSON>(this.#base + '/networks', {transferCache: false});
+    return this.#http.get<TrafficNetworksResponse>(this.#base + '/networks', {transferCache: false});
   }
   addresses(source: string, network: string) {
     if (source)
-      return this.#http.get<TrafficTopResponse.AsProtobufJSON>(
-        this.#base + '/sources/' + encodeURIComponent(source) + '/addresses',
-        {transferCache: false},
-      );
+      return this.#http.get<TrafficTopResponse>(this.#base + '/sources/' + encodeURIComponent(source) + '/addresses', {
+        transferCache: false,
+      });
     if (network)
-      return this.#http.get<TrafficTopResponse.AsProtobufJSON>(this.#base + '/network-addresses', {
+      return this.#http.get<TrafficTopResponse>(this.#base + '/network-addresses', {
         params: {network},
         transferCache: false,
       });
-    return this.#http.get<TrafficTopResponse.AsProtobufJSON>(this.#base + '/top', {transferCache: false});
+    return this.#http.get<TrafficTopResponse>(this.#base + '/top', {transferCache: false});
   }
   banNetwork(network: string) {
     return this.#http.post(this.#base + '/network-bans', {network, periodHours: 24});
@@ -48,14 +47,14 @@ export class TrafficApi {
   unban(ip: string) {
     return this.#http.delete(this.#base + '/blacklist/' + encodeURIComponent(ip));
   }
-  ban(item: TrafficBlacklistItem.AsProtobufJSON) {
+  ban(item: TrafficBlacklistItem) {
     return this.#http.post(this.#base + '/blacklist', item);
   }
-  whitelist(item: TrafficWhitelistItem.AsProtobufJSON) {
+  whitelist(item: TrafficWhitelistItem) {
     return this.#http.post(this.#base + '/whitelist', item);
   }
   whitelistPage(page: number) {
-    return this.#http.get<TrafficWhitelistItems.AsProtobufJSON>(this.#base + '/whitelist', {
+    return this.#http.get<TrafficWhitelistItems>(this.#base + '/whitelist', {
       params: {page},
       transferCache: false,
     });

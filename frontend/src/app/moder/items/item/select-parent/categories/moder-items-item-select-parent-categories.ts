@@ -1,7 +1,7 @@
 import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemParentsRequest, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemParentsRequest, ItemsRequest, ItemType} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {pageNumber} from '@utils/route-param';
@@ -38,11 +38,11 @@ export class ModerItemsItemSelectParentCategories {
     params: () => ({page: this.#page(), type: this.itemTypeID(), id: this.itemID()}),
     stream: ({params: {page, type, id}}) =>
       this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({childGroupsFor: type, childGroupsExclude: id, childsCount: true, nameHtml: true}),
+        ItemsRequest.create({
+          fields: ItemFields.create({childGroupsFor: type, childGroupsExclude: id, childsCount: true, nameHtml: true}),
           language: this.#languageService.language,
           limit: 100,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             isGroup: true,
             excludeSelfAndChilds: id,
             noParent: true,

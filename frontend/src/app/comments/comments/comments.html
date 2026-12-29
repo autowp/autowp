@@ -1,5 +1,6 @@
 <div class="comments">
-  @if (typeID(); as typeID) {
+  @let typeID = this.typeID();
+  @if (typeID !== CommentsType.UNKNOWN) {
     @if (itemID(); as itemID) {
       <app-resource-status [resource]="dataResource" />
       @if (dataResource.hasValue() ? dataResource.value() : undefined; as data) {

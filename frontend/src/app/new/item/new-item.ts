@@ -11,7 +11,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -19,7 +19,7 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {picturePage} from '@services/picture-day';
 import {PicturesApi} from '@services/pictures-api';
-import {parseStringToGrpcDate} from '@services/utils';
+import {parseCalendarDate} from '@services/utils';
 import {errorMessage} from 'app/api-error';
 import {map} from 'rxjs';
 
@@ -75,8 +75,8 @@ export class NewItem {
       authenticatedParams(this.#authenticated(), {date: this.date(), itemID: this.#itemID(), page: this.#page()}),
     stream: ({params: {date, itemID, page}}) =>
       this.#picturesApi.getPictures(
-        new PicturesRequest({
-          fields: new PictureFields({
+        PicturesRequest.create({
+          fields: PictureFields.create({
             commentsCount: true,
             moderVote: true,
             nameHtml: true,
@@ -87,9 +87,9 @@ export class NewItem {
           }),
           language: this.#languageService.language,
           limit: 24,
-          options: new PictureListOptions({
-            acceptDate: date ? parseStringToGrpcDate(date) : undefined,
-            pictureItem: new PictureItemListOptions({
+          options: PictureListOptions.create({
+            acceptDate: date ? parseCalendarDate(date) : undefined,
+            pictureItem: PictureItemListOptions.create({
               itemId: itemID,
               typeId: PictureItemType.PICTURE_ITEM_CONTENT,
             }),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -44,4 +45,17 @@ func TestProfileJSONPatchKeepsPreconditionOutsideMask(t *testing.T) {
 	require.NotNil(t, server.request.ExpectedContactsRevision)
 	require.Zero(t, server.request.GetExpectedContactsRevision())
 	require.ElementsMatch(t, []string{"contacts", "contacts_public"}, server.request.GetUpdateMask().GetPaths())
+}
+
+func TestEmptyUserJSON(t *testing.T) {
+	t.Parallel()
+
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v3/users/23", nil)
+	_, marshaler := runtime.MarshalerForRequest(runtime.NewServeMux(), request)
+	actual, err := marshaler.Marshal(&pb.User{})
+	require.NoError(t, err)
+
+	expected, err := os.ReadFile("testdata/empty-user.json")
+	require.NoError(t, err)
+	require.JSONEq(t, string(expected), string(actual))
 }

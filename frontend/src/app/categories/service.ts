@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {computed, inject, Service} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
@@ -14,7 +14,7 @@ import {
   PicturesRequest,
   PictureStatus,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
@@ -54,7 +54,7 @@ export class CategoriesService {
     stream: ({params}) =>
       this.#catalogue
         .getPath(
-          new PathRequest({
+          PathRequest.create({
             catname: params.category,
             language: this.#languageService.language,
             path: params.path,
@@ -64,7 +64,7 @@ export class CategoriesService {
         .pipe(
           map((response) => {
             let category: Item | undefined = undefined;
-            const path = response.path ?? [];
+            const path = response.path;
             for (const item of path) {
               if (item.item?.itemTypeId !== ItemType.ITEM_TYPE_CATEGORY) {
                 break;
@@ -103,26 +103,26 @@ export class CategoriesService {
 }
 
 export function categoryItemFields(): ItemFields {
-  return new ItemFields({
+  return ItemFields.create({
     acceptedPicturesCount: true,
     canEditSpecs: true,
     childsCount: true,
     description: true,
     design: true,
-    engineVehicles: new ItemsRequest({
-      fields: new ItemFields({nameHtml: true, route: true}),
+    engineVehicles: ItemsRequest.create({
+      fields: ItemFields.create({nameHtml: true, route: true}),
     }),
     hasText: true,
     nameDefault: true,
     nameHtml: true,
-    previewPictures: new PreviewPicturesRequest({
-      pictures: new PicturesRequest({
-        options: new PictureListOptions({
-          pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+    previewPictures: PreviewPicturesRequest.create({
+      pictures: PicturesRequest.create({
+        options: PictureListOptions.create({
+          pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
           status: PictureStatus.PICTURE_STATUS_ACCEPTED,
         }),
       }),
     }),
-    twins: new ItemsRequest(),
+    twins: ItemsRequest.create(),
   });
 }

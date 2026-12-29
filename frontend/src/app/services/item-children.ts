@@ -1,7 +1,7 @@
-import type {ItemListOptions} from '@grpc/spec.pb';
+import type {ItemListOptions} from '@grpc/models';
 
 import {inject, Service} from '@angular/core';
-import {ItemFields, ItemParentFields, ItemParentListOptions, ItemParentsRequest} from '@grpc/spec.pb';
+import {ItemFields, ItemParentFields, ItemParentListOptions, ItemParentsRequest} from '@grpc/models';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {EMPTY, expand, map, toArray} from 'rxjs';
@@ -13,11 +13,11 @@ export class ItemChildren {
 
   page(parentId: string, number: number, filter?: ItemListOptions) {
     return this.#parentsApi.getItemParents(
-      new ItemParentsRequest({
-        fields: new ItemParentFields({item: new ItemFields({childsCount: true, nameHtml: true})}),
+      ItemParentsRequest.create({
+        fields: ItemParentFields.create({item: ItemFields.create({childsCount: true, nameHtml: true})}),
         language: this.#language.language,
         limit: 500,
-        options: new ItemParentListOptions({item: filter, parentId}),
+        options: ItemParentListOptions.create({item: filter, parentId}),
         order: ItemParentsRequest.Order.AUTO,
         page: number,
       }),
@@ -32,7 +32,7 @@ export class ItemChildren {
           : EMPTY,
       ),
       toArray(),
-      map((pages) => pages.flatMap((response) => response.items ?? [])),
+      map((pages) => pages.flatMap((response) => response.items)),
     );
   }
 }

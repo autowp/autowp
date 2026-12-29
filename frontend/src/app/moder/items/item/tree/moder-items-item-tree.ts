@@ -1,8 +1,8 @@
-import type {TreeItem} from '@grpc/spec.pb';
+import type {TreeItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {ItemParentType} from '@grpc/spec.pb';
+import {ItemParentType} from '@grpc/models';
 
 @Component({
   selector: 'app-moder-items-item-tree',
@@ -11,9 +11,9 @@ import {ItemParentType} from '@grpc/spec.pb';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModerItemsItemTree {
-  readonly item = input.required<TreeItem.AsProtobufJSON>();
+  readonly item = input.required<TreeItem>();
 
-  protected readonly tuning = ItemParentType[ItemParentType.ITEM_TYPE_TUNING];
-  protected readonly design = ItemParentType[ItemParentType.ITEM_TYPE_DESIGN];
-  protected readonly sport = ItemParentType[ItemParentType.ITEM_TYPE_SPORT];
+  protected readonly tuning = ItemParentType.ITEM_TYPE_TUNING;
+  protected readonly design = ItemParentType.ITEM_TYPE_DESIGN;
+  protected readonly sport = ItemParentType.ITEM_TYPE_SPORT;
 }

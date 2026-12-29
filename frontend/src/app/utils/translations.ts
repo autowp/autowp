@@ -1,56 +1,58 @@
+import {ItemType, PictureLicense} from '@grpc/models';
+
 const translations: Record<
   string,
   undefined | {'add-sub-item': string; name: string; 'name-plural': string; 'new-item': string}
 > = {
-  1: {
+  [ItemType.ITEM_TYPE_VEHICLE]: {
     'add-sub-item': $localize`Add sub-vehicle`,
     name: $localize`Vehicle`,
     'name-plural': $localize`Vehicles`,
     'new-item': $localize`New vehicle`,
   },
-  2: {
+  [ItemType.ITEM_TYPE_ENGINE]: {
     'add-sub-item': $localize`Add sub-engine`,
     name: $localize`Engine`,
     'name-plural': $localize`Engines`,
     'new-item': $localize`New engine`,
   },
-  3: {
+  [ItemType.ITEM_TYPE_CATEGORY]: {
     'add-sub-item': $localize`Add sub-category`,
     name: $localize`Category`,
     'name-plural': $localize`Categories`,
     'new-item': $localize`New category`,
   },
-  4: {
+  [ItemType.ITEM_TYPE_TWINS]: {
     'add-sub-item': $localize`Add sub-twins`,
     name: $localize`Twins`,
     'name-plural': $localize`Twins`,
     'new-item': $localize`New twins group`,
   },
-  5: {
+  [ItemType.ITEM_TYPE_BRAND]: {
     'add-sub-item': $localize`Add sub-brand`,
     name: $localize`Brand`,
     'name-plural': $localize`Brands`,
     'new-item': $localize`New brand`,
   },
-  6: {
+  [ItemType.ITEM_TYPE_FACTORY]: {
     'add-sub-item': $localize`Add sub-factory`,
     name: $localize`Factory`,
     'name-plural': $localize`Factories`,
     'new-item': $localize`New factory`,
   },
-  7: {
+  [ItemType.ITEM_TYPE_MUSEUM]: {
     'add-sub-item': $localize`Add sub-museum`,
     name: $localize`Museum`,
     'name-plural': $localize`Museums`,
     'new-item': $localize`New museum`,
   },
-  8: {
+  [ItemType.ITEM_TYPE_PERSON]: {
     'add-sub-item': $localize`Add sub-person`,
     name: $localize`Person`,
     'name-plural': $localize`Persons`,
     'new-item': $localize`New person`,
   },
-  9: {
+  [ItemType.ITEM_TYPE_COPYRIGHT]: {
     'add-sub-item': $localize`Add sub copyright holder`,
     name: $localize`Copyright holder`,
     'name-plural': $localize`Copyright holders`,
@@ -807,7 +809,7 @@ export function getForumsThemeTranslation(id: string): string {
   return themes[id] ?? id;
 }
 
-export function getItemTypeTranslation(id: number, type: string): string {
+export function getItemTypeTranslation(id: ItemType, type: string): string {
   const translation = translations[id];
   if (!translation) {
     return '-';
@@ -842,16 +844,16 @@ export function getMostsRatingsTranslation(id: string): string {
 }
 
 const pictureLicenses: Record<string, string> = {
-  '0': $localize`All rights reserved`,
-  '1': $localize`All rights reserved`,
-  '2': $localize`CC0 (public domain dedication)`,
-  '3': $localize`CC BY`,
-  '4': $localize`CC BY-SA`,
-  '5': $localize`CC BY-NC`,
-  '6': $localize`CC BY-NC-SA`,
-  '7': $localize`CC BY-ND`,
-  '8': $localize`CC BY-NC-ND`,
-  '9': $localize`Public domain`,
+  [PictureLicense.PICTURE_LICENSE_UNKNOWN]: $localize`All rights reserved`,
+  [PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED]: $localize`All rights reserved`,
+  [PictureLicense.PICTURE_LICENSE_CC0]: $localize`CC0 (public domain dedication)`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY]: $localize`CC BY`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_SA]: $localize`CC BY-SA`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_NC]: $localize`CC BY-NC`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_NC_SA]: $localize`CC BY-NC-SA`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_ND]: $localize`CC BY-ND`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_NC_ND]: $localize`CC BY-NC-ND`,
+  [PictureLicense.PICTURE_LICENSE_PUBLIC_DOMAIN]: $localize`Public domain`,
 };
 
 export function getPictureLicenseTranslation(id: string): string {
@@ -859,15 +861,15 @@ export function getPictureLicenseTranslation(id: string): string {
 }
 
 const pictureLicenseDescriptions: Record<string, string> = {
-  '1': $localize`You (or whoever gave you the photo) own the copyright and are not granting anyone else the right to reuse it. Use this by default, and for photos from a manufacturer's press kit or media site — a permission to publish is not a public licence.`,
-  '2': $localize`You are the copyright holder and give up all rights: anyone may use the photo for any purpose, without asking or crediting you.`,
-  '3': $localize`You are the copyright holder and allow anyone to use the photo for any purpose, including commercially, as long as they credit you.`,
-  '4': $localize`Like "CC BY", but anyone who modifies or builds on the photo must share their version under the same licence.`,
-  '5': $localize`You allow reuse with credit, but only for non-commercial purposes.`,
-  '6': $localize`Non-commercial reuse with credit; modified versions must be shared under the same licence.`,
-  '7': $localize`Reuse with credit is allowed, but the photo itself may not be modified.`,
-  '8': $localize`The most restrictive Creative Commons licence: non-commercial reuse with credit, no modifications.`,
-  '9': $localize`The photo's copyright has expired or never applied (e.g. an old archival photo) — this is a fact about the photo's age or origin, not a choice made by the uploader.`,
+  [PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED]: $localize`You (or whoever gave you the photo) own the copyright and are not granting anyone else the right to reuse it. Use this by default, and for photos from a manufacturer's press kit or media site — a permission to publish is not a public licence.`,
+  [PictureLicense.PICTURE_LICENSE_CC0]: $localize`You are the copyright holder and give up all rights: anyone may use the photo for any purpose, without asking or crediting you.`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY]: $localize`You are the copyright holder and allow anyone to use the photo for any purpose, including commercially, as long as they credit you.`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_SA]: $localize`Like "CC BY", but anyone who modifies or builds on the photo must share their version under the same licence.`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_NC]: $localize`You allow reuse with credit, but only for non-commercial purposes.`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_NC_SA]: $localize`Non-commercial reuse with credit; modified versions must be shared under the same licence.`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_ND]: $localize`Reuse with credit is allowed, but the photo itself may not be modified.`,
+  [PictureLicense.PICTURE_LICENSE_CC_BY_NC_ND]: $localize`The most restrictive Creative Commons licence: non-commercial reuse with credit, no modifications.`,
+  [PictureLicense.PICTURE_LICENSE_PUBLIC_DOMAIN]: $localize`The photo's copyright has expired or never applied (e.g. an old archival photo) — this is a fact about the photo's age or origin, not a choice made by the uploader.`,
 };
 
 export function getPictureLicenseDescriptionTranslation(id: string): string {
@@ -878,7 +880,7 @@ export function getPictureLicenseDescriptionTranslation(id: string): string {
 // (CC family, public domain) is a public claim that needs a source URL a moderator or reuser can
 // check. Mirrors pictureLicenseRequiresSourceURL in goautowp/pictures-grpc.go.
 export function pictureLicenseRequiresSourceUrl(id: string): boolean {
-  return id !== '0' && id !== '1';
+  return id !== PictureLicense.PICTURE_LICENSE_UNKNOWN && id !== PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED;
 }
 
 export function getPerspectiveTranslation(id: string): string {

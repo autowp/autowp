@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {ModerVoteTemplate} from '@grpc/spec.pb';
+import type {ModerVoteTemplate} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {form, FormField, required, submit, validate} from '@angular/forms/signals';
@@ -42,7 +42,7 @@ export class ModerPictureVoteTemplates implements OnInit {
     });
   }
 
-  protected async deleteTemplate(template: ModerVoteTemplate.AsProtobufJSON) {
+  protected async deleteTemplate(template: ModerVoteTemplate) {
     if (this.deleting() || this.form().submitting()) return;
     this.deleting.set(true);
     try {

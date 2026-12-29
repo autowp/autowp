@@ -1,4 +1,4 @@
-import type {BrandIcons} from '@grpc/spec.pb';
+import type {BrandIcons} from '@grpc/models';
 
 import {DOCUMENT} from '@angular/common';
 import {computed, effect, inject} from '@angular/core';
@@ -20,7 +20,7 @@ function addCSS(document: Document, url: string) {
 
 export function brandIcons() {
   const document = inject(DOCUMENT);
-  const resource = publicApiResource<BrandIcons.AsProtobufJSON>(() => ({url: 'brands/icons'}));
+  const resource = publicApiResource<BrandIcons>(() => ({url: 'brands/icons'}));
   const icons = computed(() => (resource.hasValue() ? resource.value() : undefined));
   effect(() => {
     const data = icons();

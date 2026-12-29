@@ -1,5 +1,5 @@
 import type {AfterViewInit} from '@angular/core';
-import type {Picture, PictureItem} from '@grpc/spec.pb';
+import type {Picture, PictureItem} from '@grpc/models';
 
 import {
   ChangeDetectionStrategy,
@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import {DomSanitizer} from '@angular/platform-browser';
 import {RouterLink} from '@angular/router';
-import {PicturesVoteSummary} from '@grpc/spec.pb';
+import {PicturesVoteSummary} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {PictureActionsApi} from '@services/picture-actions-api';
 import {NgMathPipesModule} from 'ngx-pipes';
@@ -335,7 +335,7 @@ export class CarouselItem implements AfterViewInit {
         }),
       )
       .subscribe((votes) => {
-        picture.votes = new PicturesVoteSummary(votes);
+        picture.votes = PicturesVoteSummary.create(votes);
         this.#cdr.markForCheck();
       });
   }

@@ -1,11 +1,11 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {Picture, User} from '@grpc/spec.pb';
+import type {Picture, User} from '@grpc/models';
 
 import {DecimalPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {PictureItemType, PictureStatus} from '@grpc/spec.pb';
+import {PictureItemType, PictureStatus} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {UserService} from '@services/user';
 import {ModerPicturesPerspectivePicker} from 'app/moder/pictures/perspective-picker/moder-pictures-perspective-picker';
@@ -31,7 +31,7 @@ export class Thumbnail implements OnInit {
 
   readonly route = input.required<string[]>();
 
-  readonly owner = input<null | User.AsProtobufJSON>();
+  readonly owner = input<null | User>();
   readonly selectionDisabled = input(false);
   readonly selectable = input(false);
   readonly selected = output<boolean>();
@@ -52,7 +52,7 @@ export class Thumbnail implements OnInit {
   // Built in ngOnInit() (with an explicit injector) rather than as a field initializer, like
   // Comments's: its TransferState `id` has to be derived from `picture`, a *required*
   // input, which Angular's compiler forbids reading at field-initializer time.
-  protected ownerResource?: ResourceRef<null | undefined | User.AsProtobufJSON>;
+  protected ownerResource?: ResourceRef<null | undefined | User>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so a transient error here (this card has no inline slot for an error

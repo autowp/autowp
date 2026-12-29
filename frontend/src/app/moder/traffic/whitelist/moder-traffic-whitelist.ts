@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {TrafficWhitelistItem} from '@grpc/spec.pb';
+import type {TrafficWhitelistItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
@@ -46,7 +46,7 @@ export class ModerTrafficWhitelist implements OnInit {
     });
   }
 
-  protected deleteItem(item: TrafficWhitelistItem.AsProtobufJSON) {
+  protected deleteItem(item: TrafficWhitelistItem) {
     this.#trafficApi.removeWhitelist(item.ipAddress).subscribe(() => {
       this.itemsResource.reload();
     });

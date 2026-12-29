@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Theme} from '@grpc/spec.pb';
+import type {Theme} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {RouteParam} from '@utils/route-param';
 
@@ -112,7 +112,7 @@ export class ForumsNewTopic implements OnInit {
     this.#pageEnv.set({pageId: PageId.FORUM_NEW_TOPIC});
   }
 
-  protected submit(theme: Theme.AsProtobufJSON) {
+  protected submit(theme: Theme) {
     if (theme.disableTopics) return;
     void submit(this.form, async () => {
       this.invalidParams.set({});

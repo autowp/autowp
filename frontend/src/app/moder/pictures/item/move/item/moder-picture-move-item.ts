@@ -1,4 +1,4 @@
-import type {ItemParent} from '@grpc/spec.pb';
+import type {ItemParent} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, linkedSignal, output} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -9,7 +9,7 @@ import {
   ItemParentsRequest,
   ItemParentType,
   PictureItemType,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -48,22 +48,22 @@ export class ModerPictureMoveItem {
         ? of(undefined)
         : this.#parentsApi
             .getItemParents(
-              new ItemParentsRequest({
-                fields: new ItemParentFields({
-                  item: new ItemFields({
+              ItemParentsRequest.create({
+                fields: ItemParentFields.create({
+                  item: ItemFields.create({
                     childsCount: true,
                     nameHtml: true,
                   }),
                 }),
                 language: this.#languageService.language,
                 limit: 500,
-                options: new ItemParentListOptions({
+                options: ItemParentListOptions.create({
                   parentId: item.itemId,
                 }),
                 order: ItemParentsRequest.Order.AUTO,
               }),
             )
-            .pipe(map((response) => response.items ?? [])),
+            .pipe(map((response) => response.items)),
   });
 
   protected readonly PictureItemType = PictureItemType;

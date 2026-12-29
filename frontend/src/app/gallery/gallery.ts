@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {GalleryResponse, Picture} from '@grpc/spec.pb';
+import type {GalleryResponse, Picture} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, DestroyRef, effect, inject, Injector, input, output} from '@angular/core';
@@ -18,7 +18,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PicturesApi} from '@services/pictures-api';
@@ -32,7 +32,7 @@ import {CarouselItem} from './carousel-item';
 const MAX_INDICATORS = 30;
 const PER_PAGE = 10;
 
-const galleryFields = new PictureFields({
+const galleryFields = PictureFields.create({
   commentsCount: true,
   image: true,
   imageGallery: true,
@@ -40,13 +40,13 @@ const galleryFields = new PictureFields({
   nameHtml: true,
   nameText: true,
   votes: true,
-  pictureItem: new PictureItemsRequest({
-    fields: new PictureItemFields({
-      item: new ItemsRequest({
-        fields: new ItemFields({nameHtml: true}),
+  pictureItem: PictureItemsRequest.create({
+    fields: PictureItemFields.create({
+      item: ItemsRequest.create({
+        fields: ItemFields.create({nameHtml: true}),
       }),
     }),
-    options: new PictureItemListOptions({
+    options: PictureItemListOptions.create({
       hasArea: true,
       typeId: PictureItemType.PICTURE_ITEM_CONTENT,
     }),
@@ -73,11 +73,11 @@ interface GalleryState {
 }
 
 function galleryFilterParams(state: GalleryState, language: string): PicturesRequest {
-  const options = new PictureListOptions({
+  const options = PictureListOptions.create({
     status: PictureStatus.PICTURE_STATUS_ACCEPTED,
   });
 
-  let order = PicturesRequest.Order.ORDER_RESOLUTION_DESC;
+  let order: PicturesRequest.Order = PicturesRequest.Order.ORDER_RESOLUTION_DESC;
   if (state.filter.itemID || state.filter.exactItemID) {
     order = PicturesRequest.Order.ORDER_PERSPECTIVES;
   }
@@ -89,11 +89,11 @@ function galleryFilterParams(state: GalleryState, language: string): PicturesReq
     state.filter.perspectiveID ||
     state.filter.perspectiveExclude
   ) {
-    options.pictureItem = new PictureItemListOptions({
+    options.pictureItem = PictureItemListOptions.create({
       excludePerspectiveId: state.filter.perspectiveExclude,
       itemId: state.filter.exactItemID,
       itemParentCacheAncestor: state.filter.itemID
-        ? new ItemParentCacheListOptions({
+        ? ItemParentCacheListOptions.create({
             parentId: state.filter.itemID,
           })
         : undefined,
@@ -102,7 +102,7 @@ function galleryFilterParams(state: GalleryState, language: string): PicturesReq
     });
   }
 
-  return new PicturesRequest({
+  return PicturesRequest.create({
     fields: galleryFields,
     language,
     options,
@@ -128,7 +128,7 @@ function applyGalleryResponse(state: GalleryState, response: GalleryResponse): v
   }
   state.status = response.status;
 
-  (response.items ?? []).forEach((item, i) => {
+  response.items.forEach((item, i) => {
     const index = (response.page - 1) * PER_PAGE + i;
     if (index >= 0 && index < response.count) state.items[index] = item;
   });
@@ -246,7 +246,7 @@ export class Gallery implements OnInit {
 
         return this.#picturesApi
           .getGallery(
-            new GalleryRequest({
+            GalleryRequest.create({
               pictureIdentity: identity,
               request: galleryFilterParams(state, this.#languageService.language),
             }),
@@ -319,7 +319,7 @@ export class Gallery implements OnInit {
     request.options!.status = state.status;
     request.page = page;
 
-    return this.#picturesApi.getGallery(new GalleryRequest({request})).pipe(
+    return this.#picturesApi.getGallery(GalleryRequest.create({request})).pipe(
       catchError((response: unknown) => {
         if (isNotFoundError(response)) {
           this.#notFound.report();

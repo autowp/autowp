@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {AlphaResponse, Item} from '@grpc/spec.pb';
+import type {AlphaResponse, Item} from '@grpc/models';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 
@@ -18,7 +18,7 @@ import {
   PicturesRequest,
   PictureStatus,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
@@ -69,7 +69,7 @@ export class Persons implements OnInit {
     stream: ({params: authors}) => {
       const typeId = authors ? PictureItemType.PICTURE_ITEM_AUTHOR : PictureItemType.PICTURE_ITEM_CONTENT;
 
-      return this.#jsonApi.get<AlphaResponse.AsProtobufJSON>('catalogue/initials', {
+      return this.#jsonApi.get<AlphaResponse>('catalogue/initials', {
         language: this.#languageService.language,
         options: {
           typeId: ItemType.ITEM_TYPE_PERSON,
@@ -88,16 +88,16 @@ export class Persons implements OnInit {
 
       return this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               description: true,
               hasText: true,
               nameDefault: true,
               nameHtml: true,
-              previewPictures: new PreviewPicturesRequest({
-                pictures: new PicturesRequest({
-                  options: new PictureListOptions({
-                    pictureItem: new PictureItemListOptions({typeId}),
+              previewPictures: PreviewPicturesRequest.create({
+                pictures: PicturesRequest.create({
+                  options: PictureListOptions.create({
+                    pictureItem: PictureItemListOptions.create({typeId}),
                     status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                   }),
                 }),
@@ -105,10 +105,10 @@ export class Persons implements OnInit {
             }),
             language: this.#languageService.language,
             limit: 10,
-            options: new ItemListOptions({
-              descendant: new ItemParentCacheListOptions({
-                pictureItemsByItemId: new PictureItemListOptions({
-                  pictures: new PictureListOptions({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
+            options: ItemListOptions.create({
+              descendant: ItemParentCacheListOptions.create({
+                pictureItemsByItemId: PictureItemListOptions.create({
+                  pictures: PictureListOptions.create({status: PictureStatus.PICTURE_STATUS_ACCEPTED}),
                   typeId,
                 }),
               }),
@@ -121,7 +121,7 @@ export class Persons implements OnInit {
         )
         .pipe(
           map((response) => ({
-            items: this.prepareItems(response.items ?? [], authors),
+            items: this.prepareItems(response.items, authors),
             paginator: response.paginator,
           })),
         );

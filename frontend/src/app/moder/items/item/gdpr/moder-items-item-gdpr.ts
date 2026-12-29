@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
 import {email, form, FormField, submit} from '@angular/forms/signals';

@@ -4,3 +4,29 @@
   bottom: 0;
   z-index: 100;
 }
+
+.menu-count {
+  // The summary returns int32 counts. Reserve space even when a count is zero.
+  flex: 0 0 calc(10ch + 1.3em);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+
+  .badge {
+    font-size: inherit;
+  }
+}
+
+.count-placeholder {
+  display: inline-block;
+  width: 3ch;
+  height: 0.7em;
+  background-color: var(--bs-secondary-bg);
+}
+
+.retry-counts {
+  position: absolute;
+  inset-inline-end: var(--bs-dropdown-item-padding-x);
+  top: 50%;
+  transform: translateY(-50%);
+}

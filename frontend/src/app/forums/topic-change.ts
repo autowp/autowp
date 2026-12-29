@@ -1,12 +1,12 @@
-import type {ListTopicsResponse, Topic} from '@grpc/spec.pb';
+import type {ListTopicsResponse, Topic} from '@grpc/models';
 
 export interface TopicChange {
   action: 'closed' | 'deleted' | 'normal' | 'unsubscribe';
-  topic: Topic.AsProtobufJSON;
+  topic: Topic;
 }
 
-export function applyTopicChange(data: ListTopicsResponse.AsProtobufJSON, {topic, action}: TopicChange) {
-  const items = data.items ?? [];
+export function applyTopicChange(data: ListTopicsResponse, {topic, action}: TopicChange) {
+  const items = data.items;
   if (!items.includes(topic)) return data;
   if (action === 'unsubscribe' || action === 'deleted') {
     const pages = data.paginator;

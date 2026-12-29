@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {
   ChangeDetectionStrategy,
@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemParentListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemParentListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
@@ -112,16 +112,18 @@ export class CategoriesCategory {
     item.loading.set(true);
     this.#itemsApi
       .list(
-        new ItemsRequest({
-          fields: new ItemFields({
+        ItemsRequest.create({
+          fields: ItemFields.create({
             nameHtml: true,
           }),
           language: this.#languageService.language,
           order: ItemsRequest.Order.NAME,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             noParent: !item.parentId || item.parentId === '0',
             parent:
-              item.parentId && item.parentId !== '0' ? new ItemParentListOptions({parentId: item.parentId}) : undefined,
+              item.parentId && item.parentId !== '0'
+                ? ItemParentListOptions.create({parentId: item.parentId})
+                : undefined,
             typeId: ItemType.ITEM_TYPE_CATEGORY,
           }),
         }),
@@ -133,7 +135,7 @@ export class CategoriesCategory {
           this.#toastService.handleError(error);
         },
         next: (response) => {
-          item.children.set(response.items ?? []);
+          item.children.set(response.items);
           item.loading.set(false);
         },
       });

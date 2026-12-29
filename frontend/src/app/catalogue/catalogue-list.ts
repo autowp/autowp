@@ -1,5 +1,5 @@
 import type {Signal} from '@angular/core';
-import type {BrandVehicleType, Item, Pages} from '@grpc/spec.pb';
+import type {BrandVehicleType, Item, Pages} from '@grpc/models';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {Observable} from 'rxjs';
 
@@ -18,7 +18,7 @@ import {
   PicturesRequest,
   PictureStatus,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -30,10 +30,10 @@ import type {createCatalogueBrand} from './catalogue-brand';
 import {convertChildsCounts} from './catalogue-service';
 
 export function cataloguePreviewRequest(): PreviewPicturesRequest {
-  return new PreviewPicturesRequest({
-    pictures: new PicturesRequest({
-      options: new PictureListOptions({
-        pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+  return PreviewPicturesRequest.create({
+    pictures: PicturesRequest.create({
+      options: PictureListOptions.create({
+        pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
         status: PictureStatus.PICTURE_STATUS_ACCEPTED,
       }),
     }),
@@ -42,7 +42,7 @@ export function cataloguePreviewRequest(): PreviewPicturesRequest {
 
 interface VehicleFilter {
   catname: Signal<null | string>;
-  current: Signal<Pick<BrandVehicleType.AsProtobufJSON, 'id'> | undefined>;
+  current: Signal<Pick<BrandVehicleType, 'id'> | undefined>;
 }
 
 export function createCatalogueList(
@@ -73,26 +73,26 @@ export function createCatalogueList(
     },
     stream: ({
       params: {brand, currentVehicleType, page},
-    }): Observable<undefined | {items: CatalogueListItem[]; paginator: Pages | undefined}> => {
+    }): Observable<undefined | {items: CatalogueListItem[]; paginator: null | Pages}> => {
       if (!brand) {
         return of(undefined);
       }
 
       return itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               acceptedPicturesCount: true,
               canEditSpecs: true,
-              categories: new ItemsRequest({
-                fields: new ItemFields({nameHtml: true}),
+              categories: ItemsRequest.create({
+                fields: ItemFields.create({nameHtml: true}),
               }),
               childsCount: true,
               childsCounts: true,
               description: true,
               design: true,
-              engineVehicles: new ItemsRequest({
-                fields: new ItemFields({nameHtml: true, route: true}),
+              engineVehicles: ItemsRequest.create({
+                fields: ItemFields.create({nameHtml: true, route: true}),
               }),
               hasChildSpecs: true,
               hasSpecs: true,
@@ -102,18 +102,18 @@ export function createCatalogueList(
               previewPictures: cataloguePreviewRequest(),
               route: true,
               routeBrandId: brand.id,
-              twins: new ItemsRequest(),
+              twins: ItemsRequest.create(),
             }),
             language: languageService.language,
             limit: 7,
-            options: new ItemListOptions({
-              ancestor: new ItemParentCacheListOptions({parentId: brand.id}),
+            options: ItemListOptions.create({
+              ancestor: ItemParentCacheListOptions.create({parentId: brand.id}),
 
               ...(vehicleFilter
                 ? {
                     dateful: true,
                     itemVehicleType: currentVehicleType
-                      ? new ItemVehicleTypeListOptions({vehicleTypeId: String(currentVehicleType.id)})
+                      ? ItemVehicleTypeListOptions.create({vehicleTypeId: String(currentVehicleType.id)})
                       : undefined,
                     typeId: ItemType.ITEM_TYPE_VEHICLE,
                   }
@@ -125,9 +125,7 @@ export function createCatalogueList(
         )
         .pipe(
           map((response) => ({
-            items: (response.items ?? []).map((item) =>
-              catalogueListItem(item, vehicleFilter ? 'vehicles' : 'concepts'),
-            ),
+            items: response.items.map((item) => catalogueListItem(item, vehicleFilter ? 'vehicles' : 'concepts')),
             paginator: response.paginator,
           })),
         );
@@ -142,7 +140,7 @@ export function catalogueListItem(item: Item, mode: 'concepts' | 'factory' | 've
     acceptedPicturesCount: item.acceptedPicturesCount,
     canEditSpecs: item.canEditSpecs,
     categories: mode === 'factory' ? undefined : item.categories,
-    childsCounts: mode !== 'factory' && item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
+    childsCounts: mode !== 'factory' ? convertChildsCounts(item.childsCounts) : null,
     description: item.description,
     design: item.design,
     details: {
@@ -157,7 +155,7 @@ export function catalogueListItem(item: Item, mode: 'concepts' | 'factory' | 've
     nameHtml: item.nameHtml,
     picturesRouterLink: pictures ?? null,
     previewPictures: cataloguePreviews(item.previewPictures, pictures),
-    produced: item.produced?.value,
+    produced: item.produced,
     producedExactly: item.producedExactly,
     specsRouterLink: route && (item.hasSpecs || item.hasChildSpecs) ? route.concat('specifications') : null,
     twinsGroups: item.twins,

@@ -1,4 +1,4 @@
-import type {Theme, User} from '@grpc/spec.pb';
+import type {Theme, User} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -14,8 +14,8 @@ import {UserLink} from '../../user/user/user-link';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ForumsThemeSummary {
-  readonly author = input<User.AsProtobufJSON>();
-  readonly theme = input.required<Theme.AsProtobufJSON>();
+  readonly author = input<User>();
+  readonly theme = input.required<Theme>();
 
   protected readonly lastTopicData = computed(() => this.theme().lastTopic);
   protected readonly lastMessageData = computed(() => this.lastTopicData()?.lastMessage);

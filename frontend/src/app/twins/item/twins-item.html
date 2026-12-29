@@ -5,7 +5,7 @@
         [item]="{
           nameHTML: item.nameHtml,
           design: item.design || null,
-          produced: {count: item.produced?.value || 0, exactly: item.producedExactly},
+          produced: {count: item.produced || 0, exactly: item.producedExactly},
         }"
       />
     </h3>
@@ -38,7 +38,7 @@
         }
       </div>
     }
-    @if (!havePhoto(item) && canHavePhoto(item)) {
+    @if (!havePhoto(item) && canHavePhoto()) {
       <div class="row">
         <div class="col-6 col-lg-3">
           <div class="no-photo rounded w-100 border border-light mb-4" i18n-title title="No photos available">

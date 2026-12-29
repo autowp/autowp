@@ -1,9 +1,9 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {pageNumber} from '@utils/route-param';
@@ -47,11 +47,11 @@ export class ModerItemsItemSelectParentBrands {
 
       return this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({nameHtml: true}),
+          ItemsRequest.create({
+            fields: ItemFields.create({nameHtml: true}),
             language: this.#languageService.language,
             limit: 500,
-            options: new ItemListOptions({
+            options: ItemListOptions.create({
               isGroup: true,
               excludeSelfAndChilds: itemID,
               name: trimmed ? '%' + trimmed + '%' : undefined,
@@ -62,7 +62,7 @@ export class ModerItemsItemSelectParentBrands {
         )
         .pipe(
           map((response) => ({
-            items: chunk<Item>(response.items ?? [], 6),
+            items: chunk<Item>(response.items, 6),
             paginator: response.paginator,
           })),
         );

@@ -1,5 +1,5 @@
 import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
-import {PictureLicense} from '@grpc/spec.pb';
+import {PictureLicense} from '@grpc/models';
 import {getPictureLicenseTranslation} from '@utils/translations';
 
 // Every selectable licence (everything but the default/unset PICTURE_LICENSE_UNKNOWN), in
@@ -47,7 +47,7 @@ export class LicenseBadge {
   readonly license = input<PictureLicense>(PictureLicense.PICTURE_LICENSE_UNKNOWN);
   readonly sourceUrl = input<string>('');
 
-  protected readonly label = computed(() => getPictureLicenseTranslation(this.license().toString()));
+  protected readonly label = computed(() => getPictureLicenseTranslation(this.license()));
   protected readonly badgeClass = computed(() =>
     successBadgeLicenses.has(this.license()) ? 'badge text-bg-success' : 'badge text-bg-secondary',
   );

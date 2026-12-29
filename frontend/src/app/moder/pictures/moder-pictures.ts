@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Item, Picture, User, VehicleType} from '@grpc/spec.pb';
+import type {Item, Picture, User, VehicleType} from '@grpc/models';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {Observable} from 'rxjs';
 
@@ -28,7 +28,7 @@ import {
   PictureModerVoteListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbModal, NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -38,7 +38,7 @@ import {isPictureDate} from '@services/picture-date.guard';
 import {PictureModerVoteService} from '@services/picture-moder-vote';
 import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
-import {parseStringToGrpcDate} from '@services/utils';
+import {parseCalendarDate} from '@services/utils';
 import {VehicleTypeService} from '@services/vehicle-type';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -115,7 +115,7 @@ function toPlainVehicleTypes(options: VehicleType[], deep: number): VehicleTypeI
       name: getVehicleTypeTranslation(item.name),
       value: item.id,
     });
-    for (const subitem of toPlainVehicleTypes(item.childs ?? [], deep + 1)) {
+    for (const subitem of toPlainVehicleTypes(item.childs, deep + 1)) {
       result.push(subitem);
     }
   }
@@ -381,15 +381,15 @@ export class ModerPictures implements OnInit {
           return of([]);
         }
 
-        const params = new ItemsRequest({
-          fields: new ItemFields({
+        const params = ItemsRequest.create({
+          fields: ItemFields.create({
             nameHtml: true,
             nameText: true,
           }),
           language: this.#languageService.language,
           limit: 10,
         });
-        const options = new ItemListOptions();
+        const options = ItemListOptions.create();
         if (trimmed.startsWith('#')) {
           const id = trimmed.slice(1);
           if (!/^[1-9]\d{0,18}$/u.test(id) || BigInt(id) > 9223372036854775807n) return of([]);
@@ -400,7 +400,7 @@ export class ModerPictures implements OnInit {
         params.options = options;
 
         return this.#itemsApi.list(params).pipe(
-          map((response) => response.items ?? []),
+          map((response) => response.items),
           catchError((err: unknown) => {
             this.#toastService.handleError(err);
             return of([]);
@@ -508,7 +508,7 @@ export class ModerPictures implements OnInit {
         this.lost.set(!!params.get('lost'));
         this.gps.set(params.get('gps') ? true : null);
         this.similar.set(!!params.get('similar'));
-        const order = this.orderOptions.find((option) => String(option.value) === params.get('order'));
+        const order = this.orderOptions.find((option) => option.value === params.get('order'));
         this.order.set(
           this.similar()
             ? PicturesRequest.Order.ORDER_DF_DISTANCE_SIMILARITY
@@ -524,25 +524,25 @@ export class ModerPictures implements OnInit {
         const perspectiveIDVal = this.perspectiveID();
 
         const dfDistance = this.similar()
-          ? new DfDistanceListOptions({
-              dstPicture: statuses ? new PictureListOptions({statuses}) : undefined,
+          ? DfDistanceListOptions.create({
+              dstPicture: statuses ? PictureListOptions.create({statuses}) : undefined,
             })
           : undefined;
-        const qParams = new PicturesRequest({
-          fields: new PictureFields({
+        const qParams = PicturesRequest.create({
+          fields: PictureFields.create({
             commentsCount: true,
-            dfDistance: dfDistance ? new DfDistanceRequest({limit: 1, options: dfDistance}) : undefined,
+            dfDistance: dfDistance ? DfDistanceRequest.create({limit: 1, options: dfDistance}) : undefined,
             moderVote: true,
             nameHtml: true,
             nameText: true,
-            pictureItem: new PictureItemsRequest({
-              fields: new PictureItemFields({
-                item: new ItemsRequest({
-                  fields: new ItemFields({nameHtml: true}),
+            pictureItem: PictureItemsRequest.create({
+              fields: PictureItemFields.create({
+                item: ItemsRequest.create({
+                  fields: ItemFields.create({nameHtml: true}),
                 }),
               }),
-              options: new PictureItemListOptions({
-                item: new ItemListOptions({
+              options: PictureItemListOptions.create({
+                item: ItemListOptions.create({
                   typeIds: [ItemType.ITEM_TYPE_VEHICLE, ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_PERSON],
                 }),
                 typeId: PictureItemType.PICTURE_ITEM_CONTENT,
@@ -554,9 +554,9 @@ export class ModerPictures implements OnInit {
           }),
           language: this.#languageService.language,
           limit: 18,
-          options: new PictureListOptions({
-            addedFrom: this.addedFrom().value() ? parseStringToGrpcDate(this.addedFrom().value()) : undefined,
-            commentTopic: this.comments() === true ? new CommentTopicListOptions({messagesGtZero: true}) : undefined,
+          options: PictureListOptions.create({
+            addedFrom: this.addedFrom().value() ? parseCalendarDate(this.addedFrom().value()) : undefined,
+            commentTopic: this.comments() === true ? CommentTopicListOptions.create({messagesGtZero: true}) : undefined,
             dfDistance,
             hasCopyrights: this.copyrights() === true,
             hasNoComments: this.comments() === false,
@@ -570,26 +570,26 @@ export class ModerPictures implements OnInit {
             ownerId: this.ownerID(),
             pictureItem:
               vehicleTypeID || this.excludeItemID() || this.itemID() || perspectiveIDVal
-                ? new PictureItemListOptions({
+                ? PictureItemListOptions.create({
                     excludeAncestorOrSelfId: this.excludeItemID(),
                     hasNoPerspectiveId: perspectiveIDVal === 'null',
                     itemParentCacheAncestor: this.itemID()
-                      ? new ItemParentCacheListOptions({parentId: this.itemID()})
+                      ? ItemParentCacheListOptions.create({parentId: this.itemID()})
                       : undefined,
                     itemVehicleType: vehicleTypeID
-                      ? new ItemVehicleTypeListOptions({vehicleTypeId: vehicleTypeID})
+                      ? ItemVehicleTypeListOptions.create({vehicleTypeId: vehicleTypeID})
                       : undefined,
                     perspectiveId: perspectiveIDVal && perspectiveIDVal !== 'null' ? perspectiveIDVal : undefined,
                   })
                 : undefined,
             pictureModerVote:
               this.requests() === 1 || this.requests() === 2 || this.requests() === 3
-                ? new PictureModerVoteListOptions({
+                ? PictureModerVoteListOptions.create({
                     voteGtZero: this.requests() === 1,
                     voteLteZero: this.requests() === 2,
                   })
                 : undefined,
-            replacePicture: this.replace() === true ? new PictureListOptions({}) : undefined,
+            replacePicture: this.replace() === true ? PictureListOptions.create({}) : undefined,
             statuses: statuses,
           }),
           order: this.order(),
@@ -612,7 +612,7 @@ export class ModerPictures implements OnInit {
           },
         }),
         map((response) => {
-          const items = response.items ?? [];
+          const items = response.items;
           const visible = new Set(items.map((picture) => picture.id));
           for (const id of this.#selected) {
             if (!visible.has(id)) this.#selected.delete(id);
@@ -693,7 +693,7 @@ export class ModerPictures implements OnInit {
     return typeof x === 'string' ? x : x.nameText;
   }
 
-  protected ownerFormatter(x: string | User.AsProtobufJSON) {
+  protected ownerFormatter(x: string | User) {
     return typeof x === 'string' ? x : x.name;
   }
 
@@ -751,8 +751,8 @@ export class ModerPictures implements OnInit {
 
   protected ownerOnSelect(e: NgbTypeaheadSelectItemEvent): void {
     // e.item is typed `any` by ng-bootstrap - ownersDataSource above is the only source feeding
-    // this typeahead, and it resolves User.AsProtobufJSON[].
-    const selected = e.item as User.AsProtobufJSON;
+    // this typeahead, and it resolves User[].
+    const selected = e.item as User;
     e.preventDefault();
     this.ownerID.set(selected.id);
     this.ownerQuery().value.set(selected.name);

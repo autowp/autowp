@@ -1,4 +1,4 @@
-import type {TopCategoriesListItem} from '@grpc/spec.pb';
+import type {TopCategoriesListItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -18,7 +18,7 @@ export class IndexCategoriesCategory {
   readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #languageService = inject(LanguageService);
 
-  readonly category = input.required<TopCategoriesListItem.AsProtobufJSON>();
+  readonly category = input.required<TopCategoriesListItem>();
   protected readonly popoverOpen = signal(false);
 
   // A null request emits an empty result, cancelling any in-flight request on close.

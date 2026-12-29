@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {TwinsBrandsList, TwinsBrandsListItem} from '@grpc/spec.pb';
+import type {TwinsBrandsList, TwinsBrandsListItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -21,7 +21,7 @@ export class TwinsIndex implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
   readonly #languageService = inject(LanguageService);
 
-  protected readonly brandsResource = publicApiResource<TwinsBrandsList.AsProtobufJSON>(() => ({
+  protected readonly brandsResource = publicApiResource<TwinsBrandsList>(() => ({
     url: 'twins/brands',
     params: {language: this.#languageService.language},
   }));
@@ -32,7 +32,7 @@ export class TwinsIndex implements OnInit {
     this.#pageEnv.set({pageId: PageId.TWINS});
   }
 
-  protected cssClass(item: TwinsBrandsListItem.AsProtobufJSON): string {
+  protected cssClass(item: TwinsBrandsListItem): string {
     return item.catname.replaceAll('.', '_');
   }
 }

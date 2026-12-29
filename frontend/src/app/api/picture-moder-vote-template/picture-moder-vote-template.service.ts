@@ -1,5 +1,5 @@
 import type {ResourceRef} from '@angular/core';
-import type {ModerVoteTemplate} from '@grpc/spec.pb';
+import type {ModerVoteTemplate} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Injector, Service, signal} from '@angular/core';
@@ -20,23 +20,20 @@ export class APIPictureModerVoteTemplateService {
   readonly #injector = inject(Injector);
   readonly #moder = this.#auth.hasRole(Role.MODER);
   readonly #revision = signal(0);
-  #templatesResource: ResourceRef<ModerVoteTemplate.AsProtobufJSON[] | undefined> | undefined;
+  #templatesResource: ResourceRef<ModerVoteTemplate[] | undefined> | undefined;
 
-  public getTemplatesResource(): ResourceRef<ModerVoteTemplate.AsProtobufJSON[] | undefined> {
+  public getTemplatesResource(): ResourceRef<ModerVoteTemplate[] | undefined> {
     // Creating a template without reading the list must not trigger a background read.
     this.#templatesResource ??= rxResource({
       injector: this.#injector,
       // Moderator-only data is never fetched on the anonymous server render.
       params: () => (this.#moder() ? {subject: this.#auth.subject(), revision: this.#revision()} : undefined),
-      stream: () => this.#pictureActions.templates().pipe(map((response) => response.items ?? [])),
+      stream: () => this.#pictureActions.templates().pipe(map((response) => response.items)),
     });
     return this.#templatesResource;
   }
 
-  private patch(
-    subject: string | undefined,
-    update: (items: ModerVoteTemplate.AsProtobufJSON[]) => ModerVoteTemplate.AsProtobufJSON[],
-  ): void {
+  private patch(subject: string | undefined, update: (items: ModerVoteTemplate[]) => ModerVoteTemplate[]): void {
     const resource = this.#templatesResource;
     if (!resource || !subject || subject !== this.#auth.subject() || !this.#moder()) return;
     if (resource.isLoading() || !resource.hasValue()) {
@@ -47,7 +44,7 @@ export class APIPictureModerVoteTemplateService {
     resource.set(update(resource.value()));
   }
 
-  remember(subject: string | undefined, template: ModerVoteTemplate.AsProtobufJSON): void {
+  remember(subject: string | undefined, template: ModerVoteTemplate): void {
     if (template.id === '0') return;
     this.patch(subject, (items) =>
       [...items.filter((item) => item.id !== template.id), template].sort(
@@ -65,7 +62,7 @@ export class APIPictureModerVoteTemplateService {
     );
   }
 
-  public createTemplate$(template: APIPictureModerVoteTemplatePostData): Observable<ModerVoteTemplate.AsProtobufJSON> {
+  public createTemplate$(template: APIPictureModerVoteTemplatePostData): Observable<ModerVoteTemplate> {
     const subject = this.#auth.subject();
     return this.#pictureActions.createTemplate(template.name.trim(), template.vote).pipe(
       tap((saved) => {

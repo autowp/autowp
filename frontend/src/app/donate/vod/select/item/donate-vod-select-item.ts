@@ -1,9 +1,9 @@
-import type {ItemParent} from '@grpc/spec.pb';
+import type {ItemParent} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemParentType, ItemType} from '@grpc/spec.pb';
+import {ItemParentType, ItemType} from '@grpc/models';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';

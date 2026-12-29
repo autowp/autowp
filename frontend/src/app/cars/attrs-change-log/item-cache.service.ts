@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';

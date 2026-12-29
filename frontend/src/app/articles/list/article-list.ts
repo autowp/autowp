@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Article, ArticlesResponse} from '@grpc/spec.pb';
+import type {Article, ArticlesResponse} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {DatePipe} from '@angular/common';
@@ -42,7 +42,7 @@ export class ArticleList implements OnInit {
 
   readonly page = input<number, RouteParam>(1, {transform: pageNumber});
 
-  protected readonly articlesResource = publicApiResource<ArticlesResponse.AsProtobufJSON>(() => ({
+  protected readonly articlesResource = publicApiResource<ArticlesResponse>(() => ({
     url: 'articles',
     params: {page: this.page(), limit: 10},
   }));
@@ -50,7 +50,7 @@ export class ArticleList implements OnInit {
     if (!this.articlesResource.hasValue()) return undefined;
     const response = this.articlesResource.value();
     return {
-      articles: (response.items ?? []).map((article) => this.#mapArticle(article)),
+      articles: response.items.map((article) => this.#mapArticle(article)),
       paginator: response.paginator,
     };
   });
@@ -76,7 +76,7 @@ export class ArticleList implements OnInit {
     this.#pageEnv.set({pageId: PageId.ARTICLES});
   }
 
-  #mapArticle(article: Article.AsProtobufJSON): ArticleListItem {
+  #mapArticle(article: Article): ArticleListItem {
     return {
       authorId: article.authorId,
       createdAt: article.createTime,

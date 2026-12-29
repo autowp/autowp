@@ -1,10 +1,10 @@
-import type {Picture, User} from '@grpc/spec.pb';
+import type {Picture, User} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {PictureFields, PictureListOptions, PicturesRequest} from '@grpc/spec.pb';
+import {PictureFields, PictureListOptions, PicturesRequest} from '@grpc/models';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
@@ -18,7 +18,7 @@ interface CommentTextElement {
   text?: string;
   type: 'a' | 'picture' | 'text' | 'user';
   url?: string;
-  user?: User.AsProtobufJSON;
+  user?: User;
 }
 
 interface CommentTextLine {
@@ -195,7 +195,7 @@ export class UserText {
       pictureId = Number.parseInt(matches[1] || '', 10);
     }
 
-    const fields = new PictureFields({
+    const fields = PictureFields.create({
       commentsCount: true,
       moderVote: true,
       nameText: true,
@@ -207,10 +207,10 @@ export class UserText {
     if (pictureId) {
       return this.#picturesApi
         .getPicture(
-          new PicturesRequest({
+          PicturesRequest.create({
             fields,
             language: this.#languageService.language,
-            options: new PictureListOptions({id: '' + pictureId}),
+            options: PictureListOptions.create({id: '' + pictureId}),
           }),
         )
         .pipe(
@@ -229,10 +229,10 @@ export class UserText {
     if (pictureIdentity) {
       return this.#picturesApi
         .getPicture(
-          new PicturesRequest({
+          PicturesRequest.create({
             fields,
             language: this.#languageService.language,
-            options: new PictureListOptions({identity: pictureIdentity}),
+            options: PictureListOptions.create({identity: pictureIdentity}),
           }),
         )
         .pipe(

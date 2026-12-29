@@ -1,7 +1,7 @@
 import type {OnInit} from '@angular/core';
 
 import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
+import {Code as StatusCode} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';

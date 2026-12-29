@@ -1,4 +1,4 @@
-import type {Message, MessageNewCount, MessageSummary, MessagingGetMessagesResponse} from '@grpc/spec.pb';
+import type {Message, MessageNewCount, MessageSummary, MessagingGetMessagesResponse} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {HttpClient} from '@angular/common/http';
@@ -51,13 +51,13 @@ export class MessageService {
       const full = this.#inAccount();
       return account && full !== undefined ? {account, full, changed: this.#countsRevision()} : undefined;
     },
-    stream: ({params}): Observable<{count: number; summary: MessageSummary.AsProtobufJSON | undefined}> =>
+    stream: ({params}): Observable<{count: number; summary: MessageSummary | undefined}> =>
       params.full
         ? this.#http
-            .get<MessageSummary.AsProtobufJSON>(this.#base + '/messages-summary', {transferCache: false})
+            .get<MessageSummary>(this.#base + '/messages-summary', {transferCache: false})
             .pipe(map((summary) => ({summary, count: summary.inboxNewCount + summary.systemNewCount})))
         : this.#http
-            .get<MessageNewCount.AsProtobufJSON>(this.#base + '/messages-new-count', {transferCache: false})
+            .get<MessageNewCount>(this.#base + '/messages-new-count', {transferCache: false})
             .pipe(map(({count}) => ({summary: undefined, count}))),
   });
 
@@ -66,13 +66,13 @@ export class MessageService {
   }
 
   public messages$(folder: string, page: number, userId?: string) {
-    return this.#http.get<MessagingGetMessagesResponse.AsProtobufJSON>(this.#base + '/messages', {
+    return this.#http.get<MessagingGetMessagesResponse>(this.#base + '/messages', {
       params: {folder, page, clientId: this.clientId, ...(userId && {userId})},
       transferCache: false,
     });
   }
 
-  public seen(messages: Message.AsProtobufJSON[]) {
+  public seen(messages: Message[]) {
     if (messages.some((message) => message.isNew)) this.#read.update((value) => value + 1);
   }
 

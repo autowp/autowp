@@ -1,4 +1,4 @@
-import type {TopFactoriesListItem} from '@grpc/spec.pb';
+import type {TopFactoriesListItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -18,7 +18,7 @@ export class IndexFactoriesFactory {
   readonly #catalogue = inject(CatalogueDetailsApi);
   readonly #languageService = inject(LanguageService);
 
-  readonly factory = input.required<TopFactoriesListItem.AsProtobufJSON>();
+  readonly factory = input.required<TopFactoriesListItem>();
   protected readonly popoverOpen = signal(false);
 
   // A null request emits an empty result, cancelling any in-flight request on close.

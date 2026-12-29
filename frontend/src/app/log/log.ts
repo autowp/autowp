@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {LogEvents} from '@grpc/spec.pb';
+import type {LogEvents} from '@grpc/models';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
@@ -12,7 +12,7 @@ import {
   PictureFields,
   PictureListOptions,
   PicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {ItemsApi} from '@services/items-api';
 import {JsonApi} from '@services/json-api';
@@ -75,7 +75,7 @@ export class Log implements OnInit {
       userId: this.#userId(),
     }),
     stream: ({params: {articleId, itemId, page, pictureId, userId}}) =>
-      this.#jsonApi.get<LogEvents.AsProtobufJSON>('events', {
+      this.#jsonApi.get<LogEvents>('events', {
         articleId: articleId ?? undefined,
         itemId: itemId ?? undefined,
         page,
@@ -89,39 +89,39 @@ export class Log implements OnInit {
   );
 
   protected readonly usersResource = rxResource({
-    params: () => uniqueIds(this.response()?.items?.map((event) => event.userId)),
+    params: () => uniqueIds(this.response()?.items.map((event) => event.userId)),
     stream: ({params}) => this.#userService.getUserMap$(params, {authenticated: true}),
   });
 
   protected readonly itemsResource = rxResource({
-    params: () => uniqueIds(this.response()?.items?.flatMap((event) => event.items)),
+    params: () => uniqueIds(this.response()?.items.flatMap((event) => event.items)),
     stream: ({params: ids}) =>
       this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({nameHtml: true}),
+          ItemsRequest.create({
+            fields: ItemFields.create({nameHtml: true}),
             language: this.#languageService.language,
-            options: new ItemListOptions({ids}),
+            options: ItemListOptions.create({ids}),
             limit: ids.length,
             skipPaginator: true,
           }),
         )
-        .pipe(map((response) => new Map((response.items ?? []).map((item) => [item.id, item])))),
+        .pipe(map((response) => new Map(response.items.map((item) => [item.id, item])))),
   });
 
   protected readonly picturesResource = rxResource({
-    params: () => uniqueIds(this.response()?.items?.flatMap((event) => event.pictures)),
+    params: () => uniqueIds(this.response()?.items.flatMap((event) => event.pictures)),
     stream: ({params: ids}) =>
       this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({nameHtml: true}),
+          PicturesRequest.create({
+            fields: PictureFields.create({nameHtml: true}),
             language: this.#languageService.language,
             limit: ids.length,
-            options: new PictureListOptions({ids}),
+            options: PictureListOptions.create({ids}),
           }),
         )
-        .pipe(map((response) => new Map((response.items ?? []).map((picture) => [picture.id, picture])))),
+        .pipe(map((response) => new Map(response.items.map((picture) => [picture.id, picture])))),
   });
 
   protected readonly users = computed(() => (this.usersResource.hasValue() ? this.usersResource.value() : undefined));

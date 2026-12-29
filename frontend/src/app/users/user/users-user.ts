@@ -1,11 +1,11 @@
-import type {CommentMessages, User, UserAchievementsList, UserPreferencesResponse} from '@grpc/spec.pb';
+import type {CommentMessages, User, UserAchievementsList, UserPreferencesResponse} from '@grpc/models';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {GetMessagesRequest, PictureFields, PictureListOptions, PicturesRequest, UserFields} from '@grpc/spec.pb';
+import {GetMessagesRequest, PictureFields, PictureListOptions, PicturesRequest, UserFields} from '@grpc/models';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {AppContactsService} from '@services/contacts';
@@ -86,7 +86,7 @@ export class UsersUser {
       this.#userService
         .getByIdentity$(
           identity,
-          new UserFields({
+          UserFields.create({
             contacts: true,
             gravatarLarge: true,
             lastIp: true,
@@ -111,16 +111,16 @@ export class UsersUser {
     stream: ({params: userId}) =>
       this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({nameHtml: true}),
+          PicturesRequest.create({
+            fields: PictureFields.create({nameHtml: true}),
             language: this.#languageService.language,
             limit: 12,
-            options: new PictureListOptions({ownerId: userId}),
+            options: PictureListOptions.create({ownerId: userId}),
             order: PicturesRequest.Order.ORDER_CREATED_AT_DESC,
             paginator: false,
           }),
         )
-        .pipe(map((response) => response.items ?? [])),
+        .pipe(map((response) => response.items)),
   });
 
   protected readonly commentsResource = rxResource({
@@ -136,7 +136,7 @@ export class UsersUser {
       }
 
       return this.#jsonApi
-        .get<CommentMessages.AsProtobufJSON>('comments', {
+        .get<CommentMessages>('comments', {
           excludeDeleted: true,
           fields: {preview: true, route: true},
           limit: 15,
@@ -144,11 +144,11 @@ export class UsersUser {
           order: GetMessagesRequest.Order.DATE_DESC,
           userId,
         })
-        .pipe(map((response) => response.items ?? []));
+        .pipe(map((response) => response.items));
     },
   });
 
-  protected readonly achievementsResource = publicApiResource<UserAchievementsList.AsProtobufJSON>(() => {
+  protected readonly achievementsResource = publicApiResource<UserAchievementsList>(() => {
     const id = this.userData()?.id;
     return id ? {url: `users/${id}/achievements`} : undefined;
   });
@@ -269,7 +269,7 @@ export class UsersUser {
     });
   }
 
-  protected openMessageForm(user: User.AsProtobufJSON) {
+  protected openMessageForm(user: User) {
     if (this.authenticated()) {
       this.#messageDialogService.showDialog(user.id);
     } else if (this.#window) {
@@ -277,7 +277,7 @@ export class UsersUser {
     }
   }
 
-  protected setInContacts(user: User.AsProtobufJSON, value: boolean) {
+  protected setInContacts(user: User, value: boolean) {
     const call = value ? this.#usersApi.setContact(user.id, true) : this.#usersApi.setContact(user.id, false);
     void this.changePreference(
       user,
@@ -288,7 +288,7 @@ export class UsersUser {
     );
   }
 
-  protected setCommentNotificationsDisabled(user: User.AsProtobufJSON, value: boolean) {
+  protected setCommentNotificationsDisabled(user: User, value: boolean) {
     void this.changePreference(
       user,
       () => firstValueFrom(this.#usersApi.notifications(user.id, !value)),
@@ -298,7 +298,7 @@ export class UsersUser {
     );
   }
 
-  protected setBlacklisted(user: User.AsProtobufJSON, value: boolean) {
+  protected setBlacklisted(user: User, value: boolean) {
     void this.changePreference(
       user,
       () => firstValueFrom(this.#usersApi.block(user.id, value)),
@@ -315,7 +315,7 @@ export class UsersUser {
       this.userPreferencesResource.set({...this.userPreferencesResource.value(), ...patch});
   }
 
-  private async changePreference(user: User.AsProtobufJSON, send: () => Promise<unknown>, apply: () => void) {
+  private async changePreference(user: User, send: () => Promise<unknown>, apply: () => void) {
     if (this.changingPreference() || user !== this.userData()) return;
     const account = this.#auth.account();
     this.changingPreference.set(true);
@@ -329,13 +329,13 @@ export class UsersUser {
     }
   }
 
-  protected async deletePhoto(user: User.AsProtobufJSON) {
+  protected async deletePhoto(user: User) {
     await this.deleteResource(user, true);
   }
-  protected async deleteUser(user: User.AsProtobufJSON) {
+  protected async deleteUser(user: User) {
     await this.deleteResource(user, false);
   }
-  private async deleteResource(user: User.AsProtobufJSON, photo: boolean) {
+  private async deleteResource(user: User, photo: boolean) {
     if (this.deleting() || this.userResource.isLoading() || !this.#window?.confirm($localize`Confirm deletion`)) return;
     this.deleting.set(true);
     try {

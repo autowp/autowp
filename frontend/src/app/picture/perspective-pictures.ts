@@ -1,10 +1,10 @@
 import type {Signal} from '@angular/core';
-import type {PictureItemType} from '@grpc/spec.pb';
+import type {PictureItemType} from '@grpc/models';
 
 import {effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
+import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
@@ -27,8 +27,8 @@ export function perspectivePictures(
       authenticatedParams(auth.authenticated(), {page: currentPage(), account: auth.account(), roles: auth.roles()}),
     stream: ({params: {page}}) =>
       picturesClient.getPictures(
-        new PicturesRequest({
-          fields: new PictureFields({
+        PicturesRequest.create({
+          fields: PictureFields.create({
             commentsCount: true,
             moderVote: true,
             nameHtml: true,
@@ -39,8 +39,8 @@ export function perspectivePictures(
           }),
           language: languageService.language,
           limit,
-          options: new PictureListOptions({
-            pictureItem: new PictureItemListOptions({
+          options: PictureListOptions.create({
+            pictureItem: PictureItemListOptions.create({
               perspectiveId,
               typeId,
             }),

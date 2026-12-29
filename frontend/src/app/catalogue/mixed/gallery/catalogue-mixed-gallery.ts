@@ -1,11 +1,11 @@
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {PictureItemType, PicturesRequest} from '@grpc/spec.pb';
+import {PictureItemType, PicturesRequest} from '@grpc/models';
 import {PageEnvService} from '@services/page-env.service';
 import {errorMessage} from 'app/api-error';
 import {createCatalogueBrand} from 'app/catalogue/catalogue-brand';

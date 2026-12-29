@@ -3,12 +3,12 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 
-// Load just the generated enum. The rest of the gRPC client requires Angular.
-const generated = readFileSync(new URL('../src/grpc/spec.pb.ts', import.meta.url), 'utf8');
-const declaration = /export enum UserContactPlatform \{[^}]+\}/u.exec(generated)?.[0];
+// Compile the generated enum with the parser for this standalone Node test.
+const generated = readFileSync(new URL('../src/grpc/models.ts', import.meta.url), 'utf8');
+const declaration = /export const UserContactPlatform = \{[^}]+\} as const;/u.exec(generated)?.[0];
 assert.ok(declaration);
 const source = readFileSync(new URL('../src/app/services/user-contact.ts', import.meta.url), 'utf8');
-const code = ts.transpile(source.replace("import {UserContactPlatform} from '@grpc/spec.pb';", declaration), {
+const code = ts.transpile(source.replace("import {UserContactPlatform} from '@grpc/models';", declaration), {
   module: ts.ModuleKind.ESNext,
   target: ts.ScriptTarget.ES2022,
 });

@@ -1,4 +1,4 @@
-import type {Theme} from '@grpc/spec.pb';
+import type {Theme} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
@@ -53,7 +53,7 @@ export class Forums {
     id: `forums-data-${this.#themeID() ?? ''}${this.#auth.account() ?? ''}-${this.#auth.roles()?.join('-') ?? ''}`,
     params: () => this.#session() && {session: this.#session(), themeID: this.#themeID()},
     stream: ({params: {themeID}}) => {
-      if (themeID === null) return of<{theme: null | Theme.AsProtobufJSON}>({theme: null});
+      if (themeID === null) return of<{theme: null | Theme}>({theme: null});
       if (!forumId(themeID)) return notFoundError();
       return this.#forumsApi.theme(themeID).pipe(map((theme) => ({theme})));
     },
@@ -93,7 +93,7 @@ export class Forums {
 
   protected readonly authors = forumUsers(() =>
     this.themesResource.hasValue()
-      ? (this.themesResource.value().items ?? []).map((theme) => theme.lastTopic?.lastMessage?.authorId)
+      ? this.themesResource.value().items.map((theme) => theme.lastTopic?.lastMessage?.authorId)
       : [],
   );
 

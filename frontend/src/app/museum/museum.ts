@@ -1,7 +1,7 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType, ItemType} from '@grpc/spec.pb';
+import {CommentsType, ItemType} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ItemsApi} from '@services/items-api';

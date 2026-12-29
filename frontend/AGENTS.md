@@ -10,7 +10,7 @@ ng serve                                 # dev server
 ng build --configuration production      # production build (also: npm run build)
 ng lint                                  # eslint, includes Angular template rules
 npm run lint:root                        # tracked JS and JSON outside frontend, excluding skills and lockfiles
-node --test scripts/grpc-optional-fields.test.mjs  # after running ./protoc.sh from the repository root
+node --test scripts/gateway-models.test.mjs  # after running ./protoc.sh from the repository root
 npm run lint:rules                       # tests for the local ESLint rules
 npm run knip                             # unused files, exports and dependency checks
 npm run lint:i18n                        # verify language mappings, extracted messages and XLF translations
@@ -45,15 +45,12 @@ in `angular.json`) — don't assume Karma/Jest is set up.
 - Angular 22 standalone app with SSR: `main.ts` (browser bootstrap), `main.server.ts` +
   `server.ts` (Express SSR entry), `app.config.ts` / `app.config.server.ts` split
   client/server providers, `app.routes.ts` / `app.routes.server.ts` split client/server routing.
-- **`src/grpc/`** — generated protobuf message models from `spec.proto` (via `@ngx-grpc`); treat as
-  read-only/regenerate-only, mirrors the Go server definitions. Run `npm run proto:generate`
-  from the frontend directory or `./protoc.sh` from the root. Both run
-  `scripts/grpc-optional-fields.mjs` to align generated types with protobuf defaults
-  under `exactOptionalPropertyTypes`.
-- Keep `@ngx-grpc/protoc-gen-ng` pinned to `3.1.2`. Do not upgrade the generator to `5.x`.
-  Version 5 generates `BinaryReader.readPackableInt64StringInto` calls that the installed
-  `google-protobuf` 3.x runtime lacks. This breaks decoding of packed `int64` lists in
-  `Attrs.GetValues` and `Attrs.GetUserValues` in the specifications editor.
+- Regenerate `src/grpc/` with `npm run proto:generate`. Use `@grpc/models` for JSON responses
+  and enum constants. Each message has one type. Factories such as `Item.create()` initialize drafts of that same type.
+  Its factories return plain objects that survive Angular SSR transfer.
+- Derive sparse JSON requests from the models in `@grpc/models`. For profile PATCH use `Partial<Pick<User, UserPatchField>>`. For picture PATCH, use
+  `PicturePatch` from `@grpc/http-types`. Preserve absent keys and explicit
+  `null` so the gateway can infer the mask. Read preconditions from the request type.
 - **`src/app/api-error.ts`** handles HTTP/JSON gateway errors, including errors wrapped by Angular resources.
   Form validation reads JSON field violations using `src/app/utils/json-field-violations.ts`.
 - **`src/app/<domain>/`** — one directory per feature area (cars, items, pictures, forums,

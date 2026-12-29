@@ -1,18 +1,18 @@
 import type {OnInit} from '@angular/core';
-import type {Item, Pages, Picture} from '@grpc/spec.pb';
+import type {NewboxGroup, Pages, Picture} from '@grpc/models';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {NewboxRequest} from '@grpc/spec.pb';
+import {NewboxRequest} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PictureDayNavigation, picturePage} from '@services/picture-day';
 import {PicturesApi} from '@services/pictures-api';
-import {formatDate, formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
+import {calendarDateToDate, formatCalendarDate, formatDate, parseCalendarDate} from '@services/utils';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {map, of} from 'rxjs';
 
@@ -21,19 +21,14 @@ import {Paginator} from '../paginator/paginator/paginator';
 import {Thumbnail} from '../thumbnail/thumbnail/thumbnail';
 import {NewListItem} from './list-item/new-list-item';
 
-interface APINewGroupRepacked {
-  chunks?: Picture[][];
-  item?: Item | undefined;
-  pictures?: Picture[] | undefined;
-  totalPictures?: number;
-  type: string;
-}
+type PictureGroup =
+  (Pick<NewboxGroup, 'item' | 'pictures' | 'totalPictures'> & {type: 'item'}) | {chunks: Picture[][]; type: 'pictures'};
 
 interface Data {
   current: DayCount;
-  groups: (APINewGroupRepacked | null)[];
+  groups: PictureGroup[];
   next: DayCount;
-  paginator: Pages | undefined;
+  paginator: null | Pages;
   prev: DayCount;
 }
 
@@ -69,8 +64,8 @@ export class NewPicturesPage implements OnInit {
       if (previous?.kind === 'new' && previous.page === page && previous.authenticated === authenticated)
         return of(previous.response);
       return this.#picturesApi.getNewbox(
-        new NewboxRequest({
-          date: date ? parseStringToGrpcDate(date) : undefined,
+        NewboxRequest.create({
+          date: date ? parseCalendarDate(date) : undefined,
           language: this.#languageService.language,
           page,
         }),
@@ -85,35 +80,21 @@ export class NewPicturesPage implements OnInit {
     return {
       current: {
         count: response.currentCount,
-        date: parseGrpcDate(response.currentDate),
+        date: calendarDateToDate(response.currentDate),
       },
-      groups: (response.groups ?? [])
-        .filter((group) => group.type === 'item' || group.type === 'pictures')
-        .map((group) => {
-          let repackedGroup: APINewGroupRepacked | null = null;
-
-          switch (group.type) {
-            case 'item':
-              repackedGroup = group;
-              break;
-            case 'pictures':
-              repackedGroup = {
-                chunks: chunkBy(group.pictures ?? [], 6),
-                type: group.type,
-              };
-              break;
-          }
-
-          return repackedGroup;
-        }),
+      groups: response.groups.flatMap((group): PictureGroup[] => {
+        if (group.type === 'item') return [{...group, type: 'item'}];
+        if (group.type === 'pictures') return [{type: 'pictures', chunks: chunkBy(group.pictures, 6)}];
+        return [];
+      }),
       next: {
         count: response.nextCount,
-        date: response.nextDate ? parseGrpcDate(response.nextDate) : null,
+        date: response.nextDate ? calendarDateToDate(response.nextDate) : null,
       },
       paginator: response.paginator,
       prev: {
         count: response.prevCount,
-        date: response.prevDate ? parseGrpcDate(response.prevDate) : null,
+        date: response.prevDate ? calendarDateToDate(response.prevDate) : null,
       },
     };
   });
@@ -126,7 +107,7 @@ export class NewPicturesPage implements OnInit {
       const response = this.newboxResource.value();
       const authenticated = this.#auth.authenticated();
       if (authenticated === undefined || !response.currentDate) return;
-      const current = formatGrpcDate(response.currentDate);
+      const current = formatCalendarDate(response.currentDate);
       if (current !== this.date()) {
         void this.#router.navigate(['/new', current], {
           replaceUrl: true,

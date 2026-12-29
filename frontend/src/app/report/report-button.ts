@@ -1,9 +1,9 @@
-import type {ReCaptchaConfig} from '@grpc/spec.pb';
+import type {ContentReportEntityType, ReCaptchaConfig} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked, viewChild} from '@angular/core';
 import {disabled, form, FormField, required, submit} from '@angular/forms/signals';
-import {ContentReportEntityType, ContentReportReason} from '@grpc/spec.pb';
+import {ContentReportReason} from '@grpc/models';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService} from '@services/auth-service';
 import {publicApiResource} from '@services/public-api-resource';
@@ -43,7 +43,6 @@ export class ReportButton {
 
   protected readonly authenticated = this.#auth.authenticated;
 
-  protected readonly ContentReportReason = ContentReportReason;
   protected readonly reasons: {label: string; value: ContentReportReason}[] = [
     {label: $localize`Copyright infringement`, value: ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT},
     {label: $localize`Illegal or prohibited content`, value: ContentReportReason.CONTENT_REPORT_REASON_ILLEGAL},
@@ -58,14 +57,14 @@ export class ReportButton {
 
   // Only fetched once the form is open for an anonymous visitor - authenticated reports need no
   // captcha, and this keeps the site key off every picture/comment view.
-  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig.AsProtobufJSON>(() =>
+  protected readonly recaptchaKeyResource = publicApiResource<ReCaptchaConfig>(() =>
     this.open() && this.authenticated() === false ? {url: 'autowp/recaptcha-config'} : undefined,
   );
 
-  readonly #empty = {
+  readonly #empty: {captcha: string; message: string; reason: ContentReportReason} = {
     captcha: '',
     message: '',
-    reason: String(ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT),
+    reason: ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT,
   };
   readonly #model = signal(this.#empty);
   protected readonly form = form(this.#model, (path) => {
@@ -120,13 +119,9 @@ export class ReportButton {
             requestId: this.#key({payload}),
             captcha: value.captcha,
             entityId: `${this.entityId()}`,
-            entityType: ContentReportEntityType[this.entityType()],
+            entityType: this.entityType(),
             message: value.message.trim(),
-            reason:
-              ContentReportReason[
-                this.reasons.find((reason) => `${reason.value}` === value.reason)?.value ??
-                  ContentReportReason.CONTENT_REPORT_REASON_COPYRIGHT
-              ],
+            reason: value.reason,
           }),
         );
         if (key === this.#key) {

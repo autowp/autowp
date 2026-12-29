@@ -4,7 +4,7 @@ import type {
   PicturesUserSummary,
   PicturesVoteSummary,
   UpdateModerVoteResponse,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
@@ -21,16 +21,16 @@ export class PictureActionsApi {
   }
 
   templates() {
-    return this.#http.get<ModerVoteTemplates.AsProtobufJSON>(this.#templates, {transferCache: false});
+    return this.#http.get<ModerVoteTemplates>(this.#templates, {transferCache: false});
   }
   deleteTemplate(id: string) {
     return this.#http.delete(this.#templates + '/' + encodeURIComponent(id));
   }
   createTemplate(message: string, vote: number) {
-    return this.#http.post<ModerVoteTemplate.AsProtobufJSON>(this.#templates, {message, vote});
+    return this.#http.post<ModerVoteTemplate>(this.#templates, {message, vote});
   }
   moderate(id: string, reason: string, vote: number, save: boolean) {
-    return this.#http.put<UpdateModerVoteResponse.AsProtobufJSON>(this.picture(id) + '/moderator-votes/me', {
+    return this.#http.put<UpdateModerVoteResponse>(this.picture(id) + '/moderator-votes/me', {
       reason,
       vote,
       save,
@@ -40,12 +40,12 @@ export class PictureActionsApi {
     return this.#http.delete(this.picture(id) + '/moderator-votes/me');
   }
   summary() {
-    return this.#http.get<PicturesUserSummary.AsProtobufJSON>(this.#base + '/account/picture-summary', {
+    return this.#http.get<PicturesUserSummary>(this.#base + '/account/picture-summary', {
       transferCache: false,
     });
   }
   vote(id: string, value: number) {
-    return this.#http.put<PicturesVoteSummary.AsProtobufJSON>(this.picture(id) + '/votes/me', {value});
+    return this.#http.put<PicturesVoteSummary>(this.picture(id) + '/votes/me', {value});
   }
   view(id: string) {
     return this.#http.post(this.picture(id) + '/views', null);

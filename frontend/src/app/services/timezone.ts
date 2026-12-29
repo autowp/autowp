@@ -1,4 +1,4 @@
-import type {Timezones} from '@grpc/spec.pb';
+import type {Timezones} from '@grpc/models';
 
 import {Service} from '@angular/core';
 
@@ -6,5 +6,5 @@ import {publicApiResource} from './public-api-resource';
 
 @Service()
 export class TimezoneService {
-  public readonly timezones = publicApiResource<Timezones.AsProtobufJSON>(() => ({url: 'timezones'}));
+  public readonly timezones = publicApiResource<Timezones>(() => ({url: 'timezones'}));
 }

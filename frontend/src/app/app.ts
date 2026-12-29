@@ -14,7 +14,7 @@ import {
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {environment} from '@environment/environment';
-import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {
   NgbCollapse,
   NgbDropdown,
@@ -115,15 +115,15 @@ export class App {
       }
 
       return this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({
+        ItemsRequest.create({
+          fields: ItemFields.create({
             descendantsCount: true,
             nameText: true,
           }),
           language: this.#languageService.language,
           limit: 20,
           skipPaginator: true,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             noParent: true,
             typeId: ItemType.ITEM_TYPE_CATEGORY,
           }),

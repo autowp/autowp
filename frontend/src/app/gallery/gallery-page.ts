@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';

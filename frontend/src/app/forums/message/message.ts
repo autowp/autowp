@@ -1,9 +1,9 @@
-import type {CommentMessagePage} from '@grpc/spec.pb';
+import type {CommentMessagePage} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router} from '@angular/router';
-import {CommentsType} from '@grpc/spec.pb';
+import {CommentsType} from '@grpc/models';
 import {JsonApi} from '@services/json-api';
 import {NotFoundService} from '@services/not-found';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -31,7 +31,7 @@ export class Message {
     params: () => ({messageId: this.#messageID()}),
     stream: ({params: {messageId}}) =>
       messageId
-        ? this.#jsonApi.getPublic<CommentMessagePage.AsProtobufJSON>(`comments/${encodeURIComponent(messageId)}/page`, {
+        ? this.#jsonApi.getPublic<CommentMessagePage>(`comments/${encodeURIComponent(messageId)}/page`, {
             perPage: MESSAGES_PER_PAGE,
           })
         : notFoundError(),
@@ -45,7 +45,7 @@ export class Message {
       }
       if (!this.location.hasValue()) return;
       const message = this.location.value();
-      if (message.typeId !== CommentsType[CommentsType.FORUMS_TYPE_ID]) {
+      if (message.typeId !== CommentsType.FORUMS_TYPE_ID) {
         this.#notFound.report();
         return;
       }

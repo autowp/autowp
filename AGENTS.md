@@ -38,9 +38,10 @@ server stubs and the TypeScript message models:
 ./protoc.sh
 ```
 
-This runs `protoc` with `--go_out`/`--go-grpc_out`/`--grpc-gateway_out` into `goautowp/api/pb/` and `--ng_out` into
-`frontend/src/grpc/`. It requires `protoc-gen-go`, `protoc-gen-go-grpc`, `protoc-gen-grpc-gateway`, and the local
-`protoc-gen-ng` (from `frontend/node_modules/.bin`, selected explicitly by the script). The Go
+Go stubs and gateway handlers are generated into `goautowp/api/pb/`. Frontend JSON types,
+view-model factories and enum constants are generated into `frontend/src/grpc/` from the
+same descriptors by `frontend/scripts/protoc-gen-http-types.mjs`. Buf supplies the plugin SDK;
+its stock TypeScript generator only emits external Google RPC error detail declarations. The Go
 plugins must be on `PATH`. Install frontend dependencies first with
 `npm ci --prefix frontend --include=dev`. Backend-only CI jobs use `./protoc.sh --go-only`,
 which generates only Go stubs and does not require frontend dependencies. CI runs generation

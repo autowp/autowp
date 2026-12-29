@@ -1,5 +1,5 @@
 import type {Resource, Signal} from '@angular/core';
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 import type {PageId} from '@services/page-id';
 
 import {isPlatformBrowser} from '@angular/common';
@@ -13,7 +13,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -28,9 +28,9 @@ interface PictureScope {
 export function itemContentPictures(itemId: string, exact = false): PictureScope {
   return {
     order: PicturesRequest.Order.ORDER_PERSPECTIVES,
-    pictureItem: new PictureItemListOptions({
+    pictureItem: PictureItemListOptions.create({
       itemId: exact ? itemId : undefined,
-      itemParentCacheAncestor: exact ? undefined : new ItemParentCacheListOptions({parentId: itemId}),
+      itemParentCacheAncestor: exact ? undefined : ItemParentCacheListOptions.create({parentId: itemId}),
       typeId: PictureItemType.PICTURE_ITEM_CONTENT,
     }),
   };
@@ -38,28 +38,28 @@ export function itemContentPictures(itemId: string, exact = false): PictureScope
 
 export function picturePageRequest(language: string, identity: string, scope?: PictureScope): PicturesRequest {
   // The paginator uses the same item filter as the picture, without the current identity.
-  return new PicturesRequest({
-    fields: new PictureFields({
+  return PicturesRequest.create({
+    fields: PictureFields.create({
       copyrights: true,
       image: true,
       moderVoted: true,
       nameHtml: true,
       nameText: true,
       paginator: scope
-        ? new PicturesRequest({
-            options: new PictureListOptions({pictureItem: scope.pictureItem}),
+        ? PicturesRequest.create({
+            options: PictureListOptions.create({pictureItem: scope.pictureItem}),
             order: scope.order,
           })
         : undefined,
       pictureModerVotes: true,
       previewLarge: true,
-      replaceable: new PicturesRequest({fields: new PictureFields({nameHtml: true})}),
+      replaceable: PicturesRequest.create({fields: PictureFields.create({nameHtml: true})}),
       rights: true,
       subscribed: true,
       votes: true,
     }),
     language,
-    options: new PictureListOptions({identity, pictureItem: scope?.pictureItem}),
+    options: PictureListOptions.create({identity, pictureItem: scope?.pictureItem}),
   });
 }
 

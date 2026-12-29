@@ -1,4 +1,4 @@
-import type {PictureItem} from '@grpc/spec.pb';
+import type {PictureItem} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {Observable} from 'rxjs';
 
@@ -21,7 +21,7 @@ import {
   PictureItemsRequest,
   PictureItemType,
   PicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {allowedItemTypeCombinations} from '@services/item';
 import {ItemParentsApi} from '@services/item-parents-api';
@@ -33,8 +33,8 @@ import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
 import {browserWindow} from '@utils/browser-window';
 import {jsonFieldViolations} from '@utils/json-field-violations';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {enumParam} from '@utils/route-param';
 import {getItemTypeTranslation} from '@utils/translations';
 import {isNotFoundError, notFoundError} from 'app/api-error';
 import {ToastsService} from 'app/toasts/toasts.service';
@@ -88,7 +88,7 @@ export class ModerItemsNew {
           parentId:
             (this.mode === Mode.MODE_UNSPECIFIED ? route.queryParamMap.get('parent_id') : route.paramMap.get('id')) ??
             '',
-          type: numericEnumValue(ItemType, Number(route.queryParamMap.get('item_type_id')), ItemType.ITEM_TYPE_UNKNOWN),
+          type: enumParam(ItemType, route.queryParamMap.get('item_type_id'), ItemType.ITEM_TYPE_UNKNOWN),
         };
       }),
       distinctUntilChanged((a, b) => a.parentId === b.parentId && a.type === b.type),
@@ -123,8 +123,12 @@ export class ModerItemsNew {
         map(({parent: {parent, vehicleTypeIDs}, children, pictures}): CreationForm => {
           const item =
             parent && this.mode !== Mode.MODE_UNSPECIFIED
-              ? new Item(parent.toObject())
-              : new Item({isConceptInherit: [ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(type)});
+              ? Item.create(parent)
+              : Item.create({
+                  isConceptInherit: ([ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(
+                    type,
+                  ),
+                });
           if (this.mode !== Mode.MODE_GROUP_PICTURES) item.itemTypeId = type;
           item.isGroup = this.mode === Mode.MODE_GROUP_CHILDREN;
           return {item, parent, vehicleTypeIDs, children, pictures};
@@ -165,11 +169,9 @@ export class ModerItemsNew {
   }
 
   private vehicleTypes(parent: Item | null) {
-    if (!parent || ![ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(parent.itemTypeId))
+    if (!parent || !([ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(parent.itemTypeId))
       return of([] as string[]);
-    return this.#catalogue
-      .vehicleTypes(parent.id)
-      .pipe(map((res) => (res.items ?? []).map((row) => row.vehicleTypeId)));
+    return this.#catalogue.vehicleTypes(parent.id).pipe(map((res) => res.items.map((row) => row.vehicleTypeId)));
   }
 
   private children(parentId: string, type: ItemType) {
@@ -177,28 +179,28 @@ export class ModerItemsNew {
     if (!typeIds.length) return of([] as Item[]);
     return this.#parentsApi
       .getItemParents(
-        new ItemParentsRequest({
+        ItemParentsRequest.create({
           language: this.#language,
-          fields: new ItemParentFields({item: new ItemFields({nameHtml: true})}),
-          options: new ItemParentListOptions({parentId, item: new ItemListOptions({typeIds})}),
+          fields: ItemParentFields.create({item: ItemFields.create({nameHtml: true})}),
+          options: ItemParentListOptions.create({parentId, item: ItemListOptions.create({typeIds})}),
           order: ItemParentsRequest.Order.AUTO,
         }),
       )
-      .pipe(map((res) => (res.items ?? []).flatMap((row) => (row.item ? [row.item] : []))));
+      .pipe(map((res) => res.items.flatMap((row) => (row.item ? [row.item] : []))));
   }
 
   private pictures(itemId: string) {
     return this.#pictures
       .getPictureItems(
-        new PictureItemsRequest({
+        PictureItemsRequest.create({
           language: this.#language,
-          fields: new PictureItemFields({
-            picture: new PicturesRequest({fields: new PictureFields({nameText: true, thumbMedium: true})}),
+          fields: PictureItemFields.create({
+            picture: PicturesRequest.create({fields: PictureFields.create({nameText: true, thumbMedium: true})}),
           }),
-          options: new PictureItemListOptions({itemId, typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+          options: PictureItemListOptions.create({itemId, typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
         }),
       )
-      .pipe(map((res) => res.items ?? []));
+      .pipe(map((res) => res.items));
   }
 
   protected async submit(data: CreationForm, event: ItemMetaFormResult) {
@@ -209,12 +211,12 @@ export class ModerItemsNew {
     try {
       const result = await firstValueFrom(
         this.#catalogue.createItem({
-          item: {...itemMetadata(event), itemTypeId: ItemType[type]},
+          item: {...itemMetadata(event), itemTypeId: type},
           parentId: data.parent?.id ?? '0',
-          mode: Mode[this.mode],
+          mode: this.mode,
           childIds: event.items,
           pictureIds: event.pictures,
-          vehicleTypeIds: [ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(type)
+          vehicleTypeIds: ([ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(type)
             ? event.vehicle_type_id
             : [],
         }),

@@ -1,4 +1,4 @@
-import type {Topic} from '@grpc/spec.pb';
+import type {Topic} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
 import {AuthService, Role} from '@services/auth-service';
@@ -16,7 +16,7 @@ import {ForumsTopicListItem} from './topic-list-item/forums-topic-list-item';
 export class ForumsTopicList {
   readonly #auth = inject(AuthService);
 
-  readonly topics = input.required<Topic.AsProtobufJSON[]>();
+  readonly topics = input.required<Topic[]>();
 
   readonly refreshing = input(false);
   readonly showSubscribe = input(false);

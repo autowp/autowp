@@ -1,4 +1,4 @@
-import type {User} from '@grpc/spec.pb';
+import type {User} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 import {RouterLink} from '@angular/router';

@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {StatsResponse} from '@grpc/spec.pb';
+import type {StatsResponse} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -23,7 +23,7 @@ export class ModerStat implements OnInit {
   protected readonly statsResource = rxResource({
     // Seeds status as resolved from TransferState on hydration, avoiding a loading-state blink.
     id: 'moder-stat-page',
-    stream: () => this.#jsonApi.get<StatsResponse.AsProtobufJSON>('catalogue/statistics'),
+    stream: () => this.#jsonApi.get<StatsResponse>('catalogue/statistics'),
   });
 
   ngOnInit(): void {

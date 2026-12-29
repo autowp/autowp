@@ -123,7 +123,7 @@ test-frontend:
     - npm ci --prefix frontend --include=dev
     - ./protoc.sh
     - cd frontend/ || exit 1
-    - node --test scripts/grpc-optional-fields.test.mjs
+    - node --test scripts/gateway-models.test.mjs
     - node --test scripts/google-analytics.test.mjs
     - node --test scripts/user-contact.test.mjs
     - node --test scripts/max-code-points.test.mjs

@@ -1,10 +1,10 @@
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType, PictureItemListOptions, PictureItemType, PicturesRequest} from '@grpc/spec.pb';
+import {CommentsType, PictureItemListOptions, PictureItemType, PicturesRequest} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
@@ -69,7 +69,7 @@ export class CatalogueMixedPicture {
       return this.#picturesApi.getPicture(
         picturePageRequest(this.#languageService.language, identity, {
           order: PicturesRequest.Order.ORDER_RESOLUTION_DESC,
-          pictureItem: new PictureItemListOptions({
+          pictureItem: PictureItemListOptions.create({
             excludePerspectiveId: data.perspective_exclude_id ?? [],
             itemId: brand.id,
             perspectiveId: data.perspective_id,

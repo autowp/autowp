@@ -7,22 +7,45 @@
       </button>
       <div class="dropdown-menu-right" ngbDropdownMenu>
         @for (item of items; track item.label) {
-          <a class="dropdown-item" [routerLink]="item.routerLink" [queryParams]="item.queryParams">
-            @if (item.icon) {
-              <i aria-hidden="true" [class]="item.icon"></i>
-            }
+          <a
+            class="dropdown-item d-flex align-items-center gap-2"
+            [routerLink]="item.routerLink"
+            [queryParams]="item.queryParams"
+          >
+            <i aria-hidden="true" [class]="item.icon"></i>
             {{ item.label }}
-            @if (item.count; as count) {
-              <span [class]="`badge rounded-pill ${item.badgeClass ?? 'text-bg-secondary'}`">{{ count }}</span>
+            @if (item.count !== null) {
+              <span class="menu-count ms-auto">
+                @if (item.count; as count) {
+                  <span [class]="`badge rounded-pill ${item.badgeClass ?? 'text-bg-secondary'}`">{{ count }}</span>
+                } @else if (item.count === undefined && !summary.resource.error()) {
+                  <span class="count-placeholder rounded-pill" aria-hidden="true"></span>
+                }
+              </span>
             }
           </a>
         }
-        <app-resource-status [resource]="summary" />
         <div class="dropdown-divider"></div>
-        <a routerLink="/moder" class="dropdown-item">
-          <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
-          <ng-container i18n>Moderator page</ng-container>
-        </a>
+        <div class="position-relative">
+          <a routerLink="/moder" class="dropdown-item d-flex align-items-center gap-2">
+            <i class="bi bi-gear-fill" aria-hidden="true"></i>
+            <ng-container i18n>Moderator page</ng-container>
+            <span class="menu-count" aria-hidden="true"></span>
+          </a>
+          @if (summary.resource.error(); as error) {
+            <button
+              type="button"
+              class="retry-counts btn btn-sm btn-link text-danger"
+              aria-label="Refresh"
+              i18n-aria-label
+              [title]="errorMessage(error)"
+              (click)="summary.resource.reload()"
+            >
+              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+            <span class="visually-hidden" role="alert">{{ errorMessage(error) }}</span>
+          }
+        </div>
       </div>
     </div>
   </div>

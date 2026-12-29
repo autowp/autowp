@@ -1,5 +1,5 @@
 import type {CanActivateFn} from '@angular/router';
-import type {CanonicalRoute} from '@grpc/spec.pb';
+import type {CanonicalRoute} from '@grpc/models';
 
 import {inject} from '@angular/core';
 import {RedirectCommand, Router} from '@angular/router';
@@ -26,7 +26,7 @@ export const pictureCanonicalGuard: CanActivateFn = (route) => {
     return of(true);
   }
 
-  return api.get<CanonicalRoute.AsProtobufJSON>(`pictures/${encodeURIComponent(identity)}/canonical-route`).pipe(
+  return api.get<CanonicalRoute>(`pictures/${encodeURIComponent(identity)}/canonical-route`).pipe(
     map((canonical) =>
       canonical.route.length > 0
         ? new RedirectCommand(router.createUrlTree(canonical.route), {replaceUrl: true})

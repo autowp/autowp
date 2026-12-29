@@ -1,10 +1,10 @@
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {CommentsType} from '@grpc/spec.pb';
+import {CommentsType} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';

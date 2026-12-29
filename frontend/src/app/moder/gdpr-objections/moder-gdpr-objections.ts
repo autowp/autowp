@@ -1,5 +1,5 @@
 import type {OnInit, WritableSignal} from '@angular/core';
-import type {GdprObjection} from '@grpc/spec.pb';
+import type {GdprObjection} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {DatePipe} from '@angular/common';
@@ -26,7 +26,7 @@ interface ObjectionInList {
   readonly affectedPictureIdentities: WritableSignal<null | string[]>;
   readonly affectedPictureIds: WritableSignal<null | string[]>;
   readonly affectedPicturesLoading: WritableSignal<boolean>;
-  readonly objection: GdprObjection.AsProtobufJSON;
+  readonly objection: GdprObjection;
   readonly sourceText: WritableSignal<null | string>;
   readonly sourceTextLoading: WritableSignal<boolean>;
 }
@@ -64,7 +64,7 @@ export class ModerGdprObjections implements OnInit {
     if (!this.dataResource.hasValue()) return undefined;
     const response = this.dataResource.value();
     return {
-      objections: (response.items ?? []).map((objection): ObjectionInList => ({
+      objections: response.items.map((objection): ObjectionInList => ({
         acting: signal(false),
         affectedPictureIdentities: signal(null),
         affectedPictureIds: signal(null),

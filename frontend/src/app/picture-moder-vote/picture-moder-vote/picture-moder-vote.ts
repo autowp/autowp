@@ -1,10 +1,10 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {Picture, User} from '@grpc/spec.pb';
+import type {Picture, User} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, inject, Injector, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {PictureStatus} from '@grpc/spec.pb';
+import {PictureStatus} from '@grpc/models';
 import {NgbDropdown, NgbDropdownMenu, NgbDropdownToggle, NgbModal} from '@ng-bootstrap/ng-bootstrap';
 import {PictureModerVoteService} from '@services/picture-moder-vote';
 import {UserService} from '@services/user';
@@ -49,7 +49,7 @@ export class PictureModerVote implements OnInit {
   // `picture` is a *required* input, unreadable until Angular has bound it, which happens after
   // construction but before ngOnInit - see the identical note on PictureDetails's resources in
   // ../../picture/picture-details.ts.
-  protected voteUsersResource!: ResourceRef<Record<string, User.AsProtobufJSON> | undefined>;
+  protected voteUsersResource!: ResourceRef<Record<string, User> | undefined>;
 
   protected readonly votes = computed(() => {
     const usersById = this.voteUsersResource.value() ?? {};
@@ -87,7 +87,7 @@ export class PictureModerVote implements OnInit {
       // A plain object rather than a Map: TransferState round-trips resource values through
       // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
       // enumerable properties, no toJSON), losing all entries.
-      stream: ({params: userIds}): Observable<Record<string, User.AsProtobufJSON>> => {
+      stream: ({params: userIds}): Observable<Record<string, User>> => {
         if (userIds.length === 0) {
           return of({});
         }

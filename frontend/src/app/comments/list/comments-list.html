@@ -1,9 +1,6 @@
 @for (row of rows(); track row.message.id) {
   @let canReply = !closed() && authenticated() && deep() < 21 && !row.message.deleted;
-  @let canResolve =
-    !row.message.deleted &&
-    row.message.moderatorAttention === ModeratorAttention[ModeratorAttention.REQUIRED] &&
-    isModer();
+  @let canResolve = !row.message.deleted && row.message.moderatorAttention === ModeratorAttention.REQUIRED && isModer();
   <div
     class="message"
     [id]="`msg${row.message.id}`"
@@ -224,7 +221,7 @@
             <ng-container i18n>Restore</ng-container>
           </button>
         }
-        @if (typeID() === 5 && canMoveMessage()) {
+        @if (typeID() === CommentsType.FORUMS_TYPE_ID && canMoveMessage()) {
           <a
             aria-label="Move"
             i18n-aria-label
@@ -239,13 +236,24 @@
         @if (row.message.ipAddress) {
           <span class="float-end ip-address">{{ row.message.ipAddress }}</span>
         }
-        @if (row.message.moderatorAttention === ModeratorAttention[ModeratorAttention.REQUIRED]) {
+        @if (row.message.moderatorAttention === ModeratorAttention.REQUIRED) {
           <div class="moderator-attention-sign">
             <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>
             <ng-container i18n>It requires attention of moderators</ng-container>
           </div>
         }
       </div>
+      @if (row.resolve !== undefined && (row.resolve ? canResolve : canReply)) {
+        <app-comments-form
+          class="d-block clear-both mt-2 border-start ps-2"
+          [itemID]="itemID()"
+          [typeID]="typeID()"
+          [parentID]="row.message.id"
+          [resolve]="row.resolve"
+          (sent)="onSent($event.id, row.message, $event.resolve)"
+          (canceled)="onCancel(row.message)"
+        />
+      }
     </div>
     @if (row.message.hasMoreReplies) {
       <a
@@ -271,16 +279,6 @@
           />
         }
       </div>
-    }
-    @if (row.resolve !== undefined && (row.resolve ? canResolve : canReply)) {
-      <app-comments-form
-        [itemID]="itemID()"
-        [typeID]="typeID()"
-        [parentID]="row.message.id"
-        [resolve]="row.resolve"
-        (sent)="onSent($event.id, row.message, $event.resolve)"
-        (canceled)="onCancel(row.message)"
-      />
     }
   </div>
 }

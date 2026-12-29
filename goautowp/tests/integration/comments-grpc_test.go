@@ -8,6 +8,7 @@ import (
 	authn "github.com/autowp/goautowp/internal/auth"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -499,7 +500,10 @@ func TestUpdateOwnComment(t *testing.T) {
 		t.Helper()
 
 		result, updateErr := client.UpdateComment(authCtx, &pb.UpdateCommentRequest{
-			ExpectedText: original, Comment: &pb.CommentMessage{Id: commentItem.GetId(), Text: text},
+			ExpectedTextRevision: util.TextRevision(
+				original,
+			),
+			Comment:    &pb.CommentMessage{Id: commentItem.GetId(), Text: text},
 			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"text"}},
 		})
 		require.NoError(t, updateErr)
@@ -519,9 +523,9 @@ func TestUpdateOwnComment(t *testing.T) {
 	require.Nil(t, update("first revision", "second revision").GetUpdateTime())
 
 	stale := &pb.UpdateCommentRequest{
-		ExpectedText: "first revision",
-		Comment:      &pb.CommentMessage{Id: commentItem.GetId(), Text: "stale"},
-		UpdateMask:   &fieldmaskpb.FieldMask{Paths: []string{"text"}},
+		ExpectedTextRevision: util.TextRevision("first revision"),
+		Comment:              &pb.CommentMessage{Id: commentItem.GetId(), Text: "stale"},
+		UpdateMask:           &fieldmaskpb.FieldMask{Paths: []string{"text"}},
 	}
 	_, err = client.UpdateComment(authCtx, stale)
 	require.Equal(t, codes.Aborted, status.Code(err))

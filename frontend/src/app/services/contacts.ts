@@ -1,4 +1,4 @@
-import type {Contact} from '@grpc/spec.pb';
+import type {Contact} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
@@ -12,7 +12,7 @@ export class AppContactsService {
   readonly #api = inject(JsonApi);
 
   public isInContacts$(userId: string): Observable<boolean> {
-    return this.#api.get<Contact.AsProtobufJSON>('contacts/' + encodeURIComponent(userId)).pipe(
+    return this.#api.get<Contact>('contacts/' + encodeURIComponent(userId)).pipe(
       map((response) => !!response.contactUserId),
       catchError((err: unknown) => {
         if (isNotFoundError(err)) {

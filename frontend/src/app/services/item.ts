@@ -1,4 +1,4 @@
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 
 export interface APIItemChildsCounts {
   sport: number;

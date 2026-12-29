@@ -1,9 +1,9 @@
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, effect, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
+import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -53,8 +53,8 @@ export class CategoriesCategoryPictures {
 
       return this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               commentsCount: true,
               moderVote: true,
               nameHtml: true,
@@ -65,7 +65,7 @@ export class CategoriesCategoryPictures {
             }),
             language: this.#languageService.language,
             limit: 20,
-            options: new PictureListOptions({
+            options: PictureListOptions.create({
               pictureItem: itemContentPictures(current.id).pictureItem,
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
@@ -76,7 +76,7 @@ export class CategoriesCategoryPictures {
         )
         .pipe(
           map(({items, paginator}) => {
-            const pics: PictureRoute[] = (items ?? []).map((pic) => ({
+            const pics: PictureRoute[] = items.map((pic) => ({
               picture: pic,
               route: ['/category', category.catname, ...pathCatnames, 'pictures', pic.identity],
             }));

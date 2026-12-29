@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input, signal} from '@angular/core';
@@ -11,7 +11,7 @@ import {
   PictureItemListOptions,
   PictureListOptions,
   PicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ItemsApi} from '@services/items-api';
@@ -163,7 +163,9 @@ export class ModerItemsItem {
 
           const typeID = item.itemTypeId;
 
-          this.specsAllowed.set([ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(typeID));
+          this.specsAllowed.set(
+            ([ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(typeID),
+          );
 
           this.nameTab.count = item.itemLanguageCount;
           this.logoTab.count = item.logo ? 1 : 0;
@@ -174,25 +176,29 @@ export class ModerItemsItem {
 
           this.metaTab.visible = true;
           this.nameTab.visible = true;
-          this.catalogueTab.visible = ![ItemType.ITEM_TYPE_COPYRIGHT, ItemType.ITEM_TYPE_MUSEUM].includes(typeID);
-          this.treeTab.visible = ![ItemType.ITEM_TYPE_COPYRIGHT, ItemType.ITEM_TYPE_MUSEUM].includes(typeID);
-          this.linksTab.visible = [
-            ItemType.ITEM_TYPE_BRAND,
-            ItemType.ITEM_TYPE_MUSEUM,
-            ItemType.ITEM_TYPE_PERSON,
-          ].includes(typeID);
+          this.catalogueTab.visible = !(
+            [ItemType.ITEM_TYPE_COPYRIGHT, ItemType.ITEM_TYPE_MUSEUM] as ItemType[]
+          ).includes(typeID);
+          this.treeTab.visible = !([ItemType.ITEM_TYPE_COPYRIGHT, ItemType.ITEM_TYPE_MUSEUM] as ItemType[]).includes(
+            typeID,
+          );
+          this.linksTab.visible = (
+            [ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_MUSEUM, ItemType.ITEM_TYPE_PERSON] as ItemType[]
+          ).includes(typeID);
           this.logoTab.visible = typeID === ItemType.ITEM_TYPE_BRAND;
           this.gdprTab.visible = typeID === ItemType.ITEM_TYPE_PERSON;
           this.vehiclesTab.visible = typeID === ItemType.ITEM_TYPE_ENGINE;
-          this.picturesTab.visible = [
-            ItemType.ITEM_TYPE_BRAND,
-            ItemType.ITEM_TYPE_COPYRIGHT,
-            ItemType.ITEM_TYPE_ENGINE,
-            ItemType.ITEM_TYPE_FACTORY,
-            ItemType.ITEM_TYPE_MUSEUM,
-            ItemType.ITEM_TYPE_PERSON,
-            ItemType.ITEM_TYPE_VEHICLE,
-          ].includes(typeID);
+          this.picturesTab.visible = (
+            [
+              ItemType.ITEM_TYPE_BRAND,
+              ItemType.ITEM_TYPE_COPYRIGHT,
+              ItemType.ITEM_TYPE_ENGINE,
+              ItemType.ITEM_TYPE_FACTORY,
+              ItemType.ITEM_TYPE_MUSEUM,
+              ItemType.ITEM_TYPE_PERSON,
+              ItemType.ITEM_TYPE_VEHICLE,
+            ] as ItemType[]
+          ).includes(typeID);
           this.#cdr.markForCheck();
         }),
       ),
@@ -238,12 +244,12 @@ export class ModerItemsItem {
     stream: ({params: id}) =>
       this.#picturesApi
         .getPicture(
-          new PicturesRequest({
-            fields: new PictureFields({thumbMedium: true}),
+          PicturesRequest.create({
+            fields: PictureFields.create({thumbMedium: true}),
             limit: 1,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
-                itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: id}),
+            options: PictureListOptions.create({
+              pictureItem: PictureItemListOptions.create({
+                itemParentCacheAncestor: ItemParentCacheListOptions.create({parentId: id}),
               }),
             }),
             order: PicturesRequest.Order.ORDER_CREATED_AT_DESC,
@@ -273,7 +279,7 @@ export class ModerItemsItem {
     }
   }
 
-  protected getItemTypeTranslation(id: number, type: string) {
+  protected getItemTypeTranslation(id: ItemType, type: string) {
     return getItemTypeTranslation(id, type);
   }
 }

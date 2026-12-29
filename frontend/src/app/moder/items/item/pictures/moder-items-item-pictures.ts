@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -12,7 +12,7 @@ import {
   PictureItemsRequest,
   PictureListOptions,
   PicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -33,7 +33,7 @@ export class ModerItemsItemPictures {
   readonly item = input.required<Item>();
 
   protected readonly canUseTurboGroupCreator = computed(() =>
-    [ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(this.item().itemTypeId),
+    ([ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(this.item().itemTypeId),
   );
 
   protected readonly picturesChunksResource = rxResource({
@@ -41,16 +41,16 @@ export class ModerItemsItemPictures {
     stream: ({params: item}) =>
       this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               commentsCount: true,
-              dfDistance: new DfDistanceRequest({limit: 1}),
+              dfDistance: DfDistanceRequest.create({limit: 1}),
               moderVote: true,
               nameHtml: true,
               nameText: true,
-              pictureItem: new PictureItemsRequest({
-                options: new PictureItemListOptions({
-                  item: new ItemListOptions({typeIds: [ItemType.ITEM_TYPE_VEHICLE, ItemType.ITEM_TYPE_BRAND]}),
+              pictureItem: PictureItemsRequest.create({
+                options: PictureItemListOptions.create({
+                  item: ItemListOptions.create({typeIds: [ItemType.ITEM_TYPE_VEHICLE, ItemType.ITEM_TYPE_BRAND]}),
                 }),
               }),
               thumbMedium: true,
@@ -59,12 +59,12 @@ export class ModerItemsItemPictures {
             }),
             language: this.#languageService.language,
             limit: 500,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({itemId: item.id}),
+            options: PictureListOptions.create({
+              pictureItem: PictureItemListOptions.create({itemId: item.id}),
             }),
             order: PicturesRequest.Order.ORDER_STATUS,
           }),
         )
-        .pipe(map((response) => chunkBy(response.items ?? [], 6))),
+        .pipe(map((response) => chunkBy(response.items, 6))),
   });
 }

@@ -1,7 +1,7 @@
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {CommentsType} from '@grpc/spec.pb';
+import {CommentsType} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';

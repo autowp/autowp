@@ -1,10 +1,10 @@
-import type {Article} from '@grpc/spec.pb';
+import type {Article} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {Meta} from '@angular/platform-browser';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType} from '@grpc/spec.pb';
+import {CommentsType} from '@grpc/models';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -31,7 +31,7 @@ export class ArticlesArticle {
     requireSync: true,
   });
 
-  protected readonly articleResource = publicApiResource<Article.AsProtobufJSON>(() => {
+  protected readonly articleResource = publicApiResource<Article>(() => {
     const catname = this.#catname();
     return catname ? {url: 'articles/' + encodeURIComponent(catname)} : undefined;
   });

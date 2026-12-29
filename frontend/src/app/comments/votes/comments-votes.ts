@@ -1,8 +1,8 @@
-import type {CommentVoteItems} from '@grpc/spec.pb';
+import type {CommentVoteItems} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {CommentVote} from '@grpc/spec.pb';
+import {CommentVote} from '@grpc/models';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
 import {JsonApi} from '@services/json-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -24,14 +24,10 @@ export class CommentsVotes {
   protected readonly votesResource = rxResource({
     params: () => this.messageID(),
     stream: ({params}) =>
-      this.#jsonApi.get<CommentVoteItems.AsProtobufJSON>(`comments/${encodeURIComponent(params)}/votes`).pipe(
+      this.#jsonApi.get<CommentVoteItems>(`comments/${encodeURIComponent(params)}/votes`).pipe(
         map((votes) => ({
-          negative: (votes.items ?? []).filter(
-            (v) => v.value === CommentVote.VoteValue[CommentVote.VoteValue.NEGATIVE],
-          ),
-          positive: (votes.items ?? []).filter(
-            (v) => v.value === CommentVote.VoteValue[CommentVote.VoteValue.POSITIVE],
-          ),
+          negative: votes.items.filter((v) => v.value === CommentVote.VoteValue.NEGATIVE),
+          positive: votes.items.filter((v) => v.value === CommentVote.VoteValue.POSITIVE),
         })),
       ),
   });

@@ -25,7 +25,7 @@
         }
       </h6>
       <p class="picture-behaviour clearfix">
-        @if (picture.status && isModer()) {
+        @if (picture.status !== PictureStatus.PICTURE_STATUS_UNKNOWN && isModer()) {
           <span title="Status" i18n-title>
             @switch (picture.status) {
               @case (PictureStatus.PICTURE_STATUS_ACCEPTED) {

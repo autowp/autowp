@@ -1,7 +1,7 @@
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemsRequest} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -25,15 +25,15 @@ export class ModerItemsItemVehicles {
         ? of(undefined)
         : this.#itemsApi
             .list(
-              new ItemsRequest({
-                fields: new ItemFields({nameHtml: true}),
+              ItemsRequest.create({
+                fields: ItemFields.create({nameHtml: true}),
                 language: this.#languageService.language,
                 limit: 100,
-                options: new ItemListOptions({
+                options: ItemListOptions.create({
                   engineId: itemId,
                 }),
               }),
             )
-            .pipe(map((response) => response.items ?? [])),
+            .pipe(map((response) => response.items)),
   });
 }

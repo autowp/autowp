@@ -1,7 +1,7 @@
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {CommentsType, PictureItemListOptions, PictureItemType, PicturesRequest} from '@grpc/spec.pb';
+import {CommentsType, PictureItemListOptions, PictureItemType, PicturesRequest} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageId} from '@services/page-id';
@@ -65,7 +65,7 @@ export class PersonsPersonAuthorPicture {
       return this.#picturesApi.getPicture(
         picturePageRequest(this.#languageService.language, identity, {
           order: PicturesRequest.Order.ORDER_LIKES,
-          pictureItem: new PictureItemListOptions({
+          pictureItem: PictureItemListOptions.create({
             itemId: itemID,
             typeId: PictureItemType.PICTURE_ITEM_AUTHOR,
           }),

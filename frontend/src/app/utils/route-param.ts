@@ -9,3 +9,7 @@ export function pageNumber(value: null | RouteParam): number {
   const page = Array.isArray(value) && value.length === 1 ? value[0] : value;
   return typeof page === 'string' && /^[1-9]\d{0,9}$/u.test(page) && Number(page) <= 2147483647 ? Number(page) : 1;
 }
+
+export function enumParam<T extends string>(values: Record<T, T>, value: null | RouteParam, fallback: NoInfer<T>): T {
+  return typeof value === 'string' && Object.hasOwn(values, value) ? values[value as T] : fallback;
+}

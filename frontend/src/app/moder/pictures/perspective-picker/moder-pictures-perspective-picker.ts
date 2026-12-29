@@ -1,16 +1,16 @@
-import type {PictureItem} from '@grpc/spec.pb';
+import type {PictureItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField} from '@angular/forms/signals';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
 import {
   PictureFields,
   PictureItemListOptions,
   PictureItemsRequest,
   PictureListOptions,
   PicturesRequest,
-} from '@grpc/spec.pb';
+  Code as StatusCode,
+} from '@grpc/models';
 import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import {hasJsonStatus, notFoundError} from 'app/api-error';
@@ -43,18 +43,18 @@ export class ModerPicturesPerspectivePicker {
     stream: ({params: item}) =>
       this.#client
         .getPicture(
-          new PicturesRequest({
-            options: new PictureListOptions({id: item.pictureId}),
-            fields: new PictureFields({
-              pictureItem: new PictureItemsRequest({
-                options: new PictureItemListOptions({itemId: item.itemId, typeId: item.type}),
+          PicturesRequest.create({
+            options: PictureListOptions.create({id: item.pictureId}),
+            fields: PictureFields.create({
+              pictureItem: PictureItemsRequest.create({
+                options: PictureItemListOptions.create({itemId: item.itemId, typeId: item.type}),
               }),
             }),
           }),
         )
         .pipe(
           switchMap((picture) => {
-            const link = picture.pictureItems?.items?.find(
+            const link = picture.pictureItems?.items.find(
               (row) => row.itemId === item.itemId && row.type === item.type,
             );
             return link ? of(link.perspectiveId) : notFoundError();

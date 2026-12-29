@@ -1,4 +1,4 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, output} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
@@ -11,7 +11,7 @@ import {
   ItemParentsRequest,
   ItemsRequest,
   ItemType,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {pageNumber} from '@utils/route-param';
@@ -62,14 +62,14 @@ export class ModerItemsItemSelectParentTwins {
       }
       return this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({nameHtml: true}),
+          ItemsRequest.create({
+            fields: ItemFields.create({nameHtml: true}),
             language: this.#languageService.language,
             limit: 500,
-            options: new ItemListOptions({
-              descendant: new ItemParentCacheListOptions({
-                itemParentByItemId: new ItemParentListOptions({
-                  parent: new ItemListOptions({
+            options: ItemListOptions.create({
+              descendant: ItemParentCacheListOptions.create({
+                itemParentByItemId: ItemParentListOptions.create({
+                  parent: ItemListOptions.create({
                     typeId: ItemType.ITEM_TYPE_TWINS,
                   }),
                 }),
@@ -82,7 +82,7 @@ export class ModerItemsItemSelectParentTwins {
         )
         .pipe(
           map((response) => ({
-            brands: chunk<Item>(response.items ?? [], 6),
+            brands: chunk<Item>(response.items, 6),
             paginator: response.paginator,
           })),
         );
@@ -100,15 +100,15 @@ export class ModerItemsItemSelectParentTwins {
         return of(null);
       }
       return this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({nameHtml: true, childsCount: true, childGroupsFor: type, childGroupsExclude: id}),
+        ItemsRequest.create({
+          fields: ItemFields.create({nameHtml: true, childsCount: true, childGroupsFor: type, childGroupsExclude: id}),
           language: this.#languageService.language,
           limit: 100,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             isGroup: true,
             excludeSelfAndChilds: id,
-            descendant: new ItemParentCacheListOptions({
-              itemParentByItemId: new ItemParentListOptions({
+            descendant: ItemParentCacheListOptions.create({
+              itemParentByItemId: ItemParentListOptions.create({
                 parentId: brandID,
               }),
             }),

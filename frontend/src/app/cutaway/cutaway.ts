@@ -3,7 +3,7 @@ import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {PictureItemType} from '@grpc/spec.pb';
+import {PictureItemType} from '@grpc/models';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {pageNumber} from '@utils/route-param';

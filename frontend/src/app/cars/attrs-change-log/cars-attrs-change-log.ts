@@ -1,4 +1,4 @@
-import type {User} from '@grpc/spec.pb';
+import type {User} from '@grpc/models';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {RouteParam} from '@utils/route-param';
 
@@ -62,11 +62,11 @@ export class CarsAttrsChangeLog {
           language: this.#languageService.language,
           userId: userID || undefined,
         })
-        .pipe(map((response) => response.items ?? [])),
+        .pipe(map((response) => response.items)),
   });
 
   readonly #control = form(signal(''));
-  #selectedUser: null | User.AsProtobufJSON = null;
+  #selectedUser: null | User = null;
 
   protected readonly usersDataSource = createUserTypeahead((id) => this.#userService.getUser$(id));
 
@@ -98,14 +98,14 @@ export class CarsAttrsChangeLog {
     });
   }
 
-  protected userFormatter(x: string | User.AsProtobufJSON) {
+  protected userFormatter(x: string | User) {
     return typeof x === 'string' ? x : x.name;
   }
 
   protected userOnSelect(e: NgbTypeaheadSelectItemEvent): void {
     // e.item is typed `any` by ng-bootstrap - usersDataSource above is the only source feeding
-    // this typeahead, and it resolves User.AsProtobufJSON[].
-    const selected = e.item as null | User.AsProtobufJSON;
+    // this typeahead, and it resolves User[].
+    const selected = e.item as null | User;
     e.preventDefault();
     this.#selectedUser = selected;
     this.#control().value.set(selected?.name ?? '');

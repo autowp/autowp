@@ -1,10 +1,10 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {Router, RouterLink} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemParentCacheListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemParentCacheListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ItemChildren} from '@services/item-children';
 import {ItemsApi} from '@services/items-api';
@@ -69,7 +69,7 @@ export class CarsEngineSelect {
   protected readonly itemsResource = rxResource({
     params: () => this.brandID() || undefined,
     stream: ({params: brandID}) =>
-      this.#children.list(brandID, new ItemListOptions({typeId: ItemType.ITEM_TYPE_ENGINE})),
+      this.#children.list(brandID, ItemListOptions.create({typeId: ItemType.ITEM_TYPE_ENGINE})),
   });
   protected readonly items = computed(() => (this.itemsResource.hasValue() ? this.itemsResource.value() : undefined));
 
@@ -80,14 +80,14 @@ export class CarsEngineSelect {
       return timer(50).pipe(
         switchMap(() =>
           this.#itemsApi.list(
-            new ItemsRequest({
-              fields: new ItemFields({nameOnly: true}),
+            ItemsRequest.create({
+              fields: ItemFields.create({nameOnly: true}),
               language: this.#languageService.language,
               limit: 500,
               page,
-              options: new ItemListOptions({
-                descendant: new ItemParentCacheListOptions({
-                  itemsByItemId: new ItemListOptions({
+              options: ItemListOptions.create({
+                descendant: ItemParentCacheListOptions.create({
+                  itemsByItemId: ItemListOptions.create({
                     typeId: ItemType.ITEM_TYPE_ENGINE,
                   }),
                 }),
@@ -98,7 +98,7 @@ export class CarsEngineSelect {
             }),
           ),
         ),
-        map((response) => ({items: chunk<Item>(response.items ?? [], 6), paginator: response.paginator})),
+        map((response) => ({items: chunk<Item>(response.items, 6), paginator: response.paginator})),
       );
     },
   });

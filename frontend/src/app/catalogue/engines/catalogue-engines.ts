@@ -1,4 +1,4 @@
-import type {Pages} from '@grpc/spec.pb';
+import type {Pages} from '@grpc/models';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
@@ -13,7 +13,7 @@ import {
   ItemParentsRequest,
   ItemsRequest,
   ItemType,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
@@ -56,26 +56,26 @@ export class CatalogueEngines {
     params: () => authenticatedParams(this.#authenticated(), {brand: this.brandData(), page: this.page()}),
     stream: ({
       params: {brand, page},
-    }): Observable<undefined | {items: CatalogueListItem[]; paginator: Pages | undefined}> => {
+    }): Observable<undefined | {items: CatalogueListItem[]; paginator: null | Pages}> => {
       if (!brand) {
         return of(undefined);
       }
 
       return this.#parentsApi
         .getItemParents(
-          new ItemParentsRequest({
-            fields: new ItemParentFields({
-              item: new ItemFields({
+          ItemParentsRequest.create({
+            fields: ItemParentFields.create({
+              item: ItemFields.create({
                 acceptedPicturesCount: true,
                 canEditSpecs: true,
-                categories: new ItemsRequest({
-                  fields: new ItemFields({nameHtml: true}),
+                categories: ItemsRequest.create({
+                  fields: ItemFields.create({nameHtml: true}),
                 }),
                 childsCount: true,
                 childsCounts: true,
                 description: true,
-                engineVehicles: new ItemsRequest({
-                  fields: new ItemFields({nameHtml: true, route: true}),
+                engineVehicles: ItemsRequest.create({
+                  fields: ItemFields.create({nameHtml: true, route: true}),
                 }),
                 hasChildSpecs: true,
                 hasText: true,
@@ -83,13 +83,13 @@ export class CatalogueEngines {
                 nameHtml: true,
                 previewPictures: cataloguePreviewRequest(),
                 hasSpecs: true,
-                twins: new ItemsRequest(),
+                twins: ItemsRequest.create(),
               }),
             }),
             language: this.#languageService.language,
             limit: 7,
-            options: new ItemParentListOptions({
-              item: new ItemListOptions({
+            options: ItemParentListOptions.create({
+              item: ItemListOptions.create({
                 typeId: ItemType.ITEM_TYPE_ENGINE,
               }),
               parentId: brand.id,
@@ -100,7 +100,7 @@ export class CatalogueEngines {
         )
         .pipe(
           map((response) => {
-            const items: CatalogueListItem[] = (response.items ?? []).map((item): CatalogueListItem => {
+            const items: CatalogueListItem[] = response.items.map((item): CatalogueListItem => {
               const routerLink = ['/', brand.catname, item.catname];
 
               return {
@@ -122,7 +122,7 @@ export class CatalogueEngines {
                 nameHtml: item.item?.nameHtml ?? '',
                 picturesRouterLink: routerLink.concat(['pictures']),
                 previewPictures: cataloguePreviews(item.item?.previewPictures, [...routerLink, 'pictures']),
-                produced: item.item?.produced?.value,
+                produced: item.item?.produced,
                 producedExactly: item.item?.producedExactly ?? null,
                 twinsGroups: item.item?.twins,
                 specsRouterLink:

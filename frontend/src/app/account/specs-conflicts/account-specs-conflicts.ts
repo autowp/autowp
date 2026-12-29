@@ -3,7 +3,7 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {AttrConflictsRequest} from '@grpc/spec.pb';
+import {AttrConflictsRequest} from '@grpc/models';
 import {AttributeValuesApi} from '@services/attribute-values-api';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
@@ -75,7 +75,7 @@ export class AccountSpecsConflicts implements OnInit {
 
   readonly #response = computed(() => (this.dataResource.hasValue() ? this.dataResource.value() : undefined));
   protected readonly attributesResource = rxResource({
-    params: () => (this.#response()?.items?.length ? true : undefined),
+    params: () => (this.#response()?.items.length ? true : undefined),
     stream: () => this.#attrsService.attributesById$,
   });
   protected readonly authorsResource = rxResource({
@@ -83,7 +83,7 @@ export class AccountSpecsConflicts implements OnInit {
       const user = this.auth.user();
       if (!user) return undefined;
       const ids = this.#response()
-        ?.items?.flatMap((conflict) => (conflict.values ?? []).map((value) => value.userId))
+        ?.items.flatMap((conflict) => conflict.values.map((value) => value.userId))
         .filter((id) => id !== '0' && id !== user.id);
       return ids?.length ? ids : undefined;
     },
@@ -96,14 +96,14 @@ export class AccountSpecsConflicts implements OnInit {
     const attributes = this.attributesResource.hasValue() ? this.attributesResource.value() : undefined;
     const authors = this.authorsResource.hasValue() ? this.authorsResource.value() : undefined;
     return {
-      conflicts: (data.items ?? []).map((conflict) => {
+      conflicts: data.items.map((conflict) => {
         const attribute = attributes?.get(conflict.attributeId);
         const unit = attribute?.unitId;
         return {
           attribute,
           conflict,
           unitName: unit && unit !== '0' ? getUnitAbbrTranslation(unit) : null,
-          values: (conflict.values ?? []).map((value) => ({
+          values: conflict.values.map((value) => ({
             own: user.id === value.userId,
             user: authors?.get(value.userId),
             value,

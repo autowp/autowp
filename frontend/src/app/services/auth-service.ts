@@ -1,5 +1,4 @@
 import type {Signal} from '@angular/core';
-import type {User} from '@grpc/spec.pb';
 import type {Observable} from 'rxjs';
 
 import {isPlatformServer} from '@angular/common';
@@ -101,7 +100,7 @@ export class AuthService {
     shareReplay({bufferSize: 1, refCount: true}),
   );
   readonly user$ = toObservable(this.user).pipe(
-    filter((value): value is null | User.AsProtobufJSON => value !== undefined),
+    filter((value) => value !== undefined),
     distinctUntilChanged(),
     shareReplay({bufferSize: 1, refCount: true}),
   );

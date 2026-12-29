@@ -1,8 +1,7 @@
-import type {PerspectivesItems} from '@grpc/spec.pb';
+import type {Perspective, PerspectivesItems} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
-import {Perspective} from '@grpc/spec.pb';
 import {JsonApi} from '@services/json-api';
 import {getPerspectiveTranslation} from '@utils/translations';
 import {map, shareReplay} from 'rxjs';
@@ -12,9 +11,9 @@ export class APIPerspectiveService {
   readonly #jsonApi = inject(JsonApi);
 
   readonly #perspectives$: Observable<Perspective[]> = this.#jsonApi
-    .getPublic<PerspectivesItems.AsProtobufJSON>('pictures/perspectives')
+    .getPublic<PerspectivesItems>('pictures/perspectives')
     .pipe(
-      map((response) => (response.items ?? []).map((item) => new Perspective(item))),
+      map((response) => response.items),
       shareReplay({bufferSize: 1, refCount: false}),
     );
 

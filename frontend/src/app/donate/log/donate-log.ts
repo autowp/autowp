@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {DonationsTransactionsResponse, User} from '@grpc/spec.pb';
+import type {DonationsTransactionsResponse, User} from '@grpc/models';
 
 import {CurrencyPipe, DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
@@ -25,12 +25,15 @@ import {UserLink} from '../../user/user/user-link';
 export class DonateLog implements OnInit {
   readonly #userService = inject(UserService);
   readonly #pageEnv = inject(PageEnvService);
-  protected readonly itemsResource = publicApiResource<DonationsTransactionsResponse.AsProtobufJSON>(() => ({
+  protected readonly itemsResource = publicApiResource<DonationsTransactionsResponse>(() => ({
     url: 'donations/transactions',
   }));
   readonly #userIds = computed(() => {
     if (!this.itemsResource.hasValue()) return undefined;
-    const ids = (this.itemsResource.value().items ?? []).map((item) => item.userId).filter((id) => id && id !== '0');
+    const ids = this.itemsResource
+      .value()
+      .items.map((item) => item.userId)
+      .filter((id) => id && id !== '0');
     return ids.length ? [...new Set(ids)] : undefined;
   });
   readonly #usersResource = rxResource({
@@ -38,7 +41,7 @@ export class DonateLog implements OnInit {
     params: () => this.#userIds(),
     stream: ({params: ids}) => this.#userService.getUserMap$(ids).pipe(map((users) => Object.fromEntries(users))),
   });
-  protected readonly users = computed<Record<string, User.AsProtobufJSON>>(() =>
+  protected readonly users = computed<Record<string, User>>(() =>
     this.#usersResource.hasValue() ? this.#usersResource.value() : {},
   );
 

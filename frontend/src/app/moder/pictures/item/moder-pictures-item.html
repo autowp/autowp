@@ -18,7 +18,6 @@
     <h1 i18n>Picture №{{ id }}</h1>
   </div>
 }
-
 @if (picture(); as picture) {
   @if (picture.siblings) {
     <div class="row mb-4">
@@ -109,10 +108,10 @@
             <strong>{{ picture.image.filesize | bytes: 2 }}</strong>
           </div>
         }
-        @if (picture.createTime; as createdAt) {
+        @if (timestampToDate(picture.createTime); as createdAt) {
           <div>
             <ng-container i18n>Upload date:</ng-container>&ngsp;
-            <strong [ngbTooltip]="createdAt.toDate() | date: 'medium'">{{ createdAt.toDate() | timeAgo }}</strong>
+            <strong [ngbTooltip]="createdAt | date: 'medium'">{{ createdAt | timeAgo }}</strong>
           </div>
         }
       </div>
@@ -147,8 +146,8 @@
                     @if (getUser$(item.addUserId) | async; as addUser) {
                       <app-user class="me-1" [user]="addUser" />
                     }
-                    @if (item.createTime; as createdAt) {
-                      <span [ngbTooltip]="createdAt.toDate() | date: 'medium'">{{ createdAt.toDate() | timeAgo }}</span>
+                    @if (timestampToDate(item.createTime); as createdAt) {
+                      <span [ngbTooltip]="createdAt | date: 'medium'">{{ createdAt | timeAgo }}</span>
                     }
                   </div>
                 }
@@ -456,8 +455,8 @@
                 @if (getUser$(picture.changeSourceUrlUserId) | async; as sourceUrlUser) {
                   <app-user class="me-1" [user]="sourceUrlUser" />
                 }
-                @if (picture.changeSourceUrlDate; as changedAt) {
-                  <span [ngbTooltip]="changedAt.toDate() | date: 'medium'">{{ changedAt.toDate() | timeAgo }}</span>
+                @if (timestampToDate(picture.changeSourceUrlDate); as changedAt) {
+                  <span [ngbTooltip]="changedAt | date: 'medium'">{{ changedAt | timeAgo }}</span>
                 }
               </div>
             }

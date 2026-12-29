@@ -76,7 +76,6 @@
               "chart.js",
               "keycloak-js",
               "leaflet",
-              "google-protobuf",
               "extend"
             ],
             "assets": [

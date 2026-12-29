@@ -28,16 +28,16 @@
         <div class="col-3 mb-4"><ng-container i18n>End</ng-container>:</div>
         <div class="col9 mb-4">
           {{ item.endYear > 0 ? item.endYear : '????' }} {{ item.endMonth > 0 ? item.endMonth : '??' }}
-          @if (item.today?.value === true) {
+          @if (item.today === true) {
             <span i18n>continue in pr.</span>
           }
-          @if (item.today?.value === false) {
+          @if (item.today === false) {
             <span i18n>ended</span>
           }
         </div>
         <div class="col-3 mb-4"><ng-container i18n>Produced</ng-container>:</div>
         <div class="col9 mb-4">
-          {{ item.produced?.value }}
+          {{ item.produced }}
           @if (item.producedExactly) {
             <span i18n>exactly</span>
           } @else {

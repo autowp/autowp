@@ -1,10 +1,11 @@
-import type {Design, Image, Item, Picture, User} from '@grpc/spec.pb';
+import type {Design, Image, Item, Picture, User} from '@grpc/models';
 import type {APIItemChildsCounts} from '@services/item';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
+import {canHavePhoto} from 'app/item/can-have-photo';
 import {RemarkModule} from 'ngx-remark';
 
 import {UserLink} from '../../user/user/user-link';
@@ -14,9 +15,9 @@ export interface CatalogueListItem {
   canEditSpecs: boolean | undefined;
   categories?: Item[] | undefined;
   childsCounts: APIItemChildsCounts | null;
-  contributors?: User.AsProtobufJSON[];
+  contributors?: User[];
   description: null | string;
-  design: Design | undefined;
+  design: Design | null | undefined;
   details: {
     count: number;
     routerLink: string[];
@@ -32,7 +33,7 @@ export interface CatalogueListItem {
     largeFormat: boolean;
     pictures: CatalogueListItemPicture[];
   };
-  produced: number | undefined;
+  produced: null | number | undefined;
   producedExactly: boolean | null;
   specsRouterLink: null | string[];
   twinsGroups?: Item[] | undefined;
@@ -46,7 +47,7 @@ interface CatalogueListItemPicture {
 
 // A missing path links directly to the picture instead of a contextual gallery.
 export function cataloguePreviews(
-  previews: Item['previewPictures'],
+  previews: Item['previewPictures'] | undefined,
   path?: string[],
 ): CatalogueListItem['previewPictures'] {
   const largeFormat = !!previews?.largeFormat;
@@ -76,15 +77,7 @@ export class CatalogueItemCard {
 
   protected readonly havePhoto = computed(() => this.item().previewPictures.pictures.some(({picture}) => !!picture));
 
-  protected readonly canHavePhoto = computed(() =>
-    [
-      ItemType.ITEM_TYPE_BRAND,
-      ItemType.ITEM_TYPE_ENGINE,
-      ItemType.ITEM_TYPE_FACTORY,
-      ItemType.ITEM_TYPE_MUSEUM,
-      ItemType.ITEM_TYPE_VEHICLE,
-    ].includes(this.item().itemTypeId),
-  );
+  protected readonly canHavePhoto = computed(() => canHavePhoto(this.item().itemTypeId));
 
   protected readonly thumbnailColClass = computed(() =>
     this.item().previewPictures.pictures.length === 3 ? 'col-sm-4' : 'col-6 col-lg-3',

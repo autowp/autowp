@@ -11,6 +11,6 @@
     "@commitlint/config-conventional": "^21.3.0",
     "husky": "^9.1.7",
     "markdownlint-cli2": "^0.25.0",
-    "squawk-cli": "^2.75.0"
+    "squawk-cli": "^2.77.0"
   }
 }

@@ -1,11 +1,11 @@
 import type {WritableSignal} from '@angular/core';
-import type {CommentMessages, GdprObjectionCleanupCandidate} from '@grpc/spec.pb';
+import type {CommentMessages, GdprObjectionCleanupCandidate} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {disabled, form, FormField, required, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {GdprObjectionCleanupCandidateEntityType} from '@grpc/spec.pb';
+import {GdprObjectionCleanupCandidateEntityType} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -16,7 +16,7 @@ import {ToastsService} from '../../toasts/toasts.service';
 import {GdprApi} from './gdpr-api';
 
 interface Candidate {
-  readonly candidate: GdprObjectionCleanupCandidate.AsProtobufJSON;
+  readonly candidate: GdprObjectionCleanupCandidate;
   readonly resolved: WritableSignal<boolean>;
   readonly resolving: WritableSignal<boolean>;
 }
@@ -36,13 +36,9 @@ export class CleanupCandidates {
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
   readonly objectionId = input.required<string>();
   protected readonly pictureType =
-    GdprObjectionCleanupCandidateEntityType[
-      GdprObjectionCleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COPYRIGHTS_TEXT_PICTURE
-    ];
+    GdprObjectionCleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COPYRIGHTS_TEXT_PICTURE;
   protected readonly commentType =
-    GdprObjectionCleanupCandidateEntityType[
-      GdprObjectionCleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COMMENT
-    ];
+    GdprObjectionCleanupCandidateEntityType.GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COMMENT;
   protected readonly cursors = signal<string[]>([]);
   protected readonly candidatesResource = this.#api.candidates(() => {
     const beforeId = this.cursors().at(-1);
@@ -52,7 +48,7 @@ export class CleanupCandidates {
     if (!this.candidatesResource.hasValue()) return undefined;
     const response = this.candidatesResource.value();
     return {
-      items: (response.items ?? []).map((candidate): Candidate => ({
+      items: response.items.map((candidate): Candidate => ({
         candidate,
         resolved: signal(!!candidate.resolveTime),
         resolving: signal(false),
@@ -71,13 +67,13 @@ export class CleanupCandidates {
     },
     stream: ({params: ids}) =>
       this.#jsonApi
-        .get<CommentMessages.AsProtobufJSON>('comments', {
+        .get<CommentMessages>('comments', {
           ids,
           limit: ids.length,
           skipPaginator: true,
           fields: {preview: true, route: true},
         })
-        .pipe(map((response) => new Map(response.items?.map((message) => [message.id, message])))),
+        .pipe(map((response) => new Map(response.items.map((message) => [message.id, message])))),
   });
   protected readonly comments = computed(() =>
     this.commentsResource.hasValue() ? this.commentsResource.value() : undefined,

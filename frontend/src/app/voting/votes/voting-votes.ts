@@ -1,4 +1,4 @@
-import type {VotingVariantVotes} from '@grpc/spec.pb';
+import type {VotingVariantVotes} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -23,7 +23,7 @@ export class VotingVotes {
   protected readonly cursors = signal(['0']);
   readonly variantID = input<number>();
 
-  protected readonly votesResource = publicApiResource<VotingVariantVotes.AsProtobufJSON>(() => {
+  protected readonly votesResource = publicApiResource<VotingVariantVotes>(() => {
     const id = this.variantID();
     return id
       ? {url: 'voting-variants/' + id + '/voters', params: {afterUserId: this.cursors().at(-1) ?? '0'}}

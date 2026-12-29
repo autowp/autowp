@@ -57,7 +57,7 @@ export class ForumsSubscriptions implements OnInit {
 
     if (
       !updated &&
-      data.items?.length === 1 &&
+      data.items.length === 1 &&
       data.paginator &&
       data.paginator.current > 1 &&
       data.paginator.current === data.paginator.pageCount

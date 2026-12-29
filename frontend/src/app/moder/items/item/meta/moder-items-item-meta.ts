@@ -1,9 +1,9 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {HttpErrorResponse} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, inject, input, output, signal} from '@angular/core';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
@@ -37,13 +37,15 @@ export class ModerItemsItemMeta {
   readonly #vehicleTypesItemId = computed(() => {
     if (!this.canEditMeta()) return undefined;
     const item = this.item();
-    return [ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(item.itemTypeId) ? item.id : undefined;
+    return ([ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(item.itemTypeId)
+      ? item.id
+      : undefined;
   });
   protected readonly vehicleTypesResource = this.#catalogue.vehicleTypesResource(this.#vehicleTypesItemId);
   protected readonly vehicleTypeIDs = computed(() => {
     if (!this.#vehicleTypesItemId()) return [];
     if (!this.vehicleTypesResource.hasValue()) return undefined;
-    return (this.vehicleTypesResource.value().items ?? []).map((row) => row.vehicleTypeId);
+    return this.vehicleTypesResource.value().items.map((row) => row.vehicleTypeId);
   });
 
   protected async saveMeta(item: Item, event: ItemMetaFormResult) {
@@ -104,7 +106,6 @@ export class ModerItemsItemMeta {
           item.location?.latitude !== newItem.location?.latitude ||
           item.location?.longitude !== newItem.location?.longitude
         );
-      if (key === 'today' || key === 'produced') return (item[key]?.value ?? null) !== newItem[key];
       return item[key] !== newItem[key];
     });
     const typesChanged =

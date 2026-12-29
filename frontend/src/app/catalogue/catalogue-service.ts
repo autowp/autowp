@@ -1,9 +1,9 @@
 import type {ActivatedRoute} from '@angular/router';
-import type {ChildsCount, Item, ItemParent, PathTreeItemParent, Picture} from '@grpc/spec.pb';
+import type {ChildsCount, Item, ItemParent, PathTreeItemParent, Picture} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
-import {GetCataloguePathRequest, ItemFields, ItemParentType, ItemType} from '@grpc/spec.pb';
+import {GetCataloguePathRequest, ItemFields, ItemParentType, ItemType} from '@grpc/models';
 import {type APIItemChildsCounts} from '@services/item';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
@@ -42,7 +42,7 @@ export class CatalogueService {
 
   public resolveCatalogue$(
     route: ActivatedRoute,
-    fields = new ItemFields(),
+    fields = ItemFields.create(),
     isModer = false,
     leafFields?: ItemFields,
   ): Observable<CatalogueData> {
@@ -58,12 +58,12 @@ export class CatalogueService {
         if (!brand || !path) return notFoundError();
         return this.#parentsApi
           .getCataloguePath(
-            new GetCataloguePathRequest({
+            GetCataloguePathRequest.create({
               brand,
               path,
               language: this.#languageService.language,
-              fields: new ItemFields({
-                ...fields.toObject(),
+              fields: ItemFields.create({
+                ...fields,
                 nameHtml: true,
                 nameText: true,
                 inboxPicturesCount: isModer,
@@ -74,7 +74,7 @@ export class CatalogueService {
           )
           .pipe(
             switchMap((response) =>
-              response.brand && response.path?.at(-1)?.item
+              response.brand && response.path.at(-1)?.item
                 ? of({brand: response.brand, path: response.path, type})
                 : notFoundError(),
             ),
@@ -89,7 +89,7 @@ export class CatalogueService {
         return ['/', parent.item.catname, parent.catname];
       case ItemType.ITEM_TYPE_ENGINE:
       case ItemType.ITEM_TYPE_VEHICLE:
-        for (const sparent of parent.item.parents ?? []) {
+        for (const sparent of parent.item.parents) {
           const path = this.pictureRouterLinkItem(sparent);
           if (path) {
             return path.concat([parent.catname]);
@@ -101,7 +101,7 @@ export class CatalogueService {
   }
 
   public picturePathToRoute(picture: Picture): string[] {
-    for (const pictureItem of picture.path ?? []) {
+    for (const pictureItem of picture.path) {
       switch (pictureItem.item?.itemTypeId) {
         case ItemType.ITEM_TYPE_BRAND:
           switch (pictureItem.perspectiveId) {
@@ -114,7 +114,7 @@ export class CatalogueService {
           }
         case ItemType.ITEM_TYPE_ENGINE:
         case ItemType.ITEM_TYPE_VEHICLE:
-          for (const parent of pictureItem.item.parents ?? []) {
+          for (const parent of pictureItem.item.parents) {
             const path = this.pictureRouterLinkItem(parent);
             if (path) {
               return path.concat(['pictures', picture.identity]);

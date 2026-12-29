@@ -202,7 +202,7 @@
         <app-license-badge [license]="picture.license" [sourceUrl]="picture.sourceUrl" />
       </p>
       @if (isOwner()) {
-        @if (!picture.license) {
+        @if (picture.license === PictureLicense.PICTURE_LICENSE_UNKNOWN) {
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <label class="text-muted" for="picture-fill-license" i18n>Missing licence? Add one:</label>
             <select id="picture-fill-license" class="form-select form-select-sm w-auto" [formField]="fillForm.license">

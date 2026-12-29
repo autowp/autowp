@@ -1,5 +1,5 @@
 import type {Signal} from '@angular/core';
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
@@ -17,7 +17,7 @@ import {
   PicturesRequest,
   PictureStatus,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
@@ -50,19 +50,19 @@ export function cutawayItems(section: Section, currentPage: Signal<number>) {
     stream: ({params: page}) =>
       itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               descendantPicturesCount: !authors,
               description: true,
               hasText: true,
               nameDefault: true,
               nameHtml: true,
-              previewPictures: new PreviewPicturesRequest({
+              previewPictures: PreviewPicturesRequest.create({
                 onlyExactlyPictures: authors,
-                pictures: new PicturesRequest({
-                  options: new PictureListOptions({
+                pictures: PicturesRequest.create({
+                  options: PictureListOptions.create({
                     pictureItem: authors
-                      ? new PictureItemListOptions({
+                      ? PictureItemListOptions.create({
                           pictureItemByPictureId: cutawayContent(),
                           typeId: PictureItemType.PICTURE_ITEM_AUTHOR,
                         })
@@ -81,7 +81,7 @@ export function cutawayItems(section: Section, currentPage: Signal<number>) {
         )
         .pipe(
           map((response) => ({
-            items: (response.items ?? []).map((item) => cutawayItem(item, authors)),
+            items: response.items.map((item) => cutawayItem(item, authors)),
             paginator: response.paginator,
           })),
         ),
@@ -90,13 +90,13 @@ export function cutawayItems(section: Section, currentPage: Signal<number>) {
 }
 
 function cutawayContent() {
-  return new PictureItemListOptions({perspectiveId: 9, typeId: PictureItemType.PICTURE_ITEM_CONTENT});
+  return PictureItemListOptions.create({perspectiveId: 9, typeId: PictureItemType.PICTURE_ITEM_CONTENT});
 }
 
 function authorOptions() {
-  return new ItemListOptions({
-    pictureItems: new PictureItemListOptions({
-      pictures: new PictureListOptions({
+  return ItemListOptions.create({
+    pictureItems: PictureItemListOptions.create({
+      pictures: PictureListOptions.create({
         pictureItem: cutawayContent(),
         status: PictureStatus.PICTURE_STATUS_ACCEPTED,
       }),
@@ -107,11 +107,11 @@ function authorOptions() {
 }
 
 function brandOptions() {
-  return new ItemListOptions({
-    descendant: new ItemParentCacheListOptions({
-      pictureItemsByItemId: new PictureItemListOptions({
+  return ItemListOptions.create({
+    descendant: ItemParentCacheListOptions.create({
+      pictureItemsByItemId: PictureItemListOptions.create({
         perspectiveId: 9,
-        pictures: new PictureListOptions({
+        pictures: PictureListOptions.create({
           status: PictureStatus.PICTURE_STATUS_ACCEPTED,
         }),
         typeId: PictureItemType.PICTURE_ITEM_CONTENT,

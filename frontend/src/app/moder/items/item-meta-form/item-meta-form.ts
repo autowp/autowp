@@ -1,5 +1,5 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {Item, PictureItem, Spec} from '@grpc/spec.pb';
+import type {Item, PictureItem, Spec, VehicleType} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 import type {Observable} from 'rxjs';
 
@@ -15,7 +15,7 @@ import {
   output,
 } from '@angular/core';
 import {disabled, form, FormField, hidden, maxLength, validate} from '@angular/forms/signals';
-import {ItemType, VehicleType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
 import {LanguageService} from '@services/language';
 import {SpecService} from '@services/spec';
@@ -129,7 +129,7 @@ export function itemMetadata(result: ItemMetaFormResult) {
     specId: result.spec_id === 'inherited' ? 0 : (result.spec_id ?? 0),
     specInherit: result.spec_id === 'inherited',
     today: result.end?.today ?? null,
-  } satisfies Partial<Item.AsProtobufJSON>;
+  } satisfies Partial<Item>;
 }
 
 function localizeInherited(parentIsConcept: null | ParentIsConcept) {
@@ -139,7 +139,7 @@ function localizeInherited(parentIsConcept: null | ParentIsConcept) {
   return parentIsConcept.isConcept ? $localize`inherited (yes)` : $localize`inherited (no)`;
 }
 
-function specsToPlain(options: Spec.AsProtobufJSON[], deep: number): ItemMetaFormAPISpec[] {
+function specsToPlain(options: Spec[], deep: number): ItemMetaFormAPISpec[] {
   const result: ItemMetaFormAPISpec[] = [];
   for (const item of options) {
     result.push({
@@ -147,7 +147,7 @@ function specsToPlain(options: Spec.AsProtobufJSON[], deep: number): ItemMetaFor
       id: item.id,
       short_name: item.shortName,
     });
-    for (const subitem of specsToPlain(item.childs ?? [], deep + 1)) {
+    for (const subitem of specsToPlain(item.childs, deep + 1)) {
       result.push(subitem);
     }
   }
@@ -192,9 +192,7 @@ export class ItemMetaForm {
 
   readonly pictures = input<PictureItem[]>([]);
   readonly #vehicleTypes$: Observable<VehicleType[]> = this.#vehicleTypeService.getTypesPlain$().pipe(
-    map((types) =>
-      types.map((type) => new VehicleType({...type.toObject(), name: getVehicleTypeTranslation(type.name)})),
-    ),
+    map((types) => types.map((type) => ({...type, name: getVehicleTypeTranslation(type.name)}))),
     shareReplay({bufferSize: 1, refCount: false}),
   );
 
@@ -283,7 +281,7 @@ export class ItemMetaForm {
   );
 
   readonly #vehicle = computed(() =>
-    [ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE].includes(this.item().itemTypeId),
+    ([ItemType.ITEM_TYPE_ENGINE, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(this.item().itemTypeId),
   );
   readonly #model = linkedSignal<ItemMetaModel>(() => {
     const item = this.item();
@@ -300,7 +298,7 @@ export class ItemMetaForm {
         end_year: item.endModelYear ? String(item.endModelYear) : '',
         end_year_fraction: item.endModelYearFraction,
       },
-      produced: {count: item.produced ? String(item.produced.value) : '', exactly: String(item.producedExactly)},
+      produced: {count: item.produced != null ? String(item.produced) : '', exactly: String(item.producedExactly)},
       is_concept: item.isConceptInherit ? isConceptInherited : String(item.isConcept),
       is_group: item.isGroup,
       vehicle_type_id: [...this.vehicleTypeIDs()],
@@ -311,9 +309,12 @@ export class ItemMetaForm {
       end: {
         month: item.endMonth ? String(item.endMonth) : '',
         year: item.endYear ? String(item.endYear) : '',
-        today: item.today ? String(item.today.value) : '',
+        today: item.today != null ? String(item.today) : '',
       },
-      point: {lat: item.location?.latitude ?? null, lng: item.location?.longitude ?? null},
+      point: {
+        lat: typeof item.location?.latitude === 'number' ? item.location.latitude : null,
+        lng: typeof item.location?.longitude === 'number' ? item.location.longitude : null,
+      },
       items: this.items().map((child) => ({id: child.id, selected: false})),
       pictures: this.pictures().map((picture) => ({id: picture.pictureId, selected: false})),
     };
@@ -326,7 +327,8 @@ export class ItemMetaForm {
     maxCodePoints(path.body, this.#bodyMaxlength);
     hidden(path.full_name, {when: () => this.item().itemTypeId !== ItemType.ITEM_TYPE_BRAND});
     hidden(path.catname, {
-      when: () => ![ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_CATEGORY].includes(this.item().itemTypeId),
+      when: () =>
+        !([ItemType.ITEM_TYPE_BRAND, ItemType.ITEM_TYPE_CATEGORY] as ItemType[]).includes(this.item().itemTypeId),
     });
     hidden(path.body, {when: () => !this.#vehicle()});
     hidden(path.spec_id, {when: () => !this.#vehicle()});
@@ -335,13 +337,15 @@ export class ItemMetaForm {
     hidden(path.is_concept, {when: () => !this.#vehicle()});
     hidden(path.is_group, {when: () => !this.#vehicle()});
     hidden(path.vehicle_type_id, {
-      when: () => ![ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE].includes(this.item().itemTypeId),
+      when: () =>
+        !([ItemType.ITEM_TYPE_TWINS, ItemType.ITEM_TYPE_VEHICLE] as ItemType[]).includes(this.item().itemTypeId),
     });
     hidden(path.begin, {when: () => this.item().itemTypeId === ItemType.ITEM_TYPE_COPYRIGHT});
     hidden(path.end, {when: () => this.item().itemTypeId === ItemType.ITEM_TYPE_COPYRIGHT});
     validate(path.point, ({value}) => (validPoint(value()) ? null : {kind: 'coordinates'}));
     hidden(path.point, {
-      when: () => ![ItemType.ITEM_TYPE_FACTORY, ItemType.ITEM_TYPE_MUSEUM].includes(this.item().itemTypeId),
+      when: () =>
+        !([ItemType.ITEM_TYPE_FACTORY, ItemType.ITEM_TYPE_MUSEUM] as ItemType[]).includes(this.item().itemTypeId),
     });
     disabled(path.is_group, {when: () => this.item().childsCount > 0 || this.disableIsGroup()});
     for (const year of [path.begin.year, path.end.year, path.model_years.begin_year, path.model_years.end_year]) {

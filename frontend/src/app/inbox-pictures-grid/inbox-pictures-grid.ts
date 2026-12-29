@@ -1,6 +1,6 @@
 import type {DoCheck} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
-import type {Image, PictureAuthorSuggestion} from '@grpc/spec.pb';
+import type {Image, PictureAuthorSuggestion} from '@grpc/models';
 import type {PersonSearchSelection} from '@utils/person-search/person-search';
 import type {Observable} from 'rxjs';
 
@@ -27,7 +27,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   SetPictureItemItemIDRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
@@ -35,7 +35,6 @@ import {LicenseBadge, pictureLicenseOptions} from '@utils/license-badge/license-
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
 import {maxCodePoints} from '@utils/max-code-points';
 import {getModalComponentRef} from '@utils/modal-component-ref';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
 import {isNotFoundError} from 'app/api-error';
@@ -71,7 +70,7 @@ export const inboxSuggestionKey = (suggestions: PictureAuthorSuggestion[]): stri
     .sort((a, b) => a.localeCompare(b))
     .join('|');
 
-export const inboxCropTitle = (image: Image | undefined): string => {
+export const inboxCropTitle = (image: Image | null | undefined): string => {
   if (!(image?.cropWidth && image.cropHeight)) {
     return '';
   }
@@ -104,7 +103,7 @@ export class InboxPicturesGrid implements DoCheck {
   protected readonly PictureItemType = PictureItemType;
 
   protected readonly licenseOptions: {label: string; value: PictureLicense}[] = pictureLicenseOptions.map((value) => ({
-    label: getPictureLicenseTranslation(value.toString()),
+    label: getPictureLicenseTranslation(value),
     value,
   }));
 
@@ -115,16 +114,17 @@ export class InboxPicturesGrid implements DoCheck {
   readonly #authorJobs = new Subject<() => Observable<unknown>>();
   protected readonly editingAuthor = signal<null | string>(null);
 
-  readonly #batchModel = signal({license: String(PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED), sourceUrl: ''});
+  readonly #batchModel = signal<{license: PictureLicense; sourceUrl: string}>({
+    license: PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED,
+    sourceUrl: '',
+  });
   protected readonly batchForm = form(this.#batchModel, (path) => {
     maxCodePoints(path.sourceUrl, 500);
     disabled(path, {when: ({state}) => state.submitting()});
   });
-  protected readonly batchLicense = computed(() =>
-    numericEnumValue(PictureLicense, Number(this.#batchModel().license), PictureLicense.PICTURE_LICENSE_UNKNOWN),
-  );
+  protected readonly batchLicense = computed(() => this.#batchModel().license);
   protected readonly batchSourceUrl = computed(() => this.#batchModel().sourceUrl);
-  protected readonly licenseForms = new Map<string, FieldTree<{license: string; sourceUrl: string}>>();
+  protected readonly licenseForms = new Map<string, FieldTree<{license: PictureLicense; sourceUrl: string}>>();
   protected readonly editingLicense = signal<null | string>(null);
 
   // suggestionKey → chosen person: once a suggestion is accepted on one photo, every later photo
@@ -158,7 +158,10 @@ export class InboxPicturesGrid implements DoCheck {
       this.licenseForms.set(
         upload.picture.id,
         form(
-          signal({license: String(upload.picture.license), sourceUrl: upload.picture.sourceUrl}),
+          signal<{license: PictureLicense; sourceUrl: string}>({
+            license: upload.picture.license,
+            sourceUrl: upload.picture.sourceUrl,
+          }),
           (path) => {
             maxCodePoints(path.sourceUrl, 500);
             disabled(path, {when: ({state}) => state.submitting() || this.batchForm().submitting()});
@@ -179,7 +182,7 @@ export class InboxPicturesGrid implements DoCheck {
 
   #linkAuthor$(pictureId: string, itemId: string): Observable<unknown> {
     return this.#picturesApi.createPictureItem(
-      new CreatePictureItemRequest({
+      CreatePictureItemRequest.create({
         itemId,
         pictureId,
         type: PictureItemType.PICTURE_ITEM_AUTHOR,
@@ -189,7 +192,9 @@ export class InboxPicturesGrid implements DoCheck {
 
   #unlinkAuthor$(pictureId: string, itemId: string): Observable<unknown> {
     return this.#picturesApi
-      .deletePictureItem(new DeletePictureItemRequest({itemId, pictureId, type: PictureItemType.PICTURE_ITEM_AUTHOR}))
+      .deletePictureItem(
+        DeletePictureItemRequest.create({itemId, pictureId, type: PictureItemType.PICTURE_ITEM_AUTHOR}),
+      )
       .pipe(
         catchError((response: unknown) => {
           if (isNotFoundError(response)) return of(undefined);
@@ -265,7 +270,7 @@ export class InboxPicturesGrid implements DoCheck {
     this.#changeAuthor(upload, () =>
       (previous
         ? this.#picturesApi.setPictureItemItemID(
-            new SetPictureItemItemIDRequest({
+            SetPictureItemItemIDRequest.create({
               pictureId: upload.picture.id,
               itemId: previous.id,
               newItemId: selection.id,
@@ -334,7 +339,7 @@ export class InboxPicturesGrid implements DoCheck {
   }
 
   protected licenseNeedsSource(license: PictureLicense, sourceUrl: string): boolean {
-    return pictureLicenseRequiresSourceUrl(license.toString()) && sourceUrl.trim() === '';
+    return pictureLicenseRequiresSourceUrl(license) && sourceUrl.trim() === '';
   }
 
   protected showLicenseHelp(): void {
@@ -350,7 +355,7 @@ export class InboxPicturesGrid implements DoCheck {
     return this.#picturesApi.updatePicture(picture.id, patch);
   }
 
-  protected rowLicenseNeedsSource(field: FieldTree<{license: string; sourceUrl: string}>): boolean {
+  protected rowLicenseNeedsSource(field: FieldTree<{license: PictureLicense; sourceUrl: string}>): boolean {
     return pictureLicenseRequiresSourceUrl(field.license().value()) && field.sourceUrl().value().trim() === '';
   }
 
@@ -358,11 +363,7 @@ export class InboxPicturesGrid implements DoCheck {
     const field = this.licenseForms.get(upload.picture.id);
     if (!field || this.batchForm().submitting() || this.rowLicenseNeedsSource(field)) return;
     void submit(field, async () => {
-      const license = numericEnumValue(
-        PictureLicense,
-        Number(field.license().value()),
-        PictureLicense.PICTURE_LICENSE_UNKNOWN,
-      );
+      const license = field.license().value();
       const sourceUrl = field.sourceUrl().value();
       try {
         await firstValueFrom(this.#updateLicense$(upload.picture, license, sourceUrl));
@@ -398,11 +399,11 @@ export class InboxPicturesGrid implements DoCheck {
         try {
           await firstValueFrom(this.#updateLicense$(upload.picture, license, sourceUrl));
           const field = this.licenseForms.get(upload.picture.id);
-          const previousLicense = String(upload.picture.license);
+          const previousLicense = upload.picture.license;
           const previousSource = upload.picture.sourceUrl;
           upload.picture.license = license;
           if (sourceUrl !== undefined) upload.picture.sourceUrl = sourceUrl;
-          if (field?.license().value() === previousLicense) field.license().value.set(String(license));
+          if (field?.license().value() === previousLicense) field.license().value.set(license);
           if (field && sourceUrl !== undefined && field.sourceUrl().value() === previousSource) {
             field.sourceUrl().value.set(sourceUrl);
           }
@@ -441,8 +442,8 @@ export class InboxPicturesGrid implements DoCheck {
         image.cropTop = fullImage ? 0 : crop.top;
         image.cropWidth = fullImage ? 0 : crop.width;
         image.cropHeight = fullImage ? 0 : crop.height;
-        upload.picture = new Picture({
-          ...upload.picture.toObject(),
+        upload.picture = Picture.create({
+          ...upload.picture,
           cropped: !fullImage,
           cropResolution: fullImage ? '' : `${image.cropWidth}×${image.cropHeight}`,
         });
@@ -451,10 +452,10 @@ export class InboxPicturesGrid implements DoCheck {
       }
       this.#picturesApi
         .getPicture(
-          new PicturesRequest({
-            fields: new PictureFields({image: true, thumbMedium: true}),
+          PicturesRequest.create({
+            fields: PictureFields.create({image: true, thumbMedium: true}),
             language: this.#languageService.language,
-            options: new PictureListOptions({id: upload.picture.id}),
+            options: PictureListOptions.create({id: upload.picture.id}),
           }),
         )
         .pipe(
@@ -467,12 +468,12 @@ export class InboxPicturesGrid implements DoCheck {
             if (this.#cropRefreshes.get(upload) !== refresh) return;
             // Reassign the whole object rather than mutating .image/.thumbMedium in place: the
             // OnPush <app-thumbnail> only re-renders when its `picture` input reference changes.
-            upload.picture = new Picture({
-              ...upload.picture.toObject(),
+            upload.picture = Picture.create({
+              ...upload.picture,
               cropped: response.cropped,
               cropResolution: response.cropResolution,
-              image: response.image?.toObject(),
-              thumbMedium: response.thumbMedium?.toObject(),
+              image: response.image,
+              thumbMedium: response.thumbMedium,
             });
             upload.cropTitle = inboxCropTitle(response.image);
             this.#cdr.markForCheck();

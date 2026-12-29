@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
@@ -13,7 +13,7 @@ import {
   PictureItemListOptions,
   PictureListOptions,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -73,16 +73,16 @@ export class UsersUserPictures implements OnInit {
     stream: ({params: userId}) =>
       this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               descendantPicturesCount: true,
               nameOnly: true,
             }),
             language: this.#languageService.language,
-            options: new ItemListOptions({
-              descendant: new ItemParentCacheListOptions({
-                pictureItemsByItemId: new PictureItemListOptions({
-                  pictures: new PictureListOptions({
+            options: ItemListOptions.create({
+              descendant: ItemParentCacheListOptions.create({
+                pictureItemsByItemId: PictureItemListOptions.create({
+                  pictures: PictureListOptions.create({
                     ownerId: userId,
                     status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                   }),
@@ -93,7 +93,7 @@ export class UsersUserPictures implements OnInit {
             order: ItemsRequest.Order.NAME_NAT,
           }),
         )
-        .pipe(map((brands) => brands.items ?? [])),
+        .pipe(map((brands) => brands.items)),
   });
 
   // Same reasoning as userData/iconsData above - lets the template show brandsResource's error

@@ -433,7 +433,7 @@ func (s *Repository) RestoreMessage(ctx context.Context, commentID int64, expect
 func (s *Repository) UpdateMessage(
 	ctx context.Context,
 	commentID, byUserID int64,
-	message, expected string,
+	message, expectedRevision string,
 ) (sql.NullTime, error) {
 	var updated sql.NullTime
 
@@ -476,7 +476,7 @@ func (s *Repository) UpdateMessage(
 			return nil
 		}
 
-		if row.Message != expected {
+		if util.TextRevision(row.Message) != expectedRevision {
 			return ErrMessageChanged
 		}
 

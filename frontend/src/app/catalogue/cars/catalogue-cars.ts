@@ -1,4 +1,4 @@
-import type {BrandVehicleTypeItems} from '@grpc/spec.pb';
+import type {BrandVehicleTypeItems} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
@@ -36,12 +36,12 @@ export class CatalogueCars {
     this.#route.paramMap.pipe(map((params) => params.get('vehicle_type'))),
     {requireSync: true},
   );
-  protected readonly vehicleTypesResource = publicApiResource<BrandVehicleTypeItems.AsProtobufJSON>(() => {
+  protected readonly vehicleTypesResource = publicApiResource<BrandVehicleTypeItems>(() => {
     const brand = this.#brand.brandData();
     return brand ? {url: 'brands/' + brand.id + '/vehicle-types'} : undefined;
   });
   protected readonly vehicleTypesData = computed(() =>
-    this.vehicleTypesResource.hasValue() ? (this.vehicleTypesResource.value().items ?? []) : undefined,
+    this.vehicleTypesResource.hasValue() ? this.vehicleTypesResource.value().items : undefined,
   );
 
   protected readonly currentVehicleType = computed(() =>

@@ -1,4 +1,4 @@
-import type {UpdateModerVoteResponse} from '@grpc/spec.pb';
+import type {UpdateModerVoteResponse} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
@@ -21,12 +21,7 @@ export class PictureModerVoteService {
   readonly #auth = inject(AuthService);
   readonly #templates = inject(APIPictureModerVoteTemplateService);
 
-  public vote$(
-    pictureId: string,
-    vote: number,
-    reason: string,
-    save = false,
-  ): Observable<UpdateModerVoteResponse.AsProtobufJSON> {
+  public vote$(pictureId: string, vote: number, reason: string, save = false): Observable<UpdateModerVoteResponse> {
     const subject = this.#auth.subject();
     return this.#pictureActions.moderate(pictureId, reason.trim(), vote, save).pipe(
       tap(({template}) => {

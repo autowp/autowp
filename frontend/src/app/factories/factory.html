@@ -28,7 +28,8 @@
     }
   </div>
 
-  @if (factory.location; as location) {
+  @let location = factory.location;
+  @if (location && typeof location.latitude === 'number' && typeof location.longitude === 'number') {
     @defer {
       <app-factory-map [latitude]="location.latitude" [longitude]="location.longitude" />
     } @placeholder {

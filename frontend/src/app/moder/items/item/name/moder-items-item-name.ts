@@ -1,12 +1,12 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {UpperCasePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject, Injector, input, output, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {applyEach, disabled, form, FormField, submit} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {ItemLanguage, SaveItemLanguagesRequest} from '@grpc/spec.pb';
+import {ItemLanguage, SaveItemLanguagesRequest} from '@grpc/models';
 import {NgbNav, NgbNavContent, NgbNavItem, NgbNavLink, NgbNavLinkBase, NgbNavOutlet} from '@ng-bootstrap/ng-bootstrap';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {ContentLanguageService} from '@services/content-language';
@@ -54,7 +54,7 @@ export class ModerItemsItemName {
       for (const language of contentLanguages) {
         languages.set(
           language,
-          new ItemLanguage({
+          ItemLanguage.create({
             fullText: '',
             fullTextId: 0,
             language,
@@ -78,8 +78,8 @@ export class ModerItemsItemName {
             language.itemId = itemId;
           });
 
-          for (const value of items ?? []) {
-            languages.set(value.language, new ItemLanguage(value));
+          for (const value of items) {
+            languages.set(value.language, ItemLanguage.create(value));
           }
 
           const original = Array.from(languages.values()).map(
@@ -124,19 +124,17 @@ export class ModerItemsItemName {
         )
           continue;
         changes.push(
-          new SaveItemLanguagesRequest.Change({previous: new ItemLanguage(previous), value: new ItemLanguage(row)}),
+          SaveItemLanguagesRequest.Change.create({
+            previous: ItemLanguage.create(previous),
+            value: ItemLanguage.create(row),
+          }),
         );
       }
       if (!changes.length) return;
       try {
-        const result = await firstValueFrom(
-          this.#details.saveTranslations(
-            data.itemId,
-            changes.map((change) => change.toProtobufJSON()),
-          ),
-        );
+        const result = await firstValueFrom(this.#details.saveTranslations(data.itemId, changes));
         if (!this.editFormResource.hasValue() || this.editFormResource.value() !== data) return;
-        const rows = new Map((result.items ?? []).map((row) => [row.language, row]));
+        const rows = new Map(result.items.map((row) => [row.language, row]));
         data.original = data.original.map(({itemId, language}) => {
           const row = rows.get(language);
           return {

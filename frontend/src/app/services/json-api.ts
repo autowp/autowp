@@ -12,8 +12,8 @@ export class JsonApi {
   readonly #http = inject(HttpClient);
   readonly #base = inject(API_ORIGIN) + '/api/v3/';
 
-  public patch<T>(path: string, body: object) {
-    return this.#http.patch<T>(this.#base + path, body);
+  public patch<T>(path: string, body: object, query: JsonQuery = {}) {
+    return this.#http.patch<T>(this.#base + path, body, {params: jsonQueryParams(query)});
   }
 
   public getPublic<T>(path: string, query: JsonQuery = {}) {

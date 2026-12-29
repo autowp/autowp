@@ -1,4 +1,5 @@
 import type {OnInit} from '@angular/core';
+import type {Inbox} from '@grpc/models';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal} from '@angular/core';
@@ -6,14 +7,13 @@ import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {form, FormField} from '@angular/forms/signals';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {
-  Inbox,
   ItemParentCacheListOptions,
   PictureFields,
   PictureItemListOptions,
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {LanguageService} from '@services/language';
@@ -21,11 +21,11 @@ import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PictureDayNavigation, picturePage} from '@services/picture-day';
 import {PicturesApi} from '@services/pictures-api';
-import {formatGrpcDate, parseGrpcDate, parseStringToGrpcDate} from '@services/utils';
+import {calendarDateToDate, formatCalendarDate, parseCalendarDate} from '@services/utils';
 import {browserWindow} from '@utils/browser-window';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
 import Keycloak from 'keycloak-js';
-import {map, of} from 'rxjs';
+import {of} from 'rxjs';
 
 import {Paginator} from '../paginator/paginator/paginator';
 import {Thumbnail} from '../thumbnail/thumbnail/thumbnail';
@@ -63,25 +63,12 @@ export class InboxPage implements OnInit {
     stream: ({params: {brand, date}}) => {
       const previous = PictureDayNavigation.take(this.#router, date);
       if (previous?.kind === 'inbox' && previous.brand === brand) return of(previous.response);
-      const day = date ? parseStringToGrpcDate(date) : undefined;
-      return this.#jsonApi
-        .get<Inbox.AsProtobufJSON>('pictures/inbox', {
-          brandId: brand === ALL_BRANDS ? undefined : brand,
-          date: day && {year: day.year, month: day.month, day: day.day},
-          language: this.#languageService.language,
-        })
-        .pipe(
-          map(
-            (v) =>
-              new Inbox({
-                ...v,
-                brands: v.brands ?? [],
-                currentDate: v.currentDate ?? undefined,
-                prevDate: v.prevDate ?? undefined,
-                nextDate: v.nextDate ?? undefined,
-              }),
-          ),
-        );
+      const day = date ? parseCalendarDate(date) : undefined;
+      return this.#jsonApi.get<Inbox>('pictures/inbox', {
+        brandId: brand === ALL_BRANDS ? undefined : brand,
+        date: day && {year: day.year, month: day.month, day: day.day},
+        language: this.#languageService.language,
+      });
     },
   });
 
@@ -89,7 +76,7 @@ export class InboxPage implements OnInit {
     id: `inbox-pictures-${this.brand()}-${this.#date()}-${this.#page()}-${this.#auth.authenticated() ? 'auth' : 'anon'}`,
     params: () => {
       const currentDate = this.inboxResource.hasValue() ? this.inboxResource.value().currentDate : undefined;
-      if (!currentDate || formatGrpcDate(currentDate) !== this.#date()) return undefined;
+      if (!currentDate || formatCalendarDate(currentDate) !== this.#date()) return undefined;
       const brand = this.brand();
       return authenticatedParams(this.#auth.authenticated(), {
         currentDate,
@@ -99,8 +86,8 @@ export class InboxPage implements OnInit {
     },
     stream: ({params: {currentDate, brandID, page}}) =>
       this.#picturesApi.getPictures(
-        new PicturesRequest({
-          fields: new PictureFields({
+        PicturesRequest.create({
+          fields: PictureFields.create({
             commentsCount: true,
             moderVote: true,
             nameHtml: true,
@@ -111,11 +98,11 @@ export class InboxPage implements OnInit {
           }),
           language: this.#languageService.language,
           limit: 48,
-          options: new PictureListOptions({
+          options: PictureListOptions.create({
             createDate: currentDate,
             pictureItem: brandID
-              ? new PictureItemListOptions({
-                  itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: brandID}),
+              ? PictureItemListOptions.create({
+                  itemParentCacheAncestor: ItemParentCacheListOptions.create({parentId: brandID}),
                 })
               : undefined,
             status: PictureStatus.PICTURE_STATUS_INBOX,
@@ -129,8 +116,8 @@ export class InboxPage implements OnInit {
 
   protected readonly brandID = form(this.#brandID);
 
-  protected readonly formatGrpcDate = formatGrpcDate;
-  protected readonly parseGrpcDate = parseGrpcDate;
+  protected readonly formatCalendarDate = formatCalendarDate;
+  protected readonly calendarDateToDate = calendarDateToDate;
 
   constructor() {
     effect(() => {
@@ -148,8 +135,8 @@ export class InboxPage implements OnInit {
       if (!this.inboxResource.hasValue()) return;
       const response = this.inboxResource.value();
       const current = response.currentDate;
-      if (current && formatGrpcDate(current) !== this.#date()) {
-        void this.#router.navigate(['/inbox', brand, formatGrpcDate(current)], {
+      if (current && formatCalendarDate(current) !== this.#date()) {
+        void this.#router.navigate(['/inbox', brand, formatCalendarDate(current)], {
           replaceUrl: true,
           queryParamsHandling: 'preserve',
           info: new PictureDayNavigation({kind: 'inbox', brand, response}),

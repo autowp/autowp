@@ -2,7 +2,7 @@ import type {AfterViewInit} from '@angular/core';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 

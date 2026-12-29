@@ -86,8 +86,8 @@
                       }}</a>
                     </td>
                     <td>
-                      @if (attribute.typeId) {
-                        <span>{{ typeMap[attribute.typeId] }}</span>
+                      @if (attribute.typeId !== unknownType) {
+                        <span>{{ typeMap.get(attribute.typeId) }}</span>
                       } @else {
                         <span>—</span>
                       }

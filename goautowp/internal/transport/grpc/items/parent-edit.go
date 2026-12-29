@@ -11,15 +11,16 @@ import (
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemmapper"
 	"github.com/autowp/goautowp/internal/users"
+	"github.com/autowp/goautowp/internal/util"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type parentPatch struct {
-	value, previous *pb.ItemParent
-	catname, kind   bool
-	names           map[string]string
-	original        map[string]string
+	value         *pb.ItemParent
+	catname, kind bool
+	names         map[string]string
+	original      map[string]string
 }
 
 func (s *Server) UpdateItemParent(
@@ -78,12 +79,30 @@ func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*p
 	paths := in.GetUpdateMask().GetPaths()
 
 	invalid := status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
-	if len(paths) == 0 || value.GetItemId() <= 0 || value.GetParentId() <= 0 ||
-		previous.GetItemId() != value.GetItemId() || previous.GetParentId() != value.GetParentId() {
+	if len(paths) == 0 || value.GetItemId() <= 0 || value.GetParentId() <= 0 {
 		return nil, invalid
 	}
 
-	patch := &parentPatch{value: value, previous: previous}
+	original := in.GetExpectedRevisions()
+	if previous != nil {
+		if len(original) != 0 || previous.GetItemId() != value.GetItemId() ||
+			previous.GetParentId() != value.GetParentId() {
+			return nil, invalid
+		}
+		original = map[string]string{
+			typeField:          util.TextRevision(previous.GetType().String()),
+			parentCatnameField: util.TextRevision(previous.GetCatname()),
+		}
+		for _, name := range previous.GetTranslations() {
+			key := "translations." + name.GetLanguage()
+			if _, duplicate := original[key]; duplicate {
+				return nil, invalid
+			}
+			original[key] = util.TextRevision(name.GetName())
+		}
+	}
+
+	patch := &parentPatch{value: value, original: original}
 
 	for _, path := range paths {
 		switch path {
@@ -98,6 +117,9 @@ func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*p
 	}
 
 	if patch.kind || patch.catname {
+		if patch.kind && original[typeField] == "" || patch.catname && original[parentCatnameField] == "" {
+			return nil, invalid
+		}
 		if err := patch.validateMetadata(roles); err != nil {
 			return nil, err
 		}
@@ -146,22 +168,13 @@ func (p *parentPatch) validateNames(languages []string) error {
 	invalid := status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	p.names = make(map[string]string)
 
-	p.original = make(map[string]string)
-	for _, old := range p.previous.GetTranslations() {
-		if _, exists := p.original[old.GetLanguage()]; exists {
-			return invalid
-		}
-
-		p.original[old.GetLanguage()] = old.GetName()
-	}
-
 	if len(p.value.GetTranslations()) == 0 {
 		return invalid
 	}
 
 	for _, name := range p.value.GetTranslations() {
 		lang := name.GetLanguage()
-		if _, ok := p.original[lang]; !ok || !slices.Contains(languages, lang) {
+		if p.original["translations."+lang] == "" || !slices.Contains(languages, lang) {
 			return invalid
 		}
 
@@ -230,14 +243,15 @@ func (p *parentPatch) updateRelation(ctx context.Context, edit *items.Edit, row 
 	kind, catname := row.Type, row.Catname
 	if p.kind {
 		kind = itemmapper.ParentTypeFromProto(p.value.GetType())
-		if kind != row.Type && p.previous.GetType() != itemmapper.ParentTypeToProto(row.Type) {
+		if kind != row.Type &&
+			p.original[typeField] != util.TextRevision(itemmapper.ParentTypeToProto(row.Type).String()) {
 			return false, editConflict()
 		}
 	}
 
 	if p.catname {
 		catname = p.value.GetCatname()
-		if catname != row.Catname && p.previous.GetCatname() != row.Catname {
+		if catname != row.Catname && p.original[parentCatnameField] != util.TextRevision(row.Catname) {
 			return false, editConflict()
 		}
 	}
@@ -272,7 +286,7 @@ func (p *parentPatch) updateNames(
 			continue
 		}
 
-		if current[lang] != p.original[lang] {
+		if util.TextRevision(current[lang]) != p.original["translations."+lang] {
 			return false, editConflict()
 		}
 

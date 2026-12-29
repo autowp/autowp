@@ -1,4 +1,4 @@
-import type {Code} from '@grpc/google/rpc/code.pb';
+import type {Code} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';

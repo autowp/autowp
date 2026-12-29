@@ -1,12 +1,12 @@
 import type {OnInit} from '@angular/core';
-import type {GetUserRatingDetailsResponse, User, UsersRatingResponse} from '@grpc/spec.pb';
+import type {GetUserRatingDetailsResponse, User, UsersRatingResponse} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {DecimalPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {UserRatingKind} from '@grpc/spec.pb';
+import {UserRatingKind} from '@grpc/models';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -78,12 +78,14 @@ export class UsersRating implements OnInit {
     }
   });
 
-  protected readonly usersResource = publicApiResource<UsersRatingResponse.AsProtobufJSON>(() => ({
+  protected readonly usersResource = publicApiResource<UsersRatingResponse>(() => ({
     url: 'ratings/users/' + ratingEndpoints[this.rating()].path,
   }));
 
   protected readonly usersData = computed(() =>
-    this.usersResource.hasValue() ? (this.usersResource.value().users ?? []) : undefined,
+    this.usersResource.hasValue()
+      ? this.usersResource.value().users.map((row) => ({...row, weight: Number(row.weight)}))
+      : undefined,
   );
 
   // Track the profile lookup as a resource so SSR waits for the names in the ranking.
@@ -93,7 +95,7 @@ export class UsersRating implements OnInit {
     // A plain object rather than a Map: TransferState round-trips resource values through
     // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
     // enumerable properties, no toJSON), losing all entries.
-    stream: ({params: userIds}): Observable<Record<string, User.AsProtobufJSON>> => {
+    stream: ({params: userIds}): Observable<Record<string, User>> => {
       if (userIds.length === 0) {
         return of({});
       }
@@ -108,13 +110,13 @@ export class UsersRating implements OnInit {
         .map((row) => row.userId) ?? [],
   );
 
-  protected readonly detailsResource = publicApiResource<GetUserRatingDetailsResponse.AsProtobufJSON>(() => {
+  protected readonly detailsResource = publicApiResource<GetUserRatingDetailsResponse>(() => {
     const userIds = this.#topUserIds();
     return userIds.length
       ? {
           url: 'ratings/users/details',
           params: {
-            kind: UserRatingKind[ratingEndpoints[this.rating()].kind],
+            kind: ratingEndpoints[this.rating()].kind,
             userIds,
             language: this.#languageService.language,
           },
@@ -125,7 +127,7 @@ export class UsersRating implements OnInit {
     () =>
       new Map(
         this.detailsResource.hasValue()
-          ? this.detailsResource.value().details?.map((detail) => [detail.userId, detail])
+          ? this.detailsResource.value().details.map((detail) => [detail.userId, detail])
           : [],
       ),
   );
@@ -133,13 +135,9 @@ export class UsersRating implements OnInit {
   protected readonly fansUsersResource = rxResource({
     id: `users-rating-fans-users-${this.rating()}`,
     params: () => {
-      return [
-        ...new Set(
-          [...this.detailsByUser().values()].flatMap((detail) => (detail.fans ?? []).map((fan) => fan.userId)),
-        ),
-      ];
+      return [...new Set([...this.detailsByUser().values()].flatMap((detail) => detail.fans.map((fan) => fan.userId)))];
     },
-    stream: ({params: userIds}): Observable<Record<string, User.AsProtobufJSON>> => {
+    stream: ({params: userIds}): Observable<Record<string, User>> => {
       if (userIds.length === 0) {
         return of({});
       }

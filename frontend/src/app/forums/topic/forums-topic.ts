@@ -1,10 +1,10 @@
-import type {Topic} from '@grpc/spec.pb';
+import type {Topic} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {CommentsType} from '@grpc/spec.pb';
+import {CommentsType} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -100,7 +100,7 @@ export class ForumsTopic {
     });
   }
 
-  protected async toggleSubscription(topic: Topic.AsProtobufJSON) {
+  protected async toggleSubscription(topic: Topic) {
     if (this.pending() || this.topicResource.isLoading()) return;
     this.pending.set(true);
     try {

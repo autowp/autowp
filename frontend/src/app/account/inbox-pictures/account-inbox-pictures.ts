@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Pages} from '@grpc/spec.pb';
+import type {Pages} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 import type {InboxPicture} from 'app/inbox-pictures-grid/inbox-pictures-grid';
 
@@ -16,7 +16,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -32,7 +32,7 @@ import {syncPage} from '../../paginator/sync-page';
 
 interface InboxData {
   items: InboxPicture[];
-  paginator?: Pages | undefined;
+  paginator?: null | Pages;
 }
 
 @Component({
@@ -63,19 +63,19 @@ export class AccountInboxPictures implements OnInit {
       const {userId, page} = params;
       return this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               authorSuggestions: true,
               commentsCount: true,
               image: true,
               moderVote: true,
               nameHtml: true,
               nameText: true,
-              pictureItem: new PictureItemsRequest({
-                fields: new PictureItemFields({
-                  item: new ItemsRequest({fields: new ItemFields({nameHtml: true})}),
+              pictureItem: PictureItemsRequest.create({
+                fields: PictureItemFields.create({
+                  item: ItemsRequest.create({fields: ItemFields.create({nameHtml: true})}),
                 }),
-                options: new PictureItemListOptions(),
+                options: PictureItemListOptions.create(),
               }),
               thumbMedium: true,
               views: true,
@@ -83,7 +83,7 @@ export class AccountInboxPictures implements OnInit {
             }),
             language: this.#languageService.language,
             limit: 15,
-            options: new PictureListOptions({
+            options: PictureListOptions.create({
               ownerId: userId,
               status: PictureStatus.PICTURE_STATUS_INBOX,
             }),
@@ -97,7 +97,7 @@ export class AccountInboxPictures implements OnInit {
             this.#syncPage(page, response.paginator?.current);
           }),
           map((response): InboxData => ({
-            items: (response.items ?? []).map((picture) => {
+            items: response.items.map((picture) => {
               const pictureItems = picture.pictureItems?.items ?? [];
               const authorItem = pictureItems.find(
                 (pictureItem) => pictureItem.type === PictureItemType.PICTURE_ITEM_AUTHOR,
@@ -105,7 +105,7 @@ export class AccountInboxPictures implements OnInit {
               const contentItem = pictureItems.find(
                 (pictureItem) => pictureItem.type === PictureItemType.PICTURE_ITEM_CONTENT,
               );
-              const suggestions = picture.authorSuggestions ?? [];
+              const suggestions = picture.authorSuggestions;
 
               return {
                 author: authorItem?.item ? {id: authorItem.itemId, nameHtml: authorItem.item.nameHtml} : null,

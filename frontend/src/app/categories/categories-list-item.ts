@@ -1,15 +1,16 @@
-import type {Image, Item, Picture} from '@grpc/spec.pb';
+import type {Image, Item, Picture} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {ItemHeading} from '@utils/item-header/item-heading';
+import {canHavePhoto} from 'app/item/can-have-photo';
 import {RemarkModule} from 'ngx-remark';
 interface PictureThumbRoute {
   picture: null | Picture;
   route: null | string[];
-  thumb: Image | undefined;
+  thumb: Image | null | undefined;
 }
 
 @Component({
@@ -28,15 +29,7 @@ export class CategoriesListItem {
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
   // item/parentRouterLink are required input()s, always defined.
   protected readonly havePhoto = computed(() => this.isHavePhoto(this.item()));
-  protected readonly canHavePhoto = computed(() =>
-    [
-      ItemType.ITEM_TYPE_BRAND,
-      ItemType.ITEM_TYPE_ENGINE,
-      ItemType.ITEM_TYPE_FACTORY,
-      ItemType.ITEM_TYPE_MUSEUM,
-      ItemType.ITEM_TYPE_VEHICLE,
-    ].includes(this.item().itemTypeId),
-  );
+  protected readonly canHavePhoto = computed(() => canHavePhoto(this.item().itemTypeId));
 
   protected readonly pictures = computed<PictureThumbRoute[]>(() => {
     const item = this.item();
@@ -56,7 +49,7 @@ export class CategoriesListItem {
 
   protected isHavePhoto(item: Item) {
     if (item.previewPictures) {
-      for (const picture of item.previewPictures.pictures ?? []) {
+      for (const picture of item.previewPictures.pictures) {
         if (picture.picture) {
           return true;
         }

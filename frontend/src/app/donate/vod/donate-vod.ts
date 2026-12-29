@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Item, User, VODDataResponse} from '@grpc/spec.pb';
+import type {Item, User, VODDataResponse} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, formatDate} from '@angular/common';
@@ -74,14 +74,14 @@ export class DonateVod implements OnInit {
   });
   protected readonly selectedItem = computed(() => (this.itemResource.hasValue() ? this.itemResource.value() : null));
 
-  protected readonly itemOfDayUser$: Observable<null | User.AsProtobufJSON> = this.anonymous$.pipe(
+  protected readonly itemOfDayUser$: Observable<null | User> = this.anonymous$.pipe(
     switchMap((anonymous) => (anonymous ? of(null) : this.#user$)),
   );
 
   protected readonly userID$ = this.#user$.pipe(map((user) => (user ? user.id : null)));
 
   protected readonly checking = signal(false);
-  protected readonly calendarResource = publicApiResource<VODDataResponse.AsProtobufJSON>(() => ({url: CALENDAR_PATH}));
+  protected readonly calendarResource = publicApiResource<VODDataResponse>(() => ({url: CALENDAR_PATH}));
   protected readonly vod$ = toObservable(
     computed(() => (this.calendarResource.hasValue() ? this.calendarResource.value() : null)),
   );
@@ -169,7 +169,7 @@ export class DonateVod implements OnInit {
     try {
       const [current, vehicle] = await firstValueFrom(
         forkJoin([
-          this.#http.get<VODDataResponse.AsProtobufJSON>(this.#api + '/api/v3/' + CALENDAR_PATH, {
+          this.#http.get<VODDataResponse>(this.#api + '/api/v3/' + CALENDAR_PATH, {
             cache: 'no-store',
             headers: {[SKIP_AUTH_HEADER]: '1'},
             transferCache: false,
@@ -212,8 +212,8 @@ export class DonateVod implements OnInit {
     });
   }
 
-  #available(vod: VODDataResponse.AsProtobufJSON, value: string): boolean {
-    return (vod.dates ?? []).some((d) => {
+  #available(vod: VODDataResponse, value: string): boolean {
+    return vod.dates.some((d) => {
       const date = d.date;
       return d.free && date && formatDate(date, 'yyyy-MM-dd', this.locale, VOD_TIMEZONE) === value;
     });

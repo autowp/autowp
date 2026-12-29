@@ -1,4 +1,4 @@
-import type {Pages, Picture} from '@grpc/spec.pb';
+import type {Pages, Picture} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 
@@ -12,7 +12,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -54,9 +54,7 @@ export class CatalogueMixed {
   protected readonly picturesResource = rxResource({
     id: `catalogue-mixed-pictures-${this.data().catname}-${this.#brand.catname() ?? ''}${this.#authenticated() ? '-auth' : ''}`,
     params: () => authenticatedParams(this.#authenticated(), {brand: this.brandData(), page: this.page()}),
-    stream: ({
-      params: {brand, page},
-    }): Observable<undefined | {paginator: Pages | undefined; pictures: Picture[][]}> => {
+    stream: ({params: {brand, page}}): Observable<undefined | {paginator: null | Pages; pictures: Picture[][]}> => {
       if (!brand) {
         return of(undefined);
       }
@@ -65,8 +63,8 @@ export class CatalogueMixed {
 
       return this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               commentsCount: true,
               moderVote: true,
               nameHtml: true,
@@ -77,8 +75,8 @@ export class CatalogueMixed {
             }),
             language: this.#languageService.language,
             limit: 12,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
+            options: PictureListOptions.create({
+              pictureItem: PictureItemListOptions.create({
                 excludePerspectiveId: data.perspective_exclude_id ?? undefined,
                 itemId: brand.id,
                 typeId: PictureItemType.PICTURE_ITEM_CONTENT,
@@ -94,7 +92,7 @@ export class CatalogueMixed {
         .pipe(
           map((response) => ({
             paginator: response.paginator,
-            pictures: chunkBy(response.items ?? [], 4),
+            pictures: chunkBy(response.items, 4),
           })),
         );
     },

@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {Item, ItemLink, Picture, PictureItem, User} from '@grpc/spec.pb';
+import type {Item, ItemLink, Picture, PictureItem, User} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {DatePipe, DecimalPipe} from '@angular/common';
@@ -34,7 +34,7 @@ import {
   PictureLicense,
   PictureStatus,
   PicturesVoteSummary,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {
   NgbDropdown,
   NgbDropdownMenu,
@@ -54,7 +54,6 @@ import {browserWindow} from '@utils/browser-window';
 import {LicenseBadge, pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
 import {maxCodePoints} from '@utils/max-code-points';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {timestampToDate} from '@utils/timestamp';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
@@ -122,10 +121,6 @@ export class PictureDetails implements OnInit {
   protected readonly voting = signal(false);
   readonly picture = input.required<Picture>();
 
-  // Uses timestampToDate() rather than picture().createTime?.toDate() directly in the template:
-  // after this component is recreated from a TransferState-seeded resource on hydration (see the
-  // ngOnInit() note below), `picture()` is a plain JSON-shaped object, not a real Picture class
-  // instance, so createTime has no .toDate() method even though it still has seconds/nanos.
   protected readonly createdDate = computed(() => timestampToDate(this.picture().createTime));
 
   protected readonly osmURL = computed(() => {
@@ -163,8 +158,8 @@ export class PictureDetails implements OnInit {
   // PicturePage) for a *different* picture - a static id would let that new instance
   // match a still-present TransferState entry from the previous picture (while Angular's
   // whenStable() hasn't resolved yet) and seed itself with the wrong picture's data.
-  protected ownerResource!: ResourceRef<null | undefined | User.AsProtobufJSON>;
-  protected moderVoteUsersResource!: ResourceRef<Record<string, User.AsProtobufJSON> | undefined>;
+  protected ownerResource!: ResourceRef<null | undefined | User>;
+  protected moderVoteUsersResource!: ResourceRef<Record<string, User> | undefined>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that. None of the resources on this component have an inline error slot in the
@@ -198,23 +193,21 @@ export class PictureDetails implements OnInit {
   });
 
   protected readonly licenseOptions: {label: string; value: PictureLicense}[] = pictureLicenseOptions.map((value) => ({
-    label: getPictureLicenseTranslation(value.toString()),
+    label: getPictureLicenseTranslation(value),
     value,
   }));
   readonly #fillModel = linkedSignal({
     source: this.picture,
-    computation: (picture, previous): {license: string; sourceUrl: string} =>
+    computation: (picture, previous): {license: PictureLicense; sourceUrl: string} =>
       previous?.source.id === picture.id && previous.source.sourceUrl === picture.sourceUrl
         ? previous.value
-        : {license: String(PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED), sourceUrl: picture.sourceUrl},
+        : {license: PictureLicense.PICTURE_LICENSE_ALL_RIGHTS_RESERVED, sourceUrl: picture.sourceUrl},
   });
   protected readonly fillForm = form(this.#fillModel, (path) => {
     maxCodePoints(path.sourceUrl, 500);
     disabled(path, {when: ({state}) => state.submitting()});
   });
-  protected readonly fillLicense = computed(() =>
-    numericEnumValue(PictureLicense, Number(this.#fillModel().license), PictureLicense.PICTURE_LICENSE_UNKNOWN),
-  );
+  protected readonly fillLicense = computed(() => this.#fillModel().license);
   protected readonly fillSourceUrl = computed(() => this.#fillModel().sourceUrl);
 
   protected factoriesResource!: ResourceRef<Item[] | undefined>;
@@ -264,7 +257,7 @@ export class PictureDetails implements OnInit {
     (this.pictureItemsData() ?? []).some((item) => item.type === PictureItemType.PICTURE_ITEM_AUTHOR),
   );
 
-  protected linksResource!: ResourceRef<ItemLink.AsProtobufJSON[] | undefined>;
+  protected linksResource!: ResourceRef<ItemLink[] | undefined>;
 
   // Same reasoning as ownerData above.
   protected readonly linksData = computed(() =>
@@ -296,10 +289,11 @@ export class PictureDetails implements OnInit {
   });
 
   protected readonly PictureItemType = PictureItemType;
+  protected readonly PictureLicense = PictureLicense;
   protected readonly PictureStatus = PictureStatus;
   protected readonly ContentReportEntityType = ContentReportEntityType;
   protected readonly ItemType = ItemType;
-  protected readonly specsItemTypes = new Set([
+  protected readonly specsItemTypes = new Set<ItemType>([
     ItemType.ITEM_TYPE_CATEGORY,
     ItemType.ITEM_TYPE_ENGINE,
     ItemType.ITEM_TYPE_TWINS,
@@ -327,7 +321,7 @@ export class PictureDetails implements OnInit {
       // A plain object rather than a Map: TransferState round-trips resource values through
       // JSON.stringify/JSON.parse for hydration, and Map instances serialize to '{}' (no own
       // enumerable properties, no toJSON), losing all entries.
-      stream: ({params: userIds}): Observable<Record<string, User.AsProtobufJSON>> => {
+      stream: ({params: userIds}): Observable<Record<string, User>> => {
         if (userIds.length === 0) {
           return of({});
         }
@@ -348,19 +342,19 @@ export class PictureDetails implements OnInit {
       stream: ({params: pictureId}) =>
         this.#itemsApi
           .list(
-            new ItemsRequest({
-              fields: new ItemFields({nameHtml: true}),
+            ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true}),
               language: this.#languageService.language,
               limit: 10,
-              options: new ItemListOptions({
-                descendant: new ItemParentCacheListOptions({
-                  pictureItemsByItemId: new PictureItemListOptions({pictureId}),
+              options: ItemListOptions.create({
+                descendant: ItemParentCacheListOptions.create({
+                  pictureItemsByItemId: PictureItemListOptions.create({pictureId}),
                 }),
                 typeId: ItemType.ITEM_TYPE_FACTORY,
               }),
             }),
           )
-          .pipe(map((response) => response.items ?? [])),
+          .pipe(map((response) => response.items)),
     });
 
     this.categoriesResource = rxResource({
@@ -370,24 +364,24 @@ export class PictureDetails implements OnInit {
       stream: ({params: pictureId}) =>
         this.#itemsApi
           .list(
-            new ItemsRequest({
-              fields: new ItemFields({nameHtml: true}),
+            ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true}),
               language: this.#languageService.language,
               limit: 10,
-              options: new ItemListOptions({
-                child: new ItemParentListOptions({
-                  item: new ItemListOptions({
+              options: ItemListOptions.create({
+                child: ItemParentListOptions.create({
+                  item: ItemListOptions.create({
                     typeIds: [ItemType.ITEM_TYPE_VEHICLE, ItemType.ITEM_TYPE_ENGINE],
                   }),
-                  itemParentCacheItemByChild: new ItemParentCacheListOptions({
-                    pictureItemsByItemId: new PictureItemListOptions({pictureId}),
+                  itemParentCacheItemByChild: ItemParentCacheListOptions.create({
+                    pictureItemsByItemId: PictureItemListOptions.create({pictureId}),
                   }),
                 }),
                 typeId: ItemType.ITEM_TYPE_CATEGORY,
               }),
             }),
           )
-          .pipe(map((response) => response.items ?? [])),
+          .pipe(map((response) => response.items)),
     });
 
     this.twinsResource = rxResource({
@@ -397,19 +391,19 @@ export class PictureDetails implements OnInit {
       stream: ({params: pictureId}) =>
         this.#itemsApi
           .list(
-            new ItemsRequest({
-              fields: new ItemFields({nameHtml: true}),
+            ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true}),
               language: this.#languageService.language,
               limit: 10,
-              options: new ItemListOptions({
-                descendant: new ItemParentCacheListOptions({
-                  pictureItemsByItemId: new PictureItemListOptions({pictureId}),
+              options: ItemListOptions.create({
+                descendant: ItemParentCacheListOptions.create({
+                  pictureItemsByItemId: PictureItemListOptions.create({pictureId}),
                 }),
                 typeId: ItemType.ITEM_TYPE_TWINS,
               }),
             }),
           )
-          .pipe(map((response) => response.items ?? [])),
+          .pipe(map((response) => response.items)),
     });
 
     this.brandsResource = rxResource({
@@ -419,19 +413,19 @@ export class PictureDetails implements OnInit {
       stream: ({params: pictureId}): Observable<Item[]> =>
         this.#itemsApi
           .list(
-            new ItemsRequest({
-              fields: new ItemFields({nameHtml: true}),
+            ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true}),
               language: this.#languageService.language,
               limit: 10,
-              options: new ItemListOptions({
-                descendant: new ItemParentCacheListOptions({
-                  pictureItemsByItemId: new PictureItemListOptions({pictureId}),
+              options: ItemListOptions.create({
+                descendant: ItemParentCacheListOptions.create({
+                  pictureItemsByItemId: PictureItemListOptions.create({pictureId}),
                 }),
                 typeId: ItemType.ITEM_TYPE_BRAND,
               }),
             }),
           )
-          .pipe(map((response) => response.items ?? [])),
+          .pipe(map((response) => response.items)),
     });
 
     this.pictureItemsResource = rxResource({
@@ -441,10 +435,10 @@ export class PictureDetails implements OnInit {
       stream: ({params: pictureId}): Observable<PictureItem[]> =>
         this.#picturesApi
           .getPictureItems(
-            new PictureItemsRequest({
-              fields: new PictureItemFields({
-                item: new ItemsRequest({
-                  fields: new ItemFields({
+            PictureItemsRequest.create({
+              fields: PictureItemFields.create({
+                item: ItemsRequest.create({
+                  fields: ItemFields.create({
                     altNames: true,
                     description: true,
                     design: true,
@@ -457,20 +451,20 @@ export class PictureDetails implements OnInit {
                 }),
               }),
               language: this.#languageService.language,
-              options: new PictureItemListOptions({pictureId}),
+              options: PictureItemListOptions.create({pictureId}),
             }),
           )
-          .pipe(map((response) => response.items ?? [])),
+          .pipe(map((response) => response.items)),
     });
 
     this.linksResource = rxResource({
       id: `picture-links-${pictureId}`,
       injector: this.#injector,
       params: () => this.picture().id,
-      stream: ({params: pictureId}): Observable<ItemLink.AsProtobufJSON[]> =>
+      stream: ({params: pictureId}): Observable<ItemLink[]> =>
         this.#details
           .links({itemParentCacheDescendant: {pictureItemsByItemId: {pictureId}}, type: 'official'})
-          .pipe(map((response) => response.items ?? [])),
+          .pipe(map((response) => response.items)),
     });
   }
 
@@ -513,7 +507,7 @@ export class PictureDetails implements OnInit {
         }),
       )
       .subscribe((votes) => {
-        picture.votes = new PicturesVoteSummary(votes);
+        picture.votes = PicturesVoteSummary.create(votes);
         this.#cdr.markForCheck();
       });
   }
@@ -570,7 +564,7 @@ export class PictureDetails implements OnInit {
   }
 
   protected licenseNeedsSource(license: PictureLicense, sourceUrl: string): boolean {
-    return pictureLicenseRequiresSourceUrl(license.toString()) && sourceUrl.trim() === '';
+    return pictureLicenseRequiresSourceUrl(license) && sourceUrl.trim() === '';
   }
 
   protected showLicenseHelp(): void {

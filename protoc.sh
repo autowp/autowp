@@ -2,20 +2,16 @@
 
 set -e
 
-frontend_options=()
+frontend=false
 case "$*" in
   "" | --frontend-only)
-    if [[ ! -x frontend/node_modules/.bin/protoc-gen-ng ]]; then
+    if [[ ! -x frontend/node_modules/.bin/protoc-gen-es ]]; then
       echo "Missing frontend generator. Run: npm ci --prefix frontend --include=dev" >&2
       exit 1
     fi
     generated=$(mktemp -d)
     trap 'rm -rf -- "$generated"' EXIT
-    frontend_options=(
-      --plugin=protoc-gen-ng=frontend/node_modules/.bin/protoc-gen-ng
-      --ng_opt=config=frontend/scripts/protoc-gen-ng.json
-      --ng_out="$generated"
-    )
+    frontend=true
     ;;
   --go-only) ;;
   *)
@@ -46,8 +42,17 @@ if [[ "$*" != --frontend-only ]]; then
   rm -f goautowp/spec.pb.go goautowp/spec_grpc.pb.go
 fi
 
-if ((${#frontend_options[@]})); then
-  # The JSON gateway uses google.rpc.Code in error response bodies.
-  protoc "${common_options[@]}" "${frontend_options[@]}" spec.proto google/rpc/code.proto
-  node frontend/scripts/grpc-optional-fields.mjs "$generated"
+if "$frontend"; then
+  mkdir -p "$generated/es"
+  protoc "${common_options[@]}" \
+    --plugin=protoc-gen-http-types=frontend/scripts/protoc-gen-http-types.mjs --http-types_opt=target=dts --http-types_out="$generated" \
+    spec.proto google/rpc/code.proto
+  protoc "${common_options[@]}" \
+    --plugin=protoc-gen-es=frontend/node_modules/.bin/protoc-gen-es \
+    --es_opt=target=dts,json_types=true --es_out="$generated/es" google/rpc/error_details.proto
+  mkdir -p frontend/src/grpc
+  cp -R "$generated/." frontend/src/grpc/
+  rm -f -- frontend/src/grpc/es/{spec_pb,google/rpc/code_pb,google/type/date_pb,google/type/latlng_pb}.d.ts
+  # Remove legacy generated modules left by incremental builds.
+  find frontend/src/grpc -type f -name '*.pb.ts' -exec grep -lZ '^// THIS IS A GENERATED FILE' {} + | xargs -0r rm -f
 fi

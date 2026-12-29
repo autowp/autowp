@@ -14,14 +14,13 @@ import {
   PictureListOptions,
   PicturesRequest,
   SetPictureItemItemIDRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbActiveModal, NgbModal, NgbProgressbar} from '@ng-bootstrap/ng-bootstrap';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
 import {pictureLicenseOptions} from '@utils/license-badge/license-badge';
 import {LicenseHelpModal} from '@utils/license-help-modal/license-help-modal';
 import {maxCodePoints} from '@utils/max-code-points';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {PersonSearch} from '@utils/person-search/person-search';
 import {getPictureLicenseTranslation, pictureLicenseRequiresSourceUrl} from '@utils/translations';
 import {ToastsService} from 'app/toasts/toasts.service';
@@ -62,21 +61,17 @@ export class ModerPicturesBulkEditModal implements OnInit {
   protected readonly pictures = signal<PictureSummary[]>([]);
 
   protected readonly licenseOptions: {label: string; value: PictureLicense}[] = pictureLicenseOptions.map((value) => ({
-    label: getPictureLicenseTranslation(value.toString()),
+    label: getPictureLicenseTranslation(value),
     value,
   }));
 
   // Empty licence/URL and a null author mean "leave as is".
-  readonly #editModel = signal({license: '', sourceUrl: ''});
+  readonly #editModel = signal<{license: '' | PictureLicense; sourceUrl: string}>({license: '', sourceUrl: ''});
   protected readonly editForm = form(this.#editModel, (path) => {
     maxCodePoints(path.sourceUrl, 500);
     disabled(path, {when: () => this.saving()});
   });
-  protected readonly licenseChoice = computed(() =>
-    this.#editModel().license === ''
-      ? null
-      : numericEnumValue(PictureLicense, Number(this.#editModel().license), PictureLicense.PICTURE_LICENSE_UNKNOWN),
-  );
+  protected readonly licenseChoice = computed(() => this.#editModel().license || null);
   protected readonly sourceUrlChoice = computed(() => this.#editModel().sourceUrl);
   protected readonly authorChoice = signal<null | PersonSearchSelection>(null);
 
@@ -112,7 +107,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
   // photos that would end up with neither the typed URL nor one of their own.
   protected readonly licenseNeedsSourceCount = computed(() => {
     const choice = this.licenseChoice();
-    if (choice === null || !pictureLicenseRequiresSourceUrl(choice.toString())) {
+    if (choice === null || !pictureLicenseRequiresSourceUrl(choice)) {
       return 0;
     }
     const typed = this.sourceUrlChoice().trim();
@@ -133,15 +128,15 @@ export class ModerPicturesBulkEditModal implements OnInit {
   ngOnInit(): void {
     this.#picturesApi
       .getPictures(
-        new PicturesRequest({
-          fields: new PictureFields({
-            pictureItem: new PictureItemsRequest({
-              options: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_AUTHOR}),
+        PicturesRequest.create({
+          fields: PictureFields.create({
+            pictureItem: PictureItemsRequest.create({
+              options: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_AUTHOR}),
             }),
           }),
           language: this.#languageService.language,
           limit: this.pictureIds().length,
-          options: new PictureListOptions({ids: this.pictureIds()}),
+          options: PictureListOptions.create({ids: this.pictureIds()}),
         }),
       )
       .pipe(
@@ -152,7 +147,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
         }),
       )
       .subscribe((response) => {
-        const summaries: PictureSummary[] = (response.items ?? []).map((picture) => {
+        const summaries: PictureSummary[] = response.items.map((picture) => {
           const authorItem = (picture.pictureItems?.items ?? []).at(0);
           return {
             authorId: authorItem?.itemId,
@@ -244,7 +239,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
       switchMap(() =>
         previous
           ? this.#picturesApi.setPictureItemItemID(
-              new SetPictureItemItemIDRequest({
+              SetPictureItemItemIDRequest.create({
                 pictureId: picture.id,
                 itemId: previous,
                 newItemId: author.id,
@@ -252,7 +247,7 @@ export class ModerPicturesBulkEditModal implements OnInit {
               }),
             )
           : this.#picturesApi.createPictureItem(
-              new CreatePictureItemRequest({
+              CreatePictureItemRequest.create({
                 pictureId: picture.id,
                 itemId: author.id,
                 type,

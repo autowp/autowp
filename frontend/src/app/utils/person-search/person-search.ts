@@ -1,10 +1,10 @@
-import type {Item, PictureItemType} from '@grpc/spec.pb';
+import type {Item, PictureItemType} from '@grpc/models';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, inject, input, output, signal} from '@angular/core';
 import {form, FormField} from '@angular/forms/signals';
-import {ItemFields, ItemListOptions, ItemsRequest, ItemType, PictureItemListOptions} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType, PictureItemListOptions} from '@grpc/models';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -46,21 +46,21 @@ export class PersonSearch {
           return of<Item[]>([]);
         }
 
-        const options = new ItemListOptions({
+        const options = ItemListOptions.create({
           name: '%' + trimmed.replaceAll(/[\\%_]/gu, '\\$&') + '%',
           typeId: ItemType.ITEM_TYPE_PERSON,
         });
 
         const pictureItemType = this.pictureItemType();
         if (pictureItemType !== null) {
-          options.pictureItems = new PictureItemListOptions({typeId: pictureItemType});
+          options.pictureItems = PictureItemListOptions.create({typeId: pictureItemType});
         }
 
         return timer(200).pipe(
           switchMap(() =>
             this.#itemsApi.list(
-              new ItemsRequest({
-                fields: new ItemFields({nameHtml: true, nameText: true}),
+              ItemsRequest.create({
+                fields: ItemFields.create({nameHtml: true, nameText: true}),
                 language: this.#languageService.language,
                 limit: 10,
                 options,
@@ -68,7 +68,7 @@ export class PersonSearch {
               }),
             ),
           ),
-          map((response) => response.items ?? []),
+          map((response) => response.items),
           catchError((err: unknown) => {
             this.#toastService.handleError(err);
             return of<Item[]>([]);

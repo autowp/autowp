@@ -1,9 +1,10 @@
-import type {AttrAttribute} from '@grpc/spec.pb';
+import type {AttrAttribute} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {ActivatedRoute, RouterLink} from '@angular/router';
+import {AttrAttributeType} from '@grpc/models';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
@@ -31,6 +32,7 @@ export class ModerAttrsAttribute {
   readonly #pageEnv = inject(PageEnvService);
   readonly #notFound = inject(NotFoundService);
 
+  protected readonly unknownType = AttrAttributeType.Id.UNKNOWN;
   protected readonly getAttrDescriptionTranslation = getAttrDescriptionTranslation;
 
   readonly #attributeID$ = this.#route.paramMap.pipe(
@@ -71,25 +73,15 @@ export class ModerAttrsAttribute {
 
   protected readonly listOptions$: Observable<string[]> = this.#attributeID$.pipe(
     switchMap((attributeID) => (attributeID ? this.#attrsService.getListOptions$(attributeID) : EMPTY)),
-    map((response) => (response.items ?? []).map((l) => getAttrListOptionsTranslation(l.name))),
+    map((response) => response.items.map((l) => getAttrListOptionsTranslation(l.name))),
   );
 
   protected readonly typeOption$ = combineLatest([this.attribute$, this.#attrsService.attributeTypes$]).pipe(
     map(([attribute, options]) => options.find((o) => o.id === attribute.typeId)),
   );
 
-  protected readonly typeMap$: Observable<Record<number, string>> = this.#attrsService.attributeTypes$.pipe(
-    map((types) => {
-      const typeMap: Record<string, string> = {};
-      for (const item of types) {
-        // typescript-eslint's type-checked linting reports item.id here as "error typed"
-        // (effectively `any`), but `npx tsc --noEmit` on this file directly shows zero
-        // diagnostics - a false positive from eslint's own type resolution, not a real type hole.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- The parser loses the generated attribute type in this loop.
-        typeMap[item.id] = item.name;
-      }
-      return typeMap;
-    }),
+  protected readonly typeMap$ = this.#attrsService.attributeTypes$.pipe(
+    map((types) => new Map(types.map((type) => [type.id, type.name]))),
   );
 
   protected getUnitNameTranslation(id: string): string {

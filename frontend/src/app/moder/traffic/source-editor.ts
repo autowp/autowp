@@ -1,4 +1,4 @@
-import type {TrafficSourceItem} from '@grpc/spec.pb';
+import type {TrafficSourceItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, linkedSignal, output, signal} from '@angular/core';
 import {form, FormField, maxLength, pattern, readonly as readonlyField, required, submit} from '@angular/forms/signals';
@@ -16,7 +16,7 @@ import {firstValueFrom} from 'rxjs';
 })
 export class SourceEditor {
   readonly #trafficApi = inject(TrafficApi);
-  readonly source = input<TrafficSourceItem.AsProtobufJSON>();
+  readonly source = input<TrafficSourceItem>();
   readonly saved = output();
   readonly cancelled = output();
   protected readonly model = linkedSignal(() => ({

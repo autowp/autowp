@@ -4,6 +4,7 @@ package goautowp;
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
+import "google/protobuf/descriptor.proto";
 import "google/protobuf/empty.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
@@ -16,6 +17,19 @@ import "google/type/latlng.proto";
 // #import "google/api/client.proto";
 
 option go_package = "github.com/autowp/goautowp/api/pb";
+
+// Contract for PATCH methods whose gateway mask is inferred from a resource body.
+// Each entry names a writable top-level field of that resource in protobuf spelling.
+// Message-valued inputs for these methods are supplied as whole values.
+message HttpPatchField {
+  string name = 1;
+  // Sending JSON null clears this field. Omitting it leaves the value untouched.
+  bool clear_on_null = 2;
+}
+
+extend google.protobuf.MethodOptions {
+  repeated HttpPatchField http_patch_field = 50000;
+}
 
 service Autowp {
   rpc GetModerationSummary(GetModerationSummaryRequest) returns (GetModerationSummaryResponse) {
@@ -249,6 +263,10 @@ service Users {
       patch: "/v3/users/{user.id}"
       body: "user"
     };
+    option (http_patch_field) = {name: "contacts"};
+    option (http_patch_field) = {name: "contacts_public"};
+    option (http_patch_field) = {name: "language"};
+    option (http_patch_field) = {name: "timezone"};
   }
   rpc GetUserPreferences(UserPreferencesRequest) returns (UserPreferencesResponse) {
     option (google.api.http) = {get: "/v3/users/{user_id}/preferences"};
@@ -443,13 +461,13 @@ service Items {
   rpc SaveItemLanguages(SaveItemLanguagesRequest) returns (SaveItemLanguagesResponse) {
     option (google.api.http) = {
       patch: "/v3/items/{item_id}/translations"
-      body: "*"
+      body: "changes"
     };
   }
   rpc SaveItemLinks(SaveItemLinksRequest) returns (SaveItemLinksResponse) {
     option (google.api.http) = {
       patch: "/v3/items/{item_id}/links"
-      body: "*"
+      body: "changes"
     };
   }
   rpc UpdateItemLanguage(ItemLanguage) returns (google.protobuf.Empty) {
@@ -494,7 +512,7 @@ service Items {
   rpc UpdateItemParent(UpdateItemParentRequest) returns (UpdateItemParentResponse) {
     option (google.api.http) = {
       patch: "/v3/items/{item_parent.item_id}/parents/{item_parent.parent_id}"
-      body: "*"
+      body: "item_parent"
     };
   }
   rpc DeleteItemParent(DeleteItemParentRequest) returns (google.protobuf.Empty) {
@@ -582,7 +600,7 @@ service Comments {
   rpc UpdateComment(UpdateCommentRequest) returns (UpdateCommentResponse) {
     option (google.api.http) = {
       patch: "/v3/comments/{comment.id}"
-      body: "*"
+      body: "comment"
     };
   }
   rpc MoveComment(CommentsMoveCommentRequest) returns (google.protobuf.Empty) {
@@ -738,6 +756,17 @@ service Pictures {
       patch: "/v3/pictures/{picture.id}"
       body: "picture"
     };
+    option (http_patch_field) = {name: "copyrights"};
+    option (http_patch_field) = {name: "crop"};
+    option (http_patch_field) = {name: "license"};
+    option (http_patch_field) = {
+      name: "point"
+      clear_on_null: true
+    };
+    option (http_patch_field) = {name: "source_url"};
+    option (http_patch_field) = {name: "special_name"};
+    option (http_patch_field) = {name: "status"};
+    option (http_patch_field) = {name: "taken_date"};
   }
   rpc GetInbox(InboxRequest) returns (Inbox) {
     option (google.api.http) = {get: "/v3/pictures/inbox"};
@@ -3493,7 +3522,10 @@ message UpdateItemParentRequest {
   ItemParent item_parent = 1 [(google.api.field_behavior) = REQUIRED];
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
   // Compare only masked fields and languages under the relation lock.
-  ItemParent previous = 3 [(google.api.field_behavior) = REQUIRED];
+  ItemParent previous = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Alternative to previous: SHA-256 (hex, UTF-8) of each edited original value.
+  // Keys are type (protobuf enum name), catname and translations.<language>.
+  map<string, string> expected_revisions = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UpdateItemParentResponse {
@@ -3711,6 +3743,8 @@ message UpdateCommentRequest {
   string expected_text = 3 [(google.api.field_behavior) = OPTIONAL];
   string delete_reason = 4 [(google.api.field_behavior) = OPTIONAL];
   google.protobuf.Timestamp expected_deleted_at = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Alternative to expected_text: lowercase hex SHA-256 of the UTF-8 original text.
+  string expected_text_revision = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 message UpdateCommentResponse {

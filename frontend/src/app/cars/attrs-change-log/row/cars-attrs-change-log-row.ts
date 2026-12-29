@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {AttrUserValue, Item, User} from '@grpc/spec.pb';
+import type {AttrUserValue, Item, User} from '@grpc/models';
 
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, inject, Injector, input} from '@angular/core';
@@ -36,7 +36,7 @@ export class CarsAttrsChangeLogRow implements OnInit {
 
   // A required input isn't readable at construction time, so (like Comments) these
   // resources are built in ngOnInit() with an explicit injector rather than as field initializers.
-  readonly userValue = input.required<AttrUserValue.AsProtobufJSON>();
+  readonly userValue = input.required<AttrUserValue>();
 
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
   protected readonly date = computed(() => this.userValue().updateTime);
@@ -44,7 +44,7 @@ export class CarsAttrsChangeLogRow implements OnInit {
   protected itemResource!: ResourceRef<Item | undefined>;
   protected pathResource!: ResourceRef<string[] | undefined>;
   protected unitAbbrResource!: ResourceRef<null | string | undefined>;
-  protected userResource!: ResourceRef<null | undefined | User.AsProtobufJSON>;
+  protected userResource!: ResourceRef<null | undefined | User>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so a transient error in any of these cells (none of them have an inline

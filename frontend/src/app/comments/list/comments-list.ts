@@ -1,5 +1,5 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {CommentMessage, CommentsType, UpdateCommentResponse, User} from '@grpc/spec.pb';
+import type {CommentMessage, UpdateCommentResponse, User} from '@grpc/models';
 
 import {DatePipe} from '@angular/common';
 import {HttpErrorResponse} from '@angular/common/http';
@@ -18,12 +18,12 @@ import {
 } from '@angular/core';
 import {disabled, form, FormField, submit, validate} from '@angular/forms/signals';
 import {RouterLink} from '@angular/router';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
-import {ContentReportEntityType, ModeratorAttention} from '@grpc/spec.pb';
+import {CommentsType, ContentReportEntityType, ModeratorAttention, Code as StatusCode} from '@grpc/models';
 import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {AuthService, Role} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {getModalComponentRef} from '@utils/modal-component-ref';
+import {textRevision} from '@utils/text-revision';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {UserText} from '@utils/user-text/user-text';
 import {errorMessage} from 'app/api-error';
@@ -58,8 +58,8 @@ export class CommentsList {
   readonly closed = input(false);
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
-  readonly messages = input.required<CommentMessage.AsProtobufJSON[]>();
-  readonly users = input<Record<string, User.AsProtobufJSON>>();
+  readonly messages = input.required<CommentMessage[]>();
+  readonly users = input<Record<string, User>>();
   readonly deep = input.required<number>();
 
   readonly sent = output<{deep: number; id: string; parentId: string}>();
@@ -89,7 +89,7 @@ export class CommentsList {
         canManageOwn:
           currentUser?.id === message.authorId &&
           !message.deleted &&
-          message.moderatorAttention !== ModeratorAttention[ModeratorAttention.REQUIRED],
+          message.moderatorAttention !== ModeratorAttention.REQUIRED,
         canVote: !!(currentUser && currentUser.id !== message.authorId),
         createdDate: message.createTime,
         editForm: message.deleted ? undefined : editForms.get(message.id)?.field,
@@ -105,6 +105,7 @@ export class CommentsList {
   protected readonly isModer = this.auth.hasRole(Role.MODER);
   protected readonly authenticated = this.auth.authenticated;
 
+  protected readonly CommentsType = CommentsType;
   protected readonly ModeratorAttention = ModeratorAttention;
   protected readonly ContentReportEntityType = ContentReportEntityType;
 
@@ -121,7 +122,7 @@ export class CommentsList {
     });
   }
 
-  protected async vote(message: CommentMessage.AsProtobufJSON, value: -1 | 1) {
+  protected async vote(message: CommentMessage, value: -1 | 1) {
     const id = message.id;
     if (this.voting().has(id) || message.deleted || message.userVote === value) return;
     this.voting.update((ids) => new Set(ids).add(id));
@@ -142,18 +143,18 @@ export class CommentsList {
       });
     }
   }
-  protected async setIsDeleted(message: CommentMessage.AsProtobufJSON, value: boolean) {
+  protected async setIsDeleted(message: CommentMessage, value: boolean) {
     const id = message.id;
     const account = this.auth.account();
     if (this.changing().has(id) || message.deleted === value || this.editForms().get(id)?.field().submitting()) return;
     this.changing.update((ids) => new Set(ids).add(id));
     try {
       const result = await firstValueFrom(
-        this.#jsonApi.patch<UpdateCommentResponse.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {
-          comment: {deleted: value},
-          expectedDeletedAt: value ? undefined : message.deletedAt,
-          updateMask: 'deleted',
-        }),
+        this.#jsonApi.patch<UpdateCommentResponse>(
+          `comments/${encodeURIComponent(id)}`,
+          {deleted: value},
+          {expectedDeletedAt: value ? undefined : (message.deletedAt ?? undefined)},
+        ),
       );
       if (this.#destroy.destroyed || account !== this.auth.account()) return;
       const current = this.messages().find((item) => item.id === id);
@@ -181,11 +182,11 @@ export class CommentsList {
     }
   }
 
-  protected reply(message: CommentMessage.AsProtobufJSON, resolve: boolean) {
+  protected reply(message: CommentMessage, resolve: boolean) {
     this.#replies.update((forms) => new Map(forms).set(message.id, resolve));
   }
 
-  protected startEdit(message: CommentMessage.AsProtobufJSON): void {
+  protected startEdit(message: CommentMessage): void {
     if (message.deleted || this.changing().has(message.id) || this.editForms().has(message.id)) {
       return;
     }
@@ -200,7 +201,7 @@ export class CommentsList {
     this.editForms.update((forms) => new Map(forms).set(message.id, {field: editForm, original: message.text}));
   }
 
-  protected cancelEdit(message: CommentMessage.AsProtobufJSON): void {
+  protected cancelEdit(message: CommentMessage): void {
     if (this.editForms().get(message.id)?.field().submitting()) {
       return;
     }
@@ -211,12 +212,12 @@ export class CommentsList {
     });
   }
 
-  protected acceptRevision(message: CommentMessage.AsProtobufJSON) {
+  protected acceptRevision(message: CommentMessage) {
     const edit = this.editForms().get(message.id);
     if (edit) this.editForms.update((forms) => new Map(forms).set(message.id, {...edit, original: message.text}));
   }
 
-  protected saveEdit(message: CommentMessage.AsProtobufJSON): void {
+  protected saveEdit(message: CommentMessage): void {
     const edit = this.editForms().get(message.id);
     const editForm = edit?.field;
     if (
@@ -230,12 +231,15 @@ export class CommentsList {
     }
     void submit(editForm, async () => {
       try {
+        const text = editForm().value().trim();
+        const expectedTextRevision = await textRevision(edit.original);
+        if (this.#destroy.destroyed || this.editForms().get(message.id) !== edit) return;
         const response = await firstValueFrom(
-          this.#jsonApi.patch<UpdateCommentResponse.AsProtobufJSON>(`comments/${encodeURIComponent(message.id)}`, {
-            comment: {text: editForm().value().trim()},
-            expectedText: edit.original,
-            updateMask: 'text',
-          }),
+          this.#jsonApi.patch<UpdateCommentResponse>(
+            `comments/${encodeURIComponent(message.id)}`,
+            {text},
+            {expectedTextRevision},
+          ),
         );
         const currentMessage = this.messages().find((row) => row.id === message.id);
         if (currentMessage) {
@@ -262,7 +266,7 @@ export class CommentsList {
     });
   }
 
-  protected showVotes(message: CommentMessage.AsProtobufJSON) {
+  protected showVotes(message: CommentMessage) {
     const modalRef = this.#modalService.open(CommentsVotes, {
       centered: true,
       size: 'lg',
@@ -277,7 +281,7 @@ export class CommentsList {
     this.editForms.update((forms) => new Map(forms).set(id, {...edit, needsRefresh: true}));
     try {
       const latest = await firstValueFrom(
-        this.#jsonApi.get<CommentMessage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {fields: {text: true}}),
+        this.#jsonApi.get<CommentMessage>(`comments/${encodeURIComponent(id)}`, {fields: {text: true}}),
       );
       const current = this.messages().find((row) => row.id === id);
       if (!current || this.#destroy.destroyed) return;
@@ -296,13 +300,13 @@ export class CommentsList {
     }
   }
 
-  protected onSent(id: string, message: CommentMessage.AsProtobufJSON, resolve: boolean) {
-    if (resolve) message.moderatorAttention = ModeratorAttention[ModeratorAttention.COMPLETE];
+  protected onSent(id: string, message: CommentMessage, resolve: boolean) {
+    if (resolve) message.moderatorAttention = ModeratorAttention.COMPLETE;
     this.onCancel(message);
     this.sent.emit({id, parentId: message.id, deep: this.deep()});
   }
 
-  protected onCancel(message: CommentMessage.AsProtobufJSON) {
+  protected onCancel(message: CommentMessage) {
     this.#replies.update((forms) => {
       const next = new Map(forms);
       next.delete(message.id);

@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {DfDistance, Item, Picture, PicturesList} from '@grpc/spec.pb';
+import type {DfDistance, Item, Picture, PicturesList} from '@grpc/models';
 import type {NgbTypeaheadSelectItemEvent} from '@ng-bootstrap/ng-bootstrap';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
@@ -22,7 +22,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {NgbTypeahead} from '@ng-bootstrap/ng-bootstrap';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -40,15 +40,15 @@ import {catchError, debounceTime, EMPTY, firstValueFrom, map, of, switchMap} fro
 const nonRemovingStatuses = [PictureStatus.PICTURE_STATUS_ACCEPTED, PictureStatus.PICTURE_STATUS_INBOX];
 
 const similarPictureFields = () =>
-  new PictureFields({
+  PictureFields.create({
     nameHtml: true,
-    replaceable: new PicturesRequest({fields: new PictureFields({thumbMedium: true})}),
+    replaceable: PicturesRequest.create({fields: PictureFields.create({thumbMedium: true})}),
     thumbMedium: true,
   });
 
 const unresolvedSimilarPictureListOptions = () =>
-  new PictureListOptions({
-    dfDistance: new DfDistanceListOptions({dstPicture: new PictureListOptions({statuses: nonRemovingStatuses})}),
+  PictureListOptions.create({
+    dfDistance: DfDistanceListOptions.create({dstPicture: PictureListOptions.create({statuses: nonRemovingStatuses})}),
     statuses: nonRemovingStatuses,
   });
 
@@ -95,14 +95,14 @@ export class ModerPicturesSimilar implements OnInit {
 
         return this.#itemsApi
           .list(
-            new ItemsRequest({
-              fields: new ItemFields({nameHtml: true, nameText: true}),
+            ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true, nameText: true}),
               language: this.#language.language,
               limit: 10,
-              options: new ItemListOptions({
+              options: ItemListOptions.create({
                 autocomplete: query,
-                descendant: new ItemParentCacheListOptions({
-                  pictureItemsByItemId: new PictureItemListOptions({
+                descendant: ItemParentCacheListOptions.create({
+                  pictureItemsByItemId: PictureItemListOptions.create({
                     pictures: unresolvedSimilarPictureListOptions(),
                   }),
                 }),
@@ -115,7 +115,7 @@ export class ModerPicturesSimilar implements OnInit {
               this.#toastService.handleError(err);
               return EMPTY;
             }),
-            map((response) => response.items ?? []),
+            map((response) => response.items),
           );
       }),
     );
@@ -128,20 +128,20 @@ export class ModerPicturesSimilar implements OnInit {
       const reuse = key === this.#cachePage && this.#cache.size > 0;
       const options = unresolvedSimilarPictureListOptions();
       if (brandID)
-        options.pictureItem = new PictureItemListOptions({
-          itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: brandID}),
+        options.pictureItem = PictureItemListOptions.create({
+          itemParentCacheAncestor: ItemParentCacheListOptions.create({parentId: brandID}),
         });
-      const fields = reuse ? new PictureFields() : similarPictureFields();
-      fields.dfDistance = new DfDistanceRequest({
+      const fields = reuse ? PictureFields.create() : similarPictureFields();
+      fields.dfDistance = DfDistanceRequest.create({
         options: options.dfDistance,
         fields: reuse
           ? undefined
-          : new DfDistanceFields({dstPicture: new PicturesRequest({fields: similarPictureFields()})}),
+          : DfDistanceFields.create({dstPicture: PicturesRequest.create({fields: similarPictureFields()})}),
         limit: 5,
       });
       return this.#picturesApi
         .getPictures(
-          new PicturesRequest({
+          PicturesRequest.create({
             fields,
             options,
             language: this.#language.language,
@@ -161,7 +161,7 @@ export class ModerPicturesSimilar implements OnInit {
   // Recheck order, pagination and the five nearest neighbours after a decision.
   // Keep only this page's thumbnails and fetch newly visible IDs together.
   private resolvePictures(response: PicturesList, key: string, reuse: boolean) {
-    const rows = response.items ?? [];
+    const rows = response.items;
     const ids = new Set<string>();
     const details = new Map<string, Picture>();
     for (const row of rows) {
@@ -180,14 +180,14 @@ export class ModerPicturesSimilar implements OnInit {
     const extra = missing.length
       ? this.#picturesApi
           .getPictures(
-            new PicturesRequest({
-              options: new PictureListOptions({ids: missing, statuses: nonRemovingStatuses}),
+            PicturesRequest.create({
+              options: PictureListOptions.create({ids: missing, statuses: nonRemovingStatuses}),
               fields: similarPictureFields(),
               language: this.#language.language,
               limit: missing.length,
             }),
           )
-          .pipe(map((result) => result.items ?? []))
+          .pipe(map((result) => result.items))
       : of([]);
     return extra.pipe(
       map((items) => {

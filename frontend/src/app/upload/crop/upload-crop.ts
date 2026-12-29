@@ -1,4 +1,4 @@
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 
 import {
   ChangeDetectionStrategy,
@@ -11,8 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
-import {PictureCrop, PictureFields, PictureListOptions, PicturesRequest} from '@grpc/spec.pb';
+import {PictureCrop, PictureFields, PictureListOptions, PicturesRequest, Code as StatusCode} from '@grpc/models';
 import {NgbActiveModal} from '@ng-bootstrap/ng-bootstrap';
 import {PicturesApi} from '@services/pictures-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -45,9 +44,9 @@ export class UploadCrop {
     params: () => this.picture().id,
     stream: ({params: id}) =>
       this.#picturesApi.getPicture(
-        new PicturesRequest({
-          options: new PictureListOptions({id}),
-          fields: new PictureFields({imageGalleryFull: true, image: true}),
+        PicturesRequest.create({
+          options: PictureListOptions.create({id}),
+          fields: PictureFields.create({imageGalleryFull: true, image: true}),
         }),
       ),
   });
@@ -99,7 +98,7 @@ export class UploadCrop {
       return;
     }
     this.saving.set(true);
-    const crop = new PictureCrop({
+    const crop = PictureCrop.create({
       left: Math.round(x),
       top: Math.round(y),
       width: Math.round(w),
@@ -109,7 +108,7 @@ export class UploadCrop {
       await firstValueFrom(
         this.#picturesApi.updatePicture(
           picture.id,
-          {crop: crop.toObject()},
+          {crop: crop},
           {left: initial.x, top: initial.y, width: initial.w, height: initial.h},
         ),
       );

@@ -1,4 +1,4 @@
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -10,7 +10,7 @@ import {
   PicturePathRequest,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
 import {errorMessage} from 'app/api-error';
@@ -43,22 +43,22 @@ export class CatalogueIndexPictures {
     stream: ({params: itemId}) =>
       this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               commentsCount: true,
               moderVote: true,
               nameHtml: true,
               nameText: true,
-              path: new PicturePathRequest({parentId: itemId}),
+              path: PicturePathRequest.create({parentId: itemId}),
               thumbMedium: true,
               views: true,
               votes: true,
             }),
             language: this.#languageService.language,
             limit: 12,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
-                itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: itemId}),
+            options: PictureListOptions.create({
+              pictureItem: PictureItemListOptions.create({
+                itemParentCacheAncestor: ItemParentCacheListOptions.create({parentId: itemId}),
               }),
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
@@ -67,7 +67,7 @@ export class CatalogueIndexPictures {
         )
         .pipe(
           map((response) => {
-            const pictures: PictureRoute[] = (response.items ?? []).map((pic) => ({
+            const pictures: PictureRoute[] = response.items.map((pic) => ({
               picture: pic,
               route: this.#catalogue.picturePathToRoute(pic),
             }));

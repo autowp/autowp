@@ -11,7 +11,7 @@
           [item]="{
             nameHTML: item.nameHtml,
             design: item.design || null,
-            produced: {count: item.produced?.value || 0, exactly: item.producedExactly},
+            produced: {count: item.produced || 0, exactly: item.producedExactly},
           }"
         />
       </h1>
@@ -41,7 +41,10 @@
         }
         @if (item.commentsAttentionsCount) {
           <i class="bi bi-chat-fill ms-2 me-1" aria-hidden="true"></i>
-          <a routerLink="/moder/comments" [queryParams]="{pictures_of_item_id: item.id, moderator_attention: 1}">
+          <a
+            routerLink="/moder/comments"
+            [queryParams]="{pictures_of_item_id: item.id, moderator_attention: ModeratorAttention.REQUIRED}"
+          >
             <ng-container i18n>comments</ng-container> ({{ item.commentsAttentionsCount }})
           </a>
         }
@@ -49,7 +52,7 @@
     }
     <app-catalogue-item-menu
       active="pictures"
-      [header]="{nameHTML: item.nameHtml, produced: {count: item.produced?.value || 0, exactly: item.producedExactly}}"
+      [header]="{nameHTML: item.nameHtml, produced: {count: item.produced || 0, exactly: item.producedExactly}}"
       [itemRouterLink]="routerLink() ?? []"
       [picturesCount]="item.acceptedPicturesCount || 0"
       [childsCounts]="convertChildsCounts(item.childsCounts || [])"

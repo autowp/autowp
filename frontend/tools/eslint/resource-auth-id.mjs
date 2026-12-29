@@ -83,8 +83,14 @@ function personalRequest(source, stream) {
       field = 'picturePageRequest';
       return;
     }
-    if (node.type !== 'NewExpression' || node.arguments[0]?.type !== 'ObjectExpression') return;
-    const fields = personalFields.get(importedName(source, node.callee, '@grpc/spec.pb'));
+    if (
+      node.type !== 'CallExpression' ||
+      node.callee.type !== 'MemberExpression' ||
+      propertyName(node.callee) !== 'create' ||
+      node.arguments[0]?.type !== 'ObjectExpression'
+    )
+      return;
+    const fields = personalFields.get(importedName(source, node.callee.object, '@grpc/models'));
     if (!fields) return;
     for (const name of fields) {
       const value = option(node.arguments[0], name);

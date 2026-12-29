@@ -1,4 +1,4 @@
-import type {ItemListOptions} from '@grpc/spec.pb';
+import type {ItemListOptions} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, input, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';

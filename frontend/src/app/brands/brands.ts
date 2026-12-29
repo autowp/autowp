@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {BrandsList, BrandsListCharacter} from '@grpc/spec.pb';
+import type {BrandsList, BrandsListCharacter} from '@grpc/models';
 
 import {DOCUMENT} from '@angular/common';
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
@@ -24,7 +24,7 @@ export class Brands implements OnInit {
   readonly #languageService = inject(LanguageService);
   readonly #document = inject(DOCUMENT);
 
-  protected readonly itemsResource = publicApiResource<BrandsList.AsProtobufJSON>(() => ({
+  protected readonly itemsResource = publicApiResource<BrandsList>(() => ({
     url: 'brands',
     params: {language: this.#languageService.language},
   }));
@@ -39,7 +39,7 @@ export class Brands implements OnInit {
   // a <base href>, and a bare `#char42` href resolves against *that*, not against the current URL -
   // so opening one in a new tab landed on the index page with a fragment nothing on it matches.
   // Scrolling the current page is all these do, and a button is what that is.
-  protected scrollTo(info: BrandsListCharacter.AsProtobufJSON): void {
+  protected scrollTo(info: BrandsListCharacter): void {
     const element = this.#document.getElementById('char' + info.id);
     if (element) {
       element.scrollIntoView({behavior: 'smooth'});

@@ -15,7 +15,7 @@ import {
   PicturesRequest,
   PictureStatus,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -54,11 +54,11 @@ export class CarsDateless implements OnInit {
     },
     stream: ({params: {page}}) =>
       this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({
+        ItemsRequest.create({
+          fields: ItemFields.create({
             canEditSpecs: true,
-            categories: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true}),
+            categories: ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true}),
             }),
             childsCount: true,
             description: true,
@@ -66,19 +66,19 @@ export class CarsDateless implements OnInit {
             route: true,
             nameDefault: true,
             nameHtml: true,
-            previewPictures: new PreviewPicturesRequest({
-              pictures: new PicturesRequest({
-                options: new PictureListOptions({
+            previewPictures: PreviewPicturesRequest.create({
+              pictures: PicturesRequest.create({
+                options: PictureListOptions.create({
                   status: PictureStatus.PICTURE_STATUS_ACCEPTED,
-                  pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+                  pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
                 }),
               }),
             }),
-            twins: new ItemsRequest(),
+            twins: ItemsRequest.create(),
           }),
           language: this.#languageService.language,
           limit: 10,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             dateless: true,
             typeId: ItemType.ITEM_TYPE_VEHICLE,
           }),

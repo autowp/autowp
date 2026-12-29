@@ -14,7 +14,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -75,19 +75,19 @@ export class UsersUserPicturesBrand {
     stream: ({params: catname}) =>
       this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               nameOnly: true,
             }),
             language: this.#languageService.language,
             limit: 1,
-            options: new ItemListOptions({
+            options: ItemListOptions.create({
               catname,
               typeId: ItemType.ITEM_TYPE_BRAND,
             }),
           }),
         )
-        .pipe(switchMap((response) => (response.items?.length ? of(response.items[0]) : notFoundError()))),
+        .pipe(switchMap((response) => (response.items.length ? of(response.items[0]) : notFoundError()))),
   });
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
@@ -116,8 +116,8 @@ export class UsersUserPicturesBrand {
     },
     stream: ({params: {brandId, page, userId}}) =>
       this.#picturesApi.getPictures(
-        new PicturesRequest({
-          fields: new PictureFields({
+        PicturesRequest.create({
+          fields: PictureFields.create({
             commentsCount: true,
             moderVote: true,
             nameHtml: true,
@@ -128,10 +128,10 @@ export class UsersUserPicturesBrand {
           }),
           language: this.#languageService.language,
           limit: 30,
-          options: new PictureListOptions({
+          options: PictureListOptions.create({
             ownerId: userId,
-            pictureItem: new PictureItemListOptions({
-              itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: brandId}),
+            pictureItem: PictureItemListOptions.create({
+              itemParentCacheAncestor: ItemParentCacheListOptions.create({parentId: brandId}),
             }),
             status: PictureStatus.PICTURE_STATUS_ACCEPTED,
           }),

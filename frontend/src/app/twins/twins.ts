@@ -1,4 +1,4 @@
-import type {Item, ItemParent} from '@grpc/spec.pb';
+import type {Item, ItemParent} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
@@ -18,7 +18,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -70,20 +70,20 @@ export class Twins {
 
       return this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               nameOnly: true,
             }),
             language: this.#languageService.language,
             limit: 1,
             skipPaginator: true,
-            options: new ItemListOptions({
+            options: ItemListOptions.create({
               catname: brand,
               typeId: ItemType.ITEM_TYPE_BRAND,
             }),
           }),
         )
-        .pipe(switchMap(({items}) => (items?.[0] ? of(items[0]) : notFoundError())));
+        .pipe(switchMap(({items}) => (items[0] ? of(items[0]) : notFoundError())));
     },
   });
 
@@ -102,27 +102,27 @@ export class Twins {
     },
     stream: ({params: {brand, page}}) =>
       this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({
+        ItemsRequest.create({
+          fields: ItemFields.create({
             acceptedPicturesCount: true,
             acceptedPicturesContentOnly: true,
             commentsCount: true,
             hasChildSpecs: true,
-            itemParentChilds: new ItemParentsRequest({
-              fields: new ItemParentFields({
-                childDescendantPictures: new PicturesRequest({
-                  fields: new PictureFields({
+            itemParentChilds: ItemParentsRequest.create({
+              fields: ItemParentFields.create({
+                childDescendantPictures: PicturesRequest.create({
+                  fields: PictureFields.create({
                     nameText: true,
                     thumbMedium: true,
                   }),
                   limit: 1,
-                  options: new PictureListOptions({
-                    pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+                  options: PictureListOptions.create({
+                    pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
                     status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                   }),
                   order: PicturesRequest.Order.ORDER_FRONT_PERSPECTIVES,
                 }),
-                item: new ItemFields({
+                item: ItemFields.create({
                   nameHtml: true,
                 }),
               }),
@@ -132,10 +132,10 @@ export class Twins {
           }),
           language: this.#languageService.language,
           limit: 20,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             descendant: brand
-              ? new ItemParentCacheListOptions({
-                  itemParentCacheAncestorByItemId: new ItemParentCacheListOptions({
+              ? ItemParentCacheListOptions.create({
+                  itemParentCacheAncestorByItemId: ItemParentCacheListOptions.create({
                     parentId: brand.id,
                   }),
                 })
@@ -154,7 +154,7 @@ export class Twins {
     }
 
     return {
-      groups: (response.items ?? []).map((group): ChunkedGroup => ({
+      groups: response.items.map((group): ChunkedGroup => ({
         childs: chunkBy(group.itemParentChilds?.items ?? [], 4),
         hasMoreImages: Twins.hasMoreImages(group),
         item: group,
@@ -189,7 +189,7 @@ export class Twins {
   private static hasMoreImages(group: Item): boolean {
     const shown = new Set<string>();
     for (const itemParent of group.itemParentChilds?.items ?? []) {
-      const picture = itemParent.childDescendantPictures?.items?.[0];
+      const picture = itemParent.childDescendantPictures?.items[0];
       if (picture?.thumbMedium) {
         shown.add(picture.id);
       }

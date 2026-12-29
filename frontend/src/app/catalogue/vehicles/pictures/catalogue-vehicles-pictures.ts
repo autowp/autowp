@@ -1,11 +1,18 @@
-import type {Item, Pages, Picture} from '@grpc/spec.pb';
+import type {Item, ItemType, Pages, Picture} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {ItemFields, PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
+import {
+  ItemFields,
+  ModeratorAttention,
+  PictureFields,
+  PictureListOptions,
+  PicturesRequest,
+  PictureStatus,
+} from '@grpc/models';
 import {authenticatedParams, AuthService, Role} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -42,6 +49,7 @@ export class CatalogueVehiclesPictures {
   readonly #notFound = inject(NotFoundService);
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
+  protected readonly ModeratorAttention = ModeratorAttention;
 
   protected readonly canAcceptPicture = this.#auth.hasRole(Role.PICTURES_MODER);
   protected readonly canAddItem = this.#auth.hasRole(Role.CARS_MODER);
@@ -65,7 +73,7 @@ export class CatalogueVehiclesPictures {
     stream: ({params: {isModer}}): Observable<CatalogueData> =>
       this.#catalogueService.resolveCatalogue$(
         this.#route,
-        new ItemFields({acceptedPicturesCount: true, childsCounts: true, design: true}),
+        ItemFields.create({acceptedPicturesCount: true, childsCounts: true, design: true}),
         isModer,
       ),
   });
@@ -106,11 +114,11 @@ export class CatalogueVehiclesPictures {
         ? authenticatedParams(this.#auth.authenticated(), {exact: this.#exact(), item, page: this.page()})
         : undefined;
     },
-    stream: ({params: {exact, item, page}}): Observable<{paginator: Pages | undefined; pictures: Picture[][]}> =>
+    stream: ({params: {exact, item, page}}): Observable<{paginator: null | Pages; pictures: Picture[][]}> =>
       this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               commentsCount: true,
               moderVote: true,
               nameHtml: true,
@@ -121,7 +129,7 @@ export class CatalogueVehiclesPictures {
             }),
             language: this.#languageService.language,
             limit: 20,
-            options: new PictureListOptions({
+            options: PictureListOptions.create({
               pictureItem: itemContentPictures(item.id, exact).pictureItem,
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
@@ -133,7 +141,7 @@ export class CatalogueVehiclesPictures {
         .pipe(
           map((response) => ({
             paginator: response.paginator,
-            pictures: chunkBy(response.items ?? [], 4),
+            pictures: chunkBy(response.items, 4),
           })),
         ),
   });
@@ -160,7 +168,7 @@ export class CatalogueVehiclesPictures {
     });
   }
 
-  protected getItemTypeTranslation(id: number, type: string) {
+  protected getItemTypeTranslation(id: ItemType, type: string) {
     return getItemTypeTranslation(id, type);
   }
 }

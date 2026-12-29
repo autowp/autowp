@@ -1,4 +1,4 @@
-import type {PicturesPages} from '@grpc/spec.pb';
+import type {PicturesPages} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 import {RouterLink} from '@angular/router';

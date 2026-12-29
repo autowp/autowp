@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {MostsItem, MostsRating, MostsVehicleType, YearsRange} from '@grpc/spec.pb';
+import type {MostsItem, MostsRating, MostsVehicleType, YearsRange} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, effect, inject, Injector, input} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -24,21 +24,21 @@ import {map} from 'rxjs';
 
 import {MostsService} from '../mosts.service';
 
-interface MostsVehicleTypeTranslated extends MostsVehicleType.AsProtobufJSON {
+interface MostsVehicleTypeTranslated extends MostsVehicleType {
   nameTranslated?: string;
 }
 
 interface MostsMenuData {
-  ratings: MostsRating.AsProtobufJSON[] | null;
+  ratings: MostsRating[] | null;
   vehicleTypes: MostsVehicleTypeTranslated[];
-  years: null | YearsRange.AsProtobufJSON[];
+  years: null | YearsRange[];
 }
 
-function vehicleTypesToList(vehicleTypes: MostsVehicleType.AsProtobufJSON[]): MostsVehicleTypeTranslated[] {
+function vehicleTypesToList(vehicleTypes: MostsVehicleType[]): MostsVehicleTypeTranslated[] {
   const result: MostsVehicleTypeTranslated[] = [];
   for (const item of vehicleTypes) {
     result.push({...item, nameTranslated: getVehicleTypeRpTranslation(item.nameRp)});
-    for (const child of item.childs ?? []) {
+    for (const child of item.childs) {
       result.push({...child, nameTranslated: getVehicleTypeRpTranslation(child.nameRp)});
     }
   }
@@ -72,7 +72,7 @@ export class MostsContents implements OnInit {
   // a *required* one there is forbidden by Angular's compiler outright, and an optional one would
   // silently read undefined. Same reasoning (and same shape) as Gallery.galleryResource.
   protected menuResource!: ResourceRef<MostsMenuData | undefined>;
-  protected itemsResource!: ResourceRef<MostsItem.AsProtobufJSON[] | undefined>;
+  protected itemsResource!: ResourceRef<MostsItem[] | undefined>;
 
   // resource.value() throws while its resource is in an error state - hasValue() is the reactive
   // guard against that, so the computeds below don't blow up when menuResource errors (the page
@@ -133,7 +133,7 @@ export class MostsContents implements OnInit {
         this.#mostsService.getMenu$(params.brandID).pipe(
           map((menu) => ({
             ratings: menu.ratings,
-            vehicleTypes: vehicleTypesToList(menu.vehicleTypes ?? []),
+            vehicleTypes: vehicleTypesToList(menu.vehicleTypes),
             years: menu.years,
           })),
         ),
@@ -168,7 +168,7 @@ export class MostsContents implements OnInit {
             typeCatname: params.typeCatname,
             yearsCatname: params.yearsCatname,
           })
-          .pipe(map((response) => response.items ?? [])),
+          .pipe(map((response) => response.items)),
     });
   }
 

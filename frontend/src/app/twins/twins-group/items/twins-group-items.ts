@@ -12,7 +12,7 @@ import {
   PicturesRequest,
   PictureStatus,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -50,24 +50,24 @@ export class TwinsGroupItems {
     },
     stream: ({params: {groupId}}) =>
       this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({
+        ItemsRequest.create({
+          fields: ItemFields.create({
             canEditSpecs: true,
-            categories: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true}),
+            categories: ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true}),
             }),
             description: true,
             design: true,
-            engineVehicles: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true, route: true}),
+            engineVehicles: ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true, route: true}),
             }),
             nameDefault: true,
             nameHtml: true,
-            previewPictures: new PreviewPicturesRequest({
+            previewPictures: PreviewPicturesRequest.create({
               perspectivePageId: 3,
-              pictures: new PicturesRequest({
-                options: new PictureListOptions({
-                  pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+              pictures: PicturesRequest.create({
+                options: PictureListOptions.create({
+                  pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
                   status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                 }),
               }),
@@ -75,8 +75,8 @@ export class TwinsGroupItems {
           }),
           language: this.#languageService.language,
           limit: 500,
-          options: new ItemListOptions({
-            parent: new ItemParentListOptions({
+          options: ItemListOptions.create({
+            parent: ItemParentListOptions.create({
               parentId: groupId,
             }),
           }),

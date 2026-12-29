@@ -1,5 +1,5 @@
 import type {Resource} from '@angular/core';
-import type {Item, Pages} from '@grpc/spec.pb';
+import type {Item, Pages} from '@grpc/models';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 
 import {ChangeDetectionStrategy, Component, input} from '@angular/core';
@@ -17,8 +17,7 @@ import {Paginator} from '../paginator/paginator/paginator';
 })
 export class CatalogueSection {
   readonly brandResource = input.required<Resource<Item | undefined>>();
-  readonly dataResource =
-    input.required<Resource<undefined | {items: CatalogueListItem[]; paginator: Pages | undefined}>>();
+  readonly dataResource = input.required<Resource<undefined | {items: CatalogueListItem[]; paginator: null | Pages}>>();
   readonly heading = input.required<string | undefined>();
   protected readonly errorMessage = errorMessage;
 }

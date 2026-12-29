@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {Topic} from '@grpc/spec.pb';
+import type {Topic} from '@grpc/models';
 
 import {HttpErrorResponse, HttpStatusCode} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
@@ -62,7 +62,7 @@ export class ForumsMoveTopic implements OnInit {
     this.#pageEnv.set({pageId: PageId.FORUM_MOVE});
   }
 
-  protected async selectTheme(topic: Topic.AsProtobufJSON, themeId: string) {
+  protected async selectTheme(topic: Topic, themeId: string) {
     const account = this.session();
     if (!account || this.pending() || this.topicResource.isLoading() || topic.themeId === themeId) return;
     this.pending.set(true);

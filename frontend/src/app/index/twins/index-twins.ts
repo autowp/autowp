@@ -1,4 +1,4 @@
-import type {TopTwinsBrandsList} from '@grpc/spec.pb';
+import type {TopTwinsBrandsList} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -17,7 +17,7 @@ import {RemarkModule} from 'ngx-remark';
 export class IndexTwins {
   readonly #languageService = inject(LanguageService);
 
-  protected readonly itemsResource = publicApiResource<TopTwinsBrandsList.AsProtobufJSON>(() => ({
+  protected readonly itemsResource = publicApiResource<TopTwinsBrandsList>(() => ({
     url: 'twins/brands/top',
     params: {language: this.#languageService.language},
   }));

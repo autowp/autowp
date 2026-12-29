@@ -1,7 +1,7 @@
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {HttpErrorResponse} from '@angular/common/http';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
+import {Code as StatusCode} from '@grpc/models';
 import {jsonFieldViolations} from '@utils/json-field-violations';
 
 export const reportMessageLimit = 2000;

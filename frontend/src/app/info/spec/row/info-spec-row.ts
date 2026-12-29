@@ -1,4 +1,4 @@
-import type {Spec} from '@grpc/spec.pb';
+import type {Spec} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 
@@ -8,6 +8,6 @@ import {ChangeDetectionStrategy, Component, input} from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InfoSpecRow {
-  readonly row = input.required<Spec.AsProtobufJSON>();
+  readonly row = input.required<Spec>();
   readonly deep = input.required<number>();
 }

@@ -1,9 +1,9 @@
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject, linkedSignal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
+import {PictureFields, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
@@ -44,8 +44,8 @@ export class IndexPictures {
     stream: () =>
       this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               commentsCount: true,
               moderVote: true,
               nameHtml: true,
@@ -56,7 +56,7 @@ export class IndexPictures {
             }),
             language: this.#languageService.language,
             limit: 4,
-            options: new PictureListOptions({
+            options: PictureListOptions.create({
               acceptedInDays: 3,
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
@@ -64,7 +64,7 @@ export class IndexPictures {
             paginator: false,
           }),
         )
-        .pipe(map((response) => response.items ?? [])),
+        .pipe(map((response) => response.items)),
   });
 
   // Keep the last successful list through live refreshes within the same session.

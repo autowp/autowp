@@ -1,5 +1,5 @@
 import type {FieldTree} from '@angular/forms/signals';
-import type {Item, ItemParent} from '@grpc/spec.pb';
+import type {Item, ItemParent} from '@grpc/models';
 import type {ParentChanges} from '@services/item-parents-api';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
@@ -9,10 +9,10 @@ import {ChangeDetectionStrategy, Component, computed, effect, inject, Injector, 
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {applyEach, disabled, form, FormField, submit} from '@angular/forms/signals';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {ItemParentType} from '@grpc/spec.pb';
+import {ItemParentType} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {ContentLanguageService} from '@services/content-language';
-import {ItemParentsApi} from '@services/item-parents-api';
+import {ItemParentsApi, parentRevisionParams} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
@@ -43,20 +43,18 @@ interface ParentEditor {
 }
 
 function formValue(row: ItemParent, languages: string[]): ParentFormValue {
-  const names = new Map((row.translations ?? []).map((entry) => [entry.language, entry.name]));
+  const names = new Map(row.translations.map((entry) => [entry.language, entry.name]));
   return {
     itemId: row.itemId,
     parentId: row.parentId,
     catname: row.catname,
-    type: String(row.type),
+    type: row.type,
     languages: languages.map((language) => ({language, name: names.get(language) ?? ''})),
   };
 }
 
 function parentType(value: string): ItemParentType {
-  const result = Object.values(ItemParentType).find(
-    (type): type is ItemParentType => typeof type === 'number' && String(type) === value,
-  );
+  const result = Object.values(ItemParentType).find((type) => type === value);
   if (result === undefined) throw new Error('Invalid parent type');
   return result;
 }
@@ -65,8 +63,8 @@ function changes(original: ParentFormValue, value: ParentFormValue) {
   const previous: ParentChanges = {};
   const itemParent: ParentChanges = {};
   if (original.type !== value.type) {
-    previous.type = ItemParentType[parentType(original.type)];
-    itemParent.type = ItemParentType[parentType(value.type)];
+    previous.type = parentType(original.type);
+    itemParent.type = parentType(value.type);
   }
   if (original.catname !== value.catname) {
     previous.catname = original.catname;
@@ -182,12 +180,14 @@ export class ModerItemParent {
       try {
         const request = changes(editor.original, editor.form().value());
         if (!request) return;
+        const params = await parentRevisionParams(request.previous);
+        if (this.editor() !== editor) return;
         const result = await firstValueFrom(
           this.#parentsApi.updateItemParent(
             editor.original.itemId,
             editor.original.parentId,
             request.itemParent,
-            request.previous,
+            params,
           ),
         );
         if (this.editor() !== editor) return;

@@ -55,7 +55,7 @@
           id="moderator_attention"
           class="form-select"
           [formField]="moderatorAttention"
-          [class.border-primary]="moderatorAttention().value() !== ModeratorAttention.NONE.toString()"
+          [class.border-primary]="moderatorAttention().value() !== ModeratorAttention.NONE"
           (change)="setModeratorAttention()"
         >
           <option i18n [value]="ModeratorAttention.NONE">Not matters</option>
@@ -115,13 +115,13 @@
               <span class="badge text-bg-warning text-dark me-1" i18n>not read</span>
             }
             @if (comment.pictureStatus; as s) {
-              @if (s === PictureStatus[PictureStatus.PICTURE_STATUS_ACCEPTED]) {
+              @if (s === PictureStatus.PICTURE_STATUS_ACCEPTED) {
                 <span class="badge text-bg-success me-1" i18n>Accepted</span>
-              } @else if (s === PictureStatus[PictureStatus.PICTURE_STATUS_INBOX]) {
+              } @else if (s === PictureStatus.PICTURE_STATUS_INBOX) {
                 <span class="badge text-bg-warning me-1" i18n>Inbox</span>
-              } @else if (s === PictureStatus[PictureStatus.PICTURE_STATUS_REMOVED]) {
+              } @else if (s === PictureStatus.PICTURE_STATUS_REMOVED) {
                 <span class="badge text-bg-danger me-1" i18n>Deleted</span>
-              } @else if (s === PictureStatus[PictureStatus.PICTURE_STATUS_REMOVING]) {
+              } @else if (s === PictureStatus.PICTURE_STATUS_REMOVING) {
                 <span class="badge text-bg-danger me-1" i18n>Deleting</span>
               }
             }

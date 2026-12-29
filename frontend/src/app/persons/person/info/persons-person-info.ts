@@ -9,7 +9,7 @@ import {
   PictureListOptions,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {CatalogueDetailsApi} from '@services/catalogue-details-api';
 import {LanguageService} from '@services/language';
@@ -45,7 +45,7 @@ export class PersonsPersonInfo {
   protected readonly linksResource = rxResource({
     id: `persons-person-info-links-${this.#itemID() ?? ''}`,
     params: () => this.#itemID(),
-    stream: ({params: itemID}) => this.#details.links({itemId: itemID}).pipe(map((response) => response.items ?? [])),
+    stream: ({params: itemID}) => this.#details.links({itemId: itemID}).pipe(map((response) => response.items)),
   });
 
   protected readonly sections = [
@@ -73,8 +73,8 @@ export class PersonsPersonInfo {
       },
       stream: ({params: {itemID, page}}) =>
         this.#picturesApi.getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               commentsCount: true,
               moderVote: true,
               nameHtml: true,
@@ -85,8 +85,8 @@ export class PersonsPersonInfo {
             }),
             language: this.#languageService.language,
             limit: 12,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
+            options: PictureListOptions.create({
+              pictureItem: PictureItemListOptions.create({
                 itemId: itemID,
                 typeId,
               }),

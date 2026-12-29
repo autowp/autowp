@@ -1,50 +1,36 @@
+import type {PicturePatch} from '@grpc/http-types';
 import type {
   CreatePictureItemRequest,
   DeletePictureItemRequest,
   GalleryRequest,
+  GalleryResponse,
+  Newbox,
   NewboxRequest,
+  Picture,
   PictureCrop,
+  PictureItem,
+  PictureItems,
   PictureItemsRequest,
-  PictureLicense,
+  PictureItemType,
+  PicturesList,
   PicturesRequest,
-  PictureStatus,
   SetPictureItemItemIDRequest,
-} from '@grpc/spec.pb';
+  UpdatePictureRequest,
+} from '@grpc/models';
 
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
-import {
-  GalleryResponse,
-  Newbox,
-  Picture,
-  PictureItem,
-  PictureItems,
-  PictureItemType,
-  PicturesList,
-} from '@grpc/spec.pb';
-import {map} from 'rxjs';
 
 import {API_ORIGIN} from './api-origin';
 import {JsonApi} from './json-api';
 import {jsonQueryParams} from './json-query';
-import * as models from './picture-json';
 
-type PicturePatch = Partial<
-  Pick<Picture.AsProtobufJSON, 'copyrights' | 'crop' | 'point' | 'sourceUrl' | 'specialName' | 'takenDate'>
-> & {
-  license?: PictureLicense;
-  status?: PictureStatus;
-};
-type Crop = PictureCrop.AsProtobufJSON;
-
-function cropQuery({left, top, width, height}: Crop) {
+function cropQuery({left, top, width, height}: PictureCrop) {
   return {left, top, width, height};
 }
 
 function itemPath(pictureId: string, type: PictureItemType, itemId: string) {
-  return (
-    'pictures/' + encodeURIComponent(pictureId) + '/items/' + PictureItemType[type] + '/' + encodeURIComponent(itemId)
-  );
+  return 'pictures/' + encodeURIComponent(pictureId) + '/items/' + type + '/' + encodeURIComponent(itemId);
 }
 
 @Service()
@@ -58,40 +44,26 @@ export class PicturesApi {
   }
 
   getPicture(request: PicturesRequest) {
-    return this.search<Picture.AsProtobufJSON>('pictures/lookup', request.toProtobufJSON()).pipe(
-      map((value) => new Picture(models.picture(value))),
-    );
+    return this.search<Picture>('pictures/lookup', request);
   }
   getPictureById(id: string) {
-    return this.#api
-      .get<Picture.AsProtobufJSON>('pictures/' + encodeURIComponent(id))
-      .pipe(map((value) => new Picture(models.picture(value))));
+    return this.#api.get<Picture>('pictures/' + encodeURIComponent(id));
   }
   getPictures(request: PicturesRequest) {
-    return this.search<PicturesList.AsProtobufJSON>('pictures/search', request.toProtobufJSON()).pipe(
-      map((value) => new PicturesList(models.picturesList(value))),
-    );
+    return this.search<PicturesList>('pictures/search', request);
   }
   getGallery(request: GalleryRequest) {
-    return this.search<GalleryResponse.AsProtobufJSON>('pictures/gallery', request.toProtobufJSON()).pipe(
-      map((value) => new GalleryResponse(models.galleryResponse(value))),
-    );
+    return this.search<GalleryResponse>('pictures/gallery', request);
   }
   getNewbox(request: NewboxRequest) {
     const {date, language, page} = request;
-    return this.#api
-      .get<Newbox.AsProtobufJSON>('pictures/newbox', {date: date && {...date.toObject()}, language, page})
-      .pipe(map((value) => new Newbox(models.newbox(value))));
+    return this.#api.get<Newbox>('pictures/newbox', {date: date ?? undefined, language, page});
   }
   getPictureItem(pictureId: string, typeId: PictureItemType, itemId: string) {
-    return this.#api
-      .get<PictureItem.AsProtobufJSON>(itemPath(pictureId, typeId, itemId))
-      .pipe(map((value) => new PictureItem(models.pictureItem(value))));
+    return this.#api.get<PictureItem>(itemPath(pictureId, typeId, itemId));
   }
   getPictureItems(request: PictureItemsRequest) {
-    return this.search<PictureItems.AsProtobufJSON>('picture-items/search', request.toProtobufJSON()).pipe(
-      map((value) => new PictureItems(models.pictureItems(value))),
-    );
+    return this.search<PictureItems>('picture-items/search', request);
   }
   createPictureItem(request: CreatePictureItemRequest) {
     const {itemId, type, perspectiveId} = request;
@@ -114,14 +86,14 @@ export class PicturesApi {
   }
   updatePictureItem(
     link: Pick<PictureItem, 'itemId' | 'pictureId' | 'type'>,
-    body: {crop: Crop} | {perspectiveId: number},
-    expected: {expectedCrop: Crop} | {expectedPerspectiveId: number},
+    body: {crop: PictureCrop} | {perspectiveId: number},
+    expected: {expectedCrop: PictureCrop} | {expectedPerspectiveId: number},
   ) {
     return this.#http.patch(this.#base + itemPath(link.pictureId, link.type, link.itemId), body, {
       params: jsonQueryParams('expectedCrop' in expected ? {expectedCrop: cropQuery(expected.expectedCrop)} : expected),
     });
   }
-  updatePicture(id: string, body: PicturePatch, expectedCrop?: Crop) {
+  updatePicture(id: string, body: PicturePatch, expectedCrop?: NonNullable<UpdatePictureRequest['expectedCrop']>) {
     return this.#http.patch(this.#base + 'pictures/' + encodeURIComponent(id), body, {
       params: jsonQueryParams({expectedCrop: expectedCrop && cropQuery(expectedCrop)}),
     });

@@ -1,4 +1,4 @@
-import type {BrandIcons, BrandsListItem} from '@grpc/spec.pb';
+import type {BrandIcons, BrandsListItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -13,8 +13,8 @@ import {BrandNewItems} from '../new-items/brand-new-items';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BrandsItem {
-  readonly brand = input.required<BrandsListItem.AsProtobufJSON>();
-  readonly icons = input<BrandIcons.AsProtobufJSON>();
+  readonly brand = input.required<BrandsListItem>();
+  readonly icons = input<BrandIcons>();
 
   protected readonly cssClass = computed(() => this.brand().catname.replaceAll('.', '_'));
 }

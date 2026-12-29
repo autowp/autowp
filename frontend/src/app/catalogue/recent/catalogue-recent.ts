@@ -1,4 +1,4 @@
-import type {Pages, Picture} from '@grpc/spec.pb';
+import type {Pages, Picture} from '@grpc/models';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
 
@@ -13,7 +13,7 @@ import {
   PicturePathRequest,
   PicturesRequest,
   PictureStatus,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -66,30 +66,30 @@ export class CatalogueRecent {
     params: () => authenticatedParams(this.#authenticated(), {brand: this.brandData(), page: this.page()}),
     stream: ({
       params: {brand, page},
-    }): Observable<undefined | {paginator: Pages | undefined; pictures: PictureRoute[][]}> => {
+    }): Observable<undefined | {paginator: null | Pages; pictures: PictureRoute[][]}> => {
       if (!brand) {
         return of(undefined);
       }
 
       return this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               commentsCount: true,
               moderVote: true,
               nameHtml: true,
               nameText: true,
-              path: new PicturePathRequest({parentId: brand.id}),
+              path: PicturePathRequest.create({parentId: brand.id}),
               thumbMedium: true,
               views: true,
               votes: true,
             }),
             language: this.#languageService.language,
             limit: PICTURES_PER_PAGE,
-            options: new PictureListOptions({
+            options: PictureListOptions.create({
               acceptedInDays: ACCEPTED_IN_DAYS,
-              pictureItem: new PictureItemListOptions({
-                itemParentCacheAncestor: new ItemParentCacheListOptions({parentId: brand.id}),
+              pictureItem: PictureItemListOptions.create({
+                itemParentCacheAncestor: ItemParentCacheListOptions.create({parentId: brand.id}),
               }),
               status: PictureStatus.PICTURE_STATUS_ACCEPTED,
             }),
@@ -100,7 +100,7 @@ export class CatalogueRecent {
         )
         .pipe(
           map((response) => {
-            const pictures: PictureRoute[] = (response.items ?? []).map((picture) => ({
+            const pictures: PictureRoute[] = response.items.map((picture) => ({
               picture,
               route: this.#catalogue.picturePathToRoute(picture),
             }));

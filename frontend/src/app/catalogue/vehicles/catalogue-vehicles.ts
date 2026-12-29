@@ -1,4 +1,4 @@
-import type {Item, Pages, Picture} from '@grpc/spec.pb';
+import type {Item, Pages, Picture} from '@grpc/models';
 import type {CatalogueListItem} from '@utils/list-item/catalogue-item-card';
 import type {RouteParam} from '@utils/route-param';
 import type {Observable} from 'rxjs';
@@ -15,6 +15,7 @@ import {
   ItemParentType,
   ItemsRequest,
   ItemType,
+  ModeratorAttention,
   PictureFields,
   PictureItemListOptions,
   PictureItemType,
@@ -22,7 +23,7 @@ import {
   PicturesRequest,
   PictureStatus,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {LanguageService} from '@services/language';
@@ -60,6 +61,7 @@ export class CatalogueVehicles {
   readonly #picturesApi = inject(PicturesApi);
   readonly #languageService = inject(LanguageService);
   readonly #parentsApi = inject(ItemParentsApi);
+  protected readonly ModeratorAttention = ModeratorAttention;
 
   protected readonly isModer = this.#auth.hasRole(Role.MODER);
   protected readonly canAddItem = this.#auth.hasRole(Role.CARS_MODER);
@@ -85,7 +87,7 @@ export class CatalogueVehicles {
     stream: ({params: {isModer}}): Observable<CatalogueData> =>
       this.#catalogueService.resolveCatalogue$(
         this.#route,
-        new ItemFields({
+        ItemFields.create({
           acceptedPicturesCount: true,
           childsCounts: true,
           description: true,
@@ -94,18 +96,18 @@ export class CatalogueVehicles {
           otherNames: true,
         }),
         isModer,
-        new ItemFields({
+        ItemFields.create({
           acceptedPicturesCount: true,
           canEditSpecs: true,
-          categories: new ItemsRequest({
-            fields: new ItemFields({nameHtml: true}),
+          categories: ItemsRequest.create({
+            fields: ItemFields.create({nameHtml: true}),
           }),
           childsCounts: true,
           commentsAttentionsCount: isModer,
           description: true,
           design: true,
-          engineVehicles: new ItemsRequest({
-            fields: new ItemFields({nameHtml: true, route: true}),
+          engineVehicles: ItemsRequest.create({
+            fields: ItemFields.create({nameHtml: true, route: true}),
           }),
           fullText: true,
           hasChildSpecs: true,
@@ -116,15 +118,15 @@ export class CatalogueVehicles {
           nameHtml: true,
           nameText: true,
           otherNames: true,
-          previewPictures: new PreviewPicturesRequest({
-            pictures: new PicturesRequest({
-              options: new PictureListOptions({
-                pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+          previewPictures: PreviewPicturesRequest.create({
+            pictures: PicturesRequest.create({
+              options: PictureListOptions.create({
+                pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
                 status: PictureStatus.PICTURE_STATUS_ACCEPTED,
               }),
             }),
           }),
-          twins: new ItemsRequest(),
+          twins: ItemsRequest.create(),
         }),
       ),
   });
@@ -164,51 +166,51 @@ export class CatalogueVehicles {
     },
     stream: ({
       params: {item, page, routerLink, type},
-    }): Observable<{items: CatalogueListItem[]; paginator: Pages | undefined}> => {
+    }): Observable<{items: CatalogueListItem[]; paginator: null | Pages}> => {
       if (!item.isGroup) {
         return of({
           items: [CatalogueVehicles.convertItem(item, routerLink)],
-          paginator: undefined,
+          paginator: null,
         });
       }
 
       return this.#parentsApi
         .getItemParents(
-          new ItemParentsRequest({
-            fields: new ItemParentFields({
-              item: new ItemFields({
+          ItemParentsRequest.create({
+            fields: ItemParentFields.create({
+              item: ItemFields.create({
                 acceptedPicturesCount: true,
                 canEditSpecs: true,
-                categories: new ItemsRequest({
-                  fields: new ItemFields({nameHtml: true}),
+                categories: ItemsRequest.create({
+                  fields: ItemFields.create({nameHtml: true}),
                 }),
                 childsCount: true,
                 childsCounts: true,
                 description: true,
                 design: true,
-                engineVehicles: new ItemsRequest({
-                  fields: new ItemFields({nameHtml: true, route: true}),
+                engineVehicles: ItemsRequest.create({
+                  fields: ItemFields.create({nameHtml: true, route: true}),
                 }),
                 hasChildSpecs: true,
                 hasSpecs: true,
                 hasText: true,
                 nameDefault: true,
                 nameHtml: true,
-                previewPictures: new PreviewPicturesRequest({
-                  pictures: new PicturesRequest({
-                    options: new PictureListOptions({
-                      pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+                previewPictures: PreviewPicturesRequest.create({
+                  pictures: PicturesRequest.create({
+                    options: PictureListOptions.create({
+                      pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
                       status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                     }),
                   }),
                 }),
-                twins: new ItemsRequest(),
+                twins: ItemsRequest.create(),
               }),
             }),
             language: this.#languageService.language,
             limit: 7,
-            options: new ItemParentListOptions({
-              item: new ItemListOptions(),
+            options: ItemParentListOptions.create({
+              item: ItemListOptions.create(),
               parentId: item.id,
               strictType: true,
               type: CatalogueVehicles.resolveTypeId(type),
@@ -219,7 +221,7 @@ export class CatalogueVehicles {
         )
         .pipe(
           map((response) => ({
-            items: (response.items ?? []).map((item): CatalogueListItem => {
+            items: response.items.map((item): CatalogueListItem => {
               const itemRouterLink = [...routerLink, item.catname];
 
               return {
@@ -241,7 +243,7 @@ export class CatalogueVehicles {
                 nameHtml: item.item?.nameHtml ?? '',
                 picturesRouterLink: itemRouterLink.concat(['pictures']),
                 previewPictures: cataloguePreviews(item.item?.previewPictures, [...itemRouterLink, 'pictures']),
-                produced: item.item?.produced?.value,
+                produced: item.item?.produced,
                 producedExactly: item.item?.producedExactly ?? false,
                 specsRouterLink:
                   item.item?.hasSpecs || item.item?.hasChildSpecs ? itemRouterLink.concat(['specifications']) : null,
@@ -292,15 +294,15 @@ export class CatalogueVehicles {
 
       return this.#picturesApi
         .getPictures(
-          new PicturesRequest({
-            fields: new PictureFields({
+          PicturesRequest.create({
+            fields: PictureFields.create({
               nameText: true,
               thumbMedium: true,
             }),
             language: this.#languageService.language,
             limit: 4,
-            options: new PictureListOptions({
-              pictureItem: new PictureItemListOptions({
+            options: PictureListOptions.create({
+              pictureItem: PictureItemListOptions.create({
                 itemId: item.id,
                 typeId: PictureItemType.PICTURE_ITEM_CONTENT,
               }),
@@ -312,12 +314,12 @@ export class CatalogueVehicles {
         )
         .pipe(
           map((response) => {
-            if ((response.items ?? []).length <= 0) {
+            if (response.items.length <= 0) {
               return null;
             }
             return {
               count: response.paginator?.totalItemCount ?? 0,
-              pictures: response.items ?? [],
+              pictures: response.items,
               routerLink: routerLink.concat(['exact', 'pictures']),
             };
           }),
@@ -352,7 +354,7 @@ export class CatalogueVehicles {
       acceptedPicturesCount: item.acceptedPicturesCount,
       canEditSpecs: item.canEditSpecs,
       categories: item.categories,
-      childsCounts: item.childsCounts ? convertChildsCounts(item.childsCounts) : null,
+      childsCounts: convertChildsCounts(item.childsCounts),
       description: null,
       design: item.design,
       details: {
@@ -367,7 +369,7 @@ export class CatalogueVehicles {
       nameHtml: item.nameHtml,
       picturesRouterLink: routerLink.concat(['pictures']),
       previewPictures: cataloguePreviews(item.previewPictures, [...routerLink, 'pictures']),
-      produced: item.produced?.value,
+      produced: item.produced,
       producedExactly: item.producedExactly,
       specsRouterLink: item.hasSpecs || item.hasChildSpecs ? routerLink.concat(['specifications']) : null,
       twinsGroups: item.twins,
@@ -384,7 +386,7 @@ export class CatalogueVehicles {
     return ItemParentType.ITEM_TYPE_DEFAULT;
   }
 
-  protected getItemTypeTranslation(id: number, type: string) {
+  protected getItemTypeTranslation(id: ItemType, type: string) {
     return getItemTypeTranslation(id, type);
   }
 }

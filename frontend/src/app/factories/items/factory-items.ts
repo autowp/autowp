@@ -14,7 +14,7 @@ import {
   PicturesRequest,
   PictureStatus,
   PreviewPicturesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {AuthService, Role} from '@services/auth-service';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -92,35 +92,35 @@ export class FactoryItems {
     },
     stream: ({params: {factoryID, page}}) =>
       this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({
+        ItemsRequest.create({
+          fields: ItemFields.create({
             acceptedPicturesCount: true,
             canEditSpecs: true,
             childsCount: true,
             description: true,
             design: true,
-            engineVehicles: new ItemsRequest({
-              fields: new ItemFields({nameHtml: true, route: true}),
+            engineVehicles: ItemsRequest.create({
+              fields: ItemFields.create({nameHtml: true, route: true}),
             }),
             hasChildSpecs: true,
             hasText: true,
             nameDefault: true,
             nameHtml: true,
-            previewPictures: new PreviewPicturesRequest({
-              pictures: new PicturesRequest({
-                options: new PictureListOptions({
-                  pictureItem: new PictureItemListOptions({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
+            previewPictures: PreviewPicturesRequest.create({
+              pictures: PicturesRequest.create({
+                options: PictureListOptions.create({
+                  pictureItem: PictureItemListOptions.create({typeId: PictureItemType.PICTURE_ITEM_CONTENT}),
                   status: PictureStatus.PICTURE_STATUS_ACCEPTED,
                 }),
               }),
             }),
             route: true,
             hasSpecs: true,
-            twins: new ItemsRequest(),
+            twins: ItemsRequest.create(),
           }),
           language: this.#languageService.language,
           limit: 10,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             relatedGroupsOf: factoryID,
           }),
           order: ItemsRequest.Order.AGE,
@@ -136,7 +136,7 @@ export class FactoryItems {
     }
 
     return {
-      items: (data.items ?? []).map((item) => catalogueListItem(item, 'factory')),
+      items: data.items.map((item) => catalogueListItem(item, 'factory')),
       paginator: data.paginator,
     };
   });

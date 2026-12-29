@@ -1,14 +1,14 @@
 import type {
+  AttrConflictsRequest,
   AttrConflictsResponse,
   AttrUserValue,
   AttrUserValuesResponse,
   DeleteAttrUserValuesRequest,
   MoveAttrUserValuesRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
-import {AttrConflictsRequest} from '@grpc/spec.pb';
 
 import {API_ORIGIN} from './api-origin';
 import {JsonApi} from './json-api';
@@ -26,20 +26,20 @@ export class AttributeValuesApi {
     userId?: string | undefined;
     zoneId?: string | undefined;
   }) {
-    return this.#api.get<AttrUserValuesResponse.AsProtobufJSON>('attrs/user-values', {...params});
+    return this.#api.get<AttrUserValuesResponse>('attrs/user-values', {...params});
   }
-  save(items: AttrUserValue.AsProtobufJSON[]) {
+  save(items: AttrUserValue[]) {
     return this.#http.put(this.#base + '/user-values', {items});
   }
-  remove(params: DeleteAttrUserValuesRequest.AsProtobufJSON) {
+  remove(params: DeleteAttrUserValuesRequest) {
     return this.#http.delete(this.#base + '/user-values', {params: {...params}});
   }
-  move(body: MoveAttrUserValuesRequest.AsProtobufJSON) {
+  move(body: MoveAttrUserValuesRequest) {
     return this.#http.post(this.#base + '/user-value-transfers', body);
   }
   conflicts(filter: AttrConflictsRequest.Filter, language: string, page: number) {
-    return this.#api.get<AttrConflictsResponse.AsProtobufJSON>('attrs/conflicts', {
-      filter: AttrConflictsRequest.Filter[filter],
+    return this.#api.get<AttrConflictsResponse>('attrs/conflicts', {
+      filter,
       language,
       page,
     });

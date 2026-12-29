@@ -1,10 +1,10 @@
 import type {Signal} from '@angular/core';
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/spec.pb';
+import {PictureFields, PictureItemListOptions, PictureListOptions, PicturesRequest, PictureStatus} from '@grpc/models';
 import {authenticatedParams, AuthService} from '@services/auth-service';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
@@ -27,8 +27,8 @@ export function placePictures(kind: 'factory' | 'museum', routeID: Signal<string
     },
     stream: ({params: {itemId, page}}) =>
       client.getPictures(
-        new PicturesRequest({
-          fields: new PictureFields({
+        PicturesRequest.create({
+          fields: PictureFields.create({
             commentsCount: true,
             moderVote: true,
             nameHtml: true,
@@ -40,8 +40,8 @@ export function placePictures(kind: 'factory' | 'museum', routeID: Signal<string
           language: language.language,
           limit: kind === 'factory' ? 24 : 20,
           page,
-          options: new PictureListOptions({
-            pictureItem: new PictureItemListOptions({itemId}),
+          options: PictureListOptions.create({
+            pictureItem: PictureItemListOptions.create({itemId}),
             status: PictureStatus.PICTURE_STATUS_ACCEPTED,
           }),
           order: kind === 'factory' ? PicturesRequest.Order.ORDER_CREATED_AT_DESC : PicturesRequest.Order.ORDER_LIKES,

@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {TrafficSourceItem, TrafficTopItem} from '@grpc/spec.pb';
+import type {TrafficSourceItem, TrafficTopItem} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {AsyncPipe, DatePipe} from '@angular/common';
@@ -18,7 +18,7 @@ import {UserLink} from '../../user/user/user-link';
 import {SourceEditor} from './source-editor';
 interface ListItem {
   hostname$: Observable<string>;
-  item: TrafficTopItem.AsProtobufJSON;
+  item: TrafficTopItem;
 }
 
 @Component({
@@ -43,7 +43,7 @@ export class ModerTraffic implements OnInit {
   );
   protected readonly sourcesResource = rxResource({
     params: () => (this.sourceView() ? true : undefined),
-    stream: () => this.#trafficApi.sources().pipe(map((response) => response.items ?? [])),
+    stream: () => this.#trafficApi.sources().pipe(map((response) => response.items)),
   });
   protected readonly source = computed(() =>
     this.sourcesResource.value()?.find((item) => item.id === this.selectedSource()),
@@ -53,7 +53,7 @@ export class ModerTraffic implements OnInit {
   );
   protected readonly networksResource = rxResource({
     params: () => (this.networkView() && !this.selectedNetwork() ? true : undefined),
-    stream: () => this.#trafficApi.networks().pipe(map((response) => response.items ?? [])),
+    stream: () => this.#trafficApi.networks().pipe(map((response) => response.items)),
   });
   protected readonly itemsResource = rxResource({
     params: () =>
@@ -61,7 +61,7 @@ export class ModerTraffic implements OnInit {
         ? undefined
         : {network: this.selectedNetwork(), source: this.selectedSource()},
     stream: ({params}) =>
-      this.#trafficApi.addresses(params.source, params.network).pipe(map((response) => response.items ?? [])),
+      this.#trafficApi.addresses(params.source, params.network).pipe(map((response) => response.items)),
   });
   protected readonly items = computed<ListItem[] | undefined>(() =>
     this.itemsResource.hasValue()
@@ -69,7 +69,7 @@ export class ModerTraffic implements OnInit {
       : undefined,
   );
 
-  protected readonly editingSource = signal<TrafficSourceItem.AsProtobufJSON | undefined>(undefined);
+  protected readonly editingSource = signal<TrafficSourceItem | undefined>(undefined);
   protected readonly creatingSource = signal(false);
   protected readonly deletingSource = signal('');
   protected readonly networkMutation = signal('');

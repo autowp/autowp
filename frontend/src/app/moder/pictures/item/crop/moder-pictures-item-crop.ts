@@ -13,14 +13,13 @@ import {
 } from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, NavigationEnd, Router, RouterLink} from '@angular/router';
-import {Code as StatusCode} from '@grpc/google/rpc/code.pb';
-import {PictureFields, PictureItemType, PictureListOptions, PicturesRequest} from '@grpc/spec.pb';
+import {PictureFields, PictureItemType, PictureListOptions, PicturesRequest, Code as StatusCode} from '@grpc/models';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
+import {enumParam} from '@utils/route-param';
 import {hasJsonStatus, isNotFoundError, notFoundError} from 'app/api-error';
 import {distinctUntilChanged, filter, firstValueFrom, forkJoin, map, of, startWith} from 'rxjs';
 
@@ -59,9 +58,9 @@ export class ModerPicturesItemCrop implements OnInit {
         const {paramMap, queryParamMap} = this.#route.snapshot;
         const id = paramMap.get('id') ?? '';
         const itemId = this.#area ? (queryParamMap.get('item_id') ?? '') : '';
-        const type = numericEnumValue(
+        const type = enumParam(
           PictureItemType,
-          this.#area ? Number(queryParamMap.get('type')) : 0,
+          this.#area ? queryParamMap.get('type') : null,
           PictureItemType.PICTURE_ITEM_UNKNOWN,
         );
         return {id, itemId, type};
@@ -74,11 +73,15 @@ export class ModerPicturesItemCrop implements OnInit {
   protected readonly resource = rxResource({
     params: this.#target,
     stream: ({params: {id, itemId, type}}) => {
-      if (!/^[1-9]\d*$/u.test(id) || (this.#area && (!/^[1-9]\d*$/u.test(itemId) || !type))) return notFoundError();
+      if (
+        !/^[1-9]\d*$/u.test(id) ||
+        (this.#area && (!/^[1-9]\d*$/u.test(itemId) || type === PictureItemType.PICTURE_ITEM_UNKNOWN))
+      )
+        return notFoundError();
       const picture = this.#picturesApi.getPicture(
-        new PicturesRequest({
-          fields: new PictureFields({image: true}),
-          options: new PictureListOptions({id}),
+        PicturesRequest.create({
+          fields: PictureFields.create({image: true}),
+          options: PictureListOptions.create({id}),
         }),
       );
       const link = this.#area ? this.#picturesApi.getPictureItem(id, type, itemId) : of(null);

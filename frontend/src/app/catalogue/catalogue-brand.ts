@@ -1,10 +1,10 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {computed, effect, inject} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -36,8 +36,8 @@ export function createCatalogueBrand(
       }
       return itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({
+          ItemsRequest.create({
+            fields: ItemFields.create({
               nameHtml: true,
               nameOnly: nameOnly || section === 'recent',
               nameText: !nameOnly,
@@ -45,7 +45,7 @@ export function createCatalogueBrand(
             language: languageService.language,
             limit: 1,
             skipPaginator: true,
-            options: new ItemListOptions({
+            options: ItemListOptions.create({
               catname: name,
               typeId: ItemType.ITEM_TYPE_BRAND,
             }),
@@ -53,7 +53,7 @@ export function createCatalogueBrand(
         )
         .pipe(
           switchMap((response) => {
-            const first = response.items?.[0];
+            const first = response.items[0];
             if (!first) {
               return notFoundError();
             }

@@ -1,6 +1,6 @@
 import type {OnInit} from '@angular/core';
 import type {FieldTree} from '@angular/forms/signals';
-import type {Picture} from '@grpc/spec.pb';
+import type {Picture} from '@grpc/models';
 import type {LatLng, LeafletMouseEvent, Map, Marker} from 'leaflet';
 
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal} from '@angular/core';

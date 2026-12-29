@@ -1,4 +1,4 @@
-import type {TopBrandsListItem} from '@grpc/spec.pb';
+import type {TopBrandsListItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
 import {NameCount} from '@utils/name-count/name-count';
@@ -12,7 +12,7 @@ import {BrandNewItems} from '../../../brands/new-items/brand-new-items';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IndexBrandsBrand {
-  readonly brand = input.required<TopBrandsListItem.AsProtobufJSON>();
+  readonly brand = input.required<TopBrandsListItem>();
   protected readonly popoverTitle = computed(() => {
     const name = this.brand().name;
     return $localize`New ${name} vehicles`;

@@ -1,10 +1,10 @@
 import type {OnInit} from '@angular/core';
-import type {Item, Picture} from '@grpc/spec.pb';
+import type {Item, Picture} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {NotFoundService} from '@services/not-found';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';

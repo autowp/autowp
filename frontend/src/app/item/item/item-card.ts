@@ -1,9 +1,10 @@
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
-import {ChangeDetectionStrategy, Component, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {ItemType} from '@grpc/spec.pb';
+import {ItemType} from '@grpc/models';
 import {ItemHeading} from '@utils/item-header/item-heading';
+import {canHavePhoto} from 'app/item/can-have-photo';
 import {ItemLinks} from 'app/item/item-links';
 import {RemarkModule} from 'ngx-remark';
 
@@ -23,20 +24,10 @@ export class ItemCard {
   protected readonly ItemType = ItemType;
 
   protected havePhoto(item: Item) {
-    return (
-      item.previewPictures?.pictures?.some(({picture}) => !!(picture?.thumbMedium ?? picture?.thumbLarge)) ?? false
-    );
+    return item.previewPictures?.pictures.some(({picture}) => !!(picture?.thumbMedium ?? picture?.thumbLarge)) ?? false;
   }
 
-  protected canHavePhoto(item: Item) {
-    return [
-      ItemType.ITEM_TYPE_BRAND,
-      ItemType.ITEM_TYPE_ENGINE,
-      ItemType.ITEM_TYPE_FACTORY,
-      ItemType.ITEM_TYPE_MUSEUM,
-      ItemType.ITEM_TYPE_VEHICLE,
-    ].includes(item.itemTypeId);
-  }
+  protected readonly canHavePhoto = computed(() => canHavePhoto(this.item().itemTypeId));
 
   protected thumbnailColClass() {
     if ((this.item().previewPictures?.pictures ?? []).length === 3) {

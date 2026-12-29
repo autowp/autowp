@@ -3,7 +3,7 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {ItemFields, ItemsRequest} from '@grpc/spec.pb';
+import {ItemFields, ItemsRequest} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
@@ -26,15 +26,15 @@ export class ModerItemsTooBig implements OnInit {
     stream: () =>
       this.#itemsApi
         .list(
-          new ItemsRequest({
-            fields: new ItemFields({childsCount: true, nameHtml: true}),
+          ItemsRequest.create({
+            fields: ItemFields.create({childsCount: true, nameHtml: true}),
             language: this.#languageService.language,
             limit: 100,
             skipPaginator: true,
             order: ItemsRequest.Order.CHILDS_COUNT,
           }),
         )
-        .pipe(map((response) => response.items ?? [])),
+        .pipe(map((response) => response.items)),
   });
 
   ngOnInit(): void {

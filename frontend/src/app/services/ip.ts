@@ -1,4 +1,4 @@
-import type {IP} from '@grpc/spec.pb';
+import type {IP} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {inject, Service} from '@angular/core';
@@ -25,7 +25,7 @@ export class IpService {
     return o$;
   }
 
-  public getIp$(ip: string, fields: string[]): Observable<IP.AsProtobufJSON> {
-    return this.#api.get<IP.AsProtobufJSON>('traffic/ip', {ipAddress: ip || undefined, fields});
+  public getIp$(ip: string, fields: string[]): Observable<IP> {
+    return this.#api.get<IP>('traffic/ip', {ipAddress: ip || undefined, fields});
   }
 }

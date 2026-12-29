@@ -1,5 +1,5 @@
 import type {OnInit, ResourceRef} from '@angular/core';
-import type {CommentMessage, CommentMessagePage, CommentMessages, Pages, User} from '@grpc/spec.pb';
+import type {CommentMessage, CommentMessagePage, CommentMessages, Pages, User} from '@grpc/models';
 import type {Observable} from 'rxjs';
 
 import {ViewportScroller} from '@angular/common';
@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import {rxResource, takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {CommentsType, GetMessagesRequest} from '@grpc/spec.pb';
+import {CommentsType, GetMessagesRequest} from '@grpc/models';
 import {AuthService} from '@services/auth-service';
 import {JsonApi} from '@services/json-api';
 import {UserService} from '@services/user';
@@ -33,9 +33,9 @@ interface Discussion {
   anchorError?: string;
   authors: string;
   focused: boolean;
-  latestTime: CommentMessage.AsProtobufJSON['createTime'] | undefined;
-  messages: CommentMessage.AsProtobufJSON[];
-  paginator?: null | Pages.AsProtobufJSON;
+  latestTime: CommentMessage['createTime'] | undefined;
+  messages: CommentMessage[];
+  paginator?: null | Pages;
   throughMessageId: string | undefined;
 }
 @Component({
@@ -56,7 +56,7 @@ export class Comments implements OnInit {
   readonly #comments = inject(CommentsApi);
   readonly #injector = inject(Injector);
 
-  protected usersResource!: ResourceRef<Record<string, User.AsProtobufJSON> | undefined>;
+  protected usersResource!: ResourceRef<Record<string, User> | undefined>;
   readonly closed = input(false);
   readonly itemID = input.required<string>();
   readonly typeID = input.required<CommentsType>();
@@ -125,20 +125,20 @@ export class Comments implements OnInit {
         };
       },
       stream: ({params: {itemID, limit, page, typeID, parent, anchor}}): Observable<Discussion | undefined> => {
-        if (!typeID || !itemID) {
+        if (typeID === CommentsType.UNKNOWN || !itemID) {
           return of(undefined);
         }
 
         return this.load$(itemID, typeID, limit, page, parent).pipe(
           switchMap((response) => {
-            const messages = response.items ?? [];
+            const messages = response.items;
             const summary = threadSummary(messages, anchor);
             if (!anchor || summary.containsAnchor)
               return of({...summary, messages, paginator: response.paginator, focused: false});
             // A link may point outside the current page or below a truncated branch.
             return this.load$(itemID, typeID, 1, 1, undefined, anchor).pipe(
               map((target) => {
-                const focused = target.items ?? [];
+                const focused = target.items;
                 return focused.length
                   ? {...threadSummary(focused), messages: focused, focused: true}
                   : {...summary, messages, paginator: response.paginator, focused: false};
@@ -201,7 +201,7 @@ export class Comments implements OnInit {
     }
     const account = this.auth.account();
     this.#jsonApi
-      .get<CommentMessage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}`, {
+      .get<CommentMessage>(`comments/${encodeURIComponent(id)}`, {
         fields: {text: true, vote: true, userVote: true},
       })
       .pipe(
@@ -215,12 +215,7 @@ export class Comments implements OnInit {
           this.dataResource.reload();
           return;
         }
-        if (
-          reply.parentId !== parentId ||
-          reply.itemId !== this.itemID() ||
-          reply.typeId !== CommentsType[this.typeID()]
-        )
-          return;
+        if (reply.parentId !== parentId || reply.itemId !== this.itemID() || reply.typeId !== this.typeID()) return;
         const messages = insertReply(data.messages, reply);
         if (messages === data.messages) return;
         const authors = new Set(data.authors.split(',').filter(Boolean));
@@ -251,7 +246,7 @@ export class Comments implements OnInit {
     const itemID = this.itemID();
     const typeID = this.typeID();
     this.#jsonApi
-      .getPublic<CommentMessagePage.AsProtobufJSON>(`comments/${encodeURIComponent(id)}/page`, {perPage: limit})
+      .getPublic<CommentMessagePage>(`comments/${encodeURIComponent(id)}/page`, {perPage: limit})
       .pipe(
         takeUntilDestroyed(this.#destroyRef),
         catchError(() => of(undefined)),
@@ -288,8 +283,8 @@ export class Comments implements OnInit {
     page: number,
     parentId?: string,
     anchor?: string,
-  ): Observable<CommentMessages.AsProtobufJSON> {
-    return this.#jsonApi.get<CommentMessages.AsProtobufJSON>('comments', {
+  ): Observable<CommentMessages> {
+    return this.#jsonApi.get<CommentMessages>('comments', {
       fields: {replies: true, text: true, userVote: true, vote: true},
       itemId: itemID,
       limit,
@@ -303,15 +298,15 @@ export class Comments implements OnInit {
   }
 }
 
-function threadSummary(messages: CommentMessage.AsProtobufJSON[], anchor?: string) {
+function threadSummary(messages: CommentMessage[], anchor?: string) {
   const authors = new Set<string>();
   const pending = [...messages];
   let containsAnchor = false;
-  let newest: CommentMessage.AsProtobufJSON | undefined;
+  let newest: CommentMessage | undefined;
   for (const message of pending) {
     if (message.id === anchor) containsAnchor = true;
     if (message.authorId && message.authorId !== '0') authors.add(message.authorId);
-    for (const reply of message.replies ?? []) pending.push(reply);
+    for (const reply of message.replies) pending.push(reply);
     if (isLater(message.createTime, newest?.createTime)) newest = message;
   }
   return {
@@ -322,22 +317,16 @@ function threadSummary(messages: CommentMessage.AsProtobufJSON[], anchor?: strin
   };
 }
 
-function isLater(
-  time: CommentMessage.AsProtobufJSON['createTime'] | undefined,
-  previous: CommentMessage.AsProtobufJSON['createTime'] | undefined,
-) {
+function isLater(time: CommentMessage['createTime'] | undefined, previous: CommentMessage['createTime'] | undefined) {
   // ProtoJSON emits UTC timestamps with 0, 3, 6 or 9 fractional digits.
   // Removing the final Z preserves chronological order even within the same millisecond.
   return time && (!previous || time.slice(0, -1) > previous.slice(0, -1));
 }
 
-function insertReply(
-  messages: CommentMessage.AsProtobufJSON[],
-  reply: CommentMessage.AsProtobufJSON,
-): CommentMessage.AsProtobufJSON[] {
+function insertReply(messages: CommentMessage[], reply: CommentMessage): CommentMessage[] {
   for (const [index, message] of messages.entries()) {
-    const children = message.replies ?? [];
-    let replies: CommentMessage.AsProtobufJSON[];
+    const children = message.replies;
+    let replies: CommentMessage[];
     if (message.id === reply.parentId) {
       if (children.some((child) => child.id === reply.id)) return messages;
       replies = [reply, ...children];

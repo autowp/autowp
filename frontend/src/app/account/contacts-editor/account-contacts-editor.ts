@@ -1,15 +1,14 @@
-import type {User, UserContact} from '@grpc/spec.pb';
+import type {User, UserContact} from '@grpc/models';
 import type {InvalidParams} from '@utils/invalid-params.pipe';
 
 import {HttpErrorResponse} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, effect, inject, input, signal} from '@angular/core';
 import {disabled, form, FormField, submit} from '@angular/forms/signals';
-import {UserContactPlatform} from '@grpc/spec.pb';
-import {detectContact, parseContact, SOCIAL_PLATFORMS, socialPlatform} from '@services/user-contact';
+import {UserContactPlatform} from '@grpc/models';
+import {detectContact, parseContact, SOCIAL_PLATFORMS} from '@services/user-contact';
 import {UsersApi} from '@services/users-api';
 import {InvalidParamsPipe} from '@utils/invalid-params.pipe';
 import {jsonFieldViolations} from '@utils/json-field-violations';
-import {numericEnumValue} from '@utils/numeric-enum-value';
 import {firstValueFrom} from 'rxjs';
 
 import {ToastsService} from '../../toasts/toasts.service';
@@ -26,7 +25,7 @@ export class AccountContactsEditor {
   readonly #usersApi = inject(UsersApi);
   readonly #toastService = inject(ToastsService);
 
-  readonly user = input.required<User.AsProtobufJSON>();
+  readonly user = input.required<User>();
 
   protected readonly platforms = SOCIAL_PLATFORMS;
   protected readonly UNSPECIFIED = UserContactPlatform.USER_CONTACT_PLATFORM_UNSPECIFIED;
@@ -38,7 +37,7 @@ export class AccountContactsEditor {
   #savedPublic = false;
   #savedContacts = '';
 
-  readonly #model = signal({rows: [] as {platform: string; value: string}[], contactsPublic: false});
+  readonly #model = signal({rows: [] as {platform: UserContactPlatform; value: string}[], contactsPublic: false});
   protected readonly contactsForm = form(this.#model, (path) => {
     disabled(path, {when: ({state}) => state.submitting()});
   });
@@ -48,11 +47,11 @@ export class AccountContactsEditor {
       const user = this.user();
       this.#revision = user.contactsRevision;
       this.#savedPublic = user.contactsPublic;
-      const contacts = user.contacts ?? [];
+      const contacts = user.contacts;
       this.#savedContacts = this.signature(contacts);
       this.#model.set({
         rows: contacts.map((contact) => ({
-          platform: String(socialPlatform(contact.platform)?.id ?? this.UNSPECIFIED),
+          platform: contact.platform,
           value: contact.username,
         })),
         contactsPublic: user.contactsPublic,
@@ -62,7 +61,7 @@ export class AccountContactsEditor {
     });
   }
 
-  private signature(contacts: UserContact.AsProtobufJSON[]) {
+  private signature(contacts: UserContact[]) {
     return JSON.stringify(
       contacts.map(({platform, username}) => [platform, username] as const).sort(([a], [b]) => a.localeCompare(b)),
     );
@@ -70,7 +69,7 @@ export class AccountContactsEditor {
 
   protected addRow(): void {
     if (this.contactsForm().submitting()) return;
-    this.#model.update((model) => ({...model, rows: [...model.rows, {platform: String(this.UNSPECIFIED), value: ''}]}));
+    this.#model.update((model) => ({...model, rows: [...model.rows, {platform: this.UNSPECIFIED, value: ''}]}));
   }
 
   protected removeRow(index: number): void {
@@ -84,7 +83,7 @@ export class AccountContactsEditor {
     if (!row) return;
     const detected = detectContact(row.value().value());
     if (detected) {
-      row.platform().value.set(String(detected.platform));
+      row.platform().value.set(detected.platform);
       row.value().value.set(detected.username);
     }
     this.validateAll();
@@ -94,11 +93,11 @@ export class AccountContactsEditor {
     this.invalidParams.set({});
     const errors: Record<number, string> = {};
     const seen = new Set<UserContactPlatform>();
-    const contacts: UserContact.AsProtobufJSON[] = [];
+    const contacts: UserContact[] = [];
     const indices: number[] = [];
     for (const [index, row] of this.#model().rows.entries()) {
       if (!row.value.trim()) continue;
-      const platform = numericEnumValue(UserContactPlatform, Number(row.platform), this.UNSPECIFIED);
+      const platform = row.platform;
       if (platform === this.UNSPECIFIED) {
         errors[index] = $localize`Select a social network`;
         continue;
@@ -114,7 +113,10 @@ export class AccountContactsEditor {
       }
       seen.add(platform);
       indices.push(index);
-      contacts.push({platform: UserContactPlatform[platform], username: result.username});
+      contacts.push({
+        platform,
+        username: result.username,
+      });
     }
     this.rowErrors.set(errors);
     return {contacts, indices};

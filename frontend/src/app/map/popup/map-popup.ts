@@ -1,4 +1,4 @@
-import type {MapPoint} from '@grpc/spec.pb';
+import type {MapPoint} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -10,5 +10,5 @@ import {RouterLink} from '@angular/router';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MapPopup {
-  readonly item = input.required<MapPoint.AsProtobufJSON>();
+  readonly item = input.required<MapPoint>();
 }

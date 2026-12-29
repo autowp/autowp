@@ -1,4 +1,4 @@
-import type {Theme} from '@grpc/spec.pb';
+import type {Theme} from '@grpc/models';
 
 import {computed, effect, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -10,13 +10,13 @@ import {map} from 'rxjs';
 
 interface Destination {
   label: string;
-  theme: Theme.AsProtobufJSON;
+  theme: Theme;
 }
 
-function destinations(themes: Theme.AsProtobufJSON[], prefix = ''): Destination[] {
+function destinations(themes: Theme[], prefix = ''): Destination[] {
   return themes.flatMap((theme) => {
     const label = prefix + getForumsThemeTranslation(theme.name);
-    return [{theme, label}, ...destinations(theme.subthemes ?? [], label + ' / ')];
+    return [{theme, label}, ...destinations(theme.subthemes, label + ' / ')];
   });
 }
 
@@ -35,7 +35,7 @@ export function moveThemes(enabled: () => boolean) {
   const auth = inject(AuthService);
   return rxResource({
     params: () => (enabled() ? auth.account() : undefined),
-    stream: () => client.themes({recursive: true}).pipe(map((response) => destinations(response.items ?? []))),
+    stream: () => client.themes({recursive: true}).pipe(map((response) => destinations(response.items))),
   });
 }
 

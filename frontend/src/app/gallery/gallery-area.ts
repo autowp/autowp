@@ -1,5 +1,5 @@
 import type {AfterViewInit} from '@angular/core';
-import type {PictureItem} from '@grpc/spec.pb';
+import type {PictureItem} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, input, signal} from '@angular/core';
 import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';

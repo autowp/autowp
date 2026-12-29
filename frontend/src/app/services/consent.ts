@@ -1,4 +1,4 @@
-import type {RecordConsentRequest} from '@grpc/spec.pb';
+import type {RecordConsentRequest} from '@grpc/models';
 
 import {HttpClient} from '@angular/common/http';
 import {computed, DestroyRef, inject, Service, signal} from '@angular/core';
@@ -129,7 +129,7 @@ export class ConsentService {
       .post(this.#base + '/account/consents', {
         analytics: decision.analytics,
         policyVersion: decision.version,
-      } satisfies RecordConsentRequest.AsProtobufJSON)
+      } satisfies RecordConsentRequest)
       .subscribe({
         error: () => {
           // Best-effort accountability copy; the localStorage record is what actually gates GA.

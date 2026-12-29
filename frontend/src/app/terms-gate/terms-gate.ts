@@ -1,5 +1,5 @@
 import type {ElementRef} from '@angular/core';
-import type {AcceptTermsRequest} from '@grpc/spec.pb';
+import type {AcceptTermsRequest} from '@grpc/models';
 
 import {HttpClient} from '@angular/common/http';
 import {
@@ -56,7 +56,7 @@ export class TermsGate {
       .put(this.#base + '/account/terms-acceptance', {
         userId,
         version: TERMS_VERSION,
-      } satisfies AcceptTermsRequest.AsProtobufJSON)
+      } satisfies AcceptTermsRequest)
       .pipe(takeUntilDestroyed(this.#destroy))
       .subscribe({
         error: (err: unknown) => {

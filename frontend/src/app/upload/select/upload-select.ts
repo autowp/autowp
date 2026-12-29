@@ -3,7 +3,7 @@ import type {OnInit} from '@angular/core';
 import {ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
-import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/spec.pb';
+import {ItemFields, ItemListOptions, ItemsRequest, ItemType} from '@grpc/models';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
 import {NotFoundService} from '@services/not-found';
@@ -58,10 +58,10 @@ export class UploadSelect implements OnInit {
     params: this.#searchParams,
     stream: ({params}) => timer(50).pipe(switchMap(() => this.brandsObservable$(params.page, params.search))),
   });
-  protected readonly groups = computed(() => chunk(this.brands.hasValue() ? (this.brands.value().items ?? []) : [], 6));
-  protected readonly vehicles = new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_VEHICLE});
-  protected readonly engines = new ItemListOptions({isNotConcept: true, typeId: ItemType.ITEM_TYPE_ENGINE});
-  protected readonly concepts = new ItemListOptions({isConcept: true});
+  protected readonly groups = computed(() => chunk(this.brands.hasValue() ? this.brands.value().items : [], 6));
+  protected readonly vehicles = ItemListOptions.create({isNotConcept: true, typeId: ItemType.ITEM_TYPE_VEHICLE});
+  protected readonly engines = ItemListOptions.create({isNotConcept: true, typeId: ItemType.ITEM_TYPE_ENGINE});
+  protected readonly concepts = ItemListOptions.create({isConcept: true});
 
   protected readonly perspectiveIDLogotype = perspectiveIDLogotype;
   protected readonly perspectiveIDMixed = perspectiveIDMixed;
@@ -90,13 +90,13 @@ export class UploadSelect implements OnInit {
 
     return this.#itemsApi
       .list(
-        new ItemsRequest({
-          fields: new ItemFields({
+        ItemsRequest.create({
+          fields: ItemFields.create({
             nameOnly: true,
           }),
           language: this.#languageService.language,
           limit: 500,
-          options: new ItemListOptions({
+          options: ItemListOptions.create({
             name: trimmed ? '%' + trimmed.replaceAll(/[\\%_]/gu, '\\$&') + '%' : undefined,
             typeId: ItemType.ITEM_TYPE_BRAND,
           }),

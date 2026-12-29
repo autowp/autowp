@@ -1,4 +1,4 @@
-import type {NewItemsResponse} from '@grpc/spec.pb';
+import type {NewItemsResponse} from '@grpc/models';
 
 import {httpResource} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, inject, input} from '@angular/core';
@@ -17,7 +17,7 @@ export class BrandNewItems {
   readonly #languageService = inject(LanguageService);
   readonly brandId = input.required<string>();
 
-  protected readonly responseResource = httpResource<NewItemsResponse.AsProtobufJSON>(() => ({
+  protected readonly responseResource = httpResource<NewItemsResponse>(() => ({
     url: this.#origin + '/api/v3/brands/' + encodeURIComponent(this.brandId()) + '/new-items',
     params: {language: this.#languageService.language},
     transferCache: false,

@@ -1,6 +1,10 @@
 <form class="add-message" method="post" novalidate (submit)="$event.preventDefault(); sendMessage()">
   <fieldset [disabled]="form().submitting()">
-    <legend i18n>Add comment</legend>
+    @if (parentID()) {
+      <legend class="fs-6" i18n>reply</legend>
+    } @else {
+      <legend i18n>Add comment</legend>
+    }
     <div class="mb-3">
       <div class="controls">
         <textarea
@@ -19,11 +23,13 @@
     </div>
     <div class="mb-3">
       <div class="controls checkbox">
-        <div class="float-end cancel">
-          <button type="button" class="btn btn-sm btn-warning" [disabled]="form().submitting()" (click)="cancel()">
-            <ng-container i18n>Cancel</ng-container>
-          </button>
-        </div>
+        @if (parentID()) {
+          <div class="float-end">
+            <button type="button" class="btn btn-sm btn-warning" [disabled]="form().submitting()" (click)="cancel()">
+              <ng-container i18n>Cancel</ng-container>
+            </button>
+          </div>
+        }
         <label>
           <input type="checkbox" [formField]="form.moderator_attention" />&ngsp;
           <ng-container i18n>It requires attention of moderators</ng-container>

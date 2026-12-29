@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {SpecsItems} from '@grpc/spec.pb';
+import type {SpecsItems} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
@@ -18,7 +18,7 @@ import {InfoSpecRow} from './row/info-spec-row';
 })
 export class InfoSpec implements OnInit {
   readonly #pageEnv = inject(PageEnvService);
-  protected readonly specsResource = publicApiResource<SpecsItems.AsProtobufJSON>(() => ({url: 'items/specs'}));
+  protected readonly specsResource = publicApiResource<SpecsItems>(() => ({url: 'items/specs'}));
 
   protected readonly errorMessage = errorMessage;
 

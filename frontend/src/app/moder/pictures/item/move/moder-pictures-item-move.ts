@@ -1,6 +1,6 @@
 import type {OnInit} from '@angular/core';
 import type {ParamMap} from '@angular/router';
-import type {Item} from '@grpc/spec.pb';
+import type {Item} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal} from '@angular/core';
 import {rxResource, toSignal} from '@angular/core/rxjs-interop';
@@ -17,7 +17,7 @@ import {
   ItemType,
   PictureItemType,
   SetPictureItemItemIDRequest,
-} from '@grpc/spec.pb';
+} from '@grpc/models';
 import {ItemParentsApi} from '@services/item-parents-api';
 import {ItemsApi} from '@services/items-api';
 import {LanguageService} from '@services/language';
@@ -68,7 +68,7 @@ function moveSource(id: string, params: ParamMap): null | SrcSelection {
     PictureItemType.PICTURE_ITEM_AUTHOR,
     PictureItemType.PICTURE_ITEM_COPYRIGHTS,
   ]) {
-    if (rawType === String(srcType)) return {id, srcItemID, perspectiveId, srcType};
+    if (rawType === srcType) return {id, srcItemID, perspectiveId, srcType};
   }
   return null;
 }
@@ -126,13 +126,13 @@ export class ModerPicturesItemMove implements OnInit {
     params: this.#brand,
     stream: ({params: parentId}) =>
       this.#itemsApi.list(
-        new ItemsRequest({
-          fields: new ItemFields({nameHtml: true}),
+        ItemsRequest.create({
+          fields: ItemFields.create({nameHtml: true}),
           language: this.#languageService.language,
           limit: 500,
           page: 1,
-          options: new ItemListOptions({
-            ancestor: new ItemParentCacheListOptions({parentId}),
+          options: ItemListOptions.create({
+            ancestor: ItemParentCacheListOptions.create({parentId}),
             isConcept: true,
             typeId: ItemType.ITEM_TYPE_VEHICLE,
           }),
@@ -143,7 +143,7 @@ export class ModerPicturesItemMove implements OnInit {
   protected readonly brands = computed(() => {
     if (!this.brandsResource.hasValue()) return undefined;
     const result = this.brandsResource.value();
-    return {items: chunk<Item>(result.items ?? [], 6), paginator: result.paginator};
+    return {items: chunk<Item>(result.items, 6), paginator: result.paginator};
   });
 
   constructor() {
@@ -158,15 +158,15 @@ export class ModerPicturesItemMove implements OnInit {
       stream: ({params: parentId}) =>
         this.#parentsApi
           .getItemParents(
-            new ItemParentsRequest({
-              fields: new ItemParentFields({item: new ItemFields({childsCount: true, nameHtml: true})}),
+            ItemParentsRequest.create({
+              fields: ItemParentFields.create({item: ItemFields.create({childsCount: true, nameHtml: true})}),
               language: this.#languageService.language,
               limit: 500,
-              options: new ItemParentListOptions({item: new ItemListOptions({typeId}), parentId}),
+              options: ItemParentListOptions.create({item: ItemListOptions.create({typeId}), parentId}),
               order: ItemParentsRequest.Order.NAME,
             }),
           )
-          .pipe(map((response) => response.items ?? [])),
+          .pipe(map((response) => response.items)),
     });
   }
 
@@ -184,12 +184,12 @@ export class ModerPicturesItemMove implements OnInit {
         timer(searchParam ? 30 : 0).pipe(
           switchMap(() =>
             this.#itemsApi.list(
-              new ItemsRequest({
-                fields: new ItemFields({nameHtml: true}),
+              ItemsRequest.create({
+                fields: ItemFields.create({nameHtml: true}),
                 language: this.#languageService.language,
                 limit: typeId === ItemType.ITEM_TYPE_BRAND ? 200 : 50,
                 page,
-                options: new ItemListOptions({typeId, name: search ? '%' + search + '%' : undefined}),
+                options: ItemListOptions.create({typeId, name: search ? '%' + search + '%' : undefined}),
               }),
             ),
           ),
@@ -232,9 +232,9 @@ export class ModerPicturesItemMove implements OnInit {
     this.saving.set(true);
     try {
       const request =
-        srcItemID && srcType
+        srcItemID && srcType !== PictureItemType.PICTURE_ITEM_UNKNOWN
           ? this.#picturesApi.setPictureItemItemID(
-              new SetPictureItemItemIDRequest({
+              SetPictureItemItemIDRequest.create({
                 pictureId: id,
                 itemId: srcItemID,
                 newItemId: selection.itemId,
@@ -244,7 +244,7 @@ export class ModerPicturesItemMove implements OnInit {
               }),
             )
           : this.#picturesApi.createPictureItem(
-              new CreatePictureItemRequest({
+              CreatePictureItemRequest.create({
                 pictureId: id,
                 itemId: selection.itemId,
                 type: selection.type,

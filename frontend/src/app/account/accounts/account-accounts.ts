@@ -1,5 +1,5 @@
 import type {OnInit} from '@angular/core';
-import type {AccountsAccount} from '@grpc/spec.pb';
+import type {AccountsAccount} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
@@ -32,7 +32,7 @@ export class AccountAccounts implements OnInit {
             this.#toastService.handleError(error);
           },
         }),
-        map((response) => ({items: response.items ?? [], canRemoveLast: response.canRemoveLast})),
+        map((response) => ({items: response.items, canRemoveLast: response.canRemoveLast})),
       ),
   });
   protected readonly accounts = computed(() =>
@@ -45,7 +45,7 @@ export class AccountAccounts implements OnInit {
     this.#pageEnv.set({pageId: PageId.ACCOUNT});
   }
 
-  protected remove(account: AccountsAccount.AsProtobufJSON) {
+  protected remove(account: AccountsAccount) {
     if (this.removing() || this.accountsResource.isLoading()) return;
     if (!this.accountsResource.hasValue()) return;
     const snapshot = this.accountsResource.value();

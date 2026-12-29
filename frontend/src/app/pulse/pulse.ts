@@ -1,11 +1,11 @@
 import type {OnInit} from '@angular/core';
-import type {PulseResponse, User} from '@grpc/spec.pb';
+import type {PulseResponse, User} from '@grpc/models';
 import type {ChartConfiguration} from 'chart.js';
 
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {PulseRequest} from '@grpc/spec.pb';
+import {PulseRequest} from '@grpc/models';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
 import {publicApiResource} from '@services/public-api-resource';
@@ -52,9 +52,9 @@ export class Pulse implements OnInit {
     },
   };
 
-  protected readonly dataResource = publicApiResource<PulseResponse.AsProtobufJSON>(() => ({
+  protected readonly dataResource = publicApiResource<PulseResponse>(() => ({
     url: 'statistics/pulse',
-    params: {period: PulseRequest.Period[this.period()]},
+    params: {period: this.period()},
   }));
 
   // Guard reads of a resource that may be in an error state.
@@ -65,8 +65,8 @@ export class Pulse implements OnInit {
     params: () => this.dataData(),
     stream: ({params}) =>
       this.#usersService
-        .getUserMap$((params.grid ?? []).map(({userId}) => userId).filter((id) => id !== '0'))
-        .pipe(map((users): Record<string, User.AsProtobufJSON> => Object.fromEntries(users))),
+        .getUserMap$(params.grid.map(({userId}) => userId).filter((id) => id !== '0'))
+        .pipe(map((users): Record<string, User> => Object.fromEntries(users))),
   });
 
   protected readonly series = computed(() => {

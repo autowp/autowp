@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/autowp/goautowp/internal/schema"
+	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/require"
 )
@@ -220,7 +221,7 @@ func TestEditDuringModeration(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, updateErr := repo.UpdateMessage(ctx, opts.ParentID, opts.UserID, "changed", "Thread")
+		_, updateErr := repo.UpdateMessage(ctx, opts.ParentID, opts.UserID, "changed", util.TextRevision("Thread"))
 		done <- updateErr
 	}()
 

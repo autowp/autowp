@@ -1,10 +1,10 @@
 import type {Router} from '@angular/router';
-import type {Inbox, Newbox} from '@grpc/spec.pb';
+import type {Inbox, Newbox} from '@grpc/models';
 
 import {inject, untracked} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute} from '@angular/router';
-import {formatGrpcDate} from '@services/utils';
+import {formatCalendarDate} from '@services/utils';
 import {pageNumber} from '@utils/route-param';
 import {map} from 'rxjs';
 
@@ -30,6 +30,6 @@ export class PictureDayNavigation {
     const result = info.result;
     info.result = undefined;
     const current = result?.response.currentDate;
-    return current && formatGrpcDate(current) === date ? result : undefined;
+    return current && formatCalendarDate(current) === date ? result : undefined;
   }
 }

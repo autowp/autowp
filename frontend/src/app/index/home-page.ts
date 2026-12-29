@@ -1,14 +1,13 @@
 import type {OnInit} from '@angular/core';
-import type {ItemOfDay, TopPersonsList} from '@grpc/spec.pb';
+import type {ItemOfDay, TopPersonsList} from '@grpc/models';
 
 import {ChangeDetectionStrategy, Component, computed, inject} from '@angular/core';
 import {rxResource} from '@angular/core/rxjs-interop';
 import {RouterLink} from '@angular/router';
-import {Item, PictureItemType} from '@grpc/spec.pb';
+import {PictureItemType} from '@grpc/models';
 import {LanguageService} from '@services/language';
 import {PageEnvService} from '@services/page-env.service';
 import {PageId} from '@services/page-id';
-import {item as itemFromJson} from '@services/picture-json';
 import {publicApiResource} from '@services/public-api-resource';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
@@ -65,7 +64,7 @@ export class HomePage implements OnInit {
     },
   ];
 
-  protected readonly itemOfDayResource = publicApiResource<ItemOfDay.AsProtobufJSON>(() => ({
+  protected readonly itemOfDayResource = publicApiResource<ItemOfDay>(() => ({
     url: 'catalogue/vehicle-of-the-day',
     params: {language: this.#languageService.language},
   }));
@@ -73,7 +72,7 @@ export class HomePage implements OnInit {
   protected readonly itemOfDay = computed(() => {
     if (!this.itemOfDayResource.hasValue()) return undefined;
     const value = this.itemOfDayResource.value();
-    return {userId: value.userId, item: value.item ? new Item(itemFromJson(value.item)) : undefined};
+    return {userId: value.userId, item: value.item ?? undefined};
   });
   protected readonly userResource = rxResource({
     id: 'index-item-of-day-user',
@@ -81,11 +80,11 @@ export class HomePage implements OnInit {
     stream: ({params}) => this.#userService.getUser$(params),
   });
 
-  protected readonly contentPersonsResource = publicApiResource<TopPersonsList.AsProtobufJSON>(() => ({
+  protected readonly contentPersonsResource = publicApiResource<TopPersonsList>(() => ({
     url: 'persons/top',
     params: {language: this.#languageService.language, pictureItemType: PictureItemType.PICTURE_ITEM_CONTENT},
   }));
-  protected readonly authorPersonsResource = publicApiResource<TopPersonsList.AsProtobufJSON>(() => ({
+  protected readonly authorPersonsResource = publicApiResource<TopPersonsList>(() => ({
     url: 'persons/top',
     params: {language: this.#languageService.language, pictureItemType: PictureItemType.PICTURE_ITEM_AUTHOR},
   }));

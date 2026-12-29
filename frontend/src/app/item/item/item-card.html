@@ -7,7 +7,7 @@
           [item]="{
             nameHTML: item.nameHtml,
             design: item.design || null,
-            produced: {count: item.produced?.value || 0, exactly: item.producedExactly},
+            produced: {count: item.produced || 0, exactly: item.producedExactly},
           }"
         />
       </h3>
@@ -78,7 +78,7 @@
         }
       </div>
     }
-    @if (!hasPhoto && canHavePhoto(item)) {
+    @if (!hasPhoto && canHavePhoto()) {
       <div class="row">
         <div [class]="thumbnailColClass()">
           <div class="no-photo rounded w-100 border border-light mb-4" title="No photos available" i18n-title>
