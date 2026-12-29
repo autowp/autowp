@@ -19,8 +19,11 @@ export const test = base.extend({
         url: 'http://127.0.0.1:8080' + url.pathname + url.search,
         maxRedirects: 0,
       });
-      await route.fulfill({response});
-      await response.dispose();
+      try {
+        await route.fulfill({response});
+      } finally {
+        await response.dispose();
+      }
     });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -33,6 +36,10 @@ export const test = base.extend({
         .map(({url, functions}) => ({url, functions}));
       await mkdir(testInfo.outputDir, {recursive: true});
       await writeFile(testInfo.outputPath('js-ranges.json'), JSON.stringify(entries));
+      // Keep new requests off the network while in-flight fixture handlers finish using the context.
+      await context.setOffline(true);
+      await page.unrouteAll({behavior: 'wait'});
+      await context.unrouteAll({behavior: 'wait'});
     }
     expect(errors).toEqual([]);
   },
