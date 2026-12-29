@@ -9,6 +9,8 @@ import type {
 
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
+import {validID} from '@utils/route-param';
+import {notFoundError} from 'app/api-error';
 
 import {API_ORIGIN} from './api-origin';
 import {JsonApi} from './json-api';
@@ -21,11 +23,12 @@ export class AttributeValuesApi {
   userValues(params: {
     excludeUserId?: string | undefined;
     fields?: {valueText: boolean};
-    itemId?: string | undefined;
+    itemId: string;
     language: string;
     userId?: string | undefined;
     zoneId?: string | undefined;
   }) {
+    if (!validID(params.itemId)) return notFoundError();
     return this.#api.get<AttrUserValuesResponse>('attrs/user-values', {...params});
   }
   save(items: AttrUserValue[]) {

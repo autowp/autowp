@@ -21,8 +21,12 @@ const serverConfig: ApplicationConfig = {
       // so hydration reuses the SSR-fetched JSON responses instead of re-fetching them.
       provide: HTTP_TRANSFER_CACHE_ORIGIN_MAP,
       useFactory: () => {
-        const host = inject(REQUEST)?.headers.get('host');
-        return host ? {[environment.ssrApiOrigin]: `https://${host}`} : {};
+        const request = inject(REQUEST);
+        if (!request) return {};
+        const url = new URL(request.url);
+        // Production terminates TLS before SSR. Local browser requests use the development origin.
+        const origin = environment.production ? `https://${url.host}` : url.origin;
+        return {[environment.ssrApiOrigin]: origin};
       },
     },
   ],

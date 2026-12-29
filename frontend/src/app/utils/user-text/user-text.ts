@@ -8,6 +8,7 @@ import {PictureFields, PictureListOptions, PicturesRequest} from '@grpc/models';
 import {LanguageService} from '@services/language';
 import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
+import {validID} from '@utils/route-param';
 import {catchError, combineLatest, map, of, switchMap} from 'rxjs';
 import URLParse from 'url-parse';
 
@@ -54,7 +55,7 @@ export class UserText {
   ];
 
   protected readonly textResource = rxResource({
-    params: () => this.text() || '',
+    params: () => this.text(),
     stream: ({params}) => this.prepareText$(params),
   });
 
@@ -187,13 +188,10 @@ export class UserText {
       return of(null);
     }
 
-    let pictureId: null | number = null;
-    let pictureIdentity: null | string = matches[1];
-
-    if (/^\d+$/.test(pictureIdentity)) {
-      pictureIdentity = null;
-      pictureId = Number.parseInt(matches[1] || '', 10);
-    }
+    const reference = matches[1];
+    const numeric = /^\d+$/u.test(reference);
+    const id = numeric ? reference.replace(/^0+(?=\d)/u, '') : undefined;
+    if (id !== undefined && !validID(id)) return of(null);
 
     const fields = PictureFields.create({
       commentsCount: true,
@@ -204,50 +202,17 @@ export class UserText {
       votes: true,
     });
 
-    if (pictureId) {
-      return this.#picturesApi
-        .getPicture(
-          PicturesRequest.create({
-            fields,
-            language: this.#languageService.language,
-            options: PictureListOptions.create({id: '' + pictureId}),
-          }),
-        )
-        .pipe(
-          catchError(() => of(null)),
-          map((picture) =>
-            picture
-              ? {
-                  picture,
-                  type: 'picture',
-                }
-              : null,
-          ),
-        );
-    }
-
-    if (pictureIdentity) {
-      return this.#picturesApi
-        .getPicture(
-          PicturesRequest.create({
-            fields,
-            language: this.#languageService.language,
-            options: PictureListOptions.create({identity: pictureIdentity}),
-          }),
-        )
-        .pipe(
-          catchError(() => of(null)),
-          map((picture) =>
-            picture
-              ? {
-                  picture,
-                  type: 'picture',
-                }
-              : null,
-          ),
-        );
-    }
-
-    return of(null);
+    return this.#picturesApi
+      .getPicture(
+        PicturesRequest.create({
+          fields,
+          language: this.#languageService.language,
+          options: PictureListOptions.create(id === undefined ? {identity: reference} : {id}),
+        }),
+      )
+      .pipe(
+        map((picture): CommentTextElement => ({picture, type: 'picture'})),
+        catchError(() => of(null)),
+      );
   }
 }

@@ -18,7 +18,7 @@ import {PageId} from '@services/page-id';
 import {UserService} from '@services/user';
 import {UsersApi} from '@services/users-api';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {pageNumber} from '@utils/route-param';
+import {optionalId, pageNumber} from '@utils/route-param';
 import {createUserTypeahead} from 'app/users/user-typeahead';
 import {catchError, distinctUntilChanged, EMPTY, map, of, switchMap, tap} from 'rxjs';
 
@@ -88,8 +88,8 @@ export class ModerComments implements OnInit {
         moderatorAttention,
         order: GetMessagesRequest.Order.DATE_DESC,
         page,
-        picturesOfItemId: picturesOfItemID ?? undefined,
-        userId: userID ?? undefined,
+        picturesOfItemId: optionalId(picturesOfItemID),
+        userId: optionalId(userID),
       });
     },
   });

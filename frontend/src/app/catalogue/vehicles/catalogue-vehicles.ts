@@ -237,7 +237,7 @@ export class CatalogueVehicles {
                 },
                 engineVehicles: item.item?.engineVehicles,
                 hasText: item.item?.hasText ?? false,
-                id: item.item?.id ?? '',
+                id: item.itemId,
                 itemTypeId: item.item?.itemTypeId ?? ItemType.ITEM_TYPE_UNKNOWN,
                 nameDefault: item.item?.nameDefault ?? '',
                 nameHtml: item.item?.nameHtml ?? '',

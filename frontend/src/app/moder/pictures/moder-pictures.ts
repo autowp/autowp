@@ -42,7 +42,7 @@ import {parseCalendarDate} from '@services/utils';
 import {VehicleTypeService} from '@services/vehicle-type';
 import {getModalComponentRef} from '@utils/modal-component-ref';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {pageNumber} from '@utils/route-param';
+import {optionalId, pageNumber} from '@utils/route-param';
 import {getPerspectiveTranslation, getVehicleTypeTranslation} from '@utils/translations';
 import {createUserTypeahead} from 'app/users/user-typeahead';
 import {
@@ -567,11 +567,11 @@ export class ModerPictures implements OnInit {
             hasPoint: this.gps() === true,
             hasSpecialName: this.specialName(),
             licenses: licenseFilterToLicenses(this.licenseFilter()),
-            ownerId: this.ownerID(),
+            ownerId: optionalId(this.ownerID()),
             pictureItem:
               vehicleTypeID || this.excludeItemID() || this.itemID() || perspectiveIDVal
                 ? PictureItemListOptions.create({
-                    excludeAncestorOrSelfId: this.excludeItemID(),
+                    excludeAncestorOrSelfId: optionalId(this.excludeItemID()),
                     hasNoPerspectiveId: perspectiveIDVal === 'null',
                     itemParentCacheAncestor: this.itemID()
                       ? ItemParentCacheListOptions.create({parentId: this.itemID()})

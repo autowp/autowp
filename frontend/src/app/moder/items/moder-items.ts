@@ -39,7 +39,7 @@ import {SpecService} from '@services/spec';
 import {VehicleTypeService} from '@services/vehicle-type';
 import {CatalogueItemCard, cataloguePreviews} from '@utils/list-item/catalogue-item-card';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {enumParam, pageNumber} from '@utils/route-param';
+import {enumParam, optionalId, pageNumber} from '@utils/route-param';
 import {getVehicleTypeTranslation} from '@utils/translations';
 import {debounceTime, distinctUntilChanged, map, shareReplay, Subject, tap} from 'rxjs';
 
@@ -162,14 +162,11 @@ export class ModerItems implements OnInit {
         noParent: !!params.get('no_parent'),
         order: enumParam(ItemsRequest.Order, params.get('order'), defaultOrder),
         page: pageNumber(params.getAll('page')),
-        specID: Number.parseInt(params.get('spec_id') ?? '', 10) || null,
+        specID: params.get('spec_id'),
         text: params.get('text') ?? '',
         toYear: Number.parseInt(params.get('to_year') ?? '', 10) || null,
-        vehicleChildsTypeID: Number.parseInt(params.get('vehicle_childs_type_id') ?? '', 10) || null,
-        vehicleTypeID:
-          params.get('vehicle_type_id') === 'empty'
-            ? 'empty'
-            : Number.parseInt(params.get('vehicle_type_id') ?? '', 10) || null,
+        vehicleChildsTypeID: params.get('vehicle_childs_type_id'),
+        vehicleTypeID: params.get('vehicle_type_id'),
       })),
       distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
       tap((params) => {
@@ -181,9 +178,9 @@ export class ModerItems implements OnInit {
           name: params.name,
           nameExclude: params.nameExclude,
           itemTypeID: params.itemTypeID,
-          vehicleTypeID: String(params.vehicleTypeID ?? ''),
-          vehicleChildsTypeID: String(params.vehicleChildsTypeID ?? ''),
-          specID: String(params.specID ?? ''),
+          vehicleTypeID: params.vehicleTypeID ?? '',
+          vehicleChildsTypeID: params.vehicleChildsTypeID ?? '',
+          specID: params.specID ?? '',
           noParent: params.noParent,
           text: params.text,
           fromYear: String(params.fromYear ?? ''),
@@ -249,20 +246,20 @@ export class ModerItems implements OnInit {
                 ? ItemParentCacheListOptions.create({
                     excludeSelf: true,
                     itemVehicleTypeByItemId: ItemVehicleTypeListOptions.create({
-                      vehicleTypeId: String(params.vehicleChildsTypeID),
+                      vehicleTypeId: params.vehicleChildsTypeID,
                     }),
                   })
                 : undefined,
               endYear: params.toYear ?? undefined,
               itemVehicleType:
                 params.vehicleTypeID && params.vehicleTypeID !== 'empty'
-                  ? ItemVehicleTypeListOptions.create({vehicleTypeId: '' + params.vehicleTypeID})
+                  ? ItemVehicleTypeListOptions.create({vehicleTypeId: params.vehicleTypeID})
                   : undefined,
               name: params.name ? params.name + '%' : undefined,
               nameExclude: params.nameExclude ? params.nameExclude + '%' : undefined,
               noParent: params.noParent,
               noVehicleType: params.vehicleTypeID === 'empty',
-              specId: params.specID ? '' + params.specID : undefined,
+              specId: optionalId(params.specID),
               text: params.text || undefined,
               typeId: params.itemTypeID === ItemType.ITEM_TYPE_UNKNOWN ? undefined : params.itemTypeID,
             }),

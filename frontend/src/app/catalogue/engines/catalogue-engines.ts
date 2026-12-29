@@ -106,7 +106,7 @@ export class CatalogueEngines {
               return {
                 acceptedPicturesCount: item.item?.acceptedPicturesCount,
                 canEditSpecs: !!item.item?.canEditSpecs,
-                categories: item.item?.categories ?? undefined,
+                categories: item.item?.categories,
                 childsCounts: item.item?.childsCounts ? convertChildsCounts(item.item.childsCounts) : null,
                 description: item.item?.description ?? null,
                 design: undefined,
@@ -116,7 +116,7 @@ export class CatalogueEngines {
                 },
                 engineVehicles: item.item?.engineVehicles,
                 hasText: !!item.item?.hasText,
-                id: item.item?.id ?? '',
+                id: item.itemId,
                 itemTypeId: item.item?.itemTypeId ?? ItemType.ITEM_TYPE_UNKNOWN,
                 nameDefault: item.item?.nameDefault ?? '',
                 nameHtml: item.item?.nameHtml ?? '',

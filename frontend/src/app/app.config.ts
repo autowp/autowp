@@ -46,6 +46,7 @@ import {
   AutoRefreshTokenService,
   createKeycloakSignal,
   KEYCLOAK_EVENT_SIGNAL,
+  KeycloakEventType,
   UserActivityService,
   withAutoRefreshToken,
 } from 'keycloak-angular';
@@ -63,6 +64,7 @@ if (environment.production) {
 const provideKeycloakInAppInitializer = (
   keycloak: Keycloak,
   options: ProvideKeycloakOptions,
+  onInitError: () => void,
   // eslint-disable-next-line sonarjs/function-return-type -- An absent Keycloak initializer contributes an empty provider list.
 ): EnvironmentProviders | Provider[] => {
   const {initOptions, features = []} = options;
@@ -86,6 +88,7 @@ const provideKeycloakInAppInitializer = (
     });
 
     await keycloak.init(initOptions).catch((error: unknown) => {
+      onInitError();
       console.error('Keycloak initialization failed', error);
     });
   });
@@ -107,7 +110,9 @@ function provideKeycloakSSR(options: ProvideKeycloakOptions): EnvironmentProvide
       useValue: keycloak,
     },
     ...providers,
-    provideKeycloakInAppInitializer(keycloak, options),
+    provideKeycloakInAppInitializer(keycloak, options, () => {
+      keycloakSignal.set({type: KeycloakEventType.AuthError});
+    }),
   ]);
 }
 

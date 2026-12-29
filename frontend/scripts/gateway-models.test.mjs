@@ -208,3 +208,13 @@ test('page filters accept the same enum names as the API', async () => {
     assert.equal(enumParam(types, invalid, types.ITEM_TYPE_UNKNOWN), types.ITEM_TYPE_UNKNOWN);
   }
 });
+
+test('empty ID filters are omitted and decimal IDs retain all digits', async () => {
+  const {optionalId} = await import('../src/app/utils/route-param.ts');
+  const {jsonQueryParams} = await import('../src/app/services/json-query.ts');
+  const id = '9007199254740993';
+  for (const empty of [null, '']) {
+    assert.deepEqual(jsonQueryParams({ownerId: optionalId(empty), itemId: optionalId(id)}), {itemId: id});
+    assert.equal(JSON.stringify({ownerId: optionalId(empty), itemId: optionalId(id)}), JSON.stringify({itemId: id}));
+  }
+});

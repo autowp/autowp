@@ -22,7 +22,7 @@ import {PageId} from '@services/page-id';
 import {PicturesApi} from '@services/pictures-api';
 import {UserService} from '@services/user';
 import {ResourceStatus} from '@utils/resource-status/resource-status';
-import {pageNumber} from '@utils/route-param';
+import {optionalId, pageNumber} from '@utils/route-param';
 import {TimeAgoPipe} from '@utils/time-ago.pipe';
 import {map} from 'rxjs';
 
@@ -76,11 +76,11 @@ export class Log implements OnInit {
     }),
     stream: ({params: {articleId, itemId, page, pictureId, userId}}) =>
       this.#jsonApi.get<LogEvents>('events', {
-        articleId: articleId ?? undefined,
-        itemId: itemId ?? undefined,
+        articleId: optionalId(articleId),
+        itemId: optionalId(itemId),
         page,
-        pictureId: pictureId ?? undefined,
-        userId: userId ?? undefined,
+        pictureId: optionalId(pictureId),
+        userId: optionalId(userId),
       }),
   });
 
