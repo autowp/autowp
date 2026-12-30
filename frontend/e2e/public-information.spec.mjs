@@ -73,3 +73,28 @@ test('the specification directory shows the hierarchy and descriptions for its n
   await expect(tree).toContainText('European specification');
   await expect(tree.locator('app-info-spec-row')).toContainText('Italian specification');
 });
+
+test('withdrawing analytics consent in another tab stops tracking in the already-open tab', async ({page, context}) => {
+  await context.route('https://www.googletagmanager.com/gtag/js?**', (route) =>
+    route.fulfill({contentType: 'text/javascript', body: ''}),
+  );
+  await openPage(page, '/rules');
+  const accept = page.getByRole('button', {name: 'Accept all'});
+  await accept.click();
+  const views = () =>
+    page.evaluate(() => Array.from(globalThis.dataLayer ?? []).filter((entry) => entry[1] === 'page_view').length);
+  await expect.poll(views).toBe(1);
+  const settings = await context.newPage();
+  try {
+    await settings.goto('/policy');
+    await settings.locator('footer').getByRole('button', {name: 'Cookie settings'}).click();
+    await expect(accept).toBeVisible();
+    await settings.getByRole('button', {name: 'Reject non-essential'}).click();
+    await expect(accept).toHaveCount(0);
+    await page.locator('footer a[href="/licenses"]').click();
+    await expect(page.getByRole('heading', {name: 'Licenses'})).toBeVisible();
+    expect(await views()).toBe(1);
+  } finally {
+    await settings.close();
+  }
+});

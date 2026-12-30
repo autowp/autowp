@@ -430,3 +430,62 @@ test('a saved reply is recovered from the discussion if the individual comment c
   await expect(row.locator('#msg77')).toContainText('Match confirmed in the archive');
   await expect(row.getByRole('textbox')).toHaveCount(0);
 });
+
+for (const failPageLookup of [true, false]) {
+  test(
+    'a posted comment stays in its discussion ' +
+      (failPageLookup ? 'when its page lookup fails' : 'when already on its page'),
+    async ({page, request}) => {
+      const posted = [];
+      await page.route('**/api/v3/comments?**', (route) => route.fulfill({json: {items: [message, ...posted]}}));
+      await page.route('**/api/v3/comments', (route) => {
+        const body = route.request().postDataJSON();
+        expect(body).toMatchObject({parentId: '0', moderatorAttention: true});
+        posted.push({...message, id: '93', text: body.message});
+        return route.fulfill({json: {id: '93'}});
+      });
+      await page.route('**/api/v3/comments/93/page?**', (route) =>
+        failPageLookup ? route.fulfill({status: 503, json: {}}) : route.fulfill({json: {page: 1}}),
+      );
+      await signIn(page, request, '/account/email');
+      await page.getByRole('button', {name: 'Reject non-essential'}).click();
+      await gotoPage(page, '/articles/test-drive');
+      const draft = page.getByRole('textbox', {name: 'Comment'});
+      const attention = page.getByRole('checkbox', {name: 'It requires attention of moderators'});
+      await draft.fill('Please verify the date');
+      await attention.check();
+      await page.getByRole('button', {name: 'Send', exact: true}).click();
+      await expect(page.locator('#msg93')).toContainText('Please verify the date');
+      await expect(page.locator('#msg76')).toBeVisible();
+      await expect(draft).toHaveValue('');
+      await expect(attention).not.toBeChecked();
+      await expect(page).toHaveURL(/\/articles\/test-drive$/);
+      expect(posted).toHaveLength(1);
+    },
+  );
+}
+
+test('switching a moderator reply between plain and resolved preserves typed text and removes only the suggested reply', async ({
+  page,
+  request,
+}) => {
+  await page.route('**/api/v3/comments?**', (route) =>
+    route.fulfill({json: {items: [{...message, authorId: '84', moderatorAttention: 'REQUIRED'}]}}),
+  );
+  await signIn(page, request, '/account/email', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/articles/test-drive');
+  const row = page.locator('#msg76');
+  const resolve = row.getByRole('button', {name: 'reply & resolve'});
+  const plain = row.getByRole('button', {name: 'reply', exact: true});
+  const draft = row.getByRole('textbox', {name: 'Comment'});
+  await resolve.click();
+  await expect(draft).toHaveValue('Fixed');
+  await plain.click();
+  await expect(draft).toHaveValue('');
+  await draft.fill('The year is correct; checking the source.');
+  await resolve.click();
+  await expect(draft).toHaveValue('The year is correct; checking the source.');
+  await plain.click();
+  await expect(draft).toHaveValue('The year is correct; checking the source.');
+});

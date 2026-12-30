@@ -49,8 +49,10 @@ test('moving an individual forum reply opens its new topic at the message anchor
     expect(params.get('openOnly')).toBe('true');
     return route.fulfill({json: {items: [{id: '57', name: 'Prototype chronology'}]}});
   });
+  let moves = 0;
   await page.route('**/api/v3/comments/91/discussion', (route) => {
     expect(route.request().postDataJSON()).toMatchObject({expectedTopicId: '55', itemId: '57'});
+    if (++moves === 1) return route.fulfill({status: 503, json: {message: 'Move temporarily unavailable'}});
     return route.fulfill({json: {}});
   });
   await page.route('**/api/v3/comments/91/page?**', (route) =>
@@ -58,6 +60,8 @@ test('moving an individual forum reply opens its new topic at the message anchor
   );
   await openMove(page, request, '/forums/move-message?source_topic_id=55&message_id=91');
   await page.getByRole('link', {name: 'Collections / Restorations'}).click();
+  await page.getByRole('button', {name: 'Prototype chronology'}).click();
+  await expect(page.getByRole('alert').filter({hasText: 'Move temporarily unavailable'})).toBeVisible();
   await page.getByRole('button', {name: 'Prototype chronology'}).click();
   await expect(page).toHaveURL(/\/forums\/topic\/57\?page=2#msg91/);
 });

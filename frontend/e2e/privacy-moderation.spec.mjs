@@ -200,3 +200,38 @@ test('the moderator can retry loading affected photographs and gets feedback if 
   await expect(row.getByRole('link', {name: '701', exact: true})).toBeVisible();
   expect(reads).toBe(2);
 });
+
+test('cleanup candidates keep the objection and restore the preceding page when navigating back', async ({
+  page,
+  request,
+}) => {
+  await page.route('**/gdpr/objections?**', (r) => r.fulfill({json: {items: [entry]}}));
+  const pages = [];
+  await page.route('**/objections/21/cleanup-candidates?**', (r) => {
+    const cursor = new URL(r.request().url()).searchParams.get('beforeId');
+    pages.push(cursor);
+    const second = cursor === '85';
+    return r.fulfill({
+      json: {
+        nextBeforeId: second ? '0' : '85',
+        items: [
+          {
+            id: second ? '84' : '86',
+            entityId: second ? '732' : '731',
+            foundTime,
+            entityType: 'GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COPYRIGHTS_TEXT_PICTURE',
+          },
+        ],
+      },
+    });
+  });
+  const row = await openObjections(page, request);
+  await row.getByRole('button', {name: 'View cleanup candidates'}).click();
+  await expect(row.getByRole('link', {name: '#731'})).toHaveAttribute('href', '/moder/pictures/731');
+  await row.getByRole('button', {name: 'Next'}).click();
+  await expect(row.getByRole('link', {name: '#732'})).toHaveAttribute('href', '/moder/pictures/732');
+  await row.getByRole('button', {name: 'Previous'}).click();
+  await expect(row.getByRole('link', {name: '#731'})).toBeVisible();
+  expect(pages).toHaveLength(3);
+  expect(pages[2]).toBe(pages[0]);
+});

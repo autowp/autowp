@@ -52,13 +52,17 @@ test('a failed terms check can be retried and an outstanding agreement still req
       ? route.fulfill({status: 503, json: {message: 'Profile temporarily unavailable'}})
       : route.fulfill({json: {id: '41', identity: 'ui-reader', termsAcceptanceRequired: true}});
   });
+  let acceptances = 0;
   await page.route('**/api/v3/account/terms-acceptance', (route) => {
     expect(route.request().postDataJSON()).toEqual({userId: '41', version: 1});
+    if (++acceptances === 1) return route.fulfill({status: 503, json: {message: 'Acceptance unavailable'}});
     return route.fulfill({json: {}});
   });
   await reloadPage(page, {waitUntil: 'domcontentloaded'});
   const dialog = page.getByRole('dialog', {name: 'Terms of Service'});
   await dialog.getByRole('button', {name: 'Refresh'}).click();
+  await dialog.getByRole('button', {name: 'Accept and continue'}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Acceptance unavailable');
   await dialog.getByRole('button', {name: 'Accept and continue'}).click();
   await expect(dialog).toHaveCount(0);
 });
@@ -81,3 +85,20 @@ test('a guest can read the public catalogue while the sign-in provider is unavai
   await expect(page.getByRole('heading', {name: 'Lancia', exact: true})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Sign in', exact: true})).toBeVisible();
 });
+
+for (const [path, referrer, destination] of [
+  ['/signup', 'https://en.wheelsage.org/login', '/'],
+  ['/login', 'https://example.test/', '/'],
+  ['/login', 'https://en.wheelsage.org/articles/test-drive', '/articles/test-drive'],
+]) {
+  test(path + ' chooses a local return destination for ' + referrer, async ({page}) => {
+    const origin = 'https://en.wheelsage.org';
+    await gotoPage(page, path, {referer: referrer, waitUntil: 'domcontentloaded'});
+    await expect(page).toHaveURL(
+      (url) =>
+        url.origin === 'https://auth.wheelsage.org' &&
+        url.pathname.endsWith(path === '/signup' ? '/registrations' : '/auth'),
+    );
+    expect(new URL(page.url()).searchParams.get('redirect_uri')).toBe(origin + destination);
+  });
+}

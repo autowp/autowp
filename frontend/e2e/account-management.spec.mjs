@@ -12,13 +12,26 @@ for (const [section, endpoint, row, action] of [
   ['blacklist', 'account/blacklist', person, 'Remove from blacklist'],
 ]) {
   test('removing the final entry from ' + section + ' shows the empty state', async ({page, request}) => {
-    await page.route('**/api/v3/' + endpoint, (route) => route.fulfill({json: {items: [row]}}));
+    let deletes = 0,
+      reads = 0;
+    await page.route('**/api/v3/' + endpoint, (route) =>
+      ++reads === 1
+        ? route.fulfill({status: 503, json: {message: 'List unavailable'}})
+        : route.fulfill({json: {items: [row]}}),
+    );
     await page.route('**/api/v3/' + endpoint + '/84', (route) => {
       expect(route.request().method()).toBe('DELETE');
+      if (++deletes === 1) return route.fulfill({status: 502, json: {}});
       return route.fulfill({json: {}});
     });
     await signIn(page, request, '/account/' + section);
     await page.getByRole('button', {name: 'Reject non-essential'}).click();
+    const failure = page.getByRole('alert').filter({has: page.getByRole('button', {name: 'Refresh'})});
+    await expect(failure).toContainText('List unavailable');
+    await failure.getByRole('button', {name: 'Refresh'}).click();
+    await expect(page.getByRole('heading', {name: person.name})).toBeVisible();
+    await page.getByRole('button', {name: action}).click();
+    await expect(page.getByRole('alert').filter({hasText: '502'})).toBeVisible();
     await expect(page.getByRole('heading', {name: person.name})).toBeVisible();
     await page.getByRole('button', {name: action}).click();
     await expect(
@@ -454,4 +467,35 @@ test('the contact editor normalizes a bare YouTube channel ID and rejects a rese
   await editor.getByRole('button', {name: 'send'}).click();
   await expect(page.getByText('Data saved', {exact: true})).toBeVisible();
   expect(written).toEqual([{platform: 'USER_CONTACT_PLATFORM_YOUTUBE', username: 'channel/' + id}]);
+});
+
+test('a temporary failure preserves both visibility and the normalized profile for retry', async ({page, request}) => {
+  const writes = [];
+  await page.route('**/api/v3/users/41?**', (route) => {
+    writes.push({body: route.request().postDataJSON(), query: new URL(route.request().url()).search});
+    return writes.length === 1 ? route.fulfill({status: 503, json: {}}) : route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/profile');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const editor = page.locator('app-account-contacts-editor');
+  await editor.getByRole('button', {name: 'Add profile'}).click();
+  const field = editor.getByLabel('link or username');
+  await field.fill('https://www.linkedin.com/in/Archive-Reader/');
+  await expect(editor.getByRole('combobox')).toHaveValue('USER_CONTACT_PLATFORM_LINKEDIN');
+  await expect(field).toHaveValue('archive-reader');
+  const visibility = editor.getByRole('checkbox');
+  await visibility.check();
+  const send = editor.getByRole('button', {name: 'send'});
+  await send.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(visibility).toBeChecked();
+  await expect(field).toHaveValue('archive-reader');
+  await send.click();
+  await expect(page.getByText('Data saved', {exact: true})).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[1].body).toEqual({
+    contacts: [{platform: 'USER_CONTACT_PLATFORM_LINKEDIN', username: 'archive-reader'}],
+    contactsPublic: true,
+  });
 });

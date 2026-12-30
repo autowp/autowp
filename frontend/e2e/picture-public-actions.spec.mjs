@@ -50,17 +50,22 @@ test('moderation on the public photograph can undo publication and restore a que
 });
 
 test('the owner can credit a published photograph and share a link to the current picture', async ({page, request}) => {
+  let saves = 0;
   const detail = await openPhoto(
     page,
     request,
     {status: 'PICTURE_STATUS_ACCEPTED', takenDate: {year: 1988, month: 7, day: 9}},
     (route, photo) => {
+      if (++saves === 1) return route.fulfill({status: 503, json: {}});
       Object.assign(photo, route.request().postDataJSON());
       return route.fulfill({json: {}});
     },
   );
   await expect(detail.getByText(/Date taken:/)).toContainText('09.07.1988');
   await detail.getByLabel('Source URL').fill('https://example.test/credits');
+  await detail.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(detail.getByLabel('Source URL')).toHaveValue('https://example.test/credits');
   await detail.getByRole('button', {name: 'Save', exact: true}).click();
   await expect(detail.getByRole('link', {name: 'Source', exact: true})).toHaveAttribute(
     'href',
@@ -282,4 +287,29 @@ test('a failed photo vote or subscription can be retried without losing the open
   await subscribe.click();
   await expect(detail.locator('button .bi-envelope')).toBeVisible();
   expect(votes).toBe(2);
+});
+
+test('a guest leaving the gallery cannot open a picture that has returned to the moderation inbox', async ({page}) => {
+  await page.route('**/api/v3/pictures/lookup', (route) =>
+    route.fulfill({json: {...inboxPicture('701'), identity: 'tx7abc'}}),
+  );
+  await gotoPage(page, '/lancia/delta/gallery/tx7abc');
+  await page.locator('.carousel-item.active').getByRole('link', {name: 'Details'}).click();
+  await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Test photo 701'})).toHaveCount(0);
+});
+
+test('retrying a gallery whose selected photo was removed shows the not-found page', async ({page}) => {
+  let reads = 0;
+  await page.route('**/api/v3/pictures/gallery', (route) => {
+    reads++;
+    if (reads === 1) return route.fulfill({status: 503, json: {message: 'Gallery temporarily offline'}});
+    return route.fulfill({json: {count: 1, page: 1, items: [{...inboxPicture('702'), identity: 'tx7abd'}]}});
+  });
+  await gotoPage(page, '/lancia/delta/pictures/tx7abc');
+  await page.getByRole('button', {name: 'Open gallery'}).click();
+  await expect(page.getByRole('alert')).toContainText('Gallery temporarily offline');
+  await page.getByRole('button', {name: 'Refresh'}).click();
+  await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
+  expect(reads).toBe(2);
 });

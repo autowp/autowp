@@ -50,4 +50,5 @@ export default async function reportCoverage() {
   const {total} = await readJson('coverage/ui/coverage-summary.json');
   if (!total.lines.covered) throw new Error('No executed lines mapped back to src/app');
   console.log(`UI line coverage: ${total.lines.pct}% (${total.lines.covered}/${total.lines.total})`);
+  console.log(`UI branch coverage: ${total.branches.pct}% (${total.branches.covered}/${total.branches.total})`);
 }

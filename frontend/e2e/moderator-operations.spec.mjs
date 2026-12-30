@@ -225,3 +225,30 @@ test('bulk attribution can replace an existing credit and add a missing one with
   await expect(dialog).toHaveCount(0);
   expect(links).toEqual(['83', '83']);
 });
+
+test('moderator menu retries unavailable counters and reuses fresh results on reopening', async ({page, request}) => {
+  let reads = 0;
+  await page.route('**/api/v3/moderation/summary', (route) => {
+    reads++;
+    if (reads === 1) return route.fulfill({status: 503, json: {message: 'Counting unavailable'}});
+    return route.fulfill({json: {inbox: reads === 2 ? 17 : 18, reports: 2, attention: 0, objections: 3}});
+  });
+  await open(page, request, '/account/email');
+  const menu = page.locator('app-moder-menu');
+  const toggle = menu.getByRole('button', {name: 'Moderator menu'});
+  expect(reads).toBe(0);
+  await toggle.click();
+  await expect(menu.getByRole('alert')).toContainText('Counting unavailable');
+  await menu.getByRole('button', {name: 'Refresh'}).click();
+  await expect(menu.getByRole('link', {name: 'Inbox 17'})).toBeVisible();
+  await expect(menu.getByRole('link', {name: 'Content reports 2'})).toHaveAttribute('href', '/moder/content-reports');
+  await toggle.click();
+  await toggle.click();
+  await expect(menu.getByRole('link', {name: 'Inbox 17'})).toBeVisible();
+  expect(reads).toBe(2);
+  await toggle.click();
+  await page.clock.setFixedTime(new Date(Date.now() + 61000));
+  await toggle.click();
+  await expect(menu.getByRole('link', {name: 'Inbox 18'})).toBeVisible();
+  expect(reads).toBe(3);
+});

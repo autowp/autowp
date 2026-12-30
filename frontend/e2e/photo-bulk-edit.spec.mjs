@@ -71,3 +71,41 @@ test('bulk voting leaves only the failed photograph selected for the next modera
   await expect(select.nth(1)).toHaveAttribute('aria-pressed', 'false');
   expect(votes.sort()).toEqual(['731', '732', '732']);
 });
+
+test('bulk licence review requires a source for every selected photo before enabling Apply', async ({
+  page,
+  request,
+}) => {
+  const photos = [inboxPicture('731'), {...inboxPicture('732'), sourceUrl: 'https://example.test/old'}];
+  let reads = 0;
+  await page.route('**/api/v3/pictures/search', (route) => {
+    if (route.request().postDataJSON().options?.ids?.length && ++reads === 1)
+      return route.fulfill({status: 503, json: {message: 'Catalogue unavailable'}});
+    return route.fulfill({json: {items: photos}});
+  });
+  await signIn(page, request, '/moder/pictures', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const select = page.locator('app-thumbnail button[aria-pressed]');
+  await select.first().click();
+  await select.last().click();
+  const edit = page.getByRole('button', {name: /Set licence, source, author/});
+  await edit.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(select.first()).toHaveAttribute('aria-pressed', 'true');
+  await edit.click();
+  const dialog = page.getByRole('dialog', {name: ''}).first();
+  const apply = dialog.getByRole('button', {name: 'Apply'});
+  await dialog.getByLabel('Licence', {exact: true}).selectOption('PICTURE_LICENSE_CC_BY');
+  await expect(dialog.getByText(/1 of the selected photos have no source URL/)).toBeVisible();
+  await expect(
+    dialog.getByRole('alert').filter({hasText: /2 of the selected photos already have a different licence/}),
+  ).toBeVisible();
+  await expect(apply).toBeDisabled();
+  await dialog.getByLabel('Source URL').fill('https://example.test/old');
+  await expect(apply).toBeEnabled();
+  await dialog.getByRole('button', {name: 'What do these mean?'}).click();
+  const help = page.getByRole('dialog').filter({has: page.getByRole('heading', {name: 'Picture licences'})});
+  await help.getByRole('button', {name: 'Close', exact: true}).first().click();
+  await dialog.getByRole('button', {name: 'Cancel'}).click();
+  await expect(select.last()).toHaveAttribute('aria-pressed', 'true');
+});

@@ -19,6 +19,7 @@ const museum = {
   beginMonth: 0,
   endYear: 0,
   endMonth: 0,
+  today: null,
   location: {latitude: 51, longitude: 1},
 };
 
@@ -284,3 +285,164 @@ test('renaming different catalogue record types sends only their edited name', a
     expect(writes[index]).toEqual({id: item.id, patch: {name: 'Reviewed ' + index}});
   }
 });
+
+test('vehicle production limits block invalid edits and preserve an exact count of zero', async ({page, request}) => {
+  let vehicle = {
+    ...museum,
+    id: '42',
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    location: null,
+    produced: 18,
+    producedExactly: false,
+    beginModelYear: 1985,
+    endModelYear: 1987,
+    specInherit: true,
+    isConceptInherit: true,
+  };
+  const patches = [];
+  await page.route(/\/items\/42(?:\?|$)/u, (route) => {
+    if (route.request().method() === 'PATCH') {
+      const patch = route.request().postDataJSON();
+      patches.push(patch);
+      vehicle = {...vehicle, ...patch};
+      return route.fulfill({json: {}});
+    }
+    return route.fulfill({json: vehicle});
+  });
+  await page.route('**/api/v3/items/42/vehicle-types', (route) => route.fulfill({json: {items: []}}));
+  await signIn(page, request, '/moder/items/item/42', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const form = page.locator('app-item-meta-form');
+  const save = form.getByRole('button', {name: 'Submit'});
+  const year = form.getByLabel('Model years', {exact: true});
+  const produced = form.getByLabel('Produced', {exact: true});
+  await expect(year).toHaveValue('1985');
+  await year.fill('1699');
+  await expect(save).toBeDisabled();
+  await year.fill('1986');
+  await produced.fill('100000001');
+  await expect(save).toBeDisabled();
+  await produced.fill('0');
+  await form.getByLabel('Production count accuracy').selectOption('true');
+  await save.click();
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toMatchObject({beginModelYear: 1986, produced: 0, producedExactly: true});
+  expect(patches[0]).not.toHaveProperty('isConcept');
+  expect(patches[0]).not.toHaveProperty('specId');
+  await reloadPage(page);
+  await expect(produced).toHaveValue('0');
+  await expect(year).toHaveValue('1986');
+  await expect(form.getByLabel('Last model year', {exact: true})).toHaveValue('1987');
+});
+
+test('clearing both museum coordinates removes the point; partial and out-of-range points cannot be saved', async ({
+  page,
+  request,
+}) => {
+  let item = museum;
+  const patches = [];
+  await page.route(/\/items\/61(?:\?|$)/u, (route) => {
+    if (route.request().method() === 'PATCH') {
+      const patch = route.request().postDataJSON();
+      patches.push(patch);
+      item = {...item, ...patch};
+      return route.fulfill({json: {}});
+    }
+    return route.fulfill({json: item});
+  });
+  await signIn(page, request, '/moder/items/item/61', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const lat = page.getByLabel('Latitude');
+  const lng = page.getByLabel('Longitude');
+  const save = page.getByRole('button', {name: 'Submit', exact: true});
+  await expect(lat).toHaveValue('51');
+  for (const [field, invalid] of [
+    [lat, '90.01'],
+    [lat, 'bad'],
+    [lng, '-180.01'],
+  ]) {
+    const previous = await field.inputValue();
+    await field.fill(invalid);
+    await expect(save).toBeDisabled();
+    await expect(page.locator('app-map-point .leaflet-marker-icon')).toHaveCount(0);
+    await field.fill(previous);
+    await expect(save).toBeEnabled();
+  }
+  await lat.fill('');
+  await expect(save).toBeDisabled();
+  await lng.fill('');
+  await save.click();
+  await expect.poll(() => patches).toEqual([{location: null}]);
+  await reloadPage(page);
+  await expect(lat).toHaveValue('');
+  await expect(lng).toHaveValue('');
+  await expect(page.locator('app-map-point .leaflet-marker-icon')).toHaveCount(0);
+});
+
+test('a moderator can retry an older text revision without showing stale text under its URL', async ({
+  page,
+  request,
+}) => {
+  const first = {revision: '1', userId: '0', text: 'Originally assembled in Turin'};
+  const second = {revision: '2', userId: '0', text: 'Built in Grugliasco'};
+  let attempts = 0;
+  await page.route('**/api/v3/texts/77?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('revision') === '1') {
+      if (++attempts === 1) return route.fulfill({status: 503, json: {message: 'History unavailable'}});
+      return route.fulfill({json: {current: first, next: second}});
+    }
+    return route.fulfill({json: {current: second, prev: first}});
+  });
+  await signIn(page, request, '/account/email', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/info/text/77');
+  await expect(page.getByRole('heading', {name: 'Revision 2'})).toBeVisible();
+  await page.getByRole('link', {name: 'Previous revision'}).click();
+  await expect(page.getByRole('alert')).toContainText('History unavailable');
+  await expect(page.getByRole('heading', {name: 'Revision 2'})).toHaveCount(0);
+  await page.locator('app-info-text').getByRole('alert').getByRole('button', {name: 'Refresh'}).click();
+  await expect(page.locator('.revision-text')).toHaveText(first.text);
+  await page.getByRole('link', {name: 'Next revision'}).click();
+  await expect(page.getByRole('heading', {name: 'Revision 2'})).toBeVisible();
+});
+
+test('public text history displays only the current revision', async ({page}) => {
+  await page.route('**/api/v3/texts/77?**', (route) =>
+    route.fulfill({json: {current: {revision: '2', userId: '0', text: 'Public catalogue description'}}}),
+  );
+  await gotoPage(page, '/info/text/77');
+  await expect(page.locator('.revision-text')).toHaveText('Public catalogue description');
+  await expect(page.getByRole('link', {name: 'Previous revision'})).toHaveCount(0);
+});
+
+for (const [type, name, yearsVisible] of [
+  ['ITEM_TYPE_COPYRIGHT', 'Museum archive', false],
+  ['ITEM_TYPE_PERSON', 'Elena Rossi', true],
+  ['ITEM_TYPE_TWINS', 'Prototype family', true],
+]) {
+  test('renaming ' + type + ' preserves unrelated vehicle metadata', async ({page, request}) => {
+    let item = {...museum, location: null, itemTypeId: type, name};
+    const patches = [];
+    await page.route(/\/items\/61(?:\?|$)/u, (route) => {
+      if (route.request().method() === 'PATCH') {
+        const patch = route.request().postDataJSON();
+        patches.push(patch);
+        item = {...item, ...patch};
+        return route.fulfill({json: {}});
+      }
+      return route.fulfill({json: item});
+    });
+    await page.route('**/api/v3/items/61/vehicle-types', (route) => route.fulfill({json: {items: []}}));
+    await signIn(page, request, '/moder/items/item/61', 'ui-curator');
+    await page.getByRole('button', {name: 'Reject non-essential'}).click();
+    const form = page.locator('app-item-meta-form');
+    await expect(form.getByLabel('Begin', {exact: true})).toHaveCount(yearsVisible ? 1 : 0);
+    await expect(form.getByLabel('Produced', {exact: true})).toHaveCount(0);
+    const field = form.getByLabel('Name', {exact: true});
+    await field.fill(name + ' (revised)');
+    await form.getByRole('button', {name: 'Submit'}).click();
+    await expect.poll(() => patches).toEqual([{name: name + ' (revised)'}]);
+    await reloadPage(page);
+    await expect(field).toHaveValue(name + ' (revised)');
+  });
+}

@@ -103,7 +103,12 @@ test('included and excluded catalogue filters can be selected and cleared indepe
 });
 
 test('a stale replacement decision reloads the photo and removes both decision buttons', async ({page, request}) => {
-  const picture = {...inboxPicture('731'), replaceable: {id: '730', identity: 'original'}, rights: {accept: true}};
+  const picture = {
+    ...inboxPicture('731'),
+    takenDate: {year: 1980, month: 7, day: 1},
+    replaceable: {id: '730', identity: 'original'},
+    rights: {accept: true},
+  };
   await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
   await page.route('**/api/v3/pictures/731/replacement/acceptance', (route) => {
     expect(route.request().method()).toBe('PUT');
@@ -113,9 +118,14 @@ test('a stale replacement decision reloads the photo and removes both decision b
   await signIn(page, request, '/moder/pictures/731', 'ui-moder');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   await expect(page.getByRole('link', {name: '/picture/original'})).toHaveAttribute('href', '/picture/original');
+  const year = page.getByLabel('Date of photo');
+  await year.fill('1981');
+  await page.getByLabel('Day', {exact: true}).selectOption('9');
   await page.getByRole('button', {name: 'Accept and remove double'}).click();
   await expect(page.getByRole('button', {name: 'Cancel replacement'})).toHaveCount(0);
   await expect(page.getByRole('heading', {name: 'Replacement', exact: true})).toHaveCount(0);
+  await expect(year).toHaveValue('1981');
+  await expect(page.getByLabel('Day', {exact: true})).toHaveValue('9');
 });
 
 test('moderation bookmarks restore compound filters and quick links replace the whole filter set', async ({

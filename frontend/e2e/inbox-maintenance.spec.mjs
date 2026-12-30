@@ -196,6 +196,8 @@ test('cancelling a touch drag restores the previous crop before saving', async (
     imageGalleryFull: image,
   };
   await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: picture}));
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Emulation.setTouchEmulationEnabled', {enabled: true});
   const grid = await openInbox(page, request, [picture]);
   await grid
     .locator('button')
@@ -203,30 +205,20 @@ test('cancelling a touch drag restores the previous crop before saving', async (
     .click();
   const dialog = page.getByRole('dialog');
   const left = dialog.getByRole('spinbutton', {name: 'Left (px)'});
-  const old = await left.inputValue();
+  await expect(dialog.getByRole('button', {name: 'Save changes'})).toBeEnabled();
+  await expect(left).toHaveValue('200');
   const tracker = dialog.locator('.jcrop-selection-tracker');
-  await tracker.evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    const x = rect.x + rect.width / 2,
-      y = rect.y + rect.height / 2;
-    const dispatch = (type, dx, dy) => {
-      const touch = new globalThis.Touch({
-        identifier: 1,
-        target: el,
-        clientX: x + dx,
-        clientY: y + dy,
-        pageX: x + dx,
-        pageY: y + dy,
-      });
-      el.dispatchEvent(
-        new globalThis.TouchEvent(type, {bubbles: true, cancelable: true, touches: [touch], changedTouches: [touch]}),
-      );
-    };
-    dispatch('touchstart', 0, 0);
-    dispatch('touchmove', 40, 20);
-    dispatch('touchcancel', 40, 20);
-  });
-  await expect(left).toHaveValue(old);
+  await tracker.scrollIntoViewIfNeeded();
+  const bounds = await tracker.boundingBox();
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: x + 40, y: y + 20}]});
+  await expect.poll(async () => (await tracker.boundingBox()).x).toBeGreaterThan(bounds.x + 10);
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchCancel', touchPoints: []});
+  await expect.poll(async () => (await tracker.boundingBox()).x).toBeCloseTo(bounds.x, 0);
+  await expect(left).toHaveValue('200');
+  await touch.detach();
   await dialog.getByRole('button', {name: 'Select all'}).click();
   await expect(left).toHaveValue('0');
 });

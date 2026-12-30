@@ -36,13 +36,17 @@ test('a picture moderator can inspect catalogue links, descendants and empty pic
 });
 
 test('a moderator creates and deletes a reusable photo vote reason', async ({page, request}) => {
+  let creates = 0,
+    deletes = 0;
   await page.route('**/api/v3/moderation/vote-templates', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({json: {items: []}});
     expect(route.request().postDataJSON()).toEqual({message: 'Image has a watermark', vote: -1});
+    if (++creates === 1) return route.fulfill({status: 503, json: {}});
     return route.fulfill({json: {id: '73', message: 'Image has a watermark', vote: -1}});
   });
   await page.route('**/api/v3/moderation/vote-templates/73', (route) => {
     expect(route.request().method()).toBe('DELETE');
+    if (++deletes === 1) return route.fulfill({status: 502, json: {}});
     return route.fulfill({json: {}});
   });
   await openModerator(page, request, '/moder/picture-vote-templates');
@@ -50,6 +54,12 @@ test('a moderator creates and deletes a reusable photo vote reason', async ({pag
   await expect(submit).toBeDisabled();
   await page.getByLabel('Reason').fill('Image has a watermark');
   await submit.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(page.getByLabel('Reason')).toHaveValue('Image has a watermark');
+  await submit.click();
+  await expect(page.getByText('Image has a watermark', {exact: true})).toBeVisible();
+  await page.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect(page.getByRole('alert').filter({hasText: '502'})).toBeVisible();
   await expect(page.getByText('Image has a watermark', {exact: true})).toBeVisible();
   await page.getByRole('button', {name: 'Delete', exact: true}).click();
   await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
@@ -181,6 +191,7 @@ test('searching for an author to attach to a photo resets its previous page', as
 
 test('a moderator creates, renames and removes a traffic source with its network rules', async ({page, request}) => {
   let source;
+  let deletes = 0;
   await page.route('**/api/v3/traffic/sources', (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
@@ -190,8 +201,10 @@ test('a moderator creates, renames and removes a traffic source with its network
     return route.fulfill({json: {items: source ? [source] : []}});
   });
   await page.route('**/api/v3/traffic/sources/archive', (route) => {
-    if (route.request().method() === 'DELETE') source = undefined;
-    else {
+    if (route.request().method() === 'DELETE') {
+      if (++deletes === 1) return route.fulfill({status: 503, json: {}});
+      source = undefined;
+    } else {
       expect(route.request().method()).toBe('PATCH');
       source = {...source, ...route.request().postDataJSON()};
     }
@@ -209,6 +222,9 @@ test('a moderator creates, renames and removes a traffic source with its network
   await page.getByRole('button', {name: 'Save', exact: true}).click();
   const renamed = page.getByRole('row').filter({hasText: 'Historical archive'});
   await renamed.getByRole('button', {name: 'Delete', exact: true}).click();
+  await renamed.getByRole('button', {name: 'Confirm deletion'}).click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(renamed).toBeVisible();
   await renamed.getByRole('button', {name: 'Confirm deletion'}).click();
   await expect(renamed).toHaveCount(0);
 });
