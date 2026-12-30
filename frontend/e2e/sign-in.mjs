@@ -3,9 +3,9 @@ import {expect} from '@playwright/test';
 const keycloak = process.env.UI_KEYCLOAK_ORIGIN ?? 'http://127.0.0.1:8180';
 const realmPath = '/auth/realms/autowp';
 
-export async function signIn(page, request, path, username = 'ui-reader') {
+export async function routeTestRealm(context) {
   // Keep the browser's real cookie, CORS and redirect origins while serving a disposable realm.
-  await page.context().route('https://auth.wheelsage.org/**', async (route) => {
+  await context.route('https://auth.wheelsage.org/**', async (route) => {
     const url = new URL(route.request().url());
     const response = await route.fetch({
       url: keycloak + url.pathname + url.search,
@@ -36,6 +36,9 @@ export async function signIn(page, request, path, username = 'ui-reader') {
       await response.dispose();
     }
   });
+}
+
+export async function signIn(page, request, path, username = 'ui-reader') {
   // Supply the Go profile shape only for a token accepted by this realm.
   await page.route('**/api/v3/users/me*', async (route) => {
     const authorization = await route.request().headerValue('authorization');

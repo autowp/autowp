@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {openPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test('a guest signs in with Keycloak and returns to their private email page', async ({page, request}) => {
@@ -73,4 +73,11 @@ test('opening the sign-in page with an existing session returns to the referring
   await page.goto('/login', {referer: account, waitUntil: 'domcontentloaded'});
   await expect(page).toHaveURL(account);
   await expect(page.getByRole('heading', {name: 'My e-mail'})).toBeVisible();
+});
+
+test('a guest can read the public catalogue while the sign-in provider is unavailable', async ({page}) => {
+  await page.context().route('https://auth.wheelsage.org/**', (route) => route.abort());
+  await openPage(page, '/lancia');
+  await expect(page.getByRole('heading', {name: 'Lancia', exact: true})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Sign in', exact: true})).toBeVisible();
 });

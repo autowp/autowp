@@ -1,6 +1,8 @@
 import {test as base, expect} from '@playwright/test';
 import {mkdir, writeFile} from 'node:fs/promises';
 
+import {routeTestRealm} from './sign-in.mjs';
+
 export async function openPage(page, path) {
   const response = await page.goto(path);
   // Wait for Angular to claim its server-rendered root before clicking links or filling controls.
@@ -29,6 +31,8 @@ export const test = base.extend({
         await response.dispose();
       }
     });
+    // Guests also complete the real silent SSO check against the disposable realm.
+    await routeTestRealm(context);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const profiler = await context.newCDPSession(page);
