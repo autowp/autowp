@@ -165,10 +165,11 @@
             </div>
           </li>
           <li class="nav-item" ngbDropdown placement="bottom-right">
-            <button type="button" class="nav-link" aria-label="Language" i18n-aria-label ngbDropdownToggle>
+            <button type="button" class="nav-link" ngbDropdownToggle>
               @for (lang of languages; track lang.code) {
                 @if (lang.code === language) {
                   <i aria-hidden="true" [class]="lang.flag"></i>
+                  <span class="visually-hidden"><ng-container i18n>Language</ng-container>&ngsp;{{ lang.name }}</span>
                 }
               }
             </button>

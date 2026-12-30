@@ -47,7 +47,7 @@ export class PersonSearch {
         }
 
         const options = ItemListOptions.create({
-          name: '%' + trimmed.replaceAll(/[\\%_]/gu, '\\$&') + '%',
+          name: '%' + trimmed.replaceAll(/[\\%_]/gu, String.raw`\$&`) + '%',
           typeId: ItemType.ITEM_TYPE_PERSON,
         });
 

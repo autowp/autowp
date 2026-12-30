@@ -97,7 +97,7 @@ export class UploadSelect implements OnInit {
           language: this.#languageService.language,
           limit: 500,
           options: ItemListOptions.create({
-            name: trimmed ? '%' + trimmed.replaceAll(/[\\%_]/gu, '\\$&') + '%' : undefined,
+            name: trimmed ? '%' + trimmed.replaceAll(/[\\%_]/gu, String.raw`\$&`) + '%' : undefined,
             typeId: ItemType.ITEM_TYPE_BRAND,
           }),
           order: ItemsRequest.Order.NAME,

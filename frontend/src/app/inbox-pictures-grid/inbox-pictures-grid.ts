@@ -393,8 +393,10 @@ export class InboxPicturesGrid implements DoCheck {
       [...this.licenseForms.values()].some((field) => field().submitting())
     )
       return;
+    // Uploads append to this array while each licence update awaits the server.
+    const batch = this.pictures().slice();
     void submit(this.batchForm, async () => {
-      for (const upload of [...this.pictures()]) {
+      for (const upload of batch) {
         if (this.#destroyRef.destroyed) return;
         try {
           await firstValueFrom(this.#updateLicense$(upload.picture, license, sourceUrl));
