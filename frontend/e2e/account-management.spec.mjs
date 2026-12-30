@@ -208,6 +208,7 @@ test('moderator can ban and unban a profile address, then remove its avatar afte
   request,
 }) => {
   const address = '192.0.2.84';
+  const attempts = {ban: 0, unban: 0, avatar: 0};
   let blacklist = null,
     photo = {src: '/favicons/favicon-32x32.png'};
   await page.route('**/api/v3/users/lookup?**', (route) =>
@@ -220,16 +221,19 @@ test('moderator can ban and unban a profile address, then remove its avatar afte
   );
   await page.route('**/api/v3/traffic/blacklist', (route) => {
     expect(route.request().postDataJSON()).toEqual({ipAddress: address, period: 24, reason: 'Repeated spam'});
+    if (++attempts.ban === 1) return route.fulfill({status: 503, json: {}});
     blacklist = {reason: 'Repeated spam', until: '2027-01-03T00:00:00Z'};
     return route.fulfill({json: {}});
   });
   await page.route('**/api/v3/traffic/blacklist/' + address, (route) => {
     expect(route.request().method()).toBe('DELETE');
+    if (++attempts.unban === 1) return route.fulfill({status: 409, json: {}});
     blacklist = null;
     return route.fulfill({json: {}});
   });
   await page.route('**/api/v3/users/84/avatar', (route) => {
     expect(route.request().method()).toBe('DELETE');
+    if (++attempts.avatar === 1) return route.fulfill({status: 502, json: {}});
     photo = null;
     return route.fulfill({json: {}});
   });
@@ -238,13 +242,24 @@ test('moderator can ban and unban a profile address, then remove its avatar afte
   await page.goto('/users/test-photographer');
   await page.getByLabel('For period').selectOption('24');
   await page.getByLabel('Reason', {exact: true}).fill('Repeated spam');
-  await page.getByRole('button', {name: 'Ban', exact: true}).click();
+  const ban = page.getByRole('button', {name: 'Ban', exact: true});
+  await ban.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(page.getByLabel('Reason', {exact: true})).toHaveValue('Repeated spam');
+  await ban.click();
   await expect(page.getByText('That address is banned', {exact: false})).toContainText('Repeated spam');
-  await page.getByRole('button', {name: 'unban', exact: true}).click();
+  const unban = page.getByRole('button', {name: 'unban', exact: true});
+  await unban.click();
+  await expect(page.getByRole('alert').filter({hasText: '409'})).toBeVisible();
+  await unban.click();
   await expect(page.getByRole('button', {name: 'Ban', exact: true})).toBeVisible();
   const remove = page.getByRole('button', {name: 'Delete user photo'});
   page.once('dialog', (dialog) => dialog.dismiss());
   await remove.click();
+  await expect(page.locator('.user-photo img')).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await remove.click();
+  await expect(page.getByRole('alert').filter({hasText: '502'})).toBeVisible();
   await expect(page.locator('.user-photo img')).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await remove.click();

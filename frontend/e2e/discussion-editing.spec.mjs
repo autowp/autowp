@@ -389,3 +389,44 @@ test('a nested reply survives validation and network errors and appears only und
   await expect(row.locator('#msg79')).toContainText('Confirmed 1988 prototype');
   await expect(page.locator('#msg72 #msg79')).toHaveCount(0);
 });
+
+test('deleting the final message in a forum topic returns the reader to the forum index', async ({page, request}) => {
+  await page.route('**/api/v3/comments?**', (route) =>
+    route.fulfill({json: {items: [{...message, itemId: '57', typeId: 'FORUMS_TYPE_ID'}]}}),
+  );
+  await page.route(/\/api\/v3\/comments\/76(?:\?|$)/u, (route) => {
+    expect(route.request().postDataJSON()).toEqual({deleted: true});
+    return route.fulfill({json: {removed: true, topicDeleted: true}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/forums/topic/57');
+  await page.locator('#msg76').getByRole('button', {name: 'Delete'}).click();
+  await expect(page).toHaveURL(/\/forums$/);
+});
+
+test('a saved reply is recovered from the discussion if the individual comment cannot be loaded', async ({
+  page,
+  request,
+}) => {
+  let reply;
+  await page.route('**/api/v3/comments?**', (route) =>
+    route.fulfill({json: {items: [{...message, authorId: '84', replies: reply ? [reply] : []}]}}),
+  );
+  await page.route('**/api/v3/comments', (route) => {
+    const {parentId, itemId, typeId, message: text} = route.request().postDataJSON();
+    expect(parentId).toBe('76');
+    reply = {...message, parentId, itemId, typeId, text, id: '77'};
+    return route.fulfill({json: {id: '77'}});
+  });
+  await page.route('**/api/v3/comments/77?**', (route) => route.fulfill({status: 503, json: {}}));
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/articles/test-drive');
+  const row = page.locator('#msg76');
+  await row.getByRole('button', {name: 'reply', exact: true}).click();
+  await row.getByRole('textbox', {name: 'Comment'}).fill('Match confirmed in the archive');
+  await row.getByRole('button', {name: 'Send'}).click();
+  await expect(row.locator('#msg77')).toContainText('Match confirmed in the archive');
+  await expect(row.getByRole('textbox')).toHaveCount(0);
+});

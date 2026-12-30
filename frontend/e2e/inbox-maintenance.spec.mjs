@@ -96,6 +96,10 @@ test('a row licence requires its source and keeps both fields available after a 
   const grid = await openInbox(page, request, [inboxPicture('701')]);
   await grid.getByRole('button', {name: 'change', exact: true}).click();
   await grid.getByRole('combobox', {name: 'Licence', exact: true}).selectOption('PICTURE_LICENSE_CC_BY');
+  await grid.getByRole('button', {name: 'What do these mean?'}).last().click();
+  const help = page.getByRole('dialog');
+  await expect(help.getByRole('heading', {name: 'Picture licences'})).toBeVisible();
+  await help.getByRole('button', {name: 'Close', exact: true}).first().click();
   const save = grid.getByRole('button', {name: 'save', exact: true});
   await expect(save).toBeDisabled();
   await grid.getByLabel('Source URL').fill('https://example.test/credits');
@@ -279,4 +283,42 @@ test('crop controls recover after an image failure and resizing an edge preserve
   }
   expect(Number(await width.inputValue())).toBeLessThan(700);
   expect(Number(await height.inputValue())).toBeLessThan(400);
+});
+
+test('dismissing an author suggestion notice keeps both credits and a failed removal can be retried', async ({
+  page,
+  request,
+}) => {
+  const author = 'Ada Photographer';
+  const pictures = ['701', '702'].map((id) => ({
+    ...inboxPicture(id),
+    authorSuggestions: [{itemId: '85', item: {nameHtml: author}}],
+  }));
+  let additions = 0,
+    removals = 0;
+  await page.route(/\/api\/v3\/pictures\/(701|702)\/items(?:\/PICTURE_ITEM_AUTHOR\/85)?$/u, (route) => {
+    if (route.request().method() === 'POST') {
+      if (++additions === 1) return route.fulfill({status: 503, json: {}});
+      return route.fulfill({json: {}});
+    }
+    expect(route.request().method()).toBe('DELETE');
+    if (++removals === 1) return route.fulfill({status: 502, json: {}});
+    return route.fulfill({status: 404, json: {code: 5}});
+  });
+  const grid = await openInbox(page, request, pictures);
+  const suggest = grid.getByRole('button', {name: author, exact: true});
+  await suggest.first().click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(suggest).toHaveCount(2);
+  await suggest.first().click();
+  const notice = grid.locator('.alert').filter({hasText: 'applied to 1 more photos'});
+  await notice.getByRole('button', {name: 'Close'}).click();
+  const remove = grid.getByRole('button', {name: 'remove', exact: true});
+  await expect(remove).toHaveCount(2);
+  await remove.first().click();
+  await expect(page.getByRole('alert').filter({hasText: '502'})).toBeVisible();
+  await expect(remove).toHaveCount(2);
+  await remove.first().click();
+  await expect(remove).toHaveCount(1);
+  await expect(suggest).toHaveCount(1);
 });

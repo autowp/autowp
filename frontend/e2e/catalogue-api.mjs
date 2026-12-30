@@ -169,7 +169,10 @@ export function catalogueResponse(method, url, body) {
             childs: [{catname: 'double-deckers', nameRp: 'car-type-rp/2-floor-bus', childs: []}],
           },
         ],
-        years: [{catname: '2020-25', name: 'mosts/period/2020-25'}],
+        years: [
+          {catname: '', name: 'mosts/period/all-time'},
+          {catname: '2020-25', name: 'mosts/period/2020-25'},
+        ],
       };
     case 'GET /api/v3/vehicle-rankings/items':
       if (url.searchParams.get('language') !== 'en') break;

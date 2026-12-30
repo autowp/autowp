@@ -44,7 +44,8 @@ test('catalogue search combines a parent, empty vehicle type and a nested specif
 test('retrying a network ban and removing it affects only the selected subnet', async ({page, request}) => {
   const subnet = '192.0.2.0/24';
   let attempts = 0,
-    blocked = false;
+    blocked = false,
+    removals = 0;
   await page.route('**/api/v3/traffic/networks', (route) =>
     route.fulfill({
       json: {
@@ -66,6 +67,7 @@ test('retrying a network ban and removing it affects only the selected subnet', 
       blocked = true;
     } else {
       expect(new URL(route.request().url()).searchParams.get('network')).toBe(subnet);
+      if (++removals === 1) return route.fulfill({status: 409, json: {message: 'Network ban changed'}});
       blocked = false;
     }
     return route.fulfill({json: {}});
@@ -78,7 +80,11 @@ test('retrying a network ban and removing it affects only the selected subnet', 
   await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
   await ban.click();
   await expect(row).toContainText('Temporary restriction');
-  await row.getByRole('button', {name: 'unban'}).click();
+  const unban = row.getByRole('button', {name: 'unban'});
+  await unban.click();
+  await expect(page.getByRole('alert').filter({hasText: '409'})).toBeVisible();
+  await expect(row).toContainText('Temporary restriction');
+  await unban.click();
   await expect(ban).toBeEnabled();
 });
 

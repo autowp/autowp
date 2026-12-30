@@ -29,8 +29,10 @@ test('switching map modes clears old markers and a failed photo search can be re
 });
 
 test('a photo cluster at maximum zoom opens individual accessible photo links', async ({page}) => {
+  let attempts = 0;
   await page.route('**/api/v3/map/pictures?**', (route) => {
     const individual = new URL(route.request().url()).searchParams.get('individual');
+    if (individual === 'true' && ++attempts === 1) return route.fulfill({status: 503, json: {}});
     const points =
       individual === 'true'
         ? ['exterior', 'interior'].map((identity) => ({picture: {identity, location, thumb}}))
@@ -39,7 +41,11 @@ test('a photo cluster at maximum zoom opens individual accessible photo links', 
   });
   await openPage(page, '/map?mode=pictures&zoom=18&lat=50&lng=20');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.locator('.map-cluster').getByText('2').click();
+  const cluster = page.locator('.map-cluster').getByText('2');
+  await cluster.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  await cluster.click();
   const popup = page.locator('.leaflet-popup');
   await expect(popup.getByRole('link', {name: /exterior/})).toHaveAttribute('href', '/picture/exterior');
   await expect(popup.getByRole('link', {name: /interior/})).toHaveAttribute('href', '/picture/interior');

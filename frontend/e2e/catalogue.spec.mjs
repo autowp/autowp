@@ -46,7 +46,7 @@ test('category directory displays the vehicle count beside the category link', a
 test('switching a vehicle ranking replaces the model and its measured value', async ({page}) => {
   await openPage(page, '/mosts/fastest');
   await expect(page.getByRole('link', {name: 'Lancia Delta'})).toHaveAttribute('href', '/lancia/delta');
-  await expect(page.getByRole('heading', {name: '215', exact: true})).toBeVisible();
+  await expect(page.getByRole('heading', {name: /^215\s*km\/h$/})).toBeVisible();
   const header = page.locator('.mosts-header');
   await header.getByText('fastest', {exact: true}).filter({visible: true}).click();
   await header.getByRole('link', {name: 'slowest', exact: true}).click();
