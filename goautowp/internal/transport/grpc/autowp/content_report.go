@@ -126,37 +126,8 @@ func (s *Server) CreateContentReport(
 		ReporterID: reporterID,
 		ReporterIP: reporterIP,
 	}
-	if !reporterID.Valid && s.captchaEnabled {
-		if requestID != "" {
-			accepted, lookupErr := s.contentReports.Accepted(ctx, opts)
-			if lookupErr != nil {
-				return nil, status.Error(codes.Internal, lookupErr.Error())
-			}
 
-			if accepted {
-				return &emptypb.Empty{}, nil
-			}
-		}
-
-		if err := validateSubmissionCaptcha(in.GetCaptcha(), reporterIP); err != nil {
-			return nil, err
-		}
-	}
-
-	_, err = s.contentReports.Create(ctx, opts)
-	if errors.Is(err, contentreport.ErrReportAlreadyOpen) {
-		return nil, status.Error(codes.FailedPrecondition, err.Error())
-	}
-
-	if errors.Is(err, contentreport.ErrRequestConflict) {
-		return nil, status.Error(codes.AlreadyExists, err.Error())
-	}
-
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	return &emptypb.Empty{}, nil
+	return s.submitContentReport(ctx, opts, in.GetCaptcha())
 }
 
 func (s *Server) GetContentReports(
@@ -226,6 +197,44 @@ func (s *Server) ResolveContentReport(
 
 	if !ok {
 		return nil, status.Error(codes.FailedPrecondition, "report not open")
+	}
+
+	return &emptypb.Empty{}, nil
+}
+
+func (s *Server) submitContentReport(
+	ctx context.Context,
+	opts contentreport.CreateOptions,
+	captcha string,
+) (*emptypb.Empty, error) {
+	if !opts.ReporterID.Valid && s.captchaEnabled {
+		if opts.RequestID != "" {
+			accepted, lookupErr := s.contentReports.Accepted(ctx, opts)
+			if lookupErr != nil {
+				return nil, status.Error(codes.Internal, lookupErr.Error())
+			}
+
+			if accepted {
+				return &emptypb.Empty{}, nil
+			}
+		}
+
+		if err := validateSubmissionCaptcha(captcha, opts.ReporterIP); err != nil {
+			return nil, err
+		}
+	}
+
+	_, err := s.contentReports.Create(ctx, opts)
+	if errors.Is(err, contentreport.ErrReportAlreadyOpen) {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+
+	if errors.Is(err, contentreport.ErrRequestConflict) {
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	}
+
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 
 	return &emptypb.Empty{}, nil

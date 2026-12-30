@@ -9,6 +9,7 @@ import (
 	"cloud.google.com/go/civil"
 	"github.com/autowp/goautowp/api/pb"
 	"github.com/autowp/goautowp/internal/pictures"
+	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/validation"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/genproto/googleapis/type/date"
@@ -50,6 +51,24 @@ func parseTakenDate(value *date.Date) (takenDate, error) {
 	}
 
 	return takenDate{year: int16(year), month: int8(month), day: int8(day)}, nil
+}
+
+func validatePictureItemUpdate(in *pb.UpdatePictureItemRequest, paths []string) error {
+	for _, path := range paths {
+		switch path {
+		case pictureCropField:
+		case "perspective_id":
+			values := in.GetPictureItem()
+			if values.GetPerspectiveId() < 0 || in.GetExpectedPerspectiveId() < 0 ||
+				values.GetType() != pb.PictureItemType_PICTURE_ITEM_CONTENT {
+				return status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+			}
+		default:
+			return status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+		}
+	}
+
+	return nil
 }
 
 func pictureItemArea(values *pb.PictureCrop) (pictures.PictureItemArea, error) {

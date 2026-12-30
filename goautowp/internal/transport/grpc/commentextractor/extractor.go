@@ -232,66 +232,59 @@ func (state *commentMessageState) message(
 		return nil, fmt.Errorf("commentextractor.message: TypeToProto: %w", err)
 	}
 
-	parentID := util.NullInt64ToScalar(row.ParentID)
-
 	ma, err := commentmapper.ModeratorAttentionToProto(row.ModeratorAttention)
 	if err != nil {
 		return nil, fmt.Errorf("commentextractor.message: ModeratorAttentionToProto: %w", err)
 	}
 
-	authorID := util.NullInt64ToScalar(row.AuthorID)
-
-	content := &pb.CommentMessage{}
-
-	if !row.Deleted || util.Contains(roles, users.RoleCommentsModer) {
-		content.Route = state.routes[row.ID]
-
-		content.UserVote = state.userVote[row.ID]
-		if row.TypeID == schema.CommentMessageTypeIDPictures {
-			if status, ok := state.statuses[row.ItemID]; ok {
-				content.PictureStatus = picturemapper.StatusToProto(status)
-			}
-		}
-
-		if fields.GetText() {
-			content.Text = row.Message
-		}
-
-		if fields.GetVote() {
-			content.Vote = row.Vote
-		}
-
-		if fields.GetPreview() {
-			content.Preview = util.GetTextPreview(
-				row.Message,
-				util.TextPreviewOptions{Maxlines: 1, Maxlength: comments.CommentMessagePreviewLength},
-			)
-		}
+	content := &pb.CommentMessage{
+		Id:                 row.ID,
+		TypeId:             typeID,
+		ItemId:             row.ItemID,
+		ParentId:           util.NullInt64ToScalar(row.ParentID),
+		CreateTime:         timestamppb.New(row.CreatedAt),
+		Deleted:            row.Deleted,
+		ModeratorAttention: ma,
+		IsNew:              state.isNew[row.ID],
+		AuthorId:           util.NullInt64ToScalar(row.AuthorID),
+		IpAddress:          visibleCommentIP(row, canViewIP),
 	}
-
-	ip := visibleCommentIP(row, canViewIP)
-
-	var updateTime *timestamppb.Timestamp
 	if row.UpdatedAt.Valid {
-		updateTime = timestamppb.New(row.UpdatedAt.Time)
+		content.UpdateTime = timestamppb.New(row.UpdatedAt.Time)
 	}
 
-	content.Id = row.ID
-	content.TypeId = typeID
-	content.ItemId = row.ItemID
-	content.ParentId = parentID
-	content.CreateTime = timestamppb.New(row.CreatedAt)
-	content.UpdateTime = updateTime
-
-	content.Deleted = row.Deleted
-	if row.Deleted && row.DeleteDate.Valid && util.Contains(roles, users.RoleCommentsModer) {
+	canModerate := util.Contains(roles, users.RoleCommentsModer)
+	if row.Deleted && row.DeleteDate.Valid && canModerate {
 		content.DeletedAt = timestamppb.New(row.DeleteDate.Time)
 	}
 
-	content.ModeratorAttention = ma
-	content.IsNew = state.isNew[row.ID]
-	content.AuthorId = authorID
-	content.IpAddress = ip
+	if row.Deleted && !canModerate {
+		return content, nil
+	}
+
+	content.Route = state.routes[row.ID]
+	content.UserVote = state.userVote[row.ID]
+
+	if row.TypeID == schema.CommentMessageTypeIDPictures {
+		if status, ok := state.statuses[row.ItemID]; ok {
+			content.PictureStatus = picturemapper.StatusToProto(status)
+		}
+	}
+
+	if fields.GetText() {
+		content.Text = row.Message
+	}
+
+	if fields.GetVote() {
+		content.Vote = row.Vote
+	}
+
+	if fields.GetPreview() {
+		content.Preview = util.GetTextPreview(
+			row.Message,
+			util.TextPreviewOptions{Maxlines: 1, Maxlength: comments.CommentMessagePreviewLength},
+		)
+	}
 
 	return content, nil
 }

@@ -196,86 +196,9 @@ func (s *Repository) Users(
 
 	var row schema.UsersRow
 
-	valuePtrs := []any{
-		&row.ID, &row.Name, &row.Deleted, &row.Identity, &row.LastOnline, &row.Green, &row.SpecsWeight, &row.Img,
-		&row.EMail, &row.TermsVersion,
-		&row.ContactsPublic,
-	}
-
+	columns, valuePtrs := userListColumns(&row, fields)
 	alias := query.UserTableAlias
 	aliasTable := goqu.T(alias)
-
-	columns := []any{
-		aliasTable.Col(schema.UserTableIDColName), aliasTable.Col(schema.UserTableNameColName),
-		aliasTable.Col(
-			schema.UserTableDeletedColName,
-		), aliasTable.Col(schema.UserTableIdentityColName),
-		aliasTable.Col(
-			schema.UserTableLastOnlineColName,
-		), aliasTable.Col(schema.UserTableGreenColName),
-		aliasTable.Col(
-			schema.UserTableSpecsWeightColName,
-		), aliasTable.Col(schema.UserTableImgColName),
-		aliasTable.Col(
-			schema.UserTableEmailColName,
-		), aliasTable.Col(schema.UserTableTermsVersionColName),
-		aliasTable.Col(schema.UserTableContactsPublicColName),
-	}
-
-	if fields.Contacts {
-		valuePtrs = append(valuePtrs, &row.ContactsRevision)
-		columns = append(columns, aliasTable.Col(schema.UserTableContactsRevisionColName))
-	}
-
-	if !fields.ProfileList {
-		valuePtrs = append(valuePtrs, &row.PicturesTotal, &row.SpecsVolume, &row.UUID)
-		columns = append(columns, aliasTable.Col(schema.UserTablePicturesTotalColName),
-			aliasTable.Col(schema.UserTableSpecsVolumeColName), aliasTable.Col(schema.UserTableUUIDColName))
-	}
-
-	if fields.VotesLeft {
-		valuePtrs = append(valuePtrs, &row.VotesLeft)
-		columns = append(columns, aliasTable.Col(schema.UserTableVotesLeftColName))
-	}
-
-	if fields.VotesPerDay {
-		valuePtrs = append(valuePtrs, &row.VotesPerDay)
-		columns = append(columns, aliasTable.Col(schema.UserTableVotesPerDayColName))
-	}
-
-	if fields.Language || !fields.ProfileList {
-		valuePtrs = append(valuePtrs, &row.Language)
-		columns = append(columns, aliasTable.Col(schema.UserTableLanguageColName))
-	}
-
-	if fields.Timezone {
-		valuePtrs = append(valuePtrs, &row.Timezone)
-		columns = append(columns, aliasTable.Col(schema.UserTableTimezoneColName))
-	}
-
-	if fields.RegDate {
-		valuePtrs = append(valuePtrs, &row.RegDate)
-		columns = append(columns, aliasTable.Col(schema.UserTableRegDateColName))
-	}
-
-	if fields.PicturesAdded {
-		valuePtrs = append(valuePtrs, &row.PicturesAdded)
-		columns = append(columns, aliasTable.Col(schema.UserTablePicturesAddedColName))
-	}
-
-	if fields.LastIP {
-		valuePtrs = append(valuePtrs, &row.LastIP)
-		columns = append(
-			columns,
-			aliasTable.Col(schema.UserTableLastIPColName),
-		)
-	}
-
-	if fields.Login {
-		valuePtrs = append(valuePtrs, &row.Login)
-		columns = append(columns, aliasTable.Col(schema.UserTableLoginColName))
-	}
-
 	sqSelect := options.Select(s.db, alias).Select(columns...)
 
 	switch orderBy {
@@ -357,6 +280,72 @@ func (s *Repository) Users(
 	}
 
 	return result, pages, nil
+}
+
+func userListColumns(row *schema.UsersRow, fields UserFields) ([]any, []any) {
+	table := goqu.T(query.UserTableAlias)
+
+	var columns, valuePtrs []any
+
+	add := func(column string, target any) {
+		columns = append(columns, table.Col(column))
+		valuePtrs = append(valuePtrs, target)
+	}
+	add(schema.UserTableIDColName, &row.ID)
+	add(schema.UserTableNameColName, &row.Name)
+	add(schema.UserTableDeletedColName, &row.Deleted)
+	add(schema.UserTableIdentityColName, &row.Identity)
+	add(schema.UserTableLastOnlineColName, &row.LastOnline)
+	add(schema.UserTableGreenColName, &row.Green)
+	add(schema.UserTableSpecsWeightColName, &row.SpecsWeight)
+	add(schema.UserTableImgColName, &row.Img)
+	add(schema.UserTableEmailColName, &row.EMail)
+	add(schema.UserTableTermsVersionColName, &row.TermsVersion)
+	add(schema.UserTableContactsPublicColName, &row.ContactsPublic)
+
+	if fields.Contacts {
+		add(schema.UserTableContactsRevisionColName, &row.ContactsRevision)
+	}
+
+	if !fields.ProfileList {
+		add(schema.UserTablePicturesTotalColName, &row.PicturesTotal)
+		add(schema.UserTableSpecsVolumeColName, &row.SpecsVolume)
+		add(schema.UserTableUUIDColName, &row.UUID)
+	}
+
+	if fields.VotesLeft {
+		add(schema.UserTableVotesLeftColName, &row.VotesLeft)
+	}
+
+	if fields.VotesPerDay {
+		add(schema.UserTableVotesPerDayColName, &row.VotesPerDay)
+	}
+
+	if fields.Language || !fields.ProfileList {
+		add(schema.UserTableLanguageColName, &row.Language)
+	}
+
+	if fields.Timezone {
+		add(schema.UserTableTimezoneColName, &row.Timezone)
+	}
+
+	if fields.RegDate {
+		add(schema.UserTableRegDateColName, &row.RegDate)
+	}
+
+	if fields.PicturesAdded {
+		add(schema.UserTablePicturesAddedColName, &row.PicturesAdded)
+	}
+
+	if fields.LastIP {
+		add(schema.UserTableLastIPColName, &row.LastIP)
+	}
+
+	if fields.Login {
+		add(schema.UserTableLoginColName, &row.Login)
+	}
+
+	return columns, valuePtrs
 }
 
 // ResetDailyVotes computes and applies both values in one statement. Inactive

@@ -16,6 +16,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const parentTranslationPrefix = "translations."
+
 type parentPatch struct {
 	value         *pb.ItemParent
 	catname, kind bool
@@ -75,7 +77,7 @@ func parentEditError(err error) error {
 }
 
 func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*parentPatch, error) {
-	value, previous := in.GetItemParent(), in.GetPrevious()
+	value := in.GetItemParent()
 	paths := in.GetUpdateMask().GetPaths()
 
 	invalid := status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
@@ -83,25 +85,9 @@ func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*p
 		return nil, invalid
 	}
 
-	original := in.GetExpectedRevisions()
-	if previous != nil {
-		if len(original) != 0 || previous.GetItemId() != value.GetItemId() ||
-			previous.GetParentId() != value.GetParentId() {
-			return nil, invalid
-		}
-
-		original = map[string]string{
-			typeField:          util.TextRevision(previous.GetType().String()),
-			parentCatnameField: util.TextRevision(previous.GetCatname()),
-		}
-		for _, name := range previous.GetTranslations() {
-			key := "translations." + name.GetLanguage()
-			if _, duplicate := original[key]; duplicate {
-				return nil, invalid
-			}
-
-			original[key] = util.TextRevision(name.GetName())
-		}
+	original, err := parentExpectedRevisions(in)
+	if err != nil {
+		return nil, err
 	}
 
 	patch := &parentPatch{value: value, original: original}
@@ -119,10 +105,6 @@ func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*p
 	}
 
 	if patch.kind || patch.catname {
-		if patch.kind && original[typeField] == "" || patch.catname && original[parentCatnameField] == "" {
-			return nil, invalid
-		}
-
 		if err := patch.validateMetadata(roles); err != nil {
 			return nil, err
 		}
@@ -141,7 +123,39 @@ func (s *Server) parentPatch(in *pb.UpdateItemParentRequest, roles []string) (*p
 	return patch, nil
 }
 
+func parentExpectedRevisions(in *pb.UpdateItemParentRequest) (map[string]string, error) {
+	previous := in.GetPrevious()
+	if previous == nil {
+		return in.GetExpectedRevisions(), nil
+	}
+
+	value := in.GetItemParent()
+	if len(in.GetExpectedRevisions()) != 0 || previous.GetItemId() != value.GetItemId() ||
+		previous.GetParentId() != value.GetParentId() {
+		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
+	original := map[string]string{
+		typeField:          util.TextRevision(previous.GetType().String()),
+		parentCatnameField: util.TextRevision(previous.GetCatname()),
+	}
+	for _, name := range previous.GetTranslations() {
+		key := parentTranslationPrefix + name.GetLanguage()
+		if _, duplicate := original[key]; duplicate {
+			return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+		}
+
+		original[key] = util.TextRevision(name.GetName())
+	}
+
+	return original, nil
+}
+
 func (p *parentPatch) validateMetadata(roles []string) error {
+	if p.kind && p.original[typeField] == "" || p.catname && p.original[parentCatnameField] == "" {
+		return status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
+	}
+
 	if !slices.Contains(roles, users.RoleCarsModer) {
 		return status.Error(codes.PermissionDenied, grpcerrors.PermissionDeniedMessage)
 	}
@@ -177,7 +191,7 @@ func (p *parentPatch) validateNames(languages []string) error {
 
 	for _, name := range p.value.GetTranslations() {
 		lang := name.GetLanguage()
-		if p.original["translations."+lang] == "" || !slices.Contains(languages, lang) {
+		if p.original[parentTranslationPrefix+lang] == "" || !slices.Contains(languages, lang) {
 			return invalid
 		}
 
@@ -192,7 +206,7 @@ func (p *parentPatch) validateNames(languages []string) error {
 
 		if len(problems) > 0 {
 			for _, problem := range problems {
-				problem.Field = "translations." + lang
+				problem.Field = parentTranslationPrefix + lang
 			}
 
 			return grpcerrors.FieldViolations(problems)
@@ -289,7 +303,7 @@ func (p *parentPatch) updateNames(
 			continue
 		}
 
-		if util.TextRevision(current[lang]) != p.original["translations."+lang] {
+		if util.TextRevision(current[lang]) != p.original[parentTranslationPrefix+lang] {
 			return false, editConflict()
 		}
 

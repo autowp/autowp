@@ -163,18 +163,32 @@ func migrateFormatPages(
 			return errutil.Wrap(ctx.Err(), "publish checkpoint")
 		}
 
-		if !aws.ToBool(page.IsTruncated) || (options.Limit > 0 && scanned >= options.Limit) {
-			return nil
+		more, err := advanceFormatListing(list, page, scanned, options.Limit)
+		if err != nil || !more {
+			return err
 		}
-
-		if aws.ToString(page.NextContinuationToken) == "" ||
-			aws.ToString(page.NextContinuationToken) == aws.ToString(list.ContinuationToken) {
-			return errInventoryOrder
-		}
-
-		list.StartAfter = nil
-		list.ContinuationToken = page.NextContinuationToken
 	}
+}
+
+// advanceFormatListing sets the cursor for the next page, if one is needed.
+func advanceFormatListing(
+	list *s3.ListObjectsV2Input,
+	page *s3.ListObjectsV2Output,
+	scanned, limit uint,
+) (bool, error) {
+	if !aws.ToBool(page.IsTruncated) || (limit > 0 && scanned >= limit) {
+		return false, nil
+	}
+
+	next := aws.ToString(page.NextContinuationToken)
+	if next == "" || next == aws.ToString(list.ContinuationToken) {
+		return false, errInventoryOrder
+	}
+
+	list.StartAfter = nil
+	list.ContinuationToken = page.NextContinuationToken
+
+	return true, nil
 }
 
 func migrateFormatPage(

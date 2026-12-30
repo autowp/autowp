@@ -50,48 +50,9 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 	var id int64
 
 	err := dbtx.Within(ctx, s.db, func(tx *goqu.TxDatabase) error {
-		// Lock the reporter before checking for an open report. This works even
-		// when the first report has not yet been inserted.
-		var reporter int64
+		var err error
 
-		found, err := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
-			Where(schema.UserTableIDCol.Eq(opts.ReporterID.Int64)).ForUpdate(goqu.Wait).ScanValContext(ctx, &reporter)
-		if err != nil {
-			return fmt.Errorf("lock reporter: %w", err)
-		}
-
-		if !found {
-			return sql.ErrNoRows
-		}
-
-		if opts.RequestID != "" {
-			id, err = previousReport(ctx, dbtx.Database(tx), opts)
-			if err != nil || id != 0 {
-				return err
-			}
-		}
-
-		found, err = tx.From(schema.ContentReportTable).Select(schema.ContentReportTableIDCol).
-			Where(schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
-				schema.ContentReportTableEntityIDCol.Eq(opts.EntityID),
-				schema.ContentReportTableReporterIDCol.Eq(reporter),
-				schema.ContentReportTableMessageCol.Eq(opts.Message),
-				schema.ContentReportTableReasonCol.Eq(opts.Reason),
-				schema.ContentReportTableStatusCol.Eq(schema.ContentReportStatusOpen)).
-			Order(schema.ContentReportTableIDCol.Asc()).Limit(1).ScanValContext(ctx, &id)
-		if err != nil {
-			return fmt.Errorf("find open report: %w", err)
-		}
-
-		if found {
-			if opts.RequestID != "" {
-				return ErrReportAlreadyOpen
-			}
-
-			return nil
-		}
-
-		id, err = insertReport(ctx, dbtx.Database(tx), opts)
+		id, err = createUserReport(ctx, tx, opts)
 
 		return err
 	})
@@ -100,6 +61,53 @@ func (s *Repository) Create(ctx context.Context, opts CreateOptions) (int64, err
 	}
 
 	return id, nil
+}
+
+func createUserReport(ctx context.Context, tx *goqu.TxDatabase, opts CreateOptions) (int64, error) {
+	// Lock the reporter before checking for an open report. This works even
+	// when the first report has not yet been inserted.
+	var reporter int64
+
+	found, err := tx.From(schema.UserTable).Select(schema.UserTableIDCol).
+		Where(schema.UserTableIDCol.Eq(opts.ReporterID.Int64)).ForUpdate(goqu.Wait).ScanValContext(ctx, &reporter)
+	if err != nil {
+		return 0, fmt.Errorf("lock reporter: %w", err)
+	}
+
+	if !found {
+		return 0, sql.ErrNoRows
+	}
+
+	if opts.RequestID != "" {
+		id, err := previousReport(ctx, dbtx.Database(tx), opts)
+		if err != nil || id != 0 {
+			return id, err
+		}
+	}
+
+	var id int64
+
+	found, err = tx.From(schema.ContentReportTable).Select(schema.ContentReportTableIDCol).
+		Where(schema.ContentReportTableEntityTypeCol.Eq(opts.EntityType),
+			schema.ContentReportTableEntityIDCol.Eq(opts.EntityID),
+			schema.ContentReportTableReporterIDCol.Eq(reporter),
+			schema.ContentReportTableMessageCol.Eq(opts.Message),
+			schema.ContentReportTableReasonCol.Eq(opts.Reason),
+			schema.ContentReportTableStatusCol.Eq(schema.ContentReportStatusOpen)).
+		Order(schema.ContentReportTableIDCol.Asc()).Limit(1).ScanValContext(ctx, &id)
+	if err != nil {
+		return 0, fmt.Errorf("find open report: %w", err)
+	}
+
+	if found {
+		if opts.RequestID != "" {
+			return 0, ErrReportAlreadyOpen
+		}
+
+		return id, nil
+	}
+
+	return insertReport(ctx, dbtx.Database(tx), opts)
 }
 
 func insertReport(ctx context.Context, db *goqu.Database, opts CreateOptions) (int64, error) {

@@ -458,16 +458,8 @@ func (s *Repository) UpdateMessage(
 			return ErrMessageNotFound
 		}
 
-		if !row.AuthorID.Valid || row.AuthorID.Int64 != byUserID {
-			return ErrNotMessageAuthor
-		}
-
-		if row.Deleted {
-			return ErrMessageIsDeleted
-		}
-
-		if row.ModeratorAttention == schema.CommentMessageModeratorAttentionRequired {
-			return ErrMessageLocked
+		if err := validateMessageAuthorEdit(&row, byUserID); err != nil {
+			return err
 		}
 
 		if row.Message == message {
@@ -496,6 +488,22 @@ func (s *Repository) UpdateMessage(
 	})
 
 	return updated, err
+}
+
+func validateMessageAuthorEdit(row *schema.CommentMessageRow, userID int64) error {
+	if !row.AuthorID.Valid || row.AuthorID.Int64 != userID {
+		return ErrNotMessageAuthor
+	}
+
+	if row.Deleted {
+		return ErrMessageIsDeleted
+	}
+
+	if row.ModeratorAttention == schema.CommentMessageModeratorAttentionRequired {
+		return ErrMessageLocked
+	}
+
+	return nil
 }
 
 type Deletion struct{ Removed, TopicDeleted bool }

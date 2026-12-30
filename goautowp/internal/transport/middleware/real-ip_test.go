@@ -17,16 +17,18 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+type forwardedIPCase struct {
+	name      string
+	peer      string
+	forwarded string
+	want      string
+	internal  bool
+}
+
 func TestSSRForwardedClientIP(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name      string
-		peer      string
-		forwarded string
-		want      string
-		internal  bool
-	}{
+	for _, tc := range []forwardedIPCase{
 		{name: "SSR IPv4", peer: "127.0.0.1", forwarded: "192.0.2.1", want: "192.0.2.1"},
 		{name: "SSR IPv6", peer: "::1", forwarded: "2001:db8::1", want: "2001:db8::1"},
 		{name: "SSR proxy chain", peer: "::1", forwarded: "203.0.113.9, 192.0.2.1, 10.244.0.5", want: "192.0.2.1"},
@@ -53,62 +55,58 @@ func TestSSRForwardedClientIP(t *testing.T) {
 			require.Equal(t, tc.want, rec.Body.String())
 
 			for _, banned := range []bool{false, true} {
-				repository := &fakeBanRepository{banned: banned}
-				checker := NewBanChecker(repository)
-				recorder := &fakeRequestRecorder{}
-				ctx := peer.NewContext(
-					t.Context(),
-					&peer.Peer{Addr: &net.TCPAddr{IP: net.ParseIP(tc.peer), Port: 1000}},
-				)
-				ctx = metadata.NewIncomingContext(ctx, metadata.Pairs("x-forwarded-for", tc.forwarded))
-				info := &grpc.UnaryServerInfo{FullMethod: "/goautowp.Pictures/GetPicture"}
-				resolve := realip.UnaryServerInterceptorOpts(ClientIPOptions("10.244.0.0/16")...)
-				called := false
-
-				_, err := resolve(ctx, nil, info, func(ctx context.Context, req any) (any, error) {
-					ip, ok := realip.FromContext(ctx)
-					require.True(t, ok)
-					require.Equal(t, tc.want, ip.String())
-
-					return BanUnaryServerInterceptor(
-						checker,
-					)(
-						ctx,
-						req,
-						info,
-						func(ctx context.Context, req any) (any, error) {
-							return MonitoringUnaryInterceptor(
-								recorder,
-								&fakeMonitoringAuth{},
-							)(
-								ctx,
-								req,
-								info,
-								func(context.Context, any) (any, error) {
-									called = true
-
-									return nil, nil
-								},
-							)
-						},
-					)
-				})
-				if banned && !tc.internal {
-					require.Equal(t, codes.PermissionDenied, status.Code(err))
-					require.False(t, called)
-					require.Empty(t, recorder.ips)
-				} else {
-					require.NoError(t, err)
-					require.True(t, called)
-					require.Equal(t, []string{tc.want}, recorder.ips)
-				}
-
-				if tc.internal {
-					require.Zero(t, repository.callCount())
-				} else {
-					require.Equal(t, 1, repository.callCount())
-				}
+				checkForwardedGRPC(t, tc, banned)
 			}
 		})
+	}
+}
+
+func checkForwardedGRPC(t *testing.T, tc forwardedIPCase, banned bool) {
+	t.Helper()
+
+	repository := &fakeBanRepository{banned: banned}
+	checker := NewBanChecker(repository)
+	recorder := &fakeRequestRecorder{}
+	ctx := peer.NewContext(
+		t.Context(),
+		&peer.Peer{Addr: &net.TCPAddr{IP: net.ParseIP(tc.peer), Port: 1000}},
+	)
+	ctx = metadata.NewIncomingContext(ctx, metadata.Pairs("x-forwarded-for", tc.forwarded))
+	info := &grpc.UnaryServerInfo{FullMethod: "/goautowp.Pictures/GetPicture"}
+	resolve := realip.UnaryServerInterceptorOpts(ClientIPOptions("10.244.0.0/16")...)
+	called := false
+
+	ban := BanUnaryServerInterceptor(checker)
+	monitor := MonitoringUnaryInterceptor(recorder, &fakeMonitoringAuth{})
+	handler := func(ctx context.Context, req any) (any, error) {
+		called = true
+
+		return req, ctx.Err()
+	}
+
+	response, err := resolve(ctx, "request", info, func(ctx context.Context, req any) (any, error) {
+		ip, ok := realip.FromContext(ctx)
+		require.True(t, ok)
+		require.Equal(t, tc.want, ip.String())
+
+		return ban(ctx, req, info, func(ctx context.Context, req any) (any, error) {
+			return monitor(ctx, req, info, handler)
+		})
+	})
+	if banned && !tc.internal {
+		require.Equal(t, codes.PermissionDenied, status.Code(err))
+		require.False(t, called)
+		require.Empty(t, recorder.ips)
+	} else {
+		require.NoError(t, err)
+		require.True(t, called)
+		require.Equal(t, "request", response)
+		require.Equal(t, []string{tc.want}, recorder.ips)
+	}
+
+	if tc.internal {
+		require.Zero(t, repository.callCount())
+	} else {
+		require.Equal(t, 1, repository.callCount())
 	}
 }

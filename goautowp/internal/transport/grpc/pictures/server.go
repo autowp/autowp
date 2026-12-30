@@ -658,23 +658,12 @@ func (s *Server) UpdatePictureItem(
 		return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
 	}
 
-	var updateCrop, updatePerspective bool
-
-	for _, path := range maskPaths {
-		switch path {
-		case pictureCropField:
-			updateCrop = true
-		case "perspective_id":
-			updatePerspective = true
-
-			if values.GetPerspectiveId() < 0 || in.GetExpectedPerspectiveId() < 0 ||
-				values.GetType() != pb.PictureItemType_PICTURE_ITEM_CONTENT {
-				return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
-			}
-		default:
-			return nil, status.Error(codes.InvalidArgument, grpcerrors.InvalidArgumentMessage)
-		}
+	if err := validatePictureItemUpdate(in, maskPaths); err != nil {
+		return nil, err
 	}
+
+	updateCrop := util.Contains(maskPaths, pictureCropField)
+	updatePerspective := util.Contains(maskPaths, "perspective_id")
 
 	var area pictures.PictureItemArea
 
