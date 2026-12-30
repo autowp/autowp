@@ -4,6 +4,7 @@ import {openPage, test} from './browser.mjs';
 
 test('catalogue opens a brand and links to its recent photographs', async ({page}) => {
   await openPage(page, '/brands');
+  await expect(page.getByRole('button', {name: 'Language English'})).toBeVisible();
   await page
     .getByRole('heading', {name: /Lancia/})
     .getByRole('link', {name: 'Lancia'})

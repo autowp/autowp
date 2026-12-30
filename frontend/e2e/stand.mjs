@@ -2,6 +2,8 @@ import {createServer} from 'node:http';
 
 import {catalogueResponse} from './catalogue-api.mjs';
 
+import {communityResponse} from './community-api.mjs';
+
 const {reqHandler} = await import(new URL('../tmp/ui-build/server/server.mjs', import.meta.url));
 
 const article = {
@@ -34,7 +36,7 @@ createServer(async (req, res) => {
       return res.writeHead(400).end(JSON.stringify({message: 'Invalid JSON'}));
     }
   }
-  const fixture = catalogueResponse(req.method, url, body);
+  const fixture = catalogueResponse(req.method, url, body) ?? communityResponse(req.method, url, body);
   if (fixture !== undefined) return res.end(JSON.stringify(fixture));
   switch (req.method + ' ' + url.pathname) {
     case 'GET /api/v3/articles':

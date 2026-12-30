@@ -92,6 +92,9 @@ export function catalogueResponse(method, url, body) {
     case 'POST /api/v3/picture-items/search':
       if (body?.options?.pictureId === picture.id) return {items: []};
       break;
+    case 'GET /api/v3/moderation/vote-templates':
+    case 'GET /api/v3/pictures/perspectives':
+    case 'GET /api/v3/items/vehicle-types':
     case 'GET /api/v3/catalogue/links':
       return {items: []};
     case 'GET /api/v3/vehicle-rankings/menu':

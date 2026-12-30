@@ -1,0 +1,170 @@
+import {expect} from '@playwright/test';
+
+import {test} from './browser.mjs';
+import {signIn} from './sign-in.mjs';
+
+test.describe.configure({timeout: 75000});
+
+async function openModerator(page, request, path) {
+  await signIn(page, request, path, 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+}
+
+test('a picture moderator can inspect catalogue links, descendants and empty pictures without catalogue edit rights', async ({
+  page,
+  request,
+}) => {
+  const item = {id: '41', itemTypeId: 'ITEM_TYPE_BRAND', nameHtml: 'Lancia', body: 'Test designation'};
+  await page.route('**/api/v3/items/41?**', (route) => route.fulfill({json: item}));
+  await page.route('**/api/v3/catalogue/links?**', (route) =>
+    route.fulfill({json: {items: [{id: '3', name: 'Archive', url: 'https://example.test/archive', type: 'club'}]}}),
+  );
+  await page.route('**/api/v3/items/41/tree?**', (route) =>
+    route.fulfill({json: {...item, childs: [{id: '42', nameHtml: 'Delta', childs: []}]}}),
+  );
+  await page.route('**/api/v3/pictures/search', (route) => route.fulfill({json: {items: []}}));
+  await openModerator(page, request, '/moder/items/item/41');
+  await expect(page.getByText('Test designation')).toBeVisible();
+  const tabs = page.locator('.nav-pills').filter({has: page.getByRole('link', {name: 'Meta', exact: true})});
+  await tabs.getByRole('link', {name: 'Links', exact: true}).click();
+  await expect(page.getByRole('row').filter({hasText: 'Archive'})).toContainText('https://example.test/archive');
+  await expect(page.getByRole('textbox', {name: 'Address'})).toHaveCount(0);
+  await tabs.getByRole('link', {name: 'Tree'}).click();
+  await expect(page.getByRole('link', {name: 'Delta', exact: true})).toHaveAttribute('href', '/moder/items/item/42');
+  await tabs.getByRole('link', {name: 'Pictures'}).click();
+  await expect(page.getByRole('heading', {name: 'No pictures'})).toBeVisible();
+});
+
+test('a moderator creates and deletes a reusable photo vote reason', async ({page, request}) => {
+  await page.route('**/api/v3/moderation/vote-templates', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({json: {items: []}});
+    expect(route.request().postDataJSON()).toEqual({message: 'Image has a watermark', vote: -1});
+    return route.fulfill({json: {id: '73', message: 'Image has a watermark', vote: -1}});
+  });
+  await page.route('**/api/v3/moderation/vote-templates/73', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    return route.fulfill({json: {}});
+  });
+  await openModerator(page, request, '/moder/picture-vote-templates');
+  const submit = page.getByRole('button', {name: 'Submit'});
+  await expect(submit).toBeDisabled();
+  await page.getByLabel('Reason').fill('Image has a watermark');
+  await submit.click();
+  await expect(page.getByText('Image has a watermark', {exact: true})).toBeVisible();
+  await page.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
+});
+
+test('changing complaint and suppression filters resets pagination', async ({page, request}) => {
+  await openModerator(page, request, '/moder/content-reports?page=3');
+  await page.getByLabel('Status', {exact: true}).selectOption({label: 'Accepted'});
+  await expect(page).toHaveURL(/status=CONTENT_REPORT_STATUS_ACCEPTED/);
+  expect(new URL(page.url()).searchParams.has('page')).toBe(false);
+  await page.getByLabel('Content type').selectOption({label: 'Comment'});
+  await expect(page).toHaveURL(/entity_type=CONTENT_REPORT_ENTITY_TYPE_COMMENT/);
+  await page.goto('/moder/gdpr-objections?page=3');
+  await page.getByLabel('Only show entries hit again').check();
+  await expect(page).toHaveURL(/hits_only=1/);
+  expect(new URL(page.url()).searchParams.has('page')).toBe(false);
+});
+
+test('editing a traffic source can be cancelled before saving', async ({page, request}) => {
+  const sources = '/api/v3/traffic/sources';
+  const saves = [];
+  await page.route('**' + sources, (route) => {
+    if (route.request().method() !== 'GET') saves.push(route.request().method());
+    return route.fulfill({json: {items: []}});
+  });
+  await openModerator(page, request, '/moder/traffic?view=sources');
+  await page.getByRole('button', {name: 'Add source'}).click();
+  await page.getByLabel('Identifier').fill('archive-crawler');
+  await page.getByLabel('Name', {exact: true}).fill('Archive crawler');
+  await page.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await expect(page.getByLabel('Identifier')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Add source'}).click();
+  await expect(page.getByLabel('Identifier')).toBeEmpty();
+  expect(saves).toEqual([]);
+});
+
+test('catalogue filtering keeps the unassigned vehicle type while switching list layout', async ({page, request}) => {
+  const item = {id: '42', nameHtml: 'Unclassified bus', itemTypeId: 'ITEM_TYPE_VEHICLE'};
+  await page.route('**/api/v3/items/search', (route) => route.fulfill({json: {items: [item]}}));
+  await openModerator(page, request, '/moder/items');
+  await page.locator('a[href*="vehicle_type_id=empty"]').first().click();
+  await expect(page).toHaveURL(/vehicle_type_id=empty/);
+  await page.getByRole('link', {name: 'List view'}).click();
+  await expect(page.getByRole('link', {name: 'Unclassified bus'})).toHaveAttribute('href', '/moder/items/item/42');
+  const params = new URL(page.url()).searchParams;
+  expect(params.get('vehicle_type_id')).toBe('empty');
+  expect(params.get('list')).toBe('1');
+});
+
+test('creating a person requires a nonblank name and opens the new catalogue entry', async ({page, request}) => {
+  const name = 'Test illustrator';
+  await page.route('**/api/v3/items', (route) => {
+    expect(route.request().postDataJSON().item).toMatchObject({name, itemTypeId: 'ITEM_TYPE_PERSON'});
+    return route.fulfill({json: {id: '73'}});
+  });
+  await page.route('**/api/v3/items/73?**', (route) =>
+    route.fulfill({json: {id: '73', itemTypeId: 'ITEM_TYPE_PERSON', nameHtml: name, nameText: name}}),
+  );
+  await openModerator(page, request, '/moder/items/new?item_type_id=ITEM_TYPE_PERSON');
+  const submit = page.getByRole('button', {name: 'Submit'});
+  await page.getByLabel('Name', {exact: true}).fill('   ');
+  await expect(submit).toBeDisabled();
+  await page.getByLabel('Name', {exact: true}).fill(name);
+  await submit.click();
+  await expect(page.getByRole('heading', {name: new RegExp(name)})).toBeVisible();
+  await expect(page).toHaveURL(/moder\/items\/item\/73$/);
+});
+
+test('the coordinate editor distinguishes zero longitude from a missing coordinate', async ({page, request}) => {
+  const picture = {id: '77', nameHtml: 'Greenwich', point: {latitude: 51, longitude: 1}};
+  let saved;
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/77', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({json: picture});
+    saved = route.request().postDataJSON();
+    return route.fulfill({json: {}});
+  });
+  await openModerator(page, request, '/moder/pictures/77/place');
+  const longitude = page.getByLabel('Longitude');
+  const submit = page.getByRole('button', {name: 'Submit'});
+  await longitude.fill('');
+  await expect(submit).toBeDisabled();
+  await longitude.fill('0');
+  await submit.click();
+  await expect.poll(() => saved).toEqual({point: {latitude: 51, longitude: 0}});
+});
+
+test('rejecting a duplicate suggestion removes the pair from the worklist', async ({page, request}) => {
+  let rejected = false;
+  const destination = {id: '75', identity: 'other', nameHtml: 'Different prototype'};
+  const source = {
+    id: '73',
+    identity: 'original',
+    nameHtml: 'Original design',
+    dfDistances: {items: [{dstPictureId: '75', dstPicture: destination, distance: 19}]},
+  };
+  await page.route('**/api/v3/pictures/search', (route) => route.fulfill({json: {items: rejected ? [] : [source]}}));
+  await page.route('**/api/v3/pictures/73/similar/75', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    rejected = true;
+    return route.fulfill({json: {}});
+  });
+  await openModerator(page, request, '/moder/pictures/similar');
+  await expect(page.getByRole('link', {name: 'Different prototype'})).toHaveAttribute('href', '/picture/other');
+  await page.getByRole('button', {name: 'Not a duplicate'}).click();
+  await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
+  expect(rejected).toBe(true);
+});
+
+test('searching for an author to attach to a photo resets its previous page', async ({page, request}) => {
+  await page.route('**/api/v3/items/search', (route) => route.fulfill({json: {items: []}}));
+  await openModerator(page, request, '/moder/pictures/73/move?show_authors=1&page=3');
+  await page.getByPlaceholder('Type to search …').fill('Giugiaro');
+  await expect(page).toHaveURL(/author_search=Giugiaro/);
+  const params = new URL(page.url()).searchParams;
+  expect(params.get('show_authors')).toBe('1');
+  expect(params.has('page')).toBe(false);
+});

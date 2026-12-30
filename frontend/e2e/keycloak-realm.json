@@ -9,10 +9,12 @@
       "directAccessGrantsEnabled": false,
       "redirectUris": ["https://en.wheelsage.org/*"],
       "webOrigins": ["https://en.wheelsage.org"],
-      "defaultClientScopes": ["profile", "email", "roles", "web-origins"],
+      "defaultClientScopes": ["basic", "profile", "email", "roles", "web-origins"],
       "attributes": {"pkce.code.challenge.method": "S256"}
-    }
+    },
+    {"clientId": "autowp", "bearerOnly": true}
   ],
+  "roles": {"client": {"autowp": [{"name": "moder"}, {"name": "pictures-moder"}]}},
   "users": [
     {
       "username": "ui-reader",
@@ -21,6 +23,16 @@
       "email": "ui-reader@example.test",
       "firstName": "UI",
       "lastName": "Reader",
+      "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
+    },
+    {
+      "username": "ui-moder",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "ui-moder@example.test",
+      "firstName": "UI",
+      "lastName": "Moderator",
+      "clientRoles": {"autowp": ["moder", "pictures-moder"]},
       "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
     }
   ]

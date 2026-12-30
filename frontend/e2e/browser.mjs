@@ -4,7 +4,7 @@ import {mkdir, writeFile} from 'node:fs/promises';
 export async function openPage(page, path) {
   const response = await page.goto(path);
   // Wait for Angular to claim its server-rendered root before clicking links or filling controls.
-  await page.locator('app-root[ng-version]:not([ngh])').waitFor({timeout: 20000});
+  await page.locator('app-root[ng-version]:not([ngh])').waitFor({state: 'attached', timeout: 20000});
   return response;
 }
 
