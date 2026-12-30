@@ -2,7 +2,7 @@ import {defineConfig} from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
-  workers: 1,
+  workers: process.env.CI ? 2 : 1,
   forbidOnly: !!process.env.CI,
   outputDir: './tmp/ui-results',
   reporter: [['list'], ['junit', {outputFile: 'tmp/ui-junit.xml'}]],
