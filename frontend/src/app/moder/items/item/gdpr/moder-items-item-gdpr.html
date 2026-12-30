@@ -50,7 +50,11 @@
           [formField]="suppressAuthorForm.sourceText"
         ></textarea>
       </div>
-      <button type="submit" class="btn btn-danger me-2" [disabled]="suppressAuthorForm().submitting()">
+      <button
+        type="submit"
+        class="btn btn-danger me-2"
+        [disabled]="suppressAuthorForm().submitting() || suppressAuthorForm().invalid()"
+      >
         <ng-container i18n>Confirm suppress author</ng-container>
       </button>
       <button

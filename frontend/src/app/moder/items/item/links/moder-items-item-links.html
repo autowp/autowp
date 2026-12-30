@@ -19,7 +19,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (link of editForm.links; track link().value().id) {
+            @for (link of editForm.links; track link) {
               <tr>
                 <td>
                   <input aria-label="Text" i18n-aria-label type="text" class="form-control" [formField]="link.name" />
