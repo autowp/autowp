@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {gotoPage, snapshotPage, test} from './browser.mjs';
+import {gotoPage, reloadPage, snapshotPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test.use({actionTimeout: 10000});
@@ -66,24 +66,6 @@ test('moving specification values validates the destination and clears the old v
   await move.click();
   await expect(row).toHaveCount(0);
   expect(rows).toEqual([]);
-});
-
-test('clearing an author in specification history retains the vehicle and its editor link', async ({page, request}) => {
-  await page.route('**/api/v3/attrs/attributes', (route) => route.fulfill({json: {items: [attribute]}}));
-  await page.route('**/api/v3/attrs/user-values?**', (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    return route.fulfill({json: {items: params.has('userId') ? [] : [sourceValue]}});
-  });
-  await signIn(page, request, '/account/email');
-  await gotoPage(page, '/cars/attrs-change-log?item_id=42&user_id=84');
-  await page.getByRole('button', {name: 'Clear user filter'}).click();
-  const row = page.getByRole('row').filter({hasText: '2475'});
-  await expect(row).toContainText('Prototype wheelbase');
-  await expect(row.getByRole('link', {name: 'to editor'})).toHaveAttribute(
-    'href',
-    '/cars/specifications-editor?item_id=42&tab=spec',
-  );
-  expect(new URL(page.url()).searchParams.get('item_id')).toBe('42');
 });
 
 test('engine selection expands a family and assigns the chosen child to the vehicle', async ({page, request}) => {
@@ -236,10 +218,18 @@ test('specification conflicts separate the signed-in author’s value and preser
   expect(new Set(filters).size).toBeGreaterThanOrEqual(3);
 });
 
-test('choosing a contributor in specification history retains the selected vehicle', async ({page, request}) => {
+test('a reader filters specification history by contributor, reopens it and clears the filter for the same vehicle', async ({
+  page,
+  request,
+}) => {
   const author = {id: '84', name: 'Test Photographer', identity: 'test-photographer'};
   await page.route('**/api/v3/users?**', (r) => r.fulfill({json: {items: [author]}}));
   await page.route('**/api/v3/users/84?**', (r) => r.fulfill({json: author}));
+  await page.route('**/api/v3/attrs/attributes', (route) => route.fulfill({json: {items: [attribute]}}));
+  await page.route('**/api/v3/attrs/user-values?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({json: {items: params.has('userId') ? [] : [sourceValue]}});
+  });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   await gotoPage(page, '/cars/attrs-change-log?item_id=42');
@@ -250,6 +240,18 @@ test('choosing a contributor in specification history retains the selected vehic
   await expect(field).toHaveValue('Test Photographer');
   const params = new URL(page.url()).searchParams;
   expect(params.get('item_id')).toBe('42');
+  await reloadPage(page);
+  await expect(field).toHaveValue('Test Photographer');
+  await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
+  await page.getByRole('button', {name: 'Clear user filter'}).click();
+  await expect(page).not.toHaveURL(/user_id=/);
+  const row = page.getByRole('row').filter({hasText: '2475'});
+  await expect(row).toContainText('Prototype wheelbase');
+  await expect(row.getByRole('link', {name: 'to editor'})).toHaveAttribute(
+    'href',
+    '/cars/specifications-editor?item_id=42&tab=spec',
+  );
+  expect(new URL(page.url()).searchParams.get('item_id')).toBe('42');
 });
 
 test('a contributor opens the inbox at the latest date and browses both adjacent days', async ({page, request}) => {

@@ -78,24 +78,6 @@ test('changing complaint and suppression filters resets pagination', async ({pag
   expect(new URL(page.url()).searchParams.has('page')).toBe(false);
 });
 
-test('editing a traffic source can be cancelled before saving', async ({page, request}) => {
-  const sources = '/api/v3/traffic/sources';
-  const saves = [];
-  await page.route('**' + sources, (route) => {
-    if (route.request().method() !== 'GET') saves.push(route.request().method());
-    return route.fulfill({json: {items: []}});
-  });
-  await openModerator(page, request, '/moder/traffic?view=sources');
-  await page.getByRole('button', {name: 'Add source'}).click();
-  await page.getByLabel('Identifier').fill('archive-crawler');
-  await page.getByLabel('Name', {exact: true}).fill('Archive crawler');
-  await page.getByRole('button', {name: 'Cancel', exact: true}).click();
-  await expect(page.getByLabel('Identifier')).toHaveCount(0);
-  await page.getByRole('button', {name: 'Add source'}).click();
-  await expect(page.getByLabel('Identifier')).toBeEmpty();
-  expect(saves).toEqual([]);
-});
-
 test('catalogue filtering keeps the unassigned vehicle type while switching list layout', async ({page, request}) => {
   const item = {
     id: '42',
@@ -157,28 +139,6 @@ test('the coordinate editor distinguishes zero longitude from a missing coordina
   await expect.poll(() => saved).toEqual({point: {latitude: 51, longitude: 0}});
 });
 
-test('rejecting a duplicate suggestion removes the pair from the worklist', async ({page, request}) => {
-  let rejected = false;
-  const destination = {id: '75', identity: 'other', nameHtml: 'Different prototype'};
-  const source = {
-    id: '73',
-    identity: 'original',
-    nameHtml: 'Original design',
-    dfDistances: {items: [{dstPictureId: '75', dstPicture: destination, distance: 19}]},
-  };
-  await page.route('**/api/v3/pictures/search', (route) => route.fulfill({json: {items: rejected ? [] : [source]}}));
-  await page.route('**/api/v3/pictures/73/similar/75', (route) => {
-    expect(route.request().method()).toBe('DELETE');
-    rejected = true;
-    return route.fulfill({json: {}});
-  });
-  await openModerator(page, request, '/moder/pictures/similar');
-  await expect(page.getByRole('link', {name: 'Different prototype'})).toHaveAttribute('href', '/picture/other');
-  await page.getByRole('button', {name: 'Not a duplicate'}).click();
-  await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
-  expect(rejected).toBe(true);
-});
-
 test('searching for an author to attach to a photo resets its previous page', async ({page, request}) => {
   await page.route('**/api/v3/items/search', (route) => route.fulfill({json: {items: []}}));
   await openModerator(page, request, '/moder/pictures/73/move?show_authors=1&page=3');
@@ -189,7 +149,10 @@ test('searching for an author to attach to a photo resets its previous page', as
   expect(params.has('page')).toBe(false);
 });
 
-test('a moderator creates, renames and removes a traffic source with its network rules', async ({page, request}) => {
+test('a moderator discards a traffic source draft, then creates, renames and removes the source', async ({
+  page,
+  request,
+}) => {
   let source;
   let deletes = 0;
   await page.route('**/api/v3/traffic/sources', (route) => {
@@ -197,6 +160,8 @@ test('a moderator creates, renames and removes a traffic source with its network
       const body = route.request().postDataJSON();
       expect(body.networks).toEqual(['192.0.2.0/24', '198.51.100.0/24']);
       source = {...body, count: 0, addresses: 0, bans: []};
+    } else {
+      expect(route.request().method()).toBe('GET');
     }
     return route.fulfill({json: {items: source ? [source] : []}});
   });
@@ -212,6 +177,14 @@ test('a moderator creates, renames and removes a traffic source with its network
   });
   await openModerator(page, request, '/moder/traffic?view=sources');
   await page.getByRole('button', {name: 'Add source'}).click();
+  await page.getByLabel('Identifier').fill('archive-crawler');
+  await page.getByLabel('Name', {exact: true}).fill('Archive crawler');
+  await page.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await expect(page.getByLabel('Identifier')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Add source'}).click();
+  await expect(page.getByLabel('Identifier')).toBeEmpty();
+  await expect(page.getByLabel('Name', {exact: true})).toBeEmpty();
+  expect(source).toBeUndefined();
   await page.getByLabel('Identifier').fill('archive');
   await page.getByLabel('Name', {exact: true}).fill('Archive reader');
   await page.getByLabel(/CIDR networks/).fill('192.0.2.0/24\n\n198.51.100.0/24');
@@ -259,17 +232,31 @@ test('resolving a reported comment retains its direct link and shows the saved r
   await expect(row.getByLabel('Resolution note')).toHaveCount(0);
 });
 
-test('the duplicate finder narrows matches to a selected brand and clears the previous page', async ({
+test('a moderator checks a brand for duplicates, then clears the filter and dismisses an unrelated pair', async ({
   page,
   request,
 }) => {
+  let rejected = false;
+  const destination = {id: '75', identity: 'other', nameHtml: 'Different prototype'};
+  const source = {
+    id: '73',
+    identity: 'original',
+    nameHtml: 'Original design',
+    dfDistances: {items: [{dstPictureId: '75', dstPicture: destination, distance: 19}]},
+  };
   const scopes = [];
   await page.route('**/api/v3/items/search', (route) =>
     route.fulfill({json: {items: [{id: '41', nameText: 'Lancia', nameHtml: 'Lancia'}]}}),
   );
   await page.route('**/api/v3/pictures/search', (route) => {
-    scopes.push(route.request().postDataJSON().options.pictureItem?.itemParentCacheAncestor?.parentId);
-    return route.fulfill({json: {items: []}});
+    const brandId = route.request().postDataJSON().options.pictureItem?.itemParentCacheAncestor?.parentId;
+    scopes.push(brandId);
+    return route.fulfill({json: {items: brandId || rejected ? [] : [source]}});
+  });
+  await page.route('**/api/v3/pictures/73/similar/75', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    rejected = true;
+    return route.fulfill({json: {}});
   });
   await openModerator(page, request, '/moder/pictures/similar?brand_id=31&page=3');
   const brand = page.getByRole('combobox', {name: 'Brand'});
@@ -279,10 +266,15 @@ test('the duplicate finder narrows matches to a selected brand and clears the pr
   await expect(page).toHaveURL(/brand_id=41/);
   expect(new URL(page.url()).searchParams.has('page')).toBe(false);
   await expect.poll(() => scopes.at(-1)).toBe('41');
+  await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
   await page.locator('.similarity-filter').getByRole('button').click();
   await expect(page).toHaveURL(/\/moder\/pictures\/similar$/);
   await expect(brand).toBeEmpty();
   await expect.poll(() => scopes.at(-1)).toBeUndefined();
+  await expect(page.getByRole('link', {name: 'Different prototype'})).toHaveAttribute('href', '/picture/other');
+  await page.getByRole('button', {name: 'Not a duplicate'}).click();
+  await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
+  expect(rejected).toBe(true);
 });
 
 test('an engine moderator retries its vehicle list and opens the correct metadata editor', async ({page, request}) => {
