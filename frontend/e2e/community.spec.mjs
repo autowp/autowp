@@ -15,11 +15,16 @@ test('achievement descriptions survive an unavailable counter and Refresh restor
 });
 
 test('donation history retries locally and shows the sum and purpose', async ({page}) => {
-  await openPage(page, '/donate/log');
-  await page.route('**/api/v3/donations/transactions*', (route) =>
-    route.fulfill({json: {items: [{sum: 12345, currency: 'EUR', purpose: 'Storage disks', userId: '0'}]}}),
-  );
-  await page.getByRole('button', {name: 'Refresh'}).click();
+  let available = false;
+  await page.route('**/api/v3/donations/transactions*', (route) => {
+    if (!available) return route.fulfill({status: 503, json: {message: 'Donations unavailable'}});
+    return route.fulfill({json: {items: [{sum: 12345, currency: 'EUR', purpose: 'Storage disks', userId: '0'}]}});
+  });
+  await Promise.all([page.waitForResponse('**/api/v3/donations/transactions*'), openPage(page, '/donate/log')]);
+  const refresh = page.getByRole('button', {name: 'Refresh'});
+  await expect(refresh).toBeVisible();
+  available = true;
+  await refresh.click();
   await expect(page.getByRole('row').filter({hasText: 'Storage disks'})).toContainText('123.45');
 });
 

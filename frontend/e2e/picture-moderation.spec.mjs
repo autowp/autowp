@@ -1,33 +1,8 @@
 import {expect} from '@playwright/test';
 
 import {test} from './browser.mjs';
+import {image, inboxPicture} from './photo-fixtures.mjs';
 import {signIn} from './sign-in.mjs';
-
-const image = {src: '/favicons/favicon-32x32.png', width: 1600, height: 900, filesize: 40000};
-
-function inboxPicture(id) {
-  return {
-    id,
-    identity: 'test-' + id,
-    nameText: 'Test photo ' + id,
-    nameHtml: 'Test photo ' + id,
-    width: 1600,
-    height: 900,
-    image,
-    thumbMedium: image,
-    ownerId: '0',
-    status: 'PICTURE_STATUS_INBOX',
-    license: 'PICTURE_LICENSE_ALL_RIGHTS_RESERVED',
-    sourceUrl: '',
-    copyrights: '',
-    specialName: '',
-    ipAddress: '',
-    authorSuggestions: [],
-    pictureItems: {items: []},
-    rights: {crop: true},
-    path: [],
-  };
-}
 
 test('a Keycloak moderator filters pictures, saves a crop and reopens it after reload', async ({page, request}) => {
   test.setTimeout(90000);
@@ -121,4 +96,190 @@ test('a Keycloak user applies a batch licence only to pictures already uploaded'
   await expect(apply).toBeEnabled();
   expect(updated).toEqual(['701', '702']);
   await expect(grid.locator('app-license-badge').nth(2)).toContainText('All rights reserved', {ignoreCase: true});
+});
+
+test('saving photo credits and title independently preserves the pending licence source', async ({page, request}) => {
+  const picture = {...inboxPicture('731'), takenDate: {year: 1980, month: 3, day: 1}};
+  const patches = [];
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/731', (route) => {
+    if (route.request().method() === 'PATCH') {
+      patches.push(route.request().postDataJSON());
+      return route.fulfill({json: {}});
+    }
+    return route.fulfill({json: {...picture, copyrightsTextId: 77}});
+  });
+  await signIn(page, request, '/moder/pictures/731', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const source = page.getByLabel('Source', {exact: true});
+  await source.fill('https://example.test/credits');
+  await page.getByLabel('Special name').fill('Factory archive');
+  await page
+    .locator('form')
+    .filter({has: page.getByLabel('Special name')})
+    .getByRole('button', {name: 'Submit'})
+    .click();
+  const credits = page.locator('.card').filter({has: page.locator('app-markdown-edit')});
+  await credits.locator('textarea').fill('Photo by the museum');
+  await credits.getByRole('button', {name: 'Submit'}).click();
+  await expect(credits.getByRole('link', {name: 'History'})).toHaveAttribute('href', '/info/text/77');
+  await expect(source).toHaveValue('https://example.test/credits');
+  await page.locator('.card').filter({has: source}).getByRole('button', {name: 'Submit'}).click();
+  await expect
+    .poll(() => patches)
+    .toEqual([
+      {specialName: 'Factory archive'},
+      {copyrights: 'Photo by the museum'},
+      {sourceUrl: 'https://example.test/credits'},
+    ]);
+});
+
+test('the owner can credit a public photo and subscribe to its discussion', async ({page, request}) => {
+  const picture = {
+    ...inboxPicture('9007199254740997'),
+    identity: 'tx7abc',
+    ownerId: '41',
+    status: 'PICTURE_STATUS_ACCEPTED',
+    license: 'PICTURE_LICENSE_UNKNOWN',
+    previewLarge: image,
+    votes: {positive: 0, negative: 0, value: 0},
+  };
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/9007199254740997', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      license: 'PICTURE_LICENSE_CC0',
+      sourceUrl: 'https://example.test/credits',
+    });
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/api/v3/pictures/9007199254740997/votes/me', (route) => {
+    expect(route.request().postDataJSON()).toEqual({value: 1});
+    return route.fulfill({json: {positive: 1, negative: 0, value: 1}});
+  });
+  await page.route('**/subscription', (route) => route.fulfill({json: {}}));
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/picture/tx7abc');
+  await page.locator('#picture-fill-license').selectOption('PICTURE_LICENSE_CC0');
+  await page.getByLabel('Source URL', {exact: true}).fill('https://example.test/credits');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page.locator('#picture-fill-license')).toHaveCount(0);
+  await page
+    .locator('button')
+    .filter({has: page.locator('.vote-up')})
+    .click();
+  await expect(page.locator('.vote-up')).toHaveClass(/thumbs-up-fill/);
+  await page
+    .locator('button')
+    .filter({has: page.locator('.bi-envelope-open')})
+    .click();
+  await expect(page.locator('app-picture button .bi-envelope')).toBeVisible();
+});
+
+test('a photo moderator can remove an author and restore the same person through the recent-item action', async ({
+  page,
+  request,
+}) => {
+  const photographer = {id: '85', itemTypeId: 'ITEM_TYPE_PERSON', nameHtml: 'Ada Photographer'};
+  const photo = {...inboxPicture('731'), rights: {move: true}};
+  const relation = {pictureId: '731', itemId: '85', item: photographer, type: 'PICTURE_ITEM_AUTHOR'};
+  let linked = false;
+  await page.route('**/api/v3/items/search', (route) => route.fulfill({json: {items: [photographer]}}));
+  await page.route('**/api/v3/items/85?**', (route) => route.fulfill({json: photographer}));
+  await page.route('**/api/v3/pictures/lookup', (route) =>
+    route.fulfill({json: {...photo, pictureItems: {items: linked ? [relation] : []}}}),
+  );
+  await page.route('**/api/v3/pictures/731/items', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({itemId: '85', type: 'PICTURE_ITEM_AUTHOR'});
+    linked = true;
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/api/v3/pictures/731/items/PICTURE_ITEM_AUTHOR/85', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    linked = false;
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731/move?show_authors=1', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('button', {name: 'Ada Photographer'}).click();
+  await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
+  const row = page.getByRole('row').filter({has: page.getByRole('link', {name: 'Ada Photographer'})});
+  await row.getByRole('button', {name: 'Delete'}).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', {name: /add to \(author\).*Ada Photographer/}).click();
+  await expect(row).toBeVisible();
+});
+
+test('changing photo moderation status can be retried after failure and restored from the deletion queue', async ({
+  page,
+  request,
+}) => {
+  const picture = {...inboxPicture('731'), rights: {accept: true, unaccept: true, delete: true, restore: true}};
+  const attempts = [];
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/731', (route) => {
+    const {status} = route.request().postDataJSON();
+    attempts.push(status);
+    if (attempts.length === 1) return route.fulfill({status: 503, json: {message: 'Change unavailable'}});
+    picture.status = status;
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const panel = page
+    .locator('.card')
+    .filter({has: page.locator('.badge')})
+    .filter({hasText: /Not accepted|In delete queue|Accepted/});
+  await panel.getByRole('button', {name: 'Accept', exact: true}).click();
+  await expect.poll(() => attempts.length).toBe(1);
+  await panel.getByRole('button', {name: 'Accept', exact: true}).click();
+  await panel.getByRole('button', {name: 'Revoke acceptance'}).click();
+  await panel.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect(panel.getByText('In delete queue', {exact: true})).toBeVisible();
+  await panel.getByRole('button', {name: 'Restore', exact: true}).click();
+  await expect(panel.getByRole('button', {name: 'Accept', exact: true})).toBeVisible();
+  expect(attempts).toEqual([
+    'PICTURE_STATUS_ACCEPTED',
+    'PICTURE_STATUS_ACCEPTED',
+    'PICTURE_STATUS_INBOX',
+    'PICTURE_STATUS_REMOVING',
+    'PICTURE_STATUS_INBOX',
+  ]);
+});
+
+test('photo moderation quick filters combine comments, missing links and a valid lower date bound', async ({
+  page,
+  request,
+}) => {
+  let search;
+  const picture = inboxPicture('731');
+  await page.route('**/api/v3/pictures/search', (route) => {
+    search = route.request().postDataJSON();
+    return route.fulfill({json: {items: search.options.commentTopic?.messagesGtZero ? [picture] : []}});
+  });
+  await signIn(page, request, '/moder/pictures?page=3', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.locator('.nav-pills').getByRole('link', {name: 'Comments', exact: true}).click();
+  await expect(page.locator('app-thumbnail')).toContainText(picture.nameText);
+  await page.getByRole('link', {name: 'Not linked', exact: true}).click();
+  await page.getByRole('link', {name: 'With coordinates', exact: true}).click();
+  const date = page.getByLabel('Added from (date)');
+  await date.fill('2026-02-30');
+  await date.press('Tab');
+  await expect(date).toHaveAttribute('aria-invalid', 'true');
+  await date.fill('2026-02-28');
+  await date.press('Tab');
+  await expect(page).toHaveURL(/added_from=2026-02-28/);
+  await expect
+    .poll(() => search)
+    .toMatchObject({
+      page: 1,
+      order: 'ORDER_COMMENTS',
+      options: {
+        addedFrom: {year: 2026, month: 2, day: 28},
+        commentTopic: {messagesGtZero: true},
+        hasNoPictureItem: true,
+        hasPoint: true,
+      },
+    });
 });

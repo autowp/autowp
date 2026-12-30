@@ -78,3 +78,29 @@ test('a public profile links to the award in the achievement directory', async (
   await expect(page.getByRole('heading', {name: 'Bronze Picture Inspector'})).toBeVisible();
   await expect(page).toHaveURL(/achievements#picture-inspector-bronze$/);
 });
+
+test('brand chronology filters vehicles by type and identifies an empty category', async ({page}) => {
+  await openPage(page, '/lancia/cars/cars');
+  await expect(page.getByRole('heading', {name: 'Lancia Delta', exact: true})).toBeVisible();
+  await expect(page.locator('app-catalogue-list-item a[href="/lancia/delta/specifications"]')).toBeVisible();
+  await page.getByRole('link', {name: /Trucks 0/}).click();
+  await expect(page).toHaveURL(/\/lancia\/cars\/trucks/);
+  await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
+  await expect(page.locator('app-catalogue-list-item')).toHaveCount(0);
+});
+
+test('recent brand photos without a catalogue path still open the individual picture', async ({page}) => {
+  await openPage(page, '/lancia/recent');
+  await expect(page.getByRole('heading', {name: 'Latest pictures of Lancia'})).toBeVisible();
+  const link = page.locator('app-thumbnail a[href="/picture/tx7abc"]').first();
+  await link.click();
+  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
+});
+
+for (const scope of ['/lancia/delta/pictures', '/lancia/delta/exact/pictures']) {
+  test(scope + ' preserves the vehicle scope on thumbnail links', async ({page}) => {
+    await openPage(page, scope);
+    await expect(page.getByRole('heading', {name: /All pictures of Lancia Delta/})).toBeVisible();
+    await expect(page.locator('app-thumbnail a').first()).toHaveAttribute('href', scope + '/tx7abc');
+  });
+}

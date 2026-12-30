@@ -55,7 +55,7 @@ export async function signIn(page, request, path, username = 'ui-reader') {
           name: identity,
           route: ['/users', identity],
           contacts: [],
-          contactsRevision: 'initial',
+          contactsRevision: '1',
           contactsPublic: false,
           specsWeight: 1,
           language: 'en',

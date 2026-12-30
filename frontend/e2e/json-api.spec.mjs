@@ -11,7 +11,7 @@ test('article list renders on the server and opens the article without fetching 
   expect(document.status()).toBe(200);
   const serverTitle = await page.evaluate(
     (html) => {
-      const rendered = new DOMParser().parseFromString(html, 'text/html');
+      const rendered = new globalThis.DOMParser().parseFromString(html, 'text/html');
       return rendered.querySelector('a[href="/articles/test-drive"]')?.textContent.trim();
     },
     await document.text(),

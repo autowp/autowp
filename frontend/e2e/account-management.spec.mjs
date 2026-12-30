@@ -100,3 +100,105 @@ test('conflict filters reset the previous page and display an empty result', asy
   await expect(page).toHaveURL(/specs-conflicts\?filter=-1$/);
   await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
 });
+
+test('profile contact and notification controls update independently of each other', async ({page, request}) => {
+  await page.route('**/api/v3/users/84/preferences', (route) =>
+    route.fulfill({json: {blacklist: false, blockedByTarget: false, disableCommentsNotifications: false}}),
+  );
+  await page.route('**/api/v3/contacts/84', (route) => route.fulfill({json: {}}));
+  await page.route('**/api/v3/contacts', (route) => {
+    expect(route.request().postDataJSON()).toEqual({contactUserId: '84'});
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/api/v3/users/84/comment-notifications', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/users/test-photographer');
+  await page.getByRole('button', {name: 'Add to contacts'}).click();
+  await expect(page.getByRole('button', {name: 'Remove from contacts'})).toBeVisible();
+  await page.getByRole('button', {name: 'Disable comments notifications'}).click();
+  await expect(page.getByRole('button', {name: 'Enable comments notifications'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Remove from contacts'})).toBeEnabled();
+});
+
+test('retrying a personal message keeps its draft and reuses the initial request ID', async ({page, request}) => {
+  await page.route('**/api/v3/users/84/preferences', (route) =>
+    route.fulfill({json: {blacklist: false, blockedByTarget: false, disableCommentsNotifications: false}}),
+  );
+  const attempts = [];
+  await page.route('**/api/v3/messaging/messages', (route) => {
+    attempts.push(route.request().postDataJSON());
+    return attempts.length === 1
+      ? route.fulfill({status: 503, json: {message: 'Temporary failure'}})
+      : route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/users/test-photographer');
+  await page.getByRole('button', {name: 'Send personal message'}).click();
+  const dialog = page.getByRole('dialog'),
+    send = dialog.getByRole('button', {name: 'send', exact: true});
+  await expect(send).toBeDisabled();
+  await dialog.getByLabel('Message', {exact: true}).fill('  Who photographed the prototype?  ');
+  await send.click();
+  await expect.poll(() => attempts.length).toBe(1);
+  await expect(dialog.getByLabel('Message', {exact: true})).toHaveValue('  Who photographed the prototype?  ');
+  await send.click();
+  await expect(dialog).toHaveCount(0);
+  expect(attempts[0]).toMatchObject({
+    message: {toUserId: '84', text: 'Who photographed the prototype?'},
+    requestId: expect.any(String),
+  });
+  expect(attempts[1]).toEqual(attempts[0]);
+});
+
+test('saving social contacts advances the revision for the next visibility change', async ({page, request}) => {
+  const patches = [];
+  await page.route('**/api/v3/users/41?**', (route) => {
+    patches.push({
+      revision: new URL(route.request().url()).searchParams.get('expectedContactsRevision'),
+      body: route.request().postDataJSON(),
+    });
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/profile');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const editor = page.locator('app-account-contacts-editor');
+  await editor.getByRole('button', {name: 'Add profile'}).click();
+  await editor.getByLabel('link or username').fill('https://t.me/photographer');
+  const save = editor.getByRole('button', {name: 'send'});
+  await save.click();
+  await expect(page.getByText('Data saved', {exact: true})).toBeVisible();
+  await editor.getByRole('checkbox').check();
+  await save.click();
+  await expect.poll(() => patches.length).toBe(2);
+  expect(patches[0]).toMatchObject({revision: '1', body: {contacts: [{platform: 'USER_CONTACT_PLATFORM_TELEGRAM'}]}});
+  expect(patches[1]).toEqual({revision: '2', body: {contactsPublic: true}});
+});
+
+test('a failed avatar upload preserves the pending timezone setting', async ({page, request}) => {
+  await page.route('**/api/v3/timezones', (route) => route.fulfill({json: {timezones: ['UTC', 'Europe/Rome']}}));
+  await page.route('**/api/user/41/photo', (route) =>
+    route.fulfill({status: 400, json: {invalid_params: {photo: {format: 'Unsupported picture format'}}}}),
+  );
+  let patch;
+  await page.route('**/api/v3/users/41', (route) => {
+    patch = route.request().postDataJSON();
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/profile');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const zone = page.getByLabel('Timezone');
+  await zone.selectOption('Europe/Rome');
+  await page
+    .getByLabel('Photo', {exact: true})
+    .setInputFiles({name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('invalid')});
+  await expect(page.getByText('Unsupported picture format')).toBeVisible();
+  await expect(zone).toHaveValue('Europe/Rome');
+  await page.locator('form').filter({has: zone}).getByRole('button', {name: 'send'}).click();
+  await expect(page.getByText('Data saved', {exact: true})).toBeVisible();
+  expect(patch).toEqual({timezone: 'Europe/Rome'});
+});

@@ -1,0 +1,46 @@
+import {expect} from '@playwright/test';
+
+import {openPage, test} from './browser.mjs';
+
+const location = {latitude: 50, longitude: 20};
+const thumb = {src: '/favicons/favicon-32x32.png', width: 32, height: 32};
+
+test('switching map modes clears old markers and a failed photo search can be retried', async ({page}) => {
+  let failed = false;
+  await page.route('**/api/v3/map/objects?**', (route) => {
+    expect(new URL(route.request().url()).searchParams.get('language')).toBe('en');
+    return route.fulfill({json: {points: [{name: 'Transport museum', url: '/museum', location}]}});
+  });
+  await page.route('**/api/v3/map/pictures?**', (route) => {
+    if (!failed) {
+      failed = true;
+      return route.fulfill({status: 503, json: {message: 'Map temporarily unavailable'}});
+    }
+    return route.fulfill({json: {points: [{picture: {identity: 'museum-exterior', location, thumb}}]}});
+  });
+  await openPage(page, '/map');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.locator('.leaflet-marker-icon').click();
+  await expect(page.getByRole('heading', {name: 'Transport museum'})).toBeVisible();
+  await page.getByRole('link', {name: 'Pictures', exact: true}).and(page.locator('.btn')).click();
+  await expect(page.locator('.leaflet-marker-icon')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Refresh', exact: true}).click();
+  await expect(page.locator('.map-picture-marker')).toHaveAttribute('href', '/picture/museum-exterior');
+});
+
+test('a photo cluster at maximum zoom opens individual accessible photo links', async ({page}) => {
+  await page.route('**/api/v3/map/pictures?**', (route) => {
+    const individual = new URL(route.request().url()).searchParams.get('individual');
+    const points =
+      individual === 'true'
+        ? ['exterior', 'interior'].map((identity) => ({picture: {identity, location, thumb}}))
+        : [{cluster: {count: 2, location}}];
+    return route.fulfill({json: {points}});
+  });
+  await openPage(page, '/map?mode=pictures&zoom=18&lat=50&lng=20');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.locator('.map-cluster').getByText('2').click();
+  const popup = page.locator('.leaflet-popup');
+  await expect(popup.getByRole('link', {name: /exterior/})).toHaveAttribute('href', '/picture/exterior');
+  await expect(popup.getByRole('link', {name: /interior/})).toHaveAttribute('href', '/picture/interior');
+});

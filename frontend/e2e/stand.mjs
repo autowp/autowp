@@ -1,7 +1,6 @@
 import {createServer} from 'node:http';
 
 import {catalogueResponse} from './catalogue-api.mjs';
-
 import {communityResponse} from './community-api.mjs';
 
 const {reqHandler} = await import(new URL('../tmp/ui-build/server/server.mjs', import.meta.url));

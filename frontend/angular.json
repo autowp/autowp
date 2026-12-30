@@ -219,6 +219,8 @@
               "*.jsonc",
               "src/**/*.json",
               "*.mjs",
+              "e2e/**/*.mjs",
+              "e2e/**/*.json",
               "scripts/**/*.mjs",
               "tools/**/*.mjs"
             ]

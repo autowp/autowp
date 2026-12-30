@@ -178,3 +178,67 @@ test('searching for an author to attach to a photo resets its previous page', as
   expect(params.get('show_authors')).toBe('1');
   expect(params.has('page')).toBe(false);
 });
+
+test('a moderator creates, renames and removes a traffic source with its network rules', async ({page, request}) => {
+  let source;
+  await page.route('**/api/v3/traffic/sources', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      expect(body.networks).toEqual(['192.0.2.0/24', '198.51.100.0/24']);
+      source = {...body, count: 0, addresses: 0, bans: []};
+    }
+    return route.fulfill({json: {items: source ? [source] : []}});
+  });
+  await page.route('**/api/v3/traffic/sources/archive', (route) => {
+    if (route.request().method() === 'DELETE') source = undefined;
+    else {
+      expect(route.request().method()).toBe('PATCH');
+      source = {...source, ...route.request().postDataJSON()};
+    }
+    return route.fulfill({json: {}});
+  });
+  await openModerator(page, request, '/moder/traffic?view=sources');
+  await page.getByRole('button', {name: 'Add source'}).click();
+  await page.getByLabel('Identifier').fill('archive');
+  await page.getByLabel('Name', {exact: true}).fill('Archive reader');
+  await page.getByLabel(/CIDR networks/).fill('192.0.2.0/24\n\n198.51.100.0/24');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  const row = page.getByRole('row').filter({hasText: 'Archive reader'});
+  await row.getByRole('button', {name: 'Edit'}).click();
+  await page.getByLabel('Name', {exact: true}).fill('Historical archive');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  const renamed = page.getByRole('row').filter({hasText: 'Historical archive'});
+  await renamed.getByRole('button', {name: 'Delete', exact: true}).click();
+  await renamed.getByRole('button', {name: 'Confirm deletion'}).click();
+  await expect(renamed).toHaveCount(0);
+});
+
+test('resolving a reported comment retains its direct link and shows the saved resolution', async ({page, request}) => {
+  let report = {
+    id: '51',
+    entityId: '91',
+    entityType: 'CONTENT_REPORT_ENTITY_TYPE_COMMENT',
+    status: 'CONTENT_REPORT_STATUS_OPEN',
+    reporterId: '0',
+    resolvedBy: '0',
+    message: 'Please review this reply',
+  };
+  await page.route('**/api/v3/content-reports?**', (route) => route.fulfill({json: {items: [report]}}));
+  await page.route('**/api/v3/comments?**', (route) =>
+    route.fulfill({json: {items: [{id: '91', preview: 'Prototype history', route: ['/forums/topic', '57']}]}}),
+  );
+  await page.route('**/content-reports/51/resolution', (route) => {
+    const body = route.request().postDataJSON();
+    expect(body).toEqual({accepted: true, resolution: 'Corrected'});
+    report = {...report, status: 'CONTENT_REPORT_STATUS_ACCEPTED', resolution: body.resolution};
+    return route.fulfill({json: {}});
+  });
+  await openModerator(page, request, '/moder/content-reports');
+  const row = page.locator('li.list-group-item').filter({hasText: 'Please review this reply'});
+  await expect(row.getByRole('link', {name: 'Prototype history'})).toHaveAttribute('href', '/forums/topic/57#msg91');
+  await row.getByLabel('Resolution note').fill('Corrected');
+  await row.getByRole('button', {name: 'Accept', exact: true}).click();
+  await expect(row.getByText('Accepted', {exact: true})).toBeVisible();
+  await expect(row).toContainText('Corrected');
+  await expect(row.getByLabel('Resolution note')).toHaveCount(0);
+});

@@ -1,4 +1,5 @@
 import {expect} from '@playwright/test';
+
 import {test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
@@ -26,8 +27,8 @@ test('editing a stale comment preserves the draft until its author accepts the c
   page,
   request,
 }) => {
-  let text = 'Revised identification',
-    conflict = true;
+  let conflict = true,
+    text = 'Revised identification';
   await page.route('**/api/v3/comments/76?**', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({json: {...message, text}});
     if (conflict) {

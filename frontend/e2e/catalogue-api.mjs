@@ -1,4 +1,4 @@
-const brand = {id: '41', catname: 'lancia', nameText: 'Lancia', nameOnly: 'Lancia'};
+const brand = {nameHtml: 'Lancia', id: '41', catname: 'lancia', nameText: 'Lancia', nameOnly: 'Lancia'};
 const delta = {id: '42', nameHtml: 'Lancia Delta', route: ['/lancia', 'delta']};
 const saab = {id: '43', nameHtml: 'Saab 600', route: ['/saab', '600']};
 const picture = {
@@ -41,6 +41,10 @@ function searchItems(request) {
       paginator: null,
     };
   }
+  if (options.ancestor?.parentId === brand.id && options.dateful) {
+    const cars = [{...delta, childsCounts: [], hasSpecs: true, itemTypeId: 'ITEM_TYPE_VEHICLE'}];
+    return {items: !options.itemVehicleType || options.itemVehicleType.vehicleTypeId === '1' ? cars : []};
+  }
   if (options.descendant || options.child) return emptyList;
 }
 
@@ -73,11 +77,28 @@ export function catalogueResponse(method, url, body) {
         };
       }
       break;
+    case 'GET /api/v3/brands/41/vehicle-types':
+      return {
+        items: [
+          {id: 1, name: 'Passenger cars', catname: 'cars', itemsCount: 1},
+          {id: 2, name: 'Trucks', catname: 'trucks', itemsCount: 0},
+        ],
+      };
     case 'GET /api/v3/brands/41/sections':
       return {sections: []};
     case 'POST /api/v3/items/search':
       return searchItems(body);
     case 'POST /api/v3/pictures/search':
+      if (body?.options?.pictureItem?.itemParentCacheAncestor?.parentId === brand.id && body.fields?.path) {
+        return {items: [{...picture, path: [], thumbMedium: picture.previewLarge}]};
+      }
+      if (
+        body.order === 'ORDER_PERSPECTIVES' &&
+        (body.options?.pictureItem?.itemId === delta.id ||
+          body.options?.pictureItem?.itemParentCacheAncestor?.parentId === delta.id)
+      ) {
+        return {items: [{...picture, thumbMedium: picture.previewLarge}]};
+      }
       if (body?.options?.pictureItem?.itemParentCacheAncestor?.parentId === brand.id) {
         return {items: [], paginator: {totalItemCount: 7}};
       }

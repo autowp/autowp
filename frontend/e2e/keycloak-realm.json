@@ -14,7 +14,11 @@
     },
     {"clientId": "autowp", "bearerOnly": true}
   ],
-  "roles": {"client": {"autowp": [{"name": "moder"}, {"name": "pictures-moder"}]}},
+  "roles": {
+    "client": {
+      "autowp": [{"name": "moder"}, {"name": "pictures-moder"}, {"name": "cars-moder"}, {"name": "forums-moder"}]
+    }
+  },
   "users": [
     {
       "username": "ui-reader",
@@ -33,6 +37,16 @@
       "firstName": "UI",
       "lastName": "Moderator",
       "clientRoles": {"autowp": ["moder", "pictures-moder"]},
+      "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
+    },
+    {
+      "username": "ui-curator",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "ui-curator@example.test",
+      "firstName": "UI",
+      "lastName": "Curator",
+      "clientRoles": {"autowp": ["moder", "pictures-moder", "cars-moder", "forums-moder"]},
       "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
     }
   ]
