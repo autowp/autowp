@@ -61,9 +61,11 @@ export function communityResponse(method, url, body) {
           path: [
             {
               catname: 'hatchbacks',
+              itemId: '51',
               parentId: '0',
               item: {
                 id: '51',
+                catname: 'hatchbacks',
                 itemTypeId: 'ITEM_TYPE_CATEGORY',
                 nameHtml: 'European hatchbacks',
                 nameText: 'European hatchbacks',
@@ -135,9 +137,27 @@ export function communityResponse(method, url, body) {
       return topic;
     case 'POST /api/v3/catalogue/paths/resolve':
       if (body.brand === 'lancia' && body.path === 'delta') {
-        return {brand: {id: '41', catname: 'lancia', nameHtml: 'Lancia'}, path: [{catname: 'delta', item: vehicle}]};
+        return {
+          brand: {id: '41', catname: 'lancia', nameHtml: 'Lancia'},
+          path: [{catname: 'delta', itemId: vehicle.id, item: vehicle}],
+        };
       }
       break;
+    case 'GET /api/v3/items/85':
+      return {
+        id: '85',
+        itemTypeId: 'ITEM_TYPE_PERSON',
+        nameHtml: 'Studio photographer',
+        nameText: 'Studio photographer',
+      };
+    case 'GET /api/v3/items/52':
+      return {
+        id: '52',
+        itemTypeId: 'ITEM_TYPE_TWINS',
+        nameHtml: 'Delta and 600',
+        nameText: 'Delta and 600',
+        hasChildSpecs: true,
+      };
     case 'GET /api/v3/items/42':
       return vehicle;
     case 'GET /api/v3/items/42/specifications':

@@ -75,12 +75,32 @@ test('factory products identify both the originating plant and the vehicle', asy
 });
 
 test('museum description remains visible while its photos are retried', async ({page}) => {
+  const endpoint = '**/api/v3/pictures/search';
+  await page.route(endpoint, (route) =>
+    route.fulfill({status: 503, json: {message: 'Museum pictures temporarily unavailable'}}),
+  );
   await openPage(page, '/museums/62');
+  const failure = page.getByRole('alert').filter({hasText: 'Museum pictures temporarily unavailable'});
+  await expect(failure).toBeVisible();
   const description = page.getByText('Historic prototypes on display', {exact: true});
   await expect(description).toBeVisible();
-  await page.route('**/api/v3/pictures/search', (route) => route.fulfill({json: {items: []}}));
-  await page.getByRole('button', {name: 'Refresh'}).click();
-  await expect(page.getByRole('button', {name: 'Refresh'})).toHaveCount(0);
+  await page.route(endpoint, (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: '73',
+            identity: 'tx7abc',
+            nameHtml: 'Museum exhibit',
+            nameText: 'Museum exhibit',
+            thumbMedium: {src: '/favicons/favicon-32x32.png', width: 32, height: 32},
+          },
+        ],
+      },
+    }),
+  );
+  await failure.getByRole('button', {name: 'Refresh'}).click();
+  await expect(page.getByRole('img', {name: 'Museum exhibit'})).toBeVisible();
   await expect(description).toBeVisible();
 });
 
