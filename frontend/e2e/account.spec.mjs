@@ -62,3 +62,15 @@ test('a failed terms check can be retried and an outstanding agreement still req
   await dialog.getByRole('button', {name: 'Accept and continue'}).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test('opening the sign-in page with an existing session returns to the referring account page', async ({
+  page,
+  request,
+}) => {
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const account = page.url();
+  await page.goto('/login', {referer: account, waitUntil: 'domcontentloaded'});
+  await expect(page).toHaveURL(account);
+  await expect(page.getByRole('heading', {name: 'My e-mail'})).toBeVisible();
+});

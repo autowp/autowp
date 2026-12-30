@@ -94,3 +94,47 @@ test('a moderator attaches a cleanup candidate and records a decision for that s
   await row.getByRole('button', {name: 'Mark resolved'}).click();
   await expect(row.getByText('resolved', {exact: true})).toBeVisible();
 });
+
+test('a moderator can retry loading evidence and removing an objection without losing the filtered list', async ({
+  page,
+  request,
+}) => {
+  let deleted = false,
+    deletions = 0,
+    pictures = 0,
+    source = 0;
+  await page.route('**/gdpr/objections?**', (route) => route.fulfill({json: {items: deleted ? [] : [entry]}}));
+  const failed = (route) => route.fulfill({status: 503, json: {}});
+  await page.route('**/objections/21/source-text', (route) =>
+    ++source === 1 ? failed(route) : route.fulfill({json: {text: ''}}),
+  );
+  await page.route('**/objections/21/affected-pictures', (route) =>
+    ++pictures === 1 ? failed(route) : route.fulfill({json: {pictureIds: [], pictureIdentities: []}}),
+  );
+  await page.route('**/objections/21', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    if (++deletions === 1) return failed(route);
+    deleted = true;
+    return route.fulfill({json: {}});
+  });
+  const row = await openObjections(page, request);
+  await page.getByLabel('Only show entries hit again').check();
+  await expect(page).toHaveURL(/hits_only=1/);
+  for (const [name, text] of [
+    ['View original request', '(empty)'],
+    ['View affected pictures', 'No affected pictures found.'],
+  ]) {
+    const button = row.getByRole('button', {name});
+    const response = page.waitForResponse((r) => r.status() === 503);
+    await button.click();
+    await response;
+    await button.click();
+    await expect(row).toContainText(text);
+  }
+  const remove = row.getByRole('button', {name: 'Delete', exact: true});
+  await remove.click();
+  await expect.poll(() => deletions).toBe(1);
+  await remove.click();
+  await expect(row).toHaveCount(0);
+  expect(deleted).toBe(true);
+});

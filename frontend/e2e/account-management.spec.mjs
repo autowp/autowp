@@ -202,3 +202,179 @@ test('a failed avatar upload preserves the pending timezone setting', async ({pa
   await expect(page.getByText('Data saved', {exact: true})).toBeVisible();
   expect(patch).toEqual({timezone: 'Europe/Rome'});
 });
+
+test('moderator can ban and unban a profile address, then remove its avatar after confirmation', async ({
+  page,
+  request,
+}) => {
+  const address = '192.0.2.84';
+  let blacklist = null,
+    photo = {src: '/favicons/favicon-32x32.png'};
+  await page.route('**/api/v3/users/lookup?**', (route) =>
+    route.fulfill({
+      json: {id: '84', identity: 'test-photographer', name: 'Test Photographer', lastIp: address, photo, contacts: []},
+    }),
+  );
+  await page.route('**/api/v3/traffic/ip?**', (route) =>
+    route.fulfill({json: {address, blacklist, rights: {addToBlacklist: true}}}),
+  );
+  await page.route('**/api/v3/traffic/blacklist', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ipAddress: address, period: 24, reason: 'Repeated spam'});
+    blacklist = {reason: 'Repeated spam', until: '2027-01-03T00:00:00Z'};
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/api/v3/traffic/blacklist/' + address, (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    blacklist = null;
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/api/v3/users/84/avatar', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    photo = null;
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/users/test-photographer');
+  await page.getByLabel('For period').selectOption('24');
+  await page.getByLabel('Reason', {exact: true}).fill('Repeated spam');
+  await page.getByRole('button', {name: 'Ban', exact: true}).click();
+  await expect(page.getByText('That address is banned', {exact: false})).toContainText('Repeated spam');
+  await page.getByRole('button', {name: 'unban', exact: true}).click();
+  await expect(page.getByRole('button', {name: 'Ban', exact: true})).toBeVisible();
+  const remove = page.getByRole('button', {name: 'Delete user photo'});
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(page.locator('.user-photo img')).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  expect(photo).toBeNull();
+});
+
+test('contact validation ties a rejected username to its row even when an earlier row is blank', async ({
+  page,
+  request,
+}) => {
+  let writes = 0;
+  await page.route('**/api/v3/users/41?**', (route) => {
+    expect(route.request().postDataJSON().contacts).toEqual([
+      {platform: 'USER_CONTACT_PLATFORM_TELEGRAM', username: writes ? 'archive_new' : 'archive_old'},
+    ]);
+    if (++writes === 1)
+      return route.fulfill({
+        status: 400,
+        json: {
+          code: 3,
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.BadRequest',
+              fieldViolations: [{field: 'contacts[0]', description: 'Reserved handle'}],
+            },
+          ],
+        },
+      });
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/profile');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const editor = page.locator('app-account-contacts-editor');
+  await editor.getByRole('button', {name: 'Add profile'}).click();
+  await editor.getByRole('button', {name: 'Add profile'}).click();
+  const field = editor.getByLabel('link or username').nth(1);
+  await field.fill('archive_old');
+  await expect(editor.getByText('Select a social network')).toBeVisible();
+  await editor.getByRole('combobox').nth(1).selectOption('USER_CONTACT_PLATFORM_TELEGRAM');
+  await field.fill('https://example.test/not-a-telegram-profile');
+  await expect(editor.getByText('This link belongs to a different social network')).toBeVisible();
+  await field.fill('https://t.me/');
+  await expect(editor.getByText('This link is not a profile page')).toBeVisible();
+  await field.fill('name with spaces');
+  await expect(editor.getByText('This does not look like a valid username or profile link')).toBeVisible();
+  await field.fill('@archive_old');
+  const save = editor.getByRole('button', {name: 'send'});
+  await save.click();
+  await expect(editor.getByText('Reserved handle')).toBeVisible();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(editor.getByLabel('link or username').first()).toHaveAttribute('aria-invalid', 'false');
+  await field.fill('//t.me/archive_new');
+  await save.click();
+  await expect(page.getByText('Data saved', {exact: true})).toBeVisible();
+});
+test('public profile renders supported social networks with accessible profile links', async ({page, request}) => {
+  await page.route('**/api/v3/users/lookup?**', (route) =>
+    route.fulfill({
+      json: {
+        id: '84',
+        identity: 'test-photographer',
+        name: 'Test Photographer',
+        contacts: [
+          {platform: 'USER_CONTACT_PLATFORM_TELEGRAM', username: 'archive'},
+          {platform: 'USER_CONTACT_PLATFORM_YOUTUBE', username: '@archive'},
+          {platform: 'USER_CONTACT_PLATFORM_UNSPECIFIED', username: 'obsolete'},
+        ],
+      },
+    }),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/users/test-photographer');
+  const links = page.locator('app-social-contact-list');
+  await expect(links.getByRole('link')).toHaveCount(2);
+  await expect(links.getByRole('link', {name: 'Telegram'})).toHaveAttribute('href', 'https://t.me/archive');
+  await expect(links.getByRole('link', {name: 'YouTube'})).toHaveAttribute('href', /youtube\.com\/@archive$/);
+});
+
+test('removing the profile photo keeps unsaved settings and a rejected timezone can be corrected', async ({
+  page,
+  request,
+}) => {
+  await page.route('**/api/v3/timezones', (route) =>
+    route.fulfill({json: {timezones: ['UTC', 'Europe/Rome', 'Europe/Paris']}}),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  let img = {src: '/favicons/favicon-32x32.png'};
+  await page.route('**/api/v3/users/me?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('fields.img') !== 'true') return route.fallback();
+    return route.fulfill({json: {id: '41', name: 'ui-reader', timezone: 'UTC', language: 'en', img, contacts: []}});
+  });
+  await page.route('**/api/v3/users/41/avatar', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    img = null;
+    return route.fulfill({json: {}});
+  });
+  const zones = [];
+  await page.route('**/api/v3/users/41', (route) => {
+    zones.push(route.request().postDataJSON().timezone);
+    if (zones.length === 1)
+      return route.fulfill({
+        status: 400,
+        json: {
+          code: 3,
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.BadRequest',
+              fieldViolations: [{field: 'timezone', description: 'Time zone unavailable'}],
+            },
+          ],
+        },
+      });
+    return route.fulfill({json: {}});
+  });
+  await page.goto('/account/profile');
+  const zone = page.getByLabel('Timezone');
+  await zone.selectOption('Europe/Rome');
+  const remove = page.getByRole('button', {name: 'Delete photo'});
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  expect(img).toBeNull();
+  await expect(zone).toHaveValue('Europe/Rome');
+  const save = page.locator('form').filter({has: zone}).getByRole('button', {name: 'send'});
+  await save.click();
+  await expect(page.getByText('Time zone unavailable')).toBeVisible();
+  await zone.selectOption('Europe/Paris');
+  await save.click();
+  await expect.poll(() => zones).toEqual(['Europe/Rome', 'Europe/Paris']);
+  await expect(page.getByText('Time zone unavailable')).toHaveCount(0);
+});

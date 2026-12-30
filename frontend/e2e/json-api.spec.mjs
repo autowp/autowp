@@ -69,3 +69,43 @@ test('a direct link to a missing article returns HTTP 404 and shows the not-foun
   expect(document.status()).toBe(404);
   await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
 });
+
+test('server feedback validation preserves the message and starts a fresh request after correction', async ({page}) => {
+  const sends = [];
+  await page.route('**/api/v3/feedback?**', (route) => {
+    sends.push({
+      body: route.request().postDataJSON(),
+      key: new URL(route.request().url()).searchParams.get('requestId'),
+    });
+    return sends.length === 1
+      ? route.fulfill({
+          status: 400,
+          json: {
+            code: 3,
+            details: [
+              {
+                '@type': 'type.googleapis.com/google.rpc.BadRequest',
+                fieldViolations: [{field: 'email', description: 'Use a contactable address'}],
+              },
+            ],
+          },
+        })
+      : route.fulfill({json: {}});
+  });
+  await openPage(page, '/feedback');
+  await page.getByLabel('Your name').fill('Archivist');
+  const email = page.getByLabel('E-mail'),
+    message = page.getByLabel('Message', {exact: true}),
+    send = page.getByRole('button', {name: 'Submit'});
+  await email.fill('old@example.test');
+  await message.fill('Museum opening dates');
+  await send.click();
+  await expect(page.getByText('Use a contactable address')).toBeVisible();
+  await expect(message).toHaveValue('Museum opening dates');
+  await email.fill('new@example.test');
+  await send.click();
+  await expect(page.getByRole('heading', {name: 'Message sent'})).toBeVisible();
+  expect(sends[1].key).toBeTruthy();
+  expect(sends[1].key).not.toBe(sends[0].key);
+  expect(sends[1].body.email).toBe('new@example.test');
+});

@@ -79,3 +79,108 @@ test('a dragged upload crop can be adjusted with the keyboard before saving', as
   expect(saved).toMatchObject({left: 100, top: 50, width: 650});
   await expect(grid.locator('button').filter({has: page.locator('.bi-crop')})).toContainText('650');
 });
+
+test('a row licence requires its source and keeps both fields available after a failed save', async ({
+  page,
+  request,
+}) => {
+  let writes = 0;
+  await page.route('**/api/v3/pictures/701', (route) => {
+    writes++;
+    expect(route.request().postDataJSON()).toEqual({
+      license: 'PICTURE_LICENSE_CC_BY',
+      sourceUrl: 'https://example.test/credits',
+    });
+    return writes === 1 ? route.fulfill({status: 503, json: {message: 'Try again'}}) : route.fulfill({json: {}});
+  });
+  const grid = await openInbox(page, request, [inboxPicture('701')]);
+  await grid.getByRole('button', {name: 'change', exact: true}).click();
+  await grid.getByRole('combobox', {name: 'Licence', exact: true}).selectOption('PICTURE_LICENSE_CC_BY');
+  const save = grid.getByRole('button', {name: 'save', exact: true});
+  await expect(save).toBeDisabled();
+  await grid.getByLabel('Source URL').fill('https://example.test/credits');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('503');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(grid.getByRole('link', {name: 'Source'})).toHaveAttribute('href', 'https://example.test/credits');
+  await expect(save).toHaveCount(0);
+});
+
+test('batch author assignment fills uncredited photos and leaves an individually assigned author intact', async ({
+  page,
+  request,
+}) => {
+  const authors = new Map();
+  await page.route('**/api/v3/items/search', (route) => {
+    const term = route.request().postDataJSON().options.name;
+    const name = term.includes('Nora') ? 'Nora Jones' : 'Ada Rossi';
+    return route.fulfill({
+      json: {items: [{id: name.startsWith('Nora') ? '82' : '81', nameText: name, nameHtml: name}]},
+    });
+  });
+  await page.route(/\/api\/v3\/pictures\/(701|702)\/items$/u, (route) => {
+    const id = new URL(route.request().url()).pathname.split('/')[4];
+    authors.set(id, route.request().postDataJSON().itemId);
+    return route.fulfill({json: {}});
+  });
+  const grid = await openInbox(page, request, ['701', '702'].map(inboxPicture));
+  const first = grid
+    .locator('.row > div')
+    .filter({has: grid.page().getByRole('link', {name: 'Test photo 701', exact: true})});
+  await first.getByRole('button', {name: 'set', exact: true}).click();
+  await first.getByRole('combobox', {name: 'Person'}).fill('Nora');
+  await grid.getByRole('option', {name: 'Nora Jones'}).click();
+  await expect.poll(() => authors.size).toBe(1);
+  const [individual] = authors.keys();
+  expect(authors.get(individual)).toBe('82');
+  await grid.getByLabel('Person').fill('Ada');
+  await grid.getByRole('option', {name: 'Ada Rossi'}).click();
+  await grid.getByRole('button', {name: 'Apply to all'}).first().click();
+  await expect
+    .poll(() => Object.fromEntries(authors))
+    .toEqual({[individual]: '82', [individual === '701' ? '702' : '701']: '81'});
+  await grid.getByRole('button', {name: 'Change', exact: true}).first().click();
+  await expect(grid.getByLabel('Person')).toBeVisible();
+  await expect(grid.getByText('Ada Rossi', {exact: true})).toBeVisible();
+});
+
+test('drawing a new crop backwards and moving it keeps its dimensions, and Select all restores the full frame', async ({
+  page,
+  request,
+}) => {
+  const picture = {
+    ...inboxPicture('701'),
+    image: {...image, cropLeft: 100, cropTop: 50, cropWidth: 250, cropHeight: 150},
+    imageGalleryFull: image,
+  };
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  const grid = await openInbox(page, request, [picture]);
+  await grid
+    .locator('button')
+    .filter({has: page.locator('.bi-crop')})
+    .click();
+  const dialog = page.getByRole('dialog');
+  const holder = dialog.locator('.jcrop-holder');
+  await expect(holder).toBeVisible();
+  const bounds = await holder.boundingBox();
+  const point = (x, y) => [bounds.x + bounds.width * x, bounds.y + bounds.height * y];
+  await page.mouse.move(...point(0.85, 0.85));
+  await page.mouse.down();
+  await page.mouse.move(...point(0.45, 0.45), {steps: 6});
+  await page.mouse.up();
+  const width = dialog.getByRole('spinbutton', {name: 'Width (px)'});
+  const oldWidth = await width.inputValue();
+  expect(Number(oldWidth)).toBeGreaterThan(300);
+  const left = dialog.getByRole('spinbutton', {name: 'Left (px)'});
+  const oldLeft = Number(await left.inputValue());
+  await page.mouse.move(...point(0.6, 0.6));
+  await page.mouse.down();
+  await page.mouse.move(...point(0.42, 0.42), {steps: 4});
+  await page.mouse.up();
+  await expect.poll(async () => Number(await left.inputValue())).toBeLessThan(oldLeft);
+  await expect(width).toHaveValue(oldWidth);
+  await dialog.getByRole('button', {name: 'Select all'}).click();
+  await expect(left).toHaveValue('0');
+  await expect(width).toHaveValue('1600');
+});

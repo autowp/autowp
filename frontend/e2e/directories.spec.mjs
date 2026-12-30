@@ -138,3 +138,49 @@ test('changing chart parameters replaces a plotted series with its empty state',
   await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
   await expect(page.locator('canvas')).toHaveCount(0);
 });
+
+test('vehicle-of-the-day payment rechecks the price and date before handing off to the payment provider', async ({
+  page,
+}) => {
+  let free = true,
+    paid = false,
+    price = 500;
+  await page.route('**/api/v3/donations/vehicle-of-the-day', (route) =>
+    route.fulfill({json: {sum: price, dates: [{date: '2027-01-03T12:00:00Z', free}]}}),
+  );
+  await page.route('https://yoomoney.ru/quickpay/confirm', (route) => {
+    paid = true;
+    return route.fulfill({body: 'Test provider'});
+  });
+  await page.route('**/api/v3/items/search', (route) =>
+    route.fulfill({json: {items: [{id: '41', nameOnly: 'Lancia'}]}}),
+  );
+  await page.route('**/api/v3/item-parents/search', (route) => {
+    const group = route.request().postDataJSON().options.parentId === '41';
+    return route.fulfill({
+      json: {
+        items: group
+          ? [{itemId: '42', item: {nameHtml: 'Delta family', childsCount: 1}}]
+          : [{itemId: '683', item: {nameHtml: 'Lancia Delta', isCompilesItemOfDay: true}}],
+      },
+    });
+  });
+  await openPage(page, '/donate/vod');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.locator('a[href*="date=2027-01-03"]').click();
+  await page.getByRole('link', {name: 'Choose …'}).click();
+  await page.getByRole('link', {name: 'Lancia', exact: true}).click();
+  await page.getByRole('link', {name: 'Delta family'}).click();
+  await page.getByRole('link', {name: 'Lancia Delta', exact: true}).click();
+  const pay = page.getByRole('button', {name: 'Pay', exact: true});
+  await expect(pay).toBeEnabled();
+  await expect(page.locator('input[name=label]')).toHaveValue('vod/2027-01-03/683/0');
+  price = 600;
+  await pay.click();
+  await expect(page.locator('input[name=sum]')).toHaveValue('600');
+  free = false;
+  await pay.click();
+  await expect(pay).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Credit card'})).toBeDisabled();
+  expect(paid).toBe(false);
+});

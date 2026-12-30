@@ -242,3 +242,29 @@ test('resolving a reported comment retains its direct link and shows the saved r
   await expect(row).toContainText('Corrected');
   await expect(row.getByLabel('Resolution note')).toHaveCount(0);
 });
+
+test('the duplicate finder narrows matches to a selected brand and clears the previous page', async ({
+  page,
+  request,
+}) => {
+  const scopes = [];
+  await page.route('**/api/v3/items/search', (route) =>
+    route.fulfill({json: {items: [{id: '41', nameText: 'Lancia', nameHtml: 'Lancia'}]}}),
+  );
+  await page.route('**/api/v3/pictures/search', (route) => {
+    scopes.push(route.request().postDataJSON().options.pictureItem?.itemParentCacheAncestor?.parentId);
+    return route.fulfill({json: {items: []}});
+  });
+  await openModerator(page, request, '/moder/pictures/similar?brand_id=31&page=3');
+  const brand = page.getByRole('combobox', {name: 'Brand'});
+  await expect(brand).toHaveValue('#31');
+  await brand.fill('Lan');
+  await page.getByRole('option', {name: 'Lancia'}).click();
+  await expect(page).toHaveURL(/brand_id=41/);
+  expect(new URL(page.url()).searchParams.has('page')).toBe(false);
+  await expect.poll(() => scopes.at(-1)).toBe('41');
+  await page.locator('.similarity-filter').getByRole('button').click();
+  await expect(page).toHaveURL(/\/moder\/pictures\/similar$/);
+  await expect(brand).toBeEmpty();
+  await expect.poll(() => scopes.at(-1)).toBeUndefined();
+});

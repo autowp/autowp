@@ -30,3 +30,46 @@ test('the donation widget returns to the public site after payment', async ({pag
   await openPage(page, new URL(url.searchParams.get('successURL')).pathname);
   await expect(page.getByText('Thank you for your support.')).toBeVisible();
 });
+
+test('analytics strips query parameters and forgets the referrer when consent is withdrawn', async ({page}) => {
+  await page.route('https://www.googletagmanager.com/gtag/js?**', (route) =>
+    route.fulfill({contentType: 'text/javascript', body: ''}),
+  );
+  const views = () =>
+    page.evaluate(() =>
+      Array.from(globalThis.dataLayer ?? [], (entry) => Array.from(entry))
+        .filter(([command, event]) => command === 'event' && event === 'page_view')
+        .map(([, , page]) => [page.page_location, page.page_referrer]),
+    );
+  await openPage(page, '/rules?private=123');
+  expect(await views()).toEqual([]);
+  await page.getByRole('button', {name: 'Accept all'}).click();
+  const origin = 'https://en.wheelsage.org';
+  await expect.poll(views).toEqual([[origin + '/rules', '']]);
+  const footer = page.locator('footer');
+  await footer.locator('[href="/policy"]').click();
+  await expect.poll(views).toEqual([
+    [origin + '/rules', ''],
+    [origin + '/policy', origin + '/rules'],
+  ]);
+  await footer.getByRole('button', {name: 'Cookie settings'}).click();
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await footer.locator('[href="/licenses"]').click();
+  await expect(page.getByRole('heading', {name: 'Licenses', exact: true})).toBeVisible();
+  expect(await views()).toHaveLength(2);
+  await footer.getByRole('button', {name: 'Cookie settings'}).click();
+  await page.getByRole('button', {name: 'Accept all'}).click();
+  await expect.poll(views).toEqual([
+    [origin + '/rules', ''],
+    [origin + '/policy', origin + '/rules'],
+    [origin + '/licenses', ''],
+  ]);
+});
+
+test('the specification directory shows the hierarchy and descriptions for its nested entries', async ({page}) => {
+  await openPage(page, '/info/spec');
+  await expect(page.getByRole('heading', {name: 'Specs', exact: true})).toBeVisible();
+  const tree = page.locator('app-info-spec-row').first();
+  await expect(tree).toContainText('European specification');
+  await expect(tree.locator('app-info-spec-row')).toContainText('Italian specification');
+});

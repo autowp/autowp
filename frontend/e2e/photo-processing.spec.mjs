@@ -103,3 +103,248 @@ test('included and excluded catalogue filters can be selected and cleared indepe
   await expect.poll(() => options?.pictureItem?.itemParentCacheAncestor?.parentId).toBeUndefined();
   expect(options.pictureItem.excludeAncestorOrSelfId).toBe('43');
 });
+
+test('a stale replacement decision reloads the photo and removes both decision buttons', async ({page, request}) => {
+  const picture = {...inboxPicture('731'), replaceable: {id: '730', identity: 'original'}, rights: {accept: true}};
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/731/replacement/acceptance', (route) => {
+    expect(route.request().method()).toBe('PUT');
+    picture.replaceable = null;
+    return route.fulfill({status: 400, json: {code: 9, message: 'Already resolved'}});
+  });
+  await signIn(page, request, '/moder/pictures/731', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await expect(page.getByRole('link', {name: '/picture/original'})).toHaveAttribute('href', '/picture/original');
+  await page.getByRole('button', {name: 'Accept and remove double'}).click();
+  await expect(page.getByRole('button', {name: 'Cancel replacement'})).toHaveCount(0);
+  await expect(page.getByRole('heading', {name: 'Replacement', exact: true})).toHaveCount(0);
+});
+
+test('moderation bookmarks restore compound filters and quick links replace the whole filter set', async ({
+  page,
+  request,
+}) => {
+  let search;
+  await page.route('**/api/v3/pictures/search', (route) => {
+    search = route.request().postDataJSON();
+    return route.fulfill({json: {items: []}});
+  });
+  await signIn(
+    page,
+    request,
+    '/moder/pictures?status=custom1&comments=false&replace=false&copyrights=true&license=pd&gps=1&added_from=2026-03-15',
+    'ui-moder',
+  );
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await expect
+    .poll(() => search?.options)
+    .toMatchObject({
+      hasNoComments: true,
+      hasNoReplacePicture: true,
+      hasCopyrights: true,
+      hasPoint: true,
+      licenses: ['PICTURE_LICENSE_PUBLIC_DOMAIN'],
+      addedFrom: {year: 2026, month: 3, day: 15},
+    });
+  const quick = page.locator('app-moder-pictures .nav-pills');
+  await quick.getByRole('link', {name: 'Comments', exact: true}).click();
+  await expect.poll(() => search?.options.commentTopic).toMatchObject({messagesGtZero: true});
+  expect(search.options.hasNoReplacePicture).toBeFalsy();
+  await quick.getByRole('link', {name: 'Replaces'}).click();
+  await expect.poll(() => search?.options).toMatchObject({replacePicture: {}, statuses: ['PICTURE_STATUS_INBOX']});
+  await quick.getByRole('link', {name: 'Missing perspective'}).click();
+  await expect.poll(() => search?.options.pictureItem).toMatchObject({hasNoPerspectiveId: true});
+});
+
+test('rejecting a false duplicate retries just the selected match and retains a pending metadata edit', async ({
+  page,
+  request,
+}) => {
+  const picture = {
+    ...inboxPicture('731'),
+    dfDistances: {items: [{srcPictureId: '731', dstPictureId: '732', distance: 3, dstPicture: inboxPicture('732')}]},
+  };
+  let attempts = 0;
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/731/similar/732', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    if (++attempts === 1) return route.fulfill({status: 503, json: {}});
+    picture.dfDistances.items = [];
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const draft = page.getByLabel('Special name');
+  await draft.fill('Pending name');
+  const reject = page.getByRole('button', {name: 'That is not similar'});
+  await reject.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await reject.click();
+  await expect(reject).toHaveCount(0);
+  await expect(draft).toHaveValue('Pending name');
+});
+
+test('a replacement upload posts the original picture and the explicitly selected photographer', async ({
+  page,
+  request,
+}) => {
+  await page.route('**/api/v3/items/search', (route) =>
+    route.fulfill({json: {items: [{id: '82', nameHtml: 'Nora Jones', nameText: 'Nora Jones'}]}}),
+  );
+  await page.route('**/api/v3/pictures/lookup', (route) =>
+    route.fulfill({json: inboxPicture(route.request().postDataJSON().options.id)}),
+  );
+  let body;
+  await page.route('**/api/picture', (route) => {
+    body = route.request().postData();
+    return route.fulfill({status: 201, json: {id: '733'}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/upload?replace=731');
+  await expect(page.getByText('Test photo 731', {exact: true})).toBeVisible();
+  const author = page.getByRole('combobox', {name: 'Person'});
+  await author.fill('Nora');
+  await page.getByRole('option', {name: 'Nora Jones'}).click();
+  await page.getByRole('button', {name: 'change', exact: true}).click();
+  await author.fill('Nora');
+  await page.getByRole('option', {name: 'Nora Jones'}).click();
+  await page
+    .getByLabel('Image file')
+    .setInputFiles({name: 'original.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('test')});
+  await page.getByRole('button', {name: 'send', exact: true}).click();
+  await expect(page.locator('app-inbox-pictures-grid')).toContainText('Test photo 733');
+  expect(body).toMatch(/name="replace_picture_id"\r\n\r\n731/);
+  expect(body).toMatch(/name="author_id"\r\n\r\n82/);
+  expect(body).not.toContain('name="item_id"');
+});
+
+test('moving an existing picture association to another vehicle keeps its original perspective as a precondition', async ({
+  page,
+  request,
+}) => {
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: inboxPicture('731')}));
+  await page.route('**/api/v3/items/search', (route) => route.fulfill({json: {items: []}}));
+  await page.route('**/api/v3/item-parents/search', (route) => {
+    const {options} = route.request().postDataJSON();
+    const rows = options.item?.typeId === 'ITEM_TYPE_VEHICLE' ? [{itemId: '53', item: {nameHtml: 'HF Integrale'}}] : [];
+    return route.fulfill({json: {items: rows}});
+  });
+  let attempts = 0;
+  await page.route('**/pictures/731/items/PICTURE_ITEM_CONTENT/42/transfer', (route) => {
+    expect(route.request().postDataJSON()).toEqual({newItemId: '53', expectedPerspectiveId: 7, perspectiveId: 0});
+    return ++attempts === 1 ? route.fulfill({status: 503, json: {}}) : route.fulfill({json: {}});
+  });
+  await signIn(
+    page,
+    request,
+    '/moder/pictures/731/move?src_item_id=42&src_type=PICTURE_ITEM_CONTENT&src_perspective=7&brand_id=41',
+    'ui-moder',
+  );
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const select = page.getByRole('button', {name: 'HF Integrale'});
+  await select.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await select.click();
+  await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
+  expect(attempts).toBe(2);
+});
+
+test('moderator can place a picture on the map, retry its coordinates and explicitly clear them', async ({
+  page,
+  request,
+}) => {
+  const picture = {...inboxPicture('731'), point: null};
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  let attempts = 0;
+  await page.route('**/api/v3/pictures/731', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({json: picture});
+    if (++attempts === 1) return route.fulfill({status: 503, json: {}});
+    picture.point = route.request().postDataJSON().point;
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731/place', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const map = page.locator('.leaflet-container');
+  await map.click({position: {x: 120, y: 90}});
+  await expect(map.locator('.leaflet-marker-icon')).toBeVisible();
+  const save = page.getByRole('button', {name: /save|submit/i});
+  await save.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await save.click();
+  await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
+  expect(picture.point).toMatchObject({latitude: expect.any(Number), longitude: expect.any(Number)});
+  await page.goto('/moder/pictures/731/place');
+  await page.getByPlaceholder('Latitude').fill('');
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Longitude').fill('');
+  await save.click();
+  await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
+  expect(picture.point).toBeNull();
+});
+test('editing photo details can recover rejected settings, credits and licence without losing drafts', async ({
+  page,
+  request,
+}) => {
+  const picture = {...inboxPicture('731'), copyrightsTextId: '77'};
+  const attempts = {};
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/731', (route) => {
+    const patch = route.request().postDataJSON();
+    const [key] = Object.keys(patch);
+    attempts[key] = (attempts[key] ?? 0) + 1;
+    if (attempts[key] === 1) return route.fulfill({status: 503, json: {}});
+    Object.assign(picture, patch);
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const credits = page.locator('app-markdown-edit textarea'),
+    name = page.getByLabel('Special name'),
+    source = page.getByLabel('Source', {exact: true});
+  for (const [field, value, form, key] of [
+    [name, 'Historic prototype', page.locator('form').filter({has: name}), 'specialName'],
+    [credits, 'Museum archive', page.locator('.card').filter({has: credits}), 'copyrights'],
+    [source, 'https://museum.example/credits', page.locator('.card').filter({has: source}), 'sourceUrl'],
+  ]) {
+    await field.fill(value);
+    const save = form.getByRole('button', {name: 'Submit'});
+    const failed = page.waitForResponse((r) => r.status() === 503 && r.request().method() === 'PATCH');
+    await save.click();
+    await failed;
+    await expect(field).toHaveValue(value);
+    await save.click();
+    await expect.poll(() => picture[key]).toBe(value);
+  }
+});
+
+test('a photo moderator can temporarily restrict the upload address and lift the restriction', async ({
+  page,
+  request,
+}) => {
+  const ip = '192.0.2.31',
+    picture = {...inboxPicture('731'), ipAddress: ip};
+  let blacklist = null;
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/traffic/ip?**', (route) =>
+    route.fulfill({json: {address: ip, blacklist, rights: {addToBlacklist: true, removeFromBlacklist: true}}}),
+  );
+  await page.route('**/api/v3/traffic/blacklist', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ipAddress: ip, reason: 'Repeated duplicates', period: 2});
+    blacklist = {reason: 'Repeated duplicates', until: '2027-01-03T00:00:00Z'};
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/api/v3/traffic/blacklist/' + ip, (route) => {
+    blacklist = null;
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByLabel('For period').selectOption('2');
+  await page.getByLabel('Reason', {exact: true}).fill('Repeated duplicates');
+  await page.getByRole('button', {name: 'Ban', exact: true}).click();
+  await expect(page.getByText('That address is banned', {exact: false})).toBeVisible();
+  await page.getByRole('button', {name: 'unban'}).click();
+  await expect(page.getByRole('button', {name: 'Ban', exact: true})).toBeVisible();
+  expect(blacklist).toBeNull();
+});

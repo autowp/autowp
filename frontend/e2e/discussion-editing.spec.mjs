@@ -158,3 +158,127 @@ test('changing moderator attention keeps the item filter and returns to the firs
   );
   expect(new URL(page.url()).searchParams.has('page')).toBe(false);
 });
+
+test('deleting a comment after cancelling an edit removes the comment after the server confirms', async ({
+  page,
+  request,
+}) => {
+  let writes = 0;
+  await page.route(/\/comments\/76(?:\?|$)/u, (route) => {
+    expect(route.request().postDataJSON()).toEqual({deleted: true});
+    ++writes;
+    return route.fulfill({json: {removed: true, topicDeleted: false}});
+  });
+  const row = await signedInDiscussion(page, request, '41');
+  await row.getByRole('button', {name: 'Edit'}).click();
+  await row.getByRole('textbox', {name: 'Comment'}).fill('Unsaved edit');
+  await row.getByRole('button', {name: 'Cancel'}).click();
+  await row.getByRole('button', {name: 'Delete'}).click();
+  await expect(row).toHaveCount(0);
+  expect(writes).toBe(1);
+  await expect(page.getByRole('heading', {name: 'Road test', exact: true})).toBeVisible();
+});
+
+test('the comment vote list separates supporters and opponents after a retriable error', async ({page, request}) => {
+  let tries = 0;
+  await page.route('**/api/v3/comments/76/votes', (route) =>
+    ++tries === 1
+      ? route.fulfill({status: 503, json: {}})
+      : route.fulfill({
+          json: {
+            items: [
+              {value: 'POSITIVE', user: {id: '81', name: 'Ada', identity: 'ada'}},
+              {value: 'NEGATIVE', user: {id: '82', name: 'Nora', identity: 'nora'}},
+            ],
+          },
+        }),
+  );
+  const row = await signedInDiscussion(page, request, '84');
+  await row.getByRole('button', {name: /Votes/}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', {name: 'Refresh'}).click();
+  await expect(dialog.locator('p').filter({hasText: '+1'}).getByRole('link', {name: 'Ada'})).toHaveAttribute(
+    'href',
+    '/users/ada',
+  );
+  await expect(dialog.locator('p').filter({hasText: '-1'}).getByRole('link', {name: 'Nora'})).toHaveAttribute(
+    'href',
+    '/users/nora',
+  );
+});
+
+test('after posting a new root comment the author is sent to its page and anchor', async ({page, request}) => {
+  let posted = false;
+  await page.route('**/api/v3/comments?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json: {
+        items: posted && params.get('page') === '2' ? [{...message, id: '93', text: 'Identified model year'}] : [],
+      },
+    });
+  });
+  await page.route('**/api/v3/comments', (route) => {
+    expect(route.request().postDataJSON().message).toBe('Identified model year');
+    posted = true;
+    return route.fulfill({json: {id: '93'}});
+  });
+  await page.route('**/api/v3/comments/93/page?**', (route) => route.fulfill({json: {page: 2}}));
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/articles/test-drive');
+  await page.getByRole('textbox', {name: 'Comment'}).fill('Identified model year');
+  await page.getByRole('button', {name: 'Send', exact: true}).click();
+  await expect(page).toHaveURL(/=2#msg93$/);
+  await expect(page.locator('#msg93')).toContainText('Identified model year');
+});
+test('a remote comment anchor can retry independently while the current discussion stays visible', async ({
+  page,
+  request,
+}) => {
+  let tries = 0;
+  await page.route('**/api/v3/users?**', (route) =>
+    route.fulfill({json: {items: [{id: '41', identity: 'reader', name: 'Reader'}]}}),
+  );
+  await page.route('**/api/v3/comments?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('ids') === '94') {
+      if (++tries === 1) return route.fulfill({status: 503, json: {message: 'Anchor unavailable'}});
+      return route.fulfill({json: {items: [{...message, id: '94', text: 'Focused comment'}]}});
+    }
+    return route.fulfill({json: {items: [message]}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/articles/test-drive#msg94');
+  const discussion = page.locator('app-comments');
+  await expect(discussion.locator('#msg76')).toContainText('Original identification');
+  await expect(discussion.getByRole('alert').filter({hasText: 'Anchor unavailable'})).toBeVisible();
+  await discussion.getByRole('button', {name: 'Refresh', exact: true}).click();
+  await expect(discussion.locator('#msg94')).toContainText('Focused comment');
+});
+
+test('moderator comment searches can combine and independently clear an author and a catalogue object', async ({
+  page,
+  request,
+}) => {
+  const author = {id: '84', name: 'Test Photographer', identity: 'test-photographer'};
+  await page.route('**/api/v3/users?**', (route) => route.fulfill({json: {items: [author]}}));
+  await page.route('**/api/v3/users/84?**', (route) => route.fulfill({json: author}));
+  await page.route('**/api/v3/items/search', (route) =>
+    route.fulfill({json: {items: [{id: '42', nameText: 'Lancia Delta', nameHtml: 'Lancia Delta'}]}}),
+  );
+  await signIn(page, request, '/moder/comments?page=3', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByLabel('User №').fill('Photographer');
+  await page.getByRole('option', {name: /Photographer/}).click();
+  await expect(page).toHaveURL(/user_id=84/);
+  await page.getByLabel('Item', {exact: true}).fill('Delta');
+  await page.getByRole('option', {name: /Lancia Delta/}).click();
+  await expect(page).toHaveURL(/pictures_of_item_id=42/);
+  expect(new URL(page.url()).searchParams.has('page')).toBe(false);
+  await page.getByRole('button', {name: 'Clear user filter'}).click();
+  await expect.poll(() => new URL(page.url()).searchParams.has('user_id')).toBe(false);
+  await expect(page.getByLabel('Item', {exact: true})).toHaveValue('Lancia Delta');
+  await page.getByRole('button', {name: /^Remove\s*Item$/}).click();
+  await expect(page).toHaveURL(/\/moder\/comments$/);
+});

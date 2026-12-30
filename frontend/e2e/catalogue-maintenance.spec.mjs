@@ -84,3 +84,164 @@ test('saving one catalogue translation retains other languages and links to the 
   await expect(page.getByRole('textbox', {name: 'Name', exact: true})).toHaveValue('Museo');
   expect(fieldErrors).toEqual([]);
 });
+
+test('editing a vehicle type preserves a nested selection and removes a deselected type', async ({page, request}) => {
+  let ids = ['2'];
+  const item = {
+    ...museum,
+    id: '42',
+    location: null,
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    name: 'Delta',
+    nameText: 'Delta',
+    nameHtml: 'Delta',
+  };
+  await page.route('**/api/v3/items/vehicle-types', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: '1',
+            name: 'Road vehicles',
+            childs: [{id: '2', name: 'Passenger vehicles', childs: [{id: '3', name: 'Family saloon', childs: []}]}],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v3/items/42/vehicle-types', (route) =>
+    route.fulfill({json: {items: ids.map((vehicleTypeId) => ({vehicleTypeId}))}}),
+  );
+  await page.route(/\/items\/42(?:\?|$)/u, (route) => {
+    if (route.request().method() === 'PATCH') {
+      ids = route.request().postDataJSON().vehicleTypeIds;
+      return route.fulfill({json: {}});
+    }
+    return route.fulfill({json: item});
+  });
+  await signIn(page, request, '/moder/items/item/42', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('button', {name: 'Passenger vehicles', exact: true}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', {name: 'Passenger vehicles'}).click();
+  await dialog.getByRole('button', {name: 'Family saloon'}).click();
+  await dialog.getByRole('button', {name: 'Close', exact: true}).last().click();
+  await expect(page.getByRole('button', {name: 'Family saloon'})).toBeVisible();
+  await page.getByRole('button', {name: 'Submit', exact: true}).click();
+  await expect.poll(() => ids).toEqual(['3']);
+});
+
+test('a catalogue relation with a conflicting path can be corrected without losing the selected modification type', async ({
+  page,
+  request,
+}) => {
+  let parent = {
+    itemId: '42',
+    parentId: '41',
+    catname: 'delta',
+    type: 'ITEM_TYPE_DEFAULT',
+    item: {id: '42', nameHtml: 'Delta'},
+    parent: {id: '41', nameHtml: 'Lancia'},
+    translations: [],
+  };
+  const attempts = [];
+  await page.route('**/api/v3/catalogue/languages', (route) => route.fulfill({json: {languages: ['en']}}));
+  await page.route('**/api/v3/items/42/parents/41?**', (route) => {
+    if (route.request().method() === 'PATCH') {
+      const patch = route.request().postDataJSON();
+      attempts.push(patch);
+      if (attempts.length === 1)
+        return route.fulfill({
+          status: 400,
+          json: {
+            code: 3,
+            details: [
+              {
+                '@type': 'type.googleapis.com/google.rpc.BadRequest',
+                fieldViolations: [{field: 'catname', description: 'Already assigned'}],
+              },
+            ],
+          },
+        });
+      parent = {...parent, ...patch};
+      return route.fulfill({json: {itemParent: parent}});
+    }
+    return route.fulfill({json: parent});
+  });
+  await signIn(page, request, '/moder/item-parent/42/41', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const path = page.getByLabel('Catname');
+  await path.fill('integrale');
+  await page.getByLabel('Type', {exact: true}).selectOption('ITEM_TYPE_SPORT');
+  const save = page.getByRole('button', {name: 'Submit'});
+  await save.click();
+  await expect(page.getByText('Already assigned')).toBeVisible();
+  await path.fill('hf-integrale');
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect
+    .poll(() => attempts)
+    .toEqual([
+      {type: 'ITEM_TYPE_SPORT', catname: 'integrale'},
+      {type: 'ITEM_TYPE_SPORT', catname: 'hf-integrale'},
+    ]);
+});
+
+test('correcting a duplicate brand address preserves the edited full name', async ({page, request}) => {
+  let brand = {
+    body: '',
+    isGroup: false,
+    beginModelYearFraction: '',
+    endModelYearFraction: '',
+    beginYear: 0,
+    endYear: 0,
+    beginMonth: 0,
+    endMonth: 0,
+    today: false,
+    id: '41',
+    itemTypeId: 'ITEM_TYPE_BRAND',
+    name: 'Lancia',
+    nameHtml: 'Lancia',
+    nameText: 'Lancia',
+    fullName: 'Lancia',
+    catname: 'lancia',
+  };
+  const changes = [];
+  await page.route(/\/api\/v3\/items\/41(?:\?|$)/u, (route) => {
+    if (route.request().method() !== 'PATCH') return route.fulfill({json: brand});
+    const patch = route.request().postDataJSON();
+    changes.push(patch);
+    if (patch.catname === 'fiat')
+      return route.fulfill({
+        status: 400,
+        json: {
+          code: 3,
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.BadRequest',
+              fieldViolations: [{field: 'catname', description: 'Address belongs to another brand'}],
+            },
+          ],
+        },
+      });
+    brand = {...brand, ...patch};
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/items/item/41', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const fullName = page.getByRole('textbox', {name: 'Full name'});
+  const address = page.getByRole('textbox', {name: 'Catname'});
+  await fullName.fill('Lancia Automobiles');
+  await address.fill('fiat');
+  const save = page.getByRole('button', {name: 'Submit', exact: true});
+  await save.click();
+  await expect(page.getByRole('paragraph').filter({hasText: 'Address belongs to another brand'})).toBeVisible();
+  await expect(fullName).toHaveValue('Lancia Automobiles');
+  await address.fill('lancia-automobiles');
+  await save.click();
+  await expect.poll(() => brand.catname).toBe('lancia-automobiles');
+  expect(changes.map(({catname, fullName}) => [catname, fullName])).toEqual([
+    ['fiat', 'Lancia Automobiles'],
+    ['lancia-automobiles', 'Lancia Automobiles'],
+  ]);
+});

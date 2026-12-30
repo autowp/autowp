@@ -124,3 +124,17 @@ test('saving a parent translation leaves the other language editable', async ({p
   await expect(save).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+test('confirmed account deletion ends the session and opens the removal receipt', async ({page, request}) => {
+  let removals = 0;
+  await page.route('**/api/v3/users/41/deletion', (route) => {
+    removals++;
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/delete?confirm=41');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('button', {name: 'Confirm deletion'}).click();
+  await expect(page.getByRole('heading', {name: 'Account removed'})).toBeVisible({timeout: 20000});
+  expect(new URL(page.url()).pathname).toBe('/account/delete/deleted');
+  expect(removals).toBe(1);
+});

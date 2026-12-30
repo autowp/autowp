@@ -44,3 +44,35 @@ test('a photo cluster at maximum zoom opens individual accessible photo links', 
   await expect(popup.getByRole('link', {name: /exterior/})).toHaveAttribute('href', '/picture/exterior');
   await expect(popup.getByRole('link', {name: /interior/})).toHaveAttribute('href', '/picture/interior');
 });
+
+test('zooming into a cluster updates the shareable map position and exposes the underlying photograph', async ({
+  page,
+}) => {
+  await page.route('**/api/v3/map/pictures?**', (route) => {
+    const [west, , east] = new URL(route.request().url()).searchParams.get('bounds').split(',').map(Number);
+    return route.fulfill({
+      json: {
+        points: east - west < 0.05 ? [{picture: {location, identity: 'tx7abc'}}] : [{cluster: {location, count: 17}}],
+      },
+    });
+  });
+  await openPage(page, '/map?mode=pictures&zoom=14&lat=50&lng=20');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.locator('.map-cluster').click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('zoom')).toBe('16');
+  const link = page.getByRole('link', {name: /tx7abc/});
+  await expect(link.locator('img')).toHaveAttribute('src', 'assets/marker-icon.png');
+  await link.click();
+  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
+});
+
+test('the fullscreen control reflects entry and exit without changing map mode', async ({page}) => {
+  await openPage(page, '/map?mode=pictures');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const control = page.getByRole('button', {name: 'Fullscreen map'});
+  await control.click();
+  await expect(control).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => globalThis.document.exitFullscreen());
+  await expect(control).toHaveAttribute('aria-pressed', 'false');
+  await expect(page).toHaveURL(/mode=pictures/);
+});

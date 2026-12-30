@@ -69,3 +69,37 @@ test('a multi-choice ballot is retried intact and confirmation survives a result
   await expect(vote).toHaveCount(0);
   expect(ballots).toEqual([{votingVariantVoteIds: [81, 82]}, {votingVariantVoteIds: [81, 82]}]);
 });
+
+test('an open poll reloads its ballot at the start and its result at the end of voting', async ({page, request}) => {
+  const begin = Date.now() + 120000,
+    end = begin + 60000;
+  let stage = 'upcoming';
+  await page.route('**/api/v3/votings/37', (route) =>
+    route.fulfill({
+      json: {
+        id: 37,
+        name: 'Design poll',
+        text: stage,
+        beginDate: new Date(begin).toISOString(),
+        endDate: new Date(end).toISOString(),
+        canVote: stage === 'open',
+        variants: [{id: 81, name: 'Coupe', votes: 0, percent: 0}],
+      },
+    }),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.clock.install({time: new Date(begin - 120000)});
+  await page.goto('/voting/37');
+  const text = page.locator('.voting-text'),
+    vote = page.getByRole('button', {name: 'Vote', exact: true});
+  await expect(text).toHaveText('upcoming');
+  await expect(vote).toHaveCount(0);
+  stage = 'open';
+  await page.clock.fastForward(120001);
+  await expect(vote).toBeVisible();
+  stage = 'closed';
+  await page.clock.fastForward(60001);
+  await expect(text).toHaveText('closed');
+  await expect(vote).toHaveCount(0);
+});

@@ -53,6 +53,38 @@ function searchItems(request) {
 
 export function catalogueResponse(method, url, body) {
   switch (method + ' ' + url.pathname) {
+    case 'GET /api/v3/items/specs':
+      return {
+        items: [
+          {
+            id: '4',
+            name: 'European specification',
+            shortName: 'EU',
+            childs: [{id: '5', name: 'Italian specification', shortName: 'IT', childs: []}],
+          },
+        ],
+      };
+    case 'GET /api/v3/items/683':
+      return {
+        id: '683',
+        nameHtml: 'Lancia Delta',
+        isCompilesItemOfDay: true,
+        route: ['/lancia', 'delta'],
+        itemOfDayPictures: [],
+      };
+    case 'GET /api/v3/items/680':
+    case 'GET /api/v3/items/681': {
+      const factory = url.pathname.endsWith('/681');
+      const name = factory ? 'Equatorial works' : 'Meridian museum';
+      return {
+        id: factory ? '681' : '680',
+        itemTypeId: factory ? 'ITEM_TYPE_FACTORY' : 'ITEM_TYPE_MUSEUM',
+        nameHtml: name,
+        nameText: name,
+        location: factory ? {latitude: 0, longitude: 31} : {latitude: 51, longitude: 0},
+        description: 'Visit the collection',
+      };
+    }
     case 'GET /api/v3/brands':
       if (url.searchParams.get('language') === 'en') {
         return {

@@ -157,3 +157,32 @@ test('changing the inbox brand resolves its date and shows that day’s filtered
     page.getByRole('link').filter({has: page.getByRole('img', {name: 'Incoming Delta', exact: true})}),
   ).toHaveAttribute('href', '/picture/tx7abc');
 });
+
+test('deleting a single measurement retries without deleting another contributor’s value', async ({page, request}) => {
+  let attempts = 0,
+    rows = [sourceValue, {...sourceValue, userId: '84', valueText: '2480'}];
+  await page.route('**/api/v3/attrs/attributes', (route) => route.fulfill({json: {items: [attribute]}}));
+  await page.route('**/api/v3/attrs/user-values?**', (route) => {
+    if (route.request().method() === 'DELETE') {
+      const params = new URL(route.request().url()).searchParams;
+      expect(Object.fromEntries(params)).toMatchObject({itemId: '42', attributeId: '72', userId: '84'});
+      if (++attempts === 1) return route.fulfill({status: 503, json: {}});
+      rows = [sourceValue];
+      return route.fulfill({json: {}});
+    }
+    return route.fulfill({json: {items: rows}});
+  });
+  await page.route('**/api/v3/users?**', (route) =>
+    route.fulfill({json: {items: [{id: '84', name: 'Archivist', identity: 'archivist'}]}}),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/cars/specs-admin?item_id=42');
+  const row = page.getByRole('row').filter({hasText: '2480'});
+  const remove = row.getByRole('button', {name: 'Delete'});
+  await remove.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await remove.click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('row').filter({hasText: '2475'})).toContainText('Prototype wheelbase');
+});

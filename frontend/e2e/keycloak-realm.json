@@ -16,7 +16,14 @@
   ],
   "roles": {
     "client": {
-      "autowp": [{"name": "moder"}, {"name": "pictures-moder"}, {"name": "cars-moder"}, {"name": "forums-moder"}]
+      "autowp": [
+        {"name": "moder"},
+        {"name": "pictures-moder"},
+        {"name": "cars-moder"},
+        {"name": "forums-moder"},
+        {"name": "brands-moder"},
+        {"name": "users-moder"}
+      ]
     }
   },
   "users": [
@@ -46,7 +53,9 @@
       "email": "ui-curator@example.test",
       "firstName": "UI",
       "lastName": "Curator",
-      "clientRoles": {"autowp": ["moder", "pictures-moder", "cars-moder", "forums-moder"]},
+      "clientRoles": {
+        "autowp": ["moder", "pictures-moder", "cars-moder", "forums-moder", "brands-moder", "users-moder"]
+      },
       "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
     }
   ]
