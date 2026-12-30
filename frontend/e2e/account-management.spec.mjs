@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test.describe.configure({timeout: 75000});
@@ -116,7 +116,7 @@ test('profile contact and notification controls update independently of each oth
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/users/test-photographer');
+  await gotoPage(page, '/users/test-photographer');
   await page.getByRole('button', {name: 'Add to contacts'}).click();
   await expect(page.getByRole('button', {name: 'Remove from contacts'})).toBeVisible();
   await page.getByRole('button', {name: 'Disable comments notifications'}).click();
@@ -137,7 +137,7 @@ test('retrying a personal message keeps its draft and reuses the initial request
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/users/test-photographer');
+  await gotoPage(page, '/users/test-photographer');
   await page.getByRole('button', {name: 'Send personal message'}).click();
   const dialog = page.getByRole('dialog'),
     send = dialog.getByRole('button', {name: 'send', exact: true});
@@ -239,7 +239,7 @@ test('moderator can ban and unban a profile address, then remove its avatar afte
   });
   await signIn(page, request, '/account/email', 'ui-curator');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/users/test-photographer');
+  await gotoPage(page, '/users/test-photographer');
   await page.getByLabel('For period').selectOption('24');
   await page.getByLabel('Reason', {exact: true}).fill('Repeated spam');
   const ban = page.getByRole('button', {name: 'Ban', exact: true});
@@ -333,7 +333,7 @@ test('public profile renders supported social networks with accessible profile l
   );
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/users/test-photographer');
+  await gotoPage(page, '/users/test-photographer');
   const links = page.locator('app-social-contact-list');
   await expect(links.getByRole('link')).toHaveCount(2);
   await expect(links.getByRole('link', {name: 'Telegram'})).toHaveAttribute('href', 'https://t.me/archive');
@@ -377,7 +377,7 @@ test('removing the profile photo keeps unsaved settings and a rejected timezone 
       });
     return route.fulfill({json: {}});
   });
-  await page.goto('/account/profile');
+  await gotoPage(page, '/account/profile');
   const zone = page.getByLabel('Timezone');
   await zone.selectOption('Europe/Rome');
   const remove = page.getByRole('button', {name: 'Delete photo'});

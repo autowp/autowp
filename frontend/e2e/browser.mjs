@@ -3,8 +3,25 @@ import {mkdir, writeFile} from 'node:fs/promises';
 
 import {routeTestRealm} from './sign-in.mjs';
 
+const snapshots = new WeakMap();
+
+// Chromium discards the outgoing document's counters on a hard navigation.
+export async function snapshotPage(page) {
+  if (page.url() !== 'about:blank') await snapshots.get(page)();
+}
+
+export async function reloadPage(page, options) {
+  await snapshotPage(page);
+  return page.reload(options);
+}
+
+export async function gotoPage(page, path, options) {
+  await snapshotPage(page);
+  return page.goto(path, options);
+}
+
 export async function openPage(page, path) {
-  const response = await page.goto(path);
+  const response = await gotoPage(page, path);
   // Wait for Angular to claim its server-rendered root before clicking links or filling controls.
   await page.locator('app-root[ng-version]:not([ngh])').waitFor({state: 'attached', timeout: 20000});
   return response;
@@ -37,19 +54,25 @@ export const test = base.extend({
     page.on('pageerror', (error) => errors.push(error.message));
     const profiler = await context.newCDPSession(page);
     await profiler.send('Profiler.enable');
-    await profiler.send('Profiler.startPreciseCoverage', {callCount: true, detailed: true});
     const entries = [];
-    const collect = async () => {
-      const {result} = await profiler.send('Profiler.takePreciseCoverage');
+    const record = ({result}) => {
       for (const {url, functions} of result) {
         if (url.startsWith('https://en.wheelsage.org/') && url.endsWith('.js')) entries.push({url, functions});
       }
     };
+    profiler.on('Profiler.preciseCoverageDeltaUpdate', record);
+    await profiler.send('Profiler.startPreciseCoverage', {
+      callCount: true,
+      detailed: true,
+      allowTriggeredUpdates: true,
+    });
+    const collect = async () => record(await profiler.send('Profiler.takePreciseCoverage'));
+    snapshots.set(page, collect);
     // A renderer can discard the preceding document's counters on navigation.
     // Sample deltas without blocking document requests or capturing application data.
     let pending;
     let samplingError;
-    const timer = setInterval(() => {
+    const sample = () => {
       if (!pending)
         pending = collect()
           .catch((error) => {
@@ -58,10 +81,17 @@ export const test = base.extend({
           .finally(() => {
             pending = undefined;
           });
-    }, 1000);
+    };
+    // Links, form submissions and sign-in redirects can leave the document without a test navigation call.
+    const onRequest = (request) => {
+      if (request.isNavigationRequest()) sample();
+    };
+    page.on('request', onRequest);
+    const timer = setInterval(sample, 500);
     try {
       await use(page);
     } finally {
+      page.off('request', onRequest);
       clearInterval(timer);
       await pending;
       await collect();

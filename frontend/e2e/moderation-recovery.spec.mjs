@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test('a forum moderator can reopen a topic and remove it from the section, updating its totals', async ({
@@ -30,7 +30,7 @@ test('a forum moderator can reopen a topic and remove it from the section, updat
   });
   await signIn(page, request, '/account/email', 'ui-curator');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/forums/14');
+  await gotoPage(page, '/forums/14');
   const row = page.getByRole('row').filter({hasText: topic.name});
   await row.getByRole('button', {name: 'open', exact: true}).click();
   await expect(row.getByRole('button', {name: 'close', exact: true})).toBeVisible();
@@ -55,7 +55,7 @@ test('the specifications administrator retries inheritance refresh without leavi
   );
   await signIn(page, request, '/account/email', 'ui-admin');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/cars/specifications-editor?item_id=42&tab=admin');
+  await gotoPage(page, '/cars/specifications-editor?item_id=42&tab=admin');
   const refresh = page.getByRole('button', {name: 'Refresh inheritance'});
   await refresh.click();
   await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
@@ -76,7 +76,7 @@ test('blocking and unblocking a profile can recover from a failed preference upd
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/users/test-photographer');
+  await gotoPage(page, '/users/test-photographer');
   const block = page.getByRole('button', {name: 'Add to blacklist'});
   await block.click();
   await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
@@ -102,7 +102,7 @@ test('cancelling an engine and enabling inheritance keep the two choices distinc
   await page.route('**/api/v3/items/74?**', (r) => r.fulfill({json: {id: '74', nameHtml: 'Fire 1.2'}}));
   await signIn(page, request, '/account/email', 'ui-curator');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/cars/specifications-editor?item_id=42&tab=engine');
+  await gotoPage(page, '/cars/specifications-editor?item_id=42&tab=engine');
   const cancel = page.getByRole('button', {name: 'Cancel engine'});
   await cancel.click();
   await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
@@ -126,7 +126,7 @@ test('a topic subscription can be retried without hiding its discussion', async 
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/forums/topic/57');
+  await gotoPage(page, '/forums/topic/57');
   const subscribe = page.getByRole('button', {name: 'Subscribe to new replies notifications'});
   await subscribe.click();
   await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
@@ -150,7 +150,7 @@ test('upload distinguishes permanent validation failures from files that can be 
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/upload?item_id=42');
+  await gotoPage(page, '/upload?item_id=42');
   await page
     .getByLabel('Image file')
     .setInputFiles(

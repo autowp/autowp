@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test('an uploader searches for a brand, expands a vehicle family and selects a specific modification', async ({
@@ -25,7 +25,7 @@ test('an uploader searches for a brand, expands a vehicle family and selects a s
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/upload/select?page=3');
+  await gotoPage(page, '/upload/select?page=3');
   await page.getByLabel('Brand', {exact: true}).fill('Lancia');
   await page.getByRole('link', {name: 'Lancia', exact: true}).click();
   await expect(page.getByRole('link', {name: 'logotype'})).toHaveAttribute(

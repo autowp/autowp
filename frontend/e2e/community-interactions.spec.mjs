@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {openPage, test} from './browser.mjs';
+import {gotoPage, openPage, test} from './browser.mjs';
 import {image, inboxPicture} from './photo-fixtures.mjs';
 import {signIn} from './sign-in.mjs';
 
@@ -26,7 +26,7 @@ test('a report on a comment retains its details and request ID when the first re
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/articles/test-drive');
+  await gotoPage(page, '/articles/test-drive');
   const comment = page.locator('#msg76');
   await expect(comment.getByRole('link', {name: 'https://www.example.org'})).toHaveAttribute(
     'href',

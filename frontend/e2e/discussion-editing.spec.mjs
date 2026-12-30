@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test.use({actionTimeout: 10000});
@@ -19,7 +19,7 @@ async function signedInDiscussion(page, request, authorId) {
   await page.route('**/api/v3/comments?**', (route) => route.fulfill({json: {items: [{...message, authorId}]}}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/articles/test-drive');
+  await gotoPage(page, '/articles/test-drive');
   return page.locator('#msg76');
 }
 
@@ -105,7 +105,7 @@ test('a reader opens the newly created topic with the subscription selected on t
   await page.route('**/api/v3/forums/topics/58', (route) => route.fulfill({json: topic}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/forums/new-topic/14');
+  await gotoPage(page, '/forums/new-topic/14');
   const submit = page.getByRole('button', {name: 'send', exact: true});
   await expect(submit).toBeDisabled();
   await page.getByLabel('Subject').fill('Prototype');
@@ -246,7 +246,7 @@ test('after posting a new root comment the author is sent to its page and anchor
   await page.route('**/api/v3/comments/93/page?**', (route) => route.fulfill({json: {page: 2}}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/articles/test-drive');
+  await gotoPage(page, '/articles/test-drive');
   await page.getByRole('textbox', {name: 'Comment'}).fill('Identified model year');
   await page.getByRole('button', {name: 'Send', exact: true}).click();
   await expect(page).toHaveURL(/=2#msg93$/);
@@ -270,7 +270,7 @@ test('a remote comment anchor can retry independently while the current discussi
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/articles/test-drive#msg94');
+  await gotoPage(page, '/articles/test-drive#msg94');
   const discussion = page.locator('app-comments');
   await expect(discussion.locator('#msg76')).toContainText('Original identification');
   await expect(discussion.getByRole('alert').filter({hasText: 'Anchor unavailable'})).toBeVisible();
@@ -317,7 +317,7 @@ test('deleting a comment with replies retains its thread and closes the open rep
   );
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/articles/test-drive');
+  await gotoPage(page, '/articles/test-drive');
   const comment = page.locator('#msg76');
   await comment.getByRole('button', {name: 'reply', exact: true}).first().click();
   await comment.getByRole('button', {name: 'Delete', exact: true}).click();
@@ -370,7 +370,7 @@ test('a nested reply survives validation and network errors and appears only und
   await page.route('**/api/v3/comments/79?**', (r) => r.fulfill({json: reply}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/articles/test-drive');
+  await gotoPage(page, '/articles/test-drive');
   const row = page.locator('#msg78');
   const respond = row.getByRole('button', {name: 'reply', exact: true});
   await respond.click();
@@ -400,7 +400,7 @@ test('deleting the final message in a forum topic returns the reader to the foru
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/forums/topic/57');
+  await gotoPage(page, '/forums/topic/57');
   await page.locator('#msg76').getByRole('button', {name: 'Delete'}).click();
   await expect(page).toHaveURL(/\/forums$/);
 });
@@ -422,7 +422,7 @@ test('a saved reply is recovered from the discussion if the individual comment c
   await page.route('**/api/v3/comments/77?**', (route) => route.fulfill({status: 503, json: {}}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/articles/test-drive');
+  await gotoPage(page, '/articles/test-drive');
   const row = page.locator('#msg76');
   await row.getByRole('button', {name: 'reply', exact: true}).click();
   await row.getByRole('textbox', {name: 'Comment'}).fill('Match confirmed in the archive');

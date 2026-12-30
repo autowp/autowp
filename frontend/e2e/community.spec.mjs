@@ -3,14 +3,20 @@ import {expect} from '@playwright/test';
 import {openPage, test} from './browser.mjs';
 
 test('achievement descriptions survive an unavailable counter and Refresh restores the count', async ({page}) => {
+  let available = false;
+  await page.route('**/api/v3/achievements/statistics', (route) =>
+    available
+      ? route.fulfill({json: {items: [{code: 'picture-inspector-bronze', usersCount: '17'}]}})
+      : route.fulfill({status: 503, json: {message: 'Statistics unavailable'}}),
+  );
   await openPage(page, '/achievements');
   const award = page.locator('#picture-inspector-bronze');
   await expect(award.getByRole('heading', {name: 'Bronze Picture Inspector'})).toBeVisible();
   await expect(award).not.toContainText('users earned');
-  await page.route('**/api/v3/achievements/statistics', (route) =>
-    route.fulfill({json: {items: [{code: 'picture-inspector-bronze', usersCount: '17'}]}}),
-  );
-  await page.getByRole('button', {name: 'Refresh'}).click();
+  const refresh = page.getByRole('button', {name: 'Refresh'});
+  await expect(refresh).toBeVisible();
+  available = true;
+  await refresh.click();
   await expect(award).toContainText('17 users earned this');
 });
 

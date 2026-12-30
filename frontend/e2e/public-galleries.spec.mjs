@@ -2,6 +2,7 @@ import {expect} from '@playwright/test';
 
 import {openPage, test} from './browser.mjs';
 import {inboxPicture} from './photo-fixtures.mjs';
+import {signIn} from './sign-in.mjs';
 
 test('a blocked visitor sees the private ban reason only after hydration', async ({page}) => {
   await page.route('**/api/v3/traffic/ip?**', (route) =>
@@ -145,4 +146,31 @@ test('the homepage brand counter shows its new vehicles on keyboard focus', asyn
   await expect(page.locator('ngb-popover-window')).toContainText('Delta HF');
   await expect(counter).toHaveAttribute('aria-expanded', 'true');
   await expect(brands.locator('.count')).toHaveText(/\(17.*\+2\)/);
+});
+
+test('the top-view gallery corrects an expired page and keeps only accepted overhead photographs', async ({
+  page,
+  request,
+}) => {
+  const pages = [];
+  await page.route('**/api/v3/pictures/search', (route) => {
+    const {options, page: number} = route.request().postDataJSON();
+    expect(options).toMatchObject({pictureItem: {perspectiveId: 18}, status: 'PICTURE_STATUS_ACCEPTED'});
+    pages.push(number);
+    return route.fulfill({
+      json: {
+        items: [{id: '701', identity: 'overhead', nameHtml: 'Overhead archive', nameText: 'Overhead archive'}],
+        paginator: {current: 1, pageCount: 1},
+      },
+    });
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/top-view?page=3');
+  await expect(page).toHaveURL(/\/top-view$/);
+  await expect(page.getByRole('link', {name: 'Overhead archive', exact: true})).toHaveAttribute(
+    'href',
+    '/picture/overhead',
+  );
+  expect(pages).toContain(3);
 });

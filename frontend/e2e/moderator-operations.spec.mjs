@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, test} from './browser.mjs';
 import {inboxPicture} from './photo-fixtures.mjs';
 import {signIn} from './sign-in.mjs';
 
@@ -94,7 +94,7 @@ test('the alphabetical vehicle list and large groups link to the corresponding e
   await open(page, request, '/moder/items/alpha');
   await page.getByRole('link', {name: 'L', exact: true}).click();
   await expect(page.getByRole('link', {name: 'Lancia Delta'})).toHaveAttribute('href', '/moder/items/item/42');
-  await page.goto('/moder/items/too-big');
+  await gotoPage(page, '/moder/items/too-big');
   await expect(page.getByRole('row').filter({hasText: 'Lancia Delta'})).toContainText('127');
 });
 

@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, test} from './browser.mjs';
 import {inboxPicture} from './photo-fixtures.mjs';
 import {signIn} from './sign-in.mjs';
 
@@ -21,7 +21,7 @@ test('retrying a thumbnail card after a successful upload never reposts the acce
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/upload?item_id=42');
+  await gotoPage(page, '/upload?item_id=42');
   await page.getByLabel('Note', {exact: true}).fill('Taken in Turin');
   await page
     .getByLabel('Image file')
@@ -199,7 +199,7 @@ test('a replacement upload posts the original picture and the explicitly selecte
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/upload?replace=731');
+  await gotoPage(page, '/upload?replace=731');
   await expect(page.getByText('Test photo 731', {exact: true})).toBeVisible();
   const author = page.getByRole('combobox', {name: 'Person'});
   await author.fill('Nora');
@@ -272,7 +272,7 @@ test('moderator can place a picture on the map, retry its coordinates and explic
   await save.click();
   await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
   expect(picture.point).toMatchObject({latitude: expect.any(Number), longitude: expect.any(Number)});
-  await page.goto('/moder/pictures/731/place');
+  await gotoPage(page, '/moder/pictures/731/place');
   await page.getByPlaceholder('Latitude').fill('');
   await expect(save).toBeDisabled();
   await page.getByLabel('Longitude').fill('');
@@ -322,17 +322,21 @@ test('a photo moderator can temporarily restrict the upload address and lift the
 }) => {
   const ip = '192.0.2.31',
     picture = {...inboxPicture('731'), ipAddress: ip};
-  let blacklist = null;
+  let bans = 0,
+    blacklist = null,
+    removals = 0;
   await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
   await page.route('**/api/v3/traffic/ip?**', (route) =>
     route.fulfill({json: {address: ip, blacklist, rights: {addToBlacklist: true, removeFromBlacklist: true}}}),
   );
   await page.route('**/api/v3/traffic/blacklist', (route) => {
     expect(route.request().postDataJSON()).toEqual({ipAddress: ip, reason: 'Repeated duplicates', period: 2});
+    if (++bans === 1) return route.fulfill({status: 503, json: {}});
     blacklist = {reason: 'Repeated duplicates', until: '2027-01-03T00:00:00Z'};
     return route.fulfill({json: {}});
   });
   await page.route('**/api/v3/traffic/blacklist/' + ip, (route) => {
+    if (++removals === 1) return route.fulfill({status: 502, json: {}});
     blacklist = null;
     return route.fulfill({json: {}});
   });
@@ -340,9 +344,15 @@ test('a photo moderator can temporarily restrict the upload address and lift the
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   await page.getByLabel('For period').selectOption('2');
   await page.getByLabel('Reason', {exact: true}).fill('Repeated duplicates');
-  await page.getByRole('button', {name: 'Ban', exact: true}).click();
+  const ban = page.getByRole('button', {name: 'Ban', exact: true});
+  await ban.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await ban.click();
   await expect(page.getByText('That address is banned', {exact: false})).toBeVisible();
-  await page.getByRole('button', {name: 'unban'}).click();
+  const unban = page.getByRole('button', {name: 'unban'});
+  await unban.click();
+  await expect(page.getByRole('alert').filter({hasText: '502'})).toBeVisible();
+  await unban.click();
   await expect(page.getByRole('button', {name: 'Ban', exact: true})).toBeVisible();
   expect(blacklist).toBeNull();
 });
@@ -355,7 +365,7 @@ test('oversize images are rejected locally before an upload is sent', async ({pa
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/upload?item_id=42');
+  await gotoPage(page, '/upload?item_id=42');
   await page.getByLabel('Image file').evaluate((input) => {
     const mib = new Blob([new Uint8Array(1024 * 1024)]);
     const files = new globalThis.DataTransfer();
@@ -378,11 +388,11 @@ test('upload distinguishes an unavailable destination from a missing or ambiguou
   );
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/upload?item_id=9876');
+  await gotoPage(page, '/upload?item_id=9876');
   await page.getByRole('alert').getByRole('button', {name: 'Refresh'}).click();
   await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
   expect(reads).toBe(2);
-  await page.goto('/upload?item_id=42&perspective_id=-1');
+  await gotoPage(page, '/upload?item_id=42&perspective_id=-1');
   await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
   await expect(page.getByLabel('Image file')).toHaveCount(0);
 });
@@ -396,7 +406,7 @@ test('retrying a missing upload receipt retains the chosen perspective and reque
   await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: inboxPicture('731')}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/upload?item_id=42&perspective_id=7');
+  await gotoPage(page, '/upload?item_id=42&perspective_id=7');
   await page
     .getByLabel('Image file')
     .setInputFiles({name: 'front.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('test')});

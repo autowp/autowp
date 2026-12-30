@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {openPage, test} from './browser.mjs';
+import {gotoPage, openPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test.describe.configure({timeout: 75000});
@@ -39,7 +39,7 @@ test('the specifications editor saves decimal acceleration and displays the resu
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/cars/specifications-editor?item_id=42&tab=spec');
+  await gotoPage(page, '/cars/specifications-editor?item_id=42&tab=spec');
   const input = page.getByLabel('Acceleration to 60');
   await input.fill('6.75');
   await page.getByRole('button', {name: 'Save', exact: true}).click();
@@ -223,9 +223,9 @@ test('category vehicle photographs retain their vehicle path in the gallery and 
   );
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto(base);
+  await gotoPage(page, base);
   await expect(page.locator('a[href="' + base + '/pictures/front"] img')).toBeVisible();
-  await page.goto(base + '/pictures');
+  await gotoPage(page, base + '/pictures');
   await page
     .locator('app-thumbnail a[href="' + base + '/pictures/front"]')
     .first()

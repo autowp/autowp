@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {snapshotPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test('a curator can remove one reference and attach a new reference in one save', async ({page, request}) => {
@@ -78,6 +78,7 @@ test('expired confirmation sends an account owner back to Keycloak before anothe
   const confirm = page.getByRole('button', {name: 'Confirm deletion'});
   await confirm.click();
   await expect(confirm).toHaveCount(0);
+  await snapshotPage(page);
   await page.locator('app-account-delete').getByRole('button', {name: 'Sign in'}).click();
   await expect(page.locator('#password')).toBeVisible();
   const params = new URL(page.url()).searchParams;
@@ -127,8 +128,9 @@ test('saving a parent translation leaves the other language editable', async ({p
 
 test('confirmed account deletion ends the session and opens the removal receipt', async ({page, request}) => {
   let removals = 0;
-  await page.route('**/api/v3/users/41/deletion', (route) => {
+  await page.route('**/api/v3/users/41/deletion', async (route) => {
     removals++;
+    await snapshotPage(page);
     return route.fulfill({json: {}});
   });
   await signIn(page, request, '/account/delete?confirm=41');

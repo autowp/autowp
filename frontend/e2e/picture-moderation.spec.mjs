@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, reloadPage, test} from './browser.mjs';
 import {image, inboxPicture} from './photo-fixtures.mjs';
 import {signIn} from './sign-in.mjs';
 
@@ -44,7 +44,7 @@ test('a Keycloak moderator filters pictures, saves a crop and reopens it after r
   await width.press('Tab');
   await page.getByRole('button', {name: 'Save changes'}).click();
   await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
-  await page.reload();
+  await reloadPage(page);
   await page.getByRole('link', {name: 'Crop area', exact: true}).click();
   await expect(width).toHaveValue('800');
   await expect(page.getByRole('spinbutton', {name: 'Left (px)'})).toHaveValue('100');
@@ -72,7 +72,7 @@ test('a Keycloak user applies a batch licence only to pictures already uploaded'
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/upload?item_id=42');
+  await gotoPage(page, '/upload?item_id=42');
   const upload = async (...names) => {
     await page
       .getByLabel('Image file')
@@ -159,7 +159,7 @@ test('the owner can credit a public photo and subscribe to its discussion', asyn
   await page.route('**/subscription', (route) => route.fulfill({json: {}}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/picture/tx7abc');
+  await gotoPage(page, '/picture/tx7abc');
   await page.locator('#picture-fill-license').selectOption('PICTURE_LICENSE_CC0');
   await page.getByLabel('Source URL', {exact: true}).fill('https://example.test/credits');
   await page.getByRole('button', {name: 'Save', exact: true}).click();

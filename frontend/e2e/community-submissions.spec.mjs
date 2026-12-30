@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {openPage, test} from './browser.mjs';
+import {gotoPage, openPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test('a guest retries a copyright appeal without changing the notice or its submission key', async ({page}) => {
@@ -59,7 +59,7 @@ test('a multi-choice ballot is retried intact and confirmation survives a result
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/voting/37');
+  await gotoPage(page, '/voting/37');
   const vote = page.getByRole('button', {name: 'Vote', exact: true});
   await expect(vote).toBeDisabled();
   await page.getByRole('checkbox', {name: 'Coupe'}).check();
@@ -90,7 +90,7 @@ test('an open poll reloads its ballot at the start and its result at the end of 
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   await page.clock.install({time: new Date(begin - 120000)});
-  await page.goto('/voting/37');
+  await gotoPage(page, '/voting/37');
   const text = page.locator('.voting-text'),
     vote = page.getByRole('button', {name: 'Vote', exact: true});
   await expect(text).toHaveText('upcoming');
@@ -141,4 +141,35 @@ test('a copyright notice retains its evidence while correcting a rejected contac
   await submit.click();
   await expect(page.getByText('Thank you — your message has been sent.')).toBeVisible();
   expect(notices[1].material).toBe(notices[0].material);
+});
+
+test('a rejected ballot reloads the poll and shows the winning result without resubmitting', async ({
+  page,
+  request,
+}) => {
+  let votes = 0;
+  await page.route('**/api/v3/votings/37', (route) =>
+    route.fulfill({
+      json: {
+        id: 37,
+        name: 'Choose a prototype',
+        canVote: votes === 0,
+        variants: [{id: 81, name: 'Roadster', votes: votes ? 7 : 0, percent: votes ? 100 : 0}],
+      },
+    }),
+  );
+  await page.route('**/api/v3/votings/37/votes', (route) => {
+    votes++;
+    expect(route.request().postDataJSON()).toEqual({votingVariantVoteIds: [81]});
+    return route.fulfill({status: 409, json: {message: 'Voting has ended'}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/voting/37');
+  await page.getByRole('radio', {name: 'Roadster'}).check();
+  await page.getByRole('button', {name: 'Vote', exact: true}).click();
+  await expect(page.getByRole('alert').filter({hasText: '409'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Who voted?'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Vote', exact: true})).toHaveCount(0);
+  expect(votes).toBe(1);
 });

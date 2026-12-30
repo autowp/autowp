@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 const sections = [
@@ -12,7 +12,7 @@ async function openMove(page, request, path) {
   await page.route('**/api/v3/forums/sections?**', (route) => route.fulfill({json: {items: sections}}));
   await signIn(page, request, '/account/email', 'ui-curator');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto(path);
+  await gotoPage(page, path);
 }
 
 test('a topic can move to a nested destination that accepts topics', async ({page, request}) => {

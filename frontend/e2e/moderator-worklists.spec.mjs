@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test.describe.configure({timeout: 75000});
@@ -62,7 +62,7 @@ test('changing complaint and suppression filters resets pagination', async ({pag
   expect(new URL(page.url()).searchParams.has('page')).toBe(false);
   await page.getByLabel('Content type').selectOption({label: 'Comment'});
   await expect(page).toHaveURL(/entity_type=CONTENT_REPORT_ENTITY_TYPE_COMMENT/);
-  await page.goto('/moder/gdpr-objections?page=3');
+  await gotoPage(page, '/moder/gdpr-objections?page=3');
   await page.getByLabel('Only show entries hit again').check();
   await expect(page).toHaveURL(/hits_only=1/);
   expect(new URL(page.url()).searchParams.has('page')).toBe(false);

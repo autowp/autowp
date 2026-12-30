@@ -261,6 +261,7 @@ test('crop controls recover after an image failure and resizing an edge preserve
   await expect(dialog.getByRole('alert')).toContainText('Unable to load image');
   available = true;
   await dialog.getByRole('button', {name: 'Refresh'}).click();
+  await expect(dialog.getByRole('button', {name: 'Save changes'})).toBeEnabled();
   const left = dialog.getByRole('spinbutton', {name: 'Left (px)'});
   const top = dialog.getByRole('spinbutton', {name: 'Top (px)'});
   const width = dialog.getByRole('spinbutton', {name: 'Width (px)'});
@@ -270,11 +271,10 @@ test('crop controls recover after an image failure and resizing an edge preserve
     ['s', 10, -20],
   ]) {
     const handle = dialog.locator('.jcrop-handle.ord-' + direction);
-    await handle.scrollIntoViewIfNeeded();
+    await handle.hover();
     const box = await handle.boundingBox();
     const x = box.x + box.width / 2,
       y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + dx, y + dy, {steps: 4});
     await page.mouse.up();

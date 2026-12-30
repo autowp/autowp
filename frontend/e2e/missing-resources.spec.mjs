@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {openPage, test} from './browser.mjs';
+import {gotoPage, openPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 for (const path of [
@@ -42,7 +42,7 @@ test('moderator deep links distinguish missing photographs, fields and parent li
     '/moder/attrs/attribute/9999',
     '/moder/attrs/zone/9999',
   ]) {
-    await page.goto(path);
+    await gotoPage(page, path);
     await expect(page.getByRole('heading', {name: 'Page not found'}), path).toBeVisible();
   }
 });

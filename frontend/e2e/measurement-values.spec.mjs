@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, reloadPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test('typed measurements and hierarchical options survive a rejected save and reload', async ({page, request}) => {
@@ -37,7 +37,7 @@ test('typed measurements and hierarchical options survive a rejected save and re
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/cars/specifications-editor?item_id=42&tab=spec');
+  await gotoPage(page, '/cars/specifications-editor?item_id=42&tab=spec');
   await page.getByLabel('Hybrid powertrain').selectOption('true');
   await page.getByLabel('Number of doors').fill('5');
   await page.getByLabel('Production note').fill('Built in Turin');
@@ -61,7 +61,7 @@ test('typed measurements and hierarchical options survive a rejected save and re
     expect.objectContaining({listValue: ['30']}),
     expect.objectContaining({valid: true, isEmpty: true}),
   ]);
-  await page.reload();
+  await reloadPage(page);
   await expect(page.getByLabel('Body designs')).toHaveValues(['20', '21']);
   await expect(page.getByLabel('Production note')).toHaveValue('Built in Turin');
   await expect(page.getByLabel('Hybrid powertrain')).toHaveValue('true');

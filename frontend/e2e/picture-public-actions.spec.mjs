@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, reloadPage, test} from './browser.mjs';
 import {image, inboxPicture} from './photo-fixtures.mjs';
 import {signIn} from './sign-in.mjs';
 
@@ -16,7 +16,7 @@ async function openPhoto(page, request, initial, patch, username) {
   await page.route('**/subscription', (route) => route.fulfill({json: {}}));
   await signIn(page, request, '/account/email', username);
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/picture/tx7abc');
+  await gotoPage(page, '/picture/tx7abc');
   return page.locator('app-picture');
 }
 
@@ -100,7 +100,7 @@ test('a gallery can retry the next page without skipping the last visible slide'
   await page.route('**/subscription', (route) => route.fulfill({json: {}}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/lancia/delta/gallery/tx7abc');
+  await gotoPage(page, '/lancia/delta/gallery/tx7abc');
   const current = page.locator('.carousel-item.active');
   await expect(current).toContainText('Prototype 10');
   const next = page.getByRole('button', {name: 'Next', exact: true});
@@ -132,16 +132,20 @@ test('a gallery annotation stays attached to the named car when the viewer is re
   );
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/lancia/delta/gallery/tx7abc');
+  await gotoPage(page, '/lancia/delta/gallery/tx7abc');
   const area = page.locator('.carousel-item.active app-gallery-carousel-item-area .area');
   await expect(area).toBeVisible();
-  const before = await area.boundingBox();
+  let initialWidth;
+  await expect(async () => {
+    initialWidth = (await area.boundingBox())?.width ?? 0;
+    expect(initialWidth).toBeGreaterThan(0);
+  }).toPass({timeout: 5000});
   await area.hover();
   await expect(page.getByRole('tooltip')).toContainText('Annotated Delta');
   await page.setViewportSize({width: 700, height: 560});
   await expect
     .poll(async () => (await area.boundingBox())?.width ?? Number.POSITIVE_INFINITY)
-    .toBeLessThan(before.width);
+    .toBeLessThan(initialWidth);
   await area.hover();
   await expect(page.getByRole('tooltip')).toContainText('Annotated Delta');
 });
@@ -189,7 +193,7 @@ test('photo moderation lists its most specific vehicle first and shows the brand
   await page.route('**/api/v3/items/search', (r) =>
     r.fulfill({json: {items: r.request().postDataJSON().options?.typeId === 'ITEM_TYPE_BRAND' ? [brand] : []}}),
   );
-  await page.reload();
+  await reloadPage(page);
   await expect(detail.getByRole('link', {name: /^Edit item /})).toHaveText([
     'Edit item Delta Integrale',
     'Edit item Delta family',
@@ -236,7 +240,7 @@ test('gallery retries a failed opening and selects the latest requested slide on
   });
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/lancia/delta/gallery/tx7abc');
+  await gotoPage(page, '/lancia/delta/gallery/tx7abc');
   const gallery = page.locator('app-gallery');
   await gallery.getByRole('button', {name: 'Refresh'}).click();
   await expect(gallery.locator('.carousel-item.active')).toContainText('Gallery slide 1');

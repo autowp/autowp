@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, snapshotPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test.use({actionTimeout: 10000});
@@ -34,6 +34,7 @@ test('a moderator can inspect a measurement zone and verify its attribute type a
   await page.getByRole('link', {name: 'Prototype measurements'}).click();
   await expect(page.getByRole('heading', {name: 'Prototype measurements'})).toBeVisible();
   await expect(page.getByText('Prototype wheelbase', {exact: true})).toBeVisible();
+  await snapshotPage(page);
   await page.goBack();
   await page.getByRole('link', {name: 'Prototype wheelbase'}).click();
   await expect(page.getByRole('heading', {name: 'Prototype wheelbase'})).toBeVisible();
@@ -54,7 +55,7 @@ test('moving specification values validates the destination and clears the old v
     return route.fulfill({json: {}});
   });
   await signIn(page, request, '/account/email');
-  await page.goto('/cars/specs-admin?item_id=42');
+  await gotoPage(page, '/cars/specs-admin?item_id=42');
   const row = page.getByRole('row').filter({hasText: '2475'});
   await expect(row).toContainText('Prototype wheelbase');
   const id = page.getByRole('textbox', {name: 'Item ID'});
@@ -74,7 +75,7 @@ test('clearing an author in specification history retains the vehicle and its ed
     return route.fulfill({json: {items: params.has('userId') ? [] : [sourceValue]}});
   });
   await signIn(page, request, '/account/email');
-  await page.goto('/cars/attrs-change-log?item_id=42&user_id=84');
+  await gotoPage(page, '/cars/attrs-change-log?item_id=42&user_id=84');
   await page.getByRole('button', {name: 'Clear user filter'}).click();
   const row = page.getByRole('row').filter({hasText: '2475'});
   await expect(row).toContainText('Prototype wheelbase');
@@ -107,7 +108,7 @@ test('engine selection expands a family and assigns the chosen child to the vehi
     return route.fallback();
   });
   await signIn(page, request, '/account/email');
-  await page.goto('/cars/select-engine?item_id=42&brand_id=41');
+  await gotoPage(page, '/cars/select-engine?item_id=42&brand_id=41');
   await page.getByRole('button', {name: 'Fire family'}).click();
   await page.getByRole('link', {name: 'Fire 1.2'}).click();
   await expect(page.getByRole('heading', {name: 'Engine from catalogue'})).toBeVisible();
@@ -149,7 +150,7 @@ test('changing the inbox brand resolves its date and shows that day’s filtered
     });
   });
   await signIn(page, request, '/account/email');
-  await page.goto('/inbox/all');
+  await gotoPage(page, '/inbox/all');
   await expect(page).toHaveURL(/inbox\/all\/2026-12-26$/);
   await page.getByLabel('Brand', {exact: true}).selectOption('41');
   await expect(page).toHaveURL(/inbox\/41\/2026-12-24$/);
@@ -177,7 +178,7 @@ test('deleting a single measurement retries without deleting another contributor
   );
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/cars/specs-admin?item_id=42');
+  await gotoPage(page, '/cars/specs-admin?item_id=42');
   const row = page.getByRole('row').filter({hasText: '2480'});
   const remove = row.getByRole('button', {name: 'Delete'});
   await remove.click();
@@ -234,7 +235,7 @@ test('choosing a contributor in specification history retains the selected vehic
   await page.route('**/api/v3/users/84?**', (r) => r.fulfill({json: author}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await page.goto('/cars/attrs-change-log?item_id=42');
+  await gotoPage(page, '/cars/attrs-change-log?item_id=42');
   const field = page.getByRole('combobox', {name: 'User'});
   await field.fill('Photographer');
   await page.getByRole('option', {name: 'Test Photographer'}).click();

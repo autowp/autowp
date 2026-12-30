@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {test} from './browser.mjs';
+import {gotoPage, reloadPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 const museum = {
@@ -49,7 +49,7 @@ test('a catalogue editor can set a museum on the prime meridian and reopen its c
   await expect(page.locator('app-map-point .leaflet-marker-icon')).toHaveCount(1);
   await page.getByRole('button', {name: 'Submit', exact: true}).click();
   await expect.poll(() => record.location.longitude).toBe(0);
-  await page.reload();
+  await reloadPage(page);
   await expect(lng).toHaveValue('0');
 });
 
@@ -276,7 +276,7 @@ test('renaming different catalogue record types sends only their edited name', a
   await signIn(page, request, '/account/email', 'ui-curator');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   for (const [index, item] of records.entries()) {
-    await page.goto('/moder/items/item/' + item.id + '?tab=meta');
+    await gotoPage(page, '/moder/items/item/' + item.id + '?tab=meta');
     const name = page.getByRole('textbox', {name: 'Name', exact: true});
     await name.fill('Reviewed ' + index);
     await page.getByRole('button', {name: 'Submit', exact: true}).click();

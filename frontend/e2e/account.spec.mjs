@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {openPage, test} from './browser.mjs';
+import {gotoPage, openPage, reloadPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test('a guest signs in with Keycloak and returns to their private email page', async ({page, request}) => {
@@ -27,7 +27,7 @@ test('restoring an accepted account never opens the terms dialog while its profi
   });
   const dialog = page.getByRole('dialog', {name: 'Terms of Service'});
   try {
-    await page.reload({waitUntil: 'domcontentloaded'});
+    await reloadPage(page, {waitUntil: 'domcontentloaded'});
     await started.promise;
     await expect(page.getByRole('link', {name: 'Personal messages'})).toBeVisible();
     await expect(dialog).toHaveCount(0);
@@ -56,7 +56,7 @@ test('a failed terms check can be retried and an outstanding agreement still req
     expect(route.request().postDataJSON()).toEqual({userId: '41', version: 1});
     return route.fulfill({json: {}});
   });
-  await page.reload({waitUntil: 'domcontentloaded'});
+  await reloadPage(page, {waitUntil: 'domcontentloaded'});
   const dialog = page.getByRole('dialog', {name: 'Terms of Service'});
   await dialog.getByRole('button', {name: 'Refresh'}).click();
   await dialog.getByRole('button', {name: 'Accept and continue'}).click();
@@ -70,7 +70,7 @@ test('opening the sign-in page with an existing session returns to the referring
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   const account = page.url();
-  await page.goto('/login', {referer: account, waitUntil: 'domcontentloaded'});
+  await gotoPage(page, '/login', {referer: account, waitUntil: 'domcontentloaded'});
   await expect(page).toHaveURL(account);
   await expect(page.getByRole('heading', {name: 'My e-mail'})).toBeVisible();
 });
