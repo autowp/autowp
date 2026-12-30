@@ -149,3 +149,48 @@ test('the moderator dashboard links to the grouped perspective dictionary', asyn
   await expect(dictionary.locator('li').filter({hasText: 'Exterior'})).toContainText('Front angles');
   await expect(dictionary.getByText('[9] Front study')).toBeVisible();
 });
+
+test('a curator locates a passenger car by name and switches its catalogue card to the editor list', async ({
+  page,
+  request,
+}) => {
+  const model = {
+    id: '42',
+    nameHtml: 'Delta Integrale',
+    nameText: 'Delta Integrale',
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    route: ['/lancia', 'delta'],
+    specsRoute: ['/lancia', 'delta', 'specifications'],
+    childsCounts: [],
+  };
+  await page.route('**/api/v3/items/vehicle-types', (route) =>
+    route.fulfill({
+      json: {
+        items: [{id: '1', name: 'Road vehicles', childs: [{id: '2', name: 'Passenger car', childs: []}]}],
+      },
+    }),
+  );
+  await page.route('**/api/v3/items/search', (route) => {
+    const {options} = route.request().postDataJSON();
+    const matches =
+      options.typeId === model.itemTypeId &&
+      options.itemVehicleType?.vehicleTypeId === '2' &&
+      options.name === 'Delta%';
+    return route.fulfill({json: {items: matches ? [model] : []}});
+  });
+  await signIn(page, request, '/moder/items', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByLabel('Item type', {exact: true}).selectOption({label: 'Vehicle'});
+  await page.getByLabel('Vehicle type', {exact: true}).selectOption('2');
+  await page.getByLabel('Name', {exact: true}).fill('Delta');
+  const card = page.locator('app-catalogue-list-item');
+  await expect(card).toContainText('Delta Integrale');
+  await expect(card.getByRole('link', {name: 'specifications', exact: true})).toBeVisible();
+  await page.getByRole('link', {name: 'List view'}).click();
+  await expect(page.getByRole('link', {name: 'Delta Integrale', exact: true})).toHaveAttribute(
+    'href',
+    '/moder/items/item/42',
+  );
+  await page.getByRole('link', {name: 'Grid view'}).click();
+  await expect(card).toContainText('Delta Integrale');
+});

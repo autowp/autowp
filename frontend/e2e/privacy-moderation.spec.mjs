@@ -235,3 +235,46 @@ test('cleanup candidates keep the objection and restore the preceding page when 
   expect(pages).toHaveLength(3);
   expect(pages[2]).toBe(pages[0]);
 });
+
+test('a moderator reviews linked comments and resolves one finding without changing its neighbour', async ({
+  page,
+  request,
+}) => {
+  const comments = [
+    {id: '75', preview: 'First archive reference', route: ['/forums', 'topic', '31']},
+    {id: '76', preview: 'Second archive reference', route: ['/forums', 'topic', '32']},
+  ];
+  await page.route('**/gdpr/objections?**', (r) => r.fulfill({json: {items: [entry]}}));
+  await page.route('**/objections/21/cleanup-candidates?**', (r) =>
+    r.fulfill({
+      json: {
+        nextBeforeId: '0',
+        items: comments.map((comment, i) => ({
+          id: String(85 + i),
+          entityId: comment.id,
+          foundTime,
+          entityType: 'GDPR_OBJECTION_CLEANUP_CANDIDATE_ENTITY_TYPE_COMMENT',
+        })),
+      },
+    }),
+  );
+  await page.route('**/api/v3/comments?**', (r) => r.fulfill({json: {items: comments}}));
+  await page.route('**/cleanup-candidates/86/resolution', (r) => {
+    expect(r.request().postDataJSON()).toEqual({foundTime});
+    return r.fulfill({json: {}});
+  });
+  const row = await openObjections(page, request);
+  await row.getByRole('button', {name: 'View cleanup candidates'}).click();
+  for (const comment of comments) {
+    await expect(row.getByRole('link', {name: comment.preview})).toHaveAttribute(
+      'href',
+      comment.route.join('/') + '#msg' + comment.id,
+    );
+  }
+  const findings = row.locator('li');
+  await findings.filter({hasText: comments[1].preview}).getByRole('button', {name: 'Mark resolved'}).click();
+  await expect(findings.filter({hasText: comments[1].preview}).getByText('resolved', {exact: true})).toBeVisible();
+  await expect(
+    findings.filter({hasText: comments[0].preview}).getByRole('button', {name: 'Mark resolved'}),
+  ).toBeEnabled();
+});

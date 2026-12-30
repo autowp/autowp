@@ -69,3 +69,32 @@ for (const pictures of [false, true]) {
     },
   );
 }
+
+for (const [id, type, name, childType] of [
+  ['41', 'ITEM_TYPE_BRAND', 'Lancia', 'ITEM_TYPE_VEHICLE'],
+  ['42', 'ITEM_TYPE_ENGINE', 'FIRE family', 'ITEM_TYPE_ENGINE'],
+]) {
+  test('a curator starts a group of the appropriate type from ' + name, async ({page, request}) => {
+    const parent = {id, itemTypeId: type, name, nameHtml: name, isGroup: true, childsCount: 2};
+    await page.route('**/api/v3/items/' + id + '?**', (route) => route.fulfill({json: parent}));
+    await page.route('**/api/v3/item-parents/search', (route) => {
+      const {options} = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          items:
+            options.parentId === id
+              ? [{itemId: '71', parentId: id, item: {id: '71', nameHtml: 'Series one', itemTypeId: childType}}]
+              : [],
+        },
+      });
+    });
+    await signIn(page, request, '/moder/items/item/' + id + '?tab=catalogue', 'ui-curator');
+    await page.getByRole('button', {name: 'Reject non-essential'}).click();
+    await page.getByRole('link', {name: 'Turbo group creator'}).click();
+    await expect(page).toHaveURL(
+      new URL('/moder/items/item/' + id + '/organize?item_type_id=' + childType, page.url()).href,
+    );
+    await page.getByRole('checkbox', {name: /Series one/}).check();
+    await expect(page.getByRole('checkbox', {name: /Series one/})).toBeChecked();
+  });
+}

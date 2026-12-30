@@ -252,3 +252,93 @@ test('moderator menu retries unavailable counters and reuses fresh results on re
   await expect(menu.getByRole('link', {name: 'Inbox 18'})).toBeVisible();
   expect(reads).toBe(3);
 });
+
+test('a moderator lifts individual IPv4 and IPv6 bans without lifting the surrounding network ban', async ({
+  page,
+  request,
+}) => {
+  const networks = ['192.0.2.0/24', '192.0.2.9/32', '2001:db8::17/128'];
+  const remaining = new Set(networks);
+  await page.route('**/api/v3/traffic/networks', (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {
+            network: networks[0],
+            addresses: 2,
+            count: 11,
+            bans: Array.from(remaining, (network) => ({network, ban: {reason: 'Reviewed'}})),
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v3/traffic/blacklist/*', (r) => {
+    expect(r.request().method()).toBe('DELETE');
+    const ip = decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop());
+    remaining.delete(ip + (ip.includes(':') ? '/128' : '/32'));
+    return r.fulfill({json: {}});
+  });
+  await open(page, request, '/moder/traffic?view=networks');
+  for (const network of networks.slice(1)) {
+    const entry = page.locator('.mb-2').filter({has: page.getByText(network, {exact: true})});
+    await entry.getByRole('button', {name: 'unban'}).click();
+    await expect(page.locator('code').filter({hasText: network})).toHaveCount(0);
+    await expect(page.getByText(networks[0], {exact: true}).last()).toBeVisible();
+  }
+  expect([...remaining]).toEqual([networks[0]]);
+});
+
+test('a reviewer records a removal recommendation while preserving drafts on the photo card', async ({
+  page,
+  request,
+}) => {
+  const picture = {
+    ...inboxPicture('731'),
+    takenDate: {year: 1987, month: 7, day: 1},
+    pictureModerVotes: {items: [{userId: '84', vote: 1, reason: 'Original print checked'}]},
+  };
+  await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: picture}));
+  await page.route('**/api/v3/users?**', (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {id: '84', name: 'Print historian', identity: 'historian'},
+          {id: '41', name: 'Current reviewer', identity: 'reviewer'},
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v3/moderation/vote-templates', (r) =>
+    r.fulfill({json: {items: [{id: '95', message: 'Duplicate scan', vote: -1}]}}),
+  );
+  await page.route('**/api/v3/pictures/731/moderator-votes/me', (r) => {
+    const {vote, reason} = r.request().postDataJSON();
+    expect({vote, reason}).toEqual({vote: -1, reason: 'Duplicate scan'});
+    picture.moderVoted = true;
+    picture.pictureModerVotes.items.push({userId: '41', vote, reason});
+    return r.fulfill({json: {}});
+  });
+  await open(page, request, '/moder/pictures/731');
+  const votes = page.locator('app-picture-moder-vote');
+  await expect(votes.getByRole('link', {name: 'Print historian'})).toHaveAttribute('href', '/users/historian');
+  const name = page.getByLabel('Special name');
+  const year = page.getByLabel('Date of photo');
+  const source = page.getByLabel('Source', {exact: true});
+  const licence = page.getByLabel('Licence', {exact: true});
+  const credit = page.locator('app-markdown-edit textarea');
+  await name.fill('Museum acquisition');
+  await year.fill('1988');
+  await source.fill('https://archive.example/scan');
+  await licence.selectOption('PICTURE_LICENSE_CC_BY');
+  await credit.fill('From the Turin collection');
+  await votes.getByRole('button', {name: 'Want delete'}).click();
+  await votes.getByRole('button', {name: 'Duplicate scan'}).click();
+  await expect(votes.getByRole('listitem').filter({hasText: 'Duplicate scan'})).toContainText('Current reviewer');
+  await expect(votes.getByText('Original print checked')).toBeVisible();
+  await expect(name).toHaveValue('Museum acquisition');
+  await expect(year).toHaveValue('1988');
+  await expect(source).toHaveValue('https://archive.example/scan');
+  await expect(licence).toHaveValue('PICTURE_LICENSE_CC_BY');
+  await expect(credit).toHaveValue('From the Turin collection');
+});

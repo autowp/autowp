@@ -1,6 +1,7 @@
 import {expect} from '@playwright/test';
 
 import {gotoPage, test} from './browser.mjs';
+import {inboxPicture} from './photo-fixtures.mjs';
 import {signIn} from './sign-in.mjs';
 
 test('an uploader searches for a brand, expands a vehicle family and selects a specific modification', async ({
@@ -40,3 +41,32 @@ test('an uploader searches for a brand, expands a vehicle family and selects a s
   await expect(page.getByRole('link', {name: 'Integrale'})).toHaveAttribute('href', '/upload?item_id=43');
   await expect(page.getByRole('link', {name: 'other modification'})).toHaveAttribute('href', '/upload?item_id=42');
 });
+
+for (const [label, perspective] of [
+  ['logotype', 22],
+  ['mixed (few vehicles on one picture)', 25],
+  ['unsorted (not existent vehicle or engine)', null],
+]) {
+  test('an uploader submits a brand photograph as ' + label, async ({page, request}) => {
+    const brand = {id: '41', nameHtml: 'Lancia', nameOnly: 'Lancia', itemTypeId: 'ITEM_TYPE_BRAND'};
+    await page.route('**/api/v3/items/41?**', (r) => r.fulfill({json: brand}));
+    await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: inboxPicture('731')}));
+    let fields;
+    await page.route('**/api/picture', (r) => {
+      fields = r.request().postData();
+      return r.fulfill({status: 201, json: {id: '731'}});
+    });
+    await signIn(page, request, '/account/email');
+    await page.getByRole('button', {name: 'Reject non-essential'}).click();
+    await gotoPage(page, '/upload/select?brand_id=41');
+    await page.getByRole('link', {name: label, exact: true}).click();
+    await page
+      .getByLabel('Image file')
+      .setInputFiles({name: 'brand.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('scan')});
+    await page.getByRole('button', {name: 'send', exact: true}).click();
+    await expect(page.locator('app-inbox-pictures-grid')).toContainText('Test photo 731');
+    expect(fields).toContain('name="item_id"\r\n\r\n41\r\n');
+    if (perspective) expect(fields).toContain('name="perspective_id"\r\n\r\n' + perspective + '\r\n');
+    else expect(fields).not.toContain('name="perspective_id"');
+  });
+}

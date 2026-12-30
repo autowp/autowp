@@ -176,3 +176,61 @@ test('moderator photo filters preserve the selected vehicle subtype and exclude 
     .toMatchObject({statuses: ['PICTURE_STATUS_REMOVING'], hasNoCopyrights: true});
   expect(new URL(page.url()).searchParams.get('vehicle_type_id')).toBe('13');
 });
+
+test('a contributor compares two rankings within a single brand and historical period across all vehicle types', async ({
+  page,
+  request,
+}) => {
+  const queries = [];
+  await page.route('**/api/v3/vehicle-rankings/items?**', (r) => {
+    const params = new URL(r.request().url()).searchParams;
+    queries.push(Object.fromEntries(params));
+    return r.fulfill({
+      json: {
+        items: [
+          {
+            item: {id: '42', nameHtml: 'Historic Delta', route: ['/lancia', 'delta']},
+            valueHtml: params.get('ratingCatname') === 'slowest' ? '128' : '215',
+            unitId: '8',
+          },
+        ],
+      },
+    });
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/lancia/mosts');
+  const header = page.locator('.mosts-header');
+  await header.locator('.dropdown-toggle').last().click();
+  await header.getByRole('link', {name: '2020–2025'}).click();
+  await expect(page).toHaveURL(/\/lancia\/mosts\/fastest\?yearsCatname=2020-25$/);
+  await header.locator('.dropdown-toggle').first().click();
+  await header.getByRole('link', {name: 'slowest', exact: true}).click();
+  await expect(page).toHaveURL(/\/lancia\/mosts\/slowest\?yearsCatname=2020-25$/);
+  await expect(page.getByRole('link', {name: 'Historic Delta'})).toHaveAttribute('href', '/lancia/delta');
+  await expect(header).toContainText('2020–2025');
+  await expect
+    .poll(() => queries.at(-1))
+    .toMatchObject({ratingCatname: 'slowest', brandId: '41', yearsCatname: '2020-25'});
+});
+
+for (const [period, caption] of [
+  ['2020-20', '2020'],
+  ['2020-23', '2020–2023'],
+]) {
+  test(
+    'a contributor reopens a bookmarked brand ranking for ' + caption + ' after the period leaves the menu',
+    async ({page, request}) => {
+      await signIn(page, request, '/account/email');
+      await page.getByRole('button', {name: 'Reject non-essential'}).click();
+      await openPage(page, '/lancia/mosts/fastest/double-deckers/' + period);
+      const header = page.locator('.mosts-header');
+      await expect(header.locator('.dropdown-toggle').last()).toHaveText(caption);
+      await header.locator('.dropdown-toggle').first().click();
+      await header.getByRole('link', {name: 'slowest', exact: true}).click();
+      await expect(page).toHaveURL(new URL('/lancia/mosts/slowest/double-deckers/' + period, page.url()).href);
+      await expect(header.locator('.dropdown-toggle').last()).toHaveText(caption);
+      await expect(page.getByRole('link', {name: 'Saab 600'})).toBeVisible();
+    },
+  );
+}

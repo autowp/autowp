@@ -489,3 +489,52 @@ test('switching a moderator reply between plain and resolved preserves typed tex
   await plain.click();
   await expect(draft).toHaveValue('The year is correct; checking the source.');
 });
+
+test('a contributor credits another member and embeds two referenced photographs in a comment', async ({
+  page,
+  request,
+}) => {
+  const text = [
+    'Source: https://en.wheelsage.org/users/test-photographer',
+    '',
+    'First https://www.autowp.ru/picture/000701 and second https://en.wheelsage.org/picture/tx7abd in the archive.',
+    'More at www.example.test/archive',
+  ].join('\n');
+  await page.route('**/api/v3/pictures/lookup', (route) => {
+    const ref = route.request().postDataJSON().options;
+    const identity = ref.id === '701' ? 'tx7abc' : ref.identity;
+    expect(['tx7abc', 'tx7abd']).toContain(identity);
+    return route.fulfill({
+      json: {
+        id: identity === 'tx7abc' ? '701' : '702',
+        identity,
+        nameText: 'Archive ' + identity,
+        thumbMedium: {src: '/favicons/favicon-32x32.png'},
+      },
+    });
+  });
+  await page.route('**/api/v3/comments/76?**', (route) => {
+    expect(route.request().postDataJSON().text).toBe(text);
+    return route.fulfill({json: {text, updateTime: '2025-01-04T13:00:00Z'}});
+  });
+  const row = await signedInDiscussion(page, request, '41');
+  await row.getByRole('button', {name: 'Edit'}).click();
+  await row.getByRole('textbox', {name: 'Comment'}).fill(text);
+  await row.getByRole('button', {name: 'Save'}).click();
+  const content = row.locator('app-user-text');
+  await expect(content.getByRole('link', {name: 'Test Photographer'})).toHaveAttribute(
+    'href',
+    '/users/test-photographer',
+  );
+  for (const identity of ['tx7abc', 'tx7abd']) {
+    await expect(content.getByRole('link', {name: 'Archive ' + identity})).toHaveAttribute(
+      'href',
+      '/picture/' + identity,
+    );
+  }
+  await expect(content).toContainText('in the archive.');
+  await expect(content.getByRole('link', {name: 'https://www.example.test/archive'})).toHaveAttribute(
+    'href',
+    'https://www.example.test/archive',
+  );
+});

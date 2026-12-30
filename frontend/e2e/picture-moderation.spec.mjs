@@ -314,3 +314,126 @@ test('a stale crop reloads the winning rectangle and accepting it does not overw
   await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
   expect(writes).toBe(1);
 });
+
+for (const [voteFilter, expectedVote, title] of [
+  ['has accept votes', {voteGtZero: true}, 'Accepted by reviewer'],
+  ['has delete votes', {voteLteZero: true}, 'Marked by reviewer'],
+  ['has any', {}, 'Reviewed photograph'],
+]) {
+  test(
+    'a moderator filters the replacement queue using the vote option “' + voteFilter + '”',
+    async ({page, request}) => {
+      const photo = {...inboxPicture('731'), nameText: title, nameHtml: title};
+      await page.route('**/api/v3/pictures/search', (route) => {
+        const {options} = route.request().postDataJSON();
+        const votes = options.pictureModerVote;
+        const matches =
+          votes &&
+          !!votes.voteGtZero === !!expectedVote.voteGtZero &&
+          !!votes.voteLteZero === !!expectedVote.voteLteZero &&
+          options.replacePicture &&
+          options.hasNoComments;
+        return route.fulfill({json: {items: matches ? [photo] : []}});
+      });
+      await signIn(page, request, '/moder/pictures?status=inbox', 'ui-moder');
+      await page.getByRole('button', {name: 'Reject non-essential'}).click();
+      for (const [filter, option] of [
+        ['Replacement', 'replaces'],
+        ['Comments', 'has no'],
+        ['Votes', voteFilter],
+      ]) {
+        await page.getByRole('button', {name: new RegExp('^' + filter + ':')}).click();
+        await page.getByRole('link', {name: option, exact: true}).click();
+      }
+      await expect(page.locator('app-thumbnail')).toContainText(title);
+      await reloadPage(page);
+      await expect(page.locator('app-thumbnail')).toContainText(title);
+      await expect(page.getByRole('button', {name: 'Votes: ' + voteFilter})).toBeVisible();
+    },
+  );
+}
+
+test('a moderator narrows similar pictures by publication status and licence and then resumes sorting by size', async ({
+  page,
+  request,
+}) => {
+  const names = ['Suggested pair', 'Published pair', 'Reserved pair', 'Highest resolution'];
+  await page.route('**/api/v3/pictures/search', (route) => {
+    const {options, order, fields} = route.request().postDataJSON();
+    let name;
+    if (order === 'ORDER_DF_DISTANCE_SIMILARITY') {
+      expect(fields.dfDistance.limit).toBe(1);
+      if (options.statuses?.includes('PICTURE_STATUS_ACCEPTED')) {
+        expect(options.dfDistance.dstPicture.statuses).toEqual(options.statuses);
+        name = options.licenses?.includes('PICTURE_LICENSE_ALL_RIGHTS_RESERVED') ? names[2] : names[1];
+      } else name = names[0];
+    } else if (order === 'ORDER_RESOLUTION_DESC') name = names[3];
+    return route.fulfill({json: {items: name ? [{...inboxPicture('731'), nameText: name, nameHtml: name}] : []}});
+  });
+  await signIn(page, request, '/moder/pictures', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const similar = page.getByRole('link', {name: 'Similar', exact: true});
+  await similar.click();
+  const card = page.locator('app-thumbnail');
+  await expect(card).toContainText(names[0]);
+  await page.getByRole('button', {name: /Status:/}).click();
+  await page.getByRole('link', {name: 'accepted', exact: true}).click();
+  await expect(card).toContainText(names[1]);
+  await page.getByRole('button', {name: /License:/}).click();
+  await page.getByRole('link', {name: 'all rights reserved', exact: true}).click();
+  await expect(card).toContainText(names[2]);
+  await similar.click();
+  await page.getByRole('button', {name: /Order by:/}).click();
+  await page.getByRole('link', {name: 'Resolution (large)', exact: true}).click();
+  await expect(card).toContainText(names[3]);
+  await expect(page.getByRole('button', {name: /License: all rights reserved/i})).toBeVisible();
+});
+
+test('undoing a batch photographer choice leaves later uploads awaiting an explicit credit', async ({
+  page,
+  request,
+}) => {
+  const waiting = Promise.withResolvers();
+  const links = new Set();
+  let next = 700;
+  await page.route('**/api/v3/items/42?**', (r) => r.fulfill({json: {id: '42', nameHtml: 'Delta'}}));
+  await page.route('**/api/picture', (r) => r.fulfill({status: 201, json: {id: String(++next)}}));
+  await page.route('**/api/v3/pictures/lookup', async (r) => {
+    const id = r.request().postDataJSON().options.id;
+    if (id === '703') await waiting.promise;
+    return r.fulfill({
+      json: {...inboxPicture(id), authorSuggestions: [{itemId: '85', item: {nameHtml: 'Ada Photographer'}}]},
+    });
+  });
+  await page.route(/\/pictures\/(70[123])\/items(?:\/PICTURE_ITEM_AUTHOR\/85)?$/u, (r) => {
+    const id = new URL(r.request().url()).pathname.split('/')[4];
+    if (r.request().method() === 'DELETE') links.delete(id);
+    else {
+      expect(r.request().postDataJSON()).toMatchObject({type: 'PICTURE_ITEM_AUTHOR', itemId: '85'});
+      links.add(id);
+    }
+    return r.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/upload?item_id=42');
+  const grid = page.locator('app-inbox-pictures-grid');
+  await page
+    .getByLabel('Image file')
+    .setInputFiles(
+      ['one', 'two', 'three'].map((name) => ({name: name + '.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(name)})),
+    );
+  await page.getByRole('button', {name: 'send', exact: true}).click();
+  try {
+    await expect(grid.locator('app-thumbnail')).toHaveCount(2);
+    await grid.getByRole('button', {name: 'Ada Photographer'}).first().click();
+    await expect(grid.getByText(/applied to 1 more photos/)).toBeVisible();
+    await grid.getByRole('button', {name: 'Undo'}).click();
+    await expect.poll(() => [...links]).toEqual(['701']);
+  } finally {
+    waiting.resolve();
+  }
+  await expect(grid.locator('app-thumbnail')).toHaveCount(3);
+  await expect(grid.getByRole('button', {name: 'Ada Photographer'})).toHaveCount(2);
+  expect([...links]).toEqual(['701']);
+});

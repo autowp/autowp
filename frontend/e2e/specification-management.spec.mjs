@@ -108,7 +108,14 @@ test('engine selection expands a family and assigns the chosen child to the vehi
     return route.fallback();
   });
   await signIn(page, request, '/account/email');
-  await gotoPage(page, '/cars/select-engine?item_id=42&brand_id=41');
+  await page.route('**/api/v3/items/search', (route) => {
+    const {options} = route.request().postDataJSON();
+    if (options.descendant?.itemsByItemId?.typeId !== 'ITEM_TYPE_ENGINE') return route.fallback();
+    return route.fulfill({json: {items: options.name === '%Fiat%' ? [{id: '41', nameOnly: 'Fiat'}] : []}});
+  });
+  await gotoPage(page, '/cars/select-engine?item_id=42');
+  await page.getByLabel('Brand').fill('Fiat');
+  await page.getByRole('link', {name: 'Fiat', exact: true}).click();
   await page.getByRole('button', {name: 'Fire family'}).click();
   await page.getByRole('link', {name: 'Fire 1.2'}).click();
   await expect(page.getByRole('heading', {name: 'Engine from catalogue'})).toBeVisible();
@@ -243,4 +250,131 @@ test('choosing a contributor in specification history retains the selected vehic
   await expect(field).toHaveValue('Test Photographer');
   const params = new URL(page.url()).searchParams;
   expect(params.get('item_id')).toBe('42');
+});
+
+test('a contributor opens the inbox at the latest date and browses both adjacent days', async ({page, request}) => {
+  const date = (day) => ({year: 2026, month: 12, day});
+  await page.route('**/api/v3/pictures/inbox*', (r) => {
+    const params = new URL(r.request().url()).searchParams;
+    const day = Number(params.get('date.day')) || 26;
+    return r.fulfill({
+      json: {
+        brands: [],
+        currentDate: date(day),
+        currentCount: 1,
+        ...(day === 26 ? {prevDate: date(24), prevCount: 1} : {nextDate: date(26), nextCount: 1}),
+      },
+    });
+  });
+  await page.route('**/api/v3/pictures/search', (r) => {
+    const {options} = r.request().postDataJSON();
+    if (options.status !== 'PICTURE_STATUS_INBOX' || !options.createDate) return r.fallback();
+    const day = options.createDate.day;
+    return r.fulfill({
+      json: {
+        items: [
+          {
+            id: String(day),
+            identity: 'scan' + day,
+            nameText: 'Scan ' + day,
+            nameHtml: 'Scan ' + day,
+            thumbMedium: {src: '/favicons/favicon-32x32.png', width: 32, height: 32},
+          },
+        ],
+      },
+    });
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/inbox');
+  await expect(page).toHaveURL(new URL('/inbox/all/2026-12-26', page.url()).href);
+  await expect(page.getByRole('img', {name: 'Scan 26'})).toBeVisible();
+  for (const day of [24, 26]) {
+    await page.locator('a[href="/inbox/all/2026-12-' + day + '"]').click();
+    await expect(page).toHaveURL(new URL('/inbox/all/2026-12-' + day, page.url()).href);
+    await expect(page.getByRole('img', {name: 'Scan ' + day})).toBeVisible();
+  }
+});
+
+test('a specifications moderator follows a child measurement and checks its available gearbox options', async ({
+  page,
+  request,
+}) => {
+  const definitions = [
+    {id: '72', parentId: '0', typeId: 'UNKNOWN', name: 'Transmission data', unitId: '0'},
+    {id: '73', parentId: '72', typeId: 'LIST', name: 'Gearbox type', unitId: '0'},
+    {id: '74', parentId: '72', typeId: 'FLOAT', name: 'Gearbox length', unitId: '1'},
+  ];
+  await page.route('**/api/v3/attrs/attributes*', (r) => r.fulfill({json: {items: definitions}}));
+  await page.route('**/api/v3/attrs/attribute-types', (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {id: 'LIST', name: 'Selection'},
+          {id: 'FLOAT', name: 'Decimal'},
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v3/attrs/list-options?**', (r) =>
+    r.fulfill({
+      json: {
+        items:
+          new URL(r.request().url()).searchParams.get('attributeId') === '73'
+            ? [
+                {id: '1', name: 'Manual'},
+                {id: '2', name: 'Automatic'},
+              ]
+            : [],
+      },
+    }),
+  );
+  await signIn(page, request, '/moder/attrs/attribute/72', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await expect(page.getByRole('heading', {name: 'Transmission data'})).toBeVisible();
+  await expect(page.getByRole('row').filter({hasText: 'Gearbox length'})).toContainText('Decimal');
+  const row = page.getByRole('row').filter({hasText: 'Gearbox type'});
+  await expect(row).toContainText('Selection');
+  await row.getByRole('link', {name: 'Gearbox type'}).click();
+  await expect(page.getByRole('heading', {name: 'Gearbox type'})).toBeVisible();
+  await expect(page.getByText('Manual', {exact: true})).toBeVisible();
+  await expect(page.getByText('Automatic', {exact: true})).toBeVisible();
+});
+
+test('a curator finds a contributor by account number and follows their measured wheelbase to the vehicle editor', async ({
+  page,
+  request,
+}) => {
+  const author = {
+    id: '84',
+    identity: 'test-photographer',
+    name: 'Test Photographer',
+    route: ['/users', 'test-photographer'],
+  };
+  await page.route('**/api/v3/users?**', (r) => {
+    if (!new URL(r.request().url()).searchParams.getAll('id').includes('84')) return r.fallback();
+    return r.fulfill({json: {items: [author]}});
+  });
+  await page.route('**/api/v3/attrs/attributes', (r) => r.fulfill({json: {items: [{...attribute, unitId: '1'}]}}));
+  await page.route('**/api/v3/attrs/user-values?**', (r) =>
+    r.fulfill({
+      json: {
+        items:
+          new URL(r.request().url()).searchParams.get('userId') === '84'
+            ? [{...sourceValue, userId: '84', value: {valid: true, type: 'FLOAT', floatValue: 2475}}]
+            : [],
+      },
+    }),
+  );
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/cars/attrs-change-log?item_id=42');
+  const authorFilter = page.getByRole('combobox', {name: 'User'});
+  await authorFilter.fill('#84');
+  await page.getByRole('option', {name: 'Test Photographer'}).click();
+  const row = page.getByRole('row').filter({hasText: 'Prototype wheelbase'});
+  await expect(row.getByRole('cell').nth(4)).toHaveText(/2475\s*mm/);
+  await expect(row.getByRole('link', {name: 'Lancia Delta'})).toHaveAttribute('href', '/moder/items/item/42');
+  await row.getByRole('link', {name: 'to editor'}).click();
+  await expect(page).toHaveURL(/\/cars\/specifications-editor\?item_id=42&tab=spec$/);
 });

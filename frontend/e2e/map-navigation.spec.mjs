@@ -1,6 +1,7 @@
 import {expect} from '@playwright/test';
 
 import {openPage, test} from './browser.mjs';
+import {signIn} from './sign-in.mjs';
 
 const location = {latitude: 50, longitude: 20};
 const thumb = {src: '/favicons/favicon-32x32.png', width: 32, height: 32};
@@ -81,4 +82,57 @@ test('the fullscreen control reflects entry and exit without changing map mode',
   await control.click();
   await expect(control).toHaveAttribute('aria-pressed', 'false');
   await expect(page).toHaveURL(/mode=pictures/);
+});
+
+test('a contributor finds a photograph without a thumbnail at a busy map location', async ({page, request}) => {
+  await page.route('**/api/v3/map/pictures?**', (route) => {
+    const resolve = new URL(route.request().url()).searchParams.get('individual') === 'true';
+    return route.fulfill({
+      json: {
+        points: resolve
+          ? [{picture: {location, identity: 'tx7abc'}}, {picture: {location, identity: 'tx7abd', thumb}}]
+          : [{cluster: {location, count: 105}}],
+      },
+    });
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/map?mode=pictures&zoom=18&lat=50&lng=20');
+  await page.locator('.map-cluster').getByText('105').click();
+  const link = page.getByRole('link', {name: /tx7abc/});
+  await expect(link).toHaveAttribute('href', '/picture/tx7abc');
+  await expect(link.locator('img')).toHaveCount(0);
+  await expect(page.getByRole('link', {name: /tx7abd/}).locator('img')).toHaveAttribute('src', thumb.src);
+  await link.click();
+  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
+});
+
+test('a curator compares two nearby catalogue sites on the map and opens the selected museum', async ({
+  page,
+  request,
+}) => {
+  await page.route('**/api/v3/map/objects?**', (r) =>
+    r.fulfill({
+      json: {
+        points: [
+          {name: 'Assembly works', url: '/factories/61', location: {latitude: 50, longitude: 19.97}},
+          {name: 'Transport museum', url: '/museums/62', location: {latitude: 50, longitude: 20.03}, image: thumb},
+        ],
+      },
+    }),
+  );
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/map?zoom=13&lat=50&lng=20');
+  const markers = page.locator('.leaflet-marker-icon');
+  await expect(markers).toHaveCount(2);
+  await markers.first().click();
+  const popup = page.locator('.leaflet-popup');
+  await expect(popup.getByRole('heading', {name: 'Assembly works'})).toBeVisible();
+  await markers.last().click();
+  await expect(popup.getByRole('heading', {name: 'Transport museum'})).toBeVisible();
+  await expect(popup.locator('img')).toHaveAttribute('src', thumb.src);
+  await popup.getByRole('link', {name: 'more…'}).click();
+  await expect(page).toHaveURL(new URL('/museums/62', page.url()).href);
+  await expect(page.getByText('Historic prototypes on display', {exact: true})).toBeVisible();
 });

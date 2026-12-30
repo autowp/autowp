@@ -535,3 +535,121 @@ test('a reader opens a saved photographer from their contact list and removes th
   await gotoPage(page, '/account/contacts');
   await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
 });
+
+test('a reader opens the entire conversation from a new inbox message and replies to the same photographer', async ({
+  page,
+  request,
+}) => {
+  const incoming = {
+    id: '21',
+    authorId: '84',
+    toUserId: '41',
+    text: 'May I credit you for this photo?',
+    canReply: true,
+    allMessagesLink: true,
+    dialogWithUserId: '84',
+    dialogCount: 2,
+  };
+  let reply;
+  await page.route('**/api/v3/messaging/messages?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('folder') === 'dialog') {
+      expect(params.get('userId')).toBe('84');
+      const earlier = {id: '20', authorId: '41', toUserId: '84', text: 'I found the original print.'};
+      return route.fulfill({json: {items: reply ? [reply, incoming, earlier] : [incoming, earlier]}});
+    }
+    return route.fulfill({json: {items: [{...incoming, isNew: true}]}});
+  });
+  await page.route('**/api/v3/messaging/messages', (route) => {
+    const {message} = route.request().postDataJSON();
+    expect(message).toMatchObject({toUserId: '84', text: 'Yes, please credit the archive.'});
+    reply = {...message, id: '22', authorId: '41'};
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/messages');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const row = page.locator('.message').filter({hasText: incoming.text});
+  await expect(row.getByText('new', {exact: true})).toBeVisible();
+  await row.getByRole('link', {name: 'entire dialog'}).click();
+  await expect(page.getByText('I found the original print.', {exact: true})).toBeVisible();
+  await row.getByRole('button', {name: 'reply', exact: true}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Message', {exact: true}).fill('Yes, please credit the archive.');
+  await dialog.getByRole('button', {name: 'send', exact: true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Yes, please credit the archive.', {exact: true})).toBeVisible();
+});
+
+test('an administrator confirms account removal and sees the updated public profile', async ({page, request}) => {
+  let deleted = false;
+  await page.route('**/api/v3/users/lookup?**', (route) =>
+    route.fulfill({
+      json: {
+        id: '84',
+        identity: 'test-photographer',
+        name: deleted ? 'Former member' : 'Test Photographer',
+        deleted,
+        contacts: [],
+      },
+    }),
+  );
+  await page.route('**/api/v3/users/84/deletion', (route) => {
+    expect(route.request().method()).toBe('POST');
+    deleted = true;
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/email', 'ui-admin');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/users/test-photographer');
+  await expect(page.getByRole('button', {name: 'Send personal message'})).toBeVisible();
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toMatch(/confirm deletion/i);
+    await dialog.accept();
+  });
+  await page.getByRole('button', {name: 'Delete user', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Former member'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Send personal message'})).toHaveCount(0);
+});
+
+test('a reader replaces one saved social contact and keeps the remaining links private', async ({page, request}) => {
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const telegram = {platform: 'USER_CONTACT_PLATFORM_TELEGRAM', username: 'turin_archive'};
+  let contacts = [telegram, {platform: 'USER_CONTACT_PLATFORM_GITHUB', username: 'archive-old'}];
+  let revision = '12';
+  await page.route('**/api/v3/users/me?**', (r) =>
+    new URL(r.request().url()).searchParams.get('fields.contacts') === 'true'
+      ? r.fulfill({
+          json: {
+            id: '41',
+            name: 'ui-reader',
+            contactsRevision: revision,
+            contacts,
+            contactsPublic: false,
+            language: 'en',
+            timezone: 'UTC',
+          },
+        })
+      : r.fallback(),
+  );
+  await page.route('**/api/v3/users/41?**', (r) => {
+    expect(new URL(r.request().url()).searchParams.get('expectedContactsRevision')).toBe('12');
+    const body = r.request().postDataJSON();
+    expect(body).toEqual({contacts: [telegram, {platform: 'USER_CONTACT_PLATFORM_YOUTUBE', username: '@archive'}]});
+    contacts = body.contacts;
+    revision = '13';
+    return r.fulfill({json: {}});
+  });
+  await gotoPage(page, '/account/profile');
+  const editor = page.locator('app-account-contacts-editor');
+  await expect(editor.getByLabel('link or username').nth(1)).toHaveValue('archive-old');
+  await editor.getByRole('button', {name: 'Remove', exact: true}).nth(1).click();
+  await editor.getByRole('button', {name: 'Add profile'}).click();
+  await editor.getByLabel('link or username').nth(1).fill('https://www.youtube.com/@archive');
+  await editor.getByRole('button', {name: 'send'}).click();
+  await expect(page.getByText('Data saved', {exact: true})).toBeVisible();
+  await gotoPage(page, '/account/profile');
+  await expect(editor.getByLabel('link or username').first()).toHaveValue('turin_archive');
+  await expect(editor.getByLabel('link or username').nth(1)).toHaveValue('@archive');
+  await expect(editor.getByRole('checkbox')).not.toBeChecked();
+});

@@ -1,6 +1,7 @@
 import {expect} from '@playwright/test';
 
 import {openPage, test} from './browser.mjs';
+import {signIn} from './sign-in.mjs';
 
 test('front page specifications lead to the ranked model and the contributor rankings', async ({page}) => {
   await page.route('**/api/v3/catalogue/top-specification-contributions*', (route) =>
@@ -27,10 +28,20 @@ test('front page specifications lead to the ranked model and the contributor ran
                 },
               ],
             },
-            specsContributors: [],
+            specsContributors: [{userId: '154'}, {userId: '155'}],
             hasText: true,
             childsCounts: [],
           },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v3/users?**', (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {id: '154', name: 'Archive reader', identity: 'archivereader'},
+          {id: '155', name: 'Technical editor', identity: 'specseditor'},
         ],
       },
     }),
@@ -43,6 +54,8 @@ test('front page specifications lead to the ranked model and the contributor ran
     '/lancia/delta/pictures/tx7abc',
   );
   await expect(section.locator('a img')).toHaveCount(1);
+  await expect(section.getByRole('link', {name: 'Archive reader'})).toHaveAttribute('href', '/users/archivereader');
+  await expect(section.getByRole('link', {name: 'Technical editor'})).toHaveAttribute('href', '/users/specseditor');
   await section.getByRole('link', {name: 'Statistics'}).click();
   await expect(page).toHaveURL(/\/users\/rating$/);
 });
@@ -142,4 +155,115 @@ test('project statistics remain readable with a missing contributor profile', as
     'href',
     'https://github.com/autowp/autowp',
   );
+});
+
+for (const [section, type, name] of [
+  ['concepts', 'ITEM_TYPE_VEHICLE', 'Delta prototype'],
+  ['cars', 'ITEM_TYPE_VEHICLE', 'Delta production model'],
+  ['engines', 'ITEM_TYPE_ENGINE', 'Turin test engine'],
+]) {
+  test('a contributor opens the specifications editor from the brand ' + section + ' list', async ({page, request}) => {
+    const item = {
+      id: '42',
+      nameHtml: name,
+      nameText: name,
+      itemTypeId: type,
+      route: ['/lancia', 'delta'],
+      canEditSpecs: true,
+      childsCounts: [],
+      attrZoneId: '1',
+    };
+    await page.route('**/api/v3/items/search', (r) => {
+      const {options, fields} = r.request().postDataJSON();
+      return (options.isConcept || options.dateful) && fields.canEditSpecs
+        ? r.fulfill({json: {items: [item]}})
+        : r.fallback();
+    });
+    await page.route('**/api/v3/item-parents/search', (r) =>
+      r.fulfill({json: {items: [{itemId: '42', catname: 'delta', item}]}}),
+    );
+    await page.route('**/api/v3/items/42?**', (r) => r.fulfill({json: item}));
+    await signIn(page, request, '/account/email');
+    await page.getByRole('button', {name: 'Reject non-essential'}).click();
+    await openPage(page, '/lancia/' + section);
+    const card = page.locator('app-catalogue-list-item').filter({hasText: name});
+    await card.getByRole('link', {name: 'edit specs', exact: true}).click();
+    await expect(page).toHaveURL(
+      (url) => url.pathname === '/cars/specifications-editor' && url.searchParams.get('item_id') === '42',
+    );
+    await expect(page.getByRole('heading', {name: 'Specs editor of ' + name, exact: true})).toBeVisible();
+  });
+}
+
+test('a curator follows a factory from the brand that lists its product groups and historical sources', async ({
+  page,
+  request,
+}) => {
+  const factory = {
+    id: '61',
+    nameHtml: 'Chivasso plant',
+    nameText: 'Chivasso plant',
+    itemTypeId: 'ITEM_TYPE_FACTORY',
+    pictureItems: {items: [{picture: {thumbMedium: {src: '/favicons/favicon-32x32.png'}}}]},
+  };
+  await page.route('**/api/v3/items/search', (r) =>
+    r.request().postDataJSON().options.typeId === 'ITEM_TYPE_FACTORY'
+      ? r.fulfill({json: {items: [factory]}})
+      : r.fallback(),
+  );
+  await page.route('**/api/v3/items/61?**', (r) => r.fulfill({json: factory}));
+  await page.route('**/api/v3/brands/41/sections?**', (r) =>
+    r.fulfill({
+      json: {
+        sections: [
+          {
+            name: 'catalogue/section/engines',
+            routerLink: ['/lancia', 'engines'],
+            groups: [{name: 'Engine families', count: 3, routerLink: ['/lancia', 'engines']}],
+          },
+          {
+            name: 'Passenger vehicles',
+            routerLink: [],
+            groups: [{name: 'Delta', count: 1, routerLink: ['/lancia', 'delta']}],
+          },
+        ],
+      },
+    }),
+  );
+  const sources = [
+    ['official', 'Official archive'],
+    ['club', 'Delta owners club'],
+    ['other', 'Period photographs'],
+  ];
+  await page.route('**/api/v3/catalogue/links?**', (r) =>
+    r.fulfill({
+      json: {
+        items: sources.map(([type, name], i) => ({
+          id: String(i + 1),
+          type,
+          name,
+          url: 'https://archive.example/' + type,
+        })),
+      },
+    }),
+  );
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/brands');
+  await page
+    .getByRole('heading', {name: /Lancia/})
+    .getByRole('link', {name: 'Lancia'})
+    .click();
+  await expect(page.getByRole('heading', {name: 'Engines', exact: true})).toBeVisible();
+  await expect(page.getByRole('link', {name: /Engine families.*3/})).toHaveAttribute('href', '/lancia/engines');
+  await expect(page.getByRole('heading', {name: 'Passenger vehicles'})).toBeVisible();
+  for (const [type, name] of sources)
+    await expect(page.getByRole('link', {name, exact: true})).toHaveAttribute(
+      'href',
+      'https://archive.example/' + type,
+    );
+  const plants = page.locator('section').filter({has: page.getByRole('heading', {name: 'Factories'})});
+  await plants.getByRole('link', {name: 'Chivasso plant'}).last().click();
+  await expect(page).toHaveURL(new URL('/factories/61', page.url()).href);
+  await expect(page.getByRole('heading', {name: 'Chivasso plant'})).toBeVisible();
 });

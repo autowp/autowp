@@ -65,3 +65,42 @@ test('moving an individual forum reply opens its new topic at the message anchor
   await page.getByRole('button', {name: 'Prototype chronology'}).click();
   await expect(page).toHaveURL(/\/forums\/topic\/57\?page=2#msg91/);
 });
+
+test('a signed-in reader finds the latest contributors and dated messages across forum sections', async ({
+  page,
+  request,
+}) => {
+  const authors = [
+    {id: '101', name: 'Torino historian', identity: 'torino'},
+    {id: '102', name: 'Nordic historian', identity: ''},
+  ];
+  const sections = authors.map((author, i) => ({
+    id: String(14 + i),
+    name: i ? 'Coachbuilders' : 'Italian automobiles',
+    description: i ? 'History of coachwork' : 'forums/theme/italian-cars/description',
+    topicsCount: 1,
+    messagesCount: 3,
+    lastTopic: {
+      id: String(31 + i),
+      name: i ? 'Swedish coachwork' : 'Italian prototypes',
+      lastMessage: {id: String(71 + i), authorId: author.id, createTime: '2026-03-01T10:00:00Z'},
+    },
+  }));
+  await page.route('**/api/v3/forums/sections?**', (r) => r.fulfill({json: {items: sections}}));
+  await page.route('**/api/v3/users?**', (r) => r.fulfill({json: {items: authors}}));
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/forums');
+  for (const [index, author] of authors.entries()) {
+    const section = page.locator('app-forums-theme-summary').filter({hasText: sections[index].name});
+    await expect(section.getByRole('link', {name: author.name})).toHaveAttribute(
+      'href',
+      '/users/' + (author.identity || 'user102'),
+    );
+    await expect(section.getByRole('link', {name: /Last message in topic/})).toHaveAttribute(
+      'href',
+      '/forums/message/' + (71 + index),
+    );
+    await expect(section).toContainText(index ? 'History of coachwork' : 'Alfa Romeo');
+  }
+});

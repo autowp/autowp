@@ -302,3 +302,87 @@ test('an engine moderator retries its vehicle list and opens the correct metadat
   await expect(list.getByRole('link', {name: 'Delta'})).toHaveAttribute('href', '/moder/items/item/42?tab=meta');
   expect(reads).toBe(2);
 });
+
+test('after dismissing a duplicate the reviewer sees the next nearest photo and keeps the remaining candidates', async ({
+  page,
+  request,
+}) => {
+  const photo = (id) => ({id, identity: 'prototype-' + id, nameHtml: 'Prototype ' + id, nameText: 'Prototype ' + id});
+  const candidates = ['75', '76', '77', '78', '79', '80'];
+  let dismissed = false;
+  const fetched = [];
+  await page.route('**/api/v3/pictures/search', (route) => {
+    const {options, fields} = route.request().postDataJSON();
+    if (options.ids?.length) {
+      fetched.push(...options.ids);
+      return route.fulfill({json: {items: options.ids.map(photo)}});
+    }
+    const ids = candidates.slice(dismissed ? 1 : 0, dismissed ? 6 : 5);
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            ...photo('83'),
+            dfDistances: {
+              items: ids.map((id, index) => ({
+                dstPictureId: id,
+                distance: index + 10,
+                ...(fields.dfDistance.fields?.dstPicture && {dstPicture: photo(id)}),
+              })),
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.route('**/api/v3/pictures/83/similar/75', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    dismissed = true;
+    return route.fulfill({json: {}});
+  });
+  await openModerator(page, request, '/moder/pictures/similar');
+  const match = page.locator('.col-md-4').filter({has: page.getByRole('link', {name: 'Prototype 75', exact: true})});
+  await match.getByRole('button', {name: 'Not a duplicate'}).click();
+  await expect(page.getByRole('link', {name: 'Prototype 80', exact: true})).toHaveAttribute(
+    'href',
+    '/picture/prototype-80',
+  );
+  await expect(page.getByRole('link', {name: 'Prototype 75', exact: true})).toHaveCount(0);
+  await expect(page.getByRole('link', {name: 'Prototype 76', exact: true})).toBeVisible();
+  expect(fetched).toEqual(['80']);
+});
+
+test('a moderator can keep positive and negative variants of a reason and delete only the intended template', async ({
+  page,
+  request,
+}) => {
+  const message = 'Archive review';
+  const existing = [
+    {id: '9', message, vote: -1},
+    {id: '4', message: 'Watermark', vote: -1},
+  ];
+  await page.route('**/api/v3/moderation/vote-templates', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({json: {items: existing}});
+    expect(r.request().postDataJSON()).toEqual({message, vote: 1});
+    return r.fulfill({json: {id: '12', message, vote: 1}});
+  });
+  let removed;
+  await page.route('**/api/v3/moderation/vote-templates/*', (r) => {
+    expect(r.request().method()).toBe('DELETE');
+    removed = new URL(r.request().url()).pathname.split('/').pop();
+    return r.fulfill({json: {}});
+  });
+  await openModerator(page, request, '/moder/picture-vote-templates');
+  const panel = page.locator('app-moder-picture-vote-templates');
+  const names = panel.locator('p > span.mx-2');
+  await expect(names).toHaveText([message, 'Watermark']);
+  await panel.getByLabel('Reason').fill(message);
+  await panel.getByLabel('Vote', {exact: true}).selectOption('1');
+  await panel.getByRole('button', {name: 'Submit'}).click();
+  await expect(names).toHaveText([message, message, 'Watermark']);
+  const positive = panel.locator('p').filter({has: page.locator('.bi-hand-thumbs-up-fill')});
+  await expect(positive).toContainText(message);
+  await positive.getByRole('button', {name: 'Delete'}).click();
+  await expect(names).toHaveText([message, 'Watermark']);
+  expect(removed).toBe('12');
+});

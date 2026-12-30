@@ -348,3 +348,154 @@ test('saving the full frame leaves a new upload intact and a conflicting crop re
   await expect(dialog).toHaveCount(0);
   expect(writes).toBe(1);
 });
+
+test('restoring the full frame removes the crop dimensions from the uploaded photograph', async ({page, request}) => {
+  const picture = {
+    ...inboxPicture('701'),
+    image: {...image, cropLeft: 100, cropTop: 50, cropWidth: 700, cropHeight: 400},
+    imageGalleryFull: image,
+  };
+  await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: picture}));
+  let saved;
+  await page.route('**/api/v3/pictures/701?**', (r) => {
+    saved = r.request().postDataJSON().crop;
+    Object.assign(picture.image, {cropLeft: 0, cropTop: 0, cropWidth: 0, cropHeight: 0});
+    return r.fulfill({json: {}});
+  });
+  const grid = await openInbox(page, request, [picture]);
+  const crop = grid.locator('button').filter({has: page.locator('.bi-crop')});
+  await crop.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', {name: 'Select all'}).click();
+  await dialog.getByRole('button', {name: 'Save changes'}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(saved).toEqual({left: 0, top: 0, width: 1600, height: 900});
+  await expect(crop).not.toContainText('700');
+  await crop.click();
+  await expect(dialog.getByRole('spinbutton', {name: 'Width (px)'})).toHaveValue('1600');
+  await expect(dialog.getByRole('spinbutton', {name: 'Height (px)'})).toHaveValue('900');
+});
+
+test('a photographer applies a common licence and then saves the individual source of one photo', async ({
+  page,
+  request,
+}) => {
+  const photos = ['701', '702'].map(inboxPicture);
+  const patches = [];
+  await page.route(/\/api\/v3\/pictures\/(701|702)$/u, (r) => {
+    const id = r.request().url().split('/').at(-1);
+    const patch = r.request().postDataJSON();
+    patches.push({id, ...patch});
+    Object.assign(
+      photos.find((p) => p.id === id),
+      patch,
+    );
+    return r.fulfill({json: {}});
+  });
+  const grid = await openInbox(page, request, photos);
+  const row = grid.locator('.row > div').filter({has: page.getByRole('link', {name: 'Test photo 701', exact: true})});
+  await row.getByRole('button', {name: 'change', exact: true}).click();
+  const source = row.getByLabel('Source URL');
+  await source.fill('https://archive.example/individual');
+  await grid.getByLabel('Set licence on every photo:').selectOption('PICTURE_LICENSE_CC_BY');
+  const batch = grid
+    .locator('.d-flex')
+    .filter({has: page.locator('#inbox-batch-license')})
+    .first();
+  await batch.getByLabel('Source URL').fill('https://archive.example/collection');
+  await batch.getByRole('button', {name: 'Apply to all'}).click();
+  await expect.poll(() => patches.length).toBe(2);
+  await expect(source).toHaveValue('https://archive.example/individual');
+  await row.getByRole('button', {name: 'save', exact: true}).click();
+  await expect(row.getByRole('link', {name: 'Source'})).toHaveAttribute('href', 'https://archive.example/individual');
+  expect(patches.at(-1)).toEqual({id: '701', sourceUrl: 'https://archive.example/individual'});
+  await expect(grid.locator('a[href="https://archive.example/collection"]')).toHaveCount(1);
+});
+
+test('a photographer aligns an existing crop to opposite image corners without resizing it', async ({
+  page,
+  request,
+}) => {
+  const picture = {
+    ...inboxPicture('701'),
+    image: {...image, cropLeft: 300, cropTop: 200, cropWidth: 600, cropHeight: 400},
+    imageGalleryFull: image,
+  };
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  let saved;
+  await page.route('**/api/v3/pictures/701?**', (route) => {
+    saved = route.request().postDataJSON().crop;
+    return route.fulfill({json: {}});
+  });
+  const grid = await openInbox(page, request, [picture]);
+  await grid
+    .locator('button')
+    .filter({has: page.locator('.bi-crop')})
+    .click();
+  const dialog = page.getByRole('dialog');
+  const selection = dialog.locator('.jcrop-selection-tracker');
+  const holder = dialog.locator('.jcrop-holder');
+  await expect(dialog.getByRole('button', {name: 'Save changes'})).toBeEnabled();
+  const bounds = await holder.boundingBox();
+  for (const [x, y, left, top] of [
+    [bounds.x - 10, bounds.y - 10, 0, 0],
+    [bounds.x + bounds.width + 10, bounds.y + bounds.height + 10, 1000, 500],
+  ]) {
+    await selection.hover();
+    await page.mouse.down();
+    await page.mouse.move(x, y, {steps: 5});
+    await page.mouse.up();
+    await expect(dialog.getByRole('spinbutton', {name: 'Left (px)'})).toHaveValue(String(left));
+    await expect(dialog.getByRole('spinbutton', {name: 'Top (px)'})).toHaveValue(String(top));
+    await expect(dialog.getByRole('spinbutton', {name: 'Width (px)'})).toHaveValue('600');
+    await expect(dialog.getByRole('spinbutton', {name: 'Height (px)'})).toHaveValue('400');
+  }
+  await dialog.getByRole('button', {name: 'Save changes'}).click();
+  await expect.poll(() => saved).toEqual({left: 1000, top: 500, width: 600, height: 400});
+});
+
+test('drawing a small crop at each corner keeps the minimum print size inside the photograph', async ({
+  page,
+  request,
+}) => {
+  const picture = {
+    ...inboxPicture('701'),
+    image: {...image, cropLeft: 600, cropTop: 300, cropWidth: 400, cropHeight: 300},
+    imageGalleryFull: image,
+  };
+  await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: picture}));
+  let saved;
+  await page.route('**/api/v3/pictures/701?**', (r) => {
+    saved = r.request().postDataJSON().crop;
+    return r.fulfill({json: {}});
+  });
+  const grid = await openInbox(page, request, [picture]);
+  await grid
+    .locator('button')
+    .filter({has: page.locator('.bi-crop')})
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', {name: 'Save changes'})).toBeEnabled();
+  const holder = await dialog.locator('.jcrop-holder').boundingBox();
+  for (const [x, y] of [
+    [0, 0],
+    [1, 1],
+    [0, 1],
+    [1, 0],
+  ]) {
+    const dx = x ? 1 : -1,
+      dy = y ? 1 : -1;
+    const edgeX = holder.x + x * holder.width,
+      edgeY = holder.y + y * holder.height;
+    await page.mouse.move(edgeX - dx * 14, edgeY - dy * 14);
+    await page.mouse.down();
+    await page.mouse.move(edgeX - dx * 4, edgeY - dy * 4, {steps: 4});
+    await page.mouse.up();
+    await expect(dialog.getByLabel('Width (px)')).toHaveValue('400');
+    await expect(dialog.getByLabel('Height (px)')).toHaveValue('300');
+    await expect(dialog.getByLabel('Left (px)')).toHaveValue(String(x * 1200));
+    await expect(dialog.getByLabel('Top (px)')).toHaveValue(String(y * 600));
+  }
+  await dialog.getByRole('button', {name: 'Save changes'}).click();
+  await expect.poll(() => saved).toEqual({left: 1200, top: 0, width: 400, height: 300});
+});

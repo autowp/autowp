@@ -459,3 +459,206 @@ test('moderator can add a concept link by choosing its brand and expanding proto
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({itemId: '53', type: 'PICTURE_ITEM_CONTENT'});
 });
+
+test('a moderator records an archive photo date as precisely as the source allows', async ({page, request}) => {
+  const picture = {
+    ...inboxPicture('731'),
+    identity: 'test-731',
+    status: 'PICTURE_STATUS_ACCEPTED',
+    takenDate: {year: 0, month: 0, day: 0},
+  };
+  const writes = [];
+  await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/731', (r) => {
+    const patch = r.request().postDataJSON();
+    writes.push(patch);
+    Object.assign(picture, patch);
+    return r.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const year = page.getByLabel('Date of photo');
+  const save = page.locator('form').filter({has: year}).getByRole('button', {name: 'Submit'});
+  for (const [month, day, display] of [
+    [0, 0, '1984'],
+    [2, 0, '02.1984'],
+    [2, 29, '29.02.1984'],
+  ]) {
+    await year.fill('1984');
+    if (month) await page.getByLabel('Month', {exact: true}).selectOption(String(month));
+    if (day) await page.getByLabel('Day', {exact: true}).selectOption(String(day));
+    await save.click();
+    await expect.poll(() => writes.at(-1)).toEqual({takenDate: {year: 1984, month, day}});
+    await gotoPage(page, '/picture/test-731');
+    await expect(page.getByText('Date taken: ' + display, {exact: true})).toBeVisible();
+    if (!day) await gotoPage(page, '/moder/pictures/731');
+  }
+});
+
+for (const [decision, method, endpoint] of [
+  ['Accept and remove double', 'PUT', '/replacement/acceptance'],
+  ['Cancel replacement', 'DELETE', '/replacement'],
+]) {
+  test('a moderator resolves a proposed replacement with “' + decision + '”', async ({page, request}) => {
+    const photo = {...inboxPicture('731'), rights: {accept: true}, replaceable: {id: '730', identity: 'original'}};
+    const decisions = [];
+    await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: photo}));
+    await page.route('**/api/v3/pictures/731' + endpoint, (route) => {
+      decisions.push(route.request().method());
+      photo.replaceable = null;
+      return route.fulfill({json: {}});
+    });
+    await signIn(page, request, '/moder/pictures/731', 'ui-moder');
+    await page.getByRole('button', {name: 'Reject non-essential'}).click();
+    await expect(page.getByRole('link', {name: '/picture/original'})).toHaveAttribute('href', '/picture/original');
+    await page.getByRole('button', {name: decision, exact: true}).click();
+    await expect(page.getByRole('heading', {name: 'Replacement', exact: true})).toHaveCount(0);
+    expect(decisions).toEqual([method]);
+    await expect(page.getByRole('link', {name: '/picture/test-731', exact: true})).toHaveAttribute(
+      'href',
+      '/picture/test-731',
+    );
+  });
+}
+
+for (const [relation, type, name] of [
+  ['PICTURE_ITEM_AUTHOR', 'ITEM_TYPE_PERSON', 'Nora Photographer'],
+  ['PICTURE_ITEM_COPYRIGHTS', 'ITEM_TYPE_COPYRIGHT', 'Turin Archive'],
+]) {
+  test(
+    'a moderator transfers the existing ' + relation + ' credit without altering the photo subject',
+    async ({page, request}) => {
+      const recipient = {id: '82', nameHtml: name, nameText: name, itemTypeId: type};
+      const subject = {id: '42', nameHtml: 'HF Integrale', itemTypeId: 'ITEM_TYPE_VEHICLE'};
+      const links = [{itemId: '42', type: 'PICTURE_ITEM_CONTENT', item: subject}];
+      await page.route('**/api/v3/items/search', (route) =>
+        route.fulfill({json: {items: route.request().postDataJSON().options.typeId === type ? [recipient] : []}}),
+      );
+      await page.route('**/api/v3/pictures/lookup', (route) =>
+        route.fulfill({json: {...inboxPicture('731'), pictureItems: {items: links}}}),
+      );
+      await page.route('**/pictures/731/items/' + relation + '/81/transfer', (route) => {
+        expect(route.request().postDataJSON()).toEqual({newItemId: '82', perspectiveId: 0, expectedPerspectiveId: 0});
+        links.push({itemId: '82', type: relation, item: recipient});
+        return route.fulfill({json: {}});
+      });
+      await signIn(page, request, '/moder/pictures/731/move?src_item_id=81&src_type=' + relation, 'ui-moder');
+      await page.getByRole('button', {name: 'Reject non-essential'}).click();
+      await page.getByRole('button', {name, exact: true}).click();
+      await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
+      for (const title of [name, 'HF Integrale'])
+        await expect(page.getByRole('row').getByRole('link', {name: title, exact: true})).toBeVisible();
+    },
+  );
+}
+
+test('after uploading a replacement its owner can correct the inherited photographer while keeping the vehicle', async ({
+  page,
+  request,
+}) => {
+  const original = inboxPicture('731');
+  const replacement = inboxPicture('733');
+  const subject = {
+    itemId: '42',
+    type: 'PICTURE_ITEM_CONTENT',
+    perspectiveId: 7,
+    item: {id: '42', nameHtml: 'HF Integrale'},
+  };
+  const credit = {itemId: '81', type: 'PICTURE_ITEM_AUTHOR', item: {id: '81', nameHtml: 'Original photographer'}};
+  replacement.pictureItems.items = [subject, credit];
+  await page.route('**/api/v3/pictures/lookup', (route) =>
+    route.fulfill({json: route.request().postDataJSON().options.id === '733' ? replacement : original}),
+  );
+  await page.route('**/api/picture', (route) => route.fulfill({status: 201, json: {id: '733'}}));
+  await page.route('**/api/v3/items/search', (route) =>
+    route.fulfill({json: {items: [{id: '82', nameHtml: 'Archive photographer', nameText: 'Archive photographer'}]}}),
+  );
+  const edits = [];
+  await page.route('**/pictures/733/items/PICTURE_ITEM_AUTHOR/81/transfer', (route) => {
+    edits.push(route.request().postDataJSON().newItemId);
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/upload?replace=731');
+  await page
+    .getByLabel('Image file')
+    .setInputFiles({name: 'scan.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('scan')});
+  await page.getByRole('button', {name: 'send', exact: true}).click();
+  const grid = page.locator('app-inbox-pictures-grid');
+  await expect(grid.getByText('Original photographer', {exact: true})).toBeVisible();
+  const author = grid.locator('.small').filter({hasText: 'Original photographer'});
+  await author.getByRole('button', {name: 'change', exact: true}).click();
+  await grid.getByRole('combobox', {name: 'Person'}).fill('Archive');
+  await grid.getByRole('option', {name: 'Archive photographer'}).click();
+  await expect(grid.getByText('Archive photographer', {exact: true})).toBeVisible();
+  await expect(grid.getByText('Original photographer', {exact: true})).toHaveCount(0);
+  expect(edits).toEqual(['82']);
+});
+
+for (const [tab, itemType, name, relation] of [
+  ['Factories', 'ITEM_TYPE_FACTORY', 'Chivasso plant', 'PICTURE_ITEM_CONTENT'],
+  ['Museums', 'ITEM_TYPE_MUSEUM', 'Turin museum', 'PICTURE_ITEM_CONTENT'],
+  ['Persons (content)', 'ITEM_TYPE_PERSON', 'Ada Archivist', 'PICTURE_ITEM_CONTENT'],
+  ['Persons (author)', 'ITEM_TYPE_PERSON', 'Ada Archivist', 'PICTURE_ITEM_AUTHOR'],
+  ['Copyright holders', 'ITEM_TYPE_COPYRIGHT', 'Turin Archive', 'PICTURE_ITEM_COPYRIGHTS'],
+]) {
+  test(
+    'a reviewer attaches a photo from the ' + tab + ' picker with the selected relationship',
+    async ({page, request}) => {
+      const item = {id: '82', nameHtml: name, nameText: name, itemTypeId: itemType};
+      const picture = inboxPicture('731');
+      await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: picture}));
+      await page.route('**/api/v3/items/search', (r) => {
+        const {options} = r.request().postDataJSON();
+        const matches = options.typeId === itemType && (!tab.startsWith('Persons') || options.name === '%Ada%');
+        return r.fulfill({json: {items: matches ? [item] : []}});
+      });
+      let selected;
+      await page.route('**/api/v3/pictures/731/items', (r) => {
+        selected = r.request().postDataJSON();
+        picture.pictureItems.items.push({...selected, item});
+        return r.fulfill({json: {}});
+      });
+      await signIn(page, request, '/moder/pictures/731/move', 'ui-moder');
+      await page.getByRole('button', {name: 'Reject non-essential'}).click();
+      await page.getByRole('link', {name: tab, exact: true}).click();
+      if (tab.startsWith('Persons'))
+        await page.getByRole('textbox', {name: tab.includes('author') ? 'Author' : 'Person', exact: true}).fill('Ada');
+      await page.getByRole('button', {name, exact: true}).click();
+      await expect(page).toHaveURL(new URL('/moder/pictures/731', page.url()).href);
+      expect(selected).toMatchObject({itemId: item.id, type: relation});
+      await expect(page.getByRole('link', {name, exact: true}).first()).toBeVisible();
+    },
+  );
+}
+
+test('a reviewer places a photograph on the sports modification inside a model family', async ({page, request}) => {
+  const child = (itemId, nameHtml, childsCount, type) => ({itemId, type, item: {id: itemId, nameHtml, childsCount}});
+  await page.route('**/api/v3/item-parents/search', (r) => {
+    const {options} = r.request().postDataJSON();
+    const rows =
+      options.parentId === '42'
+        ? [child('53', 'HF Rally', 0, 'ITEM_TYPE_SPORT')]
+        : options.item?.typeId === 'ITEM_TYPE_VEHICLE'
+          ? [child('42', 'Delta family', 1, 'ITEM_TYPE_DEFAULT')]
+          : [];
+    return r.fulfill({json: {items: rows}});
+  });
+  let selected;
+  await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: inboxPicture('731')}));
+  await page.route('**/api/v3/pictures/731/items', (r) => {
+    selected = r.request().postDataJSON();
+    return r.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731/move?brand_id=41', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('button', {name: 'Delta family'}).click();
+  const childRow = page
+    .locator('app-moder-picture-move-item app-moder-picture-move-item')
+    .filter({hasText: 'HF Rally'});
+  await expect(childRow).toContainText('Sport');
+  await childRow.getByRole('button', {name: 'HF Rally'}).click();
+  await expect(page).toHaveURL(new URL('/moder/pictures/731', page.url()).href);
+  expect(selected).toMatchObject({itemId: '53', type: 'PICTURE_ITEM_CONTENT'});
+});

@@ -313,3 +313,84 @@ test('retrying a gallery whose selected photo was removed shows the not-found pa
   await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
   expect(reads).toBe(2);
 });
+
+test('a photographer sees who reviewed the photo and finds its exact location on the map', async ({page, request}) => {
+  const users = [
+    ['83', 'nora', 'Nora'],
+    ['84', 'ada', 'Ada'],
+  ].map(([id, identity, name]) => ({id, identity, name, route: ['/users', identity]}));
+  await page.route('**/api/v3/users?**', (route) => {
+    const ids = new URL(route.request().url()).searchParams.getAll('id');
+    return route.fulfill({json: {items: users.filter((user) => ids.includes(user.id))}});
+  });
+  const detail = await openPhoto(
+    page,
+    request,
+    {
+      point: {latitude: 0, longitude: 25.5},
+      pictureModerVotes: {
+        items: [
+          {userId: '83', vote: true, reason: 'Original archive scan'},
+          {userId: '84', vote: false, reason: 'Check the attribution'},
+        ],
+      },
+    },
+    (route) => route.fulfill({json: {}}),
+  );
+  await expect(detail.getByRole('link', {name: 'Coordinates'})).toHaveAttribute(
+    'href',
+    'https://www.openstreetmap.org/?mlat=0&mlon=25.5#map=6/0/25.5',
+  );
+  for (const [reason, identity, name] of [
+    ['Original archive scan', 'nora', 'Nora'],
+    ['Check the attribution', 'ada', 'Ada'],
+  ]) {
+    const vote = detail.getByRole('listitem').filter({hasText: reason});
+    await expect(vote.getByRole('link', {name, exact: true})).toHaveAttribute('href', '/users/' + identity);
+  }
+});
+
+test('the gallery keeps portrait annotations aligned when only the full picture is available', async ({
+  page,
+  request,
+}) => {
+  const portrait = {...image, width: 600, height: 900};
+  const picture = {
+    ...inboxPicture('701'),
+    identity: 'tx7abc',
+    image: portrait,
+    imageGalleryFull: portrait,
+    pictureItems: {
+      items: [
+        {itemId: '42', item: {nameHtml: 'Touring prototype'}, crop: {left: 60, top: 90, width: 180, height: 270}},
+      ],
+    },
+  };
+  await page.route('**/api/v3/pictures/gallery', (r) =>
+    r.fulfill({json: {items: [picture], count: 1, page: 1, pages: 1, status: 'PICTURE_STATUS_ACCEPTED'}}),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/lancia/delta/gallery/tx7abc');
+  const slide = page.locator('.carousel-item.active');
+  const full = slide.locator('img.full');
+  const area = slide.locator('.area');
+  await expect(full).toBeVisible();
+  await expect(slide.getByRole('button', {name: 'Show full image'})).toHaveCount(0);
+  for (const size of [
+    {width: 1100, height: 850},
+    {width: 480, height: 700},
+  ]) {
+    await page.setViewportSize(size);
+    await expect(async () => {
+      const frame = await full.boundingBox();
+      const box = await area.boundingBox();
+      expect(Math.abs(box.x - frame.x - frame.width * 0.1)).toBeLessThan(2);
+      expect(Math.abs(box.y - frame.y - frame.height * 0.1)).toBeLessThan(2);
+      expect(Math.abs(box.width - frame.width * 0.3)).toBeLessThan(2);
+      expect(Math.abs(box.height - frame.height * 0.3)).toBeLessThan(2);
+    }).toPass({timeout: 5000});
+  }
+  await area.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Touring prototype');
+});

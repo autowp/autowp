@@ -446,3 +446,88 @@ for (const [type, name, yearsVisible] of [
     await expect(field).toHaveValue(name + ' (revised)');
   });
 }
+
+test('a curator adds the first Italian description while preserving English and leaving German untranslated', async ({
+  page,
+  request,
+}) => {
+  const english = {itemId: '61', language: 'en', name: 'Motor museum'};
+  let rows = [english];
+  const description = 'Collezione di vetture storiche.';
+  await page.route('**/api/v3/items/61?**', (route) => route.fulfill({json: museum}));
+  await page.route('**/api/v3/catalogue/languages', (route) => route.fulfill({json: {languages: ['en', 'it', 'de']}}));
+  await page.route('**/api/v3/items/61/translations', (route) => {
+    if (route.request().method() === 'PATCH') {
+      const changes = route.request().postDataJSON();
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        previous: {language: 'it', fullText: ''},
+        value: {language: 'it', name: 'Museo', fullText: description},
+      });
+      rows = [english, {...changes[0].value, fullTextId: 78}];
+    }
+    return route.fulfill({json: {items: rows}});
+  });
+  await signIn(page, request, '/moder/items/item/61?tab=name', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('tab', {name: 'IT', exact: true}).click();
+  const name = page.getByRole('textbox', {name: 'Name', exact: true});
+  await name.fill('Museo');
+  await page.locator('#full_description textarea').fill(description);
+  await page.getByRole('button', {name: 'Submit', exact: true}).click();
+  await expect(page.getByRole('link', {name: 'History'})).toHaveAttribute('href', '/info/text/78');
+  await page.getByRole('tab', {name: 'DE', exact: true}).click();
+  await expect(name).toHaveValue('');
+  await expect(page.locator('#full_description textarea')).toHaveValue('');
+  await page.getByRole('tab', {name: /EN/}).click();
+  await expect(name).toHaveValue('Motor museum');
+});
+
+test('a curator records both production dates and reopens the vehicle with the saved months', async ({
+  page,
+  request,
+}) => {
+  let car = {
+    ...museum,
+    id: '42',
+    name: 'Delta',
+    nameHtml: 'Delta',
+    nameText: 'Delta',
+    beginModelYear: 0,
+    endModelYear: 0,
+    produced: null,
+    producedExactly: false,
+    isConcept: false,
+    isConceptInherit: false,
+    specId: 0,
+    specInherit: false,
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    location: null,
+  };
+  await page.route('**/api/v3/items/42/vehicle-types', (r) => r.fulfill({json: {items: []}}));
+  let patch;
+  await page.route(/\/items\/42(?:\?|$)/u, (r) => {
+    if (r.request().method() === 'PATCH') {
+      patch = r.request().postDataJSON();
+      car = {...car, ...patch};
+      return r.fulfill({json: {}});
+    }
+    return r.fulfill({json: car});
+  });
+  await signIn(page, request, '/moder/items/item/42', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const form = page.locator('app-item-meta-form');
+  const begin = form.getByLabel('Begin', {exact: true}),
+    end = form.getByLabel('End', {exact: true});
+  await begin.fill('1979');
+  await form.getByLabel('Start month').selectOption('9');
+  await end.fill('1994');
+  await form.getByLabel('End month').selectOption('1');
+  await form.getByRole('button', {name: 'Submit'}).click();
+  await expect.poll(() => patch).toEqual({beginYear: 1979, beginMonth: 9, endYear: 1994, endMonth: 1});
+  await reloadPage(page);
+  await expect(begin).toHaveValue('1979');
+  await expect(end).toHaveValue('1994');
+  await expect(form.getByLabel('Start month')).toHaveValue('9');
+  await expect(form.getByLabel('End month')).toHaveValue('1');
+});

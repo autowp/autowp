@@ -38,7 +38,7 @@ export async function routeTestRealm(context) {
   });
 }
 
-export async function signIn(page, request, path, username = 'ui-reader') {
+export async function signIn(page, request, path, username = 'ui-reader', openLogin) {
   // Supply the Go profile shape only for a token accepted by this realm.
   await page.route('**/api/v3/users/me*', async (route) => {
     const authorization = await route.request().headerValue('authorization');
@@ -78,7 +78,8 @@ export async function signIn(page, request, path, username = 'ui-reader') {
   await page.route('**/api/v3/messaging/messages-summary', (route) =>
     route.fulfill({json: {inboxCount: 0, inboxNewCount: 0, sentCount: 0, systemCount: 0, systemNewCount: 0}}),
   );
-  await page.goto(path, {waitUntil: 'domcontentloaded'});
+  if (openLogin) await openLogin();
+  else await page.goto(path, {waitUntil: 'domcontentloaded'});
   await expect(page).toHaveURL(
     /^https:\/\/auth\.wheelsage\.org\/auth\/realms\/autowp\/protocol\/openid-connect\/auth\?/,
     {timeout: 30000},

@@ -237,3 +237,264 @@ test('category vehicle photographs retain their vehicle path in the gallery and 
   await page.getByRole('button', {name: 'Open gallery'}).click();
   await expect(page).toHaveURL(new URL(base + '/gallery/front', page.url()).href);
 });
+
+test('the curator follows the vehicle inbox counter into the correctly scoped moderation queue', async ({
+  page,
+  request,
+}) => {
+  const vehicle = {
+    id: '42',
+    nameText: 'Lancia Delta',
+    nameHtml: 'Lancia Delta',
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    isGroup: true,
+    childsCounts: [],
+  };
+  const brand = {id: '41', catname: 'lancia', nameHtml: 'Lancia'};
+  await page.route('**/api/v3/catalogue/paths/resolve', (r) => {
+    const {fields} = r.request().postDataJSON();
+    return r.fulfill({
+      json: {
+        brand,
+        path: [
+          {catname: 'delta', itemId: '42', item: {...vehicle, inboxPicturesCount: fields.inboxPicturesCount ? 2 : 0}},
+        ],
+      },
+    });
+  });
+  await page.route('**/api/v3/pictures/search', (r) => {
+    const {options} = r.request().postDataJSON();
+    const inbox =
+      options.statuses?.includes('PICTURE_STATUS_INBOX') &&
+      options.pictureItem?.itemParentCacheAncestor?.parentId === '42';
+    return r.fulfill({
+      json: {
+        items: inbox
+          ? ['731', '732'].map((id) => ({
+              id,
+              nameHtml: 'Delta submission ' + id,
+              nameText: 'Delta submission ' + id,
+              status: 'PICTURE_STATUS_INBOX',
+            }))
+          : [],
+      },
+    });
+  });
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/lancia/delta');
+  await page.getByRole('link', {name: /inbox\s*\(2\)/i}).click();
+  await expect(page.locator('app-thumbnail')).toHaveText([/Delta submission 731/, /Delta submission 732/]);
+  expect(new URL(page.url()).searchParams.get('item_id')).toBe('42');
+});
+
+test('recently published photographs link the signed-in contributor to each photo in its catalogue section', async ({
+  page,
+  request,
+}) => {
+  const brand = {itemTypeId: 'ITEM_TYPE_BRAND', catname: 'lancia'};
+  const family = {itemTypeId: 'ITEM_TYPE_VEHICLE', parents: [{catname: 'delta', item: brand}]};
+  const rows = [
+    ['badge', 'Factory emblem', [{item: brand, perspectiveId: 22}], '/lancia/logotypes/badge'],
+    ['lineup', 'Model lineup', [{item: brand, perspectiveId: 25}], '/lancia/mixed/lineup'],
+    ['stand', 'Factory stand', [{item: brand}], '/lancia/other/stand'],
+    [
+      'motor',
+      'Prototype motor',
+      [{item: {itemTypeId: 'ITEM_TYPE_ENGINE', parents: [{catname: 'engine', item: family}]}}],
+      '/lancia/delta/engine/pictures/motor',
+    ],
+    ['team', 'Team presentation', [{item: {itemTypeId: 'ITEM_TYPE_PERSON'}}], '/picture/team'],
+    [
+      'race',
+      'Rally edition',
+      [
+        {
+          item: {
+            itemTypeId: 'ITEM_TYPE_VEHICLE',
+            parents: [{catname: 'museum', item: {itemTypeId: 'ITEM_TYPE_MUSEUM'}}],
+          },
+        },
+        {
+          item: {
+            itemTypeId: 'ITEM_TYPE_VEHICLE',
+            parents: [
+              {catname: 'collection', item: {itemTypeId: 'ITEM_TYPE_VEHICLE', parents: []}},
+              {catname: 'rally', item: {itemTypeId: 'ITEM_TYPE_ENGINE', parents: [{catname: 'delta', item: brand}]}},
+            ],
+          },
+        },
+      ],
+      '/lancia/delta/rally/pictures/race',
+    ],
+  ];
+  await page.route('**/api/v3/pictures/search', (r) => {
+    const {options} = r.request().postDataJSON();
+    if (options.pictureItem?.itemParentCacheAncestor?.parentId !== '41') return r.fallback();
+    return r.fulfill({
+      json: {
+        items: rows.map(([identity, name, path], index) => ({
+          id: String(701 + index),
+          identity,
+          nameHtml: name,
+          nameText: name,
+          path,
+        })),
+      },
+    });
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/lancia/recent');
+  for (const [, name, , href] of rows) {
+    await expect(page.locator('app-thumbnail').getByRole('link', {name, exact: true})).toHaveAttribute('href', href);
+  }
+});
+
+for (const [path, id, title] of [
+  ['/persons/85', '85', 'Studio photographer'],
+  ['/factories/61/items', '61', 'Turin plant'],
+  ['/lancia/delta/pictures', '42', 'Lancia Delta'],
+]) {
+  test('a curator opens the correct metadata editor from ' + path, async ({page, request}) => {
+    await signIn(page, request, '/account/email', 'ui-curator');
+    await page.getByRole('button', {name: 'Reject non-essential'}).click();
+    await gotoPage(page, path);
+    await page.getByRole('link', {name: 'edit', exact: true}).click();
+    await expect(page).toHaveURL(new URL('/moder/items/item/' + id, page.url()).href);
+    await expect(page.getByRole('heading', {level: 1})).toContainText(title);
+    await expect(page.getByText('Database id: ' + id, {exact: true})).toBeVisible();
+  });
+}
+
+test('a curator switches between competition and tuned cars in a model family and finds the right specifications', async ({
+  page,
+  request,
+}) => {
+  const variants = {
+    ITEM_TYPE_DEFAULT: ['43', 'delta', 'Production Delta'],
+    ITEM_TYPE_SPORT: ['44', 'hf', 'Delta HF rally'],
+    ITEM_TYPE_TUNING: ['45', 'evo', 'Delta Evo tuning'],
+  };
+  const group = {
+    id: '42',
+    nameHtml: 'Delta family',
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    isGroup: true,
+    childsCounts: Object.keys(variants).map((type) => ({type, count: 1})),
+  };
+  await page.route('**/api/v3/catalogue/paths/resolve', (route) =>
+    route.fulfill({
+      json: {
+        brand: {id: '41', catname: 'lancia', nameHtml: 'Lancia'},
+        path: [{catname: 'delta', itemId: '42', item: group}],
+      },
+    }),
+  );
+  await page.route('**/api/v3/item-parents/search', (route) => {
+    const {options} = route.request().postDataJSON();
+    if (options.parentId !== '42') return route.fallback();
+    const [itemId, catname, nameHtml] = variants[options.type ?? 'ITEM_TYPE_DEFAULT'];
+    return route.fulfill({
+      json: {
+        items: [{itemId, catname, item: {id: itemId, nameHtml, itemTypeId: 'ITEM_TYPE_VEHICLE', hasChildSpecs: true}}],
+      },
+    });
+  });
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/lancia/delta');
+  for (const [section, type] of [
+    ['sport', 'ITEM_TYPE_SPORT'],
+    ['tuning', 'ITEM_TYPE_TUNING'],
+  ]) {
+    await page.locator('a.nav-link[href="/lancia/delta/' + section + '"]').click();
+    const [, slug, name] = variants[type];
+    const card = page.locator('app-catalogue-list-item').filter({hasText: name});
+    await expect(card).toBeVisible();
+    await expect(card.locator('a[href="/lancia/delta/' + slug + '/specifications"]')).toBeVisible();
+  }
+});
+
+test('a brand curator follows the flagged comments counter to the reports for that brand', async ({page, request}) => {
+  await page.route('**/api/v3/items/search', (route) => {
+    const {fields, options} = route.request().postDataJSON();
+    if (options.catname !== 'lancia' || options.typeId !== 'ITEM_TYPE_BRAND') return route.fallback();
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id: '41',
+            catname: 'lancia',
+            nameHtml: 'Lancia',
+            nameOnly: 'Lancia',
+            nameText: 'Lancia',
+            logo120: {src: '/favicons/favicon-32x32.png'},
+            inboxPicturesCount: fields.inboxPicturesCount ? 8 : 0,
+            commentsAttentionsCount: fields.commentsAttentionsCount ? 2 : 0,
+          },
+        ],
+      },
+    });
+  });
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/lancia');
+  await expect(page.getByRole('link', {name: /Brand inbox\s*8/i})).toBeVisible();
+  await page.getByRole('link', {name: /comments\s*2/i}).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/moder/comments' &&
+      url.searchParams.get('pictures_of_item_id') === '41' &&
+      url.searchParams.get('moderator_attention') === 'REQUIRED',
+  );
+});
+
+test('a curator inspects the pictures of a leaf model in its category and opens the model editor', async ({
+  page,
+  request,
+}) => {
+  const category = {id: '51', catname: 'hatchbacks', nameHtml: 'Hatchbacks', itemTypeId: 'ITEM_TYPE_CATEGORY'};
+  const thumb = {src: '/favicons/favicon-32x32.png'};
+  const model = {
+    id: '42',
+    catname: 'delta',
+    nameHtml: 'Lancia Delta',
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    childsCount: 0,
+    acceptedPicturesCount: 5,
+    canEditSpecs: true,
+    previewPictures: {
+      largeFormat: true,
+      pictures: Array.from({length: 5}, (_, i) => ({
+        picture: {identity: 'side-' + i, nameText: 'Studio view ' + i, thumbLarge: thumb, thumbMedium: thumb},
+      })),
+    },
+  };
+  await page.route('**/api/v3/categories/paths/resolve', (route) =>
+    route.fulfill({
+      json: {
+        path: [
+          {itemId: '51', parentId: '0', catname: 'hatchbacks', item: category},
+          {itemId: '42', parentId: '51', catname: 'delta', item: model},
+        ],
+      },
+    }),
+  );
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/category/hatchbacks/delta');
+  const card = page
+    .locator('app-categories-list-item')
+    .filter({has: page.getByRole('heading', {name: 'Lancia Delta'})});
+  await expect(card.getByRole('link', {name: 'Studio view 4'})).toHaveAttribute(
+    'href',
+    '/category/hatchbacks/delta/pictures/side-4',
+  );
+  await expect(card.getByRole('link', {name: /all pictures.*5/i})).toHaveAttribute(
+    'href',
+    '/category/hatchbacks/delta/pictures',
+  );
+  await card.getByRole('link', {name: 'edit', exact: true}).click();
+  await expect(page.getByText('Database id: 42', {exact: true})).toBeVisible();
+});
