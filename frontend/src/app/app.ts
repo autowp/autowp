@@ -162,11 +162,14 @@ export class App {
   // action - otherwise a same-tab navigation to one of those links would strand the user with no
   // way back to accepting.
   protected readonly termsGateMode = computed<'banner' | 'modal' | null>(() => {
-    if (!this.#isBrowser || !this.authenticated() || this.#auth.user()?.termsAcceptanceRequired === false) {
-      return null;
-    }
+    if (!this.#isBrowser || !this.authenticated()) return null;
 
-    return this.#termsGateExemptPaths.includes(this.#currentPath()) ? 'banner' : 'modal';
+    // Keycloak can restore the session before Me tells us whether this account needs the gate.
+    if (!this.#auth.user()?.termsAcceptanceRequired && !this.#auth.userStatus.error()) return null;
+
+    const path = this.#currentPath();
+    if (!path) return null;
+    return this.#termsGateExemptPaths.includes(path) ? 'banner' : 'modal';
   });
 
   constructor() {

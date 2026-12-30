@@ -12,3 +12,53 @@ test('a guest signs in with Keycloak and returns to their private email page', a
     'mailto:ui-reader@example.test',
   );
 });
+
+test('restoring an accepted account never opens the terms dialog while its profile loads', async ({page, request}) => {
+  await signIn(page, request, '/account/email');
+  await expect(page.getByRole('link', {name: 'ui-reader@example.test'})).toBeVisible();
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  await page.route('**/api/v3/users/me', async (route) => {
+    started.resolve();
+    await resume.promise;
+    await route.fallback();
+  });
+  const dialog = page.getByRole('dialog', {name: 'Terms of Service'});
+  try {
+    await page.reload({waitUntil: 'domcontentloaded'});
+    await started.promise;
+    await expect(page.getByRole('link', {name: 'Personal messages'})).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    resume.resolve();
+  }
+  await expect(page.getByRole('link', {name: 'ui-reader@example.test'})).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a failed terms check can be retried and an outstanding agreement still requires acceptance', async ({
+  page,
+  request,
+}) => {
+  await signIn(page, request, '/account/email');
+  await expect(page.getByRole('link', {name: 'ui-reader@example.test'})).toBeVisible();
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  let calls = 0;
+  await page.route('**/api/v3/users/me', (route) => {
+    calls++;
+    return calls === 1
+      ? route.fulfill({status: 503, json: {message: 'Profile temporarily unavailable'}})
+      : route.fulfill({json: {id: '41', identity: 'ui-reader', termsAcceptanceRequired: true}});
+  });
+  await page.route('**/api/v3/account/terms-acceptance', (route) => {
+    expect(route.request().postDataJSON()).toEqual({userId: '41', version: 1});
+    return route.fulfill({json: {}});
+  });
+  await page.reload({waitUntil: 'domcontentloaded'});
+  const dialog = page.getByRole('dialog', {name: 'Terms of Service'});
+  await dialog.getByRole('button', {name: 'Refresh'}).click();
+  await dialog.getByRole('button', {name: 'Accept and continue'}).click();
+  await expect(dialog).toHaveCount(0);
+});
