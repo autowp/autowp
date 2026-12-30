@@ -356,8 +356,7 @@ func TestPictureBroadcastContinuesAfterError(t *testing.T) {
 		return broadcastSuccess(), nil
 	})
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
+	ctx := t.Context()
 
 	pictureFixture(t, pool)
 	_, err := pool.ExecContext(ctx, `

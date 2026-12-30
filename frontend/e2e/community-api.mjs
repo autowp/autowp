@@ -6,6 +6,7 @@ const vehicle = {
   itemTypeId: 'ITEM_TYPE_VEHICLE',
   nameHtml: 'Lancia Delta',
   nameText: 'Lancia Delta',
+  specsRoute: [],
   childsCounts: [],
   otherNames: ['Saab-Lancia 600'],
   hasSpecs: true,

@@ -87,8 +87,18 @@ test('editing a traffic source can be cancelled before saving', async ({page, re
 });
 
 test('catalogue filtering keeps the unassigned vehicle type while switching list layout', async ({page, request}) => {
-  const item = {id: '42', nameHtml: 'Unclassified bus', itemTypeId: 'ITEM_TYPE_VEHICLE'};
-  await page.route('**/api/v3/items/search', (route) => route.fulfill({json: {items: [item]}}));
+  const item = {
+    id: '42',
+    nameHtml: 'Unclassified bus',
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    route: [],
+    specsRoute: [],
+    childsCounts: [],
+  };
+  await page.route('**/api/v3/items/search', (route) => {
+    const {options} = route.request().postDataJSON();
+    return route.fulfill({json: {items: options.noVehicleType ? [item] : []}});
+  });
   await openModerator(page, request, '/moder/items');
   await page.locator('a[href*="vehicle_type_id=empty"]').first().click();
   await expect(page).toHaveURL(/vehicle_type_id=empty/);
