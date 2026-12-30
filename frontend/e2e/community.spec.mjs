@@ -152,3 +152,88 @@ test('the navigation retries its category menu on reopening after an API outage'
   );
   expect(reads).toBe(2);
 });
+
+const photographer = {id: '84', identity: 'test-photographer', name: 'Test Photographer'};
+const translator = {id: '86', identity: 'archive-translator', name: 'Archive Translator'};
+
+async function serveCommunityProfiles(page) {
+  await page.route('**/api/v3/users?**', (route) => {
+    const ids = new URL(route.request().url()).searchParams.getAll('id');
+    if (!ids.length) return route.fallback();
+    return route.fulfill({json: {items: [photographer, translator].filter((user) => ids.includes(user.id))}});
+  });
+}
+
+test('a reader opens the credited donor from a transaction while an anonymous donation stays unattributed', async ({
+  page,
+}) => {
+  await serveCommunityProfiles(page);
+  await page.route('**/api/v3/donations/transactions*', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {userId: '0', currency: 'USD', sum: 750, purpose: 'Hosting'},
+          {userId: photographer.id, currency: 'EUR', sum: 4205, purpose: 'Archive scans'},
+        ],
+      },
+    }),
+  );
+  await openPage(page, '/donate/log');
+  const anonymous = page.getByRole('row').filter({hasText: 'Hosting'});
+  await expect(anonymous.getByRole('cell')).toHaveText(['', '', 'US$7.50', 'Hosting']);
+  const credited = page.getByRole('row').filter({hasText: 'Archive scans'});
+  await expect(credited.getByRole('cell', {name: '€42.05', exact: true})).toBeVisible();
+  await credited.getByRole('link', {name: photographer.name}).click();
+  await expect(page.getByRole('heading', {name: photographer.name, exact: true})).toBeVisible();
+});
+
+test('the yearly pulse associates activity with each participant and links the chart legend to their profile', async ({
+  page,
+}) => {
+  await serveCommunityProfiles(page);
+  await page.route('**/api/v3/statistics/pulse*', (route) => {
+    const year = new URL(route.request().url()).searchParams.get('period') === 'YEAR';
+    return route.fulfill({
+      json: year
+        ? {
+            labels: ['January', 'February'],
+            grid: [
+              {userId: translator.id, color: '#334455', line: [7, 0]},
+              {userId: photographer.id, color: '#998877', line: [2, 11]},
+            ],
+          }
+        : {labels: [], grid: []},
+    });
+  });
+  await openPage(page, '/pulse');
+  await page.getByRole('button', {name: 'Year', exact: true}).click();
+  const table = page.getByRole('table');
+  await expect(table.getByRole('columnheader')).toHaveText(['User', 'January', 'February']);
+  for (const [user, values] of [
+    [translator, ['7', '0']],
+    [photographer, ['2', '11']],
+  ]) {
+    await expect(table.getByRole('row').filter({hasText: user.name}).getByRole('cell')).toHaveText(values);
+  }
+  await page.locator('app-pulse').getByRole('link', {name: photographer.name}).click();
+  await expect(page.getByRole('heading', {name: photographer.name, exact: true})).toBeVisible();
+});
+
+test('a reader finds the credited translator and opens a contributor from the project page', async ({page}) => {
+  await serveCommunityProfiles(page);
+  await page.route('**/api/v3/project', (route) =>
+    route.fulfill({
+      json: {contributors: [photographer.id], frTranslator: translator.id, totalItems: 40, picturesSize: 128},
+    }),
+  );
+  await openPage(page, '/about');
+  const credits = page.locator('app-about remark');
+  const translation = credits.getByRole('paragraph').filter({hasText: 'French site translation'});
+  await expect(translation.getByRole('link', {name: translator.name})).toHaveAttribute(
+    'href',
+    '/users/' + translator.identity,
+  );
+  await expect(credits.getByRole('link', {name: translator.name})).toHaveCount(1);
+  await credits.getByRole('link', {name: photographer.name}).click();
+  await expect(page.getByRole('heading', {name: photographer.name, exact: true})).toBeVisible();
+});
