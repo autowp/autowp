@@ -1,7 +1,7 @@
 import {expect} from '@playwright/test';
 
 import {gotoPage, test} from './browser.mjs';
-import {signIn} from './sign-in.mjs';
+import {signIn, signInWithForm} from './sign-in.mjs';
 
 test.describe.configure({timeout: 75000});
 
@@ -59,7 +59,7 @@ test('removing a linked identity protects the last remaining login', async ({pag
 });
 
 test('account deletion requires fresh authentication after opening access control', async ({page, request}) => {
-  await signIn(page, request, '/account/access');
+  await signInWithForm(page, request, '/account/access');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   await page.getByRole('link', {name: 'Delete account'}).click();
   await expect(page.getByRole('heading', {name: 'Account delete'})).toBeVisible();

@@ -1,7 +1,7 @@
 import {expect} from '@playwright/test';
 
 import {snapshotPage, test} from './browser.mjs';
-import {signIn} from './sign-in.mjs';
+import {signIn, signInWithForm} from './sign-in.mjs';
 
 test('a curator can remove one reference and attach a new reference in one save', async ({page, request}) => {
   const original = {id: '91', itemId: '85', name: 'Old catalogue', url: 'https://example.test/old', type: 'official'};
@@ -73,7 +73,7 @@ test('expired confirmation sends an account owner back to Keycloak before anothe
     attempts++;
     return route.fulfill({status: 400, json: {code: 9, message: 'Sign in again'}});
   });
-  await signIn(page, request, '/account/delete?confirm=41');
+  await signInWithForm(page, request, '/account/delete?confirm=41');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   const confirm = page.getByRole('button', {name: 'Confirm deletion'});
   await confirm.click();
@@ -133,7 +133,7 @@ test('confirmed account deletion ends the session and opens the removal receipt'
     await snapshotPage(page);
     return route.fulfill({json: {}});
   });
-  await signIn(page, request, '/account/delete?confirm=41');
+  await signInWithForm(page, request, '/account/delete?confirm=41');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   await page.getByRole('button', {name: 'Confirm deletion'}).click();
   await expect(page.getByRole('heading', {name: 'Account removed'})).toBeVisible({timeout: 20000});

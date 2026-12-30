@@ -1,11 +1,11 @@
 import {expect} from '@playwright/test';
 
 import {gotoPage, openPage, reloadPage, test} from './browser.mjs';
-import {signIn} from './sign-in.mjs';
+import {signIn, signInWithForm} from './sign-in.mjs';
 
 test('a guest signs in with Keycloak and returns to their private email page', async ({page, request}) => {
   test.setTimeout(60000);
-  await signIn(page, request, '/account/email');
+  await signInWithForm(page, request, '/account/email');
   await expect(page.getByRole('heading', {name: 'My e-mail'})).toBeVisible();
   await expect(page.getByRole('link', {name: 'ui-reader@example.test'})).toHaveAttribute(
     'href',
@@ -108,7 +108,7 @@ test('after a curator signs out the next reader on the same browser sees their o
   request,
 }) => {
   test.setTimeout(90000);
-  await signIn(page, request, '/account/email', 'ui-curator');
+  await signInWithForm(page, request, '/account/email', 'ui-curator');
   await expect(page.getByRole('link', {name: 'ui-curator@example.test'})).toBeVisible();
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   await openPage(page, '/lancia');
@@ -117,7 +117,7 @@ test('after a curator signs out the next reader on the same browser sees their o
   await page.getByRole('button', {name: 'Sign out', exact: true}).click();
   await expect(page.getByRole('button', {name: 'Sign in', exact: true})).toBeVisible({timeout: 20000});
   await expect(page.locator('a[href="/moder/items/item/41"]')).toHaveCount(0);
-  await signIn(page, request, '/account/email');
+  await signInWithForm(page, request, '/account/email');
   await expect(page.getByRole('link', {name: 'ui-reader@example.test'})).toBeVisible();
   await openPage(page, '/lancia');
   await expect(page.getByRole('link', {name: 'Personal messages'})).toBeVisible();
@@ -172,7 +172,7 @@ test('a photographer without a public alias can open their portfolio from the ac
 });
 
 test('a signed-in reader starts the password change for their own account in Keycloak', async ({page, request}) => {
-  await signIn(page, request, '/account/access');
+  await signInWithForm(page, request, '/account/access');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   const authorization = page.waitForRequest((req) => {
     const url = new URL(req.url());
@@ -192,7 +192,7 @@ for (const [path, entry] of [
 ]) {
   test('a photographer signs in from ' + entry + ' and resumes on the same page', async ({page, request}) => {
     const upload = path.startsWith('/upload');
-    await signIn(page, request, path, 'ui-reader', async () => {
+    await signInWithForm(page, request, path, 'ui-reader', async () => {
       await openPage(page, path);
       await page.getByRole('button', {name: 'Reject non-essential'}).click();
       const entryPoint = upload

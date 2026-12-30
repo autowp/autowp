@@ -2,6 +2,11 @@ import {expect} from '@playwright/test';
 
 const keycloak = process.env.UI_KEYCLOAK_ORIGIN ?? 'http://127.0.0.1:8180';
 const realmPath = '/auth/realms/autowp';
+const realmUrl = 'https://auth.wheelsage.org' + realmPath;
+const authorizationUrl = realmUrl + '/protocol/openid-connect/auth';
+
+// Playwright workers are separate processes. Keep only the realm cookies in worker memory.
+const sessionCookies = new Map();
 
 export async function routeTestRealm(context) {
   // Keep the browser's real cookie, CORS and redirect origins while serving a disposable realm.
@@ -38,7 +43,7 @@ export async function routeTestRealm(context) {
   });
 }
 
-export async function signIn(page, request, path, username = 'ui-reader', openLogin) {
+async function routeAccount(page, request) {
   // Supply the Go profile shape only for a token accepted by this realm.
   await page.route('**/api/v3/users/me*', async (route) => {
     const authorization = await route.request().headerValue('authorization');
@@ -78,29 +83,74 @@ export async function signIn(page, request, path, username = 'ui-reader', openLo
   await page.route('**/api/v3/messaging/messages-summary', (route) =>
     route.fulfill({json: {inboxCount: 0, inboxNewCount: 0, sentCount: 0, systemCount: 0, systemNewCount: 0}}),
   );
-  if (openLogin) await openLogin();
-  else await page.goto(path, {waitUntil: 'domcontentloaded'});
-  await expect(page).toHaveURL(
-    /^https:\/\/auth\.wheelsage\.org\/auth\/realms\/autowp\/protocol\/openid-connect\/auth\?/,
-    {timeout: 30000},
+}
+
+function isCodeExchange(response) {
+  return (
+    response.url() === realmUrl + '/protocol/openid-connect/token' &&
+    response.request().method() === 'POST' &&
+    new URLSearchParams(response.request().postData()).get('grant_type') === 'authorization_code'
   );
+}
+
+async function submitLoginForm(page, username) {
+  await expect(page).toHaveURL((url) => url.origin + url.pathname === authorizationUrl, {timeout: 30000});
   await page.locator('#username').fill(username);
   await page.locator('#password').fill('ui-test-only');
-  // The redirect carries the code in its fragment until the new Angular app initializes Keycloak.
   const [exchange] = await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        response.url() === 'https://auth.wheelsage.org' + realmPath + '/protocol/openid-connect/token' &&
-        response.request().method() === 'POST' &&
-        new URLSearchParams(response.request().postData()).get('grant_type') === 'authorization_code',
-      {timeout: 30000},
-    ),
+    page.waitForResponse(isCodeExchange),
     page.getByRole('button', {name: 'Sign In', exact: true}).click(),
   ]);
+  return exchange;
+}
+
+async function verifyLogin(page, exchange, username, path) {
   expect(exchange.status()).toBe(200);
   const {access_token: token} = await exchange.json();
-  // AuthService keys private resources and moderator routes by the access token subject.
   const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
   expect(typeof claims.sub === 'string' && claims.sub.length > 0).toBe(true);
+  expect(claims.preferred_username).toBe(username);
   await expect(page).toHaveURL(new URL(path, 'https://en.wheelsage.org').href, {timeout: 30000});
+  // With silent SSO the URL already matches while Angular is still accepting the token.
+  await expect(page.locator('#main-nav a[href="/account/messages"]')).toBeAttached();
+}
+
+// Login, logout and reauthentication scenarios need their own server-side session.
+export async function signInWithForm(page, request, path, username = 'ui-reader', openLogin) {
+  await routeAccount(page, request);
+  if (openLogin) await openLogin();
+  else await page.goto(path, {waitUntil: 'domcontentloaded'});
+  await verifyLogin(page, await submitLoginForm(page, username), username, path);
+}
+
+export async function signIn(page, request, path, username = 'ui-reader') {
+  const cookies = sessionCookies.get(username);
+  if (cookies) {
+    await routeAccount(page, request);
+    await page.context().addCookies(cookies);
+    // Silent SSO issues a fresh token. An expired session returns the interactive login document.
+    const [response] = await Promise.all([
+      page.waitForResponse((response) => {
+        if (isCodeExchange(response)) return true;
+        const req = response.request();
+        return (
+          req.isNavigationRequest() &&
+          req.frame() === page.mainFrame() &&
+          response.url().startsWith(authorizationUrl + '?') &&
+          response.status() === 200 &&
+          !response.headers().refresh
+        );
+      }),
+      page.goto(path, {waitUntil: 'domcontentloaded'}),
+    ]);
+    const exchange = isCodeExchange(response) ? response : await submitLoginForm(page, username);
+    await verifyLogin(page, exchange, username, path);
+  } else {
+    await signInWithForm(page, request, path, username);
+  }
+  const realmCookies = await page.context().cookies(authorizationUrl);
+  sessionCookies.set(
+    username,
+    realmCookies.filter((cookie) => cookie.domain === 'auth.wheelsage.org'),
+  );
 }
