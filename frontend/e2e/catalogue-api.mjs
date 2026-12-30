@@ -45,6 +45,9 @@ function searchItems(request) {
     const cars = [{...delta, childsCounts: [], hasSpecs: true, itemTypeId: 'ITEM_TYPE_VEHICLE'}];
     return {items: !options.itemVehicleType || options.itemVehicleType.vehicleTypeId === '1' ? cars : []};
   }
+  if (options.typeId === 'ITEM_TYPE_BRAND' && options.descendant?.pictureItemsByItemId?.pictures?.ownerId === '84') {
+    return {items: [brand]};
+  }
   if (options.descendant || options.child) return emptyList;
 }
 

@@ -34,6 +34,7 @@ import (
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/textstorage"
+	"github.com/autowp/goautowp/internal/topspecscache"
 	"github.com/autowp/goautowp/internal/transport/extraction"
 	"github.com/autowp/goautowp/internal/transport/grpc/grpcerrors"
 	"github.com/autowp/goautowp/internal/transport/grpc/itemextractor"
@@ -65,8 +66,7 @@ const (
 	// The popover shows ten items and an "and others" suffix if an eleventh exists.
 	newItemsLimit = 11
 
-	typicalPicturesInList             = 4
-	topSpecsContributorsCacheDuration = time.Hour
+	typicalPicturesInList = 4
 
 	topSpecsContributorsValuesCountThreshold = 10
 	topSpecsContributorsInDays               = 3
@@ -1847,26 +1847,18 @@ func (s *Server) GetTopSpecsContributions(
 
 	lang := items.NormalizeCacheLanguage(in.GetLanguage())
 
-	cacheKey := "API_INDEX_SPEC_CARS_9_" + lang
-	success := false
-
 	var res pb.TopSpecsContributions
 
-	cacheItem, err := s.redis.Get(ctx, cacheKey).Bytes()
-	if err != nil && !errors.Is(err, redis.Nil) {
+	generation, data, cached, err := topspecscache.Load(ctx, s.redis, lang)
+	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	if err == nil {
-		err = proto.Unmarshal(cacheItem, &res)
-		if err != nil {
+	if cached {
+		if err := proto.Unmarshal(data, &res); err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
 		}
-
-		success = true
-	}
-
-	if !success {
+	} else {
 		// The homepage block is shared across users. Even a moderator must populate it anonymously.
 		anonymous := authn.User{}
 		ctx = authn.WithUser(ctx, anonymous)
@@ -1889,6 +1881,10 @@ func (s *Server) GetTopSpecsContributions(
 			PreviewPictures: &pb.PreviewPicturesRequest{
 				Pictures: &pb.PicturesRequest{
 					Fields: &pb.PictureFields{ThumbMedium: true, NameText: true},
+					Options: &pb.PictureListOptions{
+						Status:      pb.PictureStatus_PICTURE_STATUS_ACCEPTED,
+						PictureItem: &pb.PictureItemListOptions{TypeId: pb.PictureItemType_PICTURE_ITEM_CONTENT},
+					},
 				},
 				PerspectivePageId: 1,
 			},
@@ -1923,7 +1919,7 @@ func (s *Server) GetTopSpecsContributions(
 			return nil, status.Error(codes.Internal, err.Error())
 		}
 
-		err = s.redis.Set(ctx, cacheKey, cacheBytes, topSpecsContributorsCacheDuration).Err()
+		err = topspecscache.Store(ctx, s.redis, generation, lang, cacheBytes)
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
 		}

@@ -117,6 +117,10 @@ func (e *Edit) ReturnToInbox(ctx context.Context, pic *schema.PictureRow, userID
 		}
 	}
 
+	if pic.Status == schema.PictureStatusAccepted && e.original.invalidateAcceptedPreviews != nil {
+		e.AfterCommit(e.original.invalidateAcceptedPreviews)
+	}
+
 	return e.Record(ctx, audit.Event{UserID: userID, Message: message, Pictures: []int64{pic.ID}})
 }
 

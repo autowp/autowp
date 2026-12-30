@@ -47,6 +47,7 @@ import (
 	"github.com/autowp/goautowp/internal/statistics"
 	"github.com/autowp/goautowp/internal/telegram"
 	"github.com/autowp/goautowp/internal/textstorage"
+	"github.com/autowp/goautowp/internal/topspecscache"
 	"github.com/autowp/goautowp/internal/traffic"
 	achievementsgrpc "github.com/autowp/goautowp/internal/transport/grpc/achievements"
 	articlesgrpc "github.com/autowp/goautowp/internal/transport/grpc/articles"
@@ -1197,6 +1198,11 @@ func (s *Container) picturesRepositoryLocked(ctx context.Context) (*pictures.Rep
 			ComplianceRepository:  complianceRepository,
 			RabbitMQ:              cfg.RabbitMQ,
 			DuplicateFinderConfig: cfg.DuplicateFinder,
+			InvalidateAcceptedPreviews: func(ctx context.Context) {
+				if err := topspecscache.Invalidate(ctx, redisClient); err != nil {
+					logging.Errorf("invalidate homepage specifications: %v", err)
+				}
+			},
 			AfterPictureAccepted: func(ctx context.Context) error {
 				// Best-effort: a missed live-reload ping isn't worth failing the accept.
 				if err := pictures.PublishAccepted(ctx, redisClient); err != nil {

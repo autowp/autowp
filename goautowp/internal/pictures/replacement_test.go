@@ -56,9 +56,10 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
  INSERT INTO comment_topic(type_id,item_id,messages,last_update) VALUES (1,11,2,now()),(1,12,1,now());`)
 	require.NoError(t, err)
 
-	callbacks := 0
+	callbacks, invalidations := 0, 0
 	repo := pictures.NewRepository(pictures.RepositoryDependencies{
-		DB: db,
+		DB:                         db,
+		InvalidateAcceptedPreviews: func(context.Context) { invalidations++ },
 		AfterPictureAccepted: func(context.Context) error {
 			callbacks++
 
@@ -110,6 +111,7 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 	require.NoError(t, err)
 	_, err = repo.AcceptReplacement(ctx, 12, 9)
 	require.ErrorContains(t, err, "stop_enqueue")
+	require.Zero(t, invalidations)
 	checkReplacement(t, db, false)
 
 	_, err = pool.ExecContext(ctx, "ALTER TABLE pg_temp.telegram_picture_delivery DROP CONSTRAINT stop_enqueue")
@@ -151,6 +153,7 @@ func TestReplacementRollbackAndRetry(t *testing.T) {
 	_, err = repo.AcceptReplacement(ctx, 13, 9)
 	require.ErrorIs(t, err, pictures.ErrReplacementResolved)
 	require.Equal(t, 3, callbacks)
+	require.Equal(t, 1, invalidations)
 }
 
 func checkReplacement(t *testing.T, db *goqu.Database, committed bool) {

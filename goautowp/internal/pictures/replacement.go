@@ -51,6 +51,10 @@ func (s *Repository) AcceptReplacement(ctx context.Context, id, moderator int64)
 		return nil, fmt.Errorf("commit picture replacement: %w", err)
 	}
 
+	if s.invalidateAcceptedPreviews != nil {
+		runAfterEdit(ctx, s.invalidateAcceptedPreviews)
+	}
+
 	for _, run := range notify {
 		run()
 	}

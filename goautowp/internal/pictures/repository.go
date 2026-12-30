@@ -125,6 +125,8 @@ type Repository struct {
 	dfConfig              config.DuplicateFinderConfig
 	afterPictureAccepted  func(ctx context.Context) error
 
+	invalidateAcceptedPreviews func(context.Context)
+
 	awardAcceptance func(context.Context, *goqu.TxDatabase, sql.NullInt64, int64) (func(), error)
 	awardRemoval    func(context.Context, *goqu.TxDatabase, int64) (func(), error)
 	awardComment    comments.AwardComment
@@ -204,6 +206,8 @@ type RepositoryDependencies struct {
 	AwardAcceptance       func(context.Context, *goqu.TxDatabase, sql.NullInt64, int64) (func(), error)
 	AwardRemoval          func(context.Context, *goqu.TxDatabase, int64) (func(), error)
 	AwardComment          comments.AwardComment
+
+	InvalidateAcceptedPreviews func(context.Context)
 }
 
 func NewRepository(deps RepositoryDependencies) *Repository {
@@ -218,6 +222,8 @@ func NewRepository(deps RepositoryDependencies) *Repository {
 		rabbitMQ:              deps.RabbitMQ,
 		dfConfig:              deps.DuplicateFinderConfig,
 		afterPictureAccepted:  deps.AfterPictureAccepted,
+
+		invalidateAcceptedPreviews: deps.InvalidateAcceptedPreviews,
 
 		awardAcceptance: deps.AwardAcceptance,
 		awardRemoval:    deps.AwardRemoval,

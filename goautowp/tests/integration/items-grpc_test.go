@@ -19,6 +19,7 @@ import (
 	"github.com/autowp/goautowp/internal/query"
 	"github.com/autowp/goautowp/internal/schema"
 	"github.com/autowp/goautowp/internal/testutil"
+	"github.com/autowp/goautowp/internal/topspecscache"
 	pictureshttp "github.com/autowp/goautowp/internal/transport/http/pictures"
 	"github.com/autowp/goautowp/internal/util"
 	"github.com/doug-martin/goqu/v9"
@@ -3784,6 +3785,16 @@ func TestGetTopSpecsContributions(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	photo := pictureshttp.PicturePostForm{ItemID: itemID, PerspectiveID: schema.PerspectiveFrontStrict}
+	createPicture(t, "../testdata/images/test.jpg", photo, token.AccessToken)
+	accepted := addPicture(
+		t,
+		"../testdata/images/test.jpg",
+		photo,
+		pb.PictureStatus_PICTURE_STATUS_ACCEPTED,
+		token.AccessToken,
+	)
+
 	request := &pb.TopSpecsContributionsRequest{Language: schema.RussianLanguageCode}
 	signedIn, err := client.GetTopSpecsContributions(
 		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken), request,
@@ -3798,6 +3809,66 @@ func TestGetTopSpecsContributions(t *testing.T) {
 	anonymous, err := client.GetTopSpecsContributions(ctx, request)
 	require.NoError(t, err)
 	require.True(t, proto.Equal(signedIn, anonymous))
+
+	previewIDs := func(response *pb.TopSpecsContributions, count int32) []int64 {
+		t.Helper()
+
+		for _, car := range response.GetItems() {
+			if car.GetId() != itemID {
+				continue
+			}
+
+			previews := car.GetPreviewPictures()
+			require.Equal(t, count, previews.GetTotalPictures())
+
+			ids := make([]int64, 0)
+
+			for _, slot := range previews.GetPictures() {
+				if picture := slot.GetPicture(); picture != nil {
+					ids = append(ids, picture.GetId())
+				}
+			}
+
+			return ids
+		}
+
+		t.Fatal("vehicle missing from contributions")
+
+		return nil
+	}
+	require.Equal(t, []int64{accepted}, previewIDs(anonymous, 1))
+
+	// Simulate an older fill completing after the moderation transaction commits.
+	cache, err := cnt.Redis()
+	require.NoError(t, err)
+	oldData, err := proto.Marshal(anonymous)
+	require.NoError(t, err)
+
+	generation, _, _, err := topspecscache.Load(ctx, cache, request.GetLanguage())
+	require.NoError(t, err)
+
+	_, err = pb.NewPicturesClient(conn).UpdatePicture(
+		metadata.AppendToOutgoingContext(ctx, authn.AuthorizationHeader, bearerPrefix+token.AccessToken),
+		&pb.UpdatePictureRequest{
+			Picture:    &pb.Picture{Id: accepted, Status: pb.PictureStatus_PICTURE_STATUS_INBOX},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"status"}},
+		},
+	)
+	require.NoError(t, err)
+
+	require.NoError(t, topspecscache.Store(ctx, cache, generation, request.GetLanguage(), oldData))
+
+	router, err := cnt.PublicRouter(ctx)
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodGet,
+		"/api/v3/catalogue/top-specification-contributions?language=ru", nil))
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	var refreshed pb.TopSpecsContributions
+	require.NoError(t, protojson.Unmarshal(recorder.Body.Bytes(), &refreshed))
+	require.Empty(t, previewIDs(&refreshed, 0))
 }
 
 func TestVehiclesOnEnginesMerge(t *testing.T) {

@@ -161,6 +161,11 @@ func (s *Edit) moderate(
 		return nil, false, fmt.Errorf("record picture moderation: %w", err)
 	}
 
+	if (prior.Status == schema.PictureStatusAccepted || target == schema.PictureStatusAccepted) &&
+		s.original.invalidateAcceptedPreviews != nil {
+		s.AfterCommit(s.original.invalidateAcceptedPreviews)
+	}
+
 	return &prior, true, nil
 }
 
