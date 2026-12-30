@@ -1,4 +1,4 @@
-import {CoverageReport} from 'monocart-coverage-reports';
+import {CoverageReport, Util} from 'monocart-coverage-reports';
 import {glob, mkdir, readFile} from 'node:fs/promises';
 import {basename, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -11,8 +11,10 @@ export default async function reportCoverage() {
   for await (const path of glob('tmp/ui-results/**/js-ranges.json')) {
     for (const {url, functions} of await readJson(path)) {
       const file = basename(new URL(url).pathname);
-      if (!ranges.has(file)) ranges.set(file, []);
-      ranges.get(file).push(functions);
+      // A large suite collects the same Angular bundles in hundreds of browser contexts.
+      // Merge with Monocart's V8 range merger before retaining the next context.
+      const previous = ranges.get(file);
+      ranges.set(file, previous ? Util.mergeV8Coverage([previous, {functions}]) : {functions});
     }
   }
   if (!ranges.size) throw new Error('Chrome returned no JavaScript coverage');
@@ -41,9 +43,8 @@ export default async function reportCoverage() {
     const uncovered = [
       {functionName: '', isBlockCoverage: true, ranges: [{startOffset: 0, endOffset: source.length, count: 0}]},
     ];
-    for (const functions of ranges.get(basename(script)) ?? [uncovered]) {
-      await report.add([{url: pathToFileURL(resolve(script)).href, source, sourceMap, functions}]);
-    }
+    const functions = ranges.get(basename(script))?.functions ?? uncovered;
+    await report.add([{url: pathToFileURL(resolve(script)).href, source, sourceMap, functions}]);
   }
   await report.generate();
   const {total} = await readJson('coverage/ui/coverage-summary.json');

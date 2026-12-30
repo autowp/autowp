@@ -10,6 +10,10 @@ export async function openPage(page, path) {
 
 // Keep the public HTTPS origin used by SSR transfer state inside an isolated browser context.
 export const test = base.extend({
+  // Route handlers use the realm's userinfo endpoint until the browser context is drained.
+  request: async ({context}, use) => {
+    await use(context.request);
+  },
   page: async ({page, context}, use, testInfo) => {
     await context.routeWebSocket('**/*', (socket) => socket.close());
     await context.route('**/*', async (route) => {
@@ -27,13 +31,38 @@ export const test = base.extend({
     });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.coverage.startJSCoverage({resetOnNavigation: false});
+    const profiler = await context.newCDPSession(page);
+    await profiler.send('Profiler.enable');
+    await profiler.send('Profiler.startPreciseCoverage', {callCount: true, detailed: true});
+    const entries = [];
+    const collect = async () => {
+      const {result} = await profiler.send('Profiler.takePreciseCoverage');
+      for (const {url, functions} of result) {
+        if (url.startsWith('https://en.wheelsage.org/') && url.endsWith('.js')) entries.push({url, functions});
+      }
+    };
+    // A renderer can discard the preceding document's counters on navigation.
+    // Sample deltas without blocking document requests or capturing application data.
+    let pending;
+    let samplingError;
+    const timer = setInterval(() => {
+      if (!pending)
+        pending = collect()
+          .catch((error) => {
+            samplingError = error;
+          })
+          .finally(() => {
+            pending = undefined;
+          });
+    }, 1000);
     try {
       await use(page);
     } finally {
-      const entries = (await page.coverage.stopJSCoverage())
-        .filter(({url}) => url.startsWith('https://en.wheelsage.org/') && url.endsWith('.js'))
-        .map(({url, functions}) => ({url, functions}));
+      clearInterval(timer);
+      await pending;
+      await collect();
+      await profiler.send('Profiler.stopPreciseCoverage');
+      await profiler.detach();
       await mkdir(testInfo.outputDir, {recursive: true});
       await writeFile(testInfo.outputPath('js-ranges.json'), JSON.stringify(entries));
       // Keep new requests off the network while in-flight fixture handlers finish using the context.
@@ -41,6 +70,7 @@ export const test = base.extend({
       await page.unrouteAll({behavior: 'wait'});
       await context.unrouteAll({behavior: 'wait'});
     }
+    if (samplingError) throw samplingError;
     expect(errors).toEqual([]);
   },
 });
