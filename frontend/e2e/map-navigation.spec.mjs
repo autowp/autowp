@@ -72,7 +72,7 @@ test('the fullscreen control reflects entry and exit without changing map mode',
   const control = page.getByRole('button', {name: 'Fullscreen map'});
   await control.click();
   await expect(control).toHaveAttribute('aria-pressed', 'true');
-  await page.evaluate(() => globalThis.document.exitFullscreen());
+  await control.click();
   await expect(control).toHaveAttribute('aria-pressed', 'false');
   await expect(page).toHaveURL(/mode=pictures/);
 });

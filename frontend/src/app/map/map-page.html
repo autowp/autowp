@@ -10,48 +10,48 @@
   <h1><ng-container i18n>Map</ng-container>&ngsp;<small i18n>Museums and factories</small></h1>
 </div>
 
-<div class="mb-3 d-flex justify-content-between">
-  <div class="btn-group">
-    <a
+<div #mapPanel class="map-panel">
+  <div class="mb-3 d-flex justify-content-between">
+    <div class="btn-group">
+      <a
+        class="btn btn-secondary"
+        routerLink="."
+        i18n
+        queryParamsHandling="merge"
+        [class.active]="mode() === 'objects'"
+        [queryParams]="{mode: null}"
+        >Objects</a
+      >
+      <a
+        class="btn btn-secondary"
+        routerLink="."
+        i18n
+        queryParamsHandling="merge"
+        [class.active]="mode() === 'pictures'"
+        [queryParams]="{mode: 'pictures'}"
+        >Pictures</a
+      >
+    </div>
+    <button
+      type="button"
       class="btn btn-secondary"
-      routerLink="."
-      i18n
-      queryParamsHandling="merge"
-      [class.active]="mode() === 'objects'"
-      [queryParams]="{mode: null}"
-      >Objects</a
+      aria-label="Fullscreen map"
+      i18n-aria-label="@@mapFullscreen"
+      [attr.aria-pressed]="isFullscreen()"
+      (click)="toggleFullscreen(mapPanel)"
     >
-    <a
-      class="btn btn-secondary"
-      routerLink="."
-      i18n
-      queryParamsHandling="merge"
-      [class.active]="mode() === 'pictures'"
-      [queryParams]="{mode: 'pictures'}"
-      >Pictures</a
-    >
+      <i
+        class="bi"
+        aria-hidden="true"
+        [class.bi-fullscreen]="!isFullscreen()"
+        [class.bi-fullscreen-exit]="isFullscreen()"
+      ></i>
+    </button>
   </div>
-  <button
-    type="button"
-    class="btn btn-secondary"
-    aria-label="Fullscreen map"
-    i18n-aria-label="@@mapFullscreen"
-    [attr.aria-pressed]="isFullscreen()"
-    (click)="toggleFullscreen()"
-  >
-    <i
-      class="bi"
-      aria-hidden="true"
-      [class.bi-fullscreen]="!isFullscreen()"
-      [class.bi-fullscreen-exit]="isFullscreen()"
-    ></i>
-  </button>
-</div>
 
-@if (loadFailed()) {
+  @if (loadFailed()) {
   <button type="button" class="btn btn-outline-danger mb-3" i18n (click)="retryMarkers()">Refresh</button>
-}
-@defer {
+  } @defer {
   <div
     class="mb-4 map-container main-map"
     leaflet
@@ -59,4 +59,5 @@
     [leafletLayers]="markers"
     (leafletMapReady)="onMapReady($event)"
   ></div>
-}
+  }
+</div>

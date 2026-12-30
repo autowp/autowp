@@ -1,14 +1,21 @@
 .map-infowindow {
-    background: #fff;
-    padding: 5px 10px;
-    max-width: 300px;
-}
-
-.map-container:fullscreen {
-    height: 100% !important;
+  background: #fff;
+  padding: 5px 10px;
+  max-width: 300px;
 }
 
 .main-map {
   width: 100%;
   height: 600px;
+}
+
+.map-panel:fullscreen {
+  display: flex;
+  flex-direction: column;
+  background: var(--bs-body-bg);
+
+  .main-map {
+    flex: 1;
+    min-height: 0;
+  }
 }

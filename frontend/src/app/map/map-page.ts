@@ -144,8 +144,7 @@ export class MapPage implements OnDestroy, OnInit {
   #compRef?: ComponentRef<MapPopup>;
   #map?: Map;
   readonly #onFullscreenChange = () => {
-    // eslint-disable-next-line sonarjs/different-types-comparison -- both sides are DOM Elements
-    this.isFullscreen.set(this.#document.fullscreenElement === this.#map?.getContainer());
+    this.isFullscreen.set(!!this.#map && !!this.#document.fullscreenElement?.contains(this.#map.getContainer()));
     // The map container's size changes with the fullscreen transition, but Leaflet has no way
     // to know that on its own - without this, tiles stay laid out for the old (small) size
     // until the next pan/zoom.
@@ -291,17 +290,15 @@ export class MapPage implements OnDestroy, OnInit {
     this.#document.removeEventListener('fullscreenchange', this.#onFullscreenChange);
   }
 
-  protected toggleFullscreen(): void {
-    const container = this.#map?.getContainer();
-
-    if (!container) {
+  protected toggleFullscreen(panel: HTMLElement): void {
+    if (!this.#map) {
       return;
     }
 
     if (this.#document.fullscreenElement) {
       void this.#document.exitFullscreen();
     } else {
-      void container.requestFullscreen();
+      void panel.requestFullscreen();
     }
   }
 
