@@ -24,10 +24,12 @@ test('the suppression register retains request evidence and copies only publicly
   request,
 }) => {
   let record;
+  let submissions = 0;
   await page.route(/\/api\/v3\/gdpr\/objections(?:\?|$)/u, (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
       expect(body.names).toEqual(['Archive owner', 'Alternate spelling']);
+      if (++submissions === 1) return route.fulfill({status: 503, json: {}});
       record = {...entry, ...body};
     }
     return route.fulfill({json: {items: record ? [record] : []}});
@@ -46,6 +48,9 @@ test('the suppression register retains request evidence and copies only publicly
   await page.getByLabel(/Names \(one spelling/).fill('Archive owner\nAlternate spelling');
   await page.getByLabel('Case reference').fill(entry.reference);
   await page.getByLabel(/Original request text/).fill('Remove the attribution.');
+  await page.getByRole('button', {name: 'Add to suppression list'}).click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(page.getByLabel(/Original request text/)).toHaveValue('Remove the attribution.');
   await page.getByRole('button', {name: 'Add to suppression list'}).click();
   await row.getByRole('button', {name: 'View original request'}).click();
   await expect(row.getByText('Remove the attribution.')).toBeVisible();

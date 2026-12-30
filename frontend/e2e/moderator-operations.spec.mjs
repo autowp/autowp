@@ -13,22 +13,35 @@ test('moderator can ban and unban one address and remove its whitelist entry', a
   const ip = '192.0.2.83';
   let ban = null;
   let listed = false;
+  const attempted = new Set();
   await page.route('**/api/v3/traffic/top', (route) =>
     route.fulfill({json: {items: [{ipAddress: ip, count: 75, ban, inWhitelist: listed}]}}),
   );
   await page.route('**/api/v3/traffic/blacklist', (route) => {
     expect(route.request().postDataJSON()).toMatchObject({ipAddress: ip, period: 240});
+    if (!attempted.has('ban')) {
+      attempted.add('ban');
+      return route.fulfill({status: 503, json: {}});
+    }
     ban = {reason: 'Traffic review'};
     return route.fulfill({json: {}});
   });
   await page.route('**/api/v3/traffic/blacklist/' + ip, (route) => {
     expect(route.request().method()).toBe('DELETE');
+    if (!attempted.has('unban')) {
+      attempted.add('unban');
+      return route.fulfill({status: 502, json: {}});
+    }
     ban = null;
     return route.fulfill({json: {}});
   });
   await page.route('**/api/v3/traffic/whitelist*', (route) => {
     if (route.request().method() === 'POST') {
       expect(route.request().postDataJSON().ipAddress).toBe(ip);
+      if (!attempted.has('whitelist')) {
+        attempted.add('whitelist');
+        return route.fulfill({status: 504, json: {}});
+      }
       listed = true;
     }
     return route.fulfill({json: {items: listed ? [{ipAddress: ip, description: 'Test archive'}] : []}});
@@ -40,9 +53,15 @@ test('moderator can ban and unban one address and remove its whitelist entry', a
   });
   await open(page, request, '/moder/traffic');
   await page.getByRole('button', {name: 'Ban', exact: true}).click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await page.getByRole('button', {name: 'Ban', exact: true}).click();
   await expect(page.getByText('Traffic review', {exact: false})).toBeVisible();
   await page.getByRole('button', {name: 'unban', exact: true}).click();
+  await expect(page.getByRole('alert').filter({hasText: '502'})).toBeVisible();
+  await page.getByRole('button', {name: 'unban', exact: true}).click();
   await expect(page.getByRole('button', {name: 'Ban', exact: true})).toBeVisible();
+  await page.getByRole('button', {name: 'Whitelist'}).click();
+  await expect(page.getByRole('alert').filter({hasText: '504'})).toBeVisible();
   await page.getByRole('button', {name: 'Whitelist'}).click();
   await expect(page.getByRole('button', {name: 'Whitelist'})).toHaveCount(0);
   await page.getByRole('link', {name: 'Whitelist', exact: true}).click();

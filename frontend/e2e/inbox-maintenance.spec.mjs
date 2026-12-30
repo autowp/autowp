@@ -322,3 +322,37 @@ test('dismissing an author suggestion notice keeps both credits and a failed rem
   await expect(remove).toHaveCount(1);
   await expect(suggest).toHaveCount(1);
 });
+
+test('saving the full frame leaves a new upload intact and a conflicting crop reloads the winning frame', async ({
+  page,
+  request,
+}) => {
+  const picture = {...inboxPicture('701'), image: {...image}, imageGalleryFull: image};
+  let writes = 0;
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  await page.route('**/api/v3/pictures/701?**', (route) => {
+    writes++;
+    expect(route.request().postDataJSON().crop.width).toBe(800);
+    Object.assign(picture.image, {cropLeft: 20, cropTop: 10, cropWidth: 600, cropHeight: 400});
+    return route.fulfill({status: 409, json: {code: 10, message: 'Crop changed'}});
+  });
+  const grid = await openInbox(page, request, [picture]);
+  const crop = grid.locator('button').filter({has: page.locator('.bi-crop')});
+  const dialog = page.getByRole('dialog');
+  const width = dialog.getByRole('spinbutton', {name: 'Width (px)'});
+  const save = dialog.getByRole('button', {name: 'Save changes'});
+  await crop.click();
+  await expect(width).toHaveValue('1600');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toBe(0);
+  await crop.click();
+  await expect(save).toBeEnabled();
+  await width.fill('800');
+  await width.press('Tab');
+  await save.click();
+  await expect(width).toHaveValue('600');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toBe(1);
+});

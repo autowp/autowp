@@ -106,10 +106,24 @@ test('the twins group exposes its combined specifications and a scoped photo gal
     route.fulfill({json: {html: '<p>Wheelbase 2475 mm</p>'}}),
   );
   await page.route('**/api/v3/pictures/search', (route) => route.fulfill({json: {items: [portrait]}}));
+  let retryNeeded = true;
+  await page.route('**/api/v3/items/search', (route) => {
+    if (route.request().postDataJSON().options?.parent?.parentId !== '52') return route.fallback();
+    if (retryNeeded) {
+      retryNeeded = false;
+      return route.fulfill({status: 503, json: {message: 'Catalogue temporarily offline'}});
+    }
+    return route.fulfill({json: {items: [{id: '42', nameHtml: 'Lancia Delta', itemTypeId: 'ITEM_TYPE_VEHICLE'}]}});
+  });
   await openPage(page, '/twins/group/52/specifications');
   await expect(page.getByText('Wheelbase 2475 mm')).toBeVisible();
   await page.getByRole('link', {name: 'group', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Delta and 600', exact: true})).toBeVisible();
+  const members = page.locator('app-twins-group-items');
+  await expect(members.getByRole('alert').getByText('Catalogue temporarily offline')).toBeVisible();
+  await members.getByRole('button', {name: 'Refresh'}).click();
+  await expect(members.getByRole('heading', {name: 'Lancia Delta'})).toBeVisible();
+  await expect(members.getByRole('link', {name: 'Add photo'})).toHaveAttribute('href', '/upload?item_id=42');
   await openPage(page, '/twins/group/52/pictures');
   await expect(page.locator('app-thumbnail a[href="/twins/group/52/pictures/portrait"]').first()).toBeVisible();
 });
