@@ -458,6 +458,7 @@ test('drawing a small crop at each corner keeps the minimum print size inside th
   page,
   request,
 }) => {
+  await page.setViewportSize({width: 1024, height: 480});
   const picture = {
     ...inboxPicture('701'),
     image: {...image, cropLeft: 600, cropTop: 300, cropWidth: 400, cropHeight: 300},
@@ -476,21 +477,20 @@ test('drawing a small crop at each corner keeps the minimum print size inside th
     .click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', {name: 'Save changes'})).toBeEnabled();
-  const holder = await dialog.locator('.jcrop-holder').boundingBox();
+  const holder = dialog.locator('.jcrop-holder');
+  await expect(holder).toBeVisible();
   for (const [x, y] of [
     [0, 0],
     [1, 1],
     [0, 1],
     [1, 0],
   ]) {
-    const dx = x ? 1 : -1,
-      dy = y ? 1 : -1;
-    const edgeX = holder.x + x * holder.width,
-      edgeY = holder.y + y * holder.height;
-    await page.mouse.move(edgeX - dx * 14, edgeY - dy * 14);
-    await page.mouse.down();
-    await page.mouse.move(edgeX - dx * 4, edgeY - dy * 4, {steps: 4});
-    await page.mouse.up();
+    const {width, height} = await holder.boundingBox();
+    // Element-relative positions let Playwright scroll the corner into view before the drag.
+    await holder.dragTo(holder, {
+      sourcePosition: {x: x ? width - 14 : 14, y: y ? height - 14 : 14},
+      targetPosition: {x: x ? width - 4 : 4, y: y ? height - 4 : 4},
+    });
     await expect(dialog.getByLabel('Width (px)')).toHaveValue('400');
     await expect(dialog.getByLabel('Height (px)')).toHaveValue('300');
     await expect(dialog.getByLabel('Left (px)')).toHaveValue(String(x * 1200));
