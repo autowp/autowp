@@ -186,3 +186,60 @@ test('deleting a single measurement retries without deleting another contributor
   await expect(row).toHaveCount(0);
   await expect(page.getByRole('row').filter({hasText: '2475'})).toContainText('Prototype wheelbase');
 });
+
+test('specification conflicts separate the signed-in author’s value and preserve units across filters', async ({
+  page,
+  request,
+}) => {
+  const filters = [];
+  await page.route('**/api/v3/attrs/conflicts?**', (r) => {
+    filters.push(new URL(r.request().url()).searchParams.get('filter'));
+    return r.fulfill({
+      json: {
+        items: [
+          {
+            attributeId: '2',
+            itemId: '42',
+            itemNameHtml: 'Delta',
+            values: [
+              {userId: '41', value: '2475'},
+              {userId: '84', value: '2480'},
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await page.route('**/api/v3/attrs/attributes', (r) =>
+    r.fulfill({json: {items: [{id: '2', name: 'Wheelbase', unitId: '1'}]}}),
+  );
+  await page.route('**/api/v3/users?**', (r) =>
+    r.fulfill({json: {items: [{id: '84', name: 'Archivist', identity: 'archivist'}]}}),
+  );
+  await signIn(page, request, '/account/specs-conflicts');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const row = page.getByRole('row').filter({hasText: 'Wheelbase'});
+  await expect(row.getByRole('cell').nth(2)).toContainText(/2475\s*mm/);
+  await expect(row.getByRole('cell').nth(3)).toContainText(/2480\s*mm/);
+  for (const name of ['Do not agree with me', 'Errors', 'All']) {
+    await page.getByRole('link', {name, exact: true}).click();
+    await expect(page.getByRole('link', {name, exact: true})).toHaveClass(/active/);
+  }
+  expect(new Set(filters).size).toBeGreaterThanOrEqual(3);
+});
+
+test('choosing a contributor in specification history retains the selected vehicle', async ({page, request}) => {
+  const author = {id: '84', name: 'Test Photographer', identity: 'test-photographer'};
+  await page.route('**/api/v3/users?**', (r) => r.fulfill({json: {items: [author]}}));
+  await page.route('**/api/v3/users/84?**', (r) => r.fulfill({json: author}));
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/cars/attrs-change-log?item_id=42');
+  const field = page.getByRole('combobox', {name: 'User'});
+  await field.fill('Photographer');
+  await page.getByRole('option', {name: 'Test Photographer'}).click();
+  await expect(page).toHaveURL(/user_id=84/);
+  await expect(field).toHaveValue('Test Photographer');
+  const params = new URL(page.url()).searchParams;
+  expect(params.get('item_id')).toBe('42');
+});

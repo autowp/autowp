@@ -184,3 +184,99 @@ test('drawing a new crop backwards and moving it keeps its dimensions, and Selec
   await expect(left).toHaveValue('0');
   await expect(width).toHaveValue('1600');
 });
+
+test('cancelling a touch drag restores the previous crop before saving', async ({page, request}) => {
+  const picture = {
+    ...inboxPicture('701'),
+    image: {...image, cropLeft: 200, cropTop: 100, cropWidth: 700, cropHeight: 400},
+    imageGalleryFull: image,
+  };
+  await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: picture}));
+  const grid = await openInbox(page, request, [picture]);
+  await grid
+    .locator('button')
+    .filter({has: page.locator('.bi-crop')})
+    .click();
+  const dialog = page.getByRole('dialog');
+  const left = dialog.getByRole('spinbutton', {name: 'Left (px)'});
+  const old = await left.inputValue();
+  const tracker = dialog.locator('.jcrop-selection-tracker');
+  await tracker.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const x = rect.x + rect.width / 2,
+      y = rect.y + rect.height / 2;
+    const dispatch = (type, dx, dy) => {
+      const touch = new globalThis.Touch({
+        identifier: 1,
+        target: el,
+        clientX: x + dx,
+        clientY: y + dy,
+        pageX: x + dx,
+        pageY: y + dy,
+      });
+      el.dispatchEvent(
+        new globalThis.TouchEvent(type, {bubbles: true, cancelable: true, touches: [touch], changedTouches: [touch]}),
+      );
+    };
+    dispatch('touchstart', 0, 0);
+    dispatch('touchmove', 40, 20);
+    dispatch('touchcancel', 40, 20);
+  });
+  await expect(left).toHaveValue(old);
+  await dialog.getByRole('button', {name: 'Select all'}).click();
+  await expect(left).toHaveValue('0');
+});
+
+test('crop controls recover after an image failure and resizing an edge preserves the opposite edge', async ({
+  page,
+  request,
+}) => {
+  const picture = {
+    ...inboxPicture('701'),
+    image: {...image, cropLeft: 100, cropTop: 50, cropWidth: 700, cropHeight: 400},
+    imageGalleryFull: {...image, src: '/ui-crop-source.png'},
+  };
+  let available = false;
+  await page.route('**/ui-crop-source.png*', async (route) => {
+    if (!available) return route.fulfill({status: 503, body: ''});
+    const response = await page.request.get('http://127.0.0.1:8080/favicons/favicon-32x32.png');
+    try {
+      return await route.fulfill({response});
+    } finally {
+      await response.dispose();
+    }
+  });
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: picture}));
+  const grid = await openInbox(page, request, [picture]);
+  await grid
+    .locator('button')
+    .filter({has: page.locator('.bi-crop')})
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', {name: 'Save changes'})).toBeDisabled();
+  await expect(dialog.getByRole('alert')).toContainText('Unable to load image');
+  available = true;
+  await dialog.getByRole('button', {name: 'Refresh'}).click();
+  const left = dialog.getByRole('spinbutton', {name: 'Left (px)'});
+  const top = dialog.getByRole('spinbutton', {name: 'Top (px)'});
+  const width = dialog.getByRole('spinbutton', {name: 'Width (px)'});
+  const height = dialog.getByRole('spinbutton', {name: 'Height (px)'});
+  for (const [direction, dx, dy] of [
+    ['e', -30, 10],
+    ['s', 10, -20],
+  ]) {
+    const handle = dialog.locator('.jcrop-handle.ord-' + direction);
+    await handle.scrollIntoViewIfNeeded();
+    const box = await handle.boundingBox();
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, {steps: 4});
+    await page.mouse.up();
+    await expect(left).toHaveValue('100');
+    await expect(top).toHaveValue('50');
+  }
+  expect(Number(await width.inputValue())).toBeLessThan(700);
+  expect(Number(await height.inputValue())).toBeLessThan(400);
+});

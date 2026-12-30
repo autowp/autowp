@@ -378,3 +378,65 @@ test('removing the profile photo keeps unsaved settings and a rejected timezone 
   await expect.poll(() => zones).toEqual(['Europe/Rome', 'Europe/Paris']);
   await expect(page.getByText('Time zone unavailable')).toHaveCount(0);
 });
+
+for (const [folder, action] of [
+  ['sent', 'Delete all sent messages'],
+  ['system', 'Delete all system notifications'],
+]) {
+  test(
+    'clearing the ' + folder + ' folder keeps its messages visible until deletion succeeds',
+    async ({page, request}) => {
+      let tries = 0;
+      await page.route('**/api/v3/messaging/messages?**', (r) =>
+        r.fulfill({
+          json: {
+            paginator: {totalItemCount: tries >= 2 ? 0 : 1, pageCount: 1, current: 1},
+            items:
+              tries >= 2
+                ? []
+                : [{id: '92', authorId: '0', toUserId: '0', text: 'Archive notification', canDelete: true}],
+          },
+        }),
+      );
+      await page.route('**/api/v3/messaging/folders/' + folder + '/messages?**', (r) => {
+        expect(r.request().method()).toBe('DELETE');
+        return ++tries === 1 ? r.fulfill({status: 503, json: {}}) : r.fulfill({json: {}});
+      });
+      await signIn(page, request, '/account/messages?folder=' + folder);
+      await page.getByRole('button', {name: 'Reject non-essential'}).click();
+      const clear = page.getByRole('button', {name: action});
+      await clear.click();
+      await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+      await expect(page.getByText('Archive notification', {exact: true})).toBeVisible();
+      await clear.click();
+      await expect(clear).toHaveCount(0);
+      await expect(page.getByText('Archive notification', {exact: true})).toHaveCount(0);
+    },
+  );
+}
+
+test('the contact editor normalizes a bare YouTube channel ID and rejects a reserved GitHub page', async ({
+  page,
+  request,
+}) => {
+  let written;
+  await page.route('**/api/v3/users/41?**', (r) => {
+    written = r.request().postDataJSON().contacts;
+    return r.fulfill({json: {}});
+  });
+  await signIn(page, request, '/account/profile');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const editor = page.locator('app-account-contacts-editor');
+  await editor.getByRole('button', {name: 'Add profile'}).click();
+  const field = editor.getByLabel('link or username').first();
+  const platform = editor.getByRole('combobox').first();
+  await platform.selectOption('USER_CONTACT_PLATFORM_GITHUB');
+  await field.fill('github.com/about');
+  await expect(editor.getByText('This link is not a profile page')).toBeVisible();
+  await platform.selectOption('USER_CONTACT_PLATFORM_YOUTUBE');
+  const id = 'UC' + 'Ab'.repeat(11);
+  await field.fill(id);
+  await editor.getByRole('button', {name: 'send'}).click();
+  await expect(page.getByText('Data saved', {exact: true})).toBeVisible();
+  expect(written).toEqual([{platform: 'USER_CONTACT_PLATFORM_YOUTUBE', username: 'channel/' + id}]);
+});

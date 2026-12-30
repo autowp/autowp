@@ -53,8 +53,7 @@ test('photo file maintenance refreshes the repaired image and can retry a server
     await page.route('**/api/v3/pictures/731/' + endpoint, (route) => {
       expect(route.request().method()).toBe('POST');
       attempts[endpoint] = (attempts[endpoint] ?? 0) + 1;
-      if (endpoint === 'repair' && attempts[endpoint] === 1)
-        return route.fulfill({status: 503, json: {message: 'File unavailable'}});
+      if (attempts[endpoint] === 1) return route.fulfill({status: 503, json: {message: 'File unavailable'}});
       picture.image = {...picture.image, src: '/favicons/favicon-32x32.png?revision=' + endpoint};
       return route.fulfill({json: {}});
     });
@@ -64,10 +63,9 @@ test('photo file maintenance refreshes the repaired image and can retry a server
   for (const [name, endpoint] of actions) {
     const button = page.getByRole('button', {name, exact: true});
     await button.click();
-    if (endpoint === 'repair') {
-      await expect.poll(() => attempts.repair).toBe(1);
-      await button.click();
-    }
+    await expect.poll(() => attempts[endpoint]).toBe(1);
+    await expect(button).toBeEnabled();
+    await button.click();
     await expect(
       page.getByRole('link', {name: '/favicons/favicon-32x32.png?revision=' + endpoint, exact: true}),
     ).toBeVisible();
@@ -347,4 +345,97 @@ test('a photo moderator can temporarily restrict the upload address and lift the
   await page.getByRole('button', {name: 'unban'}).click();
   await expect(page.getByRole('button', {name: 'Ban', exact: true})).toBeVisible();
   expect(blacklist).toBeNull();
+});
+
+test('oversize images are rejected locally before an upload is sent', async ({page, request}) => {
+  let uploads = 0;
+  await page.route('**/api/picture', (r) => {
+    uploads++;
+    return r.fulfill({status: 413, json: {}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/upload?item_id=42');
+  await page.getByLabel('Image file').evaluate((input) => {
+    const mib = new Blob([new Uint8Array(1024 * 1024)]);
+    const files = new globalThis.DataTransfer();
+    files.items.add(new File(Array(101).fill(mib), 'scan.jpg', {type: 'image/jpeg'}));
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await page.getByRole('button', {name: 'send', exact: true}).click();
+  await expect(page.getByText('The maximum file size is 100 MiB.', {exact: false})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Retry upload'})).toHaveCount(0);
+  expect(uploads).toBe(0);
+});
+
+test('upload distinguishes an unavailable destination from a missing or ambiguous one', async ({page, request}) => {
+  let reads = 0;
+  await page.route('**/api/v3/items/9876?**', (route) =>
+    ++reads === 1
+      ? route.fulfill({status: 503, json: {message: 'Destination temporarily unavailable'}})
+      : route.fulfill({status: 404, json: {code: 5, message: 'No such vehicle'}}),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/upload?item_id=9876');
+  await page.getByRole('alert').getByRole('button', {name: 'Refresh'}).click();
+  await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
+  expect(reads).toBe(2);
+  await page.goto('/upload?item_id=42&perspective_id=-1');
+  await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
+  await expect(page.getByLabel('Image file')).toHaveCount(0);
+});
+
+test('retrying a missing upload receipt retains the chosen perspective and request ID', async ({page, request}) => {
+  const transfers = [];
+  await page.route('**/api/picture', (route) => {
+    transfers.push(route.request().postData());
+    return route.fulfill({status: 201, json: transfers.length === 1 ? {} : {id: '731'}});
+  });
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: inboxPicture('731')}));
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/upload?item_id=42&perspective_id=7');
+  await page
+    .getByLabel('Image file')
+    .setInputFiles({name: 'front.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('test')});
+  await page.getByRole('button', {name: 'send', exact: true}).click();
+  await expect(page.getByRole('alert').filter({hasText: 'Missing picture ID'})).toBeVisible();
+  await page.getByRole('button', {name: 'Retry upload'}).click();
+  await expect(page.locator('app-inbox-pictures-grid')).toContainText('Test photo 731');
+  const ids = transfers.map((body) => body.match(/name="request_id"\r\n\r\n([^\r]+)/u)?.[1]);
+  expect(ids[0]).toBeTruthy();
+  expect(ids).toEqual([ids[0], ids[0]]);
+  expect(transfers[1]).toContain('name="perspective_id"\r\n\r\n7');
+});
+
+test('moderator can add a concept link by choosing its brand and expanding prototypes', async ({page, request}) => {
+  const writes = [];
+  await page.route('**/api/v3/pictures/lookup', (r) => r.fulfill({json: inboxPicture('731')}));
+  await page.route('**/api/v3/item-parents/search', (r) => r.fulfill({json: {items: []}}));
+  await page.route('**/api/v3/items/search', (r) => {
+    const {options} = r.request().postDataJSON();
+    const rows =
+      options.typeId === 'ITEM_TYPE_BRAND'
+        ? [{id: '41', nameHtml: 'Lancia', nameOnly: 'Lancia', nameText: 'Lancia'}]
+        : options.isConcept
+          ? [{id: '53', nameHtml: 'Stratos Zero'}]
+          : [];
+    return r.fulfill({json: {items: rows}});
+  });
+  await page.route('**/api/v3/pictures/731/items', (r) => {
+    writes.push(r.request().postDataJSON());
+    return r.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures/731/move', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('link', {name: 'Lancia', exact: true}).click();
+  const concepts = page.getByRole('button', {name: 'Concepts & prototypes'});
+  await expect(page.getByRole('button', {name: 'Stratos Zero'})).toHaveCount(0);
+  await concepts.click();
+  await page.getByRole('button', {name: 'Stratos Zero'}).click();
+  await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({itemId: '53', type: 'PICTURE_ITEM_CONTENT'});
 });

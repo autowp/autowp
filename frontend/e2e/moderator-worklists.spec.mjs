@@ -268,3 +268,21 @@ test('the duplicate finder narrows matches to a selected brand and clears the pr
   await expect(brand).toBeEmpty();
   await expect.poll(() => scopes.at(-1)).toBeUndefined();
 });
+
+test('an engine moderator retries its vehicle list and opens the correct metadata editor', async ({page, request}) => {
+  await page.route('**/api/v3/items/74?**', (r) =>
+    r.fulfill({json: {id: '74', nameHtml: 'Fire 1.2', itemTypeId: 'ITEM_TYPE_ENGINE', engineVehiclesCount: 1}}),
+  );
+  let reads = 0;
+  await page.route('**/api/v3/items/search', (r) => {
+    if (r.request().postDataJSON().options?.engineId !== '74') return r.fallback();
+    return ++reads === 1
+      ? r.fulfill({status: 503, json: {}})
+      : r.fulfill({json: {items: [{id: '42', nameHtml: 'Delta'}]}});
+  });
+  await openModerator(page, request, '/moder/items/item/74?tab=vehicles');
+  const list = page.locator('app-moder-items-item-vehicles');
+  await list.getByRole('button', {name: 'Refresh'}).click();
+  await expect(list.getByRole('link', {name: 'Delta'})).toHaveAttribute('href', '/moder/items/item/42?tab=meta');
+  expect(reads).toBe(2);
+});

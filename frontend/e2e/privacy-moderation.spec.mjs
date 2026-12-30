@@ -65,9 +65,12 @@ test('a moderator attaches a cleanup candidate and records a decision for that s
 }) => {
   await page.route('**/gdpr/objections?**', (route) => route.fulfill({json: {items: [entry]}}));
   const candidates = [];
+  let adds = 0,
+    resolutions = 0;
   await page.route(/\/objections\/21\/cleanup-candidates(?:\?|$)/u, (route) => {
     if (route.request().method() === 'POST') {
       expect(route.request().postDataJSON()).toEqual({pictureId: '731'});
+      if (++adds === 1) return route.fulfill({status: 503, json: {}});
       candidates.push({
         id: '85',
         entityId: '731',
@@ -79,6 +82,7 @@ test('a moderator attaches a cleanup candidate and records a decision for that s
   });
   await page.route('**/cleanup-candidates/85/resolution', (route) => {
     expect(route.request().postDataJSON()).toEqual({foundTime});
+    if (++resolutions === 1) return route.fulfill({status: 409, json: {code: 10}});
     return route.fulfill({json: {}});
   });
   const row = await openObjections(page, request);
@@ -90,7 +94,12 @@ test('a moderator attaches a cleanup candidate and records a decision for that s
   await expect(attach).toBeDisabled();
   await id.fill('731');
   await attach.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await expect(id).toHaveValue('731');
+  await attach.click();
   await expect(row.getByRole('link', {name: '#731'})).toHaveAttribute('href', '/moder/pictures/731');
+  await row.getByRole('button', {name: 'Mark resolved'}).click();
+  await expect(page.getByRole('alert').filter({hasText: '409'})).toBeVisible();
   await row.getByRole('button', {name: 'Mark resolved'}).click();
   await expect(row.getByText('resolved', {exact: true})).toBeVisible();
 });
@@ -137,4 +146,52 @@ test('a moderator can retry loading evidence and removing an objection without l
   await remove.click();
   await expect(row).toHaveCount(0);
   expect(deleted).toBe(true);
+});
+
+test('a concurrent suppression review reloads the latest hit count before acknowledging again', async ({
+  page,
+  request,
+}) => {
+  let record = {...entry};
+  const counts = [];
+  await page.route('**/gdpr/objections?**', (r) => r.fulfill({json: {items: [record]}}));
+  await page.route('**/objections/21/hit-acknowledgement', (r) => {
+    counts.push(r.request().postDataJSON().hitCount);
+    record = {...record, hitCount: counts.length === 1 ? '3' : '0'};
+    return counts.length === 1 ? r.fulfill({status: 409, json: {code: 10}}) : r.fulfill({json: {}});
+  });
+  const row = await openObjections(page, request);
+  const review = row.getByRole('button', {name: 'Mark reviewed'});
+  await review.click();
+  await expect(row).toContainText('3');
+  await review.click();
+  await expect(review).toHaveCount(0);
+  expect(counts).toEqual(['2', '3']);
+});
+
+test('the moderator can retry loading affected photographs and gets feedback if the clipboard is denied', async ({
+  page,
+  request,
+}) => {
+  let reads = 0;
+  await page.route(/\/api\/v3\/gdpr\/objections(?:\?|$)/u, (r) => r.fulfill({json: {items: [entry]}}));
+  await page.route('**/objections/21/affected-pictures', (r) =>
+    ++reads === 1
+      ? r.fulfill({status: 503, json: {}})
+      : r.fulfill({json: {pictureIds: ['701'], pictureIdentities: ['public-photo']}}),
+  );
+  const row = await openObjections(page, request);
+  const load = row.getByRole('button', {name: 'View affected pictures'});
+  await load.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
+  await load.click();
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError'))},
+    }),
+  );
+  await row.getByRole('button', {name: 'Copy public links'}).click();
+  await expect(page.getByText('Could not copy to clipboard.')).toBeVisible();
+  await expect(row.getByRole('link', {name: '701', exact: true})).toBeVisible();
+  expect(reads).toBe(2);
 });

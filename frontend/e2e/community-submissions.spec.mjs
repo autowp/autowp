@@ -103,3 +103,42 @@ test('an open poll reloads its ballot at the start and its result at the end of 
   await expect(text).toHaveText('closed');
   await expect(vote).toHaveCount(0);
 });
+
+test('a copyright notice retains its evidence while correcting a rejected contact address', async ({page}) => {
+  const notices = [];
+  await page.route('**/api/v3/content-reports', (r) => {
+    notices.push(r.request().postDataJSON().notice);
+    return notices.length === 1
+      ? r.fulfill({
+          status: 400,
+          json: {
+            code: 3,
+            details: [
+              {
+                '@type': 'type.googleapis.com/google.rpc.BadRequest',
+                fieldViolations: [{field: 'email', description: 'Use a monitored contact address'}],
+              },
+            ],
+          },
+        })
+      : r.fulfill({json: {}});
+  });
+  await openPage(page, '/copyright');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByLabel('Address (URL) of the material on the Site').fill('https://en.wheelsage.org/picture/tx7abc');
+  const work = page.getByLabel(/Identify the work/);
+  await work.fill('The original archive photograph from 1988.');
+  await page.getByLabel('Your name').fill('Archive owner');
+  const email = page.getByLabel('Your e-mail');
+  await email.fill('old@example.test');
+  await page.getByLabel(/I believe in good faith/).check();
+  await page.getByLabel(/The information above is accurate/).check();
+  const submit = page.locator('app-copyright button[type=submit]');
+  await submit.click();
+  await expect(page.getByText('Use a monitored contact address')).toBeVisible();
+  await expect(work).toHaveValue('The original archive photograph from 1988.');
+  await email.fill('reader@example.test');
+  await submit.click();
+  await expect(page.getByText('Thank you — your message has been sent.')).toBeVisible();
+  expect(notices[1].material).toBe(notices[0].material);
+});

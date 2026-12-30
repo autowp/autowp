@@ -36,3 +36,38 @@ test('a failed batch edit retries only the remaining photo and preserves its oth
   await expect(dialog).toHaveCount(0);
   expect(updated.sort()).toEqual(['731', '732', '732']);
 });
+
+test('bulk voting leaves only the failed photograph selected for the next moderator vote', async ({page, request}) => {
+  const photos = ['731', '732'].map(inboxPicture);
+  const votes = [];
+  await page.route('**/api/v3/pictures/search', (route) => route.fulfill({json: {items: photos}}));
+  await page.route('**/api/v3/moderation/vote-templates', (route) =>
+    route.fulfill({json: {items: [{id: '94', vote: 1, message: 'Catalogue verified'}]}}),
+  );
+  await page.route('**/moderator-votes/me', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-3);
+    const {vote, reason} = route.request().postDataJSON();
+    expect({vote, reason}).toEqual({vote: 1, reason: 'Catalogue verified'});
+    votes.push(id);
+    return id === '732' && votes.filter((value) => value === id).length === 1
+      ? route.fulfill({status: 503, json: {}})
+      : route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const select = page.locator('app-thumbnail button[aria-pressed]');
+  await select.nth(0).click();
+  await select.nth(0).click();
+  await expect(select.nth(0)).toHaveAttribute('aria-pressed', 'false');
+  await select.nth(0).click();
+  await select.nth(1).click();
+  const vote = page.getByRole('button', {name: 'Want accept', exact: true});
+  await vote.click();
+  await page.getByRole('button', {name: 'Catalogue verified'}).click();
+  await expect(select.nth(0)).toHaveAttribute('aria-pressed', 'false');
+  await expect(select.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await vote.click();
+  await page.getByRole('button', {name: 'Catalogue verified'}).click();
+  await expect(select.nth(1)).toHaveAttribute('aria-pressed', 'false');
+  expect(votes.sort()).toEqual(['731', '732', '732']);
+});

@@ -170,3 +170,39 @@ test('bulk photo acceptance retains just the failed selection for retry', async 
   expect(attempts.filter((id) => id === '731')).toHaveLength(1);
   expect(attempts.filter((id) => id === '732')).toHaveLength(2);
 });
+
+test('bulk attribution can replace an existing credit and add a missing one without losing sources', async ({
+  page,
+  request,
+}) => {
+  const photos = ['731', '732'].map(inboxPicture);
+  photos[0].pictureItems = {items: [{itemId: '80'}]};
+  const author = {id: '83', nameHtml: 'Ada Rossi', nameText: 'Ada Rossi'};
+  await page.route('**/api/v3/pictures/search', (r) => r.fulfill({json: {items: photos}}));
+  await page.route('**/api/v3/items/search', (r) => r.fulfill({json: {items: [author]}}));
+  const links = [];
+  await page.route('**/pictures/731/items/PICTURE_ITEM_AUTHOR/80/transfer', (r) => {
+    links.push(r.request().postDataJSON().newItemId);
+    return r.fulfill({json: {}});
+  });
+  await page.route('**/pictures/732/items', (r) => {
+    links.push(r.request().postDataJSON().itemId);
+    return r.fulfill({json: {}});
+  });
+  await open(page, request, '/moder/pictures');
+  const buttons = page.locator('app-thumbnail button[aria-pressed]');
+  await buttons.nth(0).click();
+  await buttons.nth(1).click();
+  await page.getByRole('button', {name: /Set licence, source, author/}).click();
+  const dialog = page.getByRole('dialog');
+  const search = dialog.getByLabel('Person');
+  await search.fill('Ada');
+  await dialog.getByRole('option', {name: 'Ada Rossi'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('1');
+  await dialog.getByRole('button', {name: 'leave as is instead'}).click();
+  await search.fill('Rossi');
+  await dialog.getByRole('option', {name: 'Ada Rossi'}).click();
+  await dialog.getByRole('button', {name: /Apply/}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(links).toEqual(['83', '83']);
+});

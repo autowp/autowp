@@ -53,6 +53,12 @@ function searchItems(request) {
 
 export function catalogueResponse(method, url, body) {
   switch (method + ' ' + url.pathname) {
+    case 'GET /api/v3/brands/top':
+      return {total: 1, brands: [{id: '41', catname: 'lancia', name: 'Lancia', itemsCount: 19, newItemsCount: 2}]};
+    case 'GET /api/v3/categories/top':
+      return {items: [{id: '51', catname: 'hatchbacks', name: 'European hatchbacks', count: 15, newCount: 2}]};
+    case 'GET /api/v3/factories/top':
+      return {items: [{id: '681', name: 'Equatorial works', count: 25, newCount: 3}]};
     case 'GET /api/v3/items/specs':
       return {
         items: [
@@ -156,14 +162,20 @@ export function catalogueResponse(method, url, body) {
     case 'GET /api/v3/vehicle-rankings/menu':
       return {
         ratings: ['fastest', 'slowest'].map((catname) => ({catname, name: 'most/' + catname})),
-        vehicleTypes: [],
-        years: [],
+        vehicleTypes: [
+          {
+            catname: 'buses',
+            nameRp: 'car-type-rp/bus',
+            childs: [{catname: 'double-deckers', nameRp: 'car-type-rp/2-floor-bus', childs: []}],
+          },
+        ],
+        years: [{catname: '2020-25', name: 'mosts/period/2020-25'}],
       };
     case 'GET /api/v3/vehicle-rankings/items':
       if (url.searchParams.get('language') !== 'en') break;
       switch (url.searchParams.get('ratingCatname')) {
         case 'fastest':
-          return {items: [{item: delta, valueHtml: '215', unitId: '0'}]};
+          return {items: [{item: delta, valueHtml: '215', unitId: '8'}]};
         case 'slowest':
           return {items: [{item: saab, valueHtml: '155', unitId: '0'}]};
       }

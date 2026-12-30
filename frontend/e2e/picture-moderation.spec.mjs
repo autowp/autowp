@@ -283,3 +283,34 @@ test('photo moderation quick filters combine comments, missing links and a valid
       },
     });
 });
+
+test('a stale crop reloads the winning rectangle and accepting it does not overwrite the other moderator', async ({
+  page,
+  request,
+}) => {
+  let width = 900,
+    writes = 0;
+  await page.route('**/api/v3/pictures/lookup', (r) =>
+    r.fulfill({
+      json: {...inboxPicture('731'), image: {...image, cropLeft: 100, cropTop: 50, cropWidth: width, cropHeight: 600}},
+    }),
+  );
+  await page.route('**/api/v3/pictures/731?**', (r) => {
+    expect(new URL(r.request().url()).searchParams.get('expectedCrop.width')).toBe('900');
+    writes++;
+    width = 650;
+    return r.fulfill({status: 409, json: {code: 10, message: 'Crop changed'}});
+  });
+  await signIn(page, request, '/moder/pictures/731/crop', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const field = page.getByRole('spinbutton', {name: 'Width (px)'});
+  await expect(field).toHaveValue('900');
+  await field.fill('800');
+  await field.press('Tab');
+  const save = page.getByRole('button', {name: 'Save changes'});
+  await save.click();
+  await expect(field).toHaveValue('650');
+  await save.click();
+  await expect(page).toHaveURL(/\/moder\/pictures\/731$/);
+  expect(writes).toBe(1);
+});

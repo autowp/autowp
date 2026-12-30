@@ -40,6 +40,9 @@ test('a catalogue editor can set a museum on the prime meridian and reopen its c
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   const lng = page.getByRole('textbox', {name: 'Longitude'});
   await expect(lng).toHaveValue('1');
+  await page.locator('app-map-point .leaflet-container').click({position: {x: 80, y: 90}});
+  await expect(lng).not.toHaveValue('1');
+  await page.getByRole('textbox', {name: 'Latitude'}).fill('51');
   await lng.fill('');
   await expect(page.locator('app-map-point .leaflet-marker-icon')).toHaveCount(0);
   await lng.fill('0');
@@ -244,4 +247,40 @@ test('correcting a duplicate brand address preserves the edited full name', asyn
     ['fiat', 'Lancia Automobiles'],
     ['lancia-automobiles', 'Lancia Automobiles'],
   ]);
+});
+
+test('renaming different catalogue record types sends only their edited name', async ({page, request}) => {
+  const records = ['CATEGORY', 'COPYRIGHT', 'PERSON', 'TWINS'].map((type, i) => ({
+    ...museum,
+    id: String(610 + i),
+    location: undefined,
+    itemTypeId: 'ITEM_TYPE_' + type,
+    catname: 'record-' + i,
+    name: 'Archive ' + i,
+    nameHtml: 'Archive ' + i,
+    today: false,
+  }));
+  const writes = [];
+  await page.route('**/api/v3/items/613/vehicle-types*', (r) => r.fulfill({json: {items: []}}));
+  await page.route(/\/items\/61[0-3](?:\?|$)/u, (r) => {
+    const id = new URL(r.request().url()).pathname.split('/').pop();
+    const item = records.find((record) => record.id === id);
+    if (r.request().method() === 'PATCH') {
+      const patch = r.request().postDataJSON();
+      writes.push({id, patch});
+      Object.assign(item, patch);
+      return r.fulfill({json: {}});
+    }
+    return r.fulfill({json: item});
+  });
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  for (const [index, item] of records.entries()) {
+    await page.goto('/moder/items/item/' + item.id + '?tab=meta');
+    const name = page.getByRole('textbox', {name: 'Name', exact: true});
+    await name.fill('Reviewed ' + index);
+    await page.getByRole('button', {name: 'Submit', exact: true}).click();
+    await expect.poll(() => writes.length).toBe(index + 1);
+    expect(writes[index]).toEqual({id: item.id, patch: {name: 'Reviewed ' + index}});
+  }
 });

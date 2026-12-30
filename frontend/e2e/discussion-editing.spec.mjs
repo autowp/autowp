@@ -79,10 +79,26 @@ test('voting and replying to a comment keeps the new reply under the selected pa
 
 test('a reader opens the newly created topic with the subscription selected on the form', async ({page, request}) => {
   let topic;
+  let submissions = 0;
   await page.route('**/api/v3/forums/topics', (route) => {
     const body = route.request().postDataJSON();
     expect(body.message).toBe('Which year is this prototype?');
     expect(body.topic).toMatchObject({subscription: true, themeId: '14'});
+    submissions++;
+    if (submissions === 1)
+      return route.fulfill({
+        status: 400,
+        json: {
+          code: 3,
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.BadRequest',
+              fieldViolations: [{field: 'name', description: 'Choose a more specific subject'}],
+            },
+          ],
+        },
+      });
+    if (submissions === 2) return route.fulfill({status: 503, json: {}});
     topic = {...body.topic, id: '58', status: 'open'};
     return route.fulfill({json: {id: '58'}});
   });
@@ -92,9 +108,14 @@ test('a reader opens the newly created topic with the subscription selected on t
   await page.goto('/forums/new-topic/14');
   const submit = page.getByRole('button', {name: 'send', exact: true});
   await expect(submit).toBeDisabled();
-  await page.getByLabel('Subject').fill('Dating the prototype');
+  await page.getByLabel('Subject').fill('Prototype');
   await page.getByLabel('Message', {exact: true}).fill('Which year is this prototype?');
   await page.getByLabel('Subscribe to new messages').check();
+  await submit.click();
+  await expect(page.getByText('Choose a more specific subject')).toBeVisible();
+  await page.getByLabel('Subject').fill('Dating the prototype');
+  await submit.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
   await submit.click();
   await expect(page.getByRole('heading', {name: 'Dating the prototype'})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Unsubscribe from notifications'})).toBeVisible();
@@ -281,4 +302,90 @@ test('moderator comment searches can combine and independently clear an author a
   await expect(page.getByLabel('Item', {exact: true})).toHaveValue('Lancia Delta');
   await page.getByRole('button', {name: /^Remove\s*Item$/}).click();
   await expect(page).toHaveURL(/\/moder\/comments$/);
+});
+
+test('deleting a comment with replies retains its thread and closes the open reply form', async ({page, request}) => {
+  const child = {...message, id: '77', authorId: '84', parentId: '76', text: 'Surviving reply'};
+  await page.route('**/api/v3/comments?**', (r) =>
+    r.fulfill({json: {items: [{...message, deleted: false, replies: [child]}]}}),
+  );
+  let tries = 0;
+  await page.route(/\/comments\/76(?:\?|$)/u, (r) =>
+    ++tries === 1
+      ? r.fulfill({status: 503, json: {message: 'Change unavailable'}})
+      : r.fulfill({json: {removed: false, deletedAt: '2026-12-01T10:00:00Z'}}),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/articles/test-drive');
+  const comment = page.locator('#msg76');
+  await comment.getByRole('button', {name: 'reply', exact: true}).first().click();
+  await comment.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect(page.getByRole('alert').filter({hasText: 'Change unavailable'})).toBeVisible();
+  await comment.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect(comment.getByText('Deleted', {exact: true})).toBeVisible();
+  await expect(page.locator('#msg77')).toContainText('Surviving reply');
+  await expect(comment.getByRole('textbox')).toHaveCount(0);
+});
+
+test('a nested reply survives validation and network errors and appears only under its own parent', async ({
+  page,
+  request,
+}) => {
+  const child = {...message, id: '78', authorId: '84', parentId: '76', text: 'Related model'};
+  await page.route('**/api/v3/comments?**', (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {...message, id: '71', text: 'Other topic'},
+          {...message, id: '72', replies: [{...child, id: '73', parentId: '72'}]},
+          {...message, replies: [child]},
+        ],
+      },
+    }),
+  );
+  let attempts = 0,
+    reply;
+  await page.route('**/api/v3/comments', (r) => {
+    const {parentId, itemId, typeId, message: text} = r.request().postDataJSON();
+    expect(parentId).toBe('78');
+    attempts++;
+    if (attempts === 1)
+      return r.fulfill({
+        status: 400,
+        json: {
+          code: 3,
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.BadRequest',
+              fieldViolations: [{field: 'message', description: 'Give the model year'}],
+            },
+          ],
+        },
+      });
+    if (attempts === 2) return r.fulfill({status: 503, json: {message: 'Reply temporarily unavailable'}});
+    reply = {...message, id: '79', parentId, itemId, typeId, text};
+    return r.fulfill({json: {id: '79'}});
+  });
+  await page.route('**/api/v3/comments/79?**', (r) => r.fulfill({json: reply}));
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/articles/test-drive');
+  const row = page.locator('#msg78');
+  const respond = row.getByRole('button', {name: 'reply', exact: true});
+  await respond.click();
+  await row.getByRole('button', {name: 'Cancel'}).click();
+  await respond.click();
+  const draft = row.getByRole('textbox', {name: 'Comment'});
+  await draft.fill('Confirmed prototype');
+  const send = row.getByRole('button', {name: 'Send'});
+  await send.click();
+  await expect(row.getByText('Give the model year')).toBeVisible();
+  await draft.fill('Confirmed 1988 prototype');
+  await send.click();
+  await expect(page.getByRole('alert').filter({hasText: 'Reply temporarily unavailable'})).toBeVisible();
+  await expect(draft).toHaveValue('Confirmed 1988 prototype');
+  await send.click();
+  await expect(row.locator('#msg79')).toContainText('Confirmed 1988 prototype');
+  await expect(page.locator('#msg72 #msg79')).toHaveCount(0);
 });

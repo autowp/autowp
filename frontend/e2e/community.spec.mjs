@@ -92,3 +92,57 @@ for (const path of ['/forums/message/0', '/info/text/0']) {
     await expect(page.getByRole('heading', {name: 'Page not found'})).toBeVisible();
   });
 }
+
+test('the fundraiser distinguishes donations and hosting charges and omits unsupported currencies', async ({page}) => {
+  await page.route('**/api/v3/donations/transactions*', (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {currency: 'EUR', sum: 50000, purpose: 'New disks', contributor: 'Archive club'},
+          {currency: 'EUR', sum: -4200, purpose: 'Hosting charge'},
+          {currency: 'XYZ', sum: 99999, purpose: 'Unknown currency'},
+        ],
+      },
+    }),
+  );
+  await openPage(page, '/');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const panel = page.locator('app-index-donate');
+  const donation = panel.locator('.donations .progress-bar');
+  await expect(donation).toHaveCount(1);
+  await donation.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Archive club');
+  await panel.locator('.monthly-goal .bg-danger').hover();
+  await expect(page.getByRole('tooltip').filter({hasText: 'Hosting charge'})).toContainText('42');
+});
+
+test('the theme-of-the-day donation confirmation links back to the theme choice', async ({page}) => {
+  await openPage(page, '/donate/vod/success');
+  await expect(page.getByRole('heading', {name: 'Donate success'})).toBeVisible();
+  await expect(page.getByText('Thank you for your support.')).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Theme of the day', exact: true})).toHaveAttribute('href', '/donate/vod');
+});
+
+test('the navigation retries its category menu on reopening after an API outage', async ({page}) => {
+  let reads = 0;
+  await page.route('**/api/v3/items/search', (r) => {
+    if (r.request().postDataJSON().options?.typeId !== 'ITEM_TYPE_CATEGORY') return r.fallback();
+    return ++reads === 1
+      ? r.fulfill({status: 503, json: {message: 'Categories unavailable'}})
+      : r.fulfill({
+          json: {items: [{id: '51', catname: 'hatchbacks', nameText: 'European hatchbacks', descendantsCount: 15}]},
+        });
+  });
+  await openPage(page, '/rules');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const menu = page.getByRole('button', {name: 'Categories', exact: true});
+  await menu.click();
+  await expect(page.getByRole('alert').filter({hasText: 'Categories unavailable'})).toBeVisible();
+  await menu.click();
+  await menu.click();
+  await expect(page.getByRole('link', {name: /European hatchbacks.*15/})).toHaveAttribute(
+    'href',
+    '/category/hatchbacks',
+  );
+  expect(reads).toBe(2);
+});

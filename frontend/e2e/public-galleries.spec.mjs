@@ -75,3 +75,74 @@ test('online visitors can be refreshed without reopening the directory dialog', 
   await dialog.getByRole('button', {name: 'Close', exact: true}).last().click();
   await expect(dialog).toHaveCount(0);
 });
+
+test('a gallery visitor sees the restriction reason when the API reports an IP ban', async ({page}) => {
+  await page.route('**/api/v3/pictures/search', (route) =>
+    route.fulfill({status: 403, json: {code: 7, message: 'banned'}}),
+  );
+  await page.route('**/api/v3/traffic/ip?**', (route) =>
+    route.fulfill({json: {blacklist: {reason: 'Gallery access restricted'}}}),
+  );
+  await openPage(page, '/mascots');
+  await expect(page).toHaveURL(/\/error-403$/);
+  await expect(page.getByText('Reason: Gallery access restricted')).toBeVisible();
+});
+
+test('brand twins count distinct photographs when two sibling models share a preview', async ({page}) => {
+  const photo = inboxPicture('701');
+  await page.route('**/api/v3/twins/brands?**', (route) =>
+    route.fulfill({json: {items: [{id: '41', name: 'Lancia', catname: 'lancia', count: 2}]}}),
+  );
+  await page.route('**/api/v3/items/search', (route) => {
+    const {options} = route.request().postDataJSON();
+    if (options.typeId === 'ITEM_TYPE_BRAND')
+      return route.fulfill({json: {items: [{id: '41', nameOnly: 'Lancia', catname: 'lancia'}]}});
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id: '52',
+            nameHtml: 'Delta and 600',
+            acceptedPicturesCount: 2,
+            itemParentChilds: {
+              items: ['Delta', '600'].map((name, i) => ({
+                itemId: String(42 + i),
+                item: {nameHtml: name},
+                childDescendantPictures: {items: [photo]},
+              })),
+            },
+          },
+        ],
+      },
+    });
+  });
+  await openPage(page, '/twins');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('link', {name: 'Lancia', exact: true}).last().click();
+  await expect(page.getByRole('heading', {name: 'Delta and 600'})).toBeVisible();
+  await expect(page.locator('a[href="/twins/group/52/pictures/test-701"]')).toHaveCount(2);
+  await expect(page.getByRole('link', {name: /all pictures.*2/i})).toHaveAttribute('href', '/twins/group/52/pictures');
+});
+
+test('the homepage brand counter shows its new vehicles on keyboard focus', async ({page}) => {
+  await page.route('**/api/v3/brands/41/new-items?**', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {id: '42', nameHtml: 'Delta Integrale'},
+          {id: '43', nameHtml: 'Delta HF'},
+        ],
+      },
+    }),
+  );
+  await openPage(page, '/');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const brands = page.locator('app-index-brands');
+  await brands.scrollIntoViewIfNeeded();
+  const counter = brands.getByRole('button', {name: /Lancia new.*2/});
+  await counter.focus();
+  await expect(page.locator('ngb-popover-window')).toContainText('Delta Integrale');
+  await expect(page.locator('ngb-popover-window')).toContainText('Delta HF');
+  await expect(counter).toHaveAttribute('aria-expanded', 'true');
+  await expect(brands.locator('.count')).toHaveText(/\(17.*\+2\)/);
+});

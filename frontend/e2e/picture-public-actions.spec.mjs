@@ -29,15 +29,19 @@ test('moderation on the public photograph can undo publication and restore a que
     (route, photo) => {
       const {status} = route.request().postDataJSON();
       seen.push(status);
+      if (seen.length === 1) return route.fulfill({status: 503, json: {}});
       photo.status = status;
       return route.fulfill({json: {}});
     },
     'ui-moder',
   );
+  await detail.getByRole('button', {name: 'Accept', exact: true}).click();
+  await expect(page.getByRole('alert').filter({hasText: '503'})).toBeVisible();
   for (const name of ['Accept', 'Revoke acceptance', 'Delete', 'Restore'])
     await detail.getByRole('button', {name, exact: true}).click();
   await expect(detail.getByRole('button', {name: 'Accept', exact: true})).toBeVisible();
   expect(seen).toEqual([
+    'PICTURE_STATUS_ACCEPTED',
     'PICTURE_STATUS_ACCEPTED',
     'PICTURE_STATUS_INBOX',
     'PICTURE_STATUS_REMOVING',
@@ -140,4 +144,138 @@ test('a gallery annotation stays attached to the named car when the viewer is re
     .toBeLessThan(before.width);
   await area.hover();
   await expect(page.getByRole('tooltip')).toContainText('Annotated Delta');
+});
+
+test('the public photo opens its original in another tab and explains the owner licence choices', async ({
+  page,
+  request,
+}) => {
+  const detail = await openPhoto(
+    page,
+    request,
+    {status: 'PICTURE_STATUS_ACCEPTED', license: 'PICTURE_LICENSE_UNKNOWN'},
+    (r) => r.fulfill({json: {}}),
+  );
+  await expect(detail.getByRole('heading', {name: 'Test photo 701'})).toBeVisible();
+  await expect(detail.getByTitle('What do these mean?')).toBeVisible();
+  const open = detail.getByRole('button', {name: 'Open gallery'});
+  const [original] = await Promise.all([page.waitForEvent('popup'), open.click({modifiers: ['Control']})]);
+  await expect(original).toHaveURL(/favicon-32x32\.png$/);
+  await original.close();
+  await detail.getByTitle('What do these mean?').click();
+  await expect(page.getByRole('dialog')).toContainText(/Creative Commons/i);
+});
+
+test('photo moderation lists its most specific vehicle first and shows the brand only once', async ({
+  page,
+  request,
+}) => {
+  const detail = await openPhoto(
+    page,
+    request,
+    {status: 'PICTURE_STATUS_ACCEPTED'},
+    (r) => r.fulfill({json: {}}),
+    'ui-curator',
+  );
+  const brand = {id: '41', nameHtml: 'Lancia', itemTypeId: 'ITEM_TYPE_BRAND', route: ['/lancia']};
+  const items = [
+    brand,
+    {id: '42', nameHtml: 'Delta family', itemTypeId: 'ITEM_TYPE_VEHICLE', route: ['/lancia', 'delta']},
+    {id: '43', nameHtml: 'Delta Integrale', itemTypeId: 'ITEM_TYPE_VEHICLE', route: ['/lancia', 'delta', 'integrale']},
+  ];
+  await page.route('**/api/v3/picture-items/search', (r) =>
+    r.fulfill({json: {items: items.map((item) => ({item, itemId: item.id, type: 'PICTURE_ITEM_CONTENT'}))}}),
+  );
+  await page.route('**/api/v3/items/search', (r) =>
+    r.fulfill({json: {items: r.request().postDataJSON().options?.typeId === 'ITEM_TYPE_BRAND' ? [brand] : []}}),
+  );
+  await page.reload();
+  await expect(detail.getByRole('link', {name: /^Edit item /})).toHaveText([
+    'Edit item Delta Integrale',
+    'Edit item Delta family',
+    'Edit item Lancia',
+  ]);
+});
+
+test('gallery retries a failed opening and selects the latest requested slide on a slow page', async ({
+  page,
+  request,
+}) => {
+  const shot = (i) => ({
+    ...inboxPicture(String(700 + i)),
+    identity: i === 1 ? 'tx7abc' : 'slide' + i,
+    nameHtml: 'Gallery slide ' + i,
+    imageGallery: image,
+    imageGalleryFull: image,
+  });
+  let first = true;
+  let pageRequests = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v3/pictures/gallery', async (route) => {
+    const {request: query} = route.request().postDataJSON();
+    if (first) {
+      first = false;
+      return route.fulfill({status: 503, json: {message: 'Gallery temporarily unavailable'}});
+    }
+    const second = query.page === 2;
+    if (second) {
+      pageRequests++;
+      await gate;
+    }
+    return route.fulfill({
+      json: {
+        count: 15,
+        page: second ? 2 : 1,
+        status: 'PICTURE_STATUS_ACCEPTED',
+        items: Array.from({length: second ? 5 : 10}, (_, i) => shot((second ? 11 : 1) + i)),
+      },
+    });
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto('/lancia/delta/gallery/tx7abc');
+  const gallery = page.locator('app-gallery');
+  await gallery.getByRole('button', {name: 'Refresh'}).click();
+  await expect(gallery.locator('.carousel-item.active')).toContainText('Gallery slide 1');
+  try {
+    await gallery.getByRole('button', {name: '11 of 15', exact: true}).click();
+    await expect.poll(() => pageRequests).toBe(1);
+    await gallery.getByRole('button', {name: '13 of 15', exact: true}).click();
+  } finally {
+    release();
+  }
+  await expect(gallery.locator('.carousel-item.active')).toContainText('Gallery slide 13');
+  await expect(page).toHaveURL(/\/slide13$/);
+  expect(pageRequests).toBe(1);
+});
+
+test('a failed photo vote or subscription can be retried without losing the open picture', async ({page, request}) => {
+  const detail = await openPhoto(
+    page,
+    request,
+    {status: 'PICTURE_STATUS_ACCEPTED', votes: {positive: 0, negative: 0, value: 0}},
+    (r) => r.fulfill({json: {}}),
+  );
+  let subscriptions = 0,
+    votes = 0;
+  await page.route('**/api/v3/pictures/701/votes/me', (r) =>
+    ++votes === 1 ? r.fulfill({status: 503, json: {}}) : r.fulfill({json: {positive: 1, negative: 0, value: 1}}),
+  );
+  await page.route('**/subscription', (r) =>
+    ++subscriptions === 1 ? r.fulfill({status: 503, json: {}}) : r.fulfill({json: {}}),
+  );
+  const like = detail.locator('button').filter({has: page.locator('.vote-up')});
+  await like.click();
+  await expect(page.getByRole('alert').filter({hasText: '503'}).first()).toBeVisible();
+  await like.click();
+  await expect(like).toHaveText('1');
+  const subscribe = detail.locator('button').filter({has: page.locator('.bi-envelope-open')});
+  await subscribe.click();
+  await expect.poll(() => subscriptions).toBe(1);
+  await subscribe.click();
+  await expect(detail.locator('button .bi-envelope')).toBeVisible();
+  expect(votes).toBe(2);
 });

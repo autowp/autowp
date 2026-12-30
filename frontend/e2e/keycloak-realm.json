@@ -22,7 +22,8 @@
         {"name": "cars-moder"},
         {"name": "forums-moder"},
         {"name": "brands-moder"},
-        {"name": "users-moder"}
+        {"name": "users-moder"},
+        {"name": "admin"}
       ]
     }
   },
@@ -56,6 +57,16 @@
       "clientRoles": {
         "autowp": ["moder", "pictures-moder", "cars-moder", "forums-moder", "brands-moder", "users-moder"]
       },
+      "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
+    },
+    {
+      "username": "ui-admin",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "ui-admin@example.test",
+      "firstName": "UI",
+      "lastName": "Administrator",
+      "clientRoles": {"autowp": ["moder", "admin", "users-moder"]},
       "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
     }
   ]
