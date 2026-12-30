@@ -499,3 +499,39 @@ test('a temporary failure preserves both visibility and the normalized profile f
     contactsPublic: true,
   });
 });
+
+test('a reader opens a saved photographer from their contact list and removes the contact from the profile', async ({
+  page,
+  request,
+}) => {
+  const contact = {contactUserId: person.id, user: person};
+  let saved = false;
+  await page.route('**/api/v3/contacts', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({json: {items: saved ? [contact] : []}});
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON()).toEqual({contactUserId: person.id});
+    saved = true;
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/api/v3/contacts/84', (route) => {
+    if (route.request().method() === 'DELETE') {
+      saved = false;
+      return route.fulfill({json: {}});
+    }
+    return saved ? route.fulfill({json: contact}) : route.fulfill({status: 404, json: {code: 5}});
+  });
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/users/test-photographer');
+  const add = page.getByRole('button', {name: 'Add to contacts'});
+  const remove = page.getByRole('button', {name: 'Remove from contacts'});
+  await add.click();
+  await expect(remove).toBeVisible();
+  await gotoPage(page, '/account/contacts');
+  await page.getByRole('heading', {name: person.name}).getByRole('link').click();
+  await expect(page).toHaveURL(/\/users\/test-photographer$/u);
+  await remove.click();
+  await expect(add).toBeVisible();
+  await gotoPage(page, '/account/contacts');
+  await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
+});

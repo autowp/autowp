@@ -109,3 +109,40 @@ test('bulk licence review requires a source for every selected photo before enab
   await dialog.getByRole('button', {name: 'Cancel'}).click();
   await expect(select.last()).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('accepting selected inbox photos leaves the unselected photograph in the inbox', async ({page, request}) => {
+  const photos = ['731', '732', '733'].map(inboxPicture);
+  const accepted = [];
+  await page.route('**/api/v3/pictures/search', (route) => {
+    const {statuses} = route.request().postDataJSON().options;
+    return route.fulfill({json: {items: photos.filter((photo) => statuses.includes(photo.status))}});
+  });
+  await page.route(/\/api\/v3\/pictures\/\d+$/u, (route) => {
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON()).toEqual({status: 'PICTURE_STATUS_ACCEPTED'});
+    const photo = photos.find((entry) =>
+      route
+        .request()
+        .url()
+        .endsWith('/' + entry.id),
+    );
+    photo.status = 'PICTURE_STATUS_ACCEPTED';
+    accepted.push(photo.id);
+    return route.fulfill({json: {}});
+  });
+  await signIn(page, request, '/moder/pictures?status=inbox', 'ui-moder');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const thumbnails = page.locator('app-thumbnail');
+  for (const id of ['731', '733']) {
+    await thumbnails
+      .filter({hasText: 'Test photo ' + id})
+      .locator('button[aria-pressed]')
+      .click();
+  }
+  const accept = page.getByRole('button', {name: 'Accept', exact: true});
+  await accept.click();
+  await expect(thumbnails).toHaveCount(1);
+  await expect(thumbnails).toContainText('Test photo 732');
+  await expect(accept).toBeDisabled();
+  expect(accepted.sort()).toEqual(['731', '733']);
+});
