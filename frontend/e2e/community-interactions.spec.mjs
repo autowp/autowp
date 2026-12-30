@@ -115,7 +115,12 @@ test('gallery keyboard navigation, full frame and voting operate on the active p
   await expect(like).toContainText('3');
   await page.keyboard.press('ArrowLeft');
   await expect(slide).toContainText('Prototype 1');
+  const viewed = page.waitForResponse(
+    (response) => response.url().endsWith('/pictures/9007199254740997/views') && response.request().method() === 'POST',
+  );
   await page.keyboard.press('Escape');
+  expect((await viewed).ok()).toBe(true);
+  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
   await expect(page).toHaveURL(/\/lancia\/delta\/pictures\/tx7abc$/);
 });
 

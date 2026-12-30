@@ -104,3 +104,136 @@ for (const scope of ['/lancia/delta/pictures', '/lancia/delta/exact/pictures']) 
     await expect(page.locator('app-thumbnail a').first()).toHaveAttribute('href', scope + '/tx7abc');
   });
 }
+
+test('the last page of a model group links to its direct photographs and child models', async ({page}) => {
+  const group = {
+    id: '42',
+    nameHtml: 'Delta family',
+    itemTypeId: 'ITEM_TYPE_VEHICLE',
+    isGroup: true,
+    childsCounts: ['ITEM_TYPE_DEFAULT', 'ITEM_TYPE_SPORT', 'ITEM_TYPE_TUNING'].map((type) => ({type, count: 1})),
+  };
+  await page.route('**/api/v3/catalogue/paths/resolve', (route) =>
+    route.fulfill({
+      json: {
+        brand: {id: '41', catname: 'lancia', nameHtml: 'Lancia'},
+        path: [{catname: 'delta', itemId: '42', item: group}],
+      },
+    }),
+  );
+  await page.route('**/api/v3/item-parents/search', (route) => {
+    const {options, page: requestedPage} = route.request().postDataJSON();
+    expect(options.parentId).toBe('42');
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            itemId: '43',
+            catname: 'integrale',
+            item: {id: '43', nameHtml: 'Delta Integrale', itemTypeId: 'ITEM_TYPE_VEHICLE', hasSpecs: true},
+          },
+        ],
+        paginator: {current: requestedPage, pageCount: 2, totalItemCount: 8},
+      },
+    });
+  });
+  const requested = [];
+  await page.route('**/api/v3/pictures/search', (route) => {
+    const {options} = route.request().postDataJSON();
+    requested.push(options);
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id: '781',
+            identity: 'group-shot',
+            nameText: 'Delta family photo',
+            thumbMedium: {src: '/favicons/favicon-32x32.png'},
+          },
+        ],
+        paginator: {totalItemCount: 3},
+      },
+    });
+  });
+  await openPage(page, '/lancia/delta?page=2');
+  await expect(page.getByRole('heading', {name: 'Other pictures of Delta family'})).toBeVisible();
+  await expect(page.locator('a[href="/lancia/delta/exact/pictures/group-shot"]')).toBeVisible();
+  await expect(page.getByRole('link', {name: /all pictures.*3/i})).toHaveAttribute(
+    'href',
+    '/lancia/delta/exact/pictures',
+  );
+  await expect(page.locator('app-catalogue-list-item a[href="/lancia/delta/integrale/specifications"]')).toBeVisible();
+  expect(requested).toContainEqual(
+    expect.objectContaining({status: 'PICTURE_STATUS_ACCEPTED', pictureItem: expect.objectContaining({itemId: '42'})}),
+  );
+});
+
+test('category vehicle photographs retain their vehicle path in the gallery and adjacent-photo links', async ({
+  page,
+  request,
+}) => {
+  const base = '/category/hatchbacks/delta';
+  let views = 0;
+  await page.route('**/api/v3/pictures/701/views', (r) => {
+    views++;
+    return r.fulfill({status: 503, json: {message: 'View counter unavailable'}});
+  });
+  await page.route('**/subscription', (r) => r.fulfill({json: {}}));
+  const picture = {
+    id: '701',
+    identity: 'front',
+    nameText: 'Delta front',
+    nameHtml: 'Delta front',
+    status: 'PICTURE_STATUS_ACCEPTED',
+    thumbMedium: {src: '/favicons/favicon-32x32.png'},
+    previewLarge: {src: '/favicons/favicon-32x32.png'},
+  };
+  const category = {id: '51', catname: 'hatchbacks', nameHtml: 'Hatchbacks', itemTypeId: 'ITEM_TYPE_CATEGORY'};
+  const model = {id: '42', catname: 'delta', nameHtml: 'Delta family', itemTypeId: 'ITEM_TYPE_VEHICLE', childsCount: 2};
+  await page.route('**/api/v3/categories/paths/resolve', (route) =>
+    route.fulfill({
+      json: {
+        path: [
+          {catname: 'hatchbacks', itemId: '51', parentId: '0', item: category},
+          {catname: 'delta', itemId: '42', parentId: '51', item: model},
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v3/item-parents/search', (r) => r.fulfill({json: {items: []}}));
+  await page.route('**/api/v3/pictures/search', (r) => r.fulfill({json: {items: [picture]}}));
+  await page.route('**/api/v3/pictures/lookup', (r) =>
+    r.fulfill({
+      json: {
+        ...picture,
+        paginator: {
+          pageCount: 105,
+          current: 'front',
+          next: 'rear',
+          pagesInRange: [
+            {page: 1, identity: 'front'},
+            {page: 2, identity: 'rear'},
+          ],
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v3/pictures/gallery', (r) =>
+    r.fulfill({json: {items: [picture], count: 1, page: 1, status: 'PICTURE_STATUS_ACCEPTED'}}),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.goto(base);
+  await expect(page.locator('a[href="' + base + '/pictures/front"] img')).toBeVisible();
+  await page.goto(base + '/pictures');
+  await page
+    .locator('app-thumbnail a[href="' + base + '/pictures/front"]')
+    .first()
+    .click();
+  await expect.poll(() => views).toBe(1);
+  const pager = page.locator('app-picture-paginator');
+  await expect(pager.locator('strong')).toHaveText('001');
+  await expect(pager.getByRole('link', {name: '002'})).toHaveAttribute('href', base + '/pictures/rear');
+  await page.getByRole('button', {name: 'Open gallery'}).click();
+  await expect(page).toHaveURL(new URL(base + '/gallery/front', page.url()).href);
+});

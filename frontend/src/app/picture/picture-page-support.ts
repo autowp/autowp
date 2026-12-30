@@ -91,7 +91,12 @@ export function bindPicturePage(
     }
     if (isBrowser && picture.id !== lastViewedId) {
       lastViewedId = picture.id;
-      pictures.view(picture.id).subscribe();
+      pictures.view(picture.id).subscribe({
+        // A failed view counter update must not interrupt reading the picture or its neighbours.
+        error: () => {
+          console.warn('Could not record picture view');
+        },
+      });
     }
     meta.updateTag({property: 'og:title', content: picture.nameText});
     if (picture.previewLarge) {
