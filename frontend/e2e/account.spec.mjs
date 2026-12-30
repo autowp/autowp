@@ -102,3 +102,110 @@ for (const [path, referrer, destination] of [
     expect(new URL(page.url()).searchParams.get('redirect_uri')).toBe(origin + destination);
   });
 }
+
+test('after a curator signs out the next reader on the same browser sees their own email and public catalogue controls', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90000);
+  await signIn(page, request, '/account/email', 'ui-curator');
+  await expect(page.getByRole('link', {name: 'ui-curator@example.test'})).toBeVisible();
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await openPage(page, '/lancia');
+  await expect(page.locator('a[href="/moder/items/item/41"]').first()).toBeVisible();
+  await page.getByRole('button', {name: 'More', exact: true}).click();
+  await page.getByRole('button', {name: 'Sign out', exact: true}).click();
+  await expect(page.getByRole('button', {name: 'Sign in', exact: true})).toBeVisible({timeout: 20000});
+  await expect(page.locator('a[href="/moder/items/item/41"]')).toHaveCount(0);
+  await signIn(page, request, '/account/email');
+  await expect(page.getByRole('link', {name: 'ui-reader@example.test'})).toBeVisible();
+  await openPage(page, '/lancia');
+  await expect(page.getByRole('link', {name: 'Personal messages'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Lancia', exact: true})).toBeVisible();
+  await expect(page.locator('a[href="/moder/items/item/41"]')).toHaveCount(0);
+});
+
+test('a photographer without a public alias can open their portfolio from the account and return to their profile', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60000);
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const photographer = {
+    id: '41',
+    name: 'Turin photographer',
+    identity: '',
+    picturesAdded: 9,
+    picturesAcceptedCount: 8,
+    contacts: [],
+  };
+  await page.route('**/api/v3/users/me', async (r) => {
+    expect(await r.request().headerValue('authorization')).toBeTruthy();
+    return r.fulfill({json: photographer});
+  });
+  await page.route(/\/api\/v3\/users\/41(?:\?|$)/u, (r) => {
+    return r.fulfill({json: photographer});
+  });
+  await page.route('**/api/v3/items/search', (r) => {
+    const {options} = r.request().postDataJSON();
+    if (options.descendant?.pictureItemsByItemId?.pictures?.ownerId !== '41') return r.fallback();
+    return r.fulfill({json: {items: [{id: '51', catname: 'fiat', nameOnly: 'Fiat', descendantPicturesCount: 8}]}});
+  });
+  // The retry control makes the signed-in navigation taller than a single row.
+  await page.route('**/api/v3/messaging/messages-new-count', (route) => route.fulfill({status: 503, json: {}}));
+  await reloadPage(page);
+  const portfolio = page.getByRole('link', {name: /My pictures/});
+  await expect(portfolio).toHaveAttribute('href', '/users/user41/pictures');
+  await portfolio.click();
+  await expect(page.getByRole('link', {name: 'Fiat', exact: true}).last()).toHaveAttribute(
+    'href',
+    '/users/user41/pictures/fiat',
+  );
+  const profileLink = page.getByRole('navigation', {name: 'breadcrumb'}).getByRole('link', {name: photographer.name});
+  await expect(profileLink).toHaveAttribute('href', '/users/user41');
+  await expect(page.locator('#main-nav').getByRole('button', {name: 'Refresh'})).toBeVisible();
+  await profileLink.click();
+  await expect(page.getByRole('heading', {name: photographer.name})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Send personal message'})).toHaveCount(0);
+  await expect(page.getByRole('link', {name: "User's pictures"})).toHaveAttribute('href', '/users/user41/pictures');
+});
+
+test('a signed-in reader starts the password change for their own account in Keycloak', async ({page, request}) => {
+  await signIn(page, request, '/account/access');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const authorization = page.waitForRequest((req) => {
+    const url = new URL(req.url());
+    return url.origin === 'https://auth.wheelsage.org' && url.searchParams.get('kc_action') === 'UPDATE_PASSWORD';
+  });
+  await page.getByRole('button', {name: 'Change password', exact: true}).click();
+  const url = new URL((await authorization).url());
+  expect(url.searchParams.get('redirect_uri')).toBe('https://en.wheelsage.org/account/access');
+  expect(url.searchParams.get('ui_locales')).toBe('en');
+  await expect(page.locator('#password-new')).toBeVisible();
+  await expect(page.locator('#password-confirm')).toBeVisible();
+});
+
+for (const [path, entry] of [
+  ['/upload?item_id=42', 'the selected upload target'],
+  ['/lancia/delta', 'the catalogue header'],
+]) {
+  test('a photographer signs in from ' + entry + ' and resumes on the same page', async ({page, request}) => {
+    const upload = path.startsWith('/upload');
+    await signIn(page, request, path, 'ui-reader', async () => {
+      await openPage(page, path);
+      await page.getByRole('button', {name: 'Reject non-essential'}).click();
+      const entryPoint = upload
+        ? page.getByText('Only registered users can upload pictures').locator('..')
+        : page.locator('#main-nav');
+      await entryPoint.getByRole('button', {name: 'Sign in'}).click();
+    });
+    await expect(page.getByRole('link', {name: 'Personal messages'})).toBeVisible();
+    if (upload) {
+      await expect(page.getByLabel('Image file')).toBeVisible();
+      await expect(page.getByText('Lancia Delta', {exact: true}).first()).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', {name: 'Lancia Delta', level: 1})).toBeVisible();
+    }
+  });
+}

@@ -2,6 +2,7 @@
 @import './bootstrap';
 @import 'bootstrap-icons/font/bootstrap-icons';
 
+app-root,
 app-index {
   display: block;
 }
@@ -28,33 +29,15 @@ app-index {
   }
 }
 
-body {
-  &.gallery {
-    padding-top: 0;
-
-    .container-fluid {
-      padding: 0;
-    }
-  }
+body.gallery .container-fluid {
+  padding: 0;
 }
-
 
 @include media-breakpoint-up(md) {
   .navbar {
-    position: fixed;
-    right: 0;
-    left: 0;
-    z-index: 1030;
+    position: sticky;
     top: 0;
-    margin-bottom: 16px;
-  }
-
-  body {
-    padding-top: 74px;
-
-    &.gallery {
-      padding-top: 0;
-    }
+    z-index: 1030;
   }
 }
 
