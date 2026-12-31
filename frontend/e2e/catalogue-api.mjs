@@ -42,7 +42,16 @@ function searchItems(request) {
     };
   }
   if (options.ancestor?.parentId === brand.id && options.dateful) {
-    const cars = [{...delta, childsCounts: [], hasSpecs: true, itemTypeId: 'ITEM_TYPE_VEHICLE'}];
+    const cars = [
+      {
+        ...delta,
+        childsCounts: [],
+        hasSpecs: true,
+        itemTypeId: 'ITEM_TYPE_VEHICLE',
+        twins: [{id: '52'}],
+        categories: [{id: '51', catname: 'hatchbacks', nameHtml: 'European hatchbacks'}],
+      },
+    ];
     return {items: !options.itemVehicleType || options.itemVehicleType.vehicleTypeId === '1' ? cars : []};
   }
   if (options.typeId === 'ITEM_TYPE_BRAND' && options.descendant?.pictureItemsByItemId?.pictures?.ownerId === '84') {

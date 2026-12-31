@@ -90,13 +90,37 @@ test('a public profile links to the award in the achievement directory', async (
 });
 
 test('brand chronology filters vehicles by type and identifies an empty category', async ({page}) => {
-  await openPage(page, '/lancia/cars/cars');
+  await openPage(page, '/lancia');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('link', {name: 'Chronological', exact: true}).click();
+  await page.getByRole('link', {name: /Passenger cars/i}).click();
   await expect(page.getByRole('heading', {name: 'Lancia Delta', exact: true})).toBeVisible();
   await expect(page.locator('app-catalogue-list-item a[href="/lancia/delta/specifications"]')).toBeVisible();
   await page.getByRole('link', {name: /Trucks 0/}).click();
   await expect(page).toHaveURL(/\/lancia\/cars\/trucks/);
   await expect(page.getByText('Nothing found', {exact: true})).toBeVisible();
   await expect(page.locator('app-catalogue-list-item')).toHaveCount(0);
+  await page.getByRole('navigation', {name: 'breadcrumb'}).getByRole('link', {name: 'In chronological order'}).click();
+  await expect(page.getByRole('heading', {name: 'Lancia in chronological order'})).toBeVisible();
+  await page.locator('app-catalogue-list-item').getByRole('link', {name: 'specifications', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Specifications of Lancia Delta'})).toBeVisible();
+});
+
+test('a reader follows a model from the brand chronology to its twins group and its vehicle category', async ({
+  page,
+}) => {
+  await openPage(page, '/lancia');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('link', {name: 'Chronological', exact: true}).click();
+  const model = page
+    .locator('app-catalogue-list-item')
+    .filter({has: page.getByRole('heading', {name: 'Lancia Delta'})});
+  await model.getByRole('link', {name: 'twins', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Delta and 600', exact: true})).toBeVisible();
+  await page.goBack();
+  await model.getByRole('link', {name: 'European hatchbacks'}).click();
+  await expect(page.getByRole('heading', {name: 'European hatchbacks', exact: true})).toBeVisible();
+  await expect(page).toHaveURL(/\/category\/hatchbacks$/);
 });
 
 test('recent brand photos without a catalogue path still open the individual picture', async ({page}) => {
@@ -393,14 +417,22 @@ test('a curator switches between competition and tuned cars in a model family an
     isGroup: true,
     childsCounts: Object.keys(variants).map((type) => ({type, count: 1})),
   };
-  await page.route('**/api/v3/catalogue/paths/resolve', (route) =>
-    route.fulfill({
-      json: {
-        brand: {id: '41', catname: 'lancia', nameHtml: 'Lancia'},
-        path: [{catname: 'delta', itemId: '42', item: group}],
-      },
-    }),
-  );
+  await page.route('**/api/v3/catalogue/paths/resolve', (route) => {
+    const {path} = route.request().postDataJSON();
+    const nodes = [{catname: 'delta', itemId: group.id, item: group}];
+    if (path !== 'delta') {
+      const variant = Object.values(variants).find(([, slug]) => path === 'delta/' + slug);
+      if (!variant) return route.fallback();
+      const [id, catname, nameHtml] = variant;
+      nodes.push({catname, itemId: id, item: {id, nameHtml, itemTypeId: 'ITEM_TYPE_VEHICLE', hasChildSpecs: true}});
+    }
+    return route.fulfill({json: {brand: {id: '41', catname: 'lancia', nameHtml: 'Lancia'}, path: nodes}});
+  });
+  const wheelbases = {'44': '2450 mm', '45': '2490 mm'};
+  await page.route('**/api/v3/items/*/child-specifications*', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-2);
+    return route.fulfill({json: {html: '<p>Wheelbase ' + wheelbases[id] + '</p>'}});
+  });
   await page.route('**/api/v3/item-parents/search', (route) => {
     const {options} = route.request().postDataJSON();
     if (options.parentId !== '42') return route.fallback();
@@ -419,10 +451,14 @@ test('a curator switches between competition and tuned cars in a model family an
     ['tuning', 'ITEM_TYPE_TUNING'],
   ]) {
     await page.locator('a.nav-link[href="/lancia/delta/' + section + '"]').click();
-    const [, slug, name] = variants[type];
+    const [id, slug, name] = variants[type];
     const card = page.locator('app-catalogue-list-item').filter({hasText: name});
     await expect(card).toBeVisible();
-    await expect(card.locator('a[href="/lancia/delta/' + slug + '/specifications"]')).toBeVisible();
+    await card.locator('a[href="/lancia/delta/' + slug + '/specifications"]').click();
+    await expect(page.getByRole('heading', {name: 'Specifications of ' + name})).toBeVisible();
+    await expect(page.getByText('Wheelbase ' + wheelbases[id], {exact: true})).toBeVisible();
+    await page.getByRole('navigation', {name: 'breadcrumb'}).getByRole('link', {name: 'Delta family'}).click();
+    await expect(page.getByRole('heading', {name: 'Delta family', exact: true, level: 1})).toBeVisible();
   }
 });
 

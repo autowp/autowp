@@ -119,30 +119,61 @@ for (const [section, title] of [
   });
 }
 
-test('miscellaneous brand thumbnails retain the selected section on their detail link', async ({page}) => {
-  await page.route('**/api/v3/pictures/search', (route) =>
-    route.fulfill({
-      json: {
-        items: [
-          {
-            id: '701',
-            identity: 'tx7abc',
-            nameHtml: 'Mixed scene',
-            nameText: 'Mixed scene',
-            thumbMedium: {src: '/favicons/favicon-32x32.png', width: 32, height: 32},
-          },
-        ],
-      },
-    }),
-  );
-  await openPage(page, '/lancia/mixed');
-  await expect(page.getByRole('heading', {name: 'Miscellaneous'})).toBeVisible();
-  await page.locator('app-thumbnail a[href="/lancia/mixed/tx7abc"]').first().click();
-  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
-  await page.getByRole('button', {name: 'Open gallery'}).click();
-  await expect(page).toHaveURL(/\/lancia\/mixed\/gallery\/tx7abc$/);
-  await expect(page.locator('.carousel-item.active')).toContainText('Prototype 1');
-});
+for (const [section, title, perspective, excluded] of [
+  ['mixed', 'Miscellaneous', 25, []],
+  ['logotypes', 'Logotypes', 22, []],
+  ['other', 'Unsorted', 0, [22, 25]],
+]) {
+  test(title + ' keeps the brand and perspective from thumbnails through the gallery and back', async ({page}) => {
+    const path = '/lancia/' + section;
+    const checkScope = (item) => {
+      expect(item).toMatchObject({itemId: '41', typeId: 'PICTURE_ITEM_CONTENT'});
+      expect(item.perspectiveId ?? 0).toBe(perspective);
+      expect(item.excludePerspectiveId ?? []).toEqual(excluded);
+    };
+    await page.route('**/api/v3/pictures/search', (route) => {
+      const {options} = route.request().postDataJSON();
+      checkScope(options.pictureItem);
+      expect(options.status).toBe('PICTURE_STATUS_ACCEPTED');
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: '701',
+              identity: 'tx7abc',
+              nameHtml: title,
+              nameText: title,
+              thumbMedium: {src: '/favicons/favicon-32x32.png'},
+            },
+          ],
+        },
+      });
+    });
+    await page.route('**/api/v3/pictures/lookup', (route) => {
+      const {options, fields} = route.request().postDataJSON();
+      checkScope(options.pictureItem);
+      checkScope(fields.paginator.options.pictureItem);
+      return route.fallback();
+    });
+    await page.route('**/api/v3/pictures/gallery', (route) => {
+      checkScope(route.request().postDataJSON().request.options.pictureItem);
+      return route.fallback();
+    });
+    await openPage(page, path);
+    await expect(page.getByRole('heading', {name: title, exact: true})).toBeVisible();
+    const thumbnail = page.locator('app-thumbnail').getByRole('link', {name: title, exact: true}).first();
+    await thumbnail.click();
+    await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
+    await page.getByRole('button', {name: 'Open gallery'}).click();
+    await expect(page).toHaveURL(new URL(path + '/gallery/tx7abc', page.url()).href);
+    const slide = page.locator('.carousel-item.active');
+    await expect(slide).toContainText('Prototype 1');
+    await slide.getByRole('link', {name: 'Details'}).click();
+    await page.getByRole('navigation', {name: 'breadcrumb'}).getByRole('link', {name: title, exact: true}).click();
+    await expect(page).toHaveURL(new URL(path, page.url()).href);
+    await expect(thumbnail).toBeVisible();
+  });
+}
 
 test('project statistics remain readable with a missing contributor profile', async ({page}) => {
   await page.route('**/api/v3/project', (route) =>
