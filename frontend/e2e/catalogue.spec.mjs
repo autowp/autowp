@@ -2,9 +2,15 @@ import {expect} from '@playwright/test';
 
 import {openPage, test} from './browser.mjs';
 
-test('catalogue opens a brand and links to its recent photographs', async ({page}) => {
+test('the alphabetical brand index scrolls to the chosen letter and opens its brand', async ({page}) => {
+  await page.setViewportSize({width: 1024, height: 320});
   await openPage(page, '/brands');
   await expect(page.getByRole('button', {name: 'Language English'})).toBeVisible();
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const heading = page.getByRole('heading', {name: '→ L', exact: true});
+  await expect(heading).not.toBeInViewport();
+  await page.getByRole('button', {name: 'L', exact: true}).click();
+  await expect(heading).toBeInViewport({ratio: 1});
   await page
     .getByRole('heading', {name: /Lancia/})
     .getByRole('link', {name: 'Lancia'})

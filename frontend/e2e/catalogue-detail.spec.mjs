@@ -1,6 +1,6 @@
 import {expect} from '@playwright/test';
 
-import {gotoPage, openPage, test} from './browser.mjs';
+import {gotoPage, openPage, reloadPage, test} from './browser.mjs';
 import {signIn} from './sign-in.mjs';
 
 test.describe.configure({timeout: 75000});
@@ -44,18 +44,28 @@ test('the specifications editor saves decimal acceleration and displays the resu
   await input.fill('6.75');
   await page.getByRole('button', {name: 'Save', exact: true}).click();
   await expect.poll(() => stored?.value?.floatValue).toBe(6.75);
+  await reloadPage(page);
   await expect(input).toHaveValue('6.75');
   await page.getByRole('link', {name: 'Result', exact: true}).click();
   await expect(page.getByText('Wheelbase 2475 mm')).toBeVisible();
 });
 
-test('a closed forum topic remains readable and points back to its section', async ({page}) => {
-  await openPage(page, '/forums');
+test('a mobile visitor opens a closed forum topic from the main menu and returns to its section', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await openPage(page, '/rules');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const toggle = page.getByRole('button', {name: 'Toggle navigation'});
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('#main-nav').getByRole('link', {name: 'Forums', exact: true}).click();
   await page.getByRole('link', {name: 'Vehicle identification'}).click();
   await page.getByRole('link', {name: 'Identify this prototype'}).click();
   await expect(page.getByText('Topic is closed by site administration')).toBeVisible();
   await expect(page.getByRole('link', {name: 'Vehicle identification'})).toHaveAttribute('href', '/forums/14');
   await expect(page.locator('app-comments').getByRole('textbox')).toHaveCount(0);
+  await page.getByRole('link', {name: 'Vehicle identification'}).click();
+  await expect(page.getByRole('link', {name: 'Identify this prototype'})).toBeVisible();
 });
 
 test('poll results allow paging voters when a profile is unavailable', async ({page}) => {

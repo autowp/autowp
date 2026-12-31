@@ -353,7 +353,7 @@ test('public profile renders supported social networks with accessible profile l
   await expect(links.getByRole('link', {name: 'YouTube'})).toHaveAttribute('href', /youtube\.com\/@archive$/);
 });
 
-test('removing the profile photo keeps unsaved settings and a rejected timezone can be corrected', async ({
+test('uploading and removing a profile photo keeps unsaved settings and a rejected timezone can be corrected', async ({
   page,
   request,
 }) => {
@@ -362,7 +362,16 @@ test('removing the profile photo keeps unsaved settings and a rejected timezone 
   );
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  let img = {src: '/favicons/favicon-32x32.png'};
+  const photoPath = '/favicons/favicon-32x32.png';
+  let img = null;
+  await page.route('**/api/user/41/photo', async (route) => {
+    const upload = route.request();
+    expect(upload.method()).toBe('POST');
+    const form = await new Response(upload.postDataBuffer(), {headers: upload.headers()}).formData();
+    expect(form.get('photo').name).toBe('favicon-32x32.png');
+    img = {src: photoPath};
+    await route.fulfill({json: {}});
+  });
   await page.route('**/api/v3/users/me?**', (route) => {
     if (new URL(route.request().url()).searchParams.get('fields.img') !== 'true') return route.fallback();
     return route.fulfill({json: {id: '41', name: 'ui-reader', timezone: 'UTC', language: 'en', img, contacts: []}});
@@ -394,8 +403,14 @@ test('removing the profile photo keeps unsaved settings and a rejected timezone 
   const zone = page.getByLabel('Timezone');
   await zone.selectOption('Europe/Rome');
   const remove = page.getByRole('button', {name: 'Delete photo'});
+  await expect(remove).toHaveCount(0);
+  await page.getByLabel('Photo', {exact: true}).setInputFiles('src/favicons/favicon-32x32.png');
+  const preview = page.locator(`app-account-profile img[src="${photoPath}"]`);
+  await expect(preview).toBeVisible();
+  await expect(zone).toHaveValue('Europe/Rome');
   await remove.click();
   await expect(remove).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
   expect(img).toBeNull();
   await expect(zone).toHaveValue('Europe/Rome');
   const save = page.locator('form').filter({has: zone}).getByRole('button', {name: 'send'});
@@ -558,6 +573,7 @@ test('a reader opens the entire conversation from a new inbox message and replie
       const earlier = {id: '20', authorId: '41', toUserId: '84', text: 'I found the original print.'};
       return route.fulfill({json: {items: reply ? [reply, incoming, earlier] : [incoming, earlier]}});
     }
+    if (params.get('folder') === 'sent') return route.fulfill({json: {items: reply ? [reply] : []}});
     return route.fulfill({json: {items: [{...incoming, isNew: true}]}});
   });
   await page.route('**/api/v3/messaging/messages', (route) => {
@@ -577,7 +593,12 @@ test('a reader opens the entire conversation from a new inbox message and replie
   await dialog.getByLabel('Message', {exact: true}).fill('Yes, please credit the archive.');
   await dialog.getByRole('button', {name: 'send', exact: true}).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Yes, please credit the archive.', {exact: true})).toBeVisible();
+  const sentReply = page.getByText('Yes, please credit the archive.', {exact: true});
+  await expect(sentReply).toBeVisible();
+  await page.locator('a[href="/account/messages?folder=sent"]').click();
+  await expect(page.getByRole('heading', {name: /sent/i})).toBeVisible();
+  await expect(sentReply).toBeVisible();
+  await expect(row).toHaveCount(0);
 });
 
 test('an administrator confirms account removal and sees the updated public profile', async ({page, request}) => {

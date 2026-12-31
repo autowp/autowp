@@ -87,6 +87,8 @@ test('a photographer portfolio preserves its owner when drilling down to a brand
     'href',
     '/users/test-photographer/pictures',
   );
+  await page.locator('app-thumbnail a[href="/picture/tx7abc"]').first().click();
+  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
 });
 
 for (const [section, title] of [
@@ -110,7 +112,10 @@ for (const [section, title] of [
     );
     await openPage(page, '/lancia/' + section);
     await expect(page.getByRole('heading', {name: title})).toBeVisible();
-    await expect(page.locator('app-catalogue-list-item a[href="/lancia/delta"]').first()).toBeVisible();
+    await page.locator('app-catalogue-list-item a[href="/lancia/delta"]').first().click();
+    await expect(page.getByRole('heading', {name: 'Lancia Delta', exact: true, level: 1})).toBeVisible();
+    await page.getByRole('link', {name: 'specifications', exact: true}).click();
+    await expect(page.getByText('Wheelbase 2475 mm')).toBeVisible();
   });
 }
 
@@ -132,7 +137,11 @@ test('miscellaneous brand thumbnails retain the selected section on their detail
   );
   await openPage(page, '/lancia/mixed');
   await expect(page.getByRole('heading', {name: 'Miscellaneous'})).toBeVisible();
-  await expect(page.locator('app-thumbnail a[href="/lancia/mixed/tx7abc"]').first()).toBeVisible();
+  await page.locator('app-thumbnail a[href="/lancia/mixed/tx7abc"]').first().click();
+  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
+  await page.getByRole('button', {name: 'Open gallery'}).click();
+  await expect(page).toHaveURL(/\/lancia\/mixed\/gallery\/tx7abc$/);
+  await expect(page.locator('.carousel-item.active')).toContainText('Prototype 1');
 });
 
 test('project statistics remain readable with a missing contributor profile', async ({page}) => {

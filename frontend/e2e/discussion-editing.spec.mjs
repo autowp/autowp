@@ -105,7 +105,9 @@ test('a reader opens the newly created topic with the subscription selected on t
   await page.route('**/api/v3/forums/topics/58', (route) => route.fulfill({json: topic}));
   await signIn(page, request, '/account/email');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
-  await gotoPage(page, '/forums/new-topic/14');
+  await gotoPage(page, '/forums');
+  await page.getByRole('link', {name: 'Vehicle identification'}).click();
+  await page.getByRole('link', {name: 'Create new topic'}).click();
   const submit = page.getByRole('button', {name: 'send', exact: true});
   await expect(submit).toBeDisabled();
   await page.getByLabel('Subject').fill('Prototype');

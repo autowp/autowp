@@ -35,6 +35,7 @@
       "email": "ui-reader@example.test",
       "firstName": "UI",
       "lastName": "Reader",
+      "clientRoles": {"account": ["manage-account", "view-profile"]},
       "credentials": [{"type": "password", "value": "ui-test-only", "temporary": false}]
     },
     {

@@ -3,7 +3,10 @@ import {expect} from '@playwright/test';
 import {gotoPage, openPage, reloadPage, test} from './browser.mjs';
 import {signIn, signInWithForm} from './sign-in.mjs';
 
-test('a guest signs in with Keycloak and returns to their private email page', async ({page, request}) => {
+test('a guest signs in, returns to their private email page and opens their email settings in Keycloak', async ({
+  page,
+  request,
+}) => {
   test.setTimeout(60000);
   await signInWithForm(page, request, '/account/email');
   await expect(page.getByRole('heading', {name: 'My e-mail'})).toBeVisible();
@@ -11,6 +14,18 @@ test('a guest signs in with Keycloak and returns to their private email page', a
     'href',
     'mailto:ui-reader@example.test',
   );
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('link', {name: 'Change', exact: true}).click();
+  await expect(page.getByRole('textbox', {name: /email/i})).toHaveValue('ui-reader@example.test');
+});
+
+test('a reader opens their personal information in Keycloak from their profile', async ({page, request}) => {
+  await signIn(page, request, '/account/profile');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.locator('app-account-profile').getByRole('link', {name: 'Change', exact: true}).click();
+  await expect(page.getByRole('textbox', {name: /first name/i})).toHaveValue('UI');
+  await expect(page.getByRole('textbox', {name: /last name/i})).toHaveValue('Reader');
+  await expect(page).toHaveURL((url) => url.origin === 'https://auth.wheelsage.org');
 });
 
 test('restoring an accepted account never opens the terms dialog while its profile loads', async ({page, request}) => {

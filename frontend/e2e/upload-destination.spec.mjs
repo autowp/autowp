@@ -40,6 +40,21 @@ test('an uploader searches for a brand, expands a vehicle family and selects a s
   await page.getByRole('button', {name: 'Delta', exact: true}).click();
   await expect(page.getByRole('link', {name: 'Integrale'})).toHaveAttribute('href', '/upload?item_id=43');
   await expect(page.getByRole('link', {name: 'other modification'})).toHaveAttribute('href', '/upload?item_id=42');
+  await page.route('**/api/v3/items/43?**', (route) =>
+    route.fulfill({json: {id: '43', nameHtml: 'Delta Integrale', itemTypeId: 'ITEM_TYPE_VEHICLE'}}),
+  );
+  await page.route('**/api/picture', async (route) => {
+    const upload = route.request();
+    const form = await new Response(upload.postDataBuffer(), {headers: upload.headers()}).formData();
+    expect(form.get('item_id')).toBe('43');
+    return route.fulfill({status: 201, json: {id: '731'}});
+  });
+  await page.route('**/api/v3/pictures/lookup', (route) => route.fulfill({json: inboxPicture('731')}));
+  await page.getByRole('link', {name: 'Integrale'}).click();
+  await expect(page.getByText('Delta Integrale', {exact: true})).toBeVisible();
+  await page.getByLabel('Image file').setInputFiles('src/favicons/apple-touch-startup-image-640x920.png');
+  await page.getByRole('button', {name: 'send', exact: true}).click();
+  await expect(page.locator('app-inbox-pictures-grid')).toContainText('Test photo 731');
 });
 
 for (const [label, perspective] of [

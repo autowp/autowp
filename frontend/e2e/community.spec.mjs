@@ -61,7 +61,7 @@ test('a guest can switch copyright forms without losing the unfinished notice', 
   await expect(page.locator('button[type=submit]').last()).toBeDisabled();
 });
 
-test('map mode switches preserve the coordinates in a shared link', async ({page}) => {
+test('switching map modes keeps the current view in the shared link and language menu', async ({page}) => {
   await openPage(page, '/map?lat=52&lng=12&zoom=6');
   await page.getByRole('button', {name: 'Reject non-essential'}).click();
   const map = page.locator('app-map');
@@ -69,6 +69,12 @@ test('map mode switches preserve the coordinates in a shared link', async ({page
   await pictures.click();
   await expect(page).toHaveURL(/mode=pictures/);
   await expect(pictures).toHaveClass(/active/);
+  const language = page.getByRole('button', {name: 'Language English'});
+  const russianMap = page.getByRole('link', {name: 'Русский', exact: true});
+  await language.click();
+  await expect(russianMap).toBeVisible();
+  await expect(russianMap).toHaveJSProperty('href', 'https://www.autowp.ru/map' + new URL(page.url()).search);
+  await language.click();
   await map.getByRole('link', {name: 'Objects'}).click();
   await expect(page).not.toHaveURL(/mode=pictures/);
   const view = new URL(page.url()).searchParams;

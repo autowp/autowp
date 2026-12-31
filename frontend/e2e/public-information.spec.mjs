@@ -20,6 +20,46 @@ for (const [path, heading, link, href] of [
   });
 }
 
+test('a visitor submits a site search scoped to the current language domain', async ({page}) => {
+  await page.route('https://www.google.com/search?**', (route) =>
+    route.fulfill({contentType: 'text/html', body: '<title>Google Search</title>'}),
+  );
+  await openPage(page, '/brands');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  const search = page.getByRole('textbox', {name: 'Search', exact: true});
+  const query = 'Lancia Delta & HF';
+  await search.fill(query);
+  await search.press('Enter');
+  await expect(page).toHaveURL(
+    (url) =>
+      url.origin === 'https://www.google.com' &&
+      url.pathname === '/search' &&
+      url.searchParams.get('q') === query &&
+      url.searchParams.get('sitesearch') === 'en.wheelsage.org',
+  );
+});
+
+test('a donor can open the project on Boosty and submit the PayPal donation form', async ({page}) => {
+  const boosty = 'https://boosty.to/autowp/donate';
+  const paypal = 'https://www.paypal.com/cgi-bin/webscr';
+  for (const destination of [boosty, paypal]) {
+    await page.route(destination, (route) =>
+      route.fulfill({contentType: 'text/html', body: '<title>Donation</title>'}),
+    );
+  }
+  await openPage(page, '/donate');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('link', {name: 'Boosty'}).click();
+  await expect(page).toHaveURL(boosty);
+  await page.goBack();
+  const submitted = page.waitForRequest(paypal);
+  await page.getByRole('button', {name: 'PayPal'}).click();
+  await expect(page).toHaveURL(paypal);
+  const request = await submitted;
+  expect(request.method()).toBe('POST');
+  expect(request.postDataJSON()).toMatchObject({cmd: '_s-xclick', hosted_button_id: 'JND8ZMAHY63VQ'});
+});
+
 test('the donation widget returns to the public site after payment', async ({page}) => {
   const response = await openPage(page, '/donate');
   expect(await response.text()).toContain(encodeURIComponent('https://en.wheelsage.org/donate/success'));

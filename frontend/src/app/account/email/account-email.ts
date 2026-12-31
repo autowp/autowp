@@ -26,7 +26,7 @@ export class AccountEmail implements OnInit {
   });
 
   protected readonly changeEmailUrl =
-    environment.keycloak.url + '/realms/' + environment.keycloak.realm + '/account/#/personal-info';
+    environment.keycloak.url.replace(/\/$/, '') + '/realms/' + environment.keycloak.realm + '/account/#/personal-info';
 
   ngOnInit(): void {
     this.#pageEnv.set({pageId: PageId.ACCOUNT_EMAIL});

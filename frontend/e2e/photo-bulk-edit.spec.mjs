@@ -145,4 +145,9 @@ test('accepting selected inbox photos leaves the unselected photograph in the in
   await expect(thumbnails).toContainText('Test photo 732');
   await expect(accept).toBeDisabled();
   expect(accepted.sort()).toEqual(['731', '733']);
+  await page.getByRole('button', {name: /Status:/}).click();
+  await page.getByRole('link', {name: 'accepted', exact: true}).click();
+  await expect(thumbnails).toHaveCount(2);
+  await expect(thumbnails.filter({hasText: 'Test photo 731'})).toBeVisible();
+  await expect(thumbnails.filter({hasText: 'Test photo 733'})).toBeVisible();
 });

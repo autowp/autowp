@@ -9,7 +9,10 @@ for (const [path, title] of [
 ]) {
   test(path + ' links visitors to published photos of the requested perspective', async ({page}) => {
     await openPage(page, path);
-    await expect(page.getByRole('link', {name: title, exact: true})).toHaveAttribute('href', '/picture/tx7abc');
+    const photograph = page.getByRole('link', {name: title, exact: true});
+    await expect(photograph).toHaveAttribute('href', '/picture/tx7abc');
+    await photograph.click();
+    await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
   });
 }
 
@@ -17,8 +20,17 @@ test('the daily photo list separates alternative names and links to the previous
   await openPage(page, '/new/2026-12-26');
   await expect(page.getByRole('heading', {name: 'Lancia Delta', exact: true})).toBeVisible();
   await expect(page.getByRole('heading', {name: 'Saab-Lancia 600', exact: true})).toBeVisible();
-  await expect(page.locator('a[href="/new/2026-12-24"]')).toBeVisible();
-  await expect(page.getByRole('link', {name: 'Prototype 1', exact: true})).toHaveAttribute('href', '/picture/tx7abc');
+  const previousDay = page.locator('a[href="/new/2026-12-24"]').first();
+  const photograph = page.getByRole('link', {name: 'Prototype 1', exact: true});
+  await expect(photograph).toHaveAttribute('href', '/picture/tx7abc');
+  await previousDay.click();
+  await expect(page).toHaveURL(/\/new\/2026-12-24$/);
+  await expect(
+    page.getByRole('link', {name: 'Prototype 2', exact: true}).filter({hasText: 'Prototype 2'}),
+  ).toBeVisible();
+  await page.locator('a[href="/new/2026-12-26"]').first().click();
+  await photograph.click();
+  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
 });
 
 test('user rankings replace picture totals with comment likes', async ({page}) => {

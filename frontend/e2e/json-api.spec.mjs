@@ -43,7 +43,10 @@ test('article can be reopened locally after a temporary API failure', async ({pa
 });
 
 test('feedback validates required fields, submits JSON and shows confirmation', async ({page}) => {
-  await openPage(page, '/feedback');
+  await openPage(page, '/tos');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await page.getByRole('button', {name: 'More', exact: true}).click();
+  await page.locator('#main-nav').getByRole('link', {name: 'Feedback', exact: true}).click();
   const submit = page.getByRole('button', {name: 'Submit'});
   await expect(submit).toBeDisabled();
   await page.getByLabel('Your name').fill('Test reader');

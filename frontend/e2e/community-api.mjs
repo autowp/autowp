@@ -76,11 +76,19 @@ export function communityResponse(method, url, body) {
       break;
     case 'GET /api/v3/pictures/newbox':
       if (url.searchParams.get('date.year') === '2026') {
+        if (url.searchParams.get('date.day') === '24')
+          return {
+            currentDate: {year: 2026, month: 12, day: 24},
+            currentCount: 1,
+            nextDate: {year: 2026, month: 12, day: 26},
+            nextCount: 1,
+            groups: [{type: 'pictures', pictures: [{...slides[1], thumbMedium: image}]}],
+          };
         return {
           currentDate: {year: 2026, month: 12, day: 26},
           currentCount: 1,
           prevDate: {year: 2026, month: 12, day: 24},
-          prevCount: 2,
+          prevCount: 1,
           groups: [{type: 'item', item: vehicle, pictures: [{...slides[0], thumbMedium: image}], totalPictures: 1}],
         };
       }

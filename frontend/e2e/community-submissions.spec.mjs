@@ -70,6 +70,55 @@ test('a multi-choice ballot is retried intact and confirmation survives a result
   expect(ballots).toEqual([{votingVariantVoteIds: [81, 82]}, {votingVariantVoteIds: [81, 82]}]);
 });
 
+test('a reader changes their single choice before submitting and finds their vote in the results', async ({
+  page,
+  request,
+}) => {
+  let voted = false;
+  await page.route('**/api/v3/votings/37', (route) =>
+    route.fulfill({
+      json: {
+        id: 37,
+        name: 'Choose a prototype',
+        canVote: !voted,
+        variants: [
+          {id: 81, name: 'Coupe', votes: 0, percent: 0},
+          {id: 82, name: 'Roadster', votes: voted ? 1 : 0, percent: voted ? 100 : 0},
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v3/votings/37/votes', (route) => {
+    expect(route.request().postDataJSON()).toEqual({votingVariantVoteIds: [82]});
+    voted = true;
+    return route.fulfill({json: {}});
+  });
+  await page.route('**/api/v3/voting-variants/82/voters?**', (route) =>
+    route.fulfill({json: {userIds: ['41'], nextAfterUserId: '0'}}),
+  );
+  await page.route('**/api/v3/users?**', (route) =>
+    route.fulfill({json: {items: [{id: '41', identity: 'ui-reader', name: 'UI Reader'}]}}),
+  );
+  await signIn(page, request, '/account/email');
+  await page.getByRole('button', {name: 'Reject non-essential'}).click();
+  await gotoPage(page, '/voting/37');
+  const coupe = page.getByRole('radio', {name: 'Coupe'});
+  await coupe.check();
+  await page.getByRole('radio', {name: 'Roadster'}).check();
+  await expect(coupe).not.toBeChecked();
+  await page.getByRole('button', {name: 'Vote', exact: true}).click();
+  const result = page
+    .locator('.mb-3')
+    .filter({has: page.getByRole('button', {name: 'Who voted?'})})
+    .filter({hasText: 'Roadster'});
+  await expect(result.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+  await result.getByRole('button', {name: 'Who voted?'}).click();
+  await expect(page.getByRole('dialog').getByRole('link', {name: 'UI Reader'})).toHaveAttribute(
+    'href',
+    '/users/ui-reader',
+  );
+});
+
 test('an open poll reloads its ballot at the start and its result at the end of voting', async ({page, request}) => {
   const begin = Date.now() + 120000,
     end = begin + 60000;

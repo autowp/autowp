@@ -99,6 +99,18 @@ export function catalogueResponse(method, url, body) {
               category: 'LATIN',
               characters: [
                 {
+                  id: 'A',
+                  character: 'A',
+                  items: ['Abarth', 'Acura', 'Alpine', 'Apollo', 'Ariel', 'Audi'].map((name, index) => ({
+                    id: String(100 + index),
+                    catname: name.toLowerCase(),
+                    name,
+                    itemsCount: 1,
+                    newItemsCount: 0,
+                    acceptedPicturesCount: 2,
+                  })),
+                },
+                {
                   id: 'L',
                   character: 'L',
                   items: [
