@@ -48,9 +48,12 @@ test('the twins index keeps both logo and brand name linked to the brand collect
 
 test('a brand ranking keeps its brand when switching the measured characteristic', async ({page}) => {
   await openPage(page, '/lancia/mosts/fastest');
-  const ranking = page.locator('app-catalogue-mosts');
+  // The SSR result can be visible before Angular binds the dropdown's click handler.
+  const ranking = page.locator('app-catalogue-mosts app-mosts-contents:not([ngh])');
   await expect(ranking).toContainText('215');
-  await ranking.locator('.mosts-header .dropdown-toggle').first().click();
+  const toggle = ranking.locator('.mosts-header .dropdown-toggle').filter({hasText: 'fastest'});
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await ranking.getByRole('link', {name: /slowest/i}).click();
   await expect(page).toHaveURL(/\/lancia\/mosts\/slowest/);
   await expect(ranking).toContainText('155');
