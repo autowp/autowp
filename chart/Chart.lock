@@ -1,12 +1,12 @@
 dependencies:
 - name: rabbitmq
   repository: oci://registry-1.docker.io/cloudpirates
-  version: 0.22.0
+  version: 0.22.1
 - name: common
   repository: oci://registry-1.docker.io/cloudpirates
   version: 2.2.1
 - name: valkey
   repository: oci://registry-1.docker.io/cloudpirates
-  version: 0.28.2
-digest: sha256:4cb65db4d13707342890dfd12567769d158752f32c43b6b5ba76f079882f8c32
-generated: "2026-12-29T23:39:52.390150633+03:00"
+  version: 0.28.4
+digest: sha256:59f2458034145b9e6e71a1e1cb953d867b361075a79531b2db149edac23a8d08
+generated: "2027-01-02T03:09:53.961888448+03:00"

@@ -24,13 +24,13 @@ appVersion: 2.0.0
 
 dependencies:
   - name: rabbitmq
-    version: 0.22.0
+    version: 0.22.1
     repository: oci://registry-1.docker.io/cloudpirates
     condition: rabbitmq.enabled
   - name: common
     version: 2.2.1
     repository: oci://registry-1.docker.io/cloudpirates
   - name: valkey
-    version: 0.28.2
+    version: 0.28.4
     repository: oci://registry-1.docker.io/cloudpirates
     condition: valkey.enabled
