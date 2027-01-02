@@ -150,9 +150,19 @@ export function catalogueResponse(method, url, body) {
       return {sections: []};
     case 'POST /api/v3/items/search':
       return searchItems(body);
+    case 'POST /api/v3/item-parents/search':
+      if (body.options?.parentId === brand.id && body.options.item?.typeId === 'ITEM_TYPE_ENGINE') {
+        return {
+          items: [{itemId: delta.id, catname: 'delta', item: {...delta, nameHtml: 'Delta engine', hasText: true}}],
+        };
+      }
+      break;
     case 'POST /api/v3/pictures/search':
       if (body?.options?.pictureItem?.itemParentCacheAncestor?.parentId === brand.id && body.fields?.path) {
-        return {items: [{...picture, path: [], thumbMedium: picture.previewLarge}]};
+        return {
+          items: [{...picture, path: [], thumbMedium: picture.previewLarge}],
+          paginator: {pageCount: 1, current: 1, totalItemCount: 1},
+        };
       }
       if (
         body.order === 'ORDER_PERSPECTIVES' &&

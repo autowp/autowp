@@ -96,21 +96,21 @@ for (const [section, title] of [
   ['concepts', 'Lancia concepts & prototypes'],
 ]) {
   test('Lancia ' + section + ' links to the catalogue model within the selected brand', async ({page}) => {
-    const car = {
-      id: '42',
-      nameHtml: 'Delta prototype',
-      itemTypeId: section === 'engines' ? 'ITEM_TYPE_ENGINE' : 'ITEM_TYPE_VEHICLE',
-      route: ['/lancia', 'delta'],
-      hasText: true,
-      childsCounts: [],
-    };
-    await page.route('**/api/v3/item-parents/search', (route) =>
-      route.fulfill({json: {items: [{item: car, itemId: '42', catname: 'delta'}]}}),
-    );
-    await page.route('**/api/v3/items/search', (route) =>
-      route.request().postDataJSON().options.isConcept ? route.fulfill({json: {items: [car]}}) : route.fallback(),
-    );
-    await openPage(page, '/lancia/' + section);
+    if (section === 'concepts') {
+      const car = {
+        id: '42',
+        nameHtml: 'Delta prototype',
+        itemTypeId: 'ITEM_TYPE_VEHICLE',
+        route: ['/lancia', 'delta'],
+        hasText: true,
+        childsCounts: [],
+      };
+      await page.route('**/api/v3/items/search', (route) =>
+        route.request().postDataJSON().options.isConcept ? route.fulfill({json: {items: [car]}}) : route.fallback(),
+      );
+    }
+    const response = await openPage(page, '/lancia/' + section);
+    if (section === 'engines') expect(await response.text()).toContain('>Delta engine<');
     await expect(page.getByRole('heading', {name: title})).toBeVisible();
     await page.locator('app-catalogue-list-item a[href="/lancia/delta"]').first().click();
     await expect(page.getByRole('heading', {name: 'Lancia Delta', exact: true, level: 1})).toBeVisible();

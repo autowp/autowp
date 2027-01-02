@@ -1,4 +1,4 @@
-import type {Routes} from '@angular/router';
+import type {CanMatchFn, Routes} from '@angular/router';
 
 import {PageId} from '@services/page-id';
 import {perspectiveIDLogotype, perspectiveIDMixed} from '@services/picture';
@@ -22,6 +22,27 @@ function perspectiveRoutes(): Routes {
     },
   ];
 }
+
+function vehiclePicturesRoutes(): Routes {
+  return [
+    {
+      loadComponent: () =>
+        import('./vehicles/pictures/picture/catalogue-vehicles-pictures-picture').then(
+          (m) => m.CatalogueVehiclesPicturesPicture,
+        ),
+      path: ':identity',
+    },
+    {
+      loadComponent: () =>
+        import('./vehicles/pictures/catalogue-vehicles-pictures').then((m) => m.CatalogueVehiclesPictures),
+      path: '',
+      pathMatch: 'full',
+    },
+  ];
+}
+
+const singleModelPath: CanMatchFn = (_route, segments) =>
+  cataloguePathMatcher(segments)?.posParams.path.path === segments[0]?.path;
 
 export const routes: Routes = [
   {
@@ -113,6 +134,14 @@ export const routes: Routes = [
     ],
     path: 'mosts',
   },
+  // Expose the one-level exact picture routes to Angular's SSR route discovery. The matcher below
+  // continues to handle nested models and the reserved sport/tuning path segments.
+  {
+    path: ':path/exact/pictures',
+    canMatch: [singleModelPath],
+    data: {exact: true},
+    children: vehiclePicturesRoutes(),
+  },
   {
     children: [
       {
@@ -123,21 +152,7 @@ export const routes: Routes = [
             path: 'gallery/:identity',
           },
           {
-            children: [
-              {
-                loadComponent: () =>
-                  import('./vehicles/pictures/picture/catalogue-vehicles-pictures-picture').then(
-                    (m) => m.CatalogueVehiclesPicturesPicture,
-                  ),
-                path: ':identity',
-              },
-              {
-                loadComponent: () =>
-                  import('./vehicles/pictures/catalogue-vehicles-pictures').then((m) => m.CatalogueVehiclesPictures),
-                path: '',
-                pathMatch: 'full',
-              },
-            ],
+            children: vehiclePicturesRoutes(),
             path: 'pictures',
           },
         ],
@@ -153,21 +168,7 @@ export const routes: Routes = [
         pathMatch: 'full',
       },
       {
-        children: [
-          {
-            loadComponent: () =>
-              import('./vehicles/pictures/picture/catalogue-vehicles-pictures-picture').then(
-                (m) => m.CatalogueVehiclesPicturesPicture,
-              ),
-            path: ':identity',
-          },
-          {
-            loadComponent: () =>
-              import('./vehicles/pictures/catalogue-vehicles-pictures').then((m) => m.CatalogueVehiclesPictures),
-            path: '',
-            pathMatch: 'full',
-          },
-        ],
+        children: vehiclePicturesRoutes(),
         path: 'pictures',
       },
       {

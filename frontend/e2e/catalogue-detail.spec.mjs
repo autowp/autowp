@@ -124,7 +124,8 @@ test('a reader follows a model from the brand chronology to its twins group and 
 });
 
 test('recent brand photos without a catalogue path still open the individual picture', async ({page}) => {
-  await openPage(page, '/lancia/recent');
+  const response = await openPage(page, '/lancia/recent');
+  expect(await response.text()).toContain('href="/picture/tx7abc"');
   await expect(page.getByRole('heading', {name: 'Latest pictures of Lancia'})).toBeVisible();
   const link = page.locator('app-thumbnail a[href="/picture/tx7abc"]').first();
   await link.click();
@@ -133,11 +134,32 @@ test('recent brand photos without a catalogue path still open the individual pic
 
 for (const scope of ['/lancia/delta/pictures', '/lancia/delta/exact/pictures']) {
   test(scope + ' preserves the vehicle scope on thumbnail links', async ({page}) => {
-    await openPage(page, scope);
+    const response = await openPage(page, scope);
+    const html = await response.text();
+    const href = 'href="' + scope + '/tx7abc"';
+    if (scope.includes('/exact/')) expect(html).toContain(href);
+    else expect(html).not.toContain(href);
     await expect(page.getByRole('heading', {name: /All pictures of Lancia Delta/})).toBeVisible();
     await expect(page.locator('app-thumbnail a').first()).toHaveAttribute('href', scope + '/tx7abc');
   });
 }
+
+test('a direct model photograph renders its heading and records a view in the browser', async ({page}) => {
+  const view = page.waitForRequest(
+    (req) => req.method() === 'POST' && req.url().endsWith('/pictures/9007199254740997/views'),
+  );
+  const response = await openPage(page, '/lancia/delta/exact/pictures/tx7abc');
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toContain('>Lancia Delta at Turin</span>');
+  await expect(page.getByRole('heading', {name: 'Lancia Delta at Turin'})).toBeVisible();
+  await view;
+});
+
+test('recent brand photos redirect out-of-range requests to the last page during SSR', async ({request}) => {
+  const response = await request.get('http://127.0.0.1:8080/lancia/recent?page=9&from=gallery', {maxRedirects: 0});
+  expect(response.status()).toBe(301);
+  expect(response.headers().location).toBe('/lancia/recent?page=1&from=gallery');
+});
 
 test('the last page of a model group links to its direct photographs and child models', async ({page}) => {
   const group = {

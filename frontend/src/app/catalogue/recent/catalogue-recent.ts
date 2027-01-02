@@ -142,16 +142,17 @@ export class CatalogueRecent {
         return;
       }
 
+      const target = this.#router.createUrlTree([], {queryParams: {page: last}, queryParamsHandling: 'merge'});
       if (this.#response) {
+        const headers = new Headers(this.#response.headers);
+        headers.set('Location', this.#router.serializeUrl(target));
+        this.#response.headers = headers;
         this.#response.status = 301;
         this.#response.statusText = 'Moved Permanently';
+        return;
       }
 
-      void this.#router.navigate([], {
-        queryParams: {page: last},
-        queryParamsHandling: 'merge',
-        replaceUrl: true,
-      });
+      void this.#router.navigateByUrl(target, {replaceUrl: true});
     });
   }
 }
